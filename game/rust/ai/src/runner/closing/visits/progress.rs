@@ -41,7 +41,7 @@ impl Breaches<'_> {
             clicks: seat.clicks - b.clicks,
             cards: seat.hand.len() as i64 - b.funds.cards,
         };
-        stake - cost.sequence_cost(visits, false)
+        stake - cost.sequence_cost(seat, visits, false)
     }
 
     fn second(&self, seat: &Seat<'_>, prior: Breach, first: PrintId, left: bool) -> Option<f64> {
@@ -290,7 +290,7 @@ impl Seat<'_> {
         } = quote;
         let selected = &self.view.offers[pilot];
         let pilot_score = self.menu_score(selected) as f64 / 100.;
-        let mut result = if warm && one >= MIN_VALUE {
+        let mut result = if warm && one >= self.finish_floor(trip, pilot, warm) {
             Some(Line {
                 first: trip.run,
                 visits: 1,

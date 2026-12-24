@@ -70,6 +70,29 @@ fn promote_from_the_heap_after_one_success_on_a_different_server() {
 }
 
 #[test]
+fn install_then_move_a_breaker_before_contesting_a_score() {
+    for free in [false, true] {
+        let mut p = board(json!({
+            "clicks": if free {2} else {3},
+            "runner":{"credits":9,"hand":["reboot_knight","mimic","mimic","mimic"]},
+            "rig": if free {vec!["deep_red"]} else {vec![]},
+            "servers":[{"id":"remote1","ice":["enigma"],"root":[{"id":"project_beale","counters":{"advancement":2}}]}]
+        }));
+        p.opponent = List::from([
+            (id("enigma").unwrap(), 1),
+            (id("project_beale").unwrap(), 2),
+        ]);
+        let prize = p.game.server("remote1").unwrap().root[0].uid;
+        let clicks = p.game.runner.clicks;
+        for _ in 0..clicks {
+            p.step();
+            settle(&mut p);
+        }
+        assert!(p.game.runner.scored.iter().any(|a| a.uid == prize));
+    }
+}
+
+#[test]
 fn move_a_breaker_to_a_scoring_remote_when_the_old_route_is_covered() {
     let mut p = board(json!({
         "rig":["deep_red"],

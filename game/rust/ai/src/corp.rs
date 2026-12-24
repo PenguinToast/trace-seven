@@ -4,6 +4,8 @@ use std::cell::{OnceCell, RefCell};
 use trace7_rules::cards::combat::AccessSite;
 mod agenda_filter;
 mod agenda_rewards;
+mod exchange;
+pub(crate) use exchange::swaps_scores;
 mod ambush;
 mod assets;
 mod attrition;
@@ -55,6 +57,7 @@ mod windows;
 /// None of these estimates are persisted in the player's memory.
 #[derive(Default)]
 pub(crate) struct Estimates {
+    pub(crate) runner_options: OnceCell<crate::runner::tradeoffs::Options>,
     pub(crate) live_guard: OnceCell<Option<Box<Seen>>>,
     ice_profile: OnceCell<defense::IceProfile>,
     central_risk: OnceCell<f64>,
@@ -95,13 +98,29 @@ fn tag_offer(d: &Definition) -> Option<i64> {
     d.play_tag_offer().map(|t| i64::from(t.credits))
 }
 
+/// A grip rebuilt between hits defeats even a pair of strong attacks.
+fn fixed_tag_hit(d: &Definition) -> bool {
+    use trace7_rules::cards::behavior::Damage;
+    d.requires_tags() && matches!(d.play, [Effect::Damage(Damage::Meat, 2..)])
+}
+
+/// Either a tag or a large, fixed hit on access can set up a
+/// damage operation. Do not count counters the trap lacks.
+fn trap_fee(d: &Definition) -> Option<i64> {
+    d.access_tags().map(|t| i64::from(t.credits)).or_else(|| {
+        d.ambush(AccessSite::Installed)
+            .filter(|hit| !hit.grows() && hit.amount(0) >= 3)
+            .map(|hit| i64::from(hit.cost))
+    })
+}
+
 fn tag_score(card: &Seen) -> bool {
     rules(card).is_some_and(|d| {
         d.tagged_score() || d.triggers_if_tagged(trace7_rules::cards::Event::Scored)
     })
 }
 
-fn remote(s: &Server) -> bool {
+pub(super) fn remote(s: &Server) -> bool {
     !matches!(s.id.as_str(), "hq" | "rd" | "archives")
 }
 
@@ -163,6 +182,11 @@ impl Seat<'_> {
             && let Some(action) = self.agenda_resolution()
         {
             return Some(action);
+        }
+        if self.view.phase == "choice"
+            && let Some(i) = self.exchange_pick()
+        {
+            return Some(i);
         }
         if let Some(action) = self.scoring_window() {
             return Some(action);
@@ -252,6 +276,7 @@ impl Seat<'_> {
             .or_else(|| self.protect_discard(score.as_ref()))
             .or_else(|| self.damage_plan())
             .or_else(|| self.replay_for_kill())
+            .or_else(|| self.exchange_play())
             .or_else(|| self.trace_for_points())
             .or_else(|| self.use_tags_before_expiry())
             .or_else(|| self.search_finish().map(|s| s.first))
@@ -666,34 +691,43 @@ impl Seat<'_> {
         }
     }
 
-    fn tag_payoffs(&self) -> bool {
-        // Deliberately match the policy's deck archetype rather than all
-        // operations requiring a tag. Some payoffs work without one.
+    pub(crate) fn tag_payoffs(&self) -> bool {
+        // Conditional bonuses belong here even when the operation
+        // can be played untagged. Use the card rules across printings.
+        use trace7_rules::cards::orders::{Benefit, Installed};
         let rewards = self
             .own
             .into_iter()
             .flat_map(|list| list.iter())
             .filter(|(id, _)| {
-                matches!(
-                    id.name(),
-                    "scorched_earth"
-                        | "closed_accounts"
-                        | "boom"
-                        | "high_profile_target"
-                        | "psychographics"
-                        | "traffic_accident"
-                        | "backroom_machinations"
-                        | "bigger_picture"
-                        | "end_of_the_line"
-                        | "greasing_the_palm"
-                        | "hypoxia"
-                        | "ip_enforcement"
-                        | "predictive_planogram"
-                        | "retribution"
-                        | "shipment_from_vladisibirsk"
-                        | "trust_operation"
-                        | "unleash"
-                )
+                id.card().kind == Kind::Operation
+                    && definition(**id).is_some_and(|d| {
+                        d.requires_tags()
+                            || d.tag_scaled_damage()
+                            || d.tag_placement().is_some()
+                            || d.agenda_recovery().is_some()
+                            || d.play.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    Effect::GainOrDraw {
+                                        both_if_tagged: true,
+                                        ..
+                                    }
+                                )
+                            })
+                            || d.install_order(false)
+                                .and_then(|i| i.after)
+                                .is_some_and(|after| {
+                                    matches!(
+                                        after(Installed {
+                                            tagged: true,
+                                            removable_tags: 1,
+                                            source_advancement: 0
+                                        }),
+                                        Some(Benefit::OfferTagForAdvancement)
+                                    )
+                                })
+                    })
             })
             .map(|(_, count)| usize::from(*count))
             .sum::<usize>();
@@ -735,8 +769,11 @@ impl Seat<'_> {
                     if !trace.success.iter().any(|e| matches!(e, Effect::Tag(1..))) {
                         return false;
                     }
-                    let runner = &self.view.runner;
-                    (1 + runner.link + runner.credits - i64::from(trace.base)).max(0)
+                    let bid = self.trace_boost_needed(i64::from(trace.base));
+                    if bid > self.trace_limit() {
+                        return false;
+                    }
+                    bid
                 }
                 _ => return false,
             };
@@ -992,6 +1029,7 @@ impl Seat<'_> {
         // Only schedule a transaction whose credit gain we can account for.
         let first_only = |a: &Offer| rules(a).is_some_and(|d| d.requires_first_action());
         if first_only(plan)
+            || plan.kind == "credit" && self.funds_locked_install()
             || (installed.is_some_and(|p| p.kind == Kind::Operation) && income(plan).is_none())
         {
             return None;
@@ -1112,10 +1150,37 @@ impl Seat<'_> {
         (priority > next.credit_priority() && !better).then_some(draw)
     }
 
+    /// Use the same public requirement for installation and its follow-up
+    /// advances. Only discounts already active in this room are free.
+    fn staging_need(&self, id: Option<PrintId>, face: &Card, site: &Server) -> i64 {
+        let Some(id) = id.filter(|_| self.level == ARCHITECT) else {
+            return i64::from(face.advancement.unwrap_or(5));
+        };
+        let discount: i64 = site
+            .root
+            .iter()
+            .filter(|p| p.rezzed)
+            .map(score::discount)
+            .sum();
+        let quoted = self
+            .hand
+            .iter()
+            .find(|p| p.id == Some(id))
+            .and_then(|p| p.advancement);
+        match quoted {
+            Some(need) => (need - discount).max(0),
+            None if face.advancement.is_none() => 5,
+            None => self.estimated_requirement(id, discount),
+        }
+    }
+
     fn agenda_install(&self, action: &Offer, face: &Card, site: &Server) -> i64 {
         let points = i64::from(face.points.unwrap_or(0));
-        let needed = i64::from(face.advancement.unwrap_or(5));
-        if needed < self.clicks && needed + cost(action) <= self.credits {
+        let needed = self.staging_need(action.id, face, site);
+        if needed < self.clicks
+            && needed + cost(action) <= self.credits
+            && !self.blocks_same_turn_score(action)
+        {
             return if near_win(&self.view.corp, points) {
                 290
             } else {
@@ -1184,7 +1249,7 @@ impl Seat<'_> {
         change: defense::Layer<'_>,
     ) -> i64 {
         let points = i64::from(face.points.unwrap_or(0));
-        let needed = i64::from(face.advancement.unwrap_or(5));
+        let needed = self.staging_need(id, face, site);
         if site.ice.is_empty() && !matches!(change, defense::Layer::Outside(_)) {
             return 0;
         }
@@ -1424,6 +1489,9 @@ impl Seat<'_> {
                 }) {
                     return if grip == 0 { 60 * clicks } else { 50 };
                 }
+                if let Some(rank) = self.terminal_trace_priority(action) {
+                    return rank;
+                }
                 if face.has_subtype("terminal")
                     && d.play.iter().any(|e| matches!(e, Effect::Tag(_)))
                 {
@@ -1436,7 +1504,36 @@ impl Seat<'_> {
                         0
                     };
                 }
+                if swaps_scores(d) {
+                    return if self.score_exchange().is_some() {
+                        340
+                    } else {
+                        0
+                    };
+                }
+                // A routine tag trace needs both the play cost and
+                // a bid we will actually make. Tactical wins precede
+                // ordinary ranks and may override the bid ceiling.
+                if let Some(trace) = d.trace.filter(|t| t.single_tag()) {
+                    let bid = self.trace_boost_needed(i64::from(trace.base));
+                    if bid > self.trace_limit() || bid > self.credits - cost(action) {
+                        return 0;
+                    }
+                }
                 let hit = self.strike(action, d, runner.tags);
+                // The damage planner gets first choice of a funded
+                // lethal pair. Keep a single hit for that window if
+                // the Runner has time and room to refill.
+                if self.level == ARCHITECT
+                    && fixed_tag_hit(d)
+                    && hit.damage <= grip
+                    && runner.deck > 0
+                    && runner.limit >= hit.damage
+                    && self.view.corp.deck > 3
+                    && !self.score_after_hit(action, hit.damage, hit.tags)
+                {
+                    return 10;
+                }
                 if self.level == ARCHITECT
                     && self.opponent.is_some()
                     && hit.tags < 0
@@ -1615,7 +1712,7 @@ impl Seat<'_> {
                     && (self.tempo_asset(d)
                         || self.scoring_asset(action.id, d)
                         || end_with_tag(d)
-                        || d.access_tags().is_some()) =>
+                        || trap_fee(d).is_some()) =>
             {
                 if end_with_tag(d) {
                     if self.view.runner.tags > 0 || self.tag_payoffs() {
@@ -1623,8 +1720,8 @@ impl Seat<'_> {
                     } else {
                         0
                     }
-                } else if let Some(hit) = d.access_tags() {
-                    if self.credits >= i64::from(hit.credits) && self.tag_payoffs() {
+                } else if let Some(fee) = trap_fee(d) {
+                    if self.credits - cost(action) >= fee && self.tag_payoffs() {
                         34
                     } else {
                         0
@@ -1708,6 +1805,9 @@ impl Seat<'_> {
                             .any(|p| p.id == action.id)
                 {
                     return 0;
+                }
+                if let Some(rank) = self.contested_upgrade(action, d, target) {
+                    return rank;
                 }
                 if purge::purge_upgrade(d) {
                     let central = name == "rd" || name == "hq" && self.hand.iter().any(agenda);

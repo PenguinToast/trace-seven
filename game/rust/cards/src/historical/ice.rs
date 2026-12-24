@@ -672,7 +672,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::AccessedOutsideArchives, |_| {
-                crate::behavior::paid_trigger(Side::Corp, 3, |g| g.queue(&[Effect::EncounterCopy]))
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::PayToTrigger,
+                    yes: Branch::steps(Label::Optional, &[Effect::EncounterCopy])
+                        .paying(crate::behavior::Price::credits(3)),
+                    no: Branch::steps(Label::Optional, &[]),
+                })
             })],
             order_rule: Some(&crate::orders::Rule::Target(
                 crate::selection::Target::RETURN_TO_GRIP,
@@ -932,11 +938,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                             &Number("Pay {0}₡", 2),
                             &Key("Draw 1 card"),
                         )),
-                        yes: Branch::new(Label::Answer, |g| {
-                            g.queue(&[Effect::DrawFor(Side::Runner, 1)])
-                        })
-                        .paying(crate::behavior::Price::credits(2)),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        yes: Branch::steps(Label::Answer, &[Effect::DrawFor(Side::Runner, 1)])
+                            .paying(crate::behavior::Price::credits(2)),
+                        no: Branch::steps(Label::Answer, &[]),
                     })
                 }),
             ],

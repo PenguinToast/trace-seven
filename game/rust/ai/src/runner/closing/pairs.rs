@@ -525,6 +525,93 @@ impl Seat<'_> {
         (gain > baseline).then_some(other)
     }
 
+    /// A new rez or a costly outer encounter can change the price
+    /// of continuing. Compare just the remaining trip from this paid
+    /// movement window against contesting another scoring room.
+    pub(crate) fn preserve_contest(&self, site: &Server, ahead: usize) -> bool {
+        use crate::runner::race::Wallet;
+
+        let v = self.view;
+        let Some(run) = &v.run else { return false };
+        if self.level != ARCHITECT
+            || self.clicks <= 0
+            || v.phase != "movement"
+            || ahead == 0
+            || ahead > site.ice.len()
+            || !matches!(site.id.as_str(), "hq" | "rd")
+            || !site.root.is_empty()
+            || run.source.is_some()
+            || run.temporary
+            || self.memory.runs.goal.is_some()
+            || near_win(&v.runner, 3)
+            || !v
+                .servers
+                .iter()
+                .any(|s| !matches!(s.id.as_str(), "hq" | "rd" | "archives") && !s.root.is_empty())
+        {
+            return false;
+        }
+        // A hidden layer, alternative payment or selective break might
+        // preserve both runs. Require a known stop, no optional trade,
+        // and an ordinary single access without another success reward.
+        let inner = &site.ice[..ahead];
+        let grip = self.hand.len() as i64;
+        if inner.iter().any(|p| {
+            !p.rezzed
+                || !p.hosted.is_empty()
+                || self.native_break(p, self.breaks_needed(p)).is_some()
+                || !p
+                    .subs
+                    .iter()
+                    .any(|row| row.unresolved() && row.effect.end == Some("run"))
+                || !self.float_candidates(p).is_empty()
+        }) || self.access_width(site.id == "rd", Access::None, None) > 1
+            || self.known_steal_cost(site).is_some()
+            || self.success_payoff(&site.id)
+            || self.breach_reward(&site.id).is_some()
+            || self
+                .success_budget(grip)
+                .is_some_and(|p| p.drawn > 0 || p.bank > self.credits)
+            || self.jack_effects().1 > 0
+        {
+            return false;
+        }
+        let before = self.balances();
+        let Some(left) =
+            self.float_finish(site, inner, self.encounter_wallet(site), Default::default())
+        else {
+            return false;
+        };
+        if left.cash >= before.cash {
+            return false;
+        }
+        let after = Wallet {
+            cash: left.cash,
+            clicks: left.clicks,
+            grip: left.grip,
+            ..before
+        };
+        let lost = self.lost_contest(Some(&site.id), before, after);
+        if lost <= 0. {
+            return false;
+        }
+        let Some(rows) = self.possible_accesses(&site.id) else {
+            return false;
+        };
+        let mut expected = 0.;
+        for row in rows {
+            if let Some(points) = row.cards.first().and_then(|c| prize(c.print, false)) {
+                if near_win(&v.runner, points as i64) {
+                    return false;
+                }
+                expected += points as f64 * row.probability;
+            }
+        }
+        // Even denying those points to the Corp is worth less than
+        // the other room. The usual failed-run memory guards retries.
+        lost > expected * 2.
+    }
+
     /// The launch has already happened. Jacking out does not refund its
     /// click, but can preserve the only viable second attack.
     pub(crate) fn protect_follow_up(&self, site: &Server) -> bool {

@@ -8,8 +8,6 @@ use trace7_rules::cards::{
 };
 
 const BIO: &str = "bio_ethics_association";
-const CYBER: &str = "cybernetics_division_humanity_upgraded";
-const CHIPS: &str = "self_destruct_chips";
 const EMP: &str = "neural_emp";
 const LEAK: &str = "data_leak_reversal";
 
@@ -74,30 +72,6 @@ impl Seat<'_> {
         let turn = v.phase == "action" && v.active.is_corp() && v.run.is_none();
         if turn && let Some(action) = self.protected_mill() {
             return Some(action);
-        }
-        if base == CYBER && v.runner.limit <= 0 {
-            let chips = |a: &Offer| name(a) == CHIPS;
-            if turn {
-                if let Some(index) = v.offers.iter().position(|a| {
-                    a.kind == "advance"
-                        && chips(a)
-                        && v.servers
-                            .iter()
-                            .flat_map(|s| &s.root)
-                            .any(|p| Some(&p.uid) == a.card.as_ref() && left(p) > 0)
-                }) {
-                    return Some(index);
-                }
-                if self.hand.iter().any(|p| name(p) == CHIPS) {
-                    return self.operation("mushin_no_shin");
-                }
-            } else if v
-                .focus
-                .as_ref()
-                .is_some_and(|p| name(p) == "mushin_no_shin")
-            {
-                return v.offers.iter().position(chips);
-            }
         }
         let attrition = matches!(
             base,

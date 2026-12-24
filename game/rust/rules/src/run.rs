@@ -26,6 +26,7 @@ pub(crate) mod at_pass;
 pub mod cascade;
 mod copying;
 pub(crate) use batch::Batch;
+pub(crate) use copying::can_copy_stop;
 pub(crate) mod archive_host;
 mod archives;
 mod breach;

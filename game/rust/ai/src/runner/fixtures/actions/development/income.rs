@@ -25,6 +25,18 @@ fn installed_payout_unlocks_a_held_income_event_with_two_clicks() {
 }
 
 #[test]
+fn use_the_discount_for_the_held_resource_without_paying_full_price() {
+    let mut p = access_position(json!({
+        "clicks":3, "runner":{"credits":9,"hand":["career_fair","earthrise_hotel","mimic","mimic"]}
+    }));
+    p.opponent = list(json!({"hedge_fund":8}));
+    let action = step(&mut p);
+    assert_eq!(action.id, Some(print("career_fair")));
+    assert!(p.game.rig.iter().any(|p| p.id == print("earthrise_hotel")));
+    assert_eq!(p.game.runner.credits, 8);
+}
+
+#[test]
 fn protection_draw_also_earns_income() {
     let mut p =
         access_position(json!({"clicks":1,"rig":["professional_contacts"],"runner":{"credits":5}}));
@@ -249,5 +261,27 @@ fn a_planned_refill_earns_cash_without_giving_up_a_basic_draw_bonus() {
         assert_eq!(step(&mut p).kind, action);
         assert_eq!(p.game.runner.credits, cash);
         assert_eq!(p.game.runner.hand.len(), cards);
+    }
+}
+
+#[test]
+fn a_sponsored_purchase_prices_and_resolves_its_damage_after_installing() {
+    for size in [1, 5] {
+        let mut hand = vec!["earthrise_hotel"];
+        hand.resize(size, "mimic");
+        let mut p = access_position(json!({"clicks":3, "runner":{"credits":7,"hand":hand}}));
+        p.game.runner.identity.id = print("topan_ormas_leader");
+        p.opponent = list(json!({"hedge_fund":8}));
+        let action = step(&mut p);
+        assert_eq!(
+            action.id == Some(print("topan_ormas_leader")),
+            size > 1,
+            "{action:?}"
+        );
+        if size > 1 {
+            assert!(p.game.rig.iter().any(|p| p.id == print("earthrise_hotel")));
+            assert_eq!(p.game.runner.credits, 5);
+            assert_eq!(p.game.runner.hand.len(), 3);
+        }
     }
 }

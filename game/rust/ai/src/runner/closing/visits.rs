@@ -41,8 +41,11 @@ impl Spend {
     /// The common terminal cost of a sequence, including missed accesses.
     /// Only permanent expenses carry across runs. A profitable setup may
     /// offset expenses, but cannot create value from an empty itinerary.
-    fn sequence_cost(self, visits: usize, installed: bool) -> f64 {
-        (0.7 * self.clicks as f64 + 0.38 * self.credits as f64 + 0.45 * self.cards as f64
+    fn sequence_cost(self, seat: &Seat<'_>, visits: usize, installed: bool) -> f64 {
+        let grip = (seat.hand.len() as i64 - self.cards).max(0);
+        let cash = seat.cash_price(seat.credits, self.credits)
+            + seat.funded_followup(seat.credits, self.credits, grip, seat.clicks - self.clicks);
+        (0.7 * self.clicks as f64 + 0.38 * cash + 0.45 * seat.grip_price(grip, self.cards)
             - 0.55 * f64::from(installed))
         .max(0.)
             + 0.5 * visits as f64
@@ -267,7 +270,7 @@ impl Seat<'_> {
                 credits: self.credits - entry.funds.cash,
                 cards: self.hand.len() as i64 - entry.funds.cards,
             };
-            let gain = access.value - (1. - access.win) * spent.sequence_cost(1, false);
+            let gain = access.value - (1. - access.win) * spent.sequence_cost(self, 1, false);
             if access.safe && access.win > 0. && gain > value {
                 value = gain;
                 best = Some(Proposal {
@@ -349,6 +352,23 @@ impl Seat<'_> {
         Some((pile, first))
     }
 
+    /// On the final click at match point next turn's purchase may
+    /// never happen. Compare a planned second breach to the actual
+    /// fallback instead of requiring a fresh sequence's premium.
+    fn finish_floor(&self, trip: &Trip<'_>, pilot: usize, warm: bool) -> f64 {
+        let offer = &self.view.offers[pilot];
+        if warm
+            && self.clicks == trip.pass.clicks
+            && near_win(&self.view.corp, 2)
+            && offer.kind == "credit"
+        {
+            let cash = self.credits + 1;
+            0.38 * (self.cash_price(cash, 1)
+                + self.funded_followup(cash, 1, self.hand.len() as i64, 0))
+        } else {
+            MIN_VALUE
+        }
+    }
     fn choose_visits(&self, trip: &Trip<'_>, pilot: usize, warm: bool) -> Option<Line> {
         let selected = &self.view.offers[pilot];
         let refill = matches!(trip.pile, Pile::Hq { .. })
@@ -403,7 +423,9 @@ impl Seat<'_> {
                     best = Some(line);
                 }
                 let shorter = previous.replace(value);
-                if value < MIN_VALUE || shorter.is_some_and(|p| p >= value) {
+                if value < self.finish_floor(trip, pilot, warm)
+                    || shorter.is_some_and(|p| p >= value)
+                {
                     continue;
                 }
                 if !warm && visits == 1 && !(same && prep.extra > 0) {
@@ -505,7 +527,7 @@ impl Seat<'_> {
             credits: self.credits - cash,
             cards: self.hand.len() as i64 - kept,
         }
-        .sequence_cost(visits, prep.extra > 0);
+        .sequence_cost(self, visits, prep.extra > 0);
         Some(win * (WIN - 0.25 * n as f64) - (1. - win) * spent)
     }
 }

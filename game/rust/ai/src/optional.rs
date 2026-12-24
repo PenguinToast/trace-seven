@@ -21,6 +21,12 @@ impl Seat<'_> {
             TurnQuestion::Instruction(Effect::TrashTopRd) if self.corp() => {
                 self.sell_rd_top(self.view.focus.as_ref()?.print()?)
             }
+            TurnQuestion::Instruction(Effect::Corp(
+                trace7_rules::cards::CorpEffect::SelectCards(
+                    trace7_rules::cards::Selection::OfferFaceup,
+                ),
+            )) if self.corp() => self.disclose_agenda(),
+            TurnQuestion::Instruction(Effect::Gain(n)) => n > 0,
             TurnQuestion::Instruction(Effect::Take(n)) if self.corp() => n > 0,
             TurnQuestion::Instruction(Effect::Damage(_, n)) if self.corp() => n > 0,
             TurnQuestion::Instruction(Effect::Corp(trace7_rules::cards::CorpEffect::Purge))
@@ -53,9 +59,56 @@ impl Seat<'_> {
                 }
                 true
             }
+            TurnQuestion::FlipForCreditOrDraw if !self.corp() => true,
+            TurnQuestion::ClicksForDelayedTag(n, tags) if !self.corp() => {
+                // Extra actions this turn cannot clear a tag arriving at turn end.
+                let total = self.view.runner.tags + i64::from(tags);
+                n > 0 && (tags == 0 || self.keep_tag(total) || self.minor_tag(total))
+            }
+            TurnQuestion::Instruction(Effect::DrawFor(trace7_rules::Side::Corp, 1))
+                if !self.corp() =>
+            {
+                self.force_corp_draw()
+            }
             _ => return None,
         };
         Some(if answer == take { 121 } else { 0 })
+    }
+
+    fn force_corp_draw(&self) -> bool {
+        let corp = &self.view.corp;
+        if corp.deck <= 1 {
+            return true;
+        }
+        let memory = &self.memory.knowledge;
+        let agenda = |p: PrintId| p.card().kind == Kind::Agenda;
+        let head = memory.top().map(agenda);
+        // Preserve a known prize, or refresh a disappointing access.
+        if let Some(run) = self
+            .view
+            .run
+            .as_ref()
+            .filter(|r| !r.no_access && !r.no_steal)
+        {
+            if run.server == "hq" {
+                if let Some(valuable) = head {
+                    return valuable;
+                }
+                if memory.known_hq().any(agenda) {
+                    return false;
+                }
+                if memory.known_hq().count() == corp.hand_size {
+                    return true;
+                }
+            } else if run.server == "rd"
+                && let Some(valuable) = head
+            {
+                return !valuable;
+            }
+        }
+        // Otherwise press a full HQ without giving a card-starved Corp
+        // another option to play for free.
+        corp.hand_size as i64 >= corp.limit
     }
 
     fn bypass(&self, a: &Offer) -> bool {
@@ -210,10 +263,28 @@ impl Seat<'_> {
                     }
                 }
                 Interaction::GainCredits(n) => take(*n > 0),
+                Interaction::ExchangeStolen(uid) => self.stolen_exchange(a, uid)?,
                 Interaction::AddCounters(n) => take(*n > 0),
                 Interaction::Draw(n) => take(*n > 0 && self.view.runner.deck > 0),
                 Interaction::OptionalDraw(n) => {
-                    take(a.answer? == (*n > 0 && self.view.runner.deck > 0))
+                    let runner = &self.view.runner;
+                    let cards = i64::from(*n).min(runner.deck);
+                    let fee = self
+                        .view
+                        .offers
+                        .iter()
+                        .find(|o| o.answer == Some(true))
+                        .map_or(0, |o| o.credit_cost + o.click_cost);
+                    // Price both answers against the same offer. A draw
+                    // during subroutine resolution can cover the remaining
+                    // rows and the hit for an incomplete encounter.
+                    let hit = self.ice().map_or(0, |ice| self.unbroken_damage(ice));
+                    let useful = cards > 0
+                        && runner.draw_limit != Some(0)
+                        && (fee == 0
+                            || hit > 0 && runner.hand_size as i64 <= hit
+                            || (runner.hand_size as i64) < runner.limit && fee <= cards);
+                    take(a.answer? == useful)
                 }
                 Interaction::OptionalSabotage(terms) => {
                     let useful = terms.draw > 0 && self.view.runner.deck > 0
@@ -287,6 +358,19 @@ impl Seat<'_> {
             return Some(take(false));
         }
         let rule = rules(source)?;
+        if let Some(useful) = self.buy_encounter_subtype(source) {
+            return Some(take(useful));
+        }
+        // The power-limited R&D filter clears a known miss from the
+        // next breach and advances a draw payout. The other filter
+        // costs a tag, so this calculation doesn't apply to it.
+        if rule.reaction(trace7_rules::Event::LeftRdCard).is_some()
+            && trace7_rules::cards::effects(source.id?, trace7_rules::Event::Emptied)
+                .any(|e| matches!(e, Effect::Draw(_)))
+            && let Some(seen) = self.view.accessing.as_ref().and_then(|p| p.id)
+        {
+            return Some(take(seen.card().kind != Kind::Agenda));
+        }
         if let Some(required) = rule.root_install_draw_cost() {
             return Some(take(self.view.runner.deck >= required));
         }

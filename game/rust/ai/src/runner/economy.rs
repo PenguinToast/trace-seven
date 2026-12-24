@@ -151,6 +151,60 @@ impl Seat<'_> {
         Some(remaining)
     }
 
+    /// Secure a first source of repeated cash early. Quote a real
+    /// purchase or a paid stack search, including the memory released
+    /// by the tutor. Never assume the registered copy is still there.
+    pub(crate) fn income_purchase(&self) -> Option<(PrintId, i64)> {
+        self.income_target().map(|(source, _, fee)| (source, fee))
+    }
+
+    pub(super) fn income_target(&self) -> Option<(PrintId, PrintId, i64)> {
+        if self.level != ARCHITECT
+            || !self.practice
+            || near_win(&self.view.corp, 2)
+            || self
+                .rig()
+                .any(|p| p.id.is_some_and(development::repeatable))
+        {
+            return None;
+        }
+        let space = self.view.runner.max_memory - self.view.runner.memory;
+        let size = |id: PrintId| i64::from(id.card().memory.unwrap_or_default());
+        let income = |id: PrintId| id.card().kind == Kind::Program && development::repeatable(id);
+        let price = |id: PrintId| i64::from(id.card().cost.unwrap_or_default());
+        if let Some(id) = self
+            .hand
+            .iter()
+            .filter_map(|p| p.id)
+            .find(|&id| income(id) && size(id) <= space)
+        {
+            return Some((id, id, (price(id) - self.program_discount(true)).max(0)));
+        }
+        let tutor = |p: &Seen| {
+            let id = p.id?;
+            let fee = definition(id)?.program_search_fee()?;
+            Some((id, i64::from(fee)))
+        };
+        let (source, fee, room) = self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(tutor)
+            .map(|(id, fee)| (id, fee, space + size(id)))
+            .chain(
+                self.hand
+                    .iter()
+                    .filter_map(tutor)
+                    .filter(|(id, _)| size(*id) <= space)
+                    .map(|(id, fee)| (id, price(id) + fee, space)),
+            )
+            .next()?;
+        self.remaining_stack()?
+            .into_iter()
+            .filter(|&(id, n)| n > 0 && income(id) && size(id) <= room)
+            .map(|(id, _)| (source, id, fee + price(id)))
+            .min_by_key(|&(_, _, fee)| fee)
+    }
+
     fn remaining_income(&self) -> Option<Vec<(u16, Income)>> {
         let mut outs: Vec<_> = self
             .remaining_stack()?
@@ -174,7 +228,7 @@ impl Seat<'_> {
 
     /// Count damage from the installed copies the Runner has actually
     /// seen. A replacement in the same server has a different handle.
-    pub(super) fn start_damage(&self) -> i64 {
+    pub(crate) fn start_damage(&self) -> i64 {
         self.view
             .servers
             .iter()
@@ -211,6 +265,13 @@ impl Seat<'_> {
         }
         if let Some(score) = self.response_reserve(draw) {
             return score;
+        }
+        if !draw
+            && self
+                .income_purchase()
+                .is_some_and(|(_, fee)| self.credits < fee)
+        {
+            return 80;
         }
         let defended = self.view.servers.iter().any(|s| !s.ice.is_empty());
         if draw {
@@ -276,16 +337,7 @@ impl Seat<'_> {
             }
             return if self.level == ARCHITECT { 42 } else { 32 };
         }
-        let basic = if self.level == ARCHITECT
-            && (2..5).contains(&self.credits)
-            && self
-                .hand
-                .iter()
-                .filter_map(|p| Income::from_print(p.id?, None))
-                .any(|event| event.cost == 5 && event.credits - event.cost >= 4)
-        {
-            71
-        } else if self.credits < 2 {
+        let basic = if self.credits < 2 {
             50
         } else if self.credits >= self.money_goal() {
             SURPLUS_CREDIT
@@ -294,7 +346,7 @@ impl Seat<'_> {
         } else {
             24
         };
-        basic.max(self.fund_remote())
+        basic.max(self.credit_for_play()).max(self.fund_remote())
     }
 
     pub(super) fn economy_search(&self) -> Option<usize> {

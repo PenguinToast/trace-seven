@@ -22,6 +22,19 @@ fn power_income(d: &Definition) -> Option<i64> {
         })
 }
 
+/// Some hosts automatically pay part of a staged installation each turn.
+pub(super) fn stages_install(id: PrintId) -> bool {
+    use trace7_rules::cards::selection::{RunnerPile, StorageStep};
+    definition(id).is_some_and(|d| d.storage.is_some())
+        && effects(id, Event::TurnStarted).any(|e| {
+            matches!(
+                e,
+                Effect::RunnerPile(RunnerPile::Storage(StorageStep::SpendPower))
+                    | Effect::Runner(RunnerEffect::OfferHeldInstall(1..))
+            )
+        })
+}
+
 impl Seat<'_> {
     pub(crate) fn install_core(&self, id: PrintId) -> i64 {
         effects(id, Event::Installed)
@@ -86,7 +99,11 @@ impl Seat<'_> {
             return None;
         }
         let discount = self.worth_discount(card, d);
-        if self.installed(&card.id) && !discount && !self.refresh_income(id, d) {
+        if self.installed(&card.id)
+            && !discount
+            && !self.refresh_income(id, d)
+            && !self.widens_access(card, d)
+        {
             return None;
         }
         if card.has_subtype("console")
@@ -209,8 +226,43 @@ impl Seat<'_> {
             && i64::from(id.card().cost.unwrap_or(0)) <= self.credits + self.program_discount(true)
     }
 
+    pub(super) fn can_stage(&self, source: PrintId, child: PrintId) -> bool {
+        let c = child.card();
+        source != child
+            && c.cost.unwrap_or_default() >= 2
+            && !self.installed(child.name())
+            && (!c.has_subtype("console")
+                || !self
+                    .rig()
+                    .filter_map(printed)
+                    .any(|p| p.has_subtype("console")))
+            && definition(source)
+                .and_then(|d| d.storage)
+                .is_some_and(|h| h.permits_print(source, child))
+    }
+
     pub(super) fn storage_priority(&self, a: &Offer, d: &Definition) -> Option<i64> {
         self.opponent?;
+        use trace7_rules::cards::selection::{RunnerPile, StorageStep};
+        if let Some(id) = a.id.filter(|id| stages_install(*id))
+            && a.direct_ability().is_some_and(|b| {
+                matches!(
+                    b.effects(),
+                    [Effect::RunnerPile(RunnerPile::Storage(StorageStep::Host))]
+                )
+            })
+        {
+            let host = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))?;
+            let useful = host.stored_count == 0
+                && host.hosted.is_empty()
+                && self.view.runner.tags == 0
+                && self
+                    .hand
+                    .iter()
+                    .filter_map(|p| p.id)
+                    .any(|child| self.can_stage(id, child));
+            return Some(if useful { 75 } else { 0 });
+        }
         d.storage?.install?;
         let host = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))?;
         if a.ability_mode == Some("install") {

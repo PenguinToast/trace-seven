@@ -179,3 +179,114 @@ fn drain_only_pool_credits_and_keep_the_advancement_against_run_credits() {
     assert_eq!(t.game.runner.credits, 2);
     assert_eq!(t.game.run.as_ref().unwrap().credits, 4);
 }
+
+#[test]
+fn reveal_two_useful_rows_without_spending_the_cards_in_hq() {
+    let mut t = Office::standard();
+    t.live("galahad", "hq");
+    t.add("excalibur");
+    let stop = t.add("galahad");
+    let hit = t.add("merlin");
+    attack(&mut t, "hq");
+    for _ in 0..20 {
+        if t.game.side == Corp && t.observe().offers.iter().any(|a| a.kind == "select") {
+            break;
+        }
+        t.pass();
+    }
+    let picks = [t.step().id, t.step().id];
+    for print in ["merlin", "galahad"] {
+        assert!(
+            picks.contains(&Some(trace7_rules::id(print).unwrap())),
+            "{picks:?}"
+        );
+    }
+    assert!(t.in_hq(stop) && t.in_hq(hit));
+}
+
+#[test]
+fn muting_a_central_access_resource_is_worth_the_gift_only_while_loaded() {
+    for power in [0, 2] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 10;
+        t.put("klevetnik", "rd");
+        let resource = t.rig("the_twinning");
+        t.game.piece_mut(resource).unwrap().power = power;
+        attack(&mut t, "rd");
+        for _ in 0..12 {
+            if t.game.side == Corp && t.observe().offers.iter().any(|a| a.kind == "rez") {
+                break;
+            }
+            t.pass();
+        }
+        t.choose(|a| a.kind == "rez");
+        let chosen = t.pick();
+        if power > 0 {
+            assert_eq!(chosen.card, t.handle(resource), "{chosen:?}");
+        } else {
+            assert!(crate::choices::closes_selection(&chosen), "{chosen:?}");
+        }
+    }
+}
+
+#[test]
+fn recover_a_prize_from_archives_but_keep_it_off_an_attacked_rd() {
+    for (site, want) in [("archives", "offworld_office"), ("rd", "hedge_fund")] {
+        let mut t = Office::standard();
+        t.identity("seidr_laboratories_destiny_defined");
+        t.live("enigma", site);
+        for id in ["offworld_office", "hedge_fund"] {
+            let mut card = t.copy(id);
+            card.faceup = true;
+            t.game.corp.discard.push(card);
+        }
+        attack(&mut t, site);
+        for _ in 0..20 {
+            if t.game.side == Corp && t.observe().offers.iter().any(|a| a.kind == "select") {
+                break;
+            }
+            t.pass();
+        }
+        let chosen = t.step();
+        assert_eq!(
+            chosen.id,
+            Some(trace7_rules::id(want).unwrap()),
+            "{chosen:?}"
+        );
+        assert_eq!(t.game.corp.deck[0].id.name(), want);
+    }
+}
+
+#[test]
+fn a_second_encounter_can_finish_the_grip_without_rezzing_again() {
+    let mut t = Office::standard();
+    let mut scored = t.copy("sisyphus_protocol");
+    scored.faceup = true;
+    scored.agenda = 2;
+    t.game.corp.scored.push(scored);
+    t.game.corp.credits = 1;
+    t.game.runner.hand.clear();
+    t.add("sure_gamble");
+    t.live("anemone", "rd");
+    attack(&mut t, "rd");
+    for _ in 0..36 {
+        if t.game.side == Corp
+            && t.observe()
+                .offers
+                .iter()
+                .any(|a| a.mode.as_deref() == Some("pay"))
+        {
+            assert!(t.game.runner.hand.is_empty());
+            assert_eq!(t.step().mode.as_deref(), Some("pay"));
+            return;
+        }
+        let menu = t.game.actions();
+        t.apply(
+            menu.iter()
+                .find(|a| matches!(a, Action::Continue))
+                .unwrap_or(&menu[0])
+                .clone(),
+        );
+    }
+    panic!("missing repeated encounter");
+}

@@ -249,7 +249,15 @@ impl Seat<'_> {
             return None;
         }
         let room = self.view.servers.iter().find(|s| remote(s))?;
-        if !self.guard(room, self.credits).stop || room.root.iter().any(agenda) {
+        // A vacant slot already participates in ordinary development.
+        // Overriding that menu with the largest printed prize can stage
+        // a long agenda too late and expose it to a second Runner turn.
+        if !room
+            .root
+            .iter()
+            .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Asset))
+            || !self.guard(room, self.credits).stop
+        {
             return None;
         }
         self.view
@@ -259,7 +267,11 @@ impl Seat<'_> {
             .filter(|(_, a)| {
                 a.kind == "play" && a.server.as_deref() == Some(&room.id) && agenda(*a) && legal(a)
             })
-            .max_by_key(|(_, a)| printed(*a).and_then(|p| p.points))
+            .filter_map(|(i, a)| {
+                let rank = self.agenda_install(a, printed(a)?, room);
+                (rank > 0).then_some((i, rank))
+            })
+            .max_by_key(|&(i, rank)| (rank, std::cmp::Reverse(i)))
             .map(|(i, _)| i)
     }
 

@@ -56,6 +56,16 @@ impl Seat<'_> {
             return false;
         };
         let v = self.view;
+        if !run.no_access
+            && self.ambush_reply(
+                site,
+                grip + self.access_cover(&site.id, 0),
+                self.clicks,
+                v.corp.credits,
+            )
+        {
+            return true;
+        }
         if self.projected_success().is_none() && !self.exposed_to_response() {
             return false;
         }
@@ -161,6 +171,17 @@ impl Seat<'_> {
         let left = self.clicks - a.click_cost.max(1);
         let grip = self.hand.len() as i64;
         let threat = self.view.corp.points.max(r.points);
+        let ran = self.memory.runs.attempts() > 0 || r.successful_run;
+        if self.level == ARCHITECT
+            && left >= 0
+            && self.net_exposed(self.grip_after_draws(grip - 1, left), ran)
+            && !self.net_exposed(self.grip_after_draws(grip, self.clicks), ran)
+            && d.play_economy().draw == 0
+            && d.clear_or_draw().is_none()
+            && !d.play.iter().any(|e| matches!(e, Effect::GainClicks(_)))
+        {
+            return true;
+        }
         if self.opponent.is_none() || !self.exposed_to_response() || left < 0 {
             return false;
         }

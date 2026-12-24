@@ -8,6 +8,23 @@ pub(super) fn draw_charge(a: &trace7_rules::cards::Ability) -> bool {
     matches!(a.cost, Cost::ClickPower(_)) && matches!(a.effects(), [Effect::Draw(2..)])
 }
 
+/// Value the deposit and withdrawal as a single stream of income.
+/// Neither click pays at a fixed rate on its own.
+fn deposit(d: &Definition) -> Option<i64> {
+    let clicks = || {
+        d.abilities
+            .iter()
+            .filter(|a| a.once && matches!(a.cost, Cost::Click(1)))
+    };
+    if !clicks().any(|a| matches!(a.effects(), [Effect::TakeAll])) {
+        return None;
+    }
+    clicks().find_map(|a| match a.effects() {
+        [Effect::Load(n)] if *n >= 2 => Some(i64::from(*n)),
+        _ => None,
+    })
+}
+
 /// A sale leaves the outlet in play. Payments that also trash it cannot
 /// be valued as an ongoing source of income.
 pub(super) fn sells_rig(d: &Definition) -> bool {
@@ -82,7 +99,11 @@ impl Seat<'_> {
     }
 
     pub(super) fn money_goal(&self) -> i64 {
-        if self.level == ARCHITECT { 14 } else { 7 }
+        if self.level == ARCHITECT {
+            self.cash_reserve() + 8
+        } else {
+            7
+        }
     }
 
     /// With repeatable income, taper the value of the next cash click
@@ -200,7 +221,7 @@ impl Seat<'_> {
             // A copy on another ice cannot cover this host. Retain it
             // like a breaker for a known defense until the gap closes.
             100
-        } else if self.installed(&card.id) {
+        } else if self.installed(&card.id) && !self.widens_access(card, d) {
             0
         } else if let Some(b) = d.breaker {
             if self
@@ -497,6 +518,59 @@ impl Seat<'_> {
         if on_install > 0 && on_install >= self.hand.len() {
             return 0;
         }
+        if self.opponent.is_some() && investment::stages_install(id) {
+            let short = self.level == ARCHITECT && self.credits - price < 3;
+            return self.priced(if short { 51 } else { 65 }, price);
+        }
+        if deposit(d).is_some() {
+            return 71;
+        }
+        if let Some(value) = self.mill_install(id, d) {
+            return value;
+        }
+        let taxed = d
+            .modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::IceRezTax(1..)));
+        let drawn = effects(id, Event::IceRezzed)
+            .find_map(|effect| match effect {
+                Effect::Draw(n) => Some(i64::from(n)),
+                _ => None,
+            })
+            .unwrap_or_default()
+            .min(self.view.runner.deck);
+        if (taxed || drawn > 0) && self.layers().any(|ice| !ice.rezzed) {
+            return if taxed { 65 } else { 40 + 10 * drawn };
+        }
+        if self.level == ARCHITECT
+            && d.designated_run(trace7_rules::cards::selection::Site::Hq)
+                .is_some()
+        {
+            let best = ["hq", "rd", "archives"]
+                .into_iter()
+                .filter_map(|lane| self.delayed_route(id, lane))
+                .max()
+                .unwrap_or_default();
+            // The Corp has time to protect the target. Discount the
+            // current quote even when the current route is wide open.
+            return self.priced((best * 2 / 3).clamp(0, 74), price);
+        }
+        if central::pays_designated(id) {
+            // Funds for the next contest can come straight back on
+            // success. Reserve only the unrecovered part when an open
+            // central and a follow-up click make that possible.
+            let recovered = central::designated_balance(id)
+                .filter(|_| {
+                    self.clicks > 1
+                        && self.view.servers.iter().any(|site| {
+                            matches!(site.id.as_str(), "rd" | "hq" | "archives")
+                                && site.ice.is_empty()
+                                && self.arrival_succeeds(&site.id)
+                        })
+                })
+                .map_or(0, |(load, take)| load.min(take));
+            return self.priced(99, (price - recovered).max(0));
+        }
         if let Some((value, _)) = self.break_mark(id) {
             return self.priced(value, price);
         }
@@ -636,6 +710,31 @@ impl Seat<'_> {
                             && (r.accepts)(Spend::Install(t))
                     }))
         });
+        if recurring && !assignment && !draws_pay && !filter && self.opponent.is_some() {
+            use trace7_rules::cards::bonuses::CreditScope;
+            // Restricted recurring money won't fund an entry fee, steal,
+            // or event. Keep a cash reserve when buying it for future use.
+            if matches!(
+                d.credit_scope,
+                CreditScope::ProgramOrHardwareInstall
+                    | CreditScope::Program
+                    | CreditScope::Icebreaker
+            ) {
+                let r = &self.view.runner;
+                let base = if id.card().has_subtype("console") {
+                    if self.hand.iter().filter_map(printed).any(|card| {
+                        i64::from(card.memory.unwrap_or_default()) > r.max_memory - r.memory
+                    }) {
+                        71
+                    } else {
+                        60
+                    }
+                } else {
+                    56
+                };
+                return self.priced(base - 14 * i64::from(self.credits - price < 3), price);
+            }
+        }
         if self.level == ARCHITECT && !assignment && (filter || recurring || draws_pay) {
             return 71;
         }
@@ -644,7 +743,180 @@ impl Seat<'_> {
             let base = if assignment { 90 } else { 76 };
             return base - 2 * price - 5 * reserve;
         }
+        if self.opponent.is_some() && self.view.heist.is_none() {
+            let console = id.card().has_subtype("console");
+            // A console whose benefit targets an opposing installation
+            // can wait for a target or an actual memory shortage.
+            if console && let Some(t) = d.board_target.filter(|t| t.side.is_corp()) {
+                use trace7_rules::{cards::selection::BoardCard, observation::Orientation};
+                let ready = self.view.servers.iter().any(|site| {
+                    let remote = !matches!(site.id.as_str(), "hq" | "rd" | "archives");
+                    site.ice
+                        .iter()
+                        .map(|p| (p, true))
+                        .chain(site.root.iter().map(|p| (p, false)))
+                        .any(|(p, ice)| {
+                            let faceup = p.rezzed || p.orientation == Some(Orientation::Faceup);
+                            (t.filter)(BoardCard {
+                                print: p.id,
+                                ice,
+                                remote,
+                                rezzed: p.rezzed,
+                                faceup,
+                            })
+                        })
+                });
+                if !ready {
+                    return 0;
+                }
+            }
+            let access = d.timing.first_mark_breach.is_some()
+                || d.reaction(Event::LeftRdCard).is_some()
+                    && d.install_power().is_some_and(|n| n > 0);
+            let draw = effects(id, Event::Stolen).any(|e| matches!(e, Effect::Draw(1..)));
+            let income = effects(id, Event::Stolen).any(|e| matches!(e, Effect::Gain(1..)));
+            if console || access || draw || income {
+                let base = if console { 600 } else { 285 };
+                return self.delayed_setup(
+                    id.card(),
+                    price,
+                    base + 260 * i64::from(access)
+                        + 135 * i64::from(draw)
+                        + 130 * i64::from(income),
+                );
+            }
+        }
         0
+    }
+
+    /// For a single discounted installation, price the same legal
+    /// purchase twice. The event spends an extra grip card. Use it only
+    /// for meaningful savings that do not consume a needed defense.
+    pub(crate) fn via_discount(
+        &self,
+        d: &Definition,
+        launch: Option<&Offer>,
+    ) -> Option<(usize, i64)> {
+        use trace7_rules::cards::{RunnerEffect, selection::GripInstall};
+        let sponsor = launch.filter(|a| a.kind == "ability");
+        let line = if let Some(a) = sponsor {
+            let mode = a.direct_ability()?;
+            if !matches!(mode.cost, Cost::Click(1)) || mode.extra.is_some() {
+                return None;
+            }
+            mode.effects()
+        } else {
+            d.play
+        };
+        let [Effect::Runner(RunnerEffect::DiscountInstall { cards, amount, .. })] = line else {
+            return None;
+        };
+        if self.level != ARCHITECT
+            || *amount <= 1
+            || !matches!(
+                cards,
+                GripInstall::Any | GripInstall::Equipment | GripInstall::Resources
+            )
+        {
+            return None;
+        }
+        // A consumed event costs a grip card. A sponsor stays in play,
+        // but can trigger damage after the new card leaves the grip.
+        let extra = if let Some(a) = sponsor {
+            let mut damage = 0;
+            for e in trace7_rules::cards::effects(a.id?, trace7_rules::Event::SponsoredInstall) {
+                match e {
+                    Effect::Damage(trace7_rules::cards::behavior::Damage::Core, _) => return None,
+                    Effect::Damage(_, n) => damage += i64::from(n),
+                    _ => return None,
+                }
+            }
+            damage
+        } else {
+            1
+        };
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .rev()
+            .filter_map(|(i, o)| {
+                if o.secondary || o.play_warning || o.early_answer {
+                    return None;
+                }
+                let card = printed(o)?;
+                let suitable = match cards {
+                    GripInstall::Any => {
+                        matches!(card.kind, Kind::Program | Kind::Hardware | Kind::Resource)
+                    }
+                    GripInstall::Resources => card.kind == Kind::Resource,
+                    _ => matches!(card.kind, Kind::Hardware | Kind::Program),
+                };
+                if !suitable {
+                    return None;
+                }
+                let saved = if let Some(event) = launch {
+                    // Basic installs omit the implicit action click from
+                    // their price terms. Event terms quote it explicitly.
+                    if o.kind != "play" || event.click_cost > o.click_cost.max(1) {
+                        return None;
+                    }
+                    let saved = cost(o).min(i64::from(*amount)) - cost(event);
+                    let grip = self.hand.len() as i64 - 1 - extra;
+                    let cash = self.credits - cost(o) + saved;
+                    if saved < 2
+                        || grip < 0
+                        || cash < 0
+                        || sponsor.is_some()
+                            && (self.net_exposed(grip, false)
+                                || self.tag_damage_at(self.view.runner.tags, true) > grip
+                                || self.cash_price(cash, saved) <= self.grip_price(grip, extra))
+                        || self.response_risk(grip, cash, self.steal_threat())
+                    {
+                        return None;
+                    }
+                    saved
+                } else {
+                    if o.pick_purpose != Some("install") {
+                        return None;
+                    }
+                    // These offers already use the reduced price.
+                    (i64::from(card.cost.unwrap_or_default()) - cost(o))
+                        .clamp(0, i64::from(*amount))
+                };
+                let base = self.play(o);
+                (base > 0).then_some((i, base + 4 * saved))
+            })
+            .max_by_key(|(_, value)| *value)
+    }
+
+    /// Count distinct tools still to install. A completed rig cannot
+    /// recover the clicks spent opening and cashing out the source.
+    fn equipment_rebates(&self, id: PrintId) -> Option<i64> {
+        use trace7_rules::cards::{Event, effects};
+        let load = effects(id, Event::EquipmentInstalled).find_map(|e| match e {
+            Effect::Load(n) if n > 0 => Some(i64::from(n)),
+            _ => None,
+        })?;
+        let stack = self.remaining_stack();
+        let held = self.hand.iter().filter_map(|p| p.id);
+        let pending = stack
+            .iter()
+            .flat_map(|list| list.iter().filter_map(|(&id, &n)| (n > 0).then_some(id)));
+        let equipment = held
+            .chain(pending)
+            .filter(|p| {
+                matches!(p.card().kind, Kind::Hardware | Kind::Program)
+                    && !self.installed(&p.card().id)
+            })
+            .collect::<std::collections::BTreeSet<_>>();
+        // Without a complete registration, allow one new tool per
+        // eight remaining cards. This is an estimate, never spendable cash.
+        let unknown = stack
+            .is_none()
+            .then_some(self.view.runner.deck / 8)
+            .unwrap_or(0);
+        Some(load * (equipment.len() as i64 + unknown))
     }
 
     pub(super) fn setup_priority(&self, a: &Offer, d: &Definition) -> Option<i64> {
@@ -653,8 +925,40 @@ impl Seat<'_> {
         if a.id.is_some_and(|id| runs::run_event_refund(id) > 0) {
             return Some(self.priced(78, cost(a)));
         }
+        if let Some(value) = a.id.and_then(|id| self.mill_install(id, d)) {
+            return Some(value);
+        }
+        if hard && let Some(id) = a.id {
+            use trace7_rules::cards::{Event, effects};
+            if d.abilities
+                .iter()
+                .any(|ability| ability.central_access_target().is_some())
+                && effects(id, Event::HqOrRdEndedWithoutSteal)
+                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::Power(1..))))
+                && (self.view.corp.deck > 1 || self.view.corp.hand_size > 1)
+            {
+                return Some(self.priced(77, cost(a)));
+            }
+            if let Some(rebates) = self.equipment_rebates(id) {
+                let profitable = rebates > cost(a) + 2;
+                return Some(if profitable {
+                    self.priced(65, cost(a))
+                } else {
+                    0
+                });
+            }
+        }
         if sells_rig(d) {
             return Some(65);
+        }
+        // Preserve a discounted heap swap until the legal trade and
+        // encounter menus show whether the sacrificed coverage is spare.
+        if d.heap_install.is_some_and(|h| h.discount > 0)
+            && d.abilities.iter().any(|a| {
+                a.requirement == Some(trace7_rules::cards::ability::Requirement::ProgramTrade)
+            })
+        {
+            return Some(self.priced(60, cost(a)));
         }
         if free_recovery(d) {
             let short = hard && self.credits - cost(a) < 3;
@@ -668,6 +972,18 @@ impl Seat<'_> {
         }
         // A tutor reserves its search fee for a later decision. A finite
         // breaker is loaded when installed, with no per-break credit fee.
+        if let Some(id) = a.id
+            && (development::repeatable(id) || d.program_search_fee().is_some())
+            && self
+                .income_purchase()
+                .is_some_and(|(source, _)| source == id)
+        {
+            return Some(if development::repeatable(id) {
+                120
+            } else {
+                100
+            });
+        }
         if d.program_search_fee().is_some() {
             return Some(self.priced(60, cost(a)));
         }
@@ -779,6 +1095,21 @@ impl Seat<'_> {
         let uid = a.card.as_deref()?;
         let p = self.rig().find(|p| p.uid == uid)?;
         let saving = self.credits < self.money_goal();
+        if let Some(load) = deposit(d)
+            && let Some(ability) = a.direct_ability()
+        {
+            let stored = p.counters.credit;
+            match ability.effects() {
+                [Effect::Load(_)] if stored < 3 * load => {
+                    return Some(if saving { 56 } else { 20 });
+                }
+                [Effect::TakeAll] if stored >= 2 * load || stored >= load && self.credits < 2 => {
+                    return Some(if saving { 80 } else { 25 });
+                }
+                [Effect::Load(_) | Effect::TakeAll] => return Some(0),
+                _ => (),
+            }
+        }
         if let Some(ability) = a.direct_ability()
             && let Some(payout) = ability.payout
         {
@@ -794,7 +1125,14 @@ impl Seat<'_> {
                     }
                 }
                 Payout::TakeAllPlus(_) => {
-                    if saving && p.counters.credit >= 2 {
+                    // Preserve a growing fund for a larger withdrawal.
+                    // Planning a specific purchase can still spend it now.
+                    let growing = self.level == ARCHITECT
+                        && p.counters.credit < 4
+                        && p.id
+                            .and_then(|id| self.equipment_rebates(id))
+                            .is_some_and(|n| n > 0);
+                    if saving && p.counters.credit >= 2 && !growing {
                         74
                     } else {
                         0

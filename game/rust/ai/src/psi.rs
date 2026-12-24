@@ -393,6 +393,17 @@ impl Seat<'_> {
                 self.tag_hit(c.credits - b.amount as i64 + refund) >= r.hand_size as i64
             });
         }
+        // A bid that denies a non-winning steal can still lose a whole turn.
+        // Protect a funded finish elsewhere after applying the identity refund.
+        if corp
+            && bids
+                .iter()
+                .all(|b| b.outcomes[..replies].iter().all(|o| matches!(o, Value(_))))
+        {
+            retain(&mut bids, &|b| {
+                !self.spends_winning_score(c.credits - b.amount as i64 + refund)
+            });
+        }
         if bids.len() == 1 {
             return Some(bids[0].index);
         }

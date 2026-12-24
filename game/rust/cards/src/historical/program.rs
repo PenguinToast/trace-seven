@@ -9,6 +9,7 @@ use crate::selection::{Instead, Program, ProgramHost};
 use crate::shared::prelude::*;
 
 const HYPERDRIVER_CLICKS: u8 = 3;
+const OVERMIND_COUNTERS: Count = Count::UnusedMemory;
 
 // Match the current ice first. Otherwise maximize the number of rezzed
 // defenses covered and stay closest to the card's usual strength.
@@ -201,9 +202,10 @@ pub(crate) const CLOT: Definition = Definition {
     ..Definition::EMPTY
 };
 
+const PAINT_FEE: i16 = 2;
 const PAINTERS: &[Reaction] =
     &[
-        Reaction::optional(Event::EncounteredIce, |g| g.ability_credits() >= 2)
+        Reaction::optional(Event::EncounteredIce, |g| g.ability_credits() >= PAINT_FEE)
             .only_if(|g| !g.used()),
     ];
 
@@ -215,8 +217,8 @@ fn paint_ice(g: &mut dyn crate::behavior::Actions, class: Class) -> crate::behav
 fn paint(label: &'static Text, resolve: crate::behavior::Handler) -> Decision {
     Decision::Choose(Choice {
         side: Side::Runner,
-        prompt: Prompt::Message(Text::Join(&Number("Pay {0}₡", 2), label)),
-        yes: Branch::new(SelectionLabel::Answer, resolve).paying_ability(2),
+        prompt: Prompt::Message(Text::Join(&Number("Pay {0}₡", PAINT_FEE as i32), label)),
+        yes: Branch::new(SelectionLabel::Answer, resolve).paying_ability(PAINT_FEE),
         no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
     })
 }
@@ -1016,6 +1018,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             decline_encounter: true,
             breaker: Some(unlimited(Class::Barrier, 2, 3, 6)),
             reactions: PAINTERS,
+            encounter_subtype_fee: Some(PAINT_FEE),
             triggers: &[when(Event::EncounteredIce, |_| {
                 paint(&Key("barrier"), |g| paint_ice(g, Class::Barrier))
             })],
@@ -1028,6 +1031,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             decline_encounter: true,
             breaker: Some(fixed(Class::CodeGate, 1, 1, 2, 4)),
             reactions: PAINTERS,
+            encounter_subtype_fee: Some(PAINT_FEE),
             triggers: &[when(Event::EncounteredIce, |_| {
                 paint(&Key("code gate"), |g| paint_ice(g, Class::CodeGate))
             })],
@@ -2285,9 +2289,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         "overmind",
         &Definition {
             breaker: Some(power_break(Class::Any, 1)),
+            ai: &[crate::ai::Hint::InstallPowerBy(OVERMIND_COUNTERS)],
             triggers: &[when(Event::Installed, |_| {
                 Decision::Apply(|g| {
-                    let counters = g.count(Count::UnusedMemory).max(0);
+                    let counters = g.count(OVERMIND_COUNTERS).max(0);
                     g.queue(&[Effect::Runner(RunnerEffect::Power(counters))])
                 })
             })],

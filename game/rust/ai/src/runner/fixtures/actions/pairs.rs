@@ -367,3 +367,52 @@ fn a_blind_archives_miss_can_strengthen_a_breaker_or_scout_a_later_run() {
         }
     }
 }
+
+#[test]
+fn a_new_rez_can_put_the_remote_decoder_out_of_reach_mid_run() {
+    for (cash, save) in [(6, true), (7, false)] {
+        let mut p = position(
+            json!({
+                "clicks":3,
+                "corp":{"identity":BW, "credits":6,"deck":["hedge_fund","project_atlas","hedge_fund","hedge_fund"]},
+                "runner":{"identity":"the_catalyst_convention_breaker", "credits":cash, "hand":["gordian_blade"]},
+                "rig":["corroder"],
+                "servers":[
+                    {"id":"rd","ice":[{"id":"ice_wall","rezzed":true},{"id":"ice_wall","rezzed":false}]},
+                    {"id":"remote1","root":[{"id":"offworld_office","counters":{"advancement":1}}],
+                     "ice":[{"id":"quandary","rezzed":true}]}
+                ]
+            }),
+            json!({"offworld_office":1,"ice_wall":2,"quandary":1,"hedge_fund":3,"project_atlas":1}),
+        );
+        seen(&mut p, "remote1");
+        p.game.corp.points = p.game.goal - 2;
+        let prize = p.game.server("remote1").unwrap().root[0].uid;
+        // Start before learning the outer price. Control the Corp
+        // response, then let the Runner handle the remaining clicks.
+        p.apply(Action::Run("rd".into()));
+        for _ in 0..20 {
+            if p.game.server("rd").unwrap().ice[1].rezzed {
+                break;
+            }
+            if p.game.side == Corp && p.observe().offers.iter().any(|a| a.kind == "rez") {
+                p.choose(|a| a.kind == "rez");
+            } else {
+                p.pass();
+            }
+        }
+        assert!(p.game.server("rd").unwrap().ice[1].rezzed);
+        settle(&mut p);
+        // The second wall costs the fifth credit needed for the
+        // decoder and remote break. At seven both trips still fit.
+        assert_eq!(p.game.runner.credits, 5);
+        assert_eq!(p.game.breached.iter().any(|n| n == "rd"), !save);
+        // The Runner must choose to leave before the second stop fires.
+        assert!(p.observe().run_events.iter().any(|e| matches!(
+            e, trace7_rules::observation::RunEvent::Outcome { server, success, stopped_by_ice:false }
+                if server=="rd" && *success!=save)));
+        let tail = last_clicks(&mut p, None, false);
+        assert_eq!(tail.runs, ["remote1"]);
+        assert!(p.game.runner.scored.iter().any(|p| p.uid == prize));
+    }
+}

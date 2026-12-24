@@ -66,6 +66,26 @@ impl Seat<'_> {
         self.reserve_loss(after, None).score
     }
 
+    /// A last-click contest away from the scoring room can give the Runner
+    /// another turn by spending the last credit for a winning advance.
+    pub(crate) fn spends_winning_score(&self, after: i64) -> bool {
+        let v = self.view;
+        if self.level != ARCHITECT
+            || !self.corp()
+            || v.active.is_corp()
+            || v.runner.clicks > 0
+            || v.corp.deck == 0
+        {
+            return false;
+        }
+        let attacked = v
+            .access_server
+            .as_deref()
+            .or_else(|| v.run.as_ref().map(|r| r.server.as_str()))
+            .map(|site| self.server(site));
+        self.reserve_loss(after, attacked).finish
+    }
+
     /// Risk the reserve for another server only if denying a breach now
     /// matters more than the protection or scoring tempo it would buy.
     pub(super) fn reserve_score(&self, site: &Server, after: i64, stops: bool) -> bool {

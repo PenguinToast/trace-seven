@@ -461,7 +461,7 @@ fn build_candidates(g: &Game, previous: Option<Uid>) -> impl Iterator<Item = &Pi
     })
 }
 
-fn subject_server(g: &Game, target: Uid) -> Option<&str> {
+pub(crate) fn subject_server(g: &Game, target: Uid) -> Option<&str> {
     g.servers
         .iter()
         .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == target))

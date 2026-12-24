@@ -4,6 +4,16 @@
 use super::*;
 use trace7_rules::cards::BreakTarget;
 
+/// Use capacity after installation (including any retired tutor).
+pub(super) fn counted_power(id: PrintId, space: i64) -> Option<i64> {
+    definition(id)?.ai.iter().find_map(|h| match h {
+        Hint::InstallPowerBy(trace7_rules::cards::behavior::Count::UnusedMemory) => {
+            Some(space.max(0))
+        }
+        _ => None,
+    })
+}
+
 /// Price both parts of a manual interface from its printed amounts.
 /// Do not assume an optional stealth bonus before funding is chosen.
 pub(super) fn manual_cost(
@@ -275,15 +285,83 @@ impl Seat<'_> {
         Some(f64::from(uncovered) / f64::from(total.max(1)))
     }
 
+    /// An uninstalled breaker has no live wallet. Project only the
+    /// unspent balances whose printed purpose accepts this breaker or
+    /// the upcoming run. In particular, a decoder discount cannot fund
+    /// a killer. During an encounter the observed balance is authoritative.
+    pub(super) fn projected_stealth(
+        &self,
+        id: PrintId,
+        site: Option<&str>,
+        retired: Option<&Seen>,
+    ) -> i64 {
+        use trace7_rules::cards::bonuses::Spend;
+        if !definition(id).is_some_and(|d| {
+            d.modifiers.iter().any(|m| {
+                matches!(
+                    m,
+                    Modifier::StealthPump(_) | Modifier::MixedStealthPump { .. }
+                )
+            }) || d.abilities.iter().any(|a| a.stealth_break().is_some())
+        }) {
+            return 0;
+        }
+        self.rig()
+            .filter(|p| {
+                !p.suppressed
+                    && p.counters.credit > 0
+                    && printed(*p).is_some_and(|face| face.has_subtype("stealth"))
+                    && retired.is_none_or(|old| {
+                        old.uid != p.uid && !old.hosted.iter().any(|child| child.uid == p.uid)
+                    })
+            })
+            .filter_map(|p| {
+                let d = rules(p)?;
+                let permits = match d.bonuses.recurring.map(|r| r.accepts).or(d.hosted_credits) {
+                    Some(accepts) => {
+                        let during = |lane: &str| {
+                            accepts(Spend::Run {
+                                central: matches!(lane, "hq" | "rd" | "archives"),
+                                hq: lane == "hq",
+                            })
+                        };
+                        accepts(Spend::Ability(id))
+                            || site.map_or_else(
+                                || ["hq", "rd", "remote"].into_iter().all(during),
+                                during,
+                            )
+                    }
+                    None => d.modifiers.contains(&Modifier::RunCredits),
+                };
+                permits.then_some(p.counters.credit)
+            })
+            .sum()
+    }
+
     /// Predict a duplicate only when the existing tool covers the same
     /// actual ice. A decoder restricted to centrals still leaves a remote
     /// gap. A fixed-strength decoder does not solve every code gate.
     pub(super) fn breaker_install(&self, a: &Offer, breaker: trace7_rules::cards::Breaker) -> i64 {
+        if let Some(score) = self.mobile_install(a) {
+            return score;
+        }
         let price = cost(a);
         let mut candidate = Seen {
             id: a.id,
             ..Default::default()
         };
+        if let Some(id) = a.id {
+            candidate.stealth = self.projected_stealth(id, None, None);
+            let space = self.view.runner.max_memory
+                - self.view.runner.memory
+                - i64::from(id.card().memory.unwrap_or_default());
+            if let Some(power) = counted_power(id, space) {
+                if power == 0 {
+                    return 0;
+                }
+                candidate.counters.power = power;
+            }
+        }
         if matches!(
             breaker.target_strength,
             trace7_rules::cards::ice::StrengthRule::Exact

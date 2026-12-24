@@ -238,6 +238,7 @@ fn a_retry_refreshes_the_first_break_and_accepts_counters_on_a_new_install() {
         power,
         virus: 0,
         prior: None,
+        changed: false,
     });
     let second = first.retry().unwrap().cross();
     assert!(!second.stopped);
@@ -264,6 +265,32 @@ fn an_outer_rez_can_remove_a_hosted_gain_or_lock_the_inner_click_break() {
     let lock = r.rezzed("hakarl_1_0", 4);
     assert_eq!(lock.left.clicks, r.left.clicks + 1);
     assert!(lock.cross().stopped);
+}
+
+#[test]
+fn a_paid_lock_blocks_clicks_on_a_later_run_but_not_a_funded_breaker() {
+    // Orca can pump against this barrier, but only breaks sentries.
+    // Corroder can buy both rows without using Hákarl's printed ability.
+    for (tool, cash, locked, stopped) in [
+        ("orca", 3, true, true),
+        ("orca", 4, true, true),
+        ("orca", 3, false, false),
+        ("corroder", 4, true, false),
+    ] {
+        let mut p = table(json!(["hakarl_1_0"]), json!([tool]), &["sure_gamble"; 3]);
+        p.game.runner.credits = cash;
+        if locked {
+            let source = trace7_rules::Source::from(&p.game.server("hq").unwrap().ice[0]);
+            p.game.printed_ice_locks.push(source);
+        }
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(
+            attack(&seat, "").cross().stopped,
+            stopped,
+            "{tool}, cash {cash}, locked {locked}"
+        );
+    }
 }
 
 #[test]
@@ -439,4 +466,35 @@ fn hidden_payment_cannot_turn_a_remembered_agenda_into_a_guaranteed_steal() {
     let seat = Seat::new(&v, &p.memory, p.context());
     let known = attack(&seat, "inside_job").step(Some(fire)).remove(0);
     assert_eq!(known.single_access("rd"), id("hedge_fund").ok());
+}
+
+#[test]
+fn floating_damage_leaves_the_inner_break_funded_from_three_distinct_accounts() {
+    let mut p = table(
+        json!(["ice_wall", "wall_of_thorns"]),
+        json!(["corroder", {"id":"mantle", "counters":{"credit":1}}]),
+        &["sure_gamble"; 4],
+    );
+    p.game.runner.credits = 3;
+    p.game.runner.points = p.game.goal - 2;
+    p.opponent.insert(id("offworld_office").unwrap(), 2);
+    let mut v = p.observe();
+    v.corp.bad_pub = 1;
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let outer = attack(&seat, "").cross();
+    // Three boosts, one stop, then two net damage. The two
+    // expiring credits were consumed and the inner fee is still due.
+    assert_eq!(
+        (
+            outer.left.cash,
+            outer.left.temporary,
+            outer.carry.breaker_bank,
+            outer.left.hand
+        ),
+        (1, 0, 0, 2)
+    );
+    let inner = outer.cross();
+    assert!(!inner.stopped);
+    assert_eq!((inner.left.cash, inner.left.hand), (0, 2));
+    assert!(inner.retry().unwrap().cross().stopped);
 }

@@ -40,11 +40,59 @@ impl Seat<'_> {
     // Rank the investment below a basic credit while the scoring and
     // rez reserve is short. Once funded, the strength boost beats idle cash.
     pub(super) fn invest_in_ice(&self, a: &Offer) -> Option<i64> {
-        Some(if self.pending_strength_bonus(a)? && self.credits > 6 {
-            21
-        } else {
-            0
-        })
+        if let Some(pending) = self.pending_strength_bonus(a) {
+            return Some(if pending && self.credits > 6 { 21 } else { 0 });
+        }
+        if self.level != ARCHITECT || self.credits <= 6 || rules(a)?.strength.is_none() {
+            return None;
+        }
+        let (site, ice) = self.view.servers.iter().find_map(|s| {
+            Some((
+                s,
+                s.ice
+                    .iter()
+                    .find(|p| p.rezzed && !p.suppressed && a.card.as_ref() == Some(&p.uid))?,
+            ))
+        })?;
+        let defended = match site.id.as_str() {
+            "rd" => self.view.corp.deck > 0,
+            "hq" => self.hand.iter().any(agenda),
+            "archives" => self.view.corp.discard.iter().any(agenda),
+            _ => {
+                site.root.iter().any(agenda)
+                    || self.hand.iter().any(agenda) && install::vacant(site)
+            }
+        };
+        if !defended {
+            return Some(0);
+        }
+        let before = self.guard(site, self.credits);
+        if before.stop || before.toll > self.contest_bank(3) + self.run_funding(site) {
+            return Some(0);
+        }
+        // A single counter may not cross a pump threshold. Compare
+        // funded routes up to the remaining advances on this turn.
+        for n in 1..=self.clicks.min(3) {
+            let bank = self.credits - cost(a) - n + 1;
+            if bank < before.paid || self.breaks_reserve(bank, None) {
+                break;
+            }
+            let Some(alternative) = self.armored_after(ice, site, n) else {
+                continue;
+            };
+            let improved = self.coverage_with(
+                site,
+                bank,
+                defense::Layer::Substitute {
+                    slot: ice,
+                    alternative: &alternative,
+                },
+            );
+            if improved.stop || improved.toll > before.toll {
+                return Some(21);
+            }
+        }
+        Some(0)
     }
 
     pub(super) fn dig_through_flood(&self, agendas: i64, deployed: bool) -> bool {

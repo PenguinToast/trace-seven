@@ -50,7 +50,11 @@ impl Seat<'_> {
             if !paid.safe || paid.fatal > 0. || paid.win <= 0. {
                 return None;
             }
-            Some(paid.value - 0.25 * paid.win - (1. - paid.win) * trip.pass.sequence_cost(1, false))
+            Some(
+                paid.value
+                    - 0.25 * paid.win
+                    - (1. - paid.win) * trip.pass.sequence_cost(self, 1, false),
+            )
         };
         let first = estimate(&rd)?;
         if first < MIN_VALUE

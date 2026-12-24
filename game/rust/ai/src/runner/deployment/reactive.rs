@@ -308,7 +308,11 @@ impl<'a> Route<'a> {
                     .install
                     .is_none_or(|p| !std::ptr::eq(p, source))
                     .then_some(source);
-                let tool = s.charged_tool(id, s.server(site), retired);
+                let mut tool = s.charged_tool(id, s.server(site), retired);
+                // Earlier purchases on this route can already occupy memory.
+                if let Some(power) = rig::counted_power(id, space) {
+                    tool.counters.power = power;
+                }
                 let p = s.reactive_passage(&tool, ice, self.weaken)?;
                 let cost = fee + (i64::from(id.card().cost?) - rebate).max(0) + p.price.credits;
                 let key = (cost, !p.keep, p.weaken, id);

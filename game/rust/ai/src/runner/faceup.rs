@@ -36,6 +36,41 @@ fn open_agenda(site: &Server) -> Option<PrintId> {
 }
 
 impl Seat<'_> {
+    /// Damage on success resolves even when no agenda is accessed.
+    /// Evaluate both a proposed rez and the active server with the same
+    /// public prevention. No inference from facedown Corp cards here.
+    pub(crate) fn hit_on_success(&self, prints: impl Iterator<Item = PrintId>) -> i64 {
+        let mut hits = [0; 3];
+        for e in prints.flat_map(|id| effects(id, Event::SuccessfulRun)) {
+            if let Effect::Damage(kind, n) = e {
+                hits[kind as usize] += i64::from(n);
+            }
+        }
+        [Damage::Net, Damage::Core, Damage::Meat]
+            .into_iter()
+            .map(|kind| {
+                let n = hits[kind as usize];
+                if n == 0 {
+                    0
+                } else {
+                    n - self.access_shield(kind, n)
+                }
+            })
+            .sum()
+    }
+
+    pub(crate) fn success_hit(&self, site: &Server) -> i64 {
+        if boundary::denies_success(site) {
+            return 0;
+        }
+        self.hit_on_success(
+            site.root
+                .iter()
+                .filter(|p| p.rezzed && !p.suppressed)
+                .filter_map(Visible::print),
+        )
+    }
+
     fn faceup_cost(&self) -> Option<Penalty> {
         let mut cost = Penalty::default();
         for effect in effects(self.view.corp.active_identity?, Event::FaceupAgendaAccessed) {
@@ -46,6 +81,32 @@ impl Seat<'_> {
             }
         }
         (cost.tags > 0 || cost.hits != [0; 3]).then_some(cost)
+    }
+
+    /// Revealing a scoring plan is useful when the access penalty
+    /// is real. A tag after a winning steal cannot buy another turn.
+    pub(crate) fn disclose_agenda(&self) -> bool {
+        let Some(target) = self.view.focus.as_ref() else {
+            return false;
+        };
+        let Some(id) = target.print().filter(|p| p.card().kind == Kind::Agenda) else {
+            return false;
+        };
+        let Some(cost) = self.faceup_cost() else {
+            return false;
+        };
+        let r = &self.view.runner;
+        let hit = [Damage::Net, Damage::Core, Damage::Meat]
+            .into_iter()
+            .map(|kind| {
+                let n = cost.hits[kind as usize];
+                n - self.access_shield(kind, n)
+            })
+            .sum::<i64>();
+        if near_win(r, i64::from(id.card().points.unwrap_or_default())) {
+            return !self.flatline_blocked() && hit > r.hand_size as i64;
+        }
+        hit > 0 || cost.tags > 0 && self.tag_payoffs()
     }
 
     /// A previously exposed facedown agenda is remembered separately in

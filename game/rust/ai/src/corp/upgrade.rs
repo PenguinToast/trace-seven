@@ -33,6 +33,64 @@ fn ice_tax(p: &Seen) -> Option<i64> {
     })
 }
 impl Seat<'_> {
+    /// A success hit taxes repeated central breaches. A bid to stop
+    /// the run is worth more behind paid layers that must be crossed again.
+    /// The install caller has already checked duplicate and unique copies.
+    pub(super) fn contested_upgrade(&self, a: &Offer, d: &Definition, s: &Server) -> Option<i64> {
+        use trace7_rules::cards::psi::Stakes;
+        if self.level != ARCHITECT || self.opponent.is_none() {
+            return None;
+        }
+        let id = a.id?;
+        let bid = d.psi.is_some_and(|q| q.stakes == Stakes::EndRun)
+            && d.triggers.iter().any(|t| t.on == Event::PassedAllIceHere);
+        let hit = self.hit_on_success(std::iter::once(id));
+        if !bid && (hit == 0 || !self.arrival_succeeds(&s.id)) {
+            return None;
+        }
+        if id.card().has_subtype("region")
+            && s.root
+                .iter()
+                .any(|p| printed(p).is_some_and(|c| c.has_subtype("region")))
+        {
+            return Some(0);
+        }
+        let bank = self.credits - a.credit_cost - i64::from(id.card().cost.unwrap_or_default());
+        if bank < i64::from(bid) || bid && s.ice.is_empty() {
+            return None;
+        }
+        let guard = self.guard(s, bank - i64::from(bid));
+        if guard.stop || guard.tax > self.view.runner.credits as f64 + 3. {
+            return None;
+        }
+        if remote(s) {
+            let scoring = s.root.iter().any(agenda)
+                || self.hand.iter().any(agenda)
+                    && s.root
+                        .iter()
+                        .all(|p| printed(p).is_some_and(|c| c.kind == Kind::Upgrade));
+            return (bid && scoring).then_some(65 + guard.tax.min(6.) as i64);
+        }
+        let draws = self.installed_accesses(&s.id) as usize;
+        let (prize, win) = match s.id.as_str() {
+            "hq" => self.hq_risk(
+                self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref()),
+                draws,
+            ),
+            "rd" => self.rd_risk(draws)?,
+            _ => return None,
+        };
+        if prize == 0. {
+            return None;
+        }
+        let tax = if bid {
+            guard.tax.min(6.) as i64
+        } else {
+            6 * hit.min(2)
+        };
+        Some(37 + tax + (20. * prize + 24. * win).round() as i64)
+    }
+
     pub(super) fn theft_risk(&self, s: &Server) -> bool {
         match s.id.as_str() {
             "hq" => self.hand.iter().any(agenda),
@@ -390,6 +448,13 @@ impl Seat<'_> {
                 }
                 _ => false,
             };
+            if ready
+                && event == Event::SuccessfulRun
+                && !self.flatline_blocked()
+                && self.hit_on_success(std::iter::once(a.id?)) > v.runner.hand_size as i64
+            {
+                return Some(145);
+            }
             if ready && (self.theft_risk(s) || !self.breaks_reserve(bank, None)) {
                 return Some(96);
             }

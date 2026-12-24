@@ -262,8 +262,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Gain 2 credits?")),
-                    yes: Branch::new(Label::Answer, |g| g.gain(Side::Corp, 2)),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(Label::Answer, &[Effect::Gain(2)]),
+                    no: Branch::steps(Label::Answer, &[]),
                 })
             })],
             ..Definition::EMPTY

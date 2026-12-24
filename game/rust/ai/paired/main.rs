@@ -87,6 +87,11 @@ struct Audit {
 impl Report {
     fn record(&mut self, point: &DecisionPoint) {
         for event in &point.game().activity().events {
+            if let Some(audit) = &mut self.audit {
+                audit
+                    .rewards
+                    .run_event(point.game(), &event.fact, self.decisions);
+            }
             match &event.fact {
                 Occurrence::Installed { card, .. } | Occurrence::Played { card, .. } => {
                     if let Some(counts) = &mut self.prints {

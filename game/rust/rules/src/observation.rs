@@ -193,6 +193,8 @@ pub struct Passage {
     /// Resolved public grants on either HQ or R&D. No card identities.
     pub next_pile_access: usize,
     pub turn_pile_access: u16,
+    /// Subtypes whose printed paid abilities are locked this turn.
+    pub printed_ice_locks: Vec<&'static str>,
     pub ice_rezzed: bool,
     pub outer_ice_block: bool,
     pub ice_modifiers: Vec<IceModifier>,
@@ -407,6 +409,8 @@ pub struct Card {
     pub archive_recovery: Option<ArchiveRecovery>,
     pub refund: Option<RefundWindow>,
     pub used: Vec<bool>,
+    /// This installed breaker's public subtype change was used this turn.
+    pub encounter_subtype_spent: bool,
     pub rez_cost: Option<i64>,
     /// Current access fee for an identifiable installed Corp card. Hidden
     /// slots cannot disclose a price or the existence of a trash option.
@@ -436,6 +440,8 @@ pub struct Card {
     pub installed_this_turn: bool,
     /// A live delayed effect returns this installation to the Runner stack.
     pub returns_to_stack: bool,
+    /// This installation is scheduled for removal after discard.
+    pub expires_after_discard: bool,
     /// Currently usable stealth credits, limited to this installed breaker.
     pub stealth: i64,
     /// Stealth available at the approach that this installation can initiate.
@@ -534,6 +540,8 @@ pub struct Run {
     pub temporary: bool,
     pub ice_ahead: usize,
     pub ice: Option<Card>,
+    /// Paid public bonuses for HQ and R&D during this run.
+    pub central_access: [u16; 2],
     pub no_access: bool,
     pub no_steal: bool,
     /// Public run effect. A neutral arrival stays neutral after an upgrade leaves.
@@ -607,6 +615,8 @@ pub enum Interaction {
     /// Legal installation sites and quoted credit prices for this offered
     /// print. Recomputed after each install in a sequence.
     InstallSites(Vec<(String, i16)>),
+    /// Public score-area handle of the agenda exchanged for this pick.
+    ExchangeStolen(String),
     /// This installation needs memory. Each listed legal replacement is
     /// sufficient on its own, using the same calculation as the review.
     ReleaseProgram(Vec<String>),

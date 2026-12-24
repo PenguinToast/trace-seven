@@ -371,3 +371,111 @@ fn an_unpayable_first_encounter_uses_the_last_counter_now() {
     duel(&mut p);
     assert_eq!(p.game.rig[0].power, 1);
 }
+
+/// One click left to steal a previously accessed NAPD Contract. The
+/// inner Ice Wall costs one credit and the agenda costs four more.
+fn steal_behind_thorns(breaker: &str, cash: i16, grip: usize, damage: usize) {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1,
+            "runner":{"credits":cash, "hand":vec!["sure_gamble";grip]},
+            "corp":{"credits":0},
+            "rig":[breaker],
+            "servers":[{"id":"remote1","root":["napd_contract"],
+                "ice":[{"id":"ice_wall","rezzed":true},{"id":"wall_of_thorns","rezzed":true}]}]
+        }),
+        &[
+            ("ice_wall", 1),
+            ("wall_of_thorns", 1),
+            ("napd_contract", 1),
+            ("hedge_fund", 8),
+        ],
+    );
+    p.game.runner.points = p.game.goal - 2;
+    let prize = &mut p.game.server_mut("remote1").unwrap().root[0];
+    prize.runner_seen = true;
+    let copy = prize.uid;
+    let first = p.step();
+    assert_eq!(first.server.as_deref(), Some("remote1"), "{first:?}");
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+    assert!(p.game.runner.scored.iter().any(|c| c.uid == copy));
+    assert_eq!(p.game.runner.credits, 0);
+    assert_eq!(p.game.runner.hand.len(), grip - damage);
+}
+
+#[test]
+fn take_one_net_hit_to_fund_the_inner_barrier_and_winning_steal() {
+    // Three boosts and one break leave five credits. Breaking both
+    // outer rows is affordable now but leaves the steal one short.
+    steal_behind_thorns("corroder", 9, 4, 2);
+}
+
+#[test]
+fn break_the_lethal_row_before_paying_for_the_winning_steal() {
+    steal_behind_thorns("corroder", 10, 1, 0);
+}
+
+#[test]
+fn protect_the_grip_when_a_single_paid_batch_covers_both_rows() {
+    // Cleaver spends four on strength and one to break up to two.
+    steal_behind_thorns("cleaver", 10, 4, 0);
+}
+
+#[test]
+fn take_a_pure_tag_only_when_the_registered_corp_cannot_punish_it() {
+    // Pharos has two stops and a tag. Cleaver pays four for strength,
+    // then one credit per two rows. There is no spare click to untag.
+    for (operation, takes_tag) in [("hedge_fund", true), ("scorched_earth", false)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":1,
+                "runner":{"credits":10, "hand":vec!["sure_gamble";3]},
+                "corp":{"credits":8, "hand":[operation]},
+                "rig":["cleaver"],
+                "servers":[{"id":"remote1","root":["napd_contract"],
+                    "ice":[{"id":"pharos","rezzed":true}]}]
+            }),
+            &[("pharos", 1), ("napd_contract", 1), ("hedge_fund", 8)],
+        );
+        *p.opponent.entry(id(operation).unwrap()).or_default() += 1;
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        attack(&mut p, "remote1");
+        assert_eq!(p.game.runner.points, 2);
+        assert!(p.game.winner.is_none());
+        assert_eq!(p.game.runner.tags, if takes_tag { 1 } else { 0 });
+        assert_eq!(p.game.runner.credits, if takes_tag { 1 } else { 0 });
+    }
+}
+
+#[test]
+fn take_net_damage_only_when_saving_the_break_funds_a_surviving_payout() {
+    // Two damage cannot remove all three Sure Gambles. With one extra
+    // credit both rows can be broken and the payout is still affordable.
+    for (cash, remaining) in [(13, 3), (14, 5)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":2,
+                "runner":{"credits":cash,"hand":["sure_gamble","sure_gamble","sure_gamble","corroder","corroder"]},
+                "corp":{"credits":0},
+                "rig":["corroder"],
+                "servers":[{"id":"remote1","root":["napd_contract"],
+                    "ice":[{"id":"wall_of_thorns","rezzed":true}]}]
+            }),
+            &[
+                ("wall_of_thorns", 1),
+                ("napd_contract", 1),
+                ("hedge_fund", 8),
+            ],
+        );
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        attack(&mut p, "remote1");
+        assert_eq!(p.game.runner.points, 2);
+        assert!(p.game.winner.is_none());
+        assert_eq!(p.game.runner.hand.len(), remaining);
+        assert_eq!(p.game.runner.credits, 5);
+        assert_eq!(p.step().id, id("sure_gamble").ok());
+        settle(&mut p);
+        assert_eq!(p.game.runner.credits, 9);
+    }
+}

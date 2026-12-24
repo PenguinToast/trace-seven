@@ -322,11 +322,6 @@ impl Seat<'_> {
         if !self.corp() && self.sacrifices_access(action) {
             return -1;
         }
-        if matches!(action.kind, "ability" | "runner-ability")
-            && let Some(value) = self.selective_break(action)
-        {
-            return value;
-        }
         // Prefer the actual timing decision over an early answer, which
         // can change if the other seat activates a paid ability first.
         if action.early_answer {

@@ -1430,10 +1430,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Number("Gain {0} credits", i32::from(g.rd_accessed))),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.gain(Side::Runner, g.context().rd_accessed)
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::resolved_steps(Label::Answer, [Effect::Gain(g.rd_accessed)]),
+                    no: Branch::steps(Label::Answer, &[]),
                 })
             })],
             ..Definition::EMPTY
@@ -1974,14 +1972,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Message(Source("Gain 1 click from {0}?")),
-                        yes: Branch::new(
+                        yes: Branch::steps(
                             Label::AnswerWith(Text::Join(
                                 &Key("Gain 1 click"),
                                 &Number("{0} tag", 1),
                             )),
-                            |g| g.queue(&[Effect::GainClicks(1), Effect::DelayUntilTurnEnd]),
+                            &[Effect::GainClicks(1), Effect::DelayUntilTurnEnd],
                         ),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        no: Branch::steps(Label::Answer, &[]),
                     })
                 }),
                 on(Event::DelayedTurnEnd, Effect::Tag(1)),
@@ -2077,9 +2075,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         "technical_writer",
         &Definition {
             triggers: &[on(Event::EquipmentInstalled, Effect::Load(1))],
-            abilities: &[crate::ability::cash_out(
+            abilities: &[crate::ability::cash_out_credits(
                 Cost::ClickAndTrash(1),
-                |c| Effect::Gain(c.credits),
                 |c| Offer {
                     quick: Some(Quick::Trash),
                     credit_gain: true,

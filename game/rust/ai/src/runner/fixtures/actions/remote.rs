@@ -463,3 +463,26 @@ fn save_two_credits_for_a_bypass_before_the_corp_scores() {
         assert_eq!(p.game.runner.points, 2);
     }
 }
+
+#[test]
+fn success_damage_applies_before_access_and_is_worth_removing_for_later_visits() {
+    let mut p = remote(
+        json!({"clicks":2,
+            "runner":{"credits":8,"hand":["gauss","gauss","gauss","gauss"]},
+            "servers":[{"id":"remote1","root":[{"id":"project_atlas","rezzed":false,"counters":{"advancement":2}},{"id":"hokusai_grid","rezzed":true}]}]
+        }),
+        &[("project_atlas", 3), ("hokusai_grid", 1)],
+    );
+    let start = p.step();
+    assert_eq!(start.server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.hand.len(), 3);
+    assert_eq!(p.game.runner.points, 2);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|c| c.id == id("hokusai_grid").unwrap())
+    );
+}

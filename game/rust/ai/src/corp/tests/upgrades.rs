@@ -479,3 +479,35 @@ fn ignore_an_optional_score_trigger_when_scoring_wins_immediately() {
     t.game.piece_mut(agenda).unwrap().advancement = 3;
     assert_eq!(t.pick().kind, "score");
 }
+
+#[test]
+fn price_success_damage_and_contests_where_they_defend_a_prize() {
+    use crate::{Seat, printed, rules};
+    let mut t = Office::standard();
+    t.game.corp.credits = 10;
+    t.game.runner.credits = 12;
+    t.add("priority_requisition");
+    t.add("hokusai_grid");
+    t.add("caprice_nisei");
+    let gate = t.live("pup", "new");
+    let room = t.site(gate);
+    let price = |t: &Office, name: &str, site: &str| {
+        let v = t.observe();
+        let seat = Seat::new(&v, &t.memory, t.context());
+        let a = v.offers.iter().find(|a| {
+            a.kind == "play"
+                && a.id == Some(trace7_rules::id(name).unwrap())
+                && a.server.as_deref() == Some(site)
+        });
+        a.map_or(0, |a| {
+            seat.corp_play(a, printed(a).unwrap(), rules(a).unwrap())
+        })
+    };
+    assert!(price(&t, "hokusai_grid", "hq") > price(&t, "hokusai_grid", &room));
+    assert!(price(&t, "caprice_nisei", &room) > price(&t, "hokusai_grid", &room));
+    assert_eq!(price(&t, "caprice_nisei", "hq"), 0);
+    t.put("sansan_city_grid", "hq");
+    assert_eq!(price(&t, "hokusai_grid", "hq"), 0);
+    t.put("caprice_nisei", "rd");
+    assert_eq!(price(&t, "caprice_nisei", &room), 0);
+}

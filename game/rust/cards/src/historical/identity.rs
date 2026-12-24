@@ -617,10 +617,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Force the Corp to draw 1 card?")),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.queue(&[Effect::DrawFor(Side::Corp, 1)])
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(Label::Answer, &[Effect::DrawFor(Side::Corp, 1)]),
+                    no: Branch::steps(Label::Answer, &[]),
                 })
             })],
             ..Definition::EMPTY

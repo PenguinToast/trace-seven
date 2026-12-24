@@ -243,6 +243,10 @@ impl Seat<'_> {
     /// Damage that an unseen asset could deal. Never inspect the print of
     /// an unknown card. Use the authorized list or observed deck evidence.
     pub(crate) fn ambush_buffer(&self, site: &Server) -> i64 {
+        self.ambush_buffer_at(site, self.view.corp.credits)
+    }
+
+    pub(super) fn ambush_buffer_at(&self, site: &Server, bank: i64) -> i64 {
         if matches!(site.id.as_str(), "hq" | "rd" | "archives") {
             return 0;
         }
@@ -285,7 +289,7 @@ impl Seat<'_> {
                     }
                     definition(id)?
                         .ambush(AccessSite::Installed)?
-                        .affordable_damage(v.corp.credits, placed)
+                        .affordable_damage(bank, placed)
                 })
                 .max()
                 .unwrap_or(0);

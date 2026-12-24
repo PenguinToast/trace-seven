@@ -1,0 +1,330 @@
+//! Value permanent resources by the plays that remain available.
+//! Exact rules quotes and lethal replies take precedence over these prices.
+use super::*;
+
+struct Purchase {
+    cash: i64,
+    clicks: i64,
+    gain: i64,
+}
+
+/// One entry per card in grip. The horizon is the remaining actions plus
+/// one ordinary Runner turn. Hidden ice, future draws and conditional
+/// income are deliberately excluded from positive funding thresholds.
+pub(crate) struct Options {
+    purchases: Vec<Purchase>,
+    reserve: i64,
+    repeatable: bool,
+}
+
+impl Seat<'_> {
+    fn options(&self) -> &Options {
+        self.estimates.runner_options.get_or_init(|| {
+            let mut purchases = Vec::new();
+            let repeatable = self
+                .rig()
+                .any(|p| !p.suppressed && p.id.is_some_and(development::repeatable));
+            let v = self.view;
+            let r = &v.runner;
+            for p in self.hand.iter().filter(|_| !self.corp()) {
+                let Some(id) = p.id else { continue };
+                let offer = v
+                    .offers
+                    .iter()
+                    .find(|a| a.kind == "play" && !a.secondary && a.card.as_ref() == Some(&p.uid));
+                if let Some(e) = economy::Income::from_print(id, offer)
+                    && e.credits - e.cost > e.clicks * if repeatable { 2 } else { 1 }
+                    && e.cost > 0
+                    && (1..=4).contains(&e.clicks)
+                {
+                    purchases.push(Purchase {
+                        cash: e.cost,
+                        clicks: e.clicks,
+                        gain: e.credits - e.cost,
+                    });
+                    continue;
+                }
+                // A newly covered central is a concrete use of this
+                // credit. Keep the next-run estimate conservative and
+                // leave multi-layer, charge, host and unknown routes to
+                // the dedicated preparation planner.
+                if definition(id).is_none_or(|d| d.breaker.is_none())
+                    || r.memory + i64::from(id.card().memory.unwrap_or_default()) > r.max_memory
+                    || !BreakGoal::Access.allows(p)
+                {
+                    continue;
+                }
+                let install = offer.map_or_else(|| i64::from(id.card().cost.unwrap_or(0)), cost);
+                let best = v
+                    .servers
+                    .iter()
+                    .filter_map(|site| {
+                        let [ice] = site.ice.as_slice() else {
+                            return None;
+                        };
+                        if !matches!(site.id.as_str(), "rd" | "hq")
+                            || !ice.rezzed
+                            || !site.root.is_empty()
+                            || !ice.subs.iter().any(|row| row.effect.end == Some("run"))
+                            || self
+                                .row_price_with_grip(ice, r.hand_size as i64, BreakGoal::Access)
+                                .is_some()
+                        {
+                            return None;
+                        }
+                        let q = self.breaker_quote_at(
+                            p,
+                            ice,
+                            self.encounter_strength(ice),
+                            ice.subs.len(),
+                        )?;
+                        if q.grip > 0 || q.virus > 0 || q.power > 0 {
+                            return None;
+                        }
+                        let (fee, extra) = runs::entry_fees(v, site, true, true);
+                        let lane = LayerCost::enter(ice).with_break(q.credits).ordinary(0);
+                        let cash = install + fee + (lane - v.corp.bad_pub).max(0);
+                        (extra <= 2 && cash > 0).then_some(Purchase {
+                            cash,
+                            clicks: 2 + extra,
+                            gain: 0,
+                        })
+                    })
+                    .min_by_key(|p| (p.cash, p.clicks));
+                purchases.extend(best);
+            }
+            // A working rig and repeatable income can rebuild its
+            // balance faster. A held opening or required clear may
+            // instead require saving more than the ordinary cushion.
+            let base = if repeatable && self.breaker_count() >= 2 {
+                4
+            } else {
+                6
+            };
+            let key = purchases.iter().map(|p| p.cash).max().unwrap_or_default();
+            let clear = if r.tags > 0 && !self.minor_tag(r.tags) {
+                r.basic_remove_tag_cost() * r.tags
+            } else {
+                0
+            };
+            Options {
+                purchases,
+                reserve: base.max(key + clear).min(14),
+                repeatable,
+            }
+        })
+    }
+
+    pub(crate) fn minor_tag(&self, tags: i64) -> bool {
+        self.open_tag_priority(tags) == Some(10) && self.tag_damage_at(tags, true) == 0
+    }
+
+    pub(crate) fn cash_reserve(&self) -> i64 {
+        if self.level == ARCHITECT && !self.corp() {
+            self.options().reserve
+        } else {
+            6
+        }
+    }
+
+    pub(super) fn credit_for_play(&self) -> i64 {
+        if self.level != ARCHITECT || self.corp() {
+            return 0;
+        }
+        let increments = self.options().purchases.iter().map(|p| {
+            let deficit = p.cash - self.credits;
+            if deficit > 0 && deficit + p.clicks <= 4 && p.gain >= 4 {
+                71
+            } else if deficit == 1 && self.clicks > p.clicks {
+                56
+            } else {
+                0
+            }
+        });
+        increments.max().unwrap_or_default()
+    }
+
+    /// Compare the earliest funded play with and without this payment.
+    /// Allow spare clicks to earn credits, but reserve the play's own
+    /// clicks together, including the attack after a breaker install.
+    pub(crate) fn funded_followup(&self, cash: i64, saved: i64, grip: i64, clicks: i64) -> f64 {
+        if self.level != ARCHITECT || self.corp() || saved <= 0 || grip <= 0 {
+            return 0.;
+        }
+        let paid = (cash - saved).max(0);
+        let now = clicks.max(0);
+        let mut delayed = 0;
+        let mut misses_turn = 0;
+        for p in &self.options().purchases {
+            if paid >= p.cash {
+                continue;
+            }
+            for (turn, start, budget) in [(0, 0, now), (1, now, 4)] {
+                let last = start + budget - p.clicks;
+                let Some(first) =
+                    (start..=last).find(|&spare| self.rebuild_cash(cash, spare, turn) >= p.cash)
+                else {
+                    continue;
+                };
+                if self.rebuild_cash(paid, first, turn) < p.cash {
+                    delayed += 1;
+                    if first == last || self.rebuild_cash(paid, last, turn) < p.cash {
+                        misses_turn += 1;
+                    }
+                }
+                break;
+            }
+        }
+        // Charge at most once per level of delay. Extra copies only
+        // increase the chance of retaining a play after random damage.
+        let n = self.hand.len();
+        let retained = n.min(grip as usize);
+        let survives = |eligible: usize| {
+            1. - (0..eligible)
+                .map(|k| (n - retained).saturating_sub(k) as f64 / (n - k) as f64)
+                .product::<f64>()
+        };
+        0.75 * (survives(delayed) + survives(misses_turn))
+    }
+
+    /// Marginal value of permanent credits, in basic credits. Refill
+    /// becomes cheaper with an installed repeatable income source.
+    pub(crate) fn cash_price(&self, cash: i64, spent: i64) -> f64 {
+        if self.level != ARCHITECT || self.corp() || spent <= 0 {
+            return spent as f64;
+        }
+        let goal = self.money_goal();
+        let surplus = (cash - goal).clamp(0, spent);
+        let mut price = (spent - surplus) as f64
+            + surplus as f64 * economy::SURPLUS_CREDIT as f64 / economy::BASIC_CREDIT as f64;
+        if self.options().repeatable {
+            for c in (cash - spent).max(goal / 2)..cash.min(goal) {
+                price -=
+                    1. - self.repeatable_income_bid(c) as f64 / (2 * economy::BASIC_CREDIT) as f64;
+            }
+        }
+        price
+    }
+
+    /// The regular money paid to clear a tag competes for the same
+    /// purchases as a break or bid. Price just the incremental tags.
+    pub(crate) fn tag_price(&self, cash: i64, clicks: i64, grip: i64, tags: i64) -> f64 {
+        if self.minor_tag(self.view.runner.tags + tags) {
+            return 0.25 * tags as f64;
+        }
+        let fee = self.view.runner.basic_remove_tag_cost() * tags;
+        tags as f64 + self.cash_price(cash, fee) + self.funded_followup(cash, fee, grip, clicks)
+    }
+
+    pub(crate) fn grip_price(&self, grip: i64, lost: i64) -> f64 {
+        if lost <= 0 {
+            return lost as f64;
+        }
+        let r = &self.view.runner;
+        let thin = (r.limit - grip).clamp(0, lost);
+        let per = if grip <= 1 || r.deck == 0 || r.draw_limit == Some(0) {
+            1.5
+        } else {
+            1. / self.basic_cards(1).clamp(1, 2) as f64
+        };
+        thin as f64 * per + (lost - thin) as f64 * 0.35
+    }
+
+    /// Compare the continuation after each break through the rest of the
+    /// run, including any known steal. None means the full break cannot
+    /// reach that outcome. Never count the same click as both a clear and
+    /// a defense against damage on the Corp turn.
+    pub(super) fn trade_price(
+        &self,
+        site: &Server,
+        after: BreakWallet,
+        tags: i64,
+        damage: i64,
+        savings: Option<i64>,
+    ) -> Option<i64> {
+        let BreakWallet {
+            cash, clicks, grip, ..
+        } = after;
+        let v = self.view;
+        let r = &v.runner;
+        let tagged = r.tags + tags;
+        let retaliation = (self.after_success_tagged_hit(tagged) - self.meat_shield()).max(0);
+        if retaliation > grip || savings.is_some_and(|n| n <= 0) {
+            return None;
+        }
+        if damage > 0
+            && (self.central_danger(&site.id, grip).is_some()
+                || self.ambush_shortfall(site, grip)
+                    && site.root.iter().any(|p| {
+                        p.print().is_none() && self.memory.knowledge.known_root(&p.uid).is_none()
+                    }))
+        {
+            return None;
+        }
+        let extra_hit = retaliation
+            .saturating_sub((self.after_success_tagged_hit(r.tags) - self.meat_shield()).max(0));
+        let grip = grip - retaliation;
+        let mut budget = cash;
+        let mut left = clicks.max(0);
+        let mut harm = 0_f64;
+        if tags > 0 {
+            // Reuse the tag policy's list, threatened resources and
+            // untagged plays. Unknown opponents merit a clear reserve.
+            let minor = self.minor_tag(tagged);
+            harm += self.tag_price(cash, clicks, grip, tags);
+            if !minor {
+                let clear = self.clicks_to_clear_tags(tagged, cash);
+                let fee = r.basic_remove_tag_cost();
+                if clear <= left {
+                    budget = (cash - fee * tagged).max(0);
+                    left -= clear;
+                } else if self.fatal_tag_swap(tagged)
+                    || self.tag_damage_at(tagged, true) > grip.min(r.limit)
+                    || self.lethal_tag_follow_up(
+                        grip,
+                        v.corp.credits + self.start_income() + 2,
+                        tagged,
+                    )
+                {
+                    return None;
+                }
+            }
+        } else if damage > 0 && self.tag_damage_at(tagged, true) > grip.min(r.limit) {
+            return None;
+        }
+        let draws = r.draw_limit.map_or(r.deck, |n| r.deck.min(n as i64)).max(0);
+        if !self.can_recover(grip, budget, left, draws, self.steal_threat(), false)
+            || self.net_exposed(
+                (grip + self.basic_cards(left).min(draws)).min(r.limit),
+                true,
+            )
+        {
+            return None;
+        }
+        harm += self.grip_price(grip, damage + extra_hit);
+        // Route comparisons already charge the funding threshold in
+        // their cash price. Do not discount the harm a second time.
+        if let Some(saved) = savings {
+            let float = race::Wallet {
+                cash,
+                clicks,
+                grip,
+                tags: tagged,
+                ..self.balances()
+            };
+            let paid = race::Wallet {
+                cash: cash - saved,
+                grip: grip + damage + extra_hit,
+                tags: r.tags,
+                ..float
+            };
+            let closed = self.lost_contest(Some(&site.id), paid, float);
+            if self.cash_price(cash, saved) + self.funded_followup(cash, saved, grip, clicks)
+                <= harm + closed * 2.
+            {
+                return None;
+            }
+        }
+        Some((harm * 58.).round() as i64)
+    }
+}

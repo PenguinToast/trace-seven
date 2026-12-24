@@ -223,6 +223,30 @@ fn bioroid(prize: &str, inner: Option<&str>, grip: Vec<&str>, list: &[(&str, u16
 }
 
 #[test]
+fn after_breaking_no_steal_keep_the_clicks_to_pass_the_inner_bioroid() {
+    for inner in [true, false] {
+        let mut ice = vec![];
+        if inner {
+            ice.push(json!({"id":"hakarl_1_0","rezzed":true}));
+        }
+        ice.push(json!({"id":"ansel_1_0","rezzed":true}));
+        let mut p = listed_position(
+            json!({"clicks":3,"runner":{"hand":["diesel","diesel"]},"rig":["the_twinning"],
+                "servers":[{"id":"remote1","root":["project_beale"],"ice":ice}]}),
+            &[("project_beale", 3), ("ansel_1_0", 3), ("hakarl_1_0", 3)],
+        );
+        attack(&mut p, "remote1");
+        assert!(claimed(&p, "project_beale"));
+        assert_eq!(p.game.runner.hand.len(), 2);
+        if inner {
+            assert_eq!(p.game.runner.clicks, 0);
+        } else {
+            assert_eq!(p.game.rig.len(), 1);
+        }
+    }
+}
+
+#[test]
 fn click_through_the_last_bioroid_to_preserve_steal_credits() {
     let mut p = bioroid(
         "reboot_napd_contract",
@@ -460,5 +484,26 @@ fn pay_the_post_steal_damage_cost_budgeted_on_approach_when_offered() {
         assert_eq!(p.game.winner.is_some(), winner);
         assert_eq!(p.game.runner.core, core);
         assert_eq!(p.game.runner.credits, remaining);
+    }
+}
+
+#[test]
+fn a_winning_exchange_threat_needs_a_tag_clear_even_at_full_grip() {
+    for (lost, wins) in [("degree_mill", true), ("breaking_news", false)] {
+        let mut p = listed_position(
+            json!({"clicks":1,"corp":{"scored":["offworld_office","offworld_office","breaking_news"]},
+                "runner":{"tags":1,"credits":2,"scored":[lost],"hand":vec!["sure_gamble";5]}}),
+            &[("exchange_of_information", 1)],
+        );
+        p.game.corp.points = 5;
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        let seat = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(seat.tag_damage_at(1, true), 0);
+        assert!(!seat.fatal_tag_swap(0));
+        assert_eq!(seat.fatal_tag_swap(1), wins);
+        if wins {
+            assert_eq!(p.pick().kind, "remove-tag");
+        }
     }
 }

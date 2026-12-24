@@ -100,14 +100,28 @@ impl Seat<'_> {
                 .position(|a| a.pick_purpose == Some("install") && a.id == Some(id))
         };
         if v.phase == "choice" {
-            if let Some((id, price)) = self.encounter_install(ice)
-                && v.focus.as_ref().and_then(|p| p.id) == Some(id)
-                && let Some(index) = v
-                    .offers
-                    .iter()
-                    .position(|a| a.answer == Some(price.ordinary(accounts.program) <= available))
-            {
-                return Some(index);
+            if let Some((id, price)) = self.encounter_install(ice) {
+                let funded = price.ordinary(accounts.program) <= available;
+                // Several copies can offer an order menu with a shortcut to
+                // skip all of them. Select a physical heap trigger using
+                // the same quote as the following installation question.
+                if funded
+                    && let Some(index) = v.offers.iter().position(|a| {
+                        a.trigger
+                            && a.id == Some(id)
+                            && v.runner
+                                .discard
+                                .iter()
+                                .any(|p| a.card.as_ref() == Some(&p.uid))
+                    })
+                {
+                    return Some(index);
+                }
+                if v.focus.as_ref().and_then(|p| p.id) == Some(id)
+                    && let Some(index) = v.offers.iter().position(|a| a.answer == Some(funded))
+                {
+                    return Some(index);
+                }
             }
             if let Some((id, price)) = self.stored_break(ice)
                 && price.ordinary(accounts.program) <= available

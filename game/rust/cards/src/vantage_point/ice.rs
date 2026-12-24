@@ -2,6 +2,8 @@ use crate::behavior::{Count, Decision, when};
 use crate::ice::{Hit, Penalty, Risk, Subroutine::*, pay_end};
 use crate::shared::prelude::*;
 
+const VERTIGO_ACCESS_CLICKS: i16 = 1;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "ezam",
@@ -160,11 +162,12 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             timing: crate::eligibility::Timing {
                 click_threat: Some(0),
+                pass_access_clicks: VERTIGO_ACCESS_CLICKS,
                 ..crate::eligibility::Timing::DEFAULT
             },
             triggers: &[when(Event::PassedIce, |_| {
                 Decision::Apply(|g| {
-                    if g.count(Count::RunnerClicks) == 0 {
+                    if g.count(Count::RunnerClicks) < VERTIGO_ACCESS_CLICKS {
                         g.queue(&[Effect::LockAccess])?;
                     }
                     Ok(())

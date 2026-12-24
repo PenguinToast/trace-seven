@@ -221,3 +221,31 @@ fn an_uniced_archives_may_be_breached_before_the_recycling_ability_gets_priority
     );
     assert_eq!(t.game.corp.hand.len(), 5);
 }
+
+#[test]
+fn keep_a_tag_funded_score_through_a_quiet_turn() {
+    let mut t = Office::standard();
+    let place = t.add("psychographics");
+    let target = t.add("astroscript_pilot_program");
+    for id in ["hedge_fund", "sweeps_week", "ice_wall", "paper_wall"] {
+        t.add(id);
+    }
+    close(&mut t);
+    assert!(t.in_hq(place));
+    assert!(t.in_hq(target));
+}
+
+#[test]
+fn a_funded_access_hit_can_set_up_a_tag_attack_from_a_facedown_remote() {
+    let mut t = Office::standard();
+    t.own = pool(&[("ice_wall", 3), ("snare", 1), ("reboot_scorched_earth", 2)]);
+    t.game.corp.credits = 10;
+    let trap = t.add("snare");
+    t.add("reboot_scorched_earth");
+    t.add("reboot_scorched_earth");
+    t.add("psychographics");
+    t.add("exchange_of_information");
+    t.turn(1);
+    assert!(!t.in_hq(trap));
+    assert!(!t.piece(trap).rezzed);
+}

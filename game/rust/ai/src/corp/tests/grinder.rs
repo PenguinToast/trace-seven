@@ -208,3 +208,17 @@ fn reserve_a_nonlethal_repeat_for_the_next_selectable_damage_turn() {
         1
     );
 }
+
+#[test]
+fn a_negative_grip_limit_still_matters_when_damage_cannot_flatline() {
+    let mut t = office("reboot_echo_memvaults_reality_reimagined");
+    t.game.corp.identity.face = 1;
+    t.game.corp.credits = 9;
+    t.game.runner.core = 5;
+    let ordinary = t.add("project_vitruvius");
+    let threat = t.add("self_destruct_chips");
+    t.turn(4);
+    assert!(t.in_hq(ordinary));
+    assert!(t.scored(threat));
+    assert_eq!(runner::grip_limit(&t.game), -1);
+}

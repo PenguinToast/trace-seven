@@ -58,10 +58,124 @@ impl Seat<'_> {
         risk
     }
 
+    /// The public counters and the same three clicks must fund the
+    /// missing advances, rez and activation. Never guess a hidden print.
+    fn activated_hit(&self, p: &Seen) -> Option<i64> {
+        self.activated_cost(p, self.view.corp.credits)
+            .map(|(hit, _)| hit)
+    }
+
+    pub(crate) fn activated_cost(&self, p: &Seen, bank: i64) -> Option<(i64, i64)> {
+        use trace7_rules::cards::{ability::Requirement, behavior::Damage};
+        if p.suppressed || self.view.corp.deck == 0 {
+            return None;
+        }
+        let id = p
+            .print()
+            .or_else(|| self.memory.knowledge.known_root(&p.uid))?;
+        let d = definition(id)?;
+        d.abilities.iter().find_map(|a| {
+            let (
+                Cost::ClickAndTrash(clicks),
+                Some(Requirement::Advancement(n)),
+                [Effect::Damage(Damage::Net, amount)],
+            ) = (a.cost, a.requirement, a.effects())
+            else {
+                return None;
+            };
+            let advances = (i64::from(n) - p.counters.advancement).max(0);
+            let spare = 3 - i64::from(clicks) - advances;
+            let rez = if p.rezzed {
+                0
+            } else {
+                i64::from(id.card().cost?)
+            };
+            let reserve = (advances + rez - self.start_income() - spare).max(0);
+            (spare >= 0 && reserve <= bank).then_some((i64::from(*amount), reserve))
+        })
+    }
+
+    pub(super) fn net_exposed(&self, grip: i64, ran: bool) -> bool {
+        if self.flatline_blocked() || self.view.corp.deck == 0 {
+            return false;
+        }
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter_map(|p| self.activated_hit(p))
+            .any(|n| n - self.net_guard(n) > grip)
+            || ran && self.net_reply(grip, false)
+    }
+
+    /// Maximum end-of-turn grip from remaining basic draws. All voluntary
+    /// costs use the same draw limits both before and after payment.
+    fn grip_after_draws(&self, grip: i64, clicks: i64) -> i64 {
+        let r = &self.view.runner;
+        let draws = self
+            .basic_cards(clicks)
+            .min(r.draw_limit.map_or(r.deck, |n| n as i64));
+        (grip + draws).min(r.limit)
+    }
+
+    /// A survivable ambush can leave no time to recover from a known
+    /// activated threat. Leave urgent scoring contests to the race policy.
+    pub(super) fn ambush_reply(&self, site: &Server, grip: i64, clicks: i64, bank: i64) -> bool {
+        let r = &self.view.runner;
+        if !site.id.starts_with("remote")
+            || near_win(&self.view.corp, 3)
+            || near_win(r, 3)
+            || self.flatline_blocked()
+        {
+            return false;
+        }
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter_map(|p| self.activated_cost(p, bank))
+            .any(|(hit, reserve)| {
+                let need = self.ambush_buffer_at(site, bank - reserve);
+                need > 0
+                    && need <= grip
+                    && hit - self.net_guard(hit) > self.grip_after_draws(grip - need, clicks)
+            })
+    }
+
+    /// Do not spend the remaining draw capacity after a nonwinning
+    /// attack. A stopped run still enables a previous-run operation.
+    pub(super) fn defend_net_reply(&self) -> Option<usize> {
+        if let Some(i) = self.pressure(true) {
+            return Some(i);
+        }
+        let r = &self.view.runner;
+        let hand = self.hand.len() as i64;
+        if hand >= r.limit || r.deck == 0 || r.draw_limit == Some(0) {
+            return None;
+        }
+        let ran = self.memory.runs.attempts() > 0 || r.successful_run;
+        let reach = |clicks| self.grip_after_draws(hand, clicks);
+        if !self.net_exposed(reach(self.clicks - 1), ran)
+            || self.net_exposed(reach(self.clicks), ran)
+        {
+            return None;
+        }
+        self.view
+            .offers
+            .iter()
+            .position(|o| o.kind == "draw" && !o.early_answer)
+    }
+
     /// A breach can cost grip and authorize operations that deal net damage
     /// next turn. Share the Corp's credits across the access and follow-up.
     /// Use a possible pair to build reserves, never to veto a winning run.
     pub(in crate::runner) fn draw_for_response(&self, grip: i64) -> bool {
+        self.net_reply(grip, true)
+    }
+
+    /// After a run the access cost is already paid. Require evidence
+    /// for a second copy before diverting the last defensive click.
+    fn net_reply(&self, grip: i64, before_access: bool) -> bool {
         use trace7_rules::cards::behavior::Damage;
         use trace7_rules::play::{PlayForecast, Requirements};
         let Some(list) = self.opponent else {
@@ -88,7 +202,16 @@ impl Seat<'_> {
             }
             let fee = i64::from(id.card().cost.unwrap_or_default());
             let actions = i64::from(trace7_rules::printed_play_clicks(id));
-            let copies = self.incoming_copies(id).min(2);
+            let known = &self.memory.knowledge;
+            let pair = before_access
+                || known
+                    .known_hq()
+                    .chain(known.top())
+                    .filter(|&other| other == id)
+                    .take(2)
+                    .count()
+                    >= 2;
+            let copies = self.incoming_copies(id).min(if pair { 2 } else { 1 });
             (1..=copies).rev().any(|count| {
                 let left = 3 - count * actions;
                 let bank = c.credits - (count * fee - left - self.start_income()).max(0);
@@ -99,8 +222,10 @@ impl Seat<'_> {
                 let reserve =
                     grip - (net - self.net_guard(i64::from(*n))).max(0) - self.start_damage();
                 reserve < 0
-                    || self.central_loss("rd", reserve, bank, true).is_some()
-                    || c.hand_size > 0 && self.central_loss("hq", reserve, bank, true).is_some()
+                    || before_access
+                        && (self.central_loss("rd", reserve, bank, true).is_some()
+                            || c.hand_size > 0
+                                && self.central_loss("hq", reserve, bank, true).is_some())
             })
         })
     }

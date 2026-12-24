@@ -62,8 +62,12 @@ impl Offer {
                 None
             }
         };
-        if let Some(effect @ Effect::Corp(CorpEffect::Orders(Orders::Look(_)))) =
-            current.or_else(preview)
+        if let Some(
+            effect @ Effect::Corp(
+                CorpEffect::Orders(Orders::Look(_))
+                | CorpEffect::SelectCards(Selection::OfferFaceup),
+            ),
+        ) = current.or_else(preview)
         {
             self.question = Some(trace7_cards::TurnQuestion::Instruction(effect));
             self.answer = Some(yes);
@@ -321,6 +325,11 @@ impl Offer {
             (choice.yes.instructions(), choice.no.instructions())
         {
             self.interaction = Some(Interaction::OptionalDraw(*n));
+        } else if let (Some([Effect::DrawFor(side, n)]), Some([])) =
+            (choice.yes.instructions(), choice.no.instructions())
+            && *side == choice.side
+        {
+            self.interaction = Some(Interaction::OptionalDraw(*n));
         }
         if self.question.is_none()
             && [&choice.yes, &choice.no].iter().all(|b| {
@@ -339,6 +348,21 @@ impl Offer {
                         both_if_tagged: false,
                     }))
                 }
+                (Some([effect @ Effect::DrawFor(side, _)]), Some([])) if *side != choice.side => {
+                    Some(TurnQuestion::Instruction(*effect))
+                }
+                (Some([Effect::GainClicks(n), Effect::DelayUntilTurnEnd]), Some([])) => {
+                    g.piece(uid).and_then(|p| {
+                        let mut later =
+                            trace7_cards::effects(g.ability_print(p), crate::Event::DelayedTurnEnd);
+                        match (later.next(), later.next()) {
+                            (Some(Effect::Tag(tags)), None) => {
+                                Some(TurnQuestion::ClicksForDelayedTag(*n, tags))
+                            }
+                            _ => None,
+                        }
+                    })
+                }
                 (Some([Effect::TrashTopRd]), Some([]))
                     if matches!(choice.prompt, trace7_cards::behavior::Prompt::TopRd(_)) =>
                 {
@@ -350,7 +374,8 @@ impl Offer {
                 (
                     Some(
                         [
-                            effect @ (Effect::Trace(_)
+                            effect @ (Effect::Gain(_)
+                            | Effect::Trace(_)
                             | Effect::Damage(..)
                             | Effect::Corp(CorpEffect::Purge)
                             | Effect::RecoverSelf
@@ -368,6 +393,13 @@ impl Offer {
                 }
                 _ => None,
             }
+        }
+        if matches!(choice.yes.instructions(), Some([Effect::EncounterCopy]))
+            && matches!(choice.no.instructions(), Some([]))
+        {
+            self.question = Some(trace7_cards::TurnQuestion::Instruction(
+                Effect::EncounterCopy,
+            ));
         }
         if let Some(terms) = choice.optional_sabotage() {
             self.interaction = Some(Interaction::OptionalSabotage(terms));
@@ -537,6 +569,17 @@ impl Offer {
         use runner::Choice::*;
         let g = b.g;
         let pending = g.runner_pending.as_ref();
+        if matches!(c, Confirm(_) | Reveal(_))
+            && let Some(Pending::Stack {
+                search: search @ StackChoice::Take,
+                ..
+            }) = pending
+        {
+            // Confirming the free tutor discloses no search results.
+            self.question = Some(trace7_cards::TurnQuestion::Instruction(Effect::Runner(
+                trace7_cards::RunnerEffect::SearchStack(*search),
+            )));
+        }
         match c {
             Pass if matches!(
                 pending,
@@ -757,6 +800,35 @@ impl Offer {
                             .map(|_| "host")
                     }
                     Some(Pending::TradeRig { source }) => g.trade(*source).and_then(|t| t.intent()),
+                    Some(Pending::Stack {
+                        search: search @ StackChoice::TemporaryProgram(_),
+                        ..
+                    }) => {
+                        // The Runner chooses an install under these terms.
+                        // No source or persistent deck handle is disclosed.
+                        use trace7_cards::{RunnerEffect, TurnQuestion};
+                        self.question = Some(TurnQuestion::Instruction(Effect::Runner(
+                            RunnerEffect::SearchStack(*search),
+                        )));
+                        Some("install")
+                    }
+                    Some(Pending::Stack {
+                        search: search @ StackChoice::InstallMatching { .. },
+                        ..
+                    }) => {
+                        use trace7_cards::{RunnerEffect, TurnQuestion};
+                        self.question = Some(TurnQuestion::Instruction(Effect::Runner(
+                            RunnerEffect::SearchStack(*search),
+                        )));
+                        // The choosing Runner sees the same discounted quote
+                        // on this search result as on the installation menu.
+                        if let Some((_, price)) =
+                            runner::install_price(g, &crate::Action::Runner(c.clone()))
+                        {
+                            self.credit_cost = i64::from(price);
+                        }
+                        Some("install")
+                    }
                     Some(Pending::Stack {
                         search: StackChoice::InstallFromTop { .. },
                         ..

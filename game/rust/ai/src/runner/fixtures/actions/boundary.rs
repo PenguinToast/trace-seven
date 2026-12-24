@@ -151,6 +151,40 @@ fn security_testing_keeps_success_income_and_central_charges_without_access() {
     assert_eq!(virus.counters.virus, 1);
 }
 
+#[test]
+fn fund_a_plan_with_the_unused_open_assignment_but_not_through_ice() {
+    let mut p = access_position(json!({
+        "rig":["security_testing"],
+        "runner":{"credits":0},
+        "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":false}]}]
+    }));
+    mark(&mut p, "archives");
+    let mut v = p.observe();
+    let credit = v.offers.iter().position(|a| a.kind == "credit").unwrap();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let action = seat.better_income(credit).unwrap();
+    assert_eq!(v.offers[action].server.as_deref(), Some("archives"));
+    let ice = seat.server("hq").ice.clone();
+    v.servers
+        .iter_mut()
+        .find(|s| s.id == "archives")
+        .unwrap()
+        .ice = ice;
+    assert_eq!(
+        Seat::new(&v, &p.memory, p.context()).better_income(credit),
+        None
+    );
+    register(&mut p, "archives");
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 2);
+    let v = record(&mut p);
+    assert!(
+        Seat::new(&v, &p.memory, p.context())
+            .open_assignment()
+            .is_none()
+    );
+}
+
 // runRetries:106
 #[test]
 fn an_automatic_replacement_consumes_only_the_first_success_and_leaves_hidden_prizes() {

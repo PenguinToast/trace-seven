@@ -127,12 +127,9 @@ impl Seat<'_> {
         })
     }
 
-    pub(super) fn damage_at_success(&self, server: &str, grip: i64) -> bool {
-        use trace7_rules::cards::modes::Reward;
+    fn pair_reward(&self, server: &str) -> Option<trace7_rules::cards::modes::Reward> {
         let runner = &self.view.runner;
-        let Some(id) = runner.active_identity else {
-            return false;
-        };
+        let id = runner.active_identity?;
         if !self.arrival_succeeds(server)
             || !effects(id, Event::FirstHqOrRdSuccess)
                 .any(|e| matches!(e, Effect::Runner(RunnerEffect::ChooseModes)))
@@ -141,11 +138,36 @@ impl Seat<'_> {
                     || self.memory.runs.reached_server(site)
             })
         {
-            return false;
+            return None;
         }
-        let reward = definition(id).and_then(|d| d.modes).and_then(|menu| {
-            menu.next_power_reward(usize::try_from(runner.identity_counters.power).ok()?)
-        });
+        definition(id)?
+            .modes?
+            .next_power_reward(usize::try_from(runner.identity_counters.power).ok()?)
+    }
+
+    /// A single prospective attack can earn this turn's unused identity
+    /// payout. Repeated-run projections must check their own prior successes.
+    pub(super) fn identity_income(&self, server: &str) -> i64 {
+        if !matches!(server, "hq" | "rd") || !self.arrival_succeeds(server) {
+            return 0;
+        }
+        let hq = if server == "hq"
+            && !self.memory.runs.reached_server(server)
+            && !self.view.central_runs.iter().any(|s| s == server)
+        {
+            routes::gain_on(self.view.runner.active_identity, Event::FirstHqSuccess)
+        } else {
+            0
+        };
+        hq + match self.pair_reward(server) {
+            Some(trace7_rules::cards::modes::Reward::Gain(n)) => i64::from(n),
+            _ => 0,
+        }
+    }
+
+    pub(super) fn damage_at_success(&self, server: &str, grip: i64) -> bool {
+        use trace7_rules::cards::modes::Reward;
+        let reward = self.pair_reward(server);
         let Some(Reward::Instructions(_, steps)) = reward else {
             return false;
         };
@@ -244,6 +266,9 @@ impl Seat<'_> {
             .find_map(|a| self.program_replacement(a.breach?.outcome))
         {
             return menu.iter().position(|a| a.answer == Some(value > 0));
+        }
+        if let Some(i) = self.stack_reward() {
+            return Some(i);
         }
         let focus = v.focus.as_ref()?;
         let d = rules(focus)?;

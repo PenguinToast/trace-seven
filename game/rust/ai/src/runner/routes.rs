@@ -326,6 +326,7 @@ impl Seat<'_> {
                 });
             let cash = self.credits
                 + self.successful_run_income(server)
+                + self.identity_income(server)
                 + self.designated_income(server)
                 + success_income(run.source)
                 + stored;
@@ -420,6 +421,14 @@ impl Entry<'_> {
             self.pending_install |= install;
             return Some(12 * spent + 10 * i64::from(install));
         }
+        if Seat::pass_reserve(ice) > 0 {
+            let lost = ice
+                .subs
+                .iter()
+                .filter(|r| r.unresolved() && r.loses_clicks)
+                .count();
+            self.clicks = (self.clicks - lost as i64).max(0);
+        }
         let damage = seat.unbroken_damage(ice);
         if damage > 0 && consequences().all(|fx| !fx.core && !fx.trash && !fx.tag) {
             return Some(10 * damage);
@@ -457,6 +466,9 @@ impl Seat<'_> {
     }
 
     pub(crate) fn breaks_needed(&self, ice: &Seen) -> usize {
+        if Self::incomplete_damage(ice) > 0 {
+            return ice.subs.iter().filter(|r| r.unresolved()).count();
+        }
         let mut limit = self.printed_break_limit(ice).unwrap_or(usize::MAX);
         ice.subs
             .iter()
@@ -657,7 +669,8 @@ impl Seat<'_> {
                             && self.breaker_price(tool, p).is_some_and(|c| c <= cash)
                     })
             })
-            && self.lethal_tag_follow_up(grip, self.view.corp.credits, self.view.runner.tags + 1)
+            && (self.lethal_tag_follow_up(grip, self.view.corp.credits, self.view.runner.tags + 1)
+                || self.fatal_tag_swap(self.view.runner.tags + 1))
     }
 
     pub(super) fn menu_score(&self, offer: &Offer) -> i64 {
@@ -861,8 +874,8 @@ impl Seat<'_> {
         };
         let remaining = (size - 1 - first).max(0);
         let width = if remaining > 0 {
-            self.installed_multiaccess(site.id == "rd", false)
-                .min(remaining)
+            let rd = site.id == "rd";
+            (self.installed_multiaccess(rd, false) + self.width_from_viruses(rd)).min(remaining)
         } else {
             0
         };

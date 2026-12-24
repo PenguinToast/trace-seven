@@ -175,10 +175,155 @@ impl Seat<'_> {
         })
     }
 
+    /// Only the offered physical copies participate. Never unselect an
+    /// earlier reveal, and commit the batch when no useful row remains.
+    fn optional_pick(&self, rank: impl Fn(&Offer) -> Option<i64>) -> Option<usize> {
+        let menu = &self.view.offers;
+        menu.iter()
+            .enumerate()
+            .filter(|(_, a)| a.kind == "select" && !a.unselect && legal(a))
+            .filter_map(|(i, a)| Some((rank(a)?, std::cmp::Reverse(i))))
+            .max()
+            .map(|(_, i)| i.0)
+            .or_else(|| menu.iter().position(crate::choices::closes_selection))
+    }
+
+    fn free_defense(&self, source: PrintId, d: &Definition) -> Option<usize> {
+        use trace7_rules::cards::{
+            Subroutine,
+            orders::{Batch, Rule},
+        };
+        let v = self.view;
+        if v.run.is_some()
+            && effects(source, Event::Encountered).any(|e| {
+                matches!(
+                    e,
+                    Effect::Corp(CorpEffect::Batch(Batch::GrantFromHq { .. }))
+                )
+            })
+            && v.offers.iter().any(|a| {
+                matches!(
+                    a.interaction,
+                    Some(trace7_rules::observation::Interaction::CommitSelection { .. })
+                )
+            })
+        {
+            // Granting the row reveals the ice but leaves it in HQ.
+            return self.optional_pick(|a| {
+                Some(match rules(a)?.granted?.instruction {
+                    Subroutine::Damage(hit)
+                        if usize::from(hit.amount) > v.runner.hand_size
+                            && !self.flatline_blocked() =>
+                    {
+                        5
+                    }
+                    Subroutine::EndRun => 4,
+                    Subroutine::Damage(_) => 3,
+                    Subroutine::Trash(_) => 2,
+                    _ => 1,
+                })
+            });
+        }
+        if Some(source) != v.corp.active_identity {
+            return None;
+        }
+        if d.modifiers.contains(&Modifier::RemoveBeforeHeap) {
+            // A removed breaker cannot be installed from the heap.
+            return self.optional_pick(|a| {
+                Some(if rules(a).is_some_and(|d| d.breaker.is_some()) {
+                    100
+                } else {
+                    i64::from(printed(a).and_then(|c| c.cost).unwrap_or_default())
+                })
+            });
+        }
+        if effects(source, Event::FirstRunClickLost)
+            .any(|e| matches!(e, Effect::Corp(CorpEffect::TopFromArchives)))
+        {
+            let server = v.run.as_ref().map(|r| r.server.as_str());
+            return self.optional_pick(|a| {
+                if agenda(a) {
+                    // Rescue a threatened Archives prize. Do not move
+                    // it onto the top of an R&D attack in progress.
+                    return (server == Some("archives")
+                        || (v.corp.deck == 0 && server != Some("rd")))
+                    .then_some(300 + i64::from(printed(a)?.points.unwrap_or_default()));
+                }
+                self.tutor_value(a.id?)
+            });
+        }
+        if let Some(Rule::FindAndReveal {
+            eligible,
+            shuffle_only: false,
+            ..
+        }) = d.order_rule
+            && d.triggers.iter().any(|t| t.on == Event::FirstBadPublicity)
+        {
+            if v.offers.iter().any(|a| a.answer == Some(true)) {
+                let search = v.corp.deck > 1
+                    && self
+                        .remaining_corp_deck()
+                        .is_none_or(|list| list.keys().any(|id| eligible(id.card())));
+                return v.offers.iter().position(|a| a.answer == Some(search));
+            }
+            return self.optional_pick(|a| self.tutor_value(a.id?));
+        }
+        None
+    }
+
     pub(super) fn optional_defense(&self) -> Option<usize> {
         let menu = &self.view.offers;
         let source = self.view.focus.as_ref()?.id?;
         let d = definition(source)?;
+        if let Some(i) = self.free_defense(source, d) {
+            return Some(i);
+        }
+        // Muting grants the Runner credits and wears off before the
+        // next Runner turn. Price currently usable balances and access,
+        // not the printed price or next upkeep of the resource.
+        if let Some(gift) = effects(source, Event::RezzedAgainstThisServer).find_map(|e| match e {
+            Effect::Corp(CorpEffect::Orders(trace7_rules::cards::Orders::MuteResource(n))) => {
+                Some(i64::from(n))
+            }
+            _ => None,
+        }) && let Some(run) = &self.view.run
+            && menu
+                .iter()
+                .any(|a| a.kind == "select" && printed(a).is_some_and(|c| c.kind == Kind::Resource))
+        {
+            let site = self.server(&run.server);
+            let bank = self.runner_accounts(site);
+            return self.optional_pick(|a| {
+                let card = self
+                    .rig()
+                    .find(|p| !p.suppressed && Some(&p.uid) == a.card.as_ref())?;
+                let after = self.accounts_after(site, None, Some(card), false);
+                let cash = bank.ordinary + bank.program - after.ordinary - after.program;
+                let muted = Seat {
+                    retired: Some(card),
+                    estimates: Default::default(),
+                    new_server: Server::default(),
+                    ..*self
+                };
+                let extra = if matches!(site.id.as_str(), "hq" | "rd")
+                    && !run.no_access
+                    && card.hosted.is_empty()
+                {
+                    let rd = site.id == "rd";
+                    let available = if rd {
+                        self.view.corp.deck as i64
+                    } else {
+                        self.hand.len() as i64
+                    };
+                    self.central_quota(rd, false).width(0).min(available)
+                        - muted.central_quota(rd, false).width(0).min(available)
+                } else {
+                    0
+                };
+                let value = cash + 3 * extra;
+                (value > gift).then_some(value)
+            });
+        }
         let lease = effects(source, Event::RunStarted).find_map(|e| match e {
             Effect::Corp(CorpEffect::LeaseAttackedIce(count)) => Some(usize::from(count)),
             _ => None,

@@ -3,13 +3,6 @@
 use super::*;
 use trace7_rules::cards::{CorpEffect, Event, ability::Cost, effects};
 
-pub(super) fn mushin_target(p: &impl Visible) -> bool {
-    matches!(
-        p.print().map(PrintId::name),
-        Some("project_junebug" | "ronin" | "cerebral_overwriter" | "grndl_refinery" | "plan_b")
-    )
-}
-
 /// A two-benefit operation can pay for itself while installing the
 /// same ice. The menu supplies both mode identities and the payout.
 fn ice_and_income(d: &Definition) -> Option<(&'static str, &'static str, i64)> {
@@ -188,6 +181,23 @@ impl Seat<'_> {
         }
     }
 
+    pub(super) fn funds_locked_install(&self) -> bool {
+        self.level == ARCHITECT
+            && self.view.offers.iter().any(|op| {
+                if op.kind != "play" || !legal(op) || op.click_cost >= self.clicks {
+                    return false;
+                }
+                let Some(n) = self.locked_counters(op) else {
+                    return false;
+                };
+                let spent = op.card.as_deref().unwrap_or_default();
+                let bank = self.credits - cost(op);
+                let clicks = self.clicks - op.click_cost;
+                self.locked_target(n, bank, clicks, spent).is_none()
+                    && self.locked_target(n, bank + 1, clicks - 1, spent).is_some()
+            })
+    }
+
     pub(crate) fn support_action(&self, a: &Offer) -> Option<i64> {
         if let Some(rank) = self.salvage(a) {
             return Some(rank);
@@ -205,9 +215,27 @@ impl Seat<'_> {
         {
             return Some(rank);
         }
+        if a.kind == "credit" && self.funds_locked_install() {
+            return Some(82);
+        }
         let d = rules(a)?;
         let name = a.id?.name();
         if a.kind == "play" {
+            if let Some(n) = self.locked_counters(a) {
+                let target = self.locked_target(
+                    n,
+                    self.credits - cost(a),
+                    self.clicks - a.click_cost,
+                    a.card.as_deref().unwrap_or_default(),
+                );
+                return Some(target.map_or(0, |(_, rank)| rank));
+            }
+            if self.level == ARCHITECT
+                && self.opponent.is_some()
+                && let Some(value) = self.removal_operation(d)
+            {
+                return Some(if value > 0 { 90 } else { 0 });
+            }
             if self.level == ARCHITECT
                 && self.opponent.is_some()
                 && let Some(net) = self.reveal_gain(a)
@@ -224,11 +252,6 @@ impl Seat<'_> {
             }
             return match name {
                 "punitive_counterstrike" if self.view.runner.stolen_last_turn == 0 => Some(0),
-                "mushin_no_shin" => Some(if self.hand.iter().any(mushin_target) {
-                    80
-                } else {
-                    0
-                }),
                 _ if research::recycler(d).is_some()
                     && (effects(a.id?, Event::Rezzed).any(|e| matches!(e, Effect::Draw(_)))
                         || self.level == ARCHITECT
@@ -257,6 +280,27 @@ impl Seat<'_> {
                 _ => None,
             };
         }
+        if a.kind == "ability"
+            && self.level == ARCHITECT
+            && self.view.corp.active_identity == a.id
+            && a.direct_ability()
+                .is_some_and(|a| matches!(a.effects(), [Effect::SetFace(1)]))
+            && d.modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::RunTax{hq,remote} if remote>hq))
+        {
+            // The identity currently taxes HQ. Move the toll to a
+            // guarded remote before the Runner can contest a score.
+            return Some(
+                self.view
+                    .servers
+                    .iter()
+                    .filter(|s| remote(s) && !s.ice.is_empty())
+                    .map(|s| if s.root.iter().any(agenda) { 110 } else { 55 })
+                    .max()
+                    .unwrap_or_default(),
+            );
+        }
         if !matches!(a.kind, "ability" | "rez") {
             return None;
         }
@@ -272,11 +316,16 @@ impl Seat<'_> {
             && let Some((draw, count)) = crate::income::click_draw(d)
             && (rez && cost(a) == 0 || !rez && a.ability_id == Some(draw.id))
         {
-            if self.hand.len() as i64 + count <= self.view.corp.limit
+            // The same asset can rescue excess agendas after discard.
+            // A draw that crosses the limit can improve a full, flooded
+            // hand or use a spare slot to find a matching attack.
+            let flooded = self.hand.iter().filter(agenda).count() >= 2;
+            let room = self.view.corp.limit - self.hand.len() as i64;
+            if (room > 0 || room == 0 && flooded)
                 && self.view.corp.deck > count + 2
                 && !self.exposes_top(count as usize)
             {
-                return Some(62);
+                return Some(if flooded { 90 } else { 62 });
             }
             if !rez {
                 return Some(0);

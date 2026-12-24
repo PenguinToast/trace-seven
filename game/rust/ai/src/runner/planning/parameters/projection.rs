@@ -201,6 +201,11 @@ impl Seat<'_> {
         }) {
             return false;
         }
+        // A standard breaker must be in the candidate rig with this
+        // exact host. Its target and activation limit still apply.
+        if definition(program).is_some_and(|d| d.breaker.is_some()) {
+            return a.funds(self, site, bank);
+        }
         // Project only the changed layer. Use the ordinary traversal
         // so the rest of this server shares one grip and counter pool.
         let changed = (!a.removed).then(|| {
@@ -231,6 +236,23 @@ impl Seat<'_> {
             }),
         )
         .is_some()
+    }
+
+    /// Moving a breaker is distinct from installing directly on ice.
+    /// The caller checks the move's legality and reserves its clicks.
+    pub(in crate::runner) fn mobile_passage(
+        &self,
+        program: PrintId,
+        site: &Server,
+        ice: &Seen,
+        bank: i64,
+    ) -> bool {
+        if !ice.suppressed
+            && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost))
+        {
+            return false;
+        }
+        Attachment::project(self, program, ice, 0).is_some_and(|a| a.funds(self, site, bank))
     }
 
     pub(in crate::runner) fn hosted_odds(

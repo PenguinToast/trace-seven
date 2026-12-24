@@ -20,7 +20,12 @@ fn candidates(g: &Game, source: Uid, scope: CopyScope) -> impl Iterator<Item = &
 /// Only suppress a mandatory chain if none of its choices can finish.
 /// Each copy fires from the selected ice using the scope of that live
 /// instruction. Two different searches can lead back to one another.
-fn can_finish(g: &Game, source: Uid, scope: CopyScope) -> bool {
+fn reachable(
+    g: &Game,
+    source: Uid,
+    scope: CopyScope,
+    exit: impl Fn(Option<Subroutine>) -> bool,
+) -> bool {
     let mut searches = vec![(source, scope)];
     let mut index = 0;
     while let Some(&(source, scope)) = searches.get(index) {
@@ -29,7 +34,10 @@ fn can_finish(g: &Game, source: Uid, scope: CopyScope) -> bool {
             for row in live_subroutines(g, ice) {
                 has_row = true;
                 let Subroutine::Copy(next) = row.instruction else {
-                    return true;
+                    if exit(Some(row.instruction)) {
+                        return true;
+                    }
+                    continue;
                 };
                 let search = (ice.uid, next);
                 if !searches.contains(&search) {
@@ -40,11 +48,25 @@ fn can_finish(g: &Game, source: Uid, scope: CopyScope) -> bool {
         if !has_row {
             // An empty first search has no menu. An empty nested search
             // ends the chain, so the choice that led to it must be offered.
-            return index != 0;
+            if index != 0 && exit(None) {
+                return true;
+            }
         }
         index += 1;
     }
     false
+}
+
+fn can_finish(g: &Game, source: Uid, scope: CopyScope) -> bool {
+    reachable(g, source, scope, |_| true)
+}
+
+/// A visible unconditional stop is available through these same legal
+/// choices, even if the source instruction was broken on an earlier ice.
+pub(crate) fn can_copy_stop(g: &Game, source: Uid, scope: CopyScope) -> bool {
+    reachable(g, source, scope, |sub| {
+        matches!(sub, Some(Subroutine::EndRun))
+    })
 }
 
 pub(super) fn offer(g: &mut Game, uid: Uid, scope: CopyScope) -> Result<()> {

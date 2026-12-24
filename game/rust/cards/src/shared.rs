@@ -167,8 +167,8 @@ pub(crate) fn offer_corp_credit(_: &crate::behavior::Context) -> crate::behavior
     Decision::Choose(Choice {
         side: Side::Corp,
         prompt: Prompt::Message(Number("Gain {0} credits", 1)),
-        yes: Branch::new(Label::Answer, |g| g.gain(Side::Corp, 1)),
-        no: Branch::new(Label::Answer, |_| Ok(())),
+        yes: Branch::steps(Label::Answer, &[Effect::Gain(1)]),
+        no: Branch::steps(Label::Answer, &[]),
     })
 }
 

@@ -612,3 +612,50 @@ fn bank_a_single_net_hit_until_another_can_finish_the_attack() {
     t.turn(2);
     assert_eq!(t.game.winner, Some(Corp));
 }
+
+#[test]
+fn move_the_identity_run_tax_only_after_building_a_scoring_room() {
+    let mut t = Office::standard();
+    t.identity("earth_station_sea_headquarters");
+    t.game.corp.credits = 9;
+    t.game.corp.clicks = 1;
+    assert_ne!(t.pick().id, Some(t.game.corp.identity.id));
+    t.put("ice_wall", "new");
+    assert_eq!(t.act().id, Some(t.game.corp.identity.id));
+    assert_eq!(t.game.corp.identity.face, 1);
+}
+
+#[test]
+fn a_single_remote_still_needs_a_score_that_fits_the_remaining_clicks() {
+    for occupied in [false, true] {
+        let mut t = Office::standard();
+        t.identity("earth_station_sea_headquarters");
+        let wall = t.live("pharos", "new");
+        let room = t.site(wall);
+        if occupied {
+            t.put("regolith_mining_license", &room);
+        }
+        t.game.corp.credits = 10;
+        t.game.corp.clicks = 1;
+        t.add("sds_drone_deployment");
+        let short = t.add("eminent_domain");
+        assert_eq!(t.pick().card, t.handle(short));
+    }
+}
+
+#[test]
+fn a_remote_toll_cannot_guard_a_score_if_hq_resets_it_for_free() {
+    let mut t = Office::standard();
+    t.identity("earth_station_sea_headquarters");
+    t.game.corp.identity.face = 1;
+    let agenda = t.put("eminent_domain", "new");
+    let room = t.site(agenda);
+    let tax = |t: &Office| {
+        let v = t.observe();
+        let seat = crate::Seat::new(&v, &t.memory, t.context());
+        seat.defense_at(&room, 0).0
+    };
+    assert_eq!(tax(&t), 0.);
+    t.live("ice_wall", "hq");
+    assert_eq!(tax(&t), 6.);
+}

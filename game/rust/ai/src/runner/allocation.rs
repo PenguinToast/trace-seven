@@ -68,6 +68,7 @@ struct Purchase {
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 struct Balance {
+    changed: bool,
     shared: bool,
     power: i64,
     virus: i64,
@@ -116,6 +117,7 @@ impl<'a> Budget<'a> {
         // Clicks, cards from grip and a second source can cover disjoint
         // rows. The remaining resources belong to the whole approach.
         if !ice.suppressed
+            && !ice.printed_abilities_locked(&seat.view.runner)
             && let Some(d) = rules(ice)
         {
             let click = d.ice.filter(|def| def.break_clicks > 0);
@@ -245,6 +247,7 @@ impl Pool {
             && p.price.grip <= self.grip
             && p.tool.is_none_or(|i| {
                 (self.remaining[i].shared || p.price.virus <= self.remaining[i].virus)
+                    && (!p.price.subtype || !self.remaining[i].changed)
                     && p.price.power <= self.remaining[i].power
             })
             && p.assistance
@@ -260,6 +263,9 @@ impl Pool {
         if let Some(i) = p.tool {
             if !self.remaining[i].shared {
                 self.remaining[i].virus -= direction * p.price.virus;
+            }
+            if p.price.subtype {
+                self.remaining[i].changed = direction > 0;
             }
             self.remaining[i].power -= direction * p.price.power;
         }
@@ -446,6 +452,7 @@ impl Seat<'_> {
                 continue;
             }
             limited |= shared
+                || d.encounter_subtype_fee.is_some()
                 || d.breaker.is_some_and(|b| {
                     b.pump.counter().is_some()
                         || matches!(b.payment, BreakPayment::Power(_) | BreakPayment::Virus(_))
@@ -453,6 +460,7 @@ impl Seat<'_> {
                 || uses_grip(d);
             budget.tools.push(piece);
             budget.pool.remaining.push(Balance {
+                changed: piece.encounter_subtype_spent,
                 shared,
                 virus: piece.counters.virus,
                 power: piece.counters.power,
@@ -506,18 +514,30 @@ impl Seat<'_> {
         })
     }
 
-    pub(super) fn use_allocation(&self) -> Option<usize> {
+    pub(crate) fn encounter_payment<'a>(
+        &'a self,
+        ice: &'a Seen,
+        goal: BreakGoal,
+    ) -> Option<Payment<'a>> {
         let run = self.view.run.as_ref()?;
-        let ice = run.ice.as_ref()?;
         let s = self.server(&run.server);
         let inside = s.ice.iter().position(|p| p.uid == ice.uid)?;
         let bank = self.current_break_budget()?;
-        let plan = self.allocation(
+        let plan = self.allocate_prepared(
             std::iter::once(ice).chain(s.ice[..inside].iter().rev()),
             self.hand.len() as i64,
             Some(bank),
+            self.clicks,
+            None,
+            goal,
         )?;
-        let pay = plan.layer(ice)??;
+        plan.layer(ice)?
+    }
+
+    pub(super) fn use_allocation(&self) -> Option<usize> {
+        let run = self.view.run.as_ref()?;
+        let ice = run.ice.as_ref()?;
+        let pay = self.encounter_payment(ice, BreakGoal::Pass)?;
         let menu = &self.view.offers;
         // Optional on-encounter removal resolves before paid abilities.
         if let Some(source) = self.view.focus.as_ref()
@@ -530,7 +550,7 @@ impl Seat<'_> {
         if pay.weaken > 0 {
             // Hold counters for a funded solution. An otherwise stranded
             // partial break can still be considered by the damage policy.
-            if pay.credits > bank {
+            if pay.credits > self.current_break_budget()? {
                 return None;
             }
             return self

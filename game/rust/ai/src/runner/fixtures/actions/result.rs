@@ -296,6 +296,37 @@ fn installed_surcharges_and_an_unfunded_first_trash_consume_the_directive() {
 }
 
 #[test]
+fn preserve_a_funded_last_click_transaction_when_paying_to_trash_from_hq() {
+    let asset = id("spin_doctor").unwrap();
+    for (event, temporary, remove, cash) in [
+        ("diesel", 0, true, 4),
+        ("sure_gamble", 0, false, 6),
+        ("sure_gamble", 1, true, 5),
+    ] {
+        let mut p = access_position(json!({
+            "clicks":2,"corp":{"hand":["spin_doctor"]},
+            "runner":{"credits":6,"hand":[event,"corroder","mimic"]}
+        }));
+        p.opponent = List::from([(id("hedge_fund").unwrap(), 8), (asset, 1)]);
+        p.game.bad_pub = temporary;
+        p.apply(Action::Run("hq".into()));
+        settle(&mut p);
+        assert_eq!(p.game.runner.clicks, 1);
+        assert_eq!(p.game.runner.credits, cash, "{event}, {temporary}");
+        assert_eq!(p.game.corp.discard.iter().any(|c| c.id == asset), remove);
+        if event == "sure_gamble" {
+            // Both lines leave the same transaction payable this turn.
+            assert!(
+                p.observe()
+                    .offers
+                    .iter()
+                    .any(|a| a.kind == "play" && a.id == id(event).ok())
+            );
+        }
+    }
+}
+
+#[test]
 fn recurring_credits_cover_a_forced_hq_trash_before_ordinary_cash() {
     for forced in [false, true] {
         let mut rig = vec![json!({"id":"scrubber","counters":{"credit":2}})];
@@ -646,4 +677,23 @@ fn stacked_taxes_are_cleared_in_order_and_a_spare_click_saves_the_steal_fee() {
         settle(&mut p);
         assert_eq!(p.game.winner == Some(Runner), wins);
     }
+}
+
+#[test]
+fn a_global_steal_limit_removes_blind_agenda_rewards_but_preserves_growth() {
+    let p = access_position(json!({
+        "corp":{"hand":["project_atlas"],"deck":["project_atlas","hedge_fund","hedge_fund"]},
+        "rig":["medium"]
+    }));
+    let mut v = p.observe();
+    let rank = |v: &trace7_rules::observation::Observation, server: &str| {
+        Seat::new(v, &p.memory, p.context()).run(server, 0)
+    };
+    let open = rank(&v, "rd");
+    v.runner.steal_limits.all = true;
+    let charge = rank(&v, "rd");
+    assert!(charge > 0 && charge < open);
+    assert!(rank(&v, "hq") <= 0);
+    v.rig.clear();
+    assert!(rank(&v, "rd") <= 0);
 }

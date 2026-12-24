@@ -165,6 +165,8 @@ pub struct Definition {
     /// Declining this program's encounter trigger has no side effects.
     /// A single explicit decline may cover matching copies on this ice.
     pub decline_encounter: bool,
+    /// Once per turn, pay this fee to add this breaker's class to the ice.
+    pub encounter_subtype_fee: Option<i16>,
     /// A negative answer is inert across identical simultaneous copies,
     /// including when the subject of this event is itself a source.
     pub decline_window: Option<reactions::Decline>,
@@ -298,6 +300,7 @@ impl Definition {
         timing: eligibility::Timing::DEFAULT,
         decline_archives: false,
         decline_encounter: false,
+        encounter_subtype_fee: None,
         decline_window: None,
         modes: None,
         order_rule: None,
@@ -870,6 +873,8 @@ pub enum TurnQuestion {
     RevealTopToGrip,
     RequestExposure,
     SpendPowerForDraw(u8, u8),
+    ClicksForDelayedTag(u8, u16),
+    FlipForCreditOrDraw,
 }
 
 impl Trigger {

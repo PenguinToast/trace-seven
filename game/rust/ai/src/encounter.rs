@@ -24,11 +24,76 @@ pub(crate) use cost::LayerCost;
 impl Seat<'_> {
     pub(super) fn ice(&self) -> Option<&Seen> {
         let ice = self.view.run.as_ref()?.ice.as_ref()?;
-        let projected = self
-            .estimates
-            .live_guard
-            .get_or_init(|| self.project_hq_stop(ice, None).map(Box::new));
+        let projected = self.estimates.live_guard.get_or_init(|| {
+            self.project_hq_stop(ice, None)
+                .or_else(|| self.conditional_stop(ice, self.view.runner.hand_size, None))
+                .map(Box::new)
+        });
         Some(projected.as_deref().unwrap_or(ice))
+    }
+
+    /// Evaluate printed stops on the public balances when the earlier
+    /// unbroken rows fire. A costly break can still be necessary even
+    /// when the printed consequence is only a conditional stop.
+    pub(crate) fn conditional_stop(
+        &self,
+        ice: &Seen,
+        grip: usize,
+        installing: Option<&Seen>,
+    ) -> Option<Seen> {
+        use trace7_rules::{
+            cards::ice::{StopCondition, Subroutine},
+            observation::row::Passage,
+        };
+        let instructions = rules(ice)?.ice?.subs;
+        if ice.suppressed
+            || !instructions
+                .iter()
+                .any(|s| matches!(s, Subroutine::EndIf(StopCondition::When(_))))
+        {
+            return None;
+        }
+        let rows = ice.forecast_rows(None);
+        if rows.len() != instructions.len() || rows.iter().any(|r| r.granted) {
+            return None;
+        }
+        let mut stats = self.agenda_stats(grip);
+        if self.corp() && installing.is_some_and(|i| self.hand.iter().any(|q| q.uid == i.uid)) {
+            stats.hq = stats.hq.saturating_sub(1);
+        }
+        let initial = stats;
+        let mut sequence = Sequence::new(&self.view.runner);
+        let mut result: Option<Seen> = None;
+        for (index, (row, instruction)) in rows.iter().zip(instructions).enumerate() {
+            if !row.unresolved() {
+                continue;
+            }
+            let hit = sequence.fire(row).damage;
+            stats.grip = stats.grip.saturating_sub(hit.max(0) as usize);
+            if let Subroutine::Resolve([Effect::OptionalDraw(n)]) = instruction
+                && self.view.corp.deck >= i64::from(*n)
+            {
+                stats.hq += usize::from(*n);
+            }
+            if let Subroutine::EndIf(StopCondition::When(test)) = instruction
+                && row.effect.end == Some("conditional")
+                && test(stats)
+            {
+                let projected = result.get_or_insert_with(|| {
+                    let mut projected = ice.clone();
+                    // Retain dormant stable rows when another conditional
+                    // stop is live. Pricing every unresolved row as active
+                    // would overcharge a printed credit break.
+                    projected.subs = ice.forecast_rows(Some(initial)).into_owned();
+                    projected
+                });
+                let stop = &mut projected.subs[index];
+                stop.effect.end = Some("run");
+                stop.effect.safe_to_fire = false;
+                stop.passage = Passage::EndRun;
+            }
+        }
+        result
     }
 
     /// One card funds any unbroken discard-to-stop row. After one fires,
@@ -83,13 +148,35 @@ impl Seat<'_> {
         Sequence::new(&self.view.runner).fire(row).damage
     }
 
+    /// Owed once on an incomplete encounter, even when the only
+    /// unbroken row has no immediate harmful effect.
+    pub(crate) fn incomplete_damage(ice: &Seen) -> i64 {
+        let Some(id) = ice.print().filter(|_| !ice.suppressed) else {
+            return 0;
+        };
+        effects(id, Event::EncounterNotBroken)
+            .filter_map(|effect| {
+                if let Effect::Damage(_, n) = effect {
+                    Some(i64::from(n))
+                } else {
+                    None
+                }
+            })
+            .sum()
+    }
+
     pub(super) fn unbroken_damage(&self, ice: &Seen) -> i64 {
         let mut sequence = Sequence::new(&self.view.runner);
         ice.subs
             .iter()
             .filter(|row| row.unresolved())
             .map(|row| sequence.fire(row).damage)
-            .sum()
+            .sum::<i64>()
+            + if ice.subs.iter().any(|r| !r.broken) {
+                Self::incomplete_damage(ice)
+            } else {
+                0
+            }
     }
 
     /// The current damage has already been applied. Emptying the grip is
@@ -145,6 +232,15 @@ impl Seat<'_> {
                     .any(|p| p.print().is_none_or(|id| id.card().kind == Kind::Agenda)))
     }
 
+    /// The pass effect survives a full break or bypass. Neither seat
+    /// should mistake payment for the rows for permission to steal.
+    pub(crate) fn pass_reserve(ice: &Seen) -> i64 {
+        if ice.suppressed {
+            return 0;
+        }
+        rules(ice).map_or(0, |d| i64::from(d.timing.pass_access_clicks))
+    }
+
     pub(super) fn no_clicks_to_lose(&self, row: &Row) -> bool {
         !self.corp() && row.loses_clicks && self.clicks <= i64::from(self.view.phase == "action")
     }
@@ -153,6 +249,14 @@ impl Seat<'_> {
         let risk = &row.effect;
         if row.broken || row.fired || risk.safe_to_fire || self.no_clicks_to_lose(row) {
             return 0;
+        }
+        if row.loses_clicks
+            && self.clicks > 0
+            && self
+                .ice()
+                .is_some_and(|ice| Self::pass_reserve(ice) == self.clicks)
+        {
+            return 90;
         }
         if risk.advance {
             // Ice-only advancement is incidental. A concealed content
@@ -210,7 +314,11 @@ impl Seat<'_> {
             // Price a funded bypass like breaking an end-the-run instruction.
             return 90;
         }
-        rows.iter().map(|s| self.threat(s)).max().unwrap_or(0)
+        let threat = rows.iter().map(|s| self.threat(s)).max().unwrap_or(0);
+        if Self::incomplete_damage(ice) > 0 && rows.iter().any(|r| r.unresolved()) {
+            return threat.max(28 + 8 * self.unbroken_damage(ice));
+        }
+        threat
     }
 
     pub(super) fn possible_inward_ice(&self) -> bool {
@@ -281,49 +389,110 @@ impl Seat<'_> {
         )
     }
 
-    // A printed harmless row can still be bundled into a whole-ice
-    // shortcut. Price the legal subset against the same pump and break
-    // terms before spending on the first boost. Recheck after every use.
-    pub(super) fn selective_break(&self, a: &Offer) -> Option<i64> {
-        let q = a
-            .direct_break()
-            .or_else(|| a.break_quote.as_deref().filter(|q| q.pump.is_some()))?;
-        if self.corp() || self.level != ARCHITECT || q.rate.clicks != 0 || q.rate.exact {
+    /// Compare payable prefixes of the same threat order used by the
+    /// row picker. Buy whole activations, including necessary boosts.
+    /// The next paid window gets a fresh quote, so continuing can also
+    /// be the right choice after the last necessary batch.
+    pub(super) fn selective_break(&self) -> Option<usize> {
+        use trace7_rules::cards::ice::BreakPayment;
+
+        let v = self.view;
+        if self.level != ARCHITECT || v.phase != "encounter-ice" {
             return None;
         }
         let ice = self.ice()?;
-        if q.ice != ice.uid {
+        if Self::incomplete_damage(ice) > 0 {
             return None;
         }
-        let mut needed = 0usize;
-        let mut saved = false;
-        for (i, row) in ice.subs.iter().enumerate() {
-            if row.broken || row.fired {
-                continue;
+        let mut required = Vec::new();
+        let mut unbroken = Vec::new();
+        for (i, row) in ice.subs.iter().enumerate().filter(|(_, r)| r.unresolved()) {
+            if self.threat(row) > 0 {
+                required.push(i);
+            } else {
+                unbroken.push(i);
             }
-            if self.threat(row) == 0 {
-                saved = true;
-                continue;
-            }
-            if !q.eligible.contains(&i) {
-                return None;
-            }
-            needed += 1;
         }
-        if !saved || needed == 0 || needed > q.max {
+        if required.is_empty() {
             return None;
         }
-        let activations = needed.div_ceil(q.rate.capacity(needed).max(1));
-        let payment = i64::from(q.pump.map_or(0, |(_, boost, _, _)| boost))
-            + i64::from(q.rate.credits) * activations as i64;
-        let cheapest = self
-            .view
+        let floats = self.float_candidates(ice);
+        if unbroken.is_empty() && floats.is_empty() {
+            return None;
+        }
+        let cheapest = |rows: &[usize]| {
+            if rows.is_empty() {
+                return v
+                    .offers
+                    .iter()
+                    .position(|a| a.kind == "continue")
+                    .map(|i| (0, i));
+            }
+            v.offers
+                .iter()
+                .enumerate()
+                .filter_map(|(i, a)| {
+                    let q = a.break_quote.as_deref()?;
+                    if !matches!(a.kind, "ability" | "runner-ability")
+                        || a.early_answer
+                        || a.auto_break
+                        || q.ice != ice.uid
+                        || q.pump.is_some_and(|(n, _, _, _)| n <= 0)
+                        || q.counter_pump.is_some()
+                        || q.rate.payment != BreakPayment::Credits
+                        || q.rate.clicks > 0
+                        || q.rate.grip > 0
+                        || q.rate.ability.is_some()
+                        || !BreakGoal::Access.allows(a)
+                        || printed(a).is_none_or(|p| p.kind != Kind::Program)
+                    {
+                        return None;
+                    }
+                    Some((i64::from(q.cost(rows)?.credits), i))
+                })
+                .min()
+        };
+        let auto = v
             .offers
             .iter()
-            .filter(|b| b.auto_break)
+            .filter(|a| a.auto_break && BreakGoal::Access.allows(*a))
             .map(cost)
-            .min()?;
-        (payment < cheapest).then_some(212 - payment.min(35) * 2)
+            .min();
+        let normal = cheapest(&required);
+        // A sequence of weakens, discards or counter payments may
+        // preserve more cash than any single shortcut in this menu.
+        let allocated = self
+            .encounter_payment(ice, BreakGoal::Access)
+            .map(|p| p.credits);
+        let full = auto
+            .into_iter()
+            .chain(normal.map(|(p, _)| p))
+            .chain(allocated)
+            .min();
+        let safe = normal.filter(|(p, _)| {
+            !unbroken.is_empty()
+                && auto.is_some_and(|n| *p < n)
+                && allocated.is_none_or(|n| *p <= n)
+        });
+
+        // Leave the fewest threats firing. Dropping more rows at the
+        // same price cannot fund another layer or a steal.
+        let mut price = full;
+        for row in floats {
+            required.retain(|&i| i != row);
+            unbroken.push(row);
+            let Some((payment, index)) = cheapest(&required) else {
+                continue;
+            };
+            if price.is_none() && required.is_empty() || price.is_some_and(|p| payment >= p) {
+                continue;
+            }
+            price = Some(payment);
+            if self.float_live(ice, &unbroken, payment, full) {
+                return Some(index);
+            }
+        }
+        safe.map(|(_, i)| i)
     }
 
     /// Some programs offer one paid activation for a boost and a batch
@@ -345,7 +514,8 @@ impl Seat<'_> {
             && !(action.pump_strength > 0
                 && tool.strength? < ice.strength?
                 && modifiers.iter().any(|m| {
-                    matches!(m, Modifier::ManualPump(p)
+                    matches!(m, Modifier::StealthPump(_))
+                        || matches!(m, Modifier::ManualPump(p)
                         if matches!(p.cost, trace7_rules::cards::ice::InterfaceCost::Credits(_)))
                 }))
         {
@@ -356,7 +526,17 @@ impl Seat<'_> {
             return None;
         }
         let price = self.breaker_price_at(tool, ice, ice.strength?, rows)?;
-        if price > self.current_break_budget()? {
+        let mut available = self.current_break_budget()?;
+        // A mixed rig cannot pool class-restricted credits. This offer
+        // names the actual spender, whose live wallet can include them.
+        // Take the larger budget without counting shared sources twice.
+        if tool.stealth > 0
+            && let Some(run) = &self.view.run
+            && !run.no_spend
+        {
+            available = available.max(self.view.runner.credits + run.credits + tool.stealth);
+        }
+        if price > available {
             return None;
         }
         Some(self.clear_value(price, 0))
@@ -402,6 +582,13 @@ impl Seat<'_> {
         if clicks > 0
             && let Some(run) = &self.view.run
             && !self.view.servers.iter().any(|s| s.id == run.server)
+        {
+            return 0;
+        }
+        if clicks > 0
+            && self
+                .ice()
+                .is_some_and(|ice| self.reserve_inner_clicks(ice, clicks))
         {
             return 0;
         }
@@ -482,7 +669,7 @@ impl Seat<'_> {
             .map(|row| sequence.fire(row).damage)
             .filter(|&n| n > 0)
             .collect();
-        let mut remaining: i64 = damage.iter().sum();
+        let mut remaining = damage.iter().sum::<i64>() + Self::incomplete_damage(ice);
         if remaining <= grip {
             return Some(0);
         }
@@ -494,6 +681,9 @@ impl Seat<'_> {
             if remaining <= grip {
                 break;
             }
+        }
+        if remaining > grip {
+            rows = ice.subs.len();
         }
         let strength = ice
             .strength
@@ -575,11 +765,9 @@ impl Seat<'_> {
         // toll consumes our entire credit pool.
         let left = left + held;
         stops > 0
-            && !rules(ice).and_then(|d| d.ice).is_some_and(|b| {
-                b.break_clicks > 0
-                    && i64::from(b.break_clicks)
-                        * stops.div_ceil(usize::from(b.break_count.max(1))) as i64
-                        <= self.clicks
+            && !ice.printed_break(&self.view.runner).is_some_and(|b| {
+                let (clicks, _) = b.price(stops);
+                clicks > 0 && clicks <= self.clicks
             })
             && self.row_price(ice).is_none_or(|price| price > left)
             && self
@@ -718,6 +906,7 @@ impl Seat<'_> {
             if self.forced_loss(site, ahead, budget, grip)
                 || (ahead == 0 && self.last_access_risk(site, grip))
                 || (ahead == 0 && self.protect_follow_up(site))
+                || self.preserve_contest(site, ahead)
             {
                 return 150;
             }

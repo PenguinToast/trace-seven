@@ -172,12 +172,14 @@ pub(super) fn stop(p: &Seen) -> bool {
 /// Resolve only the plain consequences the defender can account for
 /// without opponent choices. Earlier tags can enable a later damage row.
 fn pass_damage(ice: &Seen, runner: &Player) -> Option<i64> {
-    let mut total = 0;
+    let bonus = Seat::incomplete_damage(ice);
+    let mut total = bonus;
     let mut sequence = Sequence::new(runner);
     for row in ice.forecast_rows(None).iter().filter(|r| r.unresolved()) {
         let hit = sequence.fire(row);
         match hit.passage {
             Passage::Tags(_) | Passage::Damage { .. } | Passage::Dormant => total += hit.damage,
+            _ if bonus > 0 && row.effect.end.is_none() => total += hit.damage,
             _ => return None,
         }
     }
@@ -187,6 +189,15 @@ fn pass_damage(ice: &Seen, runner: &Player) -> Option<i64> {
 /// Reserve a one-shot tool for every live instruction except plain hits
 /// and optional effects. A broken tag row cannot enable later damage.
 fn partial_break(ice: &Seen, runner: &Player) -> (usize, i64) {
+    if Seat::incomplete_damage(ice) > 0 {
+        return (
+            ice.forecast_rows(None)
+                .iter()
+                .filter(|r| r.unresolved())
+                .count(),
+            0,
+        );
+    }
     let mut needed = 0;
     let mut hits = 0;
     for row in ice.forecast_rows(None).iter().filter(|r| r.unresolved()) {
@@ -503,7 +514,8 @@ impl Seat<'_> {
     pub(super) fn install_threat(&self, p: &Seen, site: &Server) -> f64 {
         let projected = self
             .forecast_stop_rows(p, site)
-            .or_else(|| self.project_hq_stop(p, None));
+            .or_else(|| self.project_hq_stop(p, None))
+            .or_else(|| self.conditional_stop(p, self.view.runner.hand_size, Some(p)));
         let p = projected.as_ref().unwrap_or(p);
         let price = self
             .rig()
@@ -844,14 +856,23 @@ impl Seat<'_> {
             "rd" | "hq" => {
                 let rd = name == "rd";
                 let multi = self.installed_accesses(name) > 1.
-                    || self.rig().any(|p| match (rd, p.id.map(PrintId::name)) {
-                        (true, Some("conduit" | "medium"))
-                        | (false, Some("docklands_pass" | "nerve_agent")) => true,
-                        (true, Some("devadatta_drone" | "wake_implant_v2a_jrj")) => {
-                            p.counters.power > 0
-                        }
-                        _ => false,
-                    });
+                    || self.growth_value(name, false) > 0
+                    || rd
+                        && self.rig().any(|p| {
+                            !p.suppressed
+                                && rules(p).is_some_and(|d| {
+                                    d.ai.iter().any(|h| {
+                                        matches!(
+                                            h,
+                                            trace7_rules::cards::ai::Hint::Setup(
+                                                trace7_rules::cards::ai::Setup::GrowingAccess
+                                            )
+                                        )
+                                    })
+                                })
+                        })
+                    || self.stored_access(rd) > 0
+                    || !rd && self.first_hq_bonus();
                 let pressure = if rd {
                     multi
                 } else {
@@ -1651,7 +1672,14 @@ impl Seat<'_> {
                 .is_some_and(|added| std::ptr::eq(added, ice));
             let projected = self
                 .forecast_stop_rows(ice, site)
-                .or_else(|| self.project_hq_stop(ice, change.proposed()));
+                .or_else(|| self.project_hq_stop(ice, change.proposed()))
+                .or_else(|| {
+                    self.conditional_stop(
+                        ice,
+                        (launch.grip - guard.grip - guard.damage).max(0) as usize,
+                        change.proposed(),
+                    )
+                });
             let ice = projected.as_ref().unwrap_or(ice);
             let mut payment = attack_tools()
                 .filter(|tool| goal.allows(*tool))
@@ -1662,7 +1690,7 @@ impl Seat<'_> {
                             .is_some_and(|b| matches!(b.payment, BreakPayment::Virus(_)))
                 })
                 .filter_map(|tool| {
-                    if proposed {
+                    if proposed && !ice.rezzed {
                         self.install_break(tool, ice, site)
                     } else {
                         self.attack_break(tool, ice, launch.grip, launch.event)
@@ -1725,6 +1753,40 @@ impl Seat<'_> {
                 && let Some(price) = hosted_bypass(ice, rows)
             {
                 consider(LayerCost::bypass(price), 0, false);
+            }
+            // A funded breaker may buy only the stopping rows. Cover
+            // that answer when it funds the remainder of a visible lane.
+            if current_route
+                && matches!(change, Layer::Current)
+                && stop(ice)
+                && entry.ordinary(0) == 0
+                && self.encounter_funds(ice, &site.id, None).entry == 0
+                && let Some((price, 0)) = payment
+                && let Some((total, 0, restricted, false)) = best
+                && total + restricted == price
+            {
+                let funds = self.runner_funds(site);
+                let ordinary = (funds.ordinary + saved - guard.toll - losses).max(0);
+                let cash = (self.view.runner.credits + saved - losses).clamp(0, ordinary);
+                let w = crate::runner::BreakWallet {
+                    cash,
+                    temporary: ordinary - cash,
+                    held: breaker_funds,
+                    grip: launch.grip - guard.grip - guard.damage,
+                    clicks: if self.view.active.is_corp() {
+                        3
+                    } else {
+                        self.view.runner.clicks
+                    },
+                };
+                if let Some(answer) = self.subset_layer(site, ice, w, price) {
+                    best = Some((
+                        ordinary - answer.left.cash - answer.left.temporary,
+                        w.grip - answer.left.grip,
+                        breaker_funds - answer.left.held,
+                        false,
+                    ));
+                }
             }
             payment = best.map(|(cost, cards, _, _)| (cost, cards));
             // A discard costs a future draw even when the break costs no
@@ -1895,6 +1957,32 @@ impl Seat<'_> {
         if matches!(change, Layer::Alone(_)) {
             return guard;
         }
+        if self.view.run.is_none() && self.corp() && self.level == ARCHITECT {
+            let (mut entry, _) = crate::runs::entry_fees(self.view, site, true, false);
+            // A successful HQ run can remove the remote toll. Count only
+            // the cheaper path against the same prospective rig. Charge
+            // no new HQ rezzes and allow any alternative HQ entrance.
+            if entry > 0 && remote(site) {
+                let reset = self
+                    .view
+                    .servers
+                    .iter()
+                    .find(|s| s.id == "hq")
+                    .filter(|_| !self.archives_into_hq())
+                    .map_or(0, |hq| {
+                        let wall =
+                            self.defense_for_attack(hq, 0, Layer::Rezzed, tools, saved, launch);
+                        if wall.stop {
+                            entry
+                        } else {
+                            (wall.toll - self.run_funding(hq)).max(0)
+                        }
+                    });
+                entry = entry.min(reset);
+            }
+            guard.tax += entry as f64;
+            guard.toll += entry;
+        }
         let passed = tolls::passing(site)
             * if matches!(change, Layer::Rezzed) {
                 site.ice.len()
@@ -1917,6 +2005,10 @@ impl Seat<'_> {
                 spare -= uses * count;
             }
         }
+        let hit = self.success_hit(site);
+        guard.damage += hit;
+        guard.damage_tax += hit as f64;
+        guard.tax += hit as f64;
         // Price the first active approach toll with whatever money
         // remains after rezzing ice. The Runner chooses the cheaper route.
         if let Some((p, (credits, clicks))) = site

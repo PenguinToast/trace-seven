@@ -120,7 +120,7 @@ impl Seat<'_> {
         self.breach_bonus(if rd { "rd" } else { "hq" }, first_hq)
     }
 
-    pub(super) fn first_hq_bonus(&self) -> bool {
+    pub(crate) fn first_hq_bonus(&self) -> bool {
         self.breach_bonus("hq", true) > self.breach_bonus("hq", false)
     }
 

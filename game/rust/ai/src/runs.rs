@@ -143,6 +143,47 @@ pub(super) fn run_plan(offer: &Offer) -> Option<&'static Run> {
     Some(offer.run_start()?.run)
 }
 
+/// Runner projections include the engine's complete entry quote.
+/// The Corp does not receive that menu. It can price the public
+/// identity's toll on a future run without inferring private boosts.
+pub(super) fn entry_fees(v: &Observation, site: &Server, first: bool, basic: bool) -> (i64, i64) {
+    if !v.side.is_corp() {
+        return v
+            .runner
+            .passage
+            .charges
+            .iter()
+            .find(|c| c.server == site.id)
+            .map_or((0, 0), |d| {
+                (
+                    d.credits + if first { d.first_run } else { 0 },
+                    d.clicks + if basic { d.first_basic } else { 0 },
+                )
+            });
+    }
+    let credits = v
+        .corp
+        .active_identity
+        .and_then(super::definition)
+        .map_or(0, |d| {
+            d.modifiers
+                .iter()
+                .map(|m| match m {
+                    super::Modifier::RunTax { hq, .. } if v.corp.face == 0 && site.id == "hq" => {
+                        i64::from(*hq)
+                    }
+                    super::Modifier::RunTax { remote, .. }
+                        if v.corp.face != 0 && super::corp::remote(site) =>
+                    {
+                        i64::from(*remote)
+                    }
+                    _ => 0,
+                })
+                .sum()
+        });
+    (credits, 0)
+}
+
 /// Only the opening step can refund a click before the server toll.
 /// The first-event trigger is tracked separately by turn memory.
 pub(super) fn entry_clicks(offer: &Offer) -> i64 {
@@ -232,7 +273,9 @@ impl super::Seat<'_> {
                 .and_then(|d| d.reaction(event)?.unbroken_access_count())
                 .map_or(0, i64::from);
         }
-        q.once += r.passage.next_pile_access as i64;
+        q.once += r.passage.next_pile_access as i64
+            + self.discretionary_access()
+            + live.map_or(0, |run| i64::from(run.central_access[usize::from(rd)]));
         q.cards = 1
             + self.breach_bonus(site, true)
             + self.stored_access(rd)
@@ -417,6 +460,9 @@ impl Runs {
     fn setup(&self, v: &Observation, s: &Server) -> u64 {
         let mut key = Setup(0xcbf29ce484222325);
         s.marked.hash(&mut key);
+        if !v.runner.passage.printed_ice_locks.is_empty() {
+            v.runner.passage.printed_ice_locks.hash(&mut key);
+        }
         key.cards(&s.ice);
         key.cards(&s.root);
         key.cards(&v.rig);

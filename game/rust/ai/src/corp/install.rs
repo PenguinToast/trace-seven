@@ -15,6 +15,24 @@ enum Route {
 }
 
 impl Seat<'_> {
+    pub(super) fn blocks_installed_score(&self) -> bool {
+        self.view.focus.as_ref().is_some_and(|source| {
+            rules(source)
+                .and_then(|d| d.install_order(false))
+                .and_then(|spec| spec.after)
+                .is_some_and(|after| {
+                    matches!(
+                        after(Installed {
+                            source_advancement: source.counters.advancement as i16,
+                            removable_tags: card_tags(self.view.runner.tags),
+                            tagged: self.view.runner.tagged(),
+                        }),
+                        Some(Benefit::PreventScore)
+                    )
+                })
+        })
+    }
+
     /// Use the same placement policy for the initial card picker and the
     /// subsequent choice of server. Keep the ice score at full precision
     /// so two equally affordable centrals can differ by a small margin.
@@ -22,16 +40,73 @@ impl Seat<'_> {
         let face = printed(card)?;
         let site = self.server(name);
         if face.kind == Kind::Ice {
+            // A fixed second install can move the only available guard
+            // away from a scoring attempt we can still defend this turn.
+            if self.clicks > 0
+                && self.view.active.is_corp()
+                && self.hand.iter().any(|p| p.uid == card.uid)
+                && !site.root.iter().any(agenda)
+                && self
+                    .view
+                    .servers
+                    .iter()
+                    .any(|s| s.ice.is_empty() && s.root.iter().any(agenda))
+                && !self
+                    .hand
+                    .iter()
+                    .any(|p| p.uid != card.uid && printed(p).is_some_and(|f| f.kind == Kind::Ice))
+            {
+                return Some(0.);
+            }
+            // Ordinary action scoring spends a click and often rejects
+            // a second scoring lane. A granted free placement can build
+            // that lane now. Check the actual defense bought with the
+            // remaining bank and avoid thinning HQ into a winning access.
+            let mut granted = 0_f64;
+            if self.level == ARCHITECT
+                && price == 0
+                && remote(site)
+                && (self.hand.iter().any(agenda) || !site.root.is_empty())
+                && !self.exposed_hq(&[&card.uid], self.credits, 0.5)
+            {
+                let before = self.guard(site, self.credits);
+                let after = self.coverage_after(site, self.credits, Some(card));
+                if !before.stop && after.stop {
+                    granted = 4.;
+                } else if !before.stop && after.tax - before.tax >= 1. {
+                    granted = (after.tax - before.tax).min(3.);
+                }
+            }
             // Don't value reinforcing a server if the Corp has no reserve
             // for the existing layers. The placement can still be legal
             // (e.g. waived install cost), including on a mandatory choice.
             return Some(if self.credits < site.ice.len() as i64 {
                 0.
             } else {
-                self.ice_placement(card, face, site, name).max(0.)
+                self.ice_placement(card, face, site, name).max(granted)
             });
         }
         let d = rules(card)?;
+        // A triggered install may fix the destination, including a
+        // remote whose root already holds our scoring attempt.
+        if matches!(face.kind, Kind::Agenda | Kind::Asset) && site.root.iter().any(agenda) {
+            return Some(0.);
+        }
+        if face.kind == Kind::Agenda && self.blocks_installed_score() {
+            // The offered agenda cannot score this turn. Use ordinary
+            // guarded staging, never credit immediate advancement.
+            return Some(
+                if site
+                    .root
+                    .iter()
+                    .all(|p| printed(p).is_some_and(|f| f.kind == Kind::Upgrade))
+                {
+                    self.stage_agenda(card.id, face, site) as f64 / 10.
+                } else {
+                    0.
+                },
+            );
+        }
         if face.kind == Kind::Asset
             && site.ice.is_empty()
             && site.root.is_empty()
@@ -266,6 +341,117 @@ impl Seat<'_> {
                 .fold(0., f64::max),
         };
         Some((10. * rank).round() as i64)
+    }
+
+    /// A hand install with a turn-long lock can put counters on a trap
+    /// or prepare a score behind ice. Neither the card picker nor the
+    /// operation itself should mistake this for a same-turn score.
+    pub(super) fn locked_counters(&self, card: &impl Visible) -> Option<i64> {
+        let d = rules(card)?;
+        if !matches!(
+            d.play,
+            [Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(
+                Origin::Hand
+            )))]
+        ) {
+            return None;
+        }
+        let order = d.install_order(false)?;
+        if !order.new_remote || !matches!(order.filter, trace7_rules::cards::orders::Filter::Root) {
+            return None;
+        }
+        let Some(Benefit::AdvanceAndLockUntilCorp(n)) = order.after?(Installed {
+            source_advancement: 0,
+            removable_tags: card_tags(self.view.runner.tags),
+            tagged: self.view.runner.tagged(),
+        }) else {
+            return None;
+        };
+        Some(i64::from(n))
+    }
+
+    pub(super) fn locked_target(
+        &self,
+        n: i64,
+        cash: i64,
+        clicks: i64,
+        spent: &str,
+    ) -> Option<(&Seen, i64)> {
+        // A facedown threat can force a run even without a gate.
+        // Do not offer the Runner a winning steal to set it up.
+        if let Some(target) = self.hand.iter().find(|p| {
+            agenda(*p)
+                && !p.cannot_score
+                && left(p) <= n
+                && self.threatens_limit(p)
+                && p.id
+                    .and_then(|id| prizes::prize(id, false))
+                    .is_some_and(|v| !near_win(&self.view.runner, v as i64))
+                && !self.exposed_hq(&[spent, &p.uid], cash, 1.)
+        }) {
+            return Some((target, 120));
+        }
+        if self.level == ARCHITECT
+            && clicks >= 1
+            && !self.funded_existing()
+            && !self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            && let Some((target, Some(gate))) = self.best_install(Route::Delayed(n), cash, clicks)
+            && !self.exposed_hq(&[spent, &target.uid, &gate.uid], cash, 1.)
+        {
+            return Some((target, 110));
+        }
+        self.hand
+            .iter()
+            .filter_map(|p| {
+                use trace7_rules::cards::{Event, Selection, behavior::Damage, effects};
+                let id = p.id?;
+                let d = rules(p)?;
+                if id.card().kind != Kind::Asset
+                    || !d.advanceable
+                    || self.exposed_hq(&[spent, &p.uid], cash, 1.)
+                {
+                    return None;
+                }
+                if let Some(hit) = d.ambush(AccessSite::Installed).filter(|h| h.grows()) {
+                    let severe = self.severe_ambush(hit, cash, n)?;
+                    let core = hit.kind() == Damage::Core;
+                    return Some((
+                        p,
+                        if severe {
+                            100
+                        } else if core {
+                            90
+                        } else {
+                            80
+                        },
+                    ));
+                }
+                let mut advanced = p.clone();
+                advanced.counters.advancement = n;
+                let payout = d.advancement_cash_out(n as i16).is_some_and(|gain| {
+                    i64::from(gain) > defense::fee(p) + 2
+                        && cash + self.start_income() >= defense::fee(p)
+                });
+                let score = effects(id, Event::Accessed).any(|e| {
+                    matches!(
+                        e,
+                        Effect::Corp(CorpEffect::SelectCards(Selection::ScoreByAdvancement))
+                    )
+                }) && self.hand.iter().filter(agenda).any(|q| left(q) <= n);
+                (payout || score || self.activated_cost(&advanced, cash).is_some())
+                    .then_some((p, 80))
+            })
+            .max_by_key(|(_, rank)| *rank)
+    }
+
+    pub(super) fn locked_pick(&self) -> Option<usize> {
+        let focus = self.view.focus.as_ref()?;
+        let n = self.locked_counters(focus)?;
+        let (target, _) = self.locked_target(n, self.credits, self.clicks, &focus.uid)?;
+        self.view
+            .offers
+            .iter()
+            .position(|a| legal(a) && a.card.as_ref() == Some(&target.uid))
     }
 
     fn install_route(&self, card: &impl Visible) -> Option<Route> {
@@ -576,6 +762,9 @@ impl Seat<'_> {
     pub(super) fn installation_pick(&self) -> Option<usize> {
         if !self.practice || self.level == APPRENTICE {
             return None;
+        }
+        if let Some(i) = self.locked_pick() {
+            return Some(i);
         }
         // A free agenda install can complete a protected remote for the
         // next operation. Keep both the card and site choices in the same

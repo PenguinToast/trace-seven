@@ -172,6 +172,32 @@ impl Seat<'_> {
             })
     }
 
+    /// Compare an extra counter with the same paid threat a delayed
+    /// installation creates. Core damage can exhaust a reduced hand limit
+    /// even if the current grip can survive the hit.
+    pub(super) fn severe_ambush(
+        &self,
+        hit: trace7_rules::cards::combat::Ambush,
+        cash: i64,
+        counters: i64,
+    ) -> Option<bool> {
+        let total = hit.affordable_damage(cash, counters)?;
+        let damage = total - self.access_shield(hit.kind(), total);
+        let runner = &self.view.runner;
+        let core = hit.kind() == trace7_rules::cards::behavior::Damage::Core;
+        // When damage cannot flatline, only lost grip cards become
+        // core damage. During access the grip size is already known.
+        let damage = if core && self.view.run.is_some() && self.flatline_blocked() {
+            damage.min(runner.hand_size as i64)
+        } else {
+            damage
+        };
+        (damage > 0).then_some(
+            damage > runner.hand_size as i64 && !self.flatline_blocked()
+                || core && damage >= runner.limit,
+        )
+    }
+
     pub(super) fn advance_decoy(&self, a: &Offer) -> i64 {
         let Some((site, card)) = self
             .view
@@ -184,11 +210,22 @@ impl Seat<'_> {
         let Some(hit) = ambush(card) else { return 0 };
         if card.rezzed
             || card.suppressed
-            || card.counters.advancement >= 2
             || !printed(card).is_some_and(|f| f.kind == Kind::Asset)
             || (!self.plausible_decoy(site, card) && !self.asset_cover(card, true))
         {
             return 0;
+        }
+        let n = card.counters.advancement;
+        if n >= 2 {
+            let crosses = self.level == ARCHITECT
+                && hit.core
+                && rules(card)
+                    .and_then(|d| d.ambush(AccessSite::Installed))
+                    .is_some_and(|trap| {
+                        self.severe_ambush(trap, self.credits, n) == Some(false)
+                            && self.severe_ambush(trap, self.credits - cost(a), n + 1) == Some(true)
+                    });
+            return if crosses { 68 } else { 0 };
         }
         if hit.core && self.credits > hit.fee {
             68

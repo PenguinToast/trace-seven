@@ -6,6 +6,29 @@ use trace7_rules::cards::{
     selection::{RunnerPile, ToGrip},
 };
 
+pub(crate) fn pays_designated(id: PrintId) -> bool {
+    effects(id, Event::Installed)
+        .any(|e| matches!(e, Effect::Runner(RunnerEffect::DesignateServer(_))))
+        && effects(id, Event::SuccessfulRun).any(|e| matches!(e, Effect::Take(1..)))
+}
+
+/// A success pays from a finite balance. Some installations choose a
+/// server before the load trigger puts that balance on the card.
+pub(super) fn designated_balance(id: PrintId) -> Option<(i64, i64)> {
+    if !pays_designated(id) {
+        return None;
+    }
+    let load = effects(id, Event::Installed).find_map(|e| match e {
+        Effect::Load(n) => Some(i64::from(n)),
+        _ => None,
+    })?;
+    let take = effects(id, Event::SuccessfulRun).find_map(|e| match e {
+        Effect::Take(n) if n > 0 => Some(i64::from(n)),
+        _ => None,
+    })?;
+    Some((load, take))
+}
+
 pub(crate) fn bypass_blocked(ice: &Seen, site: &Server) -> bool {
     !ice.suppressed && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::NoBypass))
         || site.root.iter().any(|p| {
@@ -50,6 +73,23 @@ fn returns_event(d: &Definition) -> bool {
 }
 
 impl Seat<'_> {
+    /// The same power bank can widen either central breach, once.
+    pub(crate) fn discretionary_access(&self) -> i64 {
+        self.rig()
+            .filter(|p| !p.suppressed && p.counters.power > 0)
+            .filter_map(|p| {
+                rules(p)?
+                    .abilities
+                    .iter()
+                    .filter_map(|a| {
+                        let (fee, cards) = a.central_access_target()?;
+                        Some(p.counters.power.checked_div(i64::from(fee))? * i64::from(cards))
+                    })
+                    .max()
+            })
+            .sum()
+    }
+
     pub(crate) fn stored_access(&self, rd: bool) -> i64 {
         self.rig()
             .filter(|p| !p.suppressed && p.counters.power > 0)
@@ -71,6 +111,49 @@ impl Seat<'_> {
                 .ice
                 .iter()
                 .all(|p| !p.rezzed || self.row_price(p).is_some())
+    }
+
+    /// Another permanent interface widens every breach. An installed
+    /// copy does not make the next redundant unless the pile is exhausted.
+    pub(super) fn widens_access(&self, card: &Card, d: &Definition) -> bool {
+        !card.unique
+            && card.kind == Kind::Hardware
+            && d.modifiers.iter().any(|m| match *m {
+                Modifier::ExtraBreach(target, 1..) => {
+                    let rd = runs::attacks(target, "rd")
+                        && self.view.corp.deck > self.breach_bonus("rd", false) + 1;
+                    let hq = runs::attacks(target, "hq")
+                        && self.view.corp.hand_size as i64 > self.breach_bonus("hq", false) + 1;
+                    rd || hq
+                }
+                _ => false,
+            })
+    }
+
+    /// Before the Corp can purge, another successful run may reach
+    /// deeper. Do not charge it when already accessing the entire pile.
+    pub(crate) fn growth_value(&self, site: &str, repeated: bool) -> i64 {
+        let (when, size, value) = match site {
+            "rd" => (
+                Event::RdAccessCount,
+                self.view.corp.deck,
+                if repeated { 270 } else { 200 },
+            ),
+            "hq" => (Event::HqAccessCount, self.view.corp.hand_size as i64, 160),
+            _ => return 0,
+        };
+        if self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.id)
+            .any(|id| grows_access(id, when))
+            && self.arrival_succeeds(site)
+            && size > 1 + self.breach_bonus(site, false) + self.width_from_viruses(site == "rd")
+        {
+            value
+        } else {
+            0
+        }
     }
 
     pub(crate) fn width_from_viruses(&self, rd: bool) -> i64 {
@@ -157,6 +240,18 @@ impl Seat<'_> {
             .then_some(i)
         })
     }
+    /// A remote can disappear before the stored run begins. Prefer
+    /// a stable central and quote its actual instruction and entry fees.
+    pub(super) fn delayed_route(&self, id: PrintId, lane: &str) -> Option<i64> {
+        use trace7_rules::cards::selection::Site;
+        let plan = definition(id)?.designated_run(Site::from_id(lane)?)?;
+        if !matches!(lane, "hq" | "rd" | "archives") || !self.arrival_succeeds(lane) {
+            return Some(0);
+        }
+        let (fee, clicks) = runs::entry_fees(self.view, self.server(lane), true, false);
+        Some(self.route(lane, Some(id), fee, clicks, Some(&plan), Launch::Now))
+    }
+
     pub(super) fn central_pick(&self) -> Option<usize> {
         let v = self.view;
         if self.level != ARCHITECT {
@@ -171,17 +266,33 @@ impl Seat<'_> {
                 v.corp.hand_size as i64
             };
             if size > 1
+                && run.ice_ahead == 0
+                && !run.no_access
+                && !run.no_steal
+                && !run.temporary
+                && self.breach_reward(&run.server).is_none()
+                && run
+                    .source
+                    .and_then(definition)
+                    .is_none_or(|d| d.run_notes.instead.is_none())
                 && let Some(i) = v.offers.iter().position(|a| {
                     a.kind == "ability"
                         && !a.secondary
-                        && rules(a).is_some_and(|d| {
-                            d.abilities
-                                .iter()
-                                .any(|x| x.central_access_target().is_some())
-                        })
+                        && a.direct_ability()
+                            .is_some_and(|a| a.central_access_target().is_some())
                 })
             {
-                return Some(i);
+                // Subtract unspent power. Pile and threshold bonuses,
+                // including purchases already made, still count.
+                let mut quota = self.central_quota(run.server == "rd", false);
+                quota.cards -= self.discretionary_access();
+                let extra = run.instruction.map_or(Access::None, |r| {
+                    r.extra_access
+                        .on_arrival(self.arrival_succeeds(&run.server))
+                });
+                if size > quota.width(self.source_access(extra, run.source)) {
+                    return Some(i);
+                }
             }
             if let Some(d) = v.focus.as_ref().and_then(rules)
                 && d.abilities
@@ -258,10 +369,31 @@ impl Seat<'_> {
                 .max_by_key(|(value, _)| *value)
                 .map(|(_, i)| i);
         }
-        if effects(focus.id?, Event::Installed)
-            .any(|e| matches!(e, Effect::Runner(RunnerEffect::DesignateServer(_))))
-            && effects(focus.id?, Event::SuccessfulRun).any(|e| matches!(e, Effect::Take(_)))
+        if !pays_designated(focus.id?)
+            && !d
+                .modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::BreakAtDesignation(_)))
+            && effects(focus.id?, Event::Installed)
+                .any(|e| matches!(e, Effect::Runner(RunnerEffect::DesignateServer(_))))
         {
+            return v
+                .offers
+                .iter()
+                .enumerate()
+                .filter_map(|(i, a)| {
+                    let lane = a.mode.as_deref().or(a.server.as_deref())?;
+                    v.servers.iter().find(|s| s.id == lane)?;
+                    Some((
+                        self.delayed_route(focus.id?, lane)
+                            .unwrap_or_else(|| self.run(lane, 0)),
+                        i,
+                    ))
+                })
+                .max()
+                .map(|(_, i)| i);
+        }
+        if pays_designated(focus.id?) {
             return v
                 .offers
                 .iter()
@@ -271,7 +403,49 @@ impl Seat<'_> {
                     if !v.servers.iter().any(|s| s.id == lane) {
                         return None;
                     }
-                    Some((self.run(lane, 0), i))
+                    let Some((load, take)) = designated_balance(focus.id?) else {
+                        return Some((self.run(lane, 0), i));
+                    };
+                    // Quote the same funded run that will be available after
+                    // the picker, including empty or already-seen breaches.
+                    let mut memory = self.memory.clone();
+                    memory.runs.remember(v, self.level, a);
+                    let s = Seat::new(
+                        v,
+                        &memory,
+                        Context {
+                            level: self.level,
+                            practice: self.practice,
+                            own: self.own,
+                            opponent: self.opponent,
+                            roll: None,
+                        },
+                    );
+                    let first = s.route(lane, None, 0, 1, None, Launch::Now);
+                    if first <= 0 || !s.arrival_succeeds(lane) {
+                        return Some((first.min(0), i));
+                    }
+                    // A remote can vanish. On a central, count only a
+                    // few additional payouts and charge passage on each.
+                    // Accessing the same card again is no extra prize.
+                    let site = s.server(lane);
+                    let mut extra = 0;
+                    if matches!(lane, "hq" | "rd" | "archives")
+                        && let Some(after) = s.approach_cost(
+                            lane,
+                            site.ice.iter(),
+                            s.credits,
+                            s.hand.len() as i64,
+                            0,
+                            None,
+                        )
+                    {
+                        let toll = (s.credits - after.credits).max(0);
+                        let risk = after.risk.max(after.anonymous).max(0);
+                        let repeats = ((load / take) - 1).clamp(0, 3);
+                        extra = repeats * (10 * (take - toll) - risk / 10).max(0);
+                    }
+                    Some((first + extra, i))
                 })
                 .max()
                 .map(|(_, i)| i);

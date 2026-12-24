@@ -1269,15 +1269,20 @@ impl Game {
         self.piece(ice).filter(|p| p.rezzed)
     }
 
+    pub(crate) fn printed_ability_locks(
+        &self,
+    ) -> impl Iterator<Item = (crate::Source, trace7_cards::ice::PrintedAbilityLock)> + '_ {
+        self.printed_ice_locks
+            .iter()
+            .filter_map(|&source| Some((source, definition(source.print)?.ice?.paid_lock?)))
+    }
+
     pub fn printed_ability_lock(
         &self,
         ice: &Piece,
     ) -> Option<(crate::Source, trace7_cards::ice::PrintedAbilityLock)> {
-        self.printed_ice_locks.iter().find_map(|&source| {
-            let rule = definition(source.print)?.ice?.paid_lock?;
-            self.ice_has_type(ice, rule.subtype)
-                .then_some((source, rule))
-        })
+        self.printed_ability_locks()
+            .find(|(_, rule)| self.ice_has_type(ice, rule.subtype))
     }
 
     fn grip_break_available(&self, source: Uid) -> bool {

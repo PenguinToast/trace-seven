@@ -124,6 +124,14 @@ impl Seat<'_> {
         !priced
     }
 
+    pub(super) fn trace_limit(&self) -> i64 {
+        match self.level {
+            APPRENTICE => 2,
+            ARCHITECT => 8,
+            _ => 5,
+        }
+    }
+
     pub(super) fn trace_price(&self, t: &Trace) -> i64 {
         if t.empty_stake {
             return 0;
@@ -139,18 +147,23 @@ impl Seat<'_> {
             .map_or(0, |site| self.runner_accounts(site).ordinary);
         let restricted = self.trace_accounts();
         let corp_pool = self.corp_trace_accounts();
-        let stake = match self.level {
-            APPRENTICE => 2,
-            ARCHITECT => 8,
-            _ => 5,
-        };
+        let stake = self.trace_limit();
         if corp {
             let resistance = t.link
                 + t.runner
                     .unwrap_or(v.runner.credits + purse + shared + restricted);
             let need = (resistance + 1 - t.base).max(0);
             // No stake ceiling is useful when a successful trace wins now.
-            if need <= max && self.lethal_trace_hit() {
+            if need <= max
+                && (self.lethal_trace_hit(need)
+                    || v.focus.as_ref().and_then(|p| p.id).is_some_and(|id| {
+                        self.exchange_after_trace(
+                            id,
+                            self.clicks,
+                            self.credits - (need - corp_pool).max(0),
+                        )
+                    }))
+            {
                 return need;
             }
             if v.focus
@@ -179,6 +192,17 @@ impl Seat<'_> {
                 if extra <= max && extra <= corp_pool + 2 * stake {
                     bid = bid.max(extra);
                 }
+            }
+            if t.single_tag
+                && t.repeat_at.is_none()
+                && self.spends_winning_score(self.credits - (bid - corp_pool).max(0))
+            {
+                // Keep any trace-only pressure when the Runner bids second.
+                return if t.runner.is_none() {
+                    bid.min(corp_pool)
+                } else {
+                    0
+                };
             }
             return bid;
         }
@@ -211,23 +235,36 @@ impl Seat<'_> {
         else {
             return 0;
         };
-        if self.lethal_trace_hit() {
+        if self.lethal_trace_hit(0) {
             return bid;
         }
         // A trace-only credit cannot pay to clear a tag. Compare just the
         // pool cost against the public price of removal plus one click.
-        let stake = if t.single_tag {
-            if (v.active.is_corp() || v.runner.clicks == 0)
-                && self.tag_damage_at(v.runner.tags + 1, true) > v.runner.hand_size as i64
-            {
-                max
+        let r = &v.runner;
+        let lethal = t.single_tag
+            && (v.active.is_corp() || self.clicks_to_clear_tags(r.tags + 1, r.credits) > r.clicks)
+            && (self.tag_damage_at(r.tags + 1, true) > r.hand_size as i64
+                || r.tags == 0 && self.fatal_tag_swap(1));
+        let paid = (bid - restricted - shared - purse).max(0);
+        // Compare the permanent funding lost on each side. Keep the
+        // tactical override for lethal hits and the access/steal ledger.
+        let within_budget = if paid == 0 || lethal {
+            true
+        } else if self.level == ARCHITECT && !t.restrict_access {
+            let grip = r.hand_size as i64;
+            let spend = 2. * self.spending_race(r.credits, paid, i64::from(t.single_tag))
+                + self.cash_price(r.credits, paid)
+                + self.funded_followup(r.credits, paid, grip, r.clicks);
+            if t.single_tag {
+                spend <= self.tag_price(r.credits, r.clicks, grip, 1)
             } else {
-                v.runner.basic_remove_tag_cost() + 1
+                paid <= stake && spend <= stake as f64
             }
+        } else if t.single_tag {
+            paid <= r.basic_remove_tag_cost() + 1
         } else {
-            stake
+            paid <= stake
         };
-        let within_budget = bid <= stake + restricted + shared + purse;
         let contest = if t.restrict_access {
             self.can_access_after_bid(restricted, bid, within_budget)
         } else {

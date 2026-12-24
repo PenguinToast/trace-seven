@@ -17,6 +17,7 @@ pub(super) struct Strike {
     meat: i64,
     net: i64,
     bid: i64,
+    recurring: i64,
 }
 impl Strike {
     pub(super) fn matters(self) -> bool {
@@ -53,6 +54,7 @@ struct Race {
     funds: i64,
     shield: i64,
     net_spent: i64,
+    trace_spent: i64,
     used: [Option<usize>; 3],
 }
 impl Race {
@@ -66,6 +68,11 @@ impl Race {
         self.grip -= hit.damage - blocked - net;
         self.physical_tags += hit.tags;
         self.funds -= hit.bid;
+        if hit.recurring > 0 {
+            let remaining = (seat.corp_trace_accounts() - self.trace_spent).max(0);
+            self.trace_spent += remaining.min(hit.recurring);
+            self.funds -= (hit.recurring - remaining).max(0);
+        }
     }
 }
 
@@ -220,7 +227,9 @@ impl Seat<'_> {
             hit.effect(d, Effect::Damage(terms.kind, terms.amount.into()), facts);
         }
         if let Some(trace) = d.trace {
-            hit.bid = (1 + r.link + r.credits - i64::from(trace.base)).max(0);
+            let net = 1 + r.credits - self.trace_floor(i64::from(trace.base));
+            hit.bid = net.max(0);
+            hit.recurring = (self.corp_trace_accounts() + net.min(0)).max(0);
         }
         self.amplify(hit)
     }
@@ -228,7 +237,7 @@ impl Seat<'_> {
     /// An operation or installed source has already initiated this trace.
     /// Only its success instructions remain, with both seats seeing the
     /// same stolen points, damage modifiers and available protection.
-    pub(super) fn lethal_trace_hit(&self) -> bool {
+    pub(super) fn lethal_trace_hit(&self, bid: i64) -> bool {
         let Some(d) = self.view.focus.as_ref().and_then(rules) else {
             return false;
         };
@@ -239,12 +248,26 @@ impl Seat<'_> {
         for &effect in t.success {
             hit.effect(d, effect, self.view.combat_facts(self.view.runner.tags));
         }
-        if hit.damage == 0 || self.flatline_blocked() {
+        if !hit.matters() || self.flatline_blocked() {
             return false;
         }
         let mut race = self.race();
+        hit.recurring = bid.min(self.corp_trace_accounts());
+        hit.bid = bid - hit.recurring;
         race.apply(self, self.amplify(hit));
+        // Only the Corp can plan with the remaining operations in HQ.
+        // The initiating card is already out of hand and its click
+        // and play cost have been paid.
         race.grip < 0
+            || self.corp()
+                && self.view.active.is_corp()
+                && self
+                    .view
+                    .focus
+                    .as_ref()
+                    .and_then(printed)
+                    .is_some_and(|f| !f.has_subtype("terminal"))
+                && self.hits(race, 1, false).is_some()
     }
 
     fn amplify(&self, mut hit: Strike) -> Strike {
@@ -406,6 +429,21 @@ impl Seat<'_> {
         self.lethal_score_after(p, self.credits)
     }
 
+    pub(super) fn scored_trace(&self, a: &Offer) -> bool {
+        a.kind == "ability"
+            && !a.early_answer
+            && !a.play_warning
+            && !a.secondary
+            && self
+                .view
+                .corp
+                .scored
+                .iter()
+                .any(|p| a.card.as_ref() == Some(&p.uid))
+            && a.direct_ability()
+                .is_some_and(|ability| matches!(ability.effects(), [Effect::Trace(_)]))
+    }
+
     /// Untapped, already-legal tag counters. One card can fund repeated
     /// activations only when each copy has the counters it spends.
     pub(super) fn stored_tags(&self) -> impl Iterator<Item = (usize, i64, i64)> + '_ {
@@ -448,6 +486,7 @@ impl Seat<'_> {
             funds: self.credits,
             shield: self.meat_shield(),
             net_spent: 0,
+            trace_spent: 0,
             used: [None; 3],
         }
     }
@@ -570,7 +609,7 @@ impl Seat<'_> {
         {
             return None;
         }
-        let mut state = self.race();
+        let state = self.race();
         if let Some(index) = self.hits(state, 0, false) {
             let uid = &self.hand[index].uid;
             return self.view.offers.iter().position(|a| {
@@ -584,10 +623,36 @@ impl Seat<'_> {
             return self.view.offers.iter().position(|a| a.kind == "credit");
         }
         let mut tags = self.stored_tags();
-        let (first, uses, n) = tags.next()?;
-        state.physical_tags += uses * n + tags.map(|(_, uses, n)| uses * n).sum::<i64>();
-        // The next menu can contain operations requiring the new tags.
-        self.hits(state, 1, false).map(|_| first)
+        if let Some((first, uses, n)) = tags.next() {
+            let mut tagged = state;
+            tagged.physical_tags += uses * n + tags.map(|(_, uses, n)| uses * n).sum::<i64>();
+            if self.hits(tagged, 1, false).is_some() {
+                return Some(first);
+            }
+        }
+        // A scored agenda can supply the same trace without an
+        // operation in HQ. Use the actual ability price and clicks.
+        self.view.offers.iter().enumerate().find_map(|(i, a)| {
+            if !self.scored_trace(a) {
+                return None;
+            }
+            let d = rules(a)?;
+            if !d.trace?.single_tag() {
+                return None;
+            }
+            let mut tagged = state;
+            tagged.funds -= cost(a);
+            tagged.clicks -= a.click_cost;
+            let quote = self.shot(a, d, state.physical_tags);
+            let hit = Strike {
+                tags: 1,
+                bid: quote.bid,
+                recurring: quote.recurring,
+                ..Default::default()
+            };
+            tagged.apply(self, hit);
+            (tagged.funds >= 0 && self.hits(tagged, 1, false).is_some()).then_some(i)
+        })
     }
 
     pub(super) fn damage_mode(&self) -> Option<usize> {

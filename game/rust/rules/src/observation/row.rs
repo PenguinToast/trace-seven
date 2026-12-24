@@ -741,10 +741,18 @@ impl super::Card {
         })
     }
 
+    pub fn printed_abilities_locked(&self, runner: &super::Player) -> bool {
+        runner
+            .passage
+            .printed_ice_locks
+            .iter()
+            .any(|name| self.ice_has_type(name))
+    }
+
     /// Evaluate the visible printed ability independently of whether a
     /// particular route has the resources to use it.
     pub fn printed_break(&self, runner: &super::Player) -> Option<trace7_cards::ice::PrintedBreak> {
-        if self.suppressed {
+        if self.suppressed || self.printed_abilities_locked(runner) {
             return None;
         }
         definition(self.id.or(self.seen_id)?)?

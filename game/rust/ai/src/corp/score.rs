@@ -421,16 +421,30 @@ impl LocalPlacement {
         let Rule::AdvanceLocal {
             cost,
             targets: LocalCards::IceAndRoot | LocalCards::AdvanceableRoot,
-            counters: LocalAdvancement::Place(count),
+            counters,
             ..
         } = d.order_rule?
         else {
             return None;
         };
+        let ability = d.abilities.first()?;
+        let (clicks, amount) = match counters {
+            LocalAdvancement::Place(count) => (
+                i64::from(ability.cost.clicks()?),
+                i64::from(count(installed_hq)),
+            ),
+            LocalAdvancement::Transfer(n)
+                if matches!(ability.cost, Cost::Advancement(k) if k == *n)
+                    && p.counters.advancement >= i64::from(*n) =>
+            {
+                (0, i64::from(*n))
+            }
+            _ => return None,
+        };
         Some(Self {
             price: i64::from(*cost) + defense::fee(p),
-            clicks: i64::from(d.abilities.first()?.cost.clicks()?),
-            amount: i64::from(count(installed_hq)),
+            clicks,
+            amount,
         })
     }
 
@@ -1225,13 +1239,24 @@ impl Seat<'_> {
                             .find(|p| p.uid == candidate.target)
                             .and_then(|p| prizes::prize(p.id?, false))
                             .is_some_and(|value| near_win(&self.view.runner, value as i64));
-                    let reward = self
+                    let (threat, reward) = self
                         .hand
                         .iter()
                         .chain(self.view.servers.iter().flat_map(|s| &s.root))
                         .find(|p| p.uid == candidate.target)
-                        .map_or(0, |p| self.score_opportunity(p) + self.remote_refund(p));
-                    (candidate.wins, candidate.quality, reward, remove_winner)
+                        .map_or((false, 0), |p| {
+                            (
+                                self.threatens_limit(p),
+                                self.score_opportunity(p) + self.remote_refund(p),
+                            )
+                        });
+                    (
+                        candidate.wins,
+                        threat,
+                        candidate.quality,
+                        reward,
+                        remove_winner,
+                    )
                 };
                 match best {
                     Some(prior) if key(&prior) >= key(&line) => Some(prior),
@@ -1340,7 +1365,80 @@ impl Seat<'_> {
         None
     }
 
+    /// Store advances now so a held agenda never spends a turn in the
+    /// remote. Include the upgrade's rez, the room's ice and the next
+    /// turn's install before deciding whether funding the transfer helps.
+    fn prepare_local_transfer(&self) -> Option<usize> {
+        if self.level != ARCHITECT
+            || self.view.corp.deck == 0
+            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+        {
+            return None;
+        }
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(|(index, a)| {
+                if !matches!(a.kind, "play" | "advance") || !legal(a) {
+                    return None;
+                }
+                let Rule::AdvanceLocal {
+                    counters: LocalAdvancement::Transfer(n),
+                    ..
+                } = rules(a)?.order_rule?
+                else {
+                    return None;
+                };
+                let held = a.kind == "play";
+                let uid = a.card.as_ref()?;
+                let (room, source) = if held {
+                    (
+                        self.server(a.server.as_deref()?),
+                        self.hand.iter().find(|p| &p.uid == uid)?,
+                    )
+                } else {
+                    self.view
+                        .servers
+                        .iter()
+                        .find_map(|s| Some((s, s.root.iter().find(|p| &p.uid == uid)?)))?
+                };
+                if !remote(room)
+                    || !install::vacant(room)
+                    || printed(source)?.kind != Kind::Upgrade
+                    || held && room.root.iter().any(|p| p.id == source.id)
+                {
+                    return None;
+                }
+                let advances = i64::from(*n) - source.counters.advancement;
+                let spare = self.clicks - i64::from(held) - advances;
+                if advances <= 0 || spare < 0 {
+                    return None;
+                }
+                let funds = self.credits + spare - cost(a) - advances + i64::from(!held);
+                if funds < 0 {
+                    return None;
+                }
+                let mut charged = source.clone();
+                charged.counters.advancement += advances;
+                let future = LocalPlacement::quote(&charged, true)?;
+                let wall = self.guard(room, funds);
+                let cash = funds + self.start_income() - wall.paid;
+                let target = self.hand.iter().filter(agenda).any(|p| {
+                    !self.blocks_same_turn_score(p)
+                        && left(p) > 2
+                        && future.finishes(left(p), 2, cash)
+                });
+                target.then_some((wall.stop, wall.toll, index))
+            })
+            .max()
+            .map(|(_, _, i)| i)
+    }
+
     pub(super) fn stage_grid(&self) -> Option<usize> {
+        if let Some(index) = self.prepare_local_transfer() {
+            return Some(index);
+        }
         if !self.hand.iter().any(|p| agenda(p) && left(p) == 3)
             || self
                 .view

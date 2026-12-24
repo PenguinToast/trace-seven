@@ -134,8 +134,25 @@ impl Seat<'_> {
     }
 
     pub(in crate::corp) fn use_tags_before_expiry(&self) -> Option<usize> {
-        if !self.view.runner.tagged() || self.view.runner.credits <= 0 {
+        if self.view.runner.credits <= 0 {
             return None;
+        }
+        if !self.view.runner.tagged() {
+            let (first, _, _) = self.stored_tags().next()?;
+            return self
+                .hand
+                .iter()
+                .filter_map(|p| p.id)
+                .any(|id| {
+                    let fee = i64::from(id.card().cost.unwrap_or_default());
+                    play_clicks(id) <= self.clicks
+                        && fee <= self.credits
+                        && fee + 3 < self.view.runner.credits
+                        && definition(id).is_some_and(|d| {
+                            d.ai.iter().any(|h| matches!(h, Hint::DrainTaggedCredits))
+                        })
+                })
+                .then_some(first);
         }
         self.view.offers.iter().position(|a| {
             a.kind == "play"

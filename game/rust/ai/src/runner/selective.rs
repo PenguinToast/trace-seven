@@ -1,0 +1,312 @@
+//! An activation buys a batch, not individual rows. Price executable
+//! prefixes of the break picker and carry the remaining funds through
+//! the same inner approach before comparing them with the full break.
+use super::*;
+use trace7_rules::observation::row::Passage;
+
+#[derive(Clone, Copy, Default)]
+struct Harm {
+    cards: i64,
+    tags: i64,
+    loss: i64,
+}
+
+impl Harm {
+    fn add(&mut self, row: &Row) -> Option<()> {
+        if !row.unresolved() || row.effect.safe_to_fire {
+            return Some(());
+        }
+        match row.passage {
+            Passage::Damage {
+                amount,
+                requires: None,
+                ..
+            } if !row.effect.core => self.cards += i64::from(amount),
+            Passage::LoseCredits(n) if n > 0 => self.loss += i64::from(n),
+            Passage::Tags(n) => self.tags += i64::from(n),
+            _ => return None,
+        }
+        Some(())
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BreakWallet {
+    pub cash: i64,
+    pub temporary: i64,
+    pub held: i64,
+    pub grip: i64,
+    pub clicks: i64,
+}
+
+impl BreakWallet {
+    fn pay(mut self, fee: i64, harm: Harm) -> Option<Self> {
+        LayerCost::paid().with_break(fee).pay_from(
+            &mut self.cash,
+            &mut self.temporary,
+            &mut self.held,
+        )?;
+        self.cash = (self.cash - harm.loss).max(0);
+        self.grip -= harm.cards;
+        (self.grip >= 0).then_some(self)
+    }
+}
+
+pub(crate) struct Subset {
+    pub risk: i64,
+    pub left: BreakWallet,
+    pub tags: i64,
+    pub loss: i64,
+}
+
+impl Seat<'_> {
+    /// Keep the most dangerous rows on the legal picker's side of the
+    /// split. Never price a cheaper subset the picker could not execute.
+    pub(crate) fn float_candidates(&self, ice: &Seen) -> Vec<usize> {
+        if Self::incomplete_damage(ice) > 0
+            || !ice.subs.iter().any(|r| {
+                r.unresolved() && !r.effect.safe_to_fire && Harm::default().add(r).is_some()
+            })
+        {
+            return vec![];
+        }
+        let mut rows: Vec<_> = ice
+            .subs
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| self.threat(r) > 0)
+            .map(|(i, _)| i)
+            .collect();
+        rows.sort_unstable_by_key(|&i| (self.threat(&ice.subs[i]), std::cmp::Reverse(i)));
+        if let Some(end) = rows
+            .iter()
+            .position(|&i| Harm::default().add(&ice.subs[i]).is_none())
+        {
+            rows.truncate(end);
+        }
+        rows
+    }
+
+    /// The encounter fee has already been paid. Restricted credits may
+    /// fund the next activation but cannot pay an agenda's steal cost.
+    pub(super) fn float_finish(
+        &self,
+        site: &Server,
+        inner: &[Seen],
+        mut w: BreakWallet,
+        steal: planning::Spend,
+    ) -> Option<BreakWallet> {
+        if !inner.is_empty() || site_tolls(site).next().is_some() || self.success_hit(site) > 0 {
+            let path = self.approach_from(
+                &site.id,
+                inner.iter(),
+                w.cash + w.temporary,
+                w.grip,
+                0,
+                Some(routes::Entry {
+                    event: None,
+                    clicks: w.clicks,
+                    cash: w.cash,
+                    setup: Default::default(),
+                    pending_install: false,
+                }),
+                Some(w.held),
+            )?;
+            if path.pending_install {
+                return None;
+            }
+            w.cash = (w.cash - path.drained).clamp(0, path.credits.max(0));
+            w.temporary = path.credits - w.cash;
+            w.clicks = path.clicks;
+            w.grip = path.grip;
+        }
+        // A faceup prize already includes mandatory before-access hits.
+        let cover =
+            self.known_access_damage(site) + (steal.cards - self.faceup_damage(site)).max(0);
+        if w.grip < cover
+            || w.clicks < steal.clicks
+            || !self.corp()
+                && (self.ambush_shortfall(site, w.grip)
+                    || self.central_danger(&site.id, w.grip).is_some())
+        {
+            return None;
+        }
+        LayerCost::paid().with_pool(steal.credits).pay_from(
+            &mut w.cash,
+            &mut w.temporary,
+            &mut w.held,
+        )?;
+        w.clicks -= steal.clicks;
+        w.grip -= cover;
+        Some(w)
+    }
+
+    fn compare_subset(
+        &self,
+        site: &Server,
+        ice: &Seen,
+        w: BreakWallet,
+        harm: Harm,
+        fee: i64,
+        full: Option<i64>,
+    ) -> Option<Subset> {
+        if full.is_some_and(|price| fee >= price) || harm.cards > w.grip {
+            return None;
+        }
+        let slot = site.ice.iter().position(|p| p.uid == ice.uid)?;
+        let inner = &site.ice[..slot];
+        if inner.iter().any(|p| !p.rezzed) {
+            return None;
+        }
+        if harm.tags > 0
+            && (self.tag_stops_run(&site.id)
+                || !inner.is_empty()
+                || ice.subs.iter().any(|p| {
+                    p.unresolved()
+                        && (p.effect.damage_per_tag
+                            || matches!(
+                                p.passage,
+                                Passage::Damage {
+                                    requires: Some(_),
+                                    ..
+                                }
+                            ))
+                }))
+        {
+            return None;
+        }
+        // Activation-dependent drains need an ordered per-source quote.
+        // Do not treat the printed price alone as their cost.
+        let flows = self.encounter_funds(ice, &site.id, Some(full.unwrap_or(fee)));
+        if flows.after + flows.between + flows.gain > 0 {
+            return None;
+        }
+        let steal = self.known_steal_cost(site).unwrap_or_default();
+        let left = w.pay(fee, harm)?;
+        let after = self.float_finish(site, inner, left, steal)?;
+        if !self.corp() && self.damage_at_success(&site.id, after.grip) {
+            return None;
+        }
+        let safe = full
+            .and_then(|price| w.pay(price, Harm::default()))
+            .and_then(|paid| self.float_finish(site, inner, paid, steal));
+        let savings = safe.map(|safe| after.cash - safe.cash);
+        if savings.is_some_and(|n| n <= 0) {
+            return None;
+        }
+        let risk = if self.corp() {
+            // Defensive forecasts cannot know which grip cards matter
+            // next turn. Cover the alternative if it opens this route.
+            if savings.is_some() || harm.tags > 0 {
+                return None;
+            }
+            0
+        } else if safe.is_none() && self.visible_win(site) {
+            0
+        } else {
+            self.trade_price(site, after, harm.tags, harm.cards, savings)?
+        };
+        let loss = harm.loss.min(w.pay(fee, Harm::default())?.cash);
+        Some(Subset {
+            risk,
+            left,
+            tags: harm.tags,
+            loss,
+        })
+    }
+
+    pub(super) fn encounter_wallet(&self, site: &Server) -> BreakWallet {
+        let funds = self.runner_funds(site);
+        BreakWallet {
+            cash: self.view.runner.credits,
+            temporary: funds.ordinary - self.view.runner.credits,
+            held: funds.program,
+            grip: self.view.runner.hand_size as i64,
+            clicks: self.clicks,
+        }
+    }
+
+    pub(crate) fn float_live(
+        &self,
+        ice: &Seen,
+        unbroken: &[usize],
+        payment: i64,
+        full_price: Option<i64>,
+    ) -> bool {
+        let Some(run) = &self.view.run else {
+            return false;
+        };
+        if run.no_access || run.no_steal || run.no_spend || run.temporary {
+            return false;
+        }
+        let site = self.server(&run.server);
+        let w = self.encounter_wallet(site);
+        let mut harm = Harm::default();
+        for &i in unbroken {
+            let Some(row) = ice.subs.get(i) else {
+                return false;
+            };
+            if self.no_clicks_to_lose(row) {
+                continue;
+            }
+            if harm.add(row).is_none() {
+                return false;
+            }
+        }
+        self.compare_subset(site, ice, w, harm, payment, full_price)
+            .is_some()
+    }
+
+    pub(crate) fn subset_layer(
+        &self,
+        site: &Server,
+        ice: &Seen,
+        w: BreakWallet,
+        full: i64,
+    ) -> Option<Subset> {
+        if full <= 0 || self.level != ARCHITECT || !ice.rezzed {
+            return None;
+        }
+        let candidates = self.float_candidates(ice);
+        if candidates.is_empty() {
+            return None;
+        }
+        let needed = self.breaks_needed(ice);
+        if needed != ice.subs.iter().filter(|r| self.threat(r) > 0).count() {
+            return None;
+        }
+        let mut harm = Harm::default();
+        for (n, i) in candidates.into_iter().enumerate() {
+            harm.add(&ice.subs[i])?;
+            let rows = needed - n - 1;
+            let fee = if rows == 0 {
+                0
+            } else {
+                let Some(price) = self
+                    .rig()
+                    .filter(|t| BreakGoal::Access.allows(*t))
+                    .filter_map(|t| {
+                        let rule = rules(t)?.breaker?;
+                        if rule.payment != BreakPayment::Credits
+                            || rule.fixed_batch
+                            || rule.trash_after_run
+                        {
+                            return None;
+                        }
+                        let p =
+                            self.breaker_quote_at(t, ice, self.encounter_strength(ice), rows)?;
+                        (p.grip + p.virus + p.power == 0).then_some(p.credits)
+                    })
+                    .min()
+                else {
+                    continue;
+                };
+                price
+            };
+            if let Some(result) = self.compare_subset(site, ice, w, harm, fee, Some(full)) {
+                return Some(result);
+            }
+        }
+        None
+    }
+}

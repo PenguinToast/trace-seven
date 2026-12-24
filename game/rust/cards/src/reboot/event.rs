@@ -41,6 +41,7 @@ pub(super) const CARDS: crate::Definitions = &[
                 ..Run::ANY
             })],
             stack_target: Some(|id| id.card().kind == trace7_catalog::Kind::Hardware),
+            ai: &[crate::ai::Hint::InstallAfterRdAccess],
             reactions: &[Reaction::when(Event::OwnRunEnded, |g| g.successful_run())],
             triggers: &[when(Event::OwnRunEnded, |_| {
                 Decision::Apply(|g| {

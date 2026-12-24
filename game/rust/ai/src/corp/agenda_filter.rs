@@ -236,6 +236,15 @@ impl Seat<'_> {
     /// return to R&D and an optional trash have different starting scores
     /// but preserve the same scoring tools, protection and income.
     pub(super) fn hq_preservation(&self, id: PrintId) -> i64 {
+        // A tag payoff and its setup are complements. Keep the
+        // trace across a quiet turn even when it isn't a legal play
+        // yet. The discard evaluator already discounts extra copies.
+        if self.level == ARCHITECT
+            && let Some((_, tags)) = payments::terminal_tag_trace(id)
+            && self.available_tag_hit(tags, None)
+        {
+            return 150;
+        }
         if self.saved_response(id, self.hq_copies(id)) || self.bank_trace(id) {
             return 120;
         }
@@ -270,6 +279,7 @@ impl Seat<'_> {
             // an older installation still accelerates a future score.
             if setup_for_damage(d)
                 || placement_count(d.play, true).is_some()
+                || d.tag_placement().is_some()
                 || d.play.iter().any(|e| matches!(e, Effect::GainClicks(1..)))
             {
                 return 80;

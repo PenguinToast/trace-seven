@@ -378,3 +378,42 @@ fn a_global_trace_reward_survives_an_empty_removal_target() {
     });
     assert_eq!(p.game.runner.credits, 3);
 }
+
+#[test]
+fn a_last_click_tag_bid_preserves_the_exact_winning_advance_price() {
+    let memory = Memory::default();
+    let mut v = crate::tests::position(Corp, "choice");
+    v.active = Runner;
+    v.corp.credits = 3;
+    v.corp.points = 5;
+    v.corp.deck = 8;
+    v.servers.push(Server {
+        id: "remote1".into(),
+        root: vec![Seen {
+            uid: "finish".into(),
+            id: Some(id("project_vitruvius").unwrap()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    v.offers = (0..=3)
+        .map(|n| Offer {
+            amount: Some(n),
+            ..Default::default()
+        })
+        .collect();
+    let trace = Trace {
+        single_tag: true,
+        ..Default::default()
+    };
+    let price = |v: &Observation| {
+        let ctx = Context {
+            level: ARCHITECT,
+            ..Default::default()
+        };
+        Seat::new(v, &memory, ctx).trace_price(&trace)
+    };
+    assert_eq!(price(&v), 0);
+    v.servers[0].root[0].counters.advancement = 1;
+    assert_eq!(price(&v), 1);
+}

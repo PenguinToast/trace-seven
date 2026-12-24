@@ -38,6 +38,8 @@ pub enum Hint {
     RemoveForClicks(u8),
     /// Quantity evaluated after paying the play cost.
     DrawBy(crate::behavior::Count),
+    /// Starting power calculated after the program occupies its memory.
+    InstallPowerBy(crate::behavior::Count),
     /// The optional pass trigger gives the printed clicks and the hosted
     /// card returns after this many previous run-click gains this turn.
     PassClicks {
@@ -125,6 +127,8 @@ pub enum Hint {
     SearchRezzedCopy,
     ReturnToClearTags,
     PayForRevealedPrograms,
+    /// On success, install one matching stack target, discounted per R&D card accessed.
+    InstallAfterRdAccess,
     IncomeWithHandPenalty,
 }
 

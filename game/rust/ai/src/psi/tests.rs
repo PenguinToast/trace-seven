@@ -73,6 +73,33 @@ fn bid(v: &Observation, memory: &Memory, roll: f64) -> usize {
 }
 
 #[test]
+fn spend_the_last_winning_advance_only_to_stop_a_winning_steal() {
+    let memory = Memory::default();
+    let mut v = vault(Side::Corp, 0);
+    v.active = Side::Runner;
+    v.corp.credits = 3;
+    v.corp.points = 5;
+    v.corp.deck = 8;
+    v.psi.as_mut().unwrap().available[0] = 3;
+    v.servers.push(Server {
+        id: "remote2".into(),
+        root: vec![Seen {
+            uid: "finish".into(),
+            id: Some(id("project_vitruvius").unwrap()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    // One defeats the only reply that pays Bellona's steal cost.
+    assert_eq!(bid(&v, &memory, 0.5), 1);
+    v.runner.points = 1;
+    assert_eq!(bid(&v, &memory, 0.5), 0);
+    v.corp.credits += 1;
+    v.psi.as_mut().unwrap().available[0] += 1;
+    assert_eq!(bid(&v, &memory, 0.5), 1);
+}
+
+#[test]
 fn protect_the_steal_price_and_use_run_credits_to_cover_more_bids() {
     let memory = Memory::default();
     let picks = |side, credits| {

@@ -394,6 +394,58 @@ fn repeated_meat_hits_need_a_retention_payment_or_a_permanent_shield() {
 }
 
 #[test]
+fn cover_a_payable_after_run_hit_before_using_the_income_engine() {
+    for copies in [0, 1] {
+        let mut p = listed_position(
+            json!({"clicks":1,"rig":["magnum_opus"],"runner":{"credits":0,"hand":[]},
+                 "corp":{"credits":5,"hand":["hedge_fund"]}}),
+            &[("hedge_fund", 9), ("neural_emp", copies)],
+        );
+        attack(&mut p, "archives");
+        assert_eq!(p.pick().kind == "draw", copies > 0);
+    }
+}
+
+#[test]
+fn remove_a_revealed_payable_damage_source_before_risking_grip_elsewhere() {
+    let mut p = listed_position(
+        json!({"clicks":2,
+        "runner":{"credits":1,"hand":vec!["sure_gamble";3]},
+        "corp":{"credits":6,"hand":["hedge_fund"]},
+        "servers":[{"id":"remote1","root":[{"id":"ronin","rezzed":false,"counters":{"advancement":3}}]}]}),
+        &[("ronin", 1), ("hedge_fund", 9)],
+    );
+    attack(&mut p, "remote1");
+    assert_eq!(p.step().kind, "credit");
+    settle(&mut p);
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|q| q.id == id("ronin").unwrap())
+    );
+}
+
+#[test]
+fn a_survivable_remote_ambush_can_leave_too_few_draws_to_cover_a_known_hit() {
+    let p = listed_position(
+        json!({"runner":{"hand":vec!["unity";4],"deck":vec!["sure_gamble";5]},
+            "corp":{"credits":6,"hand":["hedge_fund"]},
+            "servers":[{"id":"remote1","root":[{"id":"ronin","rezzed":true,"counters":{"advancement":2}}]},
+                       {"id":"remote2","root":[{"id":"snare","rezzed":false}]}]}),
+        &[("ronin", 1), ("snare", 1), ("hedge_fund", 9)],
+    );
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    assert!(s.ambush_reply(s.server("remote2"), 4, 1, 6));
+    assert!(!s.ambush_reply(s.server("remote2"), 4, 1, 5));
+    assert!(!s.ambush_reply(s.server("remote2"), 4, 2, 6));
+}
+
+#[test]
 fn access_and_its_possible_response_share_the_corp_bank() {
     let mut p = listed_position(
         json!({"runner":{"credits":4,"hand":vec!["surfer";4],"deck":vec!["sure_gamble";8]},
@@ -590,4 +642,19 @@ fn price_the_last_click_like_the_final_movement_window() {
         .unwrap();
     assert!(seat.run("rd", 0) <= 0);
     assert!(seat.offered_route(laundry, "rd") <= 0);
+
+    // A funded scored ability can cause the same shortfall before
+    // access. Exhausting its last counter changes the next run.
+    let mut p = listed_position(
+        json!({
+            "clicks":1,"runner":{"hand":["unity","unity","unity"]},
+            "corp":{"scored":[{"id":"house_of_knives","counters":{"agenda":1}}]},
+            "rig":["r_d_interface"]
+        }),
+        &[("house_of_knives", 1), ("snare", 3), ("project_atlas", 3)],
+    );
+    let quote = |p: &Pilot| Seat::new(&p.observe(), &p.memory, p.context()).run("rd", 0);
+    assert!(quote(&p) <= 0);
+    p.game.corp.scored[0].agenda = 0;
+    assert!(quote(&p) > 0);
 }

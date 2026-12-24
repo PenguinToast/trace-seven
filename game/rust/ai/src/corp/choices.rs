@@ -4,6 +4,62 @@ use super::*;
 use trace7_rules::cards::{Event, RunnerEffect, Subroutine, ai::Setup, effects};
 
 impl Seat<'_> {
+    /// Price only a direct, unconditional choice of an installed
+    /// Runner card. Reuse the card's filter on exposed rig cards.
+    /// The actual picker uses rig_removal_value on its legal targets.
+    pub(super) fn removal_operation(&self, d: &Definition) -> Option<i64> {
+        use trace7_rules::cards::{
+            CorpEffect, Selection,
+            selection::{Candidate, Destination},
+        };
+        if !matches!(
+            d.play,
+            [Effect::Corp(CorpEffect::SelectCards(
+                Selection::Installed { margin: 0 }
+            ))]
+        ) || !d.pay_extra.is_empty()
+        {
+            return None;
+        }
+        let target = d.target()?;
+        if !matches!(target.destination, Destination::Trash)
+            || target.owner != Some(trace7_rules::Side::Runner)
+            || target.remote_root
+        {
+            return None;
+        }
+        let r = &self.view.runner;
+        Some(
+            self.rig()
+                .filter_map(|p| {
+                    if p.rezzed && rules(p)?.modifiers.contains(&Modifier::ImmuneToTrash) {
+                        return None;
+                    }
+                    let candidate = Candidate {
+                        card: printed(p)?,
+                        rezzed: p.rezzed,
+                        attacked: false,
+                        source: false,
+                        same_print: false,
+                        advanceable: false,
+                        advancement: p.counters.advancement as i16,
+                        can_score: false,
+                        power: p.counters.power as i16,
+                        faceup: true,
+                        runner_faction: &r.identity?.card().faction,
+                        margin: 0,
+                        tags: card_tags(r.effective_tags()),
+                    };
+                    if !(target.eligible)(candidate) {
+                        return None;
+                    }
+                    self.rig_removal_value(p)
+                })
+                .max()
+                .unwrap_or_default(),
+        )
+    }
+
     fn rig_removal_value(&self, target: &Seen) -> Option<i64> {
         let id = target.id?;
         let d = definition(id)?;
@@ -29,6 +85,13 @@ impl Seat<'_> {
         } else {
             f64::from(id.card().cost.unwrap_or_default()) / 3.
         };
+        // Empty now does not mean worthless. The next install can
+        // replenish a bank, and trash also forfeits its existing balance.
+        if !target.suppressed
+            && effects(id, Event::EquipmentInstalled).any(|e| matches!(e, Effect::Load(1..)))
+        {
+            value += 2. + target.counters.credit as f64;
+        }
         if d.breaker.is_some() && !target.suppressed {
             let cash = self.credits + 2;
             for site in &self.view.servers {
@@ -100,16 +163,133 @@ impl Seat<'_> {
     pub(super) fn saved_hit(&self, id: PrintId, copies: usize) -> bool {
         copies <= 2
             && (self.saved_response(id, copies)
-                || definition(id).is_some_and(|d| d.tag_cost_damage().is_some_and(|n| n >= 3))
-                    && (self
-                        .own
-                        .is_some_and(|list| list.get(&id).is_some_and(|n| *n >= 2))
-                        || self.practice
-                            && self.level == ARCHITECT
-                            && self.available_tag_hit(2, Some(id))))
+                || definition(id).is_some_and(|d| {
+                    fixed_tag_hit(d) || d.tag_cost_damage().is_some_and(|n| n >= 3)
+                }) && (self
+                    .own
+                    .is_some_and(|list| list.get(&id).is_some_and(|n| *n >= 2))
+                    || self.practice
+                        && self.level == ARCHITECT
+                        && self.available_tag_hit(2, Some(id))))
+    }
+
+    /// Compare the fee with the Runner's cheapest visible reply:
+    /// break, match the base trace, or reinstall the returned card.
+    fn access_encounter(&self, a: &Offer) -> Option<i64> {
+        use trace7_rules::cards::{TurnQuestion, selection::Destination};
+        let v = self.view;
+        let source = v.focus.as_ref()?;
+        let d = rules(source)?;
+        if !matches!(d.target()?.destination, Destination::Grip) {
+            return None;
+        }
+        let replacement =
+            |p: &Seen| i64::from(p.id.and_then(|id| id.card().cost).unwrap_or_default()) + 1;
+        if a.kind == "select" {
+            let target = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())?;
+            return Some(
+                10 * replacement(target)
+                    + self
+                        .rig_removal_value(target)
+                        .unwrap_or_default()
+                        .clamp(0, 9),
+            );
+        }
+        if !matches!(
+            a.question,
+            Some(TurnQuestion::Instruction(Effect::EncounterCopy))
+        ) {
+            return None;
+        }
+        let [Subroutine::Trace(trace)] = d.ice?.subs else {
+            return None;
+        };
+        let fee = cost(v.offers.iter().find(|o| o.answer == Some(true))?);
+        let id = source.id?;
+        let ice = Seen {
+            id: Some(id),
+            strength: crate::runner::projected_strength(id, &v.run.as_ref()?.server, source),
+            subs: trace7_rules::observation::row::printed_rows(id, None),
+            ..Default::default()
+        };
+        let burden = self
+            .rig()
+            .map(replacement)
+            .max()
+            .unwrap_or_default()
+            .min(i64::from(trace.base) - v.runner.link)
+            .min(self.row_price(&ice).unwrap_or(i64::MAX));
+        Some(if a.answer? == (burden > 0 && burden >= fee) {
+            121
+        } else {
+            0
+        })
+    }
+
+    /// A repeated encounter buys the passed layer, with fresh rows,
+    /// without another rez, approach charge or any of the inner ice.
+    fn repeat_encounter(&self, a: &Offer) -> Option<i64> {
+        use trace7_rules::cards::{CorpEffect, effects_on};
+        let v = self.view;
+        let id = v.focus.as_ref()?.id?;
+        let run = v.run.as_ref()?;
+        let ice = run.ice.as_ref()?;
+        if !effects_on(id, Event::FirstPassOfSubtype, Some(0), ice.id)
+            .any(|e| matches!(e, Effect::Corp(CorpEffect::PayOrTrashForEncounter { .. })))
+        {
+            return None;
+        }
+        if a.kind == "select" && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref()) {
+            return Some(self.discard_from_hq(a));
+        }
+        let mode = a.mode.as_deref()?;
+        if mode == "decline" {
+            return Some(0);
+        }
+        if !matches!(mode, "pay" | "trash") {
+            return None;
+        }
+        if !ice.rezzed || ice.suppressed {
+            return Some(-1);
+        }
+        let site = self.server(&run.server);
+        let mut layer = ice.clone();
+        for sub in &mut layer.subs {
+            sub.broken = false;
+            sub.fired = false;
+        }
+        let guard = self.coverage_with(site, self.credits - cost(a), defense::Layer::Alone(&layer));
+        let lethal = guard.damage > v.runner.hand_size as i64 && !self.flatline_blocked();
+        // Use a card only for a concrete stop or substantial tax.
+        // Avoid putting a prize in Archives to fund a marginal repeat.
+        if mode == "trash" && !lethal && !self.hand.iter().any(|p| !agenda(p)) {
+            return Some(-1);
+        }
+        let fee = if mode == "trash" { 2 } else { cost(a) };
+        let value = if lethal || guard.stop {
+            120
+        } else {
+            (10. * guard.tax).round() as i64
+        };
+        Some(if value > 0 && value >= fee * 10 {
+            100 + value - 10 * fee
+        } else {
+            -1
+        })
     }
 
     pub(crate) fn corp_prompt(&self, a: &Offer) -> Option<i64> {
+        if self.level == ARCHITECT
+            && let Some(value) = self.repeat_encounter(a)
+        {
+            return Some(value);
+        }
+        if self.level == ARCHITECT
+            && let Some(value) = self.access_encounter(a)
+        {
+            return Some(value);
+        }
+
         // The new card is the focus during installation. Resolve voluntary
         // replacements before consulting its later rez, score or encounter
         // effects, which may also offer to trash a card.
@@ -402,7 +582,10 @@ impl Seat<'_> {
         {
             return a.amount;
         }
-        match source.map(PrintId::name) {
+        match source
+            .map(trace7_rules::cards::rule_print)
+            .map(PrintId::name)
+        {
             Some("posted_bounty") if a.pick_purpose == Some("forfeit") => {
                 return Some(if a.answer == Some(self.lethal_after_tag()) {
                     150
@@ -428,11 +611,11 @@ impl Seat<'_> {
                 };
                 return Some(120 - (wanted - a.amount?).abs());
             }
-            Some("a_teia_ip_recovery") if a.pick_purpose == Some("install") && agenda(a) => {
+            _ if a.pick_purpose == Some("install")
+                && agenda(a)
+                && self.blocks_installed_score() =>
+            {
                 return Some(-10);
-            }
-            Some("mushin_no_shin") if a.id.is_some() => {
-                return Some(if support::mushin_target(a) { 150 } else { 0 });
             }
             Some("melies_u_only_the_brightest") => {
                 let server = mode.filter(|name| matches!(*name, "hq" | "rd" | "archives"))?;

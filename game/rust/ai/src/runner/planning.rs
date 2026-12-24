@@ -574,6 +574,49 @@ impl Seat<'_> {
             }
         }
         spend.credits = cost(offer) + (spend.credits - self.view.corp.bad_pub).max(0);
+        // A complete break can fit now and still strand a known steal.
+        // Reuse the launch quote with a shared grip and credit ledger.
+        if spend.credits > self.credits
+            && !combined
+            && breaker.is_none()
+            && self.level == ARCHITECT
+            && access_trace::guard(run.server).is_none()
+            && run.server.ice.iter().all(|p| p.rezzed)
+            && run
+                .server
+                .ice
+                .iter()
+                .any(|p| !self.float_candidates(p).is_empty())
+        {
+            let cash = self.credits - cost(offer);
+            let budget = cash + self.view.corp.bad_pub + self.runner_accounts(run.server).ordinary;
+            let grip = self.hand.len() as i64;
+            let due = run.prize.spend;
+            let entry = routes::Entry {
+                cash,
+                clicks: self.clicks - offer.click_cost.max(1),
+                event: None,
+                setup: Default::default(),
+                pending_install: false,
+            };
+            if let Some(path) = self.approach_cost(
+                &run.server.id,
+                run.server.ice.iter(),
+                budget,
+                grip,
+                0,
+                Some(entry),
+            ) && !path.pending_install
+                && path.credits >= due.credits
+                && path.grip >= due.cards
+                && path.clicks >= due.clicks
+            {
+                spend.credits =
+                    cost(offer) + path.drained.max(cash + due.credits - path.credits).max(0);
+                spend.clicks = self.clicks - path.clicks + due.clicks;
+                spend.cards = grip - path.grip + due.cards;
+            }
+        }
         Some(spend)
     }
 
@@ -589,7 +632,7 @@ impl Seat<'_> {
         Some(cost)
     }
 
-    fn price_layers(
+    pub(super) fn price_layers(
         &self,
         site: &Server,
         breaker: Option<&Seen>,
@@ -641,6 +684,7 @@ impl Seat<'_> {
         let price = self
             .rig()
             .chain(breaker)
+            .filter(|p| BreakGoal::Access.allows(*p))
             .filter(|p| {
                 if !repeatable {
                     return true;

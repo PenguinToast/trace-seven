@@ -406,3 +406,95 @@ fn a_forfeited_agenda_cannot_be_spent_again_for_the_lethal_point() {
     assert!(t.in_hq(cycle));
     assert_eq!(t.game.corp.scored.len(), 2);
 }
+
+#[test]
+fn a_tag_trace_funds_a_winning_swap_above_the_routine_bid_limit() {
+    let mut t = nbn();
+    scored(&mut t, "offworld_office", 2);
+    scored(&mut t, "offworld_office", 2);
+    let give = scored(&mut t, "breaking_news", 1);
+    let mut take = None;
+    for name in ["breaking_news", "degree_mill"] {
+        let mut p = t.copy(name);
+        p.faceup = true;
+        take = Some(p.uid);
+        t.game.runner.scored.push(p);
+    }
+    t.game.runner.points = 4;
+    t.game.runner.credits = 16;
+    t.game.corp.credits = 22;
+    t.game.successful_last_turn = true;
+    t.add("sea_source");
+    t.add("exchange_of_information");
+    t.turn(2);
+    assert_eq!(t.game.winner, Some(Corp));
+    assert!(t.scored(take.unwrap()));
+    assert!(t.game.runner.scored.iter().any(|p| p.uid == give));
+}
+
+#[test]
+fn only_spend_the_last_click_on_a_funded_terminal_tag_trace() {
+    let mut t = nbn();
+    t.game.ran_last_turn = true;
+    t.game.runner.credits = 3;
+    t.game.corp.credits = 12;
+    let news = t.add("hard_hitting_news");
+    t.add("boom");
+    t.game.corp.clicks = 3;
+    t.act();
+    assert!(t.in_hq(news));
+    t.act();
+    assert!(t.in_hq(news));
+    t.game.runner.credits = 25;
+    assert_ne!(t.pick().id, trace7_rules::id("hard_hitting_news").ok());
+    t.game.runner.credits = 3;
+    t.act();
+    assert_eq!(t.game.runner.tags, 4);
+}
+
+#[test]
+fn a_funded_tag_trace_must_win_the_bid_for_a_held_reboot_attack() {
+    let mut t = nbn();
+    t.game.runner.credits = 16;
+    t.game.corp.credits = 22;
+    t.game.successful_last_turn = true;
+    grip(&mut t, 2);
+    t.add("sea_source");
+    t.add("reboot_scorched_earth");
+    t.turn(2);
+    assert_eq!(t.game.winner, Some(Corp));
+    // The fixture Runner bids zero. The pilot still has to price a
+    // contested trace from the public Runner bank before seeing that.
+    assert!(t.game.corp.credits < 10);
+}
+
+#[test]
+fn a_stored_counter_can_enable_a_swap_with_just_one_click() {
+    let mut t = nbn();
+    let raven = t.live("data_raven", "hq");
+    t.game.piece_mut(raven).unwrap().power = 1;
+    scored(&mut t, "breaking_news", 1);
+    let mut stolen = t.copy("degree_mill");
+    stolen.faceup = true;
+    t.game.runner.scored.push(stolen);
+    t.game.runner.points = 3;
+    t.add("exchange_of_information");
+    t.turn(1);
+    assert_eq!((t.game.corp.points, t.game.runner.points), (3, 1));
+}
+
+#[test]
+fn preserve_a_single_attack_until_the_pair_can_flatline_this_turn() {
+    let mut t = nbn();
+    grip(&mut t, 5);
+    t.game.runner.tags = 3;
+    t.game.corp.credits = 8;
+    let first = t.add("reboot_scorched_earth");
+    t.own = super::office::pool(&[("reboot_scorched_earth", 2)]);
+    t.turn(1);
+    assert!(t.in_hq(first));
+    t.next_turn();
+    t.add("reboot_scorched_earth");
+    t.turn(2);
+    assert_eq!(t.game.winner, Some(Corp));
+}

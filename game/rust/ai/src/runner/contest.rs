@@ -129,7 +129,7 @@ impl Seat<'_> {
         self.score_window_at(site, self.view.corp.credits)
     }
 
-    fn score_window_at(&self, site: &Server, cash: i64) -> ScoreWindow {
+    pub(super) fn score_window_at(&self, site: &Server, cash: i64) -> ScoreWindow {
         let Some(list) = self.opponent else {
             return ScoreWindow::default();
         };

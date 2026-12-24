@@ -186,6 +186,36 @@ fn teia_declines_to_offer_an_unguarded_agenda_even_for_free() {
     );
 }
 
+#[test]
+fn an_optional_fixed_install_can_defend_the_agenda_without_another_click() {
+    let mut t = office(&[("palisade", 3), ("off_the_books", 3)]);
+    t.identity("asa_group_security_through_vigilance");
+    t.game.corp.credits = 10;
+    t.game.corp.clicks = 3;
+    let target = t.add("off_the_books");
+    let guard = t.add("palisade");
+    let handle = t.handle(target);
+    t.choose(|a| a.card == handle && a.server.as_deref() == Some("new"));
+    t.settle();
+    assert_eq!(t.site(target), t.site(guard));
+    assert_eq!(t.game.corp.clicks, 2);
+}
+#[test]
+fn a_granted_second_scoring_lane_is_worth_a_spare_guard() {
+    let mut t = office(&[("palisade", 3), ("off_the_books", 3)]);
+    t.identity("a_teia_ip_recovery");
+    t.game.corp.credits = 12;
+    t.game.corp.clicks = 3;
+    let target = t.add("off_the_books");
+    let first = t.add("palisade");
+    let second = t.add("palisade");
+    let handle = t.handle(first);
+    t.choose(|a| a.card == handle && a.server.as_deref() == Some("new"));
+    t.settle();
+    assert!(t.in_hq(target));
+    assert_ne!(t.site(first), t.site(second));
+    assert_eq!(t.game.corp.clicks, 2);
+}
 fn trail(own: &[(&str, u16)]) -> Office {
     let mut t = office(own);
     t.identity("nbn_reality_plus");

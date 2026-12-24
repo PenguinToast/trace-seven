@@ -115,6 +115,15 @@ impl Seat<'_> {
                 .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Ice))
                 || count == 2 && self.level == ARCHITECT && !self.consecutive_scores();
         }
+        if self
+            .income_purchase()
+            .is_some_and(|(_, fee)| fee <= self.credits + 2)
+        {
+            return false;
+        }
+        if let Some(seek) = self.redraw_for_income() {
+            return seek;
+        }
         if self.view.mission.is_none()
             && self.view.heist.is_none()
             && self

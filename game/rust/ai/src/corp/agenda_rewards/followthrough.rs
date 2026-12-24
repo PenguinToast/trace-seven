@@ -121,7 +121,7 @@ impl Seat<'_> {
     }
 
     /// Spend a turn's clicks ahead of scoring development only for a
-    /// funded hit or a return better than taking basic credits. Estimate
+    /// funded hit, a useful removal or a return above basic credits. Estimate
     /// the remaining prints from our registration and visible zones.
     fn prefer_operation_search(&self, search: &Offer) -> bool {
         if self.level != ARCHITECT
@@ -161,20 +161,22 @@ impl Seat<'_> {
             if extra > next.clicks {
                 return false;
             }
-            let (damage, gain) = next.searched_operation(id);
-            damage > 0 || gain > cost(search) + search.click_cost + extra
+            let (damage, removal, gain) = next.searched_operation(id);
+            damage > 0
+                || removal >= 20 && !hand.iter().any(|p| p.id == Some(id))
+                || gain > cost(search) + search.click_cost + extra
         })
     }
 
     /// Only the first click is waived. Reserve the operation's own
     /// price before considering an additional bid.
-    fn searched_operation(&self, id: PrintId) -> (i64, i64) {
+    fn searched_operation(&self, id: PrintId) -> (i64, i64, i64) {
         let price = i64::from(id.card().cost.unwrap_or_default());
         if id.card().kind != Kind::Operation || price > self.credits {
-            return (0, 0);
+            return (0, 0, 0);
         }
         let Some(d) = definition(id) else {
-            return (0, 0);
+            return (0, 0, 0);
         };
         let play = Offer {
             kind: "play",
@@ -190,6 +192,9 @@ impl Seat<'_> {
         };
         (
             paid.strike(&play, d, self.view.runner.tags).damage,
+            paid.removal_operation(d)
+                .filter(|&value| value >= 20)
+                .unwrap_or_default(),
             self.cash_gain(&play),
         )
     }
@@ -244,6 +249,7 @@ impl Seat<'_> {
                     }
                     (
                         rules(*a).map_or(0, |d| self.strike(*a, d, self.view.runner.tags).damage),
+                        0,
                         0,
                     )
                 })

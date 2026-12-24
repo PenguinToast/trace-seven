@@ -96,6 +96,24 @@ impl Seat<'_> {
         self.offer("advance", p)
     }
 
+    /// A negative limit loses at discard even if the Runner cannot
+    /// flatline from damage. This is a threat, not an immediate win.
+    pub(super) fn threatens_limit(&self, card: &Seen) -> bool {
+        let change = rules(card).map_or(0, |d| {
+            d.modifiers
+                .iter()
+                .map(|m| {
+                    if let Modifier::MaxRunnerHand(n) = m {
+                        i64::from(*n)
+                    } else {
+                        0
+                    }
+                })
+                .sum::<i64>()
+        });
+        change < 0 && self.view.runner.limit >= 0 && self.view.runner.limit + change < 0
+    }
+
     pub(super) fn score_opportunity(&self, agenda: &Seen) -> i64 {
         let Some(d) = rules(agenda) else {
             return 0;
@@ -144,8 +162,10 @@ impl Seat<'_> {
         }
         for modifier in d.modifiers {
             gain += match *modifier {
-                Modifier::MaxRunnerHand(n) => i64::from(n),
-                Modifier::MaxHandWhileTagged(n) if self.view.runner.tagged() => i64::from(n),
+                Modifier::MaxRunnerHand(n) => -i64::from(n),
+                // Extra HQ space protects agendas and preserves other
+                // cards across turns. Value it above a one-time drain.
+                Modifier::MaxHandWhileTagged(n) if self.view.runner.tagged() => 2 * i64::from(n),
                 _ => 0,
             };
         }

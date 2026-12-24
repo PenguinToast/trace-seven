@@ -56,7 +56,7 @@ impl Seat<'_> {
             })
     }
 
-    fn archives_into_hq(&self) -> bool {
+    pub(super) fn archives_into_hq(&self) -> bool {
         self.rig().filter(|p| !p.suppressed).any(|p| {
             rules(p).is_some_and(|d| {
                 d.run_abilities().any(|(_, step)| {

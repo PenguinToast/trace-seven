@@ -138,7 +138,7 @@ impl Seat<'_> {
             }
             _ => return None,
         };
-        v.offers.iter().position(|a| {
+        let paid = v.offers.iter().position(|a| {
             if a.kind != "ability"
                 || a.click_cost != 1
                 || cost(a) != 0
@@ -167,12 +167,13 @@ impl Seat<'_> {
                 && income.draw == draw
                 && income.credits > cash
                 && self.credits + income.credits <= i64::from(i16::MAX)
-        })
+        });
+        paid.or_else(|| (draw == 0).then(|| self.open_assignment()).flatten())
     }
 
     /// Extra accesses pay only if a remaining agenda is affordable. This
     /// also reserves the fee for a mandatory run on the next turn.
-    pub(in crate::runner) fn plan_extra_access(&self) -> Option<usize> {
+    pub(in crate::runner) fn plan_extra_access(&self, menu: &crate::Menu) -> Option<usize> {
         let list = self.opponent?;
         let (install, play) = self.view.offers.iter().enumerate().find(|(_, o)| {
             o.kind == "play"
@@ -202,11 +203,22 @@ impl Seat<'_> {
             return (self.clicks == 1).then_some(install);
         }
         if self.credits >= reserve {
-            return self
+            // Delaying a purchase only helps if the attack still
+            // achieves something. Score it through the ordinary menu
+            // so known top cards, independent payouts, restrictions
+            // and better uses of this click all survive this override.
+            let run = self
                 .view
                 .offers
                 .iter()
-                .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"));
+                .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))?;
+            let scores = self.menu_scores(menu);
+            return (scores[run] > 0
+                && scores
+                    .iter()
+                    .enumerate()
+                    .all(|(i, &bid)| i == install || bid <= scores[run]))
+            .then_some(run);
         }
         None
     }

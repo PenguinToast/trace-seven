@@ -356,6 +356,15 @@ fn prepare(s: &Seat<'_>, id: PrintId, credits: i64) -> Option<Parameter> {
             .map(|p| Parameter::Ice(p.uid.clone()));
     }
     if triggers().any(|e| matches!(e, Effect::Runner(RunnerEffect::DesignateServer(_)))) {
+        // Coverage is meaningful only for a designated breaker. A
+        // payout or delayed run compares the post-install legal menu.
+        if !definition
+            .modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::BreakAtDesignation(_)))
+        {
+            return None;
+        }
         return s.best_designation(id, None).map(Parameter::Server);
     }
     installation_power(v, id, credits).map(Parameter::Power)
@@ -429,6 +438,14 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
     let id = a.id?;
     let d = definition(id)?;
     let bank = s.credits + s.view.run.as_ref().map_or(0, |r| r.credits) - a.credit_cost;
+    if a.kind == "ability"
+        && let Some((slot, _)) = s.via_discount(d, Some(a))
+    {
+        let purchase = &s.view.offers[slot];
+        let mut chosen = install(s, purchase).unwrap_or_default();
+        chosen.target = purchase.card.clone();
+        return Some(chosen);
+    }
     if a.kind == "play" {
         let sacrifice = s.attack_replacement(a).map(|(_, uid)| uid.to_owned());
         let finish = s
@@ -480,6 +497,12 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
         });
     }
     if s.level == ARCHITECT && a.direct_ability()?.program_search_fee().is_some() {
+        if let Some(title) = s.cash_tutor_target(a) {
+            return Some(Install {
+                title: Some(title),
+                ..Default::default()
+            });
+        }
         // A registered list is unordered. Select a title, never a hypothetical stack handle.
         let (title, _, credits) = s
             .own?

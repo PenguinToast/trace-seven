@@ -112,6 +112,38 @@ impl Seat<'_> {
             .max()
     }
 
+    /// A setup plan can ask for a basic credit even when this turn's
+    /// replacement pays more. Require a bare route with no extra toll or
+    /// immediate hit, and keep a first success from enabling a lethal reply.
+    pub(super) fn open_assignment(&self) -> Option<usize> {
+        let v = self.view;
+        let target = "archives"; // The assignment picker uses Archives.
+        let gain = self.breach_reward(target)?;
+        let site = self.server(target);
+        if gain <= 1
+            || !site.ice.is_empty()
+            || !site.root.is_empty()
+            || self.scored_run_hit() > 0
+            || self.after_success_tagged_hit(v.runner.tags) > 0
+            || self.server_tolls(target, self.credits, self.clicks - 1) != Default::default()
+            || self.net_exposed(self.hand.len() as i64, true)
+            || !v.runner.successful_run
+                && self.tag_damage_at(1, true) > self.hand.len() as i64 + self.meat_shield()
+        {
+            return None;
+        }
+        v.offers.iter().position(|a| {
+            a.kind == "run"
+                && a.server.as_deref() == Some(target)
+                && a.click_cost == 1
+                && cost(a) == 0
+                && !a.early_answer
+                && !a.secondary
+                && !a.play_warning
+                && self.offered_route_cents(a, target) >= self.replacement_value(target, gain)
+        })
+    }
+
     /// Replacing access doesn't prevent a successful run. Keep the same
     /// benefits as a central with no prizes, including the value of adding
     /// virus counters and the higher value of income when short on cash.
@@ -133,7 +165,28 @@ impl Seat<'_> {
             .filter(|p| !p.suppressed && self.memory.runs.marked(&p.uid) == Some(server))
             .filter_map(|p| {
                 effects(p.id?, Event::SuccessfulRun).find_map(|effect| match effect {
-                    Effect::Take(amount) => Some(p.counters.credit.min(i64::from(amount))),
+                    Effect::Take(amount) => {
+                        // In the designation picker a hypothetical mark can
+                        // precede the initial load of this physical copy.
+                        let loading = self.view.phase == "choice"
+                            && self
+                                .view
+                                .focus
+                                .as_ref()
+                                .is_some_and(|focus| focus.uid == p.uid)
+                            && self
+                                .view
+                                .offers
+                                .iter()
+                                .any(|a| a.mode.as_deref() == Some(server));
+                        let bank = if loading {
+                            central::designated_balance(p.id?)
+                                .map_or(p.counters.credit, |(load, _)| load)
+                        } else {
+                            p.counters.credit
+                        };
+                        Some(bank.min(i64::from(amount)))
+                    }
                     _ => None,
                 })
             })

@@ -76,7 +76,11 @@ fn a_paid_designation_makes_a_second_run_to_a_stale_top_profitable() {
     let mut t = rig(None);
     t.opponent = pool(&[("ice_wall", 1), ("hedge_fund", 8)]);
     t.live("ice_wall", "hq");
+    // With a one-card grip the planner refills before installation.
+    t.add("mimic");
+    t.add("mimic");
     let contract = t.add("temujin_contract");
+    assert_eq!(t.pick().id, id("temujin_contract").ok());
     play(&mut t, "temujin_contract");
     let uid = t.game.uid(contract);
     assert_eq!(t.memory.runs.marked(&uid), Some("rd"));
@@ -85,6 +89,25 @@ fn a_paid_designation_makes_a_second_run_to_a_stale_top_profitable() {
     run(&mut t, "rd");
     assert_eq!(t.game.runner.credits, 4);
     assert!(route(&t, None, "rd") > 400);
+}
+#[test]
+fn repeated_income_prefers_an_open_server_to_paying_for_each_access() {
+    let mut t = rig(None);
+    t.opponent = pool(&[("ice_wall", 2), ("hedge_fund", 8)]);
+    t.live("ice_wall", "hq");
+    t.live("ice_wall", "rd");
+    // Better immediate access, but the server can disappear on trash.
+    t.put("pad_campaign", "new");
+    t.add("mimic");
+    t.add("mimic");
+    let contract = t.add("temujin_contract");
+    play(&mut t, "temujin_contract");
+    let uid = t.game.uid(contract);
+    assert_eq!(t.memory.runs.marked(&uid), Some("archives"));
+    t.game.runner.credits = 0;
+    run(&mut t, "archives");
+    assert_eq!(t.game.runner.credits, 4);
+    assert!(route(&t, None, "archives") > 400);
 }
 #[test]
 fn bypass_a_wall_but_not_a_guard() {
@@ -115,6 +138,55 @@ fn spend_wheel_counters_on_the_attacked_server() {
     run(&mut t, "rd");
     assert!(t.game.runner.scored.iter().any(|p| p.uid == agenda));
 }
+#[test]
+fn spend_only_enough_power_to_cover_the_remaining_pile() {
+    let mut t = rig(None);
+    let wheel = t.rig("the_turning_wheel");
+    t.game.piece_mut(wheel).unwrap().power = 4;
+    let agenda = prize(&mut t);
+    t.game.corp.deck.truncate(2);
+    run(&mut t, "rd");
+    assert!(t.game.runner.scored.iter().any(|p| p.uid == agenda));
+    assert_eq!(t.game.piece_mut(wheel).unwrap().power, 2);
+}
+
+#[test]
+fn preserve_central_power_on_a_stopped_run() {
+    let mut t = rig(None);
+    let wheel = t.rig("the_turning_wheel");
+    t.game.piece_mut(wheel).unwrap().power = 2;
+    t.live("ice_wall", "rd");
+    run(&mut t, "rd");
+    // No paid access was spent. The unsuccessful run earns one more.
+    assert_eq!(t.game.piece_mut(wheel).unwrap().power, 3);
+}
+
+#[test]
+fn fund_equipment_rebates_only_before_rig_construction() {
+    let mut t = turn();
+    t.add("technical_writer");
+    let bid = |t: &Office| {
+        let v = t.observe();
+        let seat = Seat::new(&v, &t.memory, t.context());
+        let writer = v
+            .offers
+            .iter()
+            .find(|a| a.id == id("technical_writer").ok())
+            .unwrap();
+        seat.play(writer)
+    };
+    assert_eq!(bid(&t), 0);
+    for name in ["corroder", "gordian_blade", "mimic", "datasucker"] {
+        t.add(name);
+    }
+    assert!(bid(&t) > 0);
+    let mut t = turn();
+    let writer = t.rig("technical_writer");
+    t.game.piece_mut(writer).unwrap().credits = 4;
+    t.game.runner.credits = 1;
+    assert_eq!(t.pick().id, id("technical_writer").ok());
+}
+
 #[test]
 fn preserve_a_card_for_cybernetic_damage_unless_the_rig_prevents_it() {
     let mut t = turn();

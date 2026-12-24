@@ -189,11 +189,29 @@ impl Offer {
                 }
                 Some("install")
             }
-            CorpEffect::InstallAtSubject(_)
-            | CorpEffect::Orders(
+            CorpEffect::InstallAtSubject(target) => {
+                if g.side.is_corp()
+                    && let Some(p) = g.prompt
+                    && let Some(site) = crate::corp_extra::subject_server(g, target)
+                    && let Some(quote) = orders::install::quoted_sites(g, p.source, uid, None)
+                        .find(|(name, _)| name == site)
+                {
+                    self.interaction = Some(Interaction::InstallSites(vec![quote]));
+                }
+                Some("install")
+            }
+            CorpEffect::SelectCards(Selection::InstallInOtherRemote(_)) => {
+                if g.side.is_corp()
+                    && let Some((site, price)) = g.fixed_remote_install(uid)
+                {
+                    self.interaction =
+                        Some(Interaction::InstallSites(vec![(site.to_owned(), price)]));
+                }
+                Some("install")
+            }
+            CorpEffect::Orders(
                 Orders::PlayOrInstallAtThreat(_) | Orders::Recover(_) | Orders::InstallPair { .. },
-            )
-            | CorpEffect::SelectCards(Selection::InstallInOtherRemote(_)) => Some("install"),
+            ) => Some("install"),
             CorpEffect::Orders(
                 Orders::InstallFrom(origin) | Orders::InstallSeveral { origin, .. },
             ) => {
@@ -210,10 +228,24 @@ impl Offer {
                     && let Some(p) = g.prompt
                     && (sequence || {
                         let spec = orders::install::terms(g, p.source);
-                        spec.quote
-                            && (top
-                                || (origin == Origin::HandOrArchives && g.active.is_corp())
-                                || hand && matches!(spec.filter, trace7_cards::orders::Filter::Ice))
+                        // When the picker grants an ordinary install,
+                        // compare its complete destinations with passing.
+                        // Preserve dedicated plans for extra effects such
+                        // as advancement and compulsory rez.
+                        let ordinary = g.active.is_corp()
+                            && matches!(origin, Origin::Hand | Origin::Archives)
+                            && spec.purpose
+                            && (spec.quote || spec.repeat)
+                            && spec.after_rez.is_none()
+                            && spec.after.is_none_or(|after| {
+                                after(orders::install::context(g, p.source)).is_none()
+                            });
+                        ordinary
+                            || spec.quote
+                                && (top
+                                    || (origin == Origin::HandOrArchives && g.active.is_corp())
+                                    || hand
+                                        && matches!(spec.filter, trace7_cards::orders::Filter::Ice))
                     })
                 {
                     self.interaction = Some(Interaction::InstallSites(
@@ -310,6 +342,15 @@ impl Offer {
             self.position(&g.runner.deck, uid);
         }
         match rule {
+            SwapStolen(stolen) => {
+                self.interaction = g
+                    .runner
+                    .scored
+                    .iter()
+                    .find(|p| p.uid == stolen)
+                    .map(|p| Interaction::ExchangeStolen(g.handle(p)));
+                None
+            }
             InstallProgramFree(_) | ReserveProgram(_) | ReserveInstall { .. } => Some("install"),
             Storage(step) => g
                 .prompt

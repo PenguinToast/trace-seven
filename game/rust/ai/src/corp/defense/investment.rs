@@ -55,6 +55,80 @@ impl Seat<'_> {
         }
     }
 
+    /// Compare the post-run race for a different agenda. Use the mandatory
+    /// toll only. Soft pressure is no guarantee of spending, and the Runner
+    /// may accept a stop to save their bank for the scoring room.
+    fn contest_elsewhere(
+        &self,
+        site: &Server,
+        pass: Guard,
+        pay: Guard,
+        price: i64,
+    ) -> Option<bool> {
+        use crate::runner::race::Wallet;
+        let v = self.view;
+        let run = v.run.as_ref()?;
+        if run.source.is_some()
+            || run.no_spend
+            || site.id == "hq" && self.hq_income()
+            || pass.paid != 0
+            || pay.paid != price
+        {
+            return None;
+        }
+        let mut staged = v
+            .servers
+            .iter()
+            .filter_map(|s| Some((s, s.root.iter().find(|p| agenda(*p))?)));
+        let (room, target) = staged.next()?;
+        if room.id == site.id || staged.next().is_some() {
+            return None;
+        }
+        let r = &v.runner;
+        let funds = self.runner_funds(site).ordinary;
+        let reward = self.successful_run_income(&site.id);
+        let ahead = |corp, cash| {
+            let wallet = Wallet {
+                corp,
+                cash,
+                clicks: r.clicks,
+                grip: r.hand_size as i64,
+                tags: r.tags,
+            };
+            Some(self.contest_timing(room, target, wallet)?.ahead())
+        };
+        let race = |guard: Guard, bank| -> Option<bool> {
+            if guard.gate.is_some() || guard.bioroid > 0 || guard.grip > 0 || guard.damage > 0 {
+                return None;
+            }
+            let decline = ahead(bank, r.credits)?;
+            if guard.denies_entry(funds, r.clicks) {
+                return Some(decline);
+            }
+            // Give expiring money and live accounts priority over the
+            // pool. Remaining account uses and unseen tools can only help
+            // the Runner, so this is a forecast, not a guaranteed score.
+            let spent = (guard.toll - (funds - r.credits).max(0)).max(0);
+            Some(decline && ahead(bank, r.credits - spent + reward)?)
+        };
+        let save = race(pass, self.credits)?;
+        let spend = race(pay, self.credits - price)?;
+        if save == spend {
+            return None;
+        }
+        // An immediate winning access takes priority over a future score.
+        if !spend
+            && !run.no_access
+            && !run.no_steal
+            && self
+                .purchasable_breach(site)
+                .is_none_or(|(_, win)| win > 0.)
+        {
+            return None;
+        }
+        Some(spend)
+    }
+
     pub(in crate::corp) fn ice_rez(&self, action: &Offer) -> i64 {
         let Some(run) = &self.view.run else { return 0 };
         let Some(current) = run
@@ -75,7 +149,7 @@ impl Seat<'_> {
         let r = &self.view.runner;
         let credits = self.runner_funds(site).ordinary;
         let Approach { pay, pass, bypass } = self.approach_routes(run, site, pos);
-        let stops = pay.denies_entry(credits, r.clicks);
+        let stops = pay.denies_entry(credits, r.clicks) || Self::pass_reserve(ice) > r.clicks;
         let held = pass.denies_entry(credits, r.clicks);
         let on_rez = self.valuable_reaction(action);
         if bypass && !on_rez && (held || !stops && pay.tax <= pass.tax) {
@@ -107,6 +181,15 @@ impl Seat<'_> {
                 || objective.is_none() && self.hold_wall(site, ice, price, on_rez)
             {
                 return 0;
+            }
+            if self.level == ARCHITECT
+                && objective.is_none()
+                && !on_rez
+                && !bypass
+                && !held
+                && let Some(rez) = self.contest_elsewhere(site, pass, pay, price)
+            {
+                return if rez { 110 } else { 0 };
             }
             if objective.is_none() && self.reserve_score(site, after, stops && !held) {
                 return 0;

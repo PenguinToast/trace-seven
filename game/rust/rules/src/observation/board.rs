@@ -125,6 +125,8 @@ impl Board<'_> {
         }
         if installed || matches!(zone, Zone::Scored | Zone::CorpScored | Zone::Identity) {
             card.used = self.uses(p);
+            card.encounter_subtype_spent = p.used == Some(self.g.serial)
+                && definition(p.id).is_some_and(|d| d.encounter_subtype_fee.is_some());
         }
         if !installed {
             if matches!(zone, Zone::CorpScored | Zone::Scored) {
@@ -141,6 +143,8 @@ impl Board<'_> {
         }
         // Host blanking affects both storage offers and the public status.
         card.suppressed = g.suppressed(p.uid);
+        card.expires_after_discard =
+            self.seat == Runner && g.runner_state.expiring_installs.contains(&p.uid);
         card.returns_to_stack = self.seat == Runner
             && g.runner_state
                 .return_programs
@@ -353,6 +357,16 @@ impl Board<'_> {
                     row.passage = row::Passage::Dormant;
                 }
             }
+            // Price a stop the Corp can copy from public ice, without
+            // relabelling the printed instruction or discarding its copy flag.
+            if replaces.is_none()
+                && !prevented
+                && let trace7_cards::Subroutine::Copy(scope) = sub.instruction
+                && run::can_copy_stop(g, p.uid, scope)
+            {
+                row.effect.end = Some("run");
+                row.passage = row::Passage::EndRun;
+            }
             row.displayed_end &= !prevented;
             if prevented && matches!(sub.instruction, EndRun | EndIf(_)) && replaces.is_none() {
                 row.resolve_stop(false);
@@ -492,6 +506,10 @@ impl Board<'_> {
                         .filter_map(|site| run::fees::forecast(g, site))
                         .collect();
                 }
+                stats.passage.printed_ice_locks = g
+                    .printed_ability_locks()
+                    .map(|(_, rule)| rule.subtype)
+                    .collect();
                 // Both sides saw which encounters opened, including bypasses.
                 stats.passage.encounters = g.run.as_ref().map_or(0, |r| r.encounters);
                 stats.pending_net = g.pending_net();
@@ -554,6 +572,7 @@ impl Board<'_> {
                 .ice
                 .and_then(|uid| g.piece(uid))
                 .map(|p| self.ice_slot(p, self.observed(p, Zone::Installed))),
+            central_access: r.central_access,
             no_access: r.breaks.no_access || r.access_limit == Some(0),
             no_steal: r.locked && !r.single_access,
             prevent_success: r.prevent_success,
@@ -573,7 +592,8 @@ impl Board<'_> {
     /// An access alone never grants a persistent handle for a hidden copy.
     fn access_focus(&self, p: &Piece) -> Card {
         let g = self.g;
-        let linked = g.installed().any(|q| q.uid == p.uid)
+        let installed = g.installed().any(|q| q.uid == p.uid);
+        let linked = installed
             // During an agenda's steal reaction the accessed copy has
             // already moved to a public score area. Link that copy only.
             || (p.faceup && g.runner.scored.iter().any(|q| q.uid == p.uid))
@@ -588,6 +608,13 @@ impl Board<'_> {
             || (self.hand_visible(Corp)(p) && g.corp.hand.iter().any(|q| q.uid == p.uid));
         Card {
             uid: if linked { g.handle(p) } else { "access".into() },
+            // A paid access trigger prices this copy's counters. Use the
+            // same seat-visible projection as its installed board slot.
+            counters: if installed {
+                self.counters(p)
+            } else {
+                Default::default()
+            },
             id: Some(p.id),
             advancement: self.visible_requirement(p),
             ..Default::default()

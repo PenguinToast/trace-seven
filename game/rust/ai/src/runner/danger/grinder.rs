@@ -40,7 +40,9 @@ impl Seat<'_> {
         if damage as i64 > grip && !self.flatline_blocked() {
             return Some(-60);
         }
-        (Self::observer_trash_hit(card.print()?) > 0).then_some(145)
+        (installed && self.activated_hit(card).is_some()
+            || Self::observer_trash_hit(card.print()?) > 0)
+            .then_some(145)
     }
 
     /// The tag and damage defenses share the same remaining draws.
@@ -49,26 +51,11 @@ impl Seat<'_> {
         if self.level != ARCHITECT || self.flatline_blocked() {
             return false;
         }
-        let Some(list) = self.opponent else {
-            return false;
-        };
-        let draws = clicks.max(0).min(self.view.runner.deck) as usize;
-        let grip = cards + draws.min(self.view.runner.draw_limit.unwrap_or(usize::MAX));
-        list.keys().any(|id| {
-            if id.card().kind != Kind::Operation
-                || self.memory.knowledge.copies(Some(list), *id) == 0
-                || i64::from(id.card().cost.unwrap_or_default()) > self.view.corp.credits + 2
-            {
-                return false;
-            }
-            let Some(d) = definition(*id) else {
-                return false;
-            };
-            d.requires_previous_run()
-                && d.play
-                    .iter()
-                    .any(|e| matches!(e,Effect::Damage(_,n) if *n as usize>grip))
-        })
+        self.net_exposed(self.grip_after_draws(cards as i64, clicks), true)
+            && !self.net_exposed(
+                self.grip_after_draws(self.hand.len() as i64, self.clicks),
+                true,
+            )
     }
 
     pub(in crate::runner) fn agenda_host_card(d: &Definition) -> bool {
@@ -203,6 +190,10 @@ impl Seat<'_> {
     /// Pressure through damage servers with a visible, reachable target.
     /// Recurring trash credits cannot pay a fee to enter access.
     pub(in crate::runner) fn central_pressure(&self) -> Option<usize> {
+        self.pressure(false)
+    }
+
+    pub(super) fn pressure(&self, activated_only: bool) -> Option<usize> {
         use crate::runner::access::Funding;
         if self.level != ARCHITECT || self.opponent.is_none() || self.view.phase != "action" {
             return None;
@@ -220,10 +211,16 @@ impl Seat<'_> {
             .iter()
             .filter(|s| s.id.starts_with("remote") && s.ice.is_empty())
         {
-            if site
-                .root
-                .iter()
-                .any(|p| !p.rezzed && p.counters.advancement >= 2)
+            if activated_only
+                && !matches!(site.root.as_slice(), [p] if self.activated_hit(p).is_some())
+            {
+                continue;
+            }
+            if !activated_only
+                && site
+                    .root
+                    .iter()
+                    .any(|p| !p.rezzed && p.counters.advancement >= 2)
                 && let Some(i) = self.central_to_open(site)
             {
                 return Some(i);
@@ -254,18 +251,49 @@ impl Seat<'_> {
                 cards: self.hand.len() as i64,
                 ..Default::default()
             };
-            if site
+            for p in site
                 .root
                 .iter()
-                .filter(|p| p.rezzed && !p.suppressed)
-                .any(|p| {
-                    self.anti_retaliation(p, true, self.hand.len() as i64)
-                        .is_some_and(|n| n > 0)
-                        && self.purchase(p, true, true, funds).is_some()
-                })
+                .filter(|p| !p.suppressed && (p.rezzed || activated_only))
             {
-                return Some(i);
+                if self
+                    .anti_retaliation(p, true, funds.cards)
+                    .is_none_or(|n| n <= 0)
+                {
+                    continue;
+                }
+                if self.purchase(p, true, true, funds).is_some() {
+                    return Some(i);
+                }
+                if !activated_only {
+                    continue;
+                }
+                // Quote the actual access using all eligible balances, then
+                // reserve the launch click and the cards needed at access.
+                let Some(price) = p.print().and_then(|id| self.trash_price(p, id, true)) else {
+                    continue;
+                };
+                let quote = Funding {
+                    cash: price,
+                    ..funds
+                };
+                let Some(after) = self.purchase(p, true, true, quote) else {
+                    continue;
+                };
+                let short = price - after.cash - cash;
+                if self.clicks >= 2
+                    && let Some((_, next)) = self.earn(crate::runner::planning::Spend {
+                        credits: self.credits + short,
+                        clicks: 1,
+                        cards: funds.cards,
+                    })
+                {
+                    return Some(next);
+                }
             }
+        }
+        if activated_only {
+            return None;
         }
         let tax = self
             .server("rd")

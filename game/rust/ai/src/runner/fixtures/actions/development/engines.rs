@@ -9,6 +9,48 @@ fn piece(p: &Pilot, name: &str) -> bool {
 }
 
 #[test]
+fn take_a_fresh_discounted_access_engine_from_the_first_program_revealed() {
+    for installed in [false, true] {
+        let rig = if installed { vec!["conduit"] } else { vec![] };
+        let mut p = access_position(json!({
+            "runner":{"credits":8,"hand":["spark_of_inspiration"],"deck":["diesel","conduit"]},
+            "rig":rig
+        }));
+        p.choose(|a| a.kind == "play" && a.id == Some(print("spark_of_inspiration")));
+        settle(&mut p);
+        assert!(piece(&p, "conduit"));
+        assert_eq!(p.game.rig.len(), 1);
+    }
+}
+
+#[test]
+fn a_run_install_reserves_the_break_before_buying_another_access() {
+    for cash in [5, 6] {
+        let mut p = access_position(json!({
+            "runner":{"credits":cash,"hand":["r_d_interface","sure_gamble"]},
+            "rig":["masterwork_v37","corroder"],
+            "servers":[{"id":"rd","ice":["ice_wall"]}]
+        }));
+        attack(&mut p, "rd");
+        assert_eq!(piece(&p, "r_d_interface"), cash == 6);
+        assert!(!p.game.successful.is_empty());
+    }
+}
+
+#[test]
+fn passing_the_first_ice_buys_the_breaker_for_the_inner_ice() {
+    let mut p = access_position(json!({
+        "runner":{"identity":"khan_savvy_skiptracer","credits":8,
+                  "hand":["corroder","gordian_blade","sure_gamble"]},
+        "rig":["corroder"],
+        "servers":[{"id":"rd","ice":["enigma","ice_wall"]}]
+    }));
+    attack(&mut p, "rd");
+    assert!(piece(&p, "gordian_blade"));
+    assert!(!p.game.successful.is_empty());
+}
+
+#[test]
 fn collect_new_own_turn_income_after_discard_before_passing() {
     let mut p = access_position(json!({
         "runner":{"credits":7},
@@ -263,6 +305,24 @@ fn draw_and_income_belong_to_the_beneficiary_not_the_charging_trigger() {
 }
 
 #[test]
+fn deploy_and_use_a_repeatable_mill_before_the_corp_is_close_to_empty() {
+    let mut p = access_position(json!({
+        "clicks":3,
+        "runner":{"credits":5,"tags":1,"hand":["data_leak_reversal","mimic","mimic","mimic"]},
+        "rig":["paparazzi","wireless_net_pavilion"]
+    }));
+    p.game.successful.push("hq".into());
+    p.own = list(json!({"data_leak_reversal":3,"paparazzi":3,"wireless_net_pavilion":3}));
+    p.opponent = list(json!({"hedge_fund":8}));
+    let left = p.game.corp.deck.len();
+    assert!(left > 3);
+    let deploy = step(&mut p);
+    assert!(piece(&p, "data_leak_reversal"), "{deploy:?}");
+    let use_it = step(&mut p);
+    assert_eq!(p.game.corp.deck.len(), left - 1, "{use_it:?}");
+}
+
+#[test]
 fn defend_a_tagged_mill_or_exhaust_the_corp_first() {
     let mut p = access_position(
         json!({"runner":{"hand":["wireless_net_pavilion"]},"rig":["data_leak_reversal","paparazzi"]}),
@@ -401,6 +461,30 @@ fn keep_the_same_heap_program_through_turn_end() {
 }
 
 #[test]
+fn a_discounted_identity_search_can_keep_a_program_even_with_an_empty_rig() {
+    let identity = "kabonesa_wu_netspace_thrillseeker";
+    for (cash, clicks) in [(3, 2), (3, 4), (4, 1), (4, 4)] {
+        let mut p = access_position(json!({"clicks":clicks,"runner":{"identity":identity,
+            "credits":cash,"hand":["scavenge"],"deck":["magnum_opus","datasucker"]}}));
+        p.own = list(json!({"sure_gamble":8,"scavenge":1,"magnum_opus":1,"datasucker":1}));
+        if clicks < 2 + i64::from(cash < 4) {
+            assert_ne!(p.pick().id, Some(print(identity)));
+            continue;
+        }
+        if cash < 4 {
+            assert_eq!(step(&mut p).kind, "credit");
+        }
+        assert_eq!(step(&mut p).id, Some(print(identity)));
+        assert!(piece(&p, "magnum_opus"));
+        assert_eq!(p.game.runner.credits, 0);
+        assert!(p.observe().rig[0].expires_after_discard);
+        assert_eq!(step(&mut p).id, Some(print("scavenge")));
+        assert!(piece(&p, "magnum_opus"));
+        assert!(!p.observe().rig[0].expires_after_discard);
+    }
+}
+
+#[test]
 fn temporary_income_waits_for_a_long_enough_turn() {
     for clicks in [1, 4] {
         let mut p = access_position(
@@ -492,27 +576,34 @@ fn stretch_one_power_over_two_subroutines_then_reinstall_the_depleted_program() 
 
 #[test]
 fn tutor_for_repeatable_income_then_use_the_last_click() {
-    let mut p = access_position(
-        json!({"clicks":1,"runner":{"credits":7,"deck":["magnum_opus","corroder"]},"rig":["self_modifying_code"]}),
-    );
-    p.own = list(json!({"self_modifying_code":1,"magnum_opus":1,"corroder":1,"sure_gamble":8}));
-    let uid = p
-        .game
-        .runner
-        .deck
-        .iter()
-        .find(|q| q.id == print("magnum_opus"))
-        .unwrap()
-        .uid;
-    p.game.phase = Phase::Response;
-    for _ in 0..5 {
-        if p.game.runner.clicks == 0 {
-            break;
+    for window in [Phase::Action, Phase::Response] {
+        let mut p = access_position(
+            json!({"clicks":1,"runner":{"credits":7,"deck":["magnum_opus","corroder","reboot_nerve_agent"]},"rig":["self_modifying_code"]}),
+        );
+        p.own = list(
+            json!({"self_modifying_code":1,"magnum_opus":1,"corroder":1,"reboot_nerve_agent":1,"sure_gamble":8}),
+        );
+        let uid = p
+            .game
+            .runner
+            .deck
+            .iter()
+            .find(|q| q.id == print("magnum_opus"))
+            .unwrap()
+            .uid;
+        p.game.phase = Phase::Response;
+        if window == Phase::Action {
+            p.game.combine().unwrap();
         }
-        step(&mut p);
+        for _ in 0..5 {
+            if p.game.runner.clicks == 0 {
+                break;
+            }
+            step(&mut p);
+        }
+        assert!(p.game.rig.iter().any(|q| q.uid == uid));
+        assert_eq!(p.game.runner.credits, 2);
     }
-    assert!(p.game.rig.iter().any(|q| q.uid == uid));
-    assert_eq!(p.game.runner.credits, 2);
 }
 
 #[test]
@@ -685,4 +776,174 @@ fn replace_surplus_income_with_a_heap_breaker_to_use_installed_multiaccess() {
             .iter()
             .any(|c| c.id == print("reboot_zu_13_key_master"))
     );
+}
+
+#[test]
+fn keep_a_temporary_breaker_that_opens_a_central_after_income_is_online() {
+    for by_identity in [false, true] {
+        let identity = if by_identity {
+            "kabonesa_wu_netspace_thrillseeker"
+        } else {
+            "chaos_theory_wunderkind"
+        };
+        let mut hand = vec!["scavenge"];
+        if !by_identity {
+            hand.insert(0, "test_run");
+        }
+        let mut p = access_position(json!({
+            "runner":{"identity":identity,"credits":8,
+                "hand":hand,"deck":["magnum_opus","gordian_blade"]},
+            "rig":["magnum_opus"],
+            "servers":[{"id":"rd","ice":["enigma"]}]
+        }));
+        p.own = list(json!({"scavenge":1,"magnum_opus":2,"gordian_blade":1,"sure_gamble":8}));
+        if !by_identity {
+            p.own.insert(print("test_run"), 1);
+        }
+        assert_eq!(
+            step(&mut p).id,
+            Some(print(if by_identity { identity } else { "test_run" }))
+        );
+        assert!(piece(&p, "gordian_blade"), "{identity} {:#?}", p.game.rig);
+        assert_eq!(step(&mut p).id, Some(print("scavenge")));
+        assert!(piece(&p, "gordian_blade") && piece(&p, "magnum_opus"));
+        assert!(
+            !p.observe()
+                .rig
+                .iter()
+                .any(|tool| tool.returns_to_stack || tool.expires_after_discard)
+        );
+    }
+}
+
+#[test]
+fn build_a_second_deposit_unless_the_pool_needs_an_early_withdrawal() {
+    for (credits, stored, expected) in [(4, 3, "load"), (1, 3, "take"), (4, 6, "take")] {
+        let p = access_position(json!({
+            "runner":{"credits":credits},
+            "rig":[{"id":"kati_jones","counters":{"credit":stored}}]
+        }));
+        inspect(&p, |s| {
+            let best = s
+                .view
+                .offers
+                .iter()
+                .filter(|a| a.kind == "ability" && a.id == Some(print("kati_jones")))
+                .max_by_key(|a| s.rank(a))
+                .unwrap();
+            assert_eq!(best.ability_mode, Some(expected));
+        });
+    }
+}
+
+#[test]
+fn stage_an_unaffordable_install_instead_of_another_copy_of_a_working_tool() {
+    let mut p = access_position(json!({
+        "runner":{"identity":"nasir_meidan_cyber_explorer","credits":3,
+                  "hand":["corroder","the_toolbox"]},
+        "rig":["personal_workshop","corroder"]
+    }));
+    p.opponent = list(json!({"ice_wall":1}));
+    inspect(&p, |s| {
+        let offers = &s.view.offers;
+        let host = offers
+            .iter()
+            .find(|a| a.ability_mode == Some("host"))
+            .unwrap();
+        assert!(s.rank(host) > s.rank(offers.iter().find(|a| a.kind == "credit").unwrap()));
+    });
+    p.choose(|a| a.ability_mode == Some("host"));
+    settle(&mut p);
+    assert!(
+        p.game
+            .hosted
+            .iter()
+            .any(|p| p.id == print("the_toolbox") && p.power > 0)
+    );
+}
+
+#[test]
+fn price_finite_coverage_from_memory_after_installation() {
+    let estimate = |rig: Value| {
+        let p = access_position(json!({
+            "runner":{"identity":"kate_mac_mccaffrey_digital_tinker","credits":9,"hand":["overmind"]},
+            "rig":rig,
+            "servers":[{"id":"rd","ice":["wall_of_static"]}]
+        }));
+        inspect(&p, |s| {
+            let a = s
+                .view
+                .offers
+                .iter()
+                .find(|o| o.id == Some(print("overmind")) && o.kind == "play")
+                .unwrap();
+            let site = s.server("rd");
+            let tool = s.charged_tool(print("overmind"), site, None);
+            (s.rank(a), s.breaker_price(&tool, &site.ice[0]).is_some())
+        })
+    };
+    let ready = estimate(json!(["magnum_opus"]));
+    let empty = estimate(json!(["magnum_opus", "mimic"]));
+    assert!(ready.0 > empty.0 && ready.1 && !empty.1);
+}
+
+#[test]
+fn fund_a_missing_repeatable_income_program_before_spending_on_accessories() {
+    let mut p = access_position(json!({
+        "runner":{"identity":"chaos_theory_wunderkind","credits":4,
+                  "hand":["magnum_opus","sahasrara","clone_chip","sahasrara"]},
+        "servers":[{"id":"rd","ice":["enigma"]},{"id":"hq","ice":["ice_wall"]}]
+    }));
+    p.opponent = list(json!({"enigma":1,"ice_wall":1}));
+    assert_eq!(step(&mut p).kind, "credit");
+    assert_eq!(step(&mut p).id, Some(print("magnum_opus")));
+    inspect(&p, |s| assert!(s.income_purchase().is_none()));
+}
+
+#[test]
+fn price_a_stealth_killer_before_installation_using_compatible_unspent_credits() {
+    let price = |source: &str, balance: i64| {
+        let mut p = access_position(json!({
+            "runner":{"credits":14,"hand":["switchblade"]},
+            "rig":[{"id":"cloak","counters":{"credit":1}},
+                   {"id":source,"counters":{"credit":balance}}],
+            "servers":[{"id":"rd","ice":["guard"]}]
+        }));
+        p.opponent = list(json!({"guard":1}));
+        inspect(&p, |s| {
+            let a = s
+                .view
+                .offers
+                .iter()
+                .find(|o| o.id == Some(print("switchblade")) && o.kind == "play")
+                .unwrap();
+            let site = s.server("rd");
+            let tool = s.charged_tool(print("switchblade"), site, None);
+            (s.rank(a), s.breaker_price(&tool, &site.ice[0]).is_some())
+        })
+    };
+    let funded = price("silencer", 1);
+    assert!(funded.1);
+    for short in [price("lockpick", 1), price("silencer", 0)] {
+        assert!(!short.1 && short.0 < funded.0);
+    }
+    let p = access_position(json!({
+        "rig":["switchblade",{"id":"ghost_runner","counters":{"credit":2}}],
+        "servers":[{"id":"rd","ice":["guard"]}]
+    }));
+    inspect(&p, |s| {
+        assert!(s.row_price(&s.server("rd").ice[0]).is_some())
+    });
+}
+
+#[test]
+fn saving_the_steal_fee_cannot_override_a_known_miss_with_a_plain_repeat() {
+    let mut p = access_position(json!({
+        "clicks":4,
+        "runner":{"credits":5,"hand":["r_d_interface","dirty_laundry","self_modifying_code","gauss"]},
+        "corp":{"deck":["eli_1_0","napd_contract"]}}));
+    p.opponent = list(json!({"napd_contract":3,"eli_1_0":3}));
+    attack(&mut p, "rd");
+    let next = p.pick();
+    assert!(next.kind != "run" || next.server.as_deref() != Some("rd"));
 }

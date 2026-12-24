@@ -24,6 +24,26 @@ fn play(p: &mut Pilot, card: &str) {
     settle(p);
 }
 
+#[test]
+fn replace_an_empty_archives_visit_with_a_discounted_heap_install() {
+    let mut p = position(
+        json!({
+            "clicks":2,"runner":{"credits":8,"hand":["privileged_access","mimic","mimic"],"discard":["daily_casts"]}
+        }),
+        &[("hedge_fund", 8)],
+    );
+    assert!(price(&p, "privileged_access") > 400);
+    assert_eq!(p.step().id, id("privileged_access").ok());
+    settle(&mut p);
+    assert!(
+        p.game
+            .rig
+            .iter()
+            .any(|p| Some(p.id) == id("daily_casts").ok())
+    );
+    assert_eq!(p.game.runner.tags, 1);
+}
+
 // creditDenial:9
 #[test]
 fn a_viper_trace_draws_down_the_credits_that_siphon_could_take() {
@@ -44,6 +64,24 @@ fn a_viper_trace_draws_down_the_credits_that_siphon_could_take() {
             assert!(score < 0, "{score}");
         }
     }
+}
+
+#[test]
+fn attach_a_single_break_to_the_one_live_stop() {
+    let mut p = position(
+        json!({
+            "clicks":2,"runner":{"credits":7,"hand":["slap_vandal","mimic","mimic"]},
+            "servers":[{"id":"remote1","ice":["ice_wall"],"root":[{"id":"project_beale","counters":{"advancement":2}}]}]
+        }),
+        &[("ice_wall", 1), ("project_beale", 2)],
+    );
+    let target = p.game.server("remote1").unwrap().ice[0].uid;
+    assert_eq!(p.step().id, id("slap_vandal").ok());
+    settle(&mut p);
+    assert!(p.game.rig.iter().any(|p| p.host == Some(target)));
+    p.step();
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
 }
 
 // creditDenial:27

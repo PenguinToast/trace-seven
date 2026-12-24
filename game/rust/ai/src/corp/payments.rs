@@ -258,16 +258,17 @@ impl Seat<'_> {
             .or_else(|| {
                 // The live paid trigger already established which zone was accessed.
                 let ambush = d.ambush(AccessSite::Installed).filter(|hit| hit.cost > 0)?;
-                let mut hit = ambush.amount(source.counters.advancement);
-                hit -= self.access_shield(ambush.kind(), hit);
+                let counters = source.counters.advancement;
                 Some(
-                    hit > self.view.runner.hand_size as i64
-                        || hit > 0
-                            && (self.opponent.is_none()
+                    self.severe_ambush(ambush, self.credits, counters)
+                        .is_some_and(|severe| {
+                            severe
+                                || self.opponent.is_none()
                                 || !self.loses_window(
                                     self.credits,
                                     self.credits - i64::from(ambush.cost),
-                                )),
+                                )
+                        }),
                 )
             })
             .or_else(|| {
@@ -303,7 +304,44 @@ fn terminal(a: &Offer) -> Option<Terminal> {
         offer: play.purchase,
     })
 }
+/// Unlike a purchased tag bonus, a trace gives no tags at all
+/// unless the Corp wins. Its bid comes after the play cost.
+pub(super) fn terminal_tag_trace(id: PrintId) -> Option<(i64, i64)> {
+    if id.card().kind != Kind::Operation || !id.card().has_subtype("terminal") {
+        return None;
+    }
+    let trace = definition(id)?.trace?;
+    let [Effect::Tag(tags @ 1..)] = trace.success else {
+        return None;
+    };
+    trace
+        .only_stake(Effect::Tag(*tags))
+        .then_some((i64::from(trace.base), i64::from(*tags)))
+}
+
 impl Seat<'_> {
+    fn trace_play_price(&self, a: &Offer, base: i64) -> Option<i64> {
+        let bid = self.trace_boost_needed(base);
+        (bid <= self.trace_limit()).then_some(cost(a) + bid)
+    }
+
+    pub(super) fn terminal_trace_priority(&self, a: &Offer) -> Option<i64> {
+        let (base, count) = terminal_tag_trace(a.id?)?;
+        if self.clicks != a.click_cost.max(1)
+            || self
+                .trace_play_price(a, base)
+                .is_none_or(|price| price > self.credits)
+        {
+            return Some(0);
+        }
+        let tags = self.view.runner.tags;
+        Some(if tags == 0 || self.available_tag_hit(tags + count, None) {
+            130
+        } else {
+            40
+        })
+    }
+
     /// Threatening start-of-turn assets are worth deploying on a spare
     /// click when the final click is already reserved for a tag play.
     pub(super) fn stage_start_threat(&self) -> Option<usize> {
@@ -342,6 +380,20 @@ impl Seat<'_> {
                     None,
                 )
         });
+        let needed = needed
+            || v.offers
+                .iter()
+                .filter(|a| legal(a) && a.kind == "play")
+                .any(|a| {
+                    let Some((base, count)) = a.id.and_then(terminal_tag_trace) else {
+                        return false;
+                    };
+                    self.trace_play_price(a, base).is_some_and(|price| {
+                        price > self.credits
+                            && price <= self.credits + self.clicks - a.click_cost.max(1)
+                            && self.available_tag_hit(v.runner.tags + count, None)
+                    })
+                });
         needed
             .then(|| v.offers.iter().position(|a| a.kind == "credit"))
             .flatten()

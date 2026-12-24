@@ -39,10 +39,14 @@ fn payment(t: &mut Office) -> bool {
 
 fn access(t: &mut Office, trap: &str, clicks: u8) -> bool {
     t.top(trap);
+    access_server(t, "rd", clicks)
+}
+
+fn access_server(t: &mut Office, server: &str, clicks: u8) -> bool {
     t.game.active = Runner;
     t.game.side = Runner;
     t.game.runner.clicks = clicks + 1;
-    t.apply(Action::Run("rd".into()));
+    t.apply(Action::Run(server.into()));
     for _ in 0..32 {
         let m = t.game.actions();
         if m.contains(&Action::Answer(true)) && t.game.side == Corp {
@@ -270,5 +274,62 @@ fn buy_tags_that_put_an_agenda_in_scoring_range() {
         t.game.runner.credits = 4;
         t.game.corp.credits = 6;
         assert_eq!(access(&mut t, "behold", 0), pay);
+    }
+}
+
+#[test]
+fn pay_for_the_advanced_copy_even_when_core_damage_cannot_flatline() {
+    for grip in [0, 3] {
+        let mut t = Office::listed(&[("sure_gamble", 8)]);
+        t.identity("reboot_echo_memvaults_reality_reimagined");
+        t.game.corp.identity.face = 1;
+        t.game.runner.core = 2;
+        for _ in 0..grip {
+            t.add("sure_gamble");
+        }
+        // The first copy is empty. The accessed second copy can cut the limit to zero.
+        t.put("reboot_cerebral_overwriter", "new");
+        let advanced = t.put("reboot_cerebral_overwriter", "new");
+        t.game.piece_mut(advanced).unwrap().advancement = 3;
+        t.game.corp.credits = 4;
+        let target = t.site(advanced);
+        assert_eq!(access_server(&mut t, &target, 0), grip > 0);
+    }
+}
+
+#[test]
+fn take_the_agenda_access_payout_even_while_saving_for_a_score() {
+    let mut t = Office::listed(&[("sure_gamble", 8)]);
+    t.top("explode_a_palooza");
+    t.game.active = Runner;
+    t.game.side = Runner;
+    t.game.runner.clicks = 1;
+    t.apply(Action::Run("rd".into()));
+    for _ in 0..32 {
+        if t.game.side == Corp && t.game.actions().contains(&Action::Answer(true)) {
+            let cash = t.game.corp.credits;
+            assert_eq!(t.step().answer, Some(true));
+            assert_eq!(t.game.corp.credits, cash + 5);
+            return;
+        }
+        t.apply(Action::Continue);
+    }
+    panic!("missing access decision")
+}
+
+#[test]
+fn reveal_an_agenda_for_access_damage_but_keep_a_winning_steal_hidden() {
+    for (points, show) in [(0, true), (5, false)] {
+        let mut t = Office::listed(&[("sure_gamble", 8)]);
+        t.identity("bangun_when_disaster_strikes");
+        t.game.runner.points = points;
+        for _ in 0..4 {
+            let card = t.copy("sure_gamble");
+            t.game.runner.hand.push(card);
+        }
+        let target = t.add("offworld_office");
+        t.choose(|a| a.id == id("offworld_office").ok() && a.server.as_deref() == Some("new"));
+        assert_eq!(t.step().answer, Some(show));
+        assert_eq!(t.piece(target).faceup, show);
     }
 }

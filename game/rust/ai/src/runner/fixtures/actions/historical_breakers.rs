@@ -219,3 +219,173 @@ fn heap_installation_uses_the_pool_before_restricted_breaker_accounts() {
         );
     }
 }
+
+#[test]
+fn duplicate_heap_triggers_preserve_the_single_copy_passage_quote() {
+    for cash in [4, 5, 6, 17] {
+        let mut p = access_position(json!({
+            "corp":{"hand":["offworld_office"]},
+            "runner":{"discard":["paperclip","paperclip"],"credits":cash},
+            "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }));
+        let prize = p.game.corp.hand[0].uid;
+        let fee = inspect(&mut p, Runner, |s| {
+            s.encounter_install(&s.server("hq").ice[0])
+                .unwrap()
+                .1
+                .ordinary(0)
+        });
+        attack(&mut p, "hq");
+        let installed = p
+            .game
+            .rig
+            .iter()
+            .filter(|q| q.id == id("paperclip").unwrap())
+            .count();
+        assert_eq!(installed, usize::from(cash >= fee));
+        assert_eq!(
+            p.game.runner.scored.iter().any(|q| q.uid == prize),
+            cash >= fee
+        );
+    }
+}
+
+#[test]
+fn reserve_the_click_that_keeps_access_even_when_a_breaker_can_pay() {
+    let position = |clicks| {
+        access_position(json!({
+            "clicks":clicks,
+            "corp":{"hand":["offworld_office"]},
+            "runner":{"credits":12}, "rig":["gordian_blade"],
+            "servers":[{"id":"hq","ice":[{"id":"vertigo","rezzed":true}]}]
+        }))
+    };
+    let mut p = position(1);
+    assert!(inspect(&mut p, Runner, |s| s.run("hq", 0)) <= 0);
+    let mut p = position(2);
+    let prize = p.game.corp.hand[0].uid;
+    assert!(inspect(&mut p, Runner, |s| s.run("hq", 0)) > 0);
+    attack(&mut p, "hq");
+    assert!(p.game.runner.scored.iter().any(|q| q.uid == prize));
+}
+
+#[test]
+fn conditional_stop_accounts_for_unbroken_predecessors_before_declining_an_expensive_break() {
+    let mut p = access_position(json!({
+        "corp":{"hand":["offworld_office"], "deck":["hedge_fund"]},
+        "runner":{"credits":19,"hand":["unity","unity"]}, "rig":["buzzsaw"],
+        "servers":[{"id":"hq","ice":[{"id":"piranhas","rezzed":true}]}]
+    }));
+    let prize = p.game.corp.hand[0].uid;
+    for side in [Corp, Runner] {
+        inspect(&mut p, side, |s| {
+            let ice = &s.server("hq").ice[0];
+            let stop = s.conditional_stop(ice, 2, None).unwrap();
+            assert_eq!(stop.subs[2].effect.end, Some("run"));
+            assert!(s.conditional_stop(ice, 3, None).is_none());
+        });
+    }
+    attack(&mut p, "hq");
+    assert!(p.game.runner.scored.iter().any(|q| q.uid == prize));
+}
+
+#[test]
+fn break_a_copy_when_another_rezzed_guard_supplies_a_stop() {
+    for rezzed in [false, true] {
+        let mut p = access_position(json!({
+            "clicks":1,
+            "runner":{"credits":12},
+            "rig":["gordian_blade"],
+            "servers":[{"id":"remote1","ice":["ravana_1_0"],"root":["project_beale"]},
+                       {"id":"hq","ice":[{"id":"eli_1_0","rezzed":rezzed}]}]
+        }));
+        let v = p.observe();
+        let site = v.servers.iter().find(|s| s.id == "remote1").unwrap();
+        assert_eq!(site.ice[0].subs[0].effect.end == Some("run"), rezzed);
+        let prize = p.game.server("remote1").unwrap().root[0].uid;
+        p.apply(Action::Run("remote1".into()));
+        settle(&mut p);
+        assert!(p.game.runner.scored.iter().any(|p| p.uid == prize));
+    }
+}
+
+#[test]
+fn hosted_run_money_in_a_trash_quote_is_still_available_on_access() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "runner":{"credits":3},
+            "rig":[{"id":"ghost_runner","counters":{"credit":3}}],
+            "servers":[{"id":"remote1","root":[{"id":"reboot_jackson_howard","rezzed":true}]}]
+        }),
+        &[("reboot_jackson_howard", 1), ("hedge_fund", 8)],
+    );
+    let copy = p.game.server("remote1").unwrap().root[0].uid;
+    assert!(inspect(&mut p, Runner, |s| s.run("remote1", 0)) > 0);
+    attack(&mut p, "remote1");
+    assert!(p.game.corp.discard.iter().any(|q| q.uid == copy));
+}
+
+#[test]
+fn an_incomplete_encounter_hit_requires_cover_or_an_entire_break() {
+    for solvent in [false, true] {
+        let mut p = access_position(json!({
+            "corp":{"hand":["offworld_office"]},
+            "runner":{"credits":if solvent {20}else{1},"hand":["unity","unity"]},"rig":["ninja"],
+            "servers":[{"id":"hq","ice":[{"id":"anansi","rezzed":true}]}]
+        }));
+        let prize = p.game.corp.hand[0].uid;
+        for side in [Corp, Runner] {
+            inspect(&mut p, side, |s| {
+                let ice = &s.server("hq").ice[0];
+                assert_eq!(s.unbroken_damage(ice), 4);
+                assert_eq!(s.breaks_needed(ice), 3);
+            });
+        }
+        if solvent {
+            attack(&mut p, "hq");
+            assert!(p.game.runner.scored.iter().any(|q| q.uid == prize));
+        } else {
+            assert!(inspect(&mut p, Runner, |s| s.run("hq", 0)) <= 0);
+        }
+    }
+}
+
+#[test]
+fn pay_for_a_draw_during_resolution_to_survive_the_remaining_hits() {
+    let mut p = access_position(json!({
+        "corp":{"hand":["offworld_office"]},
+        "runner":{"credits":5,"hand":["unity","unity","unity"],"deck":["unity"]},
+        "servers":[{"id":"hq","ice":[{"id":"anansi","rezzed":true}]}]
+    }));
+    // Force the encounter to model a previously hidden guard.
+    attack(&mut p, "hq");
+    assert!(p.game.runner.hand.is_empty());
+    assert_eq!(p.game.runner.credits, 3);
+    assert_ne!(p.game.winner, Some(Corp));
+}
+
+#[test]
+fn buy_a_manual_stealth_pump_and_break_after_a_toll_empties_the_pool() {
+    let mut p = access_position(json!({
+        "clicks":1,
+        "runner":{"credits":3},"rig":["refractor","reboot_blackat",{"id":"ghost_runner","counters":{"credit":2}}],
+        "servers":[{"id":"remote1","ice":["tollbooth"],"root":["project_beale"]}]
+    }));
+    let prize = p.game.server("remote1").unwrap().root[0].uid;
+    p.apply(Action::Run("remote1".into()));
+    settle(&mut p);
+    assert!(p.game.runner.scored.iter().any(|p| p.uid == prize));
+}
+
+#[test]
+fn a_subtype_change_covers_one_wrong_class_layer_this_turn() {
+    let mut p = access_position(json!({
+        "runner":{"credits":3}, "rig":["engolo"],
+        "servers":[{"id":"remote1","root":["project_beale"],"ice":[{"id":"ice_wall","rezzed":true}]},{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    let rate = |seat: &Seat<'_>| seat.row_price(&seat.server("hq").ice[0]);
+    assert_eq!(inspect(&mut p, Runner, rate), Some(3));
+    attack(&mut p, "remote1");
+    assert_eq!(p.game.runner.points, 2);
+    assert_eq!(inspect(&mut p, Runner, rate), None);
+}

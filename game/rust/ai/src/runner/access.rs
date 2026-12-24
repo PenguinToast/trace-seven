@@ -414,7 +414,7 @@ impl Seat<'_> {
         })
     }
 
-    fn known_root_agenda(&self, site: &Server) -> Option<(PrintId, i64)> {
+    pub(super) fn known_root_agenda(&self, site: &Server) -> Option<(PrintId, i64)> {
         site.root.iter().find_map(|p| {
             let id = p
                 .print()

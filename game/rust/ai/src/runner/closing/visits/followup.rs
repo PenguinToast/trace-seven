@@ -72,7 +72,7 @@ impl Seat<'_> {
             let grip = self.hand.len() as i64 - spent.cards + self.access_cover(&site.id, 0);
             let hit = routes::exit_damage(offer.id).against(self, grip);
             (hit.cards <= grip)
-                .then_some(reward - spent.sequence_cost(1, false) - hit.price() as f64 / 100.)
+                .then_some(reward - spent.sequence_cost(self, 1, false) - hit.price() as f64 / 100.)
         };
         let mut best = score(basic, 0, false).unwrap_or_default();
         let mut result = None;
@@ -174,7 +174,7 @@ impl Seat<'_> {
                 credits: self.credits - cash,
                 cards: trip.pass.cards,
             }
-            .sequence_cost(2, false);
+            .sequence_cost(self, 2, false);
             let value =
                 hit * (WIN - 0.25) + (1. - hit) * (later * (WIN - 0.5) - (1. - later) * spent);
             if value >= MIN_VALUE
@@ -226,7 +226,7 @@ impl Seat<'_> {
             credits: self.credits - cash,
             cards: trip.pass.cards - prep.grip,
         }
-        .sequence_cost(1, false);
+        .sequence_cost(self, 1, false);
         let mut gain = 0.;
         for &id in self.opponent?.keys() {
             let Some(price) = id.card().trash else {
@@ -269,7 +269,7 @@ impl Seat<'_> {
                 credits: self.credits - later + paid,
                 cards: self.hand.len() as i64 - grip,
             }
-            .sequence_cost(2, false);
+            .sequence_cost(self, 2, false);
             let incremental = next * (WIN - 0.5) - (1. - next) * spent + before;
             gain += count as f64 / pool.slots as f64 * incremental.max(0.);
         }

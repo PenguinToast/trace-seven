@@ -37,96 +37,37 @@ impl Seat<'_> {
         Some(spend)
     }
 
-    /// Keep enough for a known inner stop when paying for every damage
-    /// row would strand the run. Re-quote the remaining rows after each
-    /// activation. A possible steal never justifies a known flatline.
-    pub(in crate::runner) fn reserve_inner_passage(&self) -> Option<usize> {
-        use trace7_rules::observation::row::Passage;
-        self.opponent?;
-        let v = self.view;
-        let run = v.run.as_ref()?;
-        if v.phase != "encounter-ice"
-            || !near_win(&v.runner, 3)
-            || run.no_access
-            || run.no_steal
-            || run.no_spend
+    /// After buying the outer stops, keep the clicks needed to cross the
+    /// remaining revealed layers before buying off incidental effects.
+    pub(crate) fn reserve_inner_clicks(&self, ice: &Seen, cost: i64) -> bool {
+        let Some(run) = &self.view.run else {
+            return false;
+        };
+        if self.level != ARCHITECT
             || run.temporary
+            || ice.subs.iter().any(|row| {
+                row.unresolved()
+                    && (row.effect.end.is_some()
+                        || row.effect.no_steal
+                        || row.effect.no_spend
+                        || row.effect.damage.is_some()
+                        || row.loses_clicks)
+            })
         {
-            return None;
+            return false;
         }
-        let current = run.ice.as_ref()?;
         let site = self.server(&run.server);
-        let index = site.ice.iter().position(|p| p.uid == current.uid)?;
-        let inner = &site.ice[..index];
-        if !inner.iter().any(|ice| {
-            ice.rezzed
-                && ice
-                    .subs
-                    .iter()
-                    .any(|row| row.unresolved() && row.effect.end == Some("run"))
-        }) {
-            return None;
-        }
-        let mut hits = Vec::new();
-        for row in current.subs.iter().filter(|row| row.unresolved()) {
-            match row.passage {
-                Passage::Damage {
-                    amount,
-                    requires: None,
-                    ..
-                } if !row.effect.core => {
-                    hits.push(i64::from(amount));
-                }
-                _ => return None,
-            }
-        }
-        let crossing = self.crossing_cost(inner)?;
-        let available = self.current_break_budget()? - crossing.credits;
-        if hits.is_empty()
-            || available < 0
-            || crossing.clicks > self.clicks
-            || crossing.credits == 0
-        {
-            return None;
-        }
-        if v.offers
-            .iter()
-            .any(|a| a.auto_break && cost(a) <= available)
-        {
-            return None;
-        }
-        let mut best = None;
-        for (i, action) in v.offers.iter().enumerate() {
-            let Some(q) = action.break_quote.as_deref() else {
-                continue;
-            };
-            if q.ice != current.uid || q.rate.grip > 0 || q.rate.clicks > 0 || action.auto_break {
-                continue;
-            }
-            for count in (1..=q.max.min(q.eligible.len()).min(hits.len())).rev() {
-                let Some(payment) = q.cost(&q.eligible[..count]) else {
-                    continue;
-                };
-                if i64::from(payment.credits) <= available {
-                    best = best.max(Some((count, -payment.credits, std::cmp::Reverse(i))));
-                    break;
-                }
-            }
-        }
-        let rows = best.map_or(0, |t| t.0);
-        // The subroutine picker is a separate decision and may choose
-        // different rows. Reserve grip for the worst surviving subset.
-        hits.sort_unstable_by(|a, b| b.cmp(a));
-        let damage = hits[..hits.len() - rows].iter().sum::<i64>();
-        let grip = self.hand.len() as i64 - crossing.cards - damage;
-        if grip < self.known_access_damage(site)
-            || self.central_danger(&site.id, grip).is_some()
-            || self.ambush_shortfall(site, grip)
-        {
-            return None;
-        }
-        best.map(|(_, _, std::cmp::Reverse(i))| i)
-            .or_else(|| v.offers.iter().position(|a| a.kind == "continue"))
+        let Some(index) = site.ice.iter().position(|p| p.uid == ice.uid) else {
+            return false;
+        };
+        self.crossing_cost(&site.ice[..index]).is_some_and(|inner| {
+            inner.clicks > self.clicks - cost
+                && inner.affordable(
+                    self.view.runner.credits + run.credits,
+                    self.clicks,
+                    self.hand.len() as i64,
+                )
+        })
     }
 
     pub(crate) fn click_to_keep_steal(&self, ice: &Seen) -> bool {

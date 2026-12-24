@@ -2,6 +2,32 @@
 use super::*;
 
 #[test]
+fn clear_a_known_miss_when_the_filter_pays_out_without_taking_a_tag() {
+    for (filter, top, expected) in [
+        (
+            json!({"id":"reboot_refragmenter","counters":{"power":3}}),
+            "hedge_fund",
+            "project_beale",
+        ),
+        (
+            json!({"id":"reboot_refragmenter","counters":{"power":3}}),
+            "napd_contract",
+            "napd_contract",
+        ),
+        (json!("maya"), "hedge_fund", "hedge_fund"),
+    ] {
+        let mut p = access_position(json!({
+            "corp":{"deck":[top,"project_beale"]},
+            "runner":{"credits":0}, "rig":[filter]
+        }));
+        p.apply(Action::Run("rd".into()));
+        settle(&mut p);
+        assert_eq!(p.game.runner.tags, 0);
+        assert_eq!(p.game.corp.deck[0].id, id(expected).unwrap());
+    }
+}
+
+#[test]
 fn deny_the_bioroid_rez_discount_on_rd_without_emptying_the_bank() {
     for asset in ["brain_taping_warehouse", "reboot_brain_taping_warehouse"] {
         for (credits, answer, remaining) in [(11, "trash", 7), (6, "leave", 6)] {

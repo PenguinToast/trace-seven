@@ -54,11 +54,272 @@ impl Seat<'_> {
             .map(|_| i)
     }
 
+    /// Prefer information about a possible score, then a guard we
+    /// may have to pass. Compare the same targets again on the legal menu.
+    fn hq_exposure(&self, choosing: bool) -> Option<(i64, Option<usize>)> {
+        let id = self.view.runner.active_identity?;
+        if !effects(id, Event::FirstHqSuccess)
+            .any(|e| matches!(e, Effect::RunnerPile(RunnerPile::ExposeOptional)))
+        {
+            return None;
+        }
+        let mut risky = [false; 2];
+        if let Some(list) = self.opponent {
+            for &id in list.keys() {
+                if effects(id, Event::Exposed)
+                    .any(|e| matches!(e, Effect::Damage(..) | Effect::Psi(_)))
+                    && self.memory.knowledge.copies(self.opponent, id) > 0
+                {
+                    risky[usize::from(id.card().kind == Kind::Ice)] = true;
+                }
+            }
+        }
+        let mut best = None;
+        for s in &self.view.servers {
+            let remote = !matches!(s.id.as_str(), "rd" | "hq" | "archives");
+            for (ice, targets) in [(false, s.root.as_slice()), (true, s.ice.as_slice())] {
+                if risky[usize::from(ice)] {
+                    continue;
+                }
+                for p in targets {
+                    if p.rezzed
+                        || p.print().is_some()
+                        || self.memory.knowledge.known_root(&p.uid).is_some()
+                    {
+                        continue;
+                    }
+                    let index =
+                        if choosing {
+                            let Some(i) = self.view.offers.iter().position(|a| {
+                                a.kind == "select" && a.card.as_ref() == Some(&p.uid)
+                            }) else {
+                                continue;
+                            };
+                            Some(i)
+                        } else {
+                            None
+                        };
+                    let value = if remote && !ice {
+                        160 + 30 * p.counters.advancement.min(2)
+                    } else if ice && (!remote || !s.root.is_empty()) {
+                        90
+                    } else {
+                        45
+                    };
+                    if best.is_none_or(|(v, _)| value > v) {
+                        best = Some((value, index));
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    /// A derez on a relevant route either charges the Corp again
+    /// or opens that route. Give priority to an immediate opening.
+    pub(in crate::runner) fn derez_bid(&self, target: Option<&str>, again: bool) -> i64 {
+        self.view
+            .servers
+            .iter()
+            .filter(|s| {
+                matches!(s.id.as_str(), "hq" | "rd")
+                    || s.root.iter().any(|p| {
+                        p.print()
+                            .or_else(|| self.memory.knowledge.known_root(&p.uid))
+                            .is_none_or(|id| id.card().kind == Kind::Agenda)
+                    })
+            })
+            .flat_map(|site| {
+                site.ice.iter().filter_map(move |p| {
+                    if !p.rezzed
+                        || p.suppressed
+                        || target.is_some_and(|uid| uid != p.uid)
+                        || rules(p).is_some_and(|d| d.rez_cost.is_some())
+                    {
+                        return None;
+                    }
+                    let price = p
+                        .rez_cost
+                        .or_else(|| p.print()?.card().cost.map(i64::from))?;
+                    let opens = again
+                        && site.ice.len() == 1
+                        && price > self.view.corp.credits
+                        && p.subs.iter().any(|row| row.effect.end == Some("run"));
+                    Some((price * 8).min(72) + if opens { 50 } else { 0 })
+                })
+            })
+            .max()
+            .unwrap_or_default()
+    }
+
+    pub(in crate::runner) fn hq_derez(&self, server: &str, clicks: i64) -> i64 {
+        if server != "hq"
+            || clicks <= 0
+            || self.memory.runs.reached_server(server)
+            || self.view.central_runs.iter().any(|s| s == server)
+            || !self.hand.iter().any(|p| {
+                rules(p).is_some_and(|d| {
+                    matches!(d.play, [Effect::RunnerPile(RunnerPile::DerezIce)])
+                        && d.has_play_restrictions()
+                        && d.first_unmet(false, |c| {
+                            c == trace7_rules::cards::Condition::SuccessfulHq
+                        })
+                        .is_none()
+                })
+            })
+        {
+            return 0;
+        }
+        // The event consumes another action. Do not credit a follow-up
+        // that would be weaker than an ordinary refill.
+        (self.derez_bid(None, clicks > 1) - 42).clamp(0, 40) * 4
+    }
+
+    fn hq_heap_pair(&self) -> bool {
+        self.view.runner.active_identity.is_some_and(|id| {
+            effects(id, Event::FirstHqSuccess)
+                .any(|e| matches!(e, Effect::RunnerPile(RunnerPile::OfferHeapPair)))
+        })
+    }
+
+    pub(in crate::runner) fn first_hq_utility(&self, server: &str) -> i64 {
+        if server != "hq"
+            || self.memory.runs.reached_server(server)
+            || self.view.central_runs.iter().any(|s| s == server)
+        {
+            return 0;
+        }
+        let r = &self.view.runner;
+        if self.hq_heap_pair() && r.discard.len() >= 2 && !self.heap_locked() {
+            // One guaranteed return. Even at hand size, two useful
+            // offers can improve the next hand after discarding.
+            return if (r.hand_size as i64) < r.limit {
+                200
+            } else {
+                110
+            };
+        }
+        self.hq_exposure(false).map_or(0, |(value, _)| value)
+    }
+
+    /// A successful event can search and install after the run.
+    /// Temporary run funds cannot pay for this purchase. Reuse the
+    /// ordinary installation bid for both the forecast and the live pick.
+    pub(in crate::runner) fn install_after_access(
+        &self,
+        via: PrintId,
+        cash: i64,
+        discount: i64,
+    ) -> i64 {
+        let Some(d) = definition(via) else { return 0 };
+        if !d.ai.iter().any(|h| matches!(h, Hint::InstallAfterRdAccess)) {
+            return 0;
+        }
+        let Some(accepts) = d.stack_target else {
+            return 0;
+        };
+        self.remaining_stack()
+            .into_iter()
+            .flatten()
+            .filter_map(|(id, n)| {
+                if n == 0 || !accepts(id) {
+                    return None;
+                }
+                let price = (i64::from(id.card().cost?) - discount).max(0);
+                if price > cash {
+                    return None;
+                }
+                let a = Offer {
+                    id: Some(id),
+                    credit_cost: price,
+                    ..Default::default()
+                };
+                Some(self.runner_play(&a, id.card(), definition(id)?))
+            })
+            .max()
+            .unwrap_or_default()
+            .clamp(0, 80)
+            * 8
+    }
+
+    pub(super) fn stack_reward(&self) -> Option<usize> {
+        use trace7_rules::cards::{TurnQuestion, selection::StackChoice};
+        let menu = &self.view.offers;
+        let search = menu.iter().find_map(|a| match a.question? {
+            TurnQuestion::Instruction(Effect::Runner(RunnerEffect::SearchStack(s))) => Some(s),
+            _ => None,
+        })?;
+        match search {
+            StackChoice::Take => menu
+                .iter()
+                .position(|a| a.answer == Some(self.view.runner.deck > 0))
+                .or_else(|| {
+                    menu.iter()
+                        .enumerate()
+                        .filter(|(_, a)| a.card_pick && a.id.is_some())
+                        .min_by_key(|(_, a)| {
+                            self.discard_from_grip(&Offer {
+                                id: a.id,
+                                pick_purpose: Some("recover"),
+                                ..Default::default()
+                            })
+                        })
+                        .map(|(i, _)| i)
+                }),
+            StackChoice::InstallMatching { attach: false, .. } => menu
+                .iter()
+                .enumerate()
+                .filter_map(|(i, a)| {
+                    if a.pick_purpose != Some("install") || a.unselect {
+                        return None;
+                    }
+                    let id = a.id?;
+                    let value = self.runner_play(a, id.card(), definition(id)?);
+                    (value > 0).then_some((value, i))
+                })
+                .max()
+                .map(|(_, i)| i)
+                .or_else(|| menu.iter().position(crate::choices::closes_selection)),
+            _ => None,
+        }
+    }
+
     pub(super) fn event_followup(&self, d: &Definition) -> Option<usize> {
         let v = self.view;
         let menu = &v.offers;
         let answer = |yes| menu.iter().position(|a| a.answer == Some(yes));
         let stop = || menu.iter().position(crate::choices::closes_selection);
+        if v.focus.as_ref().and_then(|p| p.id) == v.runner.active_identity
+            && let Some((_, Some(i))) = self.hq_exposure(true)
+        {
+            return Some(i);
+        }
+        if v.focus.as_ref().and_then(|p| p.id) == v.runner.active_identity && self.hq_heap_pair() {
+            // The Corp removes one offered copy. Present the two
+            // highest retention values, so either reply helps. Copies
+            // in the heap are alternatives, not duplicates in grip.
+            return menu
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| a.kind == "select" && !a.unselect && a.id.is_some())
+                .min_by_key(|(_, a)| {
+                    self.discard_from_grip(&Offer {
+                        id: a.id,
+                        pick_purpose: Some("recover"),
+                        ..Default::default()
+                    })
+                })
+                .map(|(i, _)| i)
+                .or_else(stop);
+        }
+        if matches!(d.play, [Effect::RunnerPile(RunnerPile::DerezIce)]) {
+            return menu
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| a.kind == "select" && a.card.is_some())
+                .max_by_key(|(_, a)| self.derez_bid(a.card.as_deref(), self.clicks > 0))
+                .map(|(i, _)| i);
+        }
         if let Some(hit) = d.tag_or_damage_on_steal() {
             return answer(
                 v.runner.hand_size < usize::from(hit)

@@ -419,7 +419,8 @@ impl Knowledge {
         // Generic income with a conditional tag bonus is weak evidence.
         list.unwrap_or(&self.shown).keys().any(|p| {
             definition(*p).is_some_and(|d| {
-                d.requires_tags()
+                // Scored swaps depend on both current score areas.
+                d.requires_tags() && !crate::corp::swaps_scores(d)
                     || d.tag_scaled_damage()
                     || d.tag_placement().is_some()
                     || d.agenda_recovery().is_some()

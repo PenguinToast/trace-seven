@@ -55,6 +55,7 @@ name = "baseline"
 name = "paired"
 path = "main.rs"
 [features]
+replay-audit = []
 typescript = ["dep:trace7-live"]
 [dependencies]
 trace7-live = {{ path = {json.dumps(str(ROOT / 'live'))}, optional = true, features = ["manual"] }}
@@ -128,12 +129,15 @@ def run(binary, deals, jobs, typescript=False):
             yield from group
 
 
-def audit_summary(rows):
+def audit_summary(games, mode):
     totals = Counter()
     empty, income, tools = Counter(), Counter(), Counter()
     yes, no = Counter(), Counter()
+    stops = dict(retries=0, streaks=0, longest_streak=0)
     repeats = dict(same_turn=0, later_turn=0, streaks=0, longest_streak=0)
-    for row in rows:
+    optional = {}
+    for game in games:
+        row = game[mode]
         if "audit" not in row:
             continue
         board = row["audit"]
@@ -153,6 +157,17 @@ def audit_summary(rows):
             repeats["streaks"] += length == 3
             if length >= 3:
                 repeats["longest_streak"] = max(repeats["longest_streak"], length)
+        for hit in rewards["repeated_stops"]:
+            stops["retries"] += 1
+            stops["streaks"] += hit["count"] == 3
+            stops["longest_streak"] = max(stops["longest_streak"], hit["count"])
+        for key, hit in rewards["optional"].items():
+            count = optional.setdefault(key, dict(declined=0, chosen=0))
+            for field in ("declined", "chosen"):
+                count[field] += hit[field]
+            for field in ("first_decline", "first_choice"):
+                if hit[field] is not None:
+                    count.setdefault(field, dict(seed=game["seed"], step=hit[field]))
         for key, (declined, accepted) in rewards["unclassified"].items():
             no[key] += declined
             yes[key] += accepted
@@ -162,7 +177,7 @@ def audit_summary(rows):
         if stalls["witness"]:
             tools[stalls["witness"]["tool"]] += 1
     return dict(**totals, empty_targets=empty, better_income=income, routes=tools,
-                remote_returns=repeats,
+                remote_returns=repeats, repeated_stops=stops, optional=optional,
                 always_declined={key: count for key, count in no.most_common()
                                  if count >= 4 and not yes[key]})
 
@@ -217,7 +232,7 @@ def report(games, typescript=False, minimum=None):
             counts["lost"] = sum(a["winner"] == seat != b["winner"] for a, b in pairs)
             counts["changed_trace"] = sum(a["trace"] != b["trace"] for a, b in pairs)
         if any("audit" in row for row in rows):
-            counts["audit"] = audit_summary(rows)
+            counts["audit"] = audit_summary(games, mode)
             failed |= bool(counts["audit"]["probe_errors"])
         print(json.dumps(dict(mode=mode, games=len(rows), **counts)))
         for game in games:
@@ -240,7 +255,7 @@ if __name__ == "__main__":
     parser.add_argument("--level", type=int, choices=[0, 1, 2], default=2)
     parser.add_argument("--manual", action="store_true")
     parser.add_argument("--audit", action="store_true",
-                        help="Review empty targets, declined rewards, income, remote returns and deferred runs")
+                        help="Review empty targets, declined rewards, income, remote returns, repeated stops and deferred runs")
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--output", type=Path, help="Write per-deal JSON lines to a new file")
     parser.add_argument("--typescript", action="store_true",

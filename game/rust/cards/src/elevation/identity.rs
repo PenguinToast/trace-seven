@@ -54,27 +54,31 @@ pub(crate) const CARDS: crate::Definitions = &[
                     g.unused_memory() == 0
                 }
             })],
-            triggers: &[when(Event::SuccessfulRun, |ctx| {
-                if !ctx.available {
-                    return Decision::Done;
-                }
-                Decision::Choose(Choice {
-                    side: Side::Runner,
-                    prompt: Prompt::Message(crate::ability::Text::Alias(if ctx.face == 0 {
-                        "Flip {0} and gain a credit?"
-                    } else {
-                        "Flip {0} and draw a card?"
-                    })),
-                    yes: Branch::new(Answer::Answer, |g| {
-                        if g.flip()? == 0 {
-                            g.queue(&[Effect::Draw(1)])
+            triggers: &[crate::Trigger::preview(
+                Event::SuccessfulRun,
+                crate::TurnQuestion::FlipForCreditOrDraw,
+                |ctx| {
+                    if !ctx.available {
+                        return Decision::Done;
+                    }
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(crate::ability::Text::Alias(if ctx.face == 0 {
+                            "Flip {0} and gain a credit?"
                         } else {
-                            g.gain(Side::Runner, 1)
-                        }
-                    }),
-                    no: Branch::new(Answer::Answer, |_| Ok(())),
-                })
-            })],
+                            "Flip {0} and draw a card?"
+                        })),
+                        yes: Branch::new(Answer::Answer, |g| {
+                            if g.flip()? == 0 {
+                                g.queue(&[Effect::Draw(1)])
+                            } else {
+                                g.gain(Side::Runner, 1)
+                            }
+                        }),
+                        no: Branch::new(Answer::Answer, |_| Ok(())),
+                    })
+                },
+            )],
             ..Definition::EMPTY
         },
     ),

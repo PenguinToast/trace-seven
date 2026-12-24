@@ -527,3 +527,180 @@ fn an_access_forfeiting_breaker_alone_cannot_steal_through_a_wall() {
         }
     }
 }
+
+#[test]
+fn search_for_removal_only_when_the_printed_target_test_passes() {
+    for search in [false, true] {
+        let mut t = Office::standard();
+        t.game.corp.clicks = 2;
+        t.game.corp.credits = 8;
+        let target = t.rig("clot");
+        let op = if search {
+            t.top("best_defense");
+            t.add("consulting_visit")
+        } else {
+            t.add("best_defense")
+        };
+        t.own = pool(&[
+            ("hedge_fund", 8),
+            ("best_defense", 1),
+            ("consulting_visit", u16::from(search)),
+        ]);
+        t.game.runner.tags = 0;
+        assert_ne!(t.pick().card, t.handle(op));
+        t.game.runner.tags = 2;
+        assert_eq!(t.pick().card, t.handle(op));
+        t.act();
+        assert!(t.game.runner.discard.iter().any(|p| p.uid == target));
+    }
+}
+
+#[test]
+fn a_delayed_install_needs_the_live_ambush_fee_in_both_printings() {
+    for (op, asset) in [
+        ("mushin_no_shin", "cerebral_overwriter"),
+        ("reboot_mushin_no_shin", "reboot_cerebral_overwriter"),
+    ] {
+        for bank in [2, 3] {
+            let mut t = Office::standard();
+            let price = trace7_rules::id(op).unwrap().card().cost.unwrap();
+            t.game.corp.credits = bank + i16::from(price);
+            let card = t.add(op);
+            let trap = t.add(asset);
+            let doc = t.add("the_future_perfect");
+            turn(&mut t, 2);
+            assert!(t.in_hq(doc));
+            if bank == 3 {
+                assert_eq!(t.piece(trap).advancement, 3);
+            } else {
+                assert!(t.in_hq(card));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_spare_click_funds_the_access_fee_after_paying_for_the_install() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 5;
+    t.add("reboot_mushin_no_shin");
+    let trap = t.add("reboot_cerebral_overwriter");
+    turn(&mut t, 3);
+    assert_eq!(t.piece(trap).advancement, 3);
+    assert!(t.game.corp.credits >= 3);
+}
+
+#[test]
+fn a_locked_agenda_needs_the_ice_install_and_its_next_turn_score_funded() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 12;
+    t.add("reboot_mushin_no_shin");
+    let doc = t.add("priority_requisition");
+    let ice = t.add("lotus_field");
+    turn(&mut t, 3);
+    assert_eq!(t.site(doc), t.site(ice));
+    assert_eq!(t.piece(doc).advancement, 3);
+    // Resolve the actual mandatory draw to expire the score and rez lock.
+    t.apply(trace7_rules::Action::EndTurn);
+    t.settle();
+    t.game.runner.clicks = 0;
+    t.apply(trace7_rules::Action::EndTurn);
+    t.settle();
+    turn(&mut t, 3);
+    assert!(t.scored(doc));
+}
+
+#[test]
+fn store_and_transfer_the_counters_before_exposing_a_four_advance_agenda() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 10;
+    let grid = t.add("vladisibirsk_city_grid");
+    let doc = t.add("offworld_office");
+    turn(&mut t, 3);
+    assert!(t.in_hq(doc));
+    assert_eq!(t.piece(grid).advancement, 2);
+    t.next_turn();
+    turn(&mut t, 3);
+    assert!(t.scored(doc));
+    assert_eq!(t.piece(grid).advancement, 0);
+}
+
+#[test]
+fn the_price_of_stealing_can_open_a_window_even_with_both_centrals_safe() {
+    let mut t = Office::listed(&[("daily_casts", 3)]);
+    for site in ["hq", "rd"] {
+        t.live("ice_wall", site);
+    }
+    let gate = t.live("n_pot", "new");
+    t.add("bellona");
+    t.game.corp.credits = 8;
+    for (runner, ready) in [(3, true), (8, false)] {
+        t.game.runner.credits = runner;
+        let v = t.observe();
+        let x = crate::Seat::new(&v, &t.memory, t.context());
+        let site = x.server(&t.site(gate));
+        let id = trace7_rules::id("bellona").unwrap();
+        // The known rig can pay the three-credit stop. The steal costs
+        // another five, even with three clicks to earn before the run.
+        assert_eq!(x.stage_agenda(Some(id), id.card(), site) >= 100, ready);
+    }
+}
+
+#[test]
+fn invest_in_armor_only_when_the_available_advances_raise_the_actual_break_price() {
+    let mut t = Office::standard();
+    t.live("ice_wall", "rd");
+    t.rig("corroder");
+    t.game.corp.credits = 10;
+    for (clicks, worth_it) in [(1, false), (2, true)] {
+        t.game.corp.clicks = clicks;
+        let v = t.observe();
+        let x = crate::Seat::new(&v, &t.memory, t.context());
+        let a = v.offers.iter().find(|a| a.kind == "advance").unwrap();
+        assert_eq!(x.invest_in_ice(a).unwrap() > 0, worth_it);
+    }
+}
+
+#[test]
+fn a_public_requirement_reduction_lets_the_last_click_prepare_next_turns_score() {
+    let mut t = Office::standard();
+    let guard = t.live("lotus_field", "new");
+    t.game.corp.credits = 10;
+    t.game.corp.clicks = 1;
+    t.add("ontological_dependence");
+    let id = trace7_rules::id("ontological_dependence").unwrap();
+    for (core, ready) in [(0, false), (1, true)] {
+        t.game.runner.core = core;
+        let v = t.observe();
+        let x = crate::Seat::new(&v, &t.memory, t.context());
+        let site = x.server(&t.site(guard));
+        assert_eq!(x.stage_agenda(Some(id), id.card(), site) >= 100, ready);
+    }
+}
+
+#[test]
+fn press_a_funded_second_agenda_unless_the_rig_can_recover_each_turn() {
+    let mut t = Office::listed(&[("magnum_opus", 1)]);
+    t.game.goal = 7;
+    for site in ["hq", "rd"] {
+        t.live("ice_wall", site);
+    }
+    let wall = t.live("n_pot", "new");
+    t.game.corp.credits = 14;
+    t.game.runner.points = 2;
+    t.game.runner.credits = 14;
+    t.add("offworld_office");
+    let priority = |t: &Office| {
+        let v = t.observe();
+        let x = crate::Seat::new(&v, &t.memory, t.context());
+        let site = x.server(&t.site(wall));
+        let id = trace7_rules::id("offworld_office").unwrap();
+        x.stage_agenda(Some(id), id.card(), site)
+    };
+    assert_eq!(priority(&t), 0);
+    t.add("project_vitruvius");
+    // Six credits to pass. Ordinary income only replaces three.
+    assert!(priority(&t) > 0);
+    t.rig("magnum_opus");
+    assert_eq!(priority(&t), 0);
+}

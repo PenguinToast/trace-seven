@@ -1,6 +1,41 @@
 use super::*;
 use trace7_rules::run::strength;
 
+#[test]
+fn first_hq_success_exposes_the_unseen_remote_before_a_guard() {
+    let mut p = setup(json!({
+        "runner":{"identity":"reboot_silhouette_stealth_operative"},
+        "corp":{"hand":["hedge_fund"]},
+        "servers":[{"id":"remote1","root":[{"id":"priority_requisition","rezzed":false}],
+            "ice":[{"id":"ice_wall","rezzed":false}]}]
+    }));
+    assert!(decide(&p, |s| s.first_hq_utility("hq")) > 0);
+    launch(&mut p, "hq");
+    assert!(p.game.server("remote1").unwrap().root[0].runner_seen);
+    assert_eq!(decide(&p, |s| s.first_hq_utility("hq")), 0);
+}
+
+#[test]
+fn a_successful_rd_event_finds_and_installs_the_discounted_interface() {
+    let mut p = setup(json!({"runner":{"credits":4,
+        "hand":["reboot_reverse_engineering","diesel","diesel","diesel"],
+        "deck":["r_d_interface"]}}));
+    let interface = id("r_d_interface").unwrap();
+    let event = id("reboot_reverse_engineering").unwrap();
+    p.own = List::from([
+        (interface, 1),
+        (event, 1),
+        (id("sure_gamble").unwrap(), 8),
+        (id("diesel").unwrap(), 3),
+    ]);
+    assert!(decide(&p, |s| s.install_after_access(event, 3, 1)) > 0);
+    assert_eq!(decide(&p, |s| s.install_after_access(event, 3, 0)), 0);
+    p.choose(|a| a.kind == "play" && a.id == Some(event));
+    settle(&mut p);
+    assert!(p.game.rig.iter().any(|c| c.id == interface));
+    assert_eq!(p.game.runner.credits, 0);
+}
+
 // rebootRig:11
 #[test]
 fn a_winning_steal_precedes_the_otherwise_lethal_run_end_hit() {
@@ -22,6 +57,119 @@ fn a_winning_steal_precedes_the_otherwise_lethal_run_end_hit() {
     finish_turn(&mut p);
     assert_eq!(p.game.winner, Some(Runner));
     assert!(scored(&p, prize));
+}
+
+#[test]
+fn first_hq_success_offers_two_copies_that_each_restore_useful_income() {
+    let mut p = setup(json!({
+        "runner":{"identity":"steve_cambridge_master_grifter",
+            "discard":["corroder","sure_gamble","sure_gamble"]},
+        "rig":["corroder"], "corp":{"hand":["hedge_fund"]}
+    }));
+    launch(&mut p, "hq");
+    let income = id("sure_gamble").unwrap();
+    assert!(p.game.runner.hand.iter().any(|p| p.id == income));
+    assert!(p.game.runner.removed.iter().any(|p| p.id == income));
+    assert_eq!(decide(&p, |s| s.first_hq_utility("hq")), 0);
+}
+
+#[test]
+fn use_an_hq_success_to_open_the_unaffordable_remote() {
+    let mut p = setup(json!({
+        "runner":{"hand":["emergency_shutdown","diesel","diesel","diesel"]},
+        "corp":{"hand":["hedge_fund"],"credits":1},
+        "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]},
+            {"id":"remote1","ice":[{"id":"wall_of_thorns","rezzed":true}],
+                "root":[{"id":"priority_requisition","faceup":true}]}]
+    }));
+    assert!(decide(&p, |s| s.hq_derez("hq", 2)) > 0);
+    launch(&mut p, "hq");
+    p.choose(|a| a.kind == "play" && a.id == id("emergency_shutdown").ok());
+    settle(&mut p);
+    assert!(!p.game.server("remote1").unwrap().ice[0].rezzed);
+    assert!(p.game.server("rd").unwrap().ice[0].rezzed);
+    let target = p.game.server("remote1").unwrap().root[0].uid;
+    launch(&mut p, "remote1");
+    assert!(scored(&p, target));
+}
+
+#[test]
+fn a_corp_score_offers_a_free_stack_search_without_a_named_focus() {
+    let mut p = setup(json!({
+        "rig":["reboot_logos"],
+        "runner":{"deck":["corroder"]},
+        "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]},
+            {"id":"remote1","root":[{"id":"project_atlas","counters":{"advancement":3}}]}]
+    }));
+    p.game.side = trace7_rules::Side::Corp;
+    p.game.active = p.game.side;
+    p.game.phase = trace7_rules::Phase::Response;
+    let source = p.game.server("remote1").unwrap().root[0].uid;
+    p.apply(Action::Score(source));
+    settle(&mut p);
+    assert!(
+        p.game
+            .runner
+            .hand
+            .iter()
+            .any(|p| Some(p.id) == id("corroder").ok())
+    );
+}
+
+#[test]
+fn exchange_the_stolen_card_only_for_a_better_score() {
+    for (offered, stolen) in [
+        ("priority_requisition", "project_atlas"),
+        ("project_atlas", "priority_requisition"),
+    ] {
+        let mut p = setup(json!({
+            "rig":["turntable"],"corp":{"scored":[offered],"hand":[stolen]}
+        }));
+        launch(&mut p, "hq");
+        assert_eq!(p.game.runner.points, 3);
+        assert_eq!(p.game.corp.points, 2);
+    }
+}
+
+#[test]
+fn pay_for_an_access_encounter_only_with_a_valuable_target() {
+    for valuable in [false, true] {
+        let mut p = setup(json!({
+            "corp":{"credits":5,"hand":["archangel"]},
+            "rig":if valuable{vec!["magnum_opus"]}else{vec![]}
+        }));
+        p.apply(Action::Run("hq".into()));
+        for _ in 0..20 {
+            if p.game.side == Runner {
+                p.step();
+            } else if p.game.actions().contains(&Action::Continue) {
+                p.pass();
+            } else {
+                break;
+            }
+        }
+        assert_eq!(p.game.side, trace7_rules::Side::Corp);
+        let mut corp = Pilot::new(p.game);
+        assert_eq!(corp.step().answer, Some(valuable));
+        assert_eq!(corp.game.corp.credits, if valuable { 2 } else { 5 });
+    }
+}
+
+#[test]
+fn a_delayed_funded_run_prefers_a_stable_open_central() {
+    let mut p = setup(json!({
+        "runner":{"hand":["reboot_calling_card","diesel","diesel","diesel"]},
+        "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]},
+            {"id":"remote1","root":[{"id":"priority_requisition","faceup":true}]}]
+    }));
+    let card = id("reboot_calling_card").unwrap();
+    assert!(decide(&p, |s| s.engine_install(card, definition(card).unwrap(), 0)) > 0);
+    p.choose(|a| a.kind == "play" && a.id == Some(card));
+    settle(&mut p);
+    let uid = p
+        .game
+        .uid(p.game.rig.iter().find(|p| p.id == card).unwrap().uid);
+    assert_eq!(p.memory.runs.marked(&uid), Some("rd"));
 }
 
 // rebootRig:29

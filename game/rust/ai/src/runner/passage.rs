@@ -34,6 +34,7 @@ struct Account<'a> {
     power: i64,
     virus: i64,
     prior: Option<usize>,
+    changed: bool,
 }
 
 #[derive(Clone)]
@@ -56,6 +57,7 @@ pub(super) struct Route<'a> {
     stopped: bool,
     hq_unknown: bool,
     transient: bool,
+    first_leg: bool,
 }
 
 impl<'a> Route<'a> {
@@ -99,6 +101,7 @@ impl<'a> Route<'a> {
             stopped: false,
             hq_unknown: false,
             transient: live.is_some(),
+            first_leg: true,
             tools: actor
                 .rig()
                 .filter(|p| !p.suppressed)
@@ -107,6 +110,7 @@ impl<'a> Route<'a> {
                     power: face.counters.power,
                     virus: face.counters.virus,
                     prior: None,
+                    changed: false,
                 })
                 .collect(),
         };
@@ -161,19 +165,14 @@ impl<'a> Route<'a> {
                 self.left.temporary += i64::from(run.credits);
             }
         }
-        if let Some(d) = view
-            .runner
-            .passage
-            .charges
-            .iter()
-            .find(|c| c.server == self.site.id)
-        {
-            cash += d.credits + if first { d.first_run } else { 0 };
-            clicks += d.clicks;
-            if self.via.is_none() && !self.used_basic {
-                clicks += d.first_basic;
-            }
-        }
+        let (entry, extra) = runs::entry_fees(
+            view,
+            self.site,
+            first,
+            self.via.is_none() && !self.used_basic,
+        );
+        cash += entry;
+        clicks += extra;
         if self.via.is_none() {
             if first
                 && let Some(offered) = view
@@ -202,6 +201,7 @@ impl<'a> Route<'a> {
         route.via = None;
         route.source = None;
         route.transient = false;
+        route.first_leg = false;
         route.left.temporary = 0;
         route.stopped = false;
         route.ahead = site.ice.len();

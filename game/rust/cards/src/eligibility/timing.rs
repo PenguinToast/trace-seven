@@ -168,6 +168,8 @@ pub struct Timing {
     pub before_steal: bool,
     /// Minimum threat at which approaching this card may demand a Runner click.
     pub click_threat: Option<i16>,
+    /// Clicks that must remain when this ice is passed to keep access.
+    pub pass_access_clicks: i16,
     pub smart_stop: Option<Stop>,
     pub funds_rez: bool,
     pub carry_from_start: bool,
@@ -275,6 +277,7 @@ impl Timing {
         changes_advancement_at_start: None,
         before_steal: false,
         click_threat: None,
+        pass_access_clicks: 0,
         smart_stop: None,
         funds_rez: false,
         carry_from_start: false,

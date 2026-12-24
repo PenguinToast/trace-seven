@@ -20,6 +20,59 @@ impl<'a> Route<'a> {
         }
     }
 
+    /// The shared inner forecast uses the observed rig. Keep the route
+    /// ledger authoritative once a tool has changed, or a later run
+    /// could reuse a spent counter or an encounter-limited breaker.
+    fn partial_layer(&mut self, ice: &Seen, full: i64) -> bool {
+        let actor = self.actor;
+        if full <= 0
+            || actor.level != ARCHITECT
+            || !self.first_leg
+            || self.via.is_some()
+            || actor
+                .view
+                .run
+                .as_ref()
+                .is_some_and(|r| r.no_access || r.no_steal || r.no_spend || r.temporary)
+            || !self.disappeared.is_empty()
+            || !self.exposed.is_empty()
+            || !self.moved.is_empty()
+            || self.tools.iter().any(|t| {
+                t.power != t.face.counters.power
+                    || t.virus != t.face.counters.virus
+                    || rules(t.face).is_some_and(|d| d.breaker_target.is_some())
+            })
+            || actor.breaks_needed(ice) != ice.subs.len()
+            || actor.native_break(ice, ice.subs.len()).is_some()
+            || tolls::passing(self.site) > 0
+            || encounters::encounter_hit(ice) > 0
+            || actor.encounter_funds(ice, &self.site.id, Some(full)).entry > 0
+        {
+            return false;
+        }
+        // Entry is already paid. The inner quote only checks feasibility.
+        // Debit this ice alone, leaving the next step its own balances.
+        let wallet = BreakWallet {
+            cash: self.left.cash,
+            temporary: self.left.temporary,
+            held: self.carry.breaker_bank,
+            grip: self.left.hand,
+            clicks: self.left.clicks,
+        };
+        let Some(answer) = actor.subset_layer(self.site, ice, wallet, full) else {
+            return false;
+        };
+        // Future runs do not yet project tags into their ice and costs.
+        if answer.tags > 0 {
+            return false;
+        }
+        self.left.cash = answer.left.cash;
+        self.left.temporary = answer.left.temporary;
+        self.carry.breaker_bank = answer.left.held;
+        self.left.hand = answer.left.grip;
+        true
+    }
+
     /// Keep finite charges in the route ledger. Engine terms are shared
     /// with isolated breaker quotes and the current layer's target test.
     pub(super) fn break_layer(&mut self, ice: &Seen) -> bool {
@@ -78,7 +131,8 @@ impl<'a> Route<'a> {
                 else {
                     continue;
                 };
-                if price.power > tool.power
+                if price.subtype && tool.changed
+                    || price.power > tool.power
                     || price.virus > tool.virus
                     || price.grip > self.left.hand
                     || price.credits
@@ -97,6 +151,12 @@ impl<'a> Route<'a> {
             }
         }
         if let Some((i, price, used)) = best {
+            if price.power + price.virus + price.grip + used == 0
+                && !price.subtype
+                && self.partial_layer(ice, price.credits)
+            {
+                return true;
+            }
             self.consume_viruses(used, true);
             if !self.pay_layer(LayerCost::paid().with_break(price.credits)) {
                 return false;
@@ -104,6 +164,7 @@ impl<'a> Route<'a> {
             self.left.hand -= price.grip;
             let mut_tool = &mut self.tools[i];
             mut_tool.prior = Some(self.ahead);
+            mut_tool.changed |= price.subtype;
             mut_tool.power -= price.power;
             mut_tool.virus -= price.virus;
             return true;

@@ -23,7 +23,7 @@ impl Seat<'_> {
         self.view.corp.bad_pub + self.runner_accounts(site).ordinary
     }
 
-    pub(super) fn contest_bank(&self, spare: i64) -> i64 {
+    pub(crate) fn contest_bank(&self, spare: i64) -> i64 {
         self.contest_funds(spare, false)
     }
 
@@ -185,10 +185,27 @@ impl Seat<'_> {
         let text = definition(id)?;
         let reserve = funds - guard.paid;
         let later = (left(target) - advances).max(0);
+        let winning = near_win(r, prize);
+        // The fixed ice-tax floor misses windows where a steal costs
+        // credits, clicks or cards. Check the whole attempt even when
+        // HQ is safe. Waiting gives the Runner another turn to rebuild.
+        if !winning
+            && later <= 3
+            && reserve + self.start_income() + 3 - later >= later
+            && !self.can_contest(site, id, guard, false)
+        {
+            let success = self
+                .successful_run_income(&site.id)
+                .min(i64::from(text.steal_fee));
+            let risk =
+                self.funded_reveal_risk(site, defense::Layer::Current, funds, 0, target, success);
+            if risk < 1. / 3. {
+                return Some(110 + points * 4);
+            }
+        }
         if reserve + self.bank().refund < later {
             return None;
         }
-        let winning = near_win(r, prize);
         let exposure = |name| {
             let central = self.server(name);
             self.central_odds(central, self.guard(central, funds), None)
@@ -214,7 +231,7 @@ impl Seat<'_> {
         }
         let toll = (guard.toll - self.run_funding(site)).max(0);
         let first = toll + i64::from(text.steal_fee);
-        if first < 4 {
+        if first == 0 {
             return None;
         }
         let rebate = list
@@ -245,6 +262,32 @@ impl Seat<'_> {
                     .and_then(|id| crate::prizes::prize(id, false))
                     .is_some_and(|other| !near_win(r, prize + other as i64))
         });
+        // A rich Runner can enter now. Price what they can *recover*
+        // before having to attack this same funded room again. Count
+        // only the mandatory toll, and refund a possible run event and
+        // successful-run income. If neither steal would win, pressure
+        // that outlasts a full turn can beat more idle credits.
+        if follow && toll > 0 && rebate == 0 {
+            let forced = if guard.click_required {
+                guard.bioroid
+            } else {
+                0
+            };
+            let spare = 3 - i64::from(text.steal_clicks) - forced;
+            let refill = self.rebuild_cash(r.credits, spare.max(0), 0) - r.credits;
+            let drained = first - rebate - self.successful_run_income(&site.id) - refill;
+            if drained > 0 {
+                let urgent = r.credits - drained < toll;
+                return Some(if urgent {
+                    36 + toll.min(9)
+                } else {
+                    21 + drained.min(9)
+                });
+            }
+        }
+        if first < 4 {
+            return None;
+        }
         if toll >= 5 && burden + toll >= r.credits + 4 && follow {
             return Some(36 + toll.min(9));
         }

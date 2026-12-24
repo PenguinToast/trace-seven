@@ -113,15 +113,98 @@ impl Seat<'_> {
                 .iter()
                 .any(|p| agenda(p) || p.counters.advancement > 0);
             let central = matches!(server.id.as_str(), "rd" | "hq");
-            return Some(if contest {
+            let base = if contest {
                 20
             } else if central {
                 10
             } else {
                 1
-            });
+            };
+            // Prefer a destination that opens the entire route now.
+            let ready = self.mobile_passage(program, server, ice, self.credits);
+            return Some(base + 30 * i64::from(ready));
         }
         None
+    }
+
+    /// A mobile breaker in the grip cannot break from the rig.
+    /// Reserve the separate move unless installation triggers one, and
+    /// test the same physical target as a live relocation.
+    pub(super) fn mobile_install(&self, a: &Offer) -> Option<i64> {
+        use trace7_rules::cards::{
+            Event, RunnerEffect, effects,
+            ice::{HostMove, Site},
+        };
+        let program = a.id?;
+        let d = definition(program)?;
+        let accepts = d.host_move?;
+        let movement =
+            d.abilities
+                .iter()
+                .find_map(|ability| match (&ability.cost, ability.effects()) {
+                    (Cost::Click(n), [Effect::Runner(RunnerEffect::MoveHost)]) => {
+                        Some(i64::from(*n))
+                    }
+                    _ => None,
+                })?;
+        let free = self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.id)
+            .any(|id| {
+                effects(id, Event::MobileProgramInstalled)
+                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::MoveInstalled)))
+            });
+        let spent = a.click_cost.max(1) + if free { 0 } else { movement };
+        let price = cost(a);
+        let bank = self.credits - price;
+        let mut value = 0;
+        for (server, site) in self.view.servers.iter().enumerate() {
+            let central = matches!(site.id.as_str(), "hq" | "rd" | "archives");
+            let worthwhile = match site.id.as_str() {
+                "hq" => self.view.corp.hand_size > 0,
+                "rd" => self.view.corp.deck > 0,
+                "archives" => self.view.corp.discard.iter().any(agenda),
+                _ => !site.root.is_empty(),
+            };
+            if !worthwhile {
+                continue;
+            }
+            let toll = site_tolls(site).map(|(price, _)| price).sum::<i64>();
+            for (index, ice) in site.ice.iter().enumerate() {
+                let occupied = ice
+                    .hosted
+                    .iter()
+                    .filter_map(printed)
+                    .any(|p| p.has_subtype("caissa"));
+                if !ice.rezzed
+                    || !accepts(HostMove {
+                        on_ice: false,
+                        from: None,
+                        to: Site {
+                            server,
+                            central,
+                            index,
+                            outermost: index + 1 == site.ice.len(),
+                        },
+                        occupied,
+                    })
+                    || self.ice_host_value(program, site, ice).unwrap_or_default() == 0
+                    || !self.mobile_passage(program, site, ice, bank - toll)
+                {
+                    continue;
+                }
+                let score = if self.clicks <= spent {
+                    65
+                } else if !central && self.score_window(site).points >= 0.6 {
+                    198
+                } else {
+                    120
+                };
+                value = value.max(score);
+            }
+        }
+        Some(self.priced(value, price))
     }
 
     pub(super) fn move_program(&self) -> Option<usize> {
@@ -141,15 +224,46 @@ impl Seat<'_> {
                 {
                     return None;
                 }
+                // A paid move relocates coverage. Price both sites without
+                // this copy so moving it can't look like gaining another.
+                let old = if a.kind == "ability" && definition(*program)?.breaker.is_some() {
+                    self.view.servers.iter().find_map(|site| {
+                        site.ice.iter().find_map(|ice| {
+                            ice.hosted
+                                .iter()
+                                .find(|p| Some(&p.uid) == a.card.as_ref())
+                                .map(|tool| (site, ice, tool))
+                        })
+                    })
+                } else {
+                    None
+                };
+                let retired;
+                let (seat, current) = if let Some((site, ice, tool)) = old {
+                    retired = Seat {
+                        retired: Some(tool),
+                        estimates: Default::default(),
+                        new_server: Server::default(),
+                        ..*self
+                    };
+                    (
+                        &retired,
+                        retired
+                            .ice_host_value(*program, site, ice)
+                            .unwrap_or_default(),
+                    )
+                } else {
+                    (self, 0)
+                };
                 let best = self
                     .view
                     .servers
                     .iter()
                     .flat_map(|s| s.ice.iter().map(move |ice| (s, ice)))
                     .filter(|(_, ice)| targets.contains(&ice.uid))
-                    .filter_map(|(s, ice)| self.ice_host_value(*program, s, ice))
+                    .filter_map(|(s, ice)| seat.ice_host_value(*program, s, ice))
                     .max()?;
-                (best > 0).then_some((best, i))
+                (best > current).then_some((best - current, i))
             })
             .max_by_key(|&(value, i)| (value, std::cmp::Reverse(i)))
             .map(|(_, i)| i)
@@ -238,7 +352,7 @@ impl Seat<'_> {
                 })
                 .max_by_key(|(bid, _)| *bid);
         }
-        let breaks = self.host_break_capacity(program).is_some();
+        let breaks = d.breaker.is_some() || self.host_break_capacity(program).is_some();
         let removes = d.modifiers.iter().any(|m| {
             matches!(
                 m,

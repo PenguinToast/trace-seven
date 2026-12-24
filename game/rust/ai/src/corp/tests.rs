@@ -791,6 +791,88 @@ fn a_campaign_disguises_an_ambush_only_until_the_first_advancement() {
     }
 }
 
+#[test]
+fn add_a_counter_to_a_core_ambush_only_at_a_funded_threshold() {
+    let memory = Memory::default();
+    let mut v = position(Side::Corp, "action");
+    let mut trap = card("reboot_cerebral_overwriter", "hidden");
+    trap.counters.advancement = 3;
+    let advance = action("advance", &trap, 1);
+    v.servers.push(Server {
+        id: "remote1".into(),
+        root: vec![trap],
+        ..Default::default()
+    });
+    v.runner.hand_size = 5;
+    for (limit, credits, worth_it) in [(5, 4, false), (4, 4, true), (4, 3, false)] {
+        v.runner.limit = limit;
+        v.corp.credits = credits;
+        assert_eq!(seat(&v, &memory).advance_decoy(&advance) > 0, worth_it);
+    }
+}
+
+#[test]
+fn compare_the_current_run_payout_with_the_other_rooms_score_budget() {
+    let mut v = position(Side::Corp, "response");
+    v.active = Side::Runner;
+    v.corp.deck = 12;
+    v.runner.clicks = 1;
+    v.runner.hand_size = 4;
+    v.rig
+        .extend([card("corroder", "breaker"), card("desperado", "income")]);
+    let wall = card("ice_wall", "outer");
+    let rez = action("rez", &wall, 1);
+    v.run = Some(Run {
+        server: "archives".into(),
+        ice: Some(wall.clone()),
+        ..Default::default()
+    });
+    v.servers.push(Server {
+        id: "archives".into(),
+        ice: vec![wall],
+        ..Default::default()
+    });
+    let mut gate = rezzed_ice("n_pot", "defense");
+    let memory = Memory::default();
+    gate.subs = trace7_rules::observation::row::printed_rows(
+        gate.id.unwrap(),
+        Some(seat(&v, &memory).agenda_stats(v.runner.hand_size)),
+    );
+    v.servers.push(Server {
+        id: "remote1".into(),
+        root: vec![card("project_vitruvius", "agenda")],
+        ice: vec![gate],
+        ..Default::default()
+    });
+    // A free success buys the third credit for the remote. Paying to
+    // break or giving up this payout both leave the Runner a credit shy.
+    v.runner.credits = 2;
+    v.corp.credits = 4;
+    assert!(seat(&v, &memory).ice_rez(&rez) > 0);
+    // The remote already holds. Spending one now postpones the score
+    // and buys the Runner a full turn to earn that missing credit.
+    v.runner.credits = 1;
+    v.corp.credits = 3;
+    assert_eq!(seat(&v, &memory).ice_rez(&rez), 0);
+
+    // Five advances require at least two Corp turns. Price the extra
+    // Runner turn and the five-credit steal, including the payout for
+    // the second success. Both decisions should still reverse.
+    v.servers[1].root[0] = card("bellona", "agenda");
+    v.runner.credits = 2;
+    v.corp.credits = 5;
+    let x = seat(&v, &memory);
+    let site = &v.servers[1];
+    let mut after = x.balances();
+    after.corp -= 1;
+    let paid = x.contest_timing(site, &site.root[0], after).unwrap();
+    assert_eq!((paid.score, paid.contest), (Some(2), Some(2)));
+    assert!(x.ice_rez(&rez) > 0);
+    v.runner.credits = 1;
+    v.corp.credits = 4;
+    assert_eq!(seat(&v, &memory).ice_rez(&rez), 0);
+}
+
 fn operation_board(operation: &str, credits: i16, deck: &[&str]) -> trace7_rules::Game {
     let position: trace7_rules::puzzle::Position = serde_json::from_value(serde_json::json!({
         "id":"corp-decision","side":"corp","clicks":2,

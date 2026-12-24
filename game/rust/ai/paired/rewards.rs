@@ -1,20 +1,28 @@
 //! Inspect declined rewards, remote returns and basic income clicks.
 //! Neither observation from a fork is passed to the player.
+#[path = "optional.rs"]
+mod optional;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use trace7_rules::{
-    DecisionPoint, PrintId,
+    DecisionPoint, Game, Occurrence, PrintId,
     cards::{Cost, Effect},
     observation::{Observation, Offer},
 };
 
 #[derive(Default, Serialize)]
 pub(super) struct Audit {
-    // [declines, accepts] by source, purpose, mode and price.
+    optional: BTreeMap<String, optional::Counts>,
+    // Subset without a typed reward.
     unclassified: BTreeMap<String, [usize; 2]>,
     comparisons: usize,
     better_income: Vec<serde_json::Value>,
     remote_returns: Vec<RemoteReturn>,
+    repeated_stops: Vec<serde_json::Value>,
+    #[serde(skip)]
+    attempt: Option<(String, Stops)>,
+    #[serde(skip)]
+    stopped: BTreeMap<String, Stops>,
     #[serde(skip)]
     remotes: Remotes,
 }
@@ -146,13 +154,82 @@ fn after(point: &DecisionPoint, index: usize, step: u32) -> Option<Observation> 
     (v.phase == "action").then_some(v)
 }
 
+// Use physical handles only for matching. Never export them or unrezzed prints.
+type Layers = Vec<(u64, PrintId, u8)>;
+fn revealed(g: &Game, site: &str) -> Option<Layers> {
+    let ice = &g.server(site)?.ice;
+    (!ice.is_empty() && ice.iter().all(|p| p.rezzed))
+        .then(|| ice.iter().map(|p| (p.handle, p.id, p.face)).collect())
+}
+
+struct Stops {
+    ice: Layers,
+    run: u32,
+    count: usize,
+}
+
 impl Audit {
+    pub(super) fn run_event(&mut self, g: &Game, fact: &Occurrence, step: u32) {
+        match fact {
+            Occurrence::RunStarted { server, .. } => {
+                self.attempt = revealed(g, server).map(|ice| {
+                    (
+                        server.clone(),
+                        Stops {
+                            ice,
+                            run: step,
+                            count: 1,
+                        },
+                    )
+                });
+                if self.attempt.is_none() {
+                    self.stopped.remove(server);
+                }
+            }
+            Occurrence::Redirected { from, server, .. } => {
+                self.attempt = None;
+                self.stopped.remove(from);
+                self.stopped.remove(server);
+            }
+            Occurrence::RunEnded {
+                successful,
+                stopped,
+                ice_ahead,
+                ..
+            } => {
+                let Some((site, mut current)) = self.attempt.take() else {
+                    return;
+                };
+                let previous = self.stopped.remove(&site);
+                let Some((end, reason)) = stopped else { return };
+                if *successful
+                    || end != &site
+                    || *reason == trace7_rules::run::RunStop::Rule
+                    || revealed(g, &site).as_ref() != Some(&current.ice)
+                {
+                    return;
+                }
+                if let Some(previous) = previous.filter(|p| p.ice == current.ice) {
+                    current.count += previous.count;
+                    let ice: Vec<_> = current.ice.iter().map(|(_, id, _)| id.name()).collect();
+                    self.repeated_stops.push(serde_json::json!({
+                        "site":site,"ice":ice,"previous_run":previous.run,"run":current.run,
+                        "end":step,"reason":reason.name(),"ice_ahead":ice_ahead,"count":current.count
+                    }));
+                }
+                self.stopped.insert(site, current);
+            }
+            _ => (),
+        }
+    }
+
     pub fn record(&mut self, point: &DecisionPoint, v: &Observation, step: u32, index: usize) {
         let act = &v.offers[index];
         if let Some(hit) = self.remotes.observe(v, act, step) {
             self.remote_returns.push(hit);
         }
-        if let Some(answer) = act.answer
+        if let Some(key) = optional::record(&mut self.optional, point.game(), v, index, step)
+            && let Some(answer) = act.answer
             && v.offers.len() == 2
             && v.offers.iter().all(|o| {
                 o.answer.is_some()
@@ -160,20 +237,7 @@ impl Audit {
                     && o.question.is_none()
                     && o.toll.is_none()
             })
-            && let Some(yes) = v.offers.iter().find(|o| o.answer == Some(true))
         {
-            let side = if v.side.is_corp() { "corp" } else { "runner" };
-            let source = yes.id.or_else(|| v.focus.as_ref()?.id);
-            let key = format!(
-                "{} {} {} {} {} {} {}",
-                side,
-                v.phase,
-                source.map_or("-", |id| id.name()),
-                yes.pick_purpose.unwrap_or("-"),
-                yes.mode.as_deref().unwrap_or("-"),
-                yes.credit_cost,
-                yes.click_cost
-            );
             self.unclassified.entry(key).or_default()[answer as usize] += 1;
         }
         if v.phase != "action"

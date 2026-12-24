@@ -23,18 +23,28 @@ impl Installation<'_> {
             .filter_map(|p| p.id)
             .chain(self.guard.is_none().then_some(self.id))
     }
-    fn program(&self) -> Seen {
+    fn program(&self, seat: &Seat<'_>) -> Seen {
         let bonus = definition(self.id)
             .and_then(|d| d.strength)
             .map_or(0, |f| f(self));
-        Seen {
+        let mut tool = Seen {
             id: Some(self.id),
             installed_this_turn: true,
             strength: Some(
                 i64::from(self.id.card().strength.unwrap_or_default()) + i64::from(bonus),
             ),
             ..Default::default()
-        }
+        };
+        let released = self
+            .retired
+            .and_then(printed)
+            .and_then(|p| p.memory)
+            .map_or(0, i64::from);
+        let space = self.board.runner.max_memory - self.board.runner.memory + released
+            - i64::from(self.id.card().memory.unwrap_or_default());
+        tool.stealth = seat.projected_stealth(self.id, Some(&self.target.id), self.retired);
+        tool.counters.power = rig::counted_power(self.id, space).unwrap_or_default();
+        tool
     }
 }
 impl Strength for Installation<'_> {
@@ -226,6 +236,29 @@ fn forecast_guard_strength_distinguishes_tagged_status_from_tag_amounts() {
 }
 
 impl Seat<'_> {
+    /// Change only the advancement-dependent contribution. The observed
+    /// strength already includes the server and other live modifiers.
+    pub(crate) fn armored_after(&self, ice: &Seen, target: &Server, counters: i64) -> Option<Seen> {
+        let id = ice.id?;
+        let strength = definition(id)?.strength?;
+        let boost = |guard: &Seen| {
+            i64::from(strength(&Installation {
+                board: self.view,
+                id,
+                target,
+                guard: Some(guard),
+                retired: None,
+                grip: self.view.runner.hand_size as i16,
+                core: i16::from(self.view.runner.core),
+            }))
+        };
+        let mut changed = ice.clone();
+        changed.counters.advancement += counters;
+        let gain = boost(&changed) - boost(ice);
+        changed.strength = Some(ice.strength? + gain);
+        (gain > 0).then_some(changed)
+    }
+
     /// Variable stop counts use the card's own formula. In particular, a
     /// subtype-counting guard includes itself only after its rez succeeds.
     pub(crate) fn forecast_stop_rows(&self, p: &Seen, target: &Server) -> Option<Seen> {
@@ -307,7 +340,7 @@ impl Seat<'_> {
             grip: self.view.runner.hand_size as i16,
             core: i16::from(self.view.runner.core),
         }
-        .program()
+        .program(self)
     }
     pub(in crate::runner) fn program_for_steal(&self) -> Option<(usize, PrintId)> {
         let v = self.view;
@@ -376,7 +409,7 @@ impl Seat<'_> {
                 grip,
                 core: i16::from(r.core) + core,
             }
-            .program();
+            .program(self);
             let Some(travel) = self.route_cost(&trip, Some(&program), false) else {
                 continue;
             };

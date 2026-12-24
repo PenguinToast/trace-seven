@@ -95,11 +95,16 @@ impl Seat<'_> {
             && let Some(id) = accessed.print()
         {
             let reserve = self.remaining_steal_fee(accessed);
-            let purse = self.credits + self.view.run.as_ref().map_or(0, |r| r.credits);
+            // Use the same account categories as the approach. Money
+            // hosted for this run can pay for either card. Ignoring it
+            // here can reject a legal trash even with no later steal.
+            let purse = self.view.run.as_ref().map_or(self.credits, |r| {
+                self.runner_funds(self.server(&r.server)).ordinary
+            });
             // A recurring trash credit cannot pay the later steal. Reserve
             // only the portion of this fee that consumes shared funds.
             let spend = (cost(a) - self.trash_credits(id)).max(fee);
-            if purse >= reserve && purse - spend < reserve {
+            if reserve > 0 && purse >= reserve && purse - spend < reserve {
                 return -1;
             }
         }
@@ -128,6 +133,21 @@ impl Seat<'_> {
             // Price denial in the same units as the actual fee below.
             // A score prevented, occupancy bonus or trash reward is extra.
             return (surplus * TRASH_CREDIT).min(160);
+        }
+        if site
+            && !accessed.suppressed
+            && let Some(id) = accessed.print()
+        {
+            let hit = self.hit_on_success(std::iter::once(id));
+            if hit > 0 {
+                // Removing it protects later visits, especially if the
+                // Runner cannot refill or one less card exposes a kill.
+                let r = &self.view.runner;
+                let thin = r.deck < r.limit
+                    || self.start_damage() + hit >= r.limit
+                    || self.central_danger("rd", r.limit - hit).is_some();
+                return (TRASH_CREDIT * hit * if thin { 10 } else { 8 }).min(260);
+            }
         }
         let hints = rules(accessed).map_or(&[][..], |d| d.ai);
         if !accessed.suppressed
@@ -209,14 +229,21 @@ impl Seat<'_> {
 
     pub(crate) fn denial_score(&self, value: i64, fee: i64, cash: i64, denial: f64) -> i64 {
         let reserve = if self.opponent.is_some() && denial == 0. {
-            (fee - (cash - 6).max(0)).max(0)
+            (fee - (cash - self.cash_reserve()).max(0)).max(0)
         } else {
             0
         };
         let payoff = self.trash_payoff();
+        // Economic denial is measured in face-value credits. Treat
+        // the paid fee at par here so a discount on surplus cash alone
+        // cannot create positive denial. A concrete lost play costs extra.
+        let units = fee as f64
+            + 2. * self.spending_race(cash, fee, 0)
+            + self.funded_followup(cash, fee, self.hand.len() as i64, self.clicks);
+        let price = if payoff { 15 } else { TRASH_CREDIT };
         61 + value + 60 * i64::from(payoff) + 60 * i64::from(fee == 0)
             - 20 * i64::from(cash < fee + 3)
-            - fee * if payoff { 15 } else { TRASH_CREDIT }
+            - (units * price as f64).round() as i64
             - 25 * reserve
             + (20. * denial).round() as i64
     }
@@ -542,8 +569,15 @@ impl Seat<'_> {
         } else if let Some(score) = self.runner_prompt(a) {
             return Some(score);
         }
-        if a.sub_index.is_some() {
-            let danger = self.threat(&a.row);
+        if let Some(i) = a.sub_index {
+            // Price conditional stops the same way when picking the
+            // row as when committing the credit to break it.
+            let row = if !self.corp() && self.level == ARCHITECT && purpose != "fireSub" {
+                self.ice().and_then(|ice| ice.subs.get(i)).unwrap_or(&a.row)
+            } else {
+                &a.row
+            };
+            let danger = self.threat(row);
             return Some(if danger > 0 { 102 + danger } else { 0 });
         }
         if purpose == "jackOut" && a.answer == Some(true) && self.escape_hit() {

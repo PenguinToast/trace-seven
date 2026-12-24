@@ -1546,10 +1546,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Corp,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Label::AnswerWith(Number("Gain {0}₡", 5)), |g| {
-                        g.gain(Corp, 5)
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(
+                        Label::AnswerWith(Number("Gain {0}₡", 5)),
+                        &[Effect::Gain(5)],
+                    ),
+                    no: Branch::steps(Label::Answer, &[]),
                 })
             })],
             ..Definition::EMPTY

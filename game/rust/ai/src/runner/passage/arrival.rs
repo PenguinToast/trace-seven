@@ -130,6 +130,11 @@ impl<'a> Arrival<'a> {
             out.push(self);
             return;
         }
+        let hit = s.success_hit(s.server(server));
+        if hit > r.left.hand && !s.flatline_blocked() {
+            return;
+        }
+        r.left.hand = (r.left.hand - hit).max(0);
         self.success = Some(server);
         let first = !r.carry.successes().any(|name| name == server)
             && !s.memory.runs.reached_server(server)

@@ -225,6 +225,49 @@ stronger visible guard, or reveal the next R&D card while the Runner
 still has a click. Count this opportunity once while there is a fresh
 discard to check and the run actually breaches Archives.
 
+### What a payment precludes
+
+Separate legal cost, consequences on resolution and the value of the
+remaining options. The rules expose the physical copy's counters,
+effect, eligible targets and current price in the acting seat's menu.
+Prefer executable instructions for simple optional branches. For a
+callback, supply a typed preview when a competing decision needs its
+payoff. A price on its own says little about whether a player should
+accept. An amount of zero may select the first subroutine.
+
+[Partial breaks](ai/src/runner/selective.rs) compare executable prefixes
+of the same ordered picker at launch and during the encounter. Test
+the marginal price of each *activation*, including rows left in a paid
+batch. Carry ordinary, temporary and hosted money through the known
+inner ice and steal. Admit typed damage, tags or credit loss only within
+the supported cases. Protect against lethal damage and effects that
+prevent the intended access. Conditional harm, unrevealed inner ice,
+finite activations and unresolved trigger order limit this forecast.
+
+[Runner tradeoffs](ai/src/runner/tradeoffs.rs) price a delayed purchase
+through the end of the next Runner turn. A held income event or a breaker
+that opens a known central competes with a paid trash, trace, break or
+sequence of visits. Counts of surviving copies reflect random damage.
+Repeatable income changes how soon the bank recovers. Credible tag and
+net damage replies also change which costs are tolerable.
+
+[Contests for staged agendas](ai/src/runner/race.rs) compare positions
+after spending and saving. From the rest of the Runner turn, alternate
+up to three Corp turns and two more Runner turns. Compare the earliest
+funded score with the earliest affordable contest, including the needed
+clicks, grip and time to clear a dangerous tag. Hard uses this comparison
+on discretionary central runs, certain exits after a reveal, break
+subsets, trash payments, bids and the Corp's choice to rez elsewhere.
+The Corp considers the Runner saving their money by retreating. Each
+seat knows its own hand. An advanced unknown single root is weighted
+over remaining listed agendas and the public probability of an agenda.
+
+The forecast holds defenses fixed, skips unrezzed ice and approach
+choices, and considers limited setup and income, including one held
+install or transaction. It cannot anticipate every combination, future
+draw or bluff. Use the current menu again when a fact changes. Basic
+reserve and ranking heuristics still apply outside the modeled options.
+
 ### Keeping a plan executable
 
 Use [public income and scoring effects](ai/src/income.rs) when installing,
@@ -464,6 +507,20 @@ one-based decision number to locate a finding.
   in that remote. The summary separates same-turn and later returns and
   counts streaks of at least three consecutive such runs. Check for
   independent payouts, newly revealed information or changed defenses.
+* `repeated_stops` records successive failed attempts at the same server,
+  including run events and jack-outs. Each must start and end with the same
+  rezzed ice copies in order. Other actions and turns may intervene. A
+  completed breach, redirect or changed lineup breaks the streak. The
+  summary counts retries and streaks of three or more. Review the linked
+  decisions for changed counters, resources and independent run payouts.
+* `optional` counts menus with an explicit decline, skip, unlabelled No
+  or empty batch submission and at least one other choice. Each arm reports
+  both counts and the first seed and step for each outcome. A key gives the
+  seat, phase, public source print, trigger event when available, offer kind
+  and public terms. `focus` means only the public card in focus is known.
+  The check omits private sources, pick targets, numeric bids, ordinary
+  passes and explicit exchanges. A zero amount alone never means decline.
+  Review the cost and alternatives before treating a refusal as a mistake.
 * The Runner check investigates repeatedly deferred tools. It compares a
   direct run with an install and run through visible ice, using the current
   policies for subsequent decisions in both branches. A witness requires

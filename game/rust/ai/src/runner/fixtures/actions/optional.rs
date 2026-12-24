@@ -472,3 +472,64 @@ fn bank_for_passage_before_buying_an_unfunded_central_combo() {
     let first = p.step();
     assert_eq!(first.kind, "credit", "{first:?}");
 }
+
+#[test]
+fn a_click_cannot_clear_a_tag_due_at_turn_end() {
+    for (opponent, take) in [("hedge_fund", true), ("scorched_earth", false)] {
+        let mut p = access_position(
+            json!({"clicks":4,"runner":{"credits":9, "hand":["sure_gamble"]},"rig":["joshua_b"],"corp":{"credits":8,"hand":["hedge_fund"]}}),
+        );
+        p.opponent = List::from([(id(opponent).unwrap(), 2)]);
+        p.game
+            .ask(
+                Runner,
+                Runner,
+                p.game.rig[0].uid,
+                trace7_rules::cards::Effect::Resolve(trace7_rules::Event::TurnStarted),
+            )
+            .unwrap();
+        assert_eq!(p.step().answer, Some(take));
+        assert_eq!(p.game.runner.clicks, 4 + u8::from(take));
+        assert_eq!(p.game.runner.tags, 0);
+    }
+}
+
+#[test]
+fn force_the_draw_to_change_rd_only_if_the_known_top_is_not_a_prize() {
+    for (head, draw) in [("offworld_office", false), ("hedge_fund", true)] {
+        let mut p = probe(
+            json!({"clicks":3,"corp":{"hand":["hedge_fund"]}}),
+            json!({"offworld_office":2,"hedge_fund":3}),
+        );
+        p.game.runner.identity.id = id("laramy_fisk_savvy_investor").unwrap();
+        p.game.corp.deck[0].id = id(head).unwrap();
+        enter(&mut p, "rd");
+        for _ in 0..36 {
+            if p.observe().offers.iter().any(|a| a.question.is_some())
+                && p.observe().phase == "choice"
+            {
+                break;
+            }
+            if p.game.side == Runner {
+                p.step();
+            } else {
+                p.pass();
+            }
+        }
+        p.memory = p.memory.observed(&p.observe());
+        p.memory.knowledge.remember_public(&[head], &[]);
+        assert_eq!(p.step().answer, Some(draw));
+        assert_eq!(p.game.corp.hand.len(), 1 + usize::from(draw));
+    }
+}
+
+#[test]
+fn collect_the_success_bonus_at_full_memory() {
+    let mut p = access_position(json!({"clicks":3,"rig":["unity","cleaver","leech","fermenter"]}));
+    p.game.runner.identity.id = id("dewi_subrotoputri_pedagogical_dhalang").unwrap();
+    let before = p.game.runner.credits;
+    enter(&mut p, "archives");
+    play(&mut p);
+    assert_eq!(p.game.runner.identity.face, 1);
+    assert_eq!(p.game.runner.credits, before + 1);
+}
