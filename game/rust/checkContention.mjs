@@ -1,5 +1,5 @@
 // From game/ with DATABASE_URL and TEST_DATABASE_URL unset:
-// ./with-bun node --experimental-strip-types rust/checkContention.mjs [rust|ts] [--metrics]
+// node --experimental-strip-types rust/checkContention.mjs rust [--metrics]
 // Run rust-baseline from the matching Rust checkout to measure stalls.
 // Both lanes start a private Postgres cluster.
 import assert from 'node:assert/strict'
@@ -120,25 +120,40 @@ function committed(before, after, ids) {
 }
 
 // Servers publish to all of an account's tabs so the game list updates.
-// Demand exactly one live push for each authorized match on every tab.
+// Demand exactly one broadcast for each authorized match on every tab.
 // A watch request could fetch the right board while hiding a lost push.
-function monitor(games, side, peer) {
+function monitor(games, side, peer, watched = games[0]) {
   const pushes = []
+  const refusals = new Map()
   const expectedBoards = new Map(games.map(g => {
     assert.equal(peer.token, g.keys[side])
     return [g.id, g.boards[side]]
   }))
   const arrived = new Map()
   peer.ws.on('message', bytes => {
-    const { snapshot } = JSON.parse(bytes.toString())
+    const frame = JSON.parse(bytes.toString())
+    if (frame.error) refusals.set(frame.id, pushes.at(-1))
+    const { snapshot } = frame
     if (!snapshot) return
     const { id, revision } = snapshot.brief
-    if (revision === expectedBoards.get(id)?.brief.revision + 1) arrived.set(id, performance.now())
+    if (!arrived.has(id) && revision === expectedBoards.get(id)?.brief.revision + 1) arrived.set(id, performance.now())
     pushes.push(snapshot)
   })
-  function check(expected) {
-    const advances = new Set()
-    for (const { brief, view } of pushes) {
+  function check(expected, stale = []) {
+    // A stale request also gets a private refresh before its refusal.
+    // Pair it by request and socket. The normal broadcast can arrive later.
+    const refreshes = new Set()
+    for (const { id, match } of stale) {
+      if (!refusals.has(id) || watched.id !== match) continue
+      const board = refusals.get(id)
+      assert.equal(board?.brief.id, match, 'Missing refresh before stale refusal')
+      assert.equal(board.brief.revision, watched.boards[side].brief.revision + 1)
+      assert(!refreshes.has(board), 'Missing separate refresh for each stale refusal')
+      refreshes.add(board)
+    }
+    const advances = new Map()
+    for (const snapshot of pushes) {
+      const { brief, view } = snapshot
       const initial = expectedBoards.get(brief.id)
       assert(initial, 'Foreign match delivered')
       assert.equal(brief.branch, initial.brief.branch)
@@ -147,20 +162,26 @@ function monitor(games, side, peer) {
       assert.deepEqual(view[side].hand.map(c => c.id), initial.view[side].hand.map(c => c.id))
       assert(view[rival].hand.length > 0 && view[rival].hand.every(c => !c.id), 'Opponent hand exposed')
       assert(!view.corp.deckOrder && !view.runner.deckOrder)
+      if (refreshes.has(snapshot)) continue
       assert(!advances.has(brief.id), 'Duplicate or backward board')
       if (brief.revision === initial.brief.revision) continue
       assert.equal(brief.revision, initial.brief.revision + 1)
       assert.equal(view.actions.some(a => a.kind === 'keep'), side === 'runner')
-      advances.add(brief.id)
+      advances.set(brief.id, snapshot)
     }
     assert.equal(advances.size, expected * games.length, 'Missing or premature board')
+    for (const refresh of refreshes) {
+      const broadcast = advances.get(refresh.brief.id)
+      assert.equal(refresh.step, broadcast.step)
+      assert.deepEqual(refresh.view, broadcast.view)
+    }
   }
   return { check, arrived: () => arrived.size === games.length && Math.max(...arrived.values()) }
 }
 
 function submit(peer, plan) {
   const id = randomUUID()
-  const attempt = { id }
+  const attempt = { id, match: plan.match }
   attempt.done = peer.send('move', plan, id).then(
     value => { attempt.value = value },
     error => { attempt.error = error },
@@ -179,7 +200,7 @@ async function scenario(f, lane, { kind, crossSeat }, blocked, other) {
     tabs.push(tab)
   }
   const observed = [
-    ...tabs.map(tab => monitor(blocked, 'corp', tab)),
+    ...tabs.map((tab, i) => monitor(blocked, 'corp', tab, blocked[i] ?? hot)),
     ...blocked.map(game => monitor([game], 'runner', game.players.runner)),
   ]
   const seats = ['corp', 'runner'].map(side => monitor([other], side, other.players[side]))
@@ -244,7 +265,6 @@ async function scenario(f, lane, { kind, crossSeat }, blocked, other) {
   const ids = successful.map(a => a.id)
   for (const [i, row] of after.entries()) committed(before[i], row, ids)
   committed(prior, await saved(f.db, prefix, other), [independent.id])
-  for (const board of [...observed, ...seats]) board.check(1)
   const retry = tabs[(attempts.indexOf(winner) + 1) % tabs.length]
   assert.equal(await retry.send('move', plan, winner.id), winner.value)
   // The wire exposes no rejection code. Compare to a fresh rejection of
@@ -255,7 +275,10 @@ async function scenario(f, lane, { kind, crossSeat }, blocked, other) {
   for (const a of attempts) if (a.error) assert.equal(a.error.message, stale.error.message)
   await assert.rejects(retry.send('move', { ...plan, key: 'concede' }, winner.id))
   assert.deepEqual(await capture(), after)
-  for (const board of [...observed, ...seats]) board.check(1)
+  const refusals = lane === 'rust'
+    ? [...attempts, opposed, stale].filter(a => a?.error?.message === stale.error.message)
+    : []
+  for (const board of [...observed, ...seats]) board.check(1, refusals)
   const report = {
     lane, lock: kind, games: blocked.length, writers, dbWaiters,
     committedWhileLocked: persisted, deliveredWhileLocked: overlap,
