@@ -19,8 +19,8 @@ export async function seedPuzzles(db: pg.Client) {
     ON CONFLICT (id) DO NOTHING`, [JSON.stringify(puzzles)])
 }
 
-// These migrations are append-only. An online change must support any
-// previous runtime that could still be serving during the rollout.
+// Frozen migration history for the TypeScript comparison fixtures.
+// Managed games are initialized by the Rust trace7-init executable.
 type Migration = { sql: string; minimumRuntime: number; online?: true; seed?: (db: pg.Client) => Promise<void> }
 const migrations: Migration[] = [
   { sql: originalGameSchema + accountSchema, minimumRuntime: 1 },
@@ -56,9 +56,16 @@ const tables = ['puzzle_drafts', 'rooms', 'matches', 'steps', 'decisions', 'rece
 const permissions = ['SELECT', 'INSERT', 'UPDATE', 'DELETE']
 type Revision = { version: number; minimum_runtime: number; checksum: string }
 
-async function history(db: pg.Client): Promise<Revision[]> {
-  const exists = await db.query("SELECT to_regclass('netrunner_migrations') IS NOT NULL AS present")
-  if (!exists.rows[0].present) return []
+// Check after acquiring the schema lease and before any DDL. A standalone
+// Rust game has no migration ledger and may have retired all the old tables.
+export async function referenceHistory(db: pg.Client): Promise<Revision[]> {
+  const { rows: [schema] } = await db.query(`
+    SELECT to_regclass('netrunner_migrations') IS NOT NULL AS managed,
+           EXISTS (SELECT 1 FROM unnest(ARRAY['native_matches','native_steps','native_rooms',
+             'native_bootstrap','native_archives','archived_matches']) AS t WHERE to_regclass(t) IS NOT NULL) AS native`)
+  if (schema.native)
+    throw Error('The TypeScript reference cannot use Rust game storage. Run comparisons in a separate disposable schema.')
+  if (!schema.managed) return []
   const { rows } = await db.query<Revision>(
     'SELECT version, minimum_runtime, checksum FROM netrunner_migrations ORDER BY version',
   )
@@ -144,8 +151,8 @@ export async function verifyMatchStorage(db: pg.Client) {
 
 // Run under the serving replica's maintenance lock with its own credentials.
 export async function verifyRuntimeSchema(db: pg.Client) {
-  if ((await history(db)).length < migrations.length)
-    throw Error('Initialize the Netrunner schema before starting the game replica.')
+  if ((await referenceHistory(db)).length < migrations.length)
+    throw Error('Initialize a disposable TypeScript reference schema before starting the comparison replica.')
   const { rows } = await db.query('SELECT current_user AS role')
   if (!await runtimeGrants(db, rows[0].role))
     throw Error('Netrunner runtime database grants are incomplete.')
@@ -168,7 +175,7 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string, { d
     if (!rows.length) throw Error('Create the game runtime login before initializing the database.')
     if (dedicatedRole) await checkRuntimeRole(db, runtimeRole)
 
-    const revisions = await history(db)
+    const revisions = await referenceHistory(db)
     let previousMinimum = revisions.at(-1)?.minimum_runtime ?? 0
     for (let i = revisions.length; i < migrations.length; i++) {
       const version = i + 1

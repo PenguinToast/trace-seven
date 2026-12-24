@@ -12,7 +12,7 @@ import { googleProviders, type GoogleIdentity } from './accounts/google.ts'
 import { playerRewards } from './rewards.ts'
 import { claimProfileTip, replayPreference, serializeProfile } from './accounts/profile.ts'
 import { identifier, isRecord } from './validation.ts'
-import { accountSchema, adminSchema, attemptSchema, emailSchema, joinPushSchema, replaySharingSchema, roomDefaultsSchema, sessionSignInSchema, timingDefaultsSchema } from './schema.ts'
+import { accountSchema, adminSchema, attemptSchema, emailSchema, joinPushSchema, referenceSchemaError, replaySharingSchema, roomDefaultsSchema, sessionSignInSchema, timingDefaultsSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
 import { accountOrigin, clientNetwork, publicOrigin } from './network.ts'
@@ -109,8 +109,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     try {
       await game.query(accountSchema)
     } catch (error) {
-      if ((error as pg.DatabaseError).code === '42501')
-        throw Error('Run server/initDatabase.ts as the database owner to initialize or upgrade the account schema.')
+      if ((error as pg.DatabaseError).code === '42501') throw referenceSchemaError('a complete account schema')
       throw error
     }
   }

@@ -272,5 +272,21 @@
       "server/src/native/releases/initialize.rs::cumulative_editions_are_normalized_only_once_including_outside_the_visible_window"
     ],
     "digest": "c0c3f62131235225441c7966"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:468",
+    "title": "the TypeScript reference refuses Rust storage before recreating retired tables",
+    "assertions": [
+      474,
+      475,
+      476,
+      477,
+      478
+    ],
+    "reason": {
+      "kind": "obsolete",
+      "detail": "Only the retired TypeScript writer must refuse Rust storage. The reference suite checks that refusal for local comparisons. The Rust server must accept its own schema."
+    },
+    "digest": "453d5014195a18eb12a25ea9"
   }
 ]

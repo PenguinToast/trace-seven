@@ -1,5 +1,8 @@
-// These SQL strings are the installed version 1 migration. Add new migrations
-// in initialize.ts so running deployments can verify their recorded checksums.
+export function referenceSchemaError(requirement: string) {
+  return Error(`The TypeScript reference needs ${requirement}. Use a fresh disposable schema for comparisons.`)
+}
+
+// Preserve the original SQL bytes and checksums for reference fixtures.
 export const originalGameSchema = `
   CREATE TABLE IF NOT EXISTS rooms(id text PRIMARY KEY, data text NOT NULL);
   CREATE TABLE IF NOT EXISTS matches(id text PRIMARY KEY, c text NOT NULL, r text NOT NULL, data text NOT NULL);

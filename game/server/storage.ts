@@ -1,10 +1,10 @@
 import type pg from 'pg'
 import { connectPrimary } from './primary.ts'
-import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, originalGameSchema, playerCardSchema, playerRewardsSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, reportPathSchema, startGuardSchema, standaloneSigningSchema, storageUpgradeSchema } from './schema.ts'
+import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, originalGameSchema, playerCardSchema, playerRewardsSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, referenceSchemaError, reportPathSchema, startGuardSchema, standaloneSigningSchema, storageUpgradeSchema } from './schema.ts'
 import { upgradeMatchSummaries } from './upgradeMatchSummaries.ts'
 import { publicOrigin } from './network.ts'
 import { seedHeistRewards } from './rewards.ts'
-import { seedPuzzles, verifyMatchStorage, verifyRuntimeSchema } from './initialize.ts'
+import { referenceHistory, seedPuzzles, verifyMatchStorage, verifyRuntimeSchema } from './initialize.ts'
 
 // A standalone game takes the exclusive schema lock. Active game replicas
 // hold it in shared mode on their game connection.
@@ -83,6 +83,7 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
   try {
     const { rows } = await db.query('SELECT pg_try_advisory_lock(' + schemaLock + ') AS acquired')
     if (!rows[0].acquired) throw Error('Another Netrunner writer holds the PostgreSQL lock')
+    await referenceHistory(db)
     if (!initialized) await db.query(originalGameSchema)
     if (!(await db.query("SELECT to_regclass('receipts_recent') AS ready")).rows[0].ready)
       await db.query(storageUpgradeSchema)
@@ -90,7 +91,7 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
       "SELECT 1 FROM pg_attribute WHERE attrelid='steps'::regclass AND attname='reported' AND NOT attisdropped",
     )).rowCount) await db.query(reportPathSchema)
     if (!(await db.query("SELECT to_regclass('puzzle_catalog') AS ready")).rows[0].ready) {
-      if (initialized) throw Error('Run server/initDatabase.ts as the database owner to install puzzle_catalog.')
+      if (initialized) throw referenceSchemaError('puzzle_catalog')
       await db.query('BEGIN')
       await db.query(puzzleCatalogSchema)
       await seedPuzzles(db)
@@ -100,7 +101,7 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
       await db.query('SELECT id FROM puzzle_catalog LIMIT 0')
     }
     if (!(await db.query("SELECT to_regclass('player_rewards') AS ready")).rows[0].ready) {
-      if (initialized) throw Error('Run server/initDatabase.ts as the database owner to install player_rewards.')
+      if (initialized) throw referenceSchemaError('player_rewards')
       await db.query('BEGIN')
       await db.query(playerRewardsSchema)
       await seedHeistRewards(db)
@@ -113,8 +114,7 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
       try {
         await db.query(sql)
       } catch (error) {
-        if ((error as pg.DatabaseError).code === '42501')
-          throw Error('Run server/initDatabase.ts as the database owner to install ' + table + '.')
+        if ((error as pg.DatabaseError).code === '42501') throw referenceSchemaError(table)
         throw error
       }
     }

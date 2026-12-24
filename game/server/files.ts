@@ -31,24 +31,16 @@ const mime: Record<string, string> = {
   '.ico': 'image/vnd.microsoft.icon',
 }
 
-// The application reads immutable metadata only. In a release container the
-// CDN serves the bytes; a named URL can redirect without any network or
-// storage authority in the game. Local and test builds still play offline.
+// The reference server uses checkout files or packed test objects. Only the
+// Rust server opens the hosted redirect index.
 const root = resolve(import.meta.dirname, '..')
 const mode = process.env.TRACE7_MEDIA_MODE ?? 'local'
-if (!['local', 'packed', 'r2'].includes(mode)) throw Error('Unknown media mode')
+if (mode !== 'local' && mode !== 'packed') throw Error('Unknown media mode')
 const media = new Map<string, MediaEntry>()
 const objects = new Map<string, MediaEntry>()
-const redirects = mode === 'r2'
-  ? new (await import('node:sqlite')).DatabaseSync(resolve(root, 'media-redirects.sqlite'), { readOnly: true })
-  : undefined
-redirects?.exec('PRAGMA cache_size = -256')
-const lookup = redirects?.prepare('SELECT lower(hex(digest)) AS hash FROM redirects WHERE path = ?')
-if (!redirects) {
-  for (const entry of mediaEntries(readFileSync(resolve(root, 'media-manifest.json'), 'utf8'))) {
-    media.set(entry.path, entry)
-    objects.set(mediaPath(entry), entry)
-  }
+for (const entry of mediaEntries(readFileSync(resolve(root, 'media-manifest.json'), 'utf8'))) {
+  media.set(entry.path, entry)
+  objects.set(mediaPath(entry), entry)
 }
 const homeShell = resolve(root, 'public/index.html')
 const gameShell = resolve(root, 'public/pages/game.html')
@@ -78,13 +70,12 @@ for (const locale of translated)
 for (const guide of guides)
   assets.set(guidePaths[guide], resolve(root, 'public/pages/' + guide + '.html'))
 const staticBundle = /^\/static\/([a-f0-9]{64})\.(js|css)$/
-// Optional browser modules and data stay at the game origin, including in R2 mode.
+// Optional browser modules and data stay at the game origin.
 // Check the exact body before allowing an immutable cache entry.
 const packPath = /^\/packs\/((?:locale|art|historical|rules|rulings)-[a-z]{2}(?:-Han[st])?)\/([a-f0-9]{64})\.json$/
 const modulePath = /^\/modules\/(pages|ai|importReplay)\/([a-f0-9]{64})\.js$/
 export function isAssetPath(path: string) {
   // Telemetry runs before admission. Classify by shape without querying disk.
-  if (lookup && namedPath.test(path)) return true
   return assets.has(path) || discovery.has(path) || media.has(path) || objects.has(path) ||
     staticBundle.test(path) || packPath.test(path) || modulePath.test(path) || !!parsePath(path)
 }
@@ -117,7 +108,7 @@ export function securityHeaders(res: ServerResponse, https: boolean) {
   if (https) res.setHeader('Strict-Transport-Security', 'max-age=31536000')
 }
 
-export async function serveAsset(req: IncomingMessage, res: ServerResponse, url: string, origin: string, external = mode === 'r2') {
+export async function serveAsset(req: IncomingMessage, res: ServerResponse, url: string, origin: string, external = false) {
   if (req.method !== 'GET' && req.method !== 'HEAD')
     return void res.writeHead(405, { Allow: 'GET, HEAD' }).end()
   const site = publicOrigin ?? origin
@@ -134,18 +125,13 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
   const pack = module ?? packPath.exec(url)
   const retry = module && req.url?.startsWith(url + '?') && /^\?retry=[1-9]\d{0,5}$/.test(req.url.slice(url.length))
   if ((pack || url.startsWith('/static/')) && req.url !== url && !retry) return void res.writeHead(404).end()
+  // Media tests can exercise origin redirects against the verified manifest.
   if (external) {
     if (url.startsWith('/static/')) return void res.writeHead(404).end()
     if (namedPath.test(url)) {
-      let sha256
-      try {
-        sha256 = lookup ? lookup.get(url)?.hash : media.get(url)?.sha256
-      } catch {
-        return void res.writeHead(503).end()
-      }
-      if (sha256 === undefined) return void res.writeHead(404).end()
-      if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256)) return void res.writeHead(503).end()
-      return void res.writeHead(307, { Location: mediaPath({ path: url, sha256 }), 'Cache-Control': 'no-store' }).end()
+      const entry = media.get(url)
+      if (!entry) return void res.writeHead(404).end()
+      return void res.writeHead(307, { Location: mediaPath(entry), 'Cache-Control': 'no-store' }).end()
     }
   }
   const canonical = objects.get(url)

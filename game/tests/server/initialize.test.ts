@@ -464,3 +464,17 @@ test('migration 6 rewrites cumulative history once, including builds outside the
   await initializeDatabase(db, role)
   assert.deepEqual(await recordRelease(db, release, [{ id: 'preview', ...release.notes }]), builds)
 })
+
+test('the TypeScript reference refuses Rust storage before recreating retired tables', async t => {
+  const { db, url } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  // Native standalone games have no managed migration history.
+  await db.query("CREATE TABLE native_matches(id text PRIMARY KEY); INSERT INTO native_matches VALUES ('saved')")
+  const blocked = /reference cannot use Rust game storage/
+  await assert.rejects(async () => (await openStorage(url)).end(), blocked)
+  await assert.rejects(initializeDatabase(db, role), blocked)
+  await assert.rejects(verifyRuntimeSchema(db), blocked)
+  assert.deepEqual((await db.query('SELECT id FROM native_matches')).rows, [{ id: 'saved' }])
+  assert.deepEqual((await db.query(`SELECT tablename FROM pg_tables
+    WHERE schemaname=current_schema() AND tablename <> 'native_matches'`)).rows, [])
+})
