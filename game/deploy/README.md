@@ -50,7 +50,10 @@ at the start of integration and again during publication. Compare the
 record counts and MiB for `regular` layers, `source.local` snapshots and
 `exec.cachemount` data with the previous run. Cargo can reuse its target
 directory even after BuildKit has evicted a verified browser test layer.
-The monitor omits build instructions, source paths and shared records.
+Buildx can round each size to four significant digits in decimal units.
+Treat the MiB totals as estimates and use filesystem free space for capacity
+decisions. The monitor flags unrecognized records and omits build instructions,
+source paths and shared records.
 
 The `native-tests` target runs the Rust server, rules, AI, view, Heist,
 catalog, checkpoint, asset, database and archive suites. It starts PostgreSQL on

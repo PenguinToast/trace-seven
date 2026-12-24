@@ -1,6 +1,7 @@
 """Sample a slow docker-container builder before Actions times out its foreground step."""
 
 from collections import Counter
+from decimal import Decimal
 import json
 import os
 import re
@@ -41,26 +42,46 @@ def stacks(profile):
     return groups
 
 
+def cache_bytes(value):
+    # Some Buildx releases emit bytes. v0.38.1 uses Docker's HumanSize
+    # formatter even for JSON, with four significant digits and SI units.
+    if type(value) is int and value >= 0:
+        return value
+    if not isinstance(value, str):
+        raise ValueError
+    if re.fullmatch(r"[0-9]{1,19}", value):
+        return int(value)
+    match = re.fullmatch(r"([0-9]{1,4}(?:\.[0-9]{1,4})?)([kMGTPEZY]?B)", value)
+    if not match:
+        raise ValueError
+    power = ("B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB").index(match[2])
+    return int(Decimal(match[1]) * 1000**power)
+
+
 def cache_usage(builder):
     # Cache mounts survive ordinary layer pruning. Keep descriptions, paths
     # and instructions out of Actions logs, even for unexpected record types.
     records = docker("cache usage", "buildx", "du", "--builder", builder, "--format=json")
     sizes, counts = Counter(), Counter()
-    try:
-        for line in records.splitlines():
+    skipped = 0
+    for line in records.splitlines():
+        try:
             row = json.loads(line)
+            if type(row["Shared"]) is not bool:
+                raise ValueError
             if row["Shared"]:
                 continue
             kind = row["Type"]
             if kind not in ("regular", "exec.cachemount", "source.local", "source.git.checkout"):
                 kind = "other"
-            sizes[kind] += int(row["Size"])
+            sizes[kind] += cache_bytes(row["Size"])
             counts[kind] += 1
-    except (KeyError, TypeError, ValueError):
-        print("BuildKit cache usage unavailable (unexpected record).")
-        return
+        except (KeyError, TypeError, ValueError, RecursionError):
+            skipped += 1
+    if skipped:
+        print(f"BuildKit cache totals incomplete ({skipped} unrecognized records).")
     for kind in sorted(sizes):
-        print(f"Builder private cache {kind}: {counts[kind]} records, {sizes[kind] // 1024**2} MiB")
+        print(f"Builder private cache {kind}: {counts[kind]} records, about {sizes[kind] // 1024**2} MiB")
 
 
 def sample(container, minute):
