@@ -23,6 +23,7 @@ pub(super) const TABLES: &[Label] = &[
     "native_matches",
     "native_steps",
     "native_rooms",
+    "native_bootstrap",
 ];
 
 const QUERY: &str = "SELECT pg_database_size(current_database()),

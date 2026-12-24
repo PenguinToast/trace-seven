@@ -456,7 +456,20 @@ fn two_native_replicas_fit_the_prometheus_rollout_limit() {
         1,
         vec![Some(1); storage::TABLES.len()],
     ));
-    let samples: usize = decode(&data)
+    let wire = decode(&data);
+    let allocations = by(gauge(&wire, "trace7_postgres_bytes"), "component");
+    for table in [
+        "matches",
+        "steps",
+        "rooms",
+        "native_matches",
+        "native_steps",
+        "native_rooms",
+        "native_bootstrap",
+    ] {
+        assert_eq!(allocations.get(table), Some(&1), "{table}");
+    }
+    let samples: usize = wire
         .values()
         .map(|metric| match metric {
             Data::Gauge(g) => g.data_points.len(),

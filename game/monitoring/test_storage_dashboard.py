@@ -24,7 +24,7 @@ class StorageDashboardTests(unittest.TestCase):
         for tables, size in [
             ({"steps": 12, "matches": 4}, 12),
             ({"native_steps": 9, "native_matches": 2}, 9),
-            ({"steps": 12, "native_steps": 9, "native_rooms": 7}, 21),
+            ({"steps": 12, "native_steps": 9, "native_rooms": 7, "native_bootstrap": 1}, 21),
         ]:
             self.assertEqual(sum(n for name, n in tables.items() if re.fullmatch(selector, name)), size)
 
@@ -39,10 +39,14 @@ class StorageDashboardTests(unittest.TestCase):
         self.assertIn('timestamp(trace7_postgres_bytes', check)
         self.assertIn('and on(job,instance,cluster) (up{', check)
         native = re.search(r'component=~"([^"]+)"', check).group(1)
-        for table in ["native_steps", "native_matches", "native_rooms"]:
+        for table in ["native_steps", "native_matches", "native_rooms", "native_bootstrap"]:
             self.assertIsNotNone(re.fullmatch(native, table))
         for table in ["steps", "database", "native_secret"]:
             self.assertIsNone(re.fullmatch(native, table))
+        for title, legend, query in self.postgres + self.overview:
+            if "unless on(cluster,table)" in query:
+                with self.subTest(panel=title, series=legend):
+                    self.assertEqual(set(re.findall(r'component=~"([^"]+)"', query)), {native})
 
     def test_missing_coverage_hides_aggregate_totals_at_both_endpoints(self):
         for title, legend, query in self.postgres:
