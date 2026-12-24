@@ -96,6 +96,42 @@ fn sansan_applies_once_at_its_actual_server_and_only_needs_one_rez() {
 }
 
 #[test]
+fn two_operations_cannot_transfer_the_same_counters_to_score_from_hq() {
+    let mut t = Office::standard();
+    t.game.corp.clicks = 3;
+    let donor = t.put("ice_wall", "rd");
+    t.game.piece_mut(donor).unwrap().advancement = 2;
+    t.add("trick_of_light");
+    t.add("trick_of_light");
+    t.add("offworld_office");
+    let v = t.observe();
+    assert!(
+        crate::Seat::new(&v, &t.memory, t.context())
+            .fast_score()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_transfer_can_spend_an_unfinished_agenda_to_score_now() {
+    for from_ice in [false, true] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 3;
+        let donor = t.put("government_takeover", "new");
+        t.game.piece_mut(donor).unwrap().advancement = 2;
+        if from_ice {
+            let wall = t.put("ice_wall", "rd");
+            t.game.piece_mut(wall).unwrap().advancement = 2;
+        }
+        t.add("trick_of_light");
+        let recipient = t.add("firmware_updates");
+        turn(&mut t, 3);
+        assert!(t.scored(recipient));
+        assert_eq!(t.piece(donor).advancement, if from_ice { 2 } else { 0 });
+    }
+}
+
+#[test]
 fn trick_of_light_moves_saved_advances_and_psychographics_overadvances_beale() {
     let mut t = Office::standard();
     let wall = t.put("ice_wall", "rd");

@@ -95,11 +95,25 @@ impl Board<'_> {
                 })
                 .collect();
         }
-        if !self.visible(p, zone) {
+        if self.visible(p, zone) {
+            card.id = Some(p.id);
+        } else {
             card.seen_id = self.remembered_print(p, zone);
+        }
+        if installed
+            && card
+                .id
+                .or(card.seen_id)
+                .is_some_and(|id| id.card().side.is_corp())
+        {
+            card.trash_cost = g.trash_cost(p);
+            card.trash_blocked = g.runner_trash_blocked(p);
+        } else if installed && card.id.is_some() && p.faceup {
+            card.access_tool_grip = g.access_tool_grip(p);
+        }
+        if card.id.is_none() {
             return card;
         }
-        card.id = Some(p.id);
         card.rezzed = p.rezzed;
         card.cannot_score = g.cannot_score(p.uid);
         if p.id.card().kind == Kind::Agenda {
@@ -659,6 +673,14 @@ impl Game {
                     let rule = crate::trace::rule(self, prompt.source, bid);
                     trace = Some(Trace {
                         runner_first: bid.runner_first,
+                        empty_stake: focus.as_ref().and_then(|p| p.id).is_some_and(|id| {
+                            id.card().kind == Kind::Operation
+                                && self.piece(prompt.source).is_some_and(|p| {
+                                    definition(id).is_some_and(|d| {
+                                        crate::corp_extra::selection::empty_trace(self, p, d)
+                                    })
+                                })
+                        }),
                         single_tag: focus.is_some() && rule.is_some_and(|r| r.single_tag()),
                         repeat_at: rule.and_then(|r| r.repeat_at).map(i64::from),
                         restrict_access: rule

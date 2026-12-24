@@ -306,6 +306,36 @@ impl StealQuote {
 }
 
 impl Game {
+    /// Currently available zero-credit alternatives for an installed
+    /// non-agenda. Target restrictions and extra costs apply separately.
+    pub(crate) fn access_tool_grip(&self, tool: &Piece) -> Option<u8> {
+        definition(tool.id)?
+            .modifiers
+            .iter()
+            .filter_map(|m| self.ready_trash_tool(tool, *m))
+            .map(|(n, _)| n)
+            .min()
+    }
+
+    fn ready_trash_tool(&self, tool: &Piece, modifier: Modifier) -> Option<(u8, Choice)> {
+        if !tool.faceup || tool.used == Some(self.serial) {
+            return None;
+        }
+        let uid = tool.uid;
+        match modifier {
+            Modifier::AccessTrashWithGrip(count) => {
+                Some((count, Choice::TrashWithGrip { uid, count }))
+            }
+            Modifier::TrashToAccessTrashDraw(count) => {
+                Some((0, Choice::TrashToDraw { uid, count }))
+            }
+            Modifier::AccessTrashWithVirus if self.viruses(tool) > 0 => {
+                Some((0, Choice::TrashWithVirus(uid)))
+            }
+            _ => None,
+        }
+    }
+
     pub fn trash_grip(&self, p: &Piece) -> u8 {
         if !p.rezzed || self.runner_trash_blocked(p) || self.suppressed(p.uid) {
             return 0;
@@ -1482,16 +1512,6 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
                     cost,
                 }));
             }
-            if let Modifier::TrashToAccessTrashDraw(count) = *modifier
-                && !blocked
-                && grip <= g.runner.hand.len()
-                && c.kind != Kind::Agenda
-            {
-                out.push(Encounter(Choice::TrashToDraw {
-                    uid: tool.uid,
-                    count,
-                }));
-            }
             if *modifier == Modifier::StealthTrashForPower
                 && tool.power > 0
                 && !blocked
@@ -1505,21 +1525,14 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
                     cost,
                 }));
             }
-            if *modifier == Modifier::AccessTrashWithVirus
-                && !blocked
-                && grip <= g.runner.hand.len()
-                && g.viruses(tool) > 0
-            {
-                out.push(Encounter(Choice::TrashWithVirus(tool.uid)));
-            }
-            if let Modifier::AccessTrashWithGrip(count) = *modifier
-                && (!blocked || d.modifiers.contains(&Modifier::PayUnderTrashProhibition))
+            if let Some((count, choice)) = g.ready_trash_tool(tool, *modifier)
+                && (!blocked
+                    || (matches!(choice, Choice::TrashWithGrip { .. })
+                        && d.modifiers.contains(&Modifier::PayUnderTrashProhibition)))
+                && (!matches!(choice, Choice::TrashToDraw { .. }) || c.kind != Kind::Agenda)
                 && g.runner.hand.len() >= usize::from(count) + grip
             {
-                out.push(Encounter(Choice::TrashWithGrip {
-                    uid: tool.uid,
-                    count,
-                }));
+                out.push(Encounter(choice));
             }
         }
     }

@@ -327,9 +327,9 @@ impl Seat<'_> {
                     && site.root.iter().any(|p| {
                         p.rezzed
                             && Self::first_agenda_hit(p).is_some()
-                            && printed(p)
-                                .and_then(|f| f.trash)
-                                .is_some_and(|price| cost(a) + i64::from(price) <= self.credits)
+                            && p.print()
+                                .and_then(|id| self.trash_price(p, id, true))
+                                .is_some_and(|price| cost(a) + price <= self.credits)
                     })
             })
             .or_else(|| {

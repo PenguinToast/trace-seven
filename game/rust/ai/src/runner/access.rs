@@ -12,8 +12,82 @@ pub(super) struct Funding {
 }
 
 impl Seat<'_> {
-    /// An installed upgrade may impose its own additional trash cost.
-    /// Central cards use neither that fee nor the installed surcharge.
+    /// Prefer the engine quote for this physical installation, including
+    /// visible global, local, hosted and lingering modifiers. A hypothetical
+    /// hidden print has no such quote. Estimate it from public roots only.
+    pub(crate) fn trash_price(&self, card: &Seen, id: PrintId, installed: bool) -> Option<i64> {
+        let mut price = i64::from(id.card().trash?);
+        if !installed {
+            return Some(price);
+        }
+        if let Some(fee) = card.trash_cost {
+            return Some(i64::from(fee));
+        }
+        for site in &self.view.servers {
+            let here = site.root.iter().any(|p| p.uid == card.uid);
+            for m in site
+                .root
+                .iter()
+                .filter(|p| p.rezzed && !p.suppressed)
+                .filter_map(rules)
+                .flat_map(|d| d.modifiers)
+            {
+                match *m {
+                    Modifier::InstalledTrashCost(n) => price += i64::from(n),
+                    Modifier::RootTrashCostHere(n) if here => price += i64::from(n),
+                    Modifier::AssetTrashCostHere(n) if here && id.card().kind == Kind::Asset => {
+                        price += i64::from(n)
+                    }
+                    _ => (),
+                }
+            }
+        }
+        Some(price.max(0))
+    }
+
+    /// The access menu spends a tool for income or protection. A card
+    /// already spent this turn (or out of charges) is no alternative.
+    pub(super) fn tool_trash(&self, target: &Seen, grip: i64) -> bool {
+        if target.trash_blocked || !Self::trash_tool_target(target) {
+            return false;
+        }
+        let Some(cost) = self.rig().filter_map(|p| p.access_tool_grip).min() else {
+            return false;
+        };
+        let extra = if target.rezzed && !target.suppressed {
+            rules(target)
+                .and_then(|d| {
+                    d.modifiers.iter().find_map(|m| match m {
+                        Modifier::TrashGrip(n) => Some(i64::from(*n)),
+                        _ => None,
+                    })
+                })
+                .unwrap_or_default()
+        } else {
+            0
+        };
+        self.safe_trash_payment(grip, cost, extra, self.damage_on_own_trash(target), true)
+    }
+
+    /// Use the same economic and score-denial test before and during access.
+    pub(crate) fn would_trash(&self, card: &Seen, fee: i64, cash: i64, installed: bool) -> bool {
+        let value = self.trash_value(card, installed);
+        if cash < fee || (installed && card.trash_blocked) {
+            return false;
+        }
+        if self.trash_score(value, fee, cash) > 75 {
+            return true;
+        }
+        installed
+            && self
+                .view
+                .servers
+                .iter()
+                .find(|s| s.root.iter().any(|p| p.uid == card.uid))
+                .is_some_and(|site| {
+                    self.denial_score(value, fee, cash, self.remote_denial(site, card)) > 75
+                })
+    }
     pub(super) fn purchase(
         &self,
         card: &Seen,
@@ -21,26 +95,13 @@ impl Seat<'_> {
         forced: bool,
         funds: Funding,
     ) -> Option<Funding> {
+        if installed && card.trash_blocked {
+            return None;
+        }
         let id = card.print()?;
-        let mut price = i64::from(id.card().trash?);
+        let price = self.trash_price(card, id, installed)?;
         let mut cards = 0;
         if installed {
-            for site in &self.view.servers {
-                let here = site.root.iter().any(|p| p.uid == card.uid);
-                for m in site
-                    .root
-                    .iter()
-                    .filter(|p| p.rezzed && !p.suppressed)
-                    .filter_map(rules)
-                    .flat_map(|d| d.modifiers)
-                {
-                    match *m {
-                        Modifier::InstalledTrashCost(n) => price += i64::from(n),
-                        Modifier::RootTrashCostHere(n) if here => price += i64::from(n),
-                        _ => {}
-                    }
-                }
-            }
             cards += self.damage_on_own_trash(card);
             if card.rezzed && !card.suppressed {
                 for m in rules(card)?.modifiers {
@@ -57,7 +118,7 @@ impl Seat<'_> {
         if cash > funds.cash || cards > funds.cards {
             return None;
         }
-        if !forced && self.trash_score(self.trash_value(card, installed), cash, funds.cash) <= 75 {
+        if !forced && !self.would_trash(card, cash, funds.cash, installed) {
             return None;
         }
         Some(Funding {

@@ -867,6 +867,9 @@ pub enum TurnQuestion {
     RandomTrashToKeep,
     PayToKeep(i16),
     SpendPowerToSabotage(u8, u8),
+    RevealTopToGrip,
+    RequestExposure,
+    SpendPowerForDraw(u8, u8),
 }
 
 impl Trigger {

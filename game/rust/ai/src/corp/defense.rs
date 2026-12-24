@@ -1924,27 +1924,6 @@ impl Seat<'_> {
             && (self.view.runner.effective_tags() >= 2 || site.ice.iter().any(tag_layer))
     }
 
-    /// Only income already guaranteed in the first window can be spent on
-    /// advances. A payout still hosted on a card is not cash in the pool.
-    pub(crate) fn start_income(&self) -> i64 {
-        self.view
-            .servers
-            .iter()
-            .flat_map(|s| &s.root)
-            .flat_map(|p| std::iter::once(p).chain(&p.hosted))
-            .filter(|p| p.rezzed && !p.suppressed)
-            .filter_map(|p| {
-                Some(
-                    rules(p)?.start_income(trace7_rules::cards::economy::start::Counts {
-                        hq: self.view.corp.hand_size,
-                        grip: self.view.runner.hand_size,
-                        hosted: p.counters.credit,
-                    }),
-                )
-            })
-            .sum()
-    }
-
     pub(super) fn funded_defense(&self) -> Option<(usize, i64)> {
         if self.view.servers.iter().flat_map(|s| &s.root).any(agenda) {
             return None;

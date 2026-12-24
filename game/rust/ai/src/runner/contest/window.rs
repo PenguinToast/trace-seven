@@ -98,7 +98,7 @@ impl<'a> Budget<'a> {
             discount: 0,
             alternatives: 0,
             install,
-            income: seat.start_income(),
+            income: seat.start_income() - removed.map_or(0, |root| seat.root_income(root)),
             free,
             unseen: (c.deck as usize
                 + hidden
@@ -110,7 +110,11 @@ impl<'a> Budget<'a> {
             repeats: Vec::new(),
         };
         for s in &v.servers {
-            for p in s.root.iter().filter(|p| p.rezzed && !p.suppressed) {
+            for p in s
+                .root
+                .iter()
+                .filter(|p| p.rezzed && !p.suppressed && removed.is_none_or(|r| r.uid != p.uid))
+            {
                 let discount = crate::corp::local_discount(p);
                 if install {
                     result.discount = result.discount.max(discount);
@@ -218,8 +222,8 @@ impl Seat<'_> {
     /// Compare the best next-turn score with and without this physical
     /// pile. Duplicates remain available and a spent ambush itself has
     /// no denial value when every relevant line still works.
-    pub(crate) fn counter_denial(&self, source: &Seen) -> f64 {
-        if self.corp() || source.counters.advancement == 0 {
+    pub(crate) fn scoring_denial(&self, source: &Seen) -> f64 {
+        if self.corp() || (source.counters.advancement == 0 && self.root_income(source) == 0) {
             return 0.;
         }
         let Some(list) = self.opponent else {

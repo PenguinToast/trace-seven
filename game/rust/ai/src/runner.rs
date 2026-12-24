@@ -774,13 +774,13 @@ impl Seat<'_> {
                 if repeat
                     && remote
                     && self.view.mission.is_none()
+                    && !self.tool_trash(p, grip)
                     && !known.is_some_and(|id| {
                         definition(id).is_some_and(income)
-                            && self.trash_score(
-                                self.trash_value(p, true),
-                                i64::from(id.card().trash.unwrap_or_default()),
-                                self.credits,
-                            ) > 75
+                            && self.trash_price(p, id, true).is_some_and(|price| {
+                                let fee = (price - self.trash_credits(id) - corp.bad_pub).max(0);
+                                self.would_trash(p, fee, self.credits, true)
+                            })
                     })
                 {
                     0
@@ -789,9 +789,8 @@ impl Seat<'_> {
                     // money only while it still has a payout to deny.
                     let funded = self.credits >= 3
                         || known.is_some_and(|id| {
-                            id.card()
-                                .trash
-                                .is_some_and(|fee| i64::from(fee) <= self.trash_credits(id))
+                            self.trash_price(p, id, true)
+                                .is_some_and(|fee| fee <= self.trash_credits(id))
                         });
                     if remote
                         && site.root.len() == 1
@@ -1871,7 +1870,8 @@ impl Seat<'_> {
                     return 0;
                 }
                 let pool = (cash - after.drained).min(after.credits).max(0) + success;
-                let Some(cost) = self.asset_investment(breach, via, pool, after.credits + success)
+                let Some(cost) =
+                    self.asset_investment(breach, via, pool, after.credits + success, after.grip)
                 else {
                     return 0;
                 };

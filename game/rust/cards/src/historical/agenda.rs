@@ -986,10 +986,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Corp,
                         prompt: Prompt::Source,
-                        yes: Branch::new(Label::AnswerWith(Number("Take {0}₡", 3)), |g| {
-                            g.queue(&[Effect::Take(3)])
-                        }),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        yes: Branch::steps(
+                            Label::AnswerWith(Number("Take {0}₡", 3)),
+                            &[Effect::Take(3)],
+                        ),
+                        no: Branch::steps(Label::Answer, &[]),
                     })
                 }),
             ],

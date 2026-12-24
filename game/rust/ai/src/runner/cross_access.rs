@@ -127,7 +127,7 @@ impl Seat<'_> {
             } else {
                 self.single_access_damage(id, AccessSite::Installed, target.counters.advancement)
             };
-            let trash = i64::from(print.trash?);
+            let trash = self.trash_price(target, id, true)?;
             let host = self
                 .host_fee(id)
                 .filter(|fee| *fee <= bank && (*fee < trash || hit != 0));
@@ -154,7 +154,15 @@ impl Seat<'_> {
                             )
                         })
                 });
-            let value = self.trash_value(&card, true) + denial + 200 * i64::from(combo);
+            let value = self.trash_value(
+                if target.print() == Some(id) {
+                    target
+                } else {
+                    &card
+                },
+                true,
+            ) + denial
+                + 200 * i64::from(combo);
             let almost_empty = i64::from((1..=3).contains(&target.counters.credit));
             Some((value * 3 / 4 - 10 * fee - 100 * damage - 40 * almost_empty).max(1))
         };
@@ -221,8 +229,8 @@ impl Seat<'_> {
                 && (self.installed_trash_damage() > 0
                     || card
                         .id
-                        .and_then(|id| id.card().trash)
-                        .is_some_and(|fee| i64::from(fee) > cost(&v.offers[index])))
+                        .and_then(|id| self.trash_price(v.focus.as_ref().unwrap_or(card), id, true))
+                        .is_some_and(|fee| fee > cost(&v.offers[index])))
             {
                 return Some(index);
             }

@@ -71,6 +71,11 @@ could complete an affordable score or damage sequence. It treats remembered
 cards at the top of R&D as fixed. For the remaining draws it samples
 without replacement and counts each winning hand once, even when it
 supports multiple plans. It rechecks the actual cards after each draw.
+The fast-score search and the live transfer prompt use the same supply
+of advancement counters. They protect agendas ready to score and prefer a
+non-agenda donor with equivalent supply. The recipient remains the goal
+until the operation resolves. A forecast includes at most one transfer
+from the current board, then replans from the remaining counters.
 
 For an advanced remote behind an access restriction, the
 [Runner](ai/src/runner/access_trace.rs) compares beating the trace now
@@ -104,6 +109,7 @@ Evidence that the Runner checks those servers lowers that incentive.
 When a trace has only one payoff, selecting an installed Runner card,
 the observation checks for an eligible faceup target with the resolver's
 selector. A trace with no such target remains legal but gets a play warning.
+Both seats also check the remaining stake before increasing a live bid.
 Other stakes, including failure and margin effects, keep their own value.
 
 The [Runner](ai/src/runner.rs) weighs the cost of a guarded, single-card
@@ -126,6 +132,29 @@ use the card's breach effect to count stored accesses up to its cap.
 The Runner can load an R&D breach at HQ and preserve the clicks to
 spend the counters. A single-counter confirmation and a numbered choice
 both represent an access count.
+
+The [Corp and Runner income forecasts](ai/src/income.rs) use the same
+turn-start payout for each active source, given the current balances and
+hand sizes. For a finite campaign, the Runner values only the remaining
+installments. A click spent collecting from a bank has an opportunity
+cost. The [scoring forecast](ai/src/runner/contest/window.rs) compares
+the opponent's next score with and without the source, keeping its
+duplicates. Even a last installment can matter if it makes a winning
+score affordable.
+
+[Run selection and access](ai/src/runner/access.rs) use the live fee for
+each visible or remembered installation. Unknown cards have no quote.
+The effective pool payment accounts for expiring and restricted credits.
+The rules expose which installed alternatives are ready, including the
+charges and per-turn use required to trash without paying credits.
+The Runner can therefore recheck a known remote when the fee, funds,
+available tools or value of preventing a score changes. A forecast is
+conditional on the current board. The access menu remains authoritative
+after any intervening rez or change in funds.
+
+When an attack plan needs cash or a card, [the setup click](ai/src/runner/draw_priority.rs)
+can use an unconditional repeatable payout with the same draw and more
+credits. Preserve first-draw rewards, finite resources and scripted clicks.
 
 Face-down discards alone are weak evidence that the Corp is holding
 agendas in Archives. Price the [payoff of a miss](ai/src/runner/directives.rs)
@@ -324,6 +353,54 @@ the baseline against itself, then replaces one seat at a time. Every game starts
 with empty memory. The deal and independent policy rolls use the same seed
 across all three games. The AI sees its seat observation and registered counts.
 Only fixed Hard practice supplies the opposing registration.
+
+### Review tactical decisions
+
+Add `--audit --output <new-file>` to retain reviewable decisions even in
+games the bot wins. The audit is offline. Both seats keep their ordinary
+observations and never see a fork or its result. Use the seed, arm and
+one-based decision number to locate a finding.
+
+* The operation check counts targetless fixed-margin selections using the
+  resolution predicate. It also looks for a click and card spent without
+  an immediate change in the observed board. Review bids, independent
+  triggers and delayed effects before concluding the play was wasted.
+  Unresolved operations are counted separately.
+* The reward check groups unclassified yes/no menus by source, purpose
+  and price. It also executes basic Runner clicks and competing repeatable
+  income abilities on separate branches, looking for extra cash with the
+  same grip, clicks, draw allowance and board. It records each ordinary
+  return after a leave that ends in another leave of the same sole card
+  in that remote. The summary separates same-turn and later returns and
+  counts streaks of at least three consecutive such runs. Check for
+  independent payouts, newly revealed information or changed defenses.
+* The Runner check investigates repeatedly deferred tools. It compares a
+  direct run with an install and run through visible ice, using the current
+  policies for subsequent decisions in both branches. A witness requires
+  actual access and a break or bypass by the new tool. The search stops
+  after eight probes or the first witness. That demonstrates a route on
+  this deal. It leaves the cost of delaying other plans and alternative
+  Corp replies to further evaluation.
+
+These public examples exercise both sides. To recreate the original
+failures, export `b40352971` and copy only the new `ai/paired` directory
+over its driver. Using an old policy with a new engine can already fix
+failures caused by missing offer terms. From the exported `game/rust`,
+use `ai` as the baseline to keep both policies identical.
+
+```sh
+python3 -B ai/paired/run.py ai --audit --corp worlds26-07-corp --runner spar-criminal \
+  --seed target-24d-83ef07 --output /tmp/operation-review.jsonl
+python3 -B ai/paired/run.py ai --audit --corp worlds26-12-corp --runner worlds26-16-runner \
+  --seed tactical/resources/archive-and-threats-final --rounds 25 --output /tmp/run-review.jsonl
+```
+
+The first example found a targetless trace on decision 249. The second
+found a payable install and R&D access on decision 250 of round 24.
+Full-game comparisons on fresh deals serve a different purpose. They test
+whether consistently choosing a particular family of moves helps the seat.
+
+### Compare win rates
 
 From `game/rust`, supply a baseline `ai` directory or extract one from Git.
 For `BASELINE=b286787f1`, in the extracted `ai/src` tree replace

@@ -285,8 +285,9 @@ impl Seat<'_> {
         let Some(list) = self.opponent else { return 0. };
         let payable = |id: PrintId| id.card().trash.is_some_and(|n| i64::from(n) <= cash);
         if site.root.iter().any(|p| {
-            p.print()
-                .is_some_and(|id| local_discount(id) && payable(id))
+            p.print().is_some_and(|id| {
+                local_discount(id) && self.trash_price(p, id, true).is_some_and(|fee| fee <= cash)
+            })
         }) {
             return 12.;
         }
@@ -358,7 +359,7 @@ impl Seat<'_> {
                 if !local_discount(id) {
                     continue;
                 }
-                id.card().trash
+                self.trash_price(root, id, true)
             } else {
                 let possible = || {
                     list.keys().copied().filter(|id| {
@@ -369,7 +370,9 @@ impl Seat<'_> {
                 if possible().any(|id| !local_discount(id)) {
                     continue;
                 }
-                possible().filter_map(|id| id.card().trash).max()
+                possible()
+                    .filter_map(|id| self.trash_price(root, id, true))
+                    .max()
             };
             let Some(trash) = price else { continue };
             let Some(route) = self.crossing_cost(&site.ice) else {
@@ -378,13 +381,25 @@ impl Seat<'_> {
             if route.cards > self.hand.len() as i64 {
                 continue;
             }
-            let needed = i64::from(trash) + route.credits + cost(a) - self.credits;
+            let needed = trash + route.credits + cost(a) - self.credits;
             let spare = self.clicks - a.click_cost.max(1) - route.clicks;
-            if spare < needed.max(0) {
+            if spare < 0 {
                 continue;
             }
             if needed > 0 {
-                return self.view.offers.iter().position(|a| a.kind == "credit");
+                let Some(credit) = self.view.offers.iter().position(|a| a.kind == "credit") else {
+                    continue;
+                };
+                // Use the same repeatable, unconditional income as the
+                // executed setup click. Finite payments can't be multiplied.
+                let source = self.better_income(credit);
+                let per_click = source
+                    .and_then(|k| self.view.offers[k].direct_ability())
+                    .map_or(1, |a| a.economy(0).credits);
+                if spare * per_click >= needed {
+                    return Some(source.unwrap_or(credit));
+                }
+                continue;
             }
             return Some(index);
         }

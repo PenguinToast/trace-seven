@@ -1092,6 +1092,10 @@ pub(crate) fn empty_trace(g: &Game, p: &Piece, d: &trace7_cards::Definition) -> 
         && d.target().is_some_and(|t| {
             t.owner == Some(Runner) && !installed(g, Some(p.uid), t, 0).any(|p| p.faceup)
         })
+        // The printed target can be absent while an independent reward
+        // still fires on success. Runs also have their own observers.
+        && g.active_run().is_none()
+        && g.rezzed_root_observers(trace7_cards::Event::SuccessfulTrace).next().is_none()
 }
 
 pub(crate) fn has_play_target(g: &Game, t: &Target) -> bool {

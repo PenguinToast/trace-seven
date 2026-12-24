@@ -117,6 +117,25 @@ fn left(p: &Seen) -> i64 {
         .max(0)
 }
 
+/// Use the same supply in the forecast and in a confirmed scoring line.
+/// A ready agenda should keep its counters. Preserve those on unfinished
+/// agendas too when an ice or asset can cover the recipient just as well.
+pub(super) fn transfer_donor<'a>(
+    v: &'a Observation,
+    target: &Seen,
+    limit: i64,
+) -> Option<(&'a Seen, i64)> {
+    let need = left(target);
+    v.servers
+        .iter()
+        .flat_map(|s| s.ice.iter().chain(&s.root))
+        .filter(|p| {
+            p.uid != target.uid && p.counters.advancement > 0 && (!agenda(*p) || left(p) > 0)
+        })
+        .map(|p| (p, p.counters.advancement.min(limit)))
+        .max_by_key(|&(p, n)| (n.min(need), !agenda(p), n))
+}
+
 impl Seat<'_> {
     pub(super) fn corp_plan(&self, menu: &crate::Menu) -> Option<usize> {
         if (self.level == ARCHITECT || crate::runner::repeatable_swap(self.view).is_some())

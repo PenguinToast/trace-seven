@@ -3,6 +3,8 @@
 use super::*;
 use trace7_rules::observation::Interaction;
 
+const TRASH_CREDIT: i64 = 21;
+
 /// A close option on an identified selection submits the existing picks.
 /// A Boolean No elsewhere can pay a different cost, so use this only in
 /// the context of a selection, never to classify general consent.
@@ -98,10 +100,22 @@ impl Seat<'_> {
             return -1;
         }
         let denial = installed.map_or(0., |(server, source)| self.remote_denial(server, source));
-        self.denial_score(self.trash_value(accessed, site), fee, self.credits, denial)
+        // The access face can be an alias with no live balances.
+        let known = root
+            .filter(|p| p.id.is_some() && p.id == accessed.id)
+            .unwrap_or(accessed);
+        self.denial_score(self.trash_value(known, site), fee, self.credits, denial)
     }
 
     pub(super) fn trash_value(&self, accessed: &Seen, site: bool) -> i64 {
+        if site
+            && self.opponent.is_some()
+            && let Some(surplus) = self.remaining_bank_value(accessed)
+        {
+            // Price denial in the same units as the actual fee below.
+            // A score prevented, occupancy bonus or trash reward is extra.
+            return (surplus * TRASH_CREDIT).min(160);
+        }
         let hints = rules(accessed).map_or(&[][..], |d| d.ai);
         if !accessed.suppressed
             && hints
@@ -167,7 +181,7 @@ impl Seat<'_> {
         self.denial_score(value, fee, cash, 0.)
     }
 
-    fn denial_score(&self, value: i64, fee: i64, cash: i64, denial: f64) -> i64 {
+    pub(crate) fn denial_score(&self, value: i64, fee: i64, cash: i64, denial: f64) -> i64 {
         let reserve = if self.opponent.is_some() && denial == 0. {
             (fee - (cash - 6).max(0)).max(0)
         } else {
@@ -176,7 +190,7 @@ impl Seat<'_> {
         let payoff = self.trash_payoff();
         61 + value + 60 * i64::from(payoff) + 60 * i64::from(fee == 0)
             - 20 * i64::from(cash < fee + 3)
-            - fee * if payoff { 15 } else { 21 }
+            - fee * if payoff { 15 } else { TRASH_CREDIT }
             - 25 * reserve
             + (20. * denial).round() as i64
     }
@@ -196,6 +210,35 @@ impl Seat<'_> {
         Some(100 - (bid - suggested).abs())
     }
 
+    pub(super) fn trash_tool_target(card: &Seen) -> bool {
+        rules(card).is_some_and(income) || printed(card).is_some_and(|c| c.kind == Kind::Upgrade)
+    }
+
+    pub(super) fn safe_trash_payment(
+        &self,
+        grip: i64,
+        discard: u8,
+        returned: i64,
+        damage: i64,
+        installed: bool,
+    ) -> bool {
+        let left = grip - i64::from(discard) - returned;
+        if left < damage {
+            return false;
+        }
+        if self.opponent.is_none() || discard == 0 {
+            return true;
+        }
+        let hit = self.first_agenda_damage() + self.after_steal(&mut 0, &mut 0);
+        let risk = hit.max(self.tag_damage(self.view.runner.tags));
+        let refill = if installed {
+            self.clicks.min(self.view.runner.deck)
+        } else {
+            0
+        };
+        left + refill >= risk
+    }
+
     fn access(&self, a: &Offer) -> i64 {
         let accessed = self.view.accessing.as_ref();
         match a.access.unwrap_or("") {
@@ -204,31 +247,21 @@ impl Seat<'_> {
             "leave" => 75,
             _ if a.trash_grip > 0 && a.access == Some("ability") => -10,
             "trash" => {
-                if accessed.is_some_and(|p| {
-                    self.damage_on_own_trash(p) > self.hand.len() as i64 - i64::from(a.trash_grip)
-                }) {
-                    return -100;
-                }
-                let left =
-                    self.hand.len() as i64 - i64::from(a.trash_grip) - i64::from(a.return_grip);
-                if self.opponent.is_some() && a.trash_grip > 0 {
-                    let hit = self.first_agenda_damage() + self.after_steal(&mut 0, &mut 0);
-                    let risk = hit.max(self.tag_damage(self.view.runner.tags));
-                    let installed = accessed.is_some_and(|card| {
+                if let Some(card) = accessed {
+                    let installed = self.view.focus.as_ref().is_some_and(|p| {
                         self.view
                             .servers
                             .iter()
-                            .any(|s| s.root.iter().any(|p| p.uid == card.uid))
+                            .any(|s| s.root.iter().any(|r| r.uid == p.uid))
                     });
-                    if left
-                        + if installed {
-                            self.clicks.min(self.view.runner.deck)
-                        } else {
-                            0
-                        }
-                        < risk
-                    {
-                        return -10;
+                    if !self.safe_trash_payment(
+                        self.hand.len() as i64,
+                        a.trash_grip,
+                        i64::from(a.return_grip),
+                        self.damage_on_own_trash(card),
+                        installed,
+                    ) {
+                        return -100;
                     }
                 }
                 if !a.access_source
@@ -237,10 +270,7 @@ impl Seat<'_> {
                     return self.paid_trash(a, card);
                 }
                 let price = cost(a);
-                let threat = accessed.and_then(rules).is_some_and(income)
-                    || accessed
-                        .and_then(printed)
-                        .is_some_and(|c| c.kind == Kind::Upgrade);
+                let threat = accessed.is_some_and(Self::trash_tool_target);
                 if a.access_source && !threat {
                     return 46;
                 }
@@ -307,6 +337,9 @@ impl Seat<'_> {
                 }
                 _ => {}
             }
+        }
+        if let Some(rank) = self.voluntary_trigger(a) {
+            return Some(rank);
         }
         if let Some(rank) = self.protect_next_attack(a) {
             return Some(rank);

@@ -835,10 +835,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Number("Trace {0}", 4)),
-                    yes: Branch::new(Label::Purpose("optional"), |g| {
-                        g.queue(&[Effect::Trace(Bid::ABILITY)])
-                    }),
-                    no: Branch::new(Label::Purpose("optional"), |_| Ok(())),
+                    yes: Branch::steps(Label::Purpose("optional"), &[Effect::Trace(Bid::ABILITY)]),
+                    no: Branch::steps(Label::Purpose("optional"), &[]),
                 })
             })],
             trace: Some(&Trace::new(

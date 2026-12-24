@@ -67,6 +67,11 @@ fn trash_run(
             "credits":credits,"deck":if event=="overclock" {vec![]} else {vec!["sure_gamble";8]},"hand":std::iter::once(event).chain(backup).collect::<Vec<_>>()},
         "servers":[{"id":"remote1","root":[{"id":asset,"rezzed":true}]}]
     }));
+    // The fixture sets rez state without running the on-rez load.
+    let root = &mut g.server_mut("remote1").unwrap().root[0];
+    root.credits = trace7_rules::definition(root.id)
+        .unwrap()
+        .credits_loaded_on_rez() as i16;
     let uid = g.runner.hand[0].uid;
     if identity == "reboot_whizzard_master_gamer" {
         g.runner.identity.credits = 3;
@@ -134,12 +139,13 @@ fn use_run_only_money_to_save_the_full_undefended_trash_price() {
 
 #[test]
 fn compare_expiring_money_to_a_direct_campaign_run_during_a_scoring_race() {
-    let g = board(serde_json::json!({
+    let mut g = board(serde_json::json!({
         "id":"campaign","side":"runner","clicks":4,"target":{"kind":"points"},
         "corp":{"identity":"the_syndicate_profit_over_principle","credits":30,"deck":vec!["hedge_fund";8]},
         "runner":{"identity":"the_catalyst_convention_breaker","credits":16,"hand":["overclock"],"deck":[]},
         "servers":[{"id":"remote1","root":[{"id":"nico_campaign","rezzed":true}]}]
     }));
+    g.server_mut("remote1").unwrap().root[0].credits = 9;
     let mut v = g.observe(Runner, &g.actions()).unwrap();
     let list = List::from([
         (id("nico_campaign").unwrap(), 1),

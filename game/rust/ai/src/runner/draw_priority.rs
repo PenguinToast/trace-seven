@@ -119,6 +119,57 @@ impl Seat<'_> {
         })
     }
 
+    /// Preserve the draw count of a prepared attack. Spending a counter,
+    /// a once-per-turn allowance or a basic draw reward changes the plan.
+    pub(crate) fn better_income(&self, basic: usize) -> Option<usize> {
+        let v = self.view;
+        let action = &v.offers[basic];
+        if action.early_answer || action.secondary {
+            return None;
+        }
+        let (draw, cash) = match action.kind {
+            "credit" => (0, 1),
+            "draw"
+                if v.runner.draw_limit != Some(0)
+                    && v.runner.basic_draw_rewards == [0, 0]
+                    && self.basic_cards(1) == 1 =>
+            {
+                (1, 0)
+            }
+            _ => return None,
+        };
+        v.offers.iter().position(|a| {
+            if a.kind != "ability"
+                || a.click_cost != 1
+                || cost(a) != 0
+                || a.early_answer
+                || a.secondary
+                || a.play_warning
+            {
+                return false;
+            }
+            let Some(ability) = a.direct_ability() else {
+                return false;
+            };
+            if !matches!(ability.cost, Cost::Click(1))
+                || ability.extra.is_some()
+                || ability.once
+                || ability.requirement.is_some()
+                || !ability
+                    .effects()
+                    .iter()
+                    .all(|e| matches!(e, Effect::Gain(1..) | Effect::Draw(1)))
+            {
+                return false;
+            }
+            let income = ability.economy(0);
+            income.direct()
+                && income.draw == draw
+                && income.credits > cash
+                && self.credits + income.credits <= i64::from(i16::MAX)
+        })
+    }
+
     /// Extra accesses pay only if a remaining agenda is affordable. This
     /// also reserves the fee for a mandatory run on the next turn.
     pub(in crate::runner) fn plan_extra_access(&self) -> Option<usize> {

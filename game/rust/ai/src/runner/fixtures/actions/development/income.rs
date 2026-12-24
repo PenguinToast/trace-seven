@@ -200,3 +200,54 @@ fn a_repeatable_double_payout_still_funds_the_rig_above_the_opening_reserve() {
     );
     assert_eq!(p.game.runner.credits, 8);
 }
+
+#[test]
+fn a_repeatable_payout_funds_a_grid_trash_with_a_click_to_spare() {
+    let mut p = access_position(json!({
+        "clicks":3, "rig":["magnum_opus"], "runner":{"credits":2,"hand":vec!["diesel";4]},
+        "servers":[{"id":"remote1","root":[{"id":"reboot_sansan_city_grid","rezzed":true}]}]
+    }));
+    p.opponent = list(json!({"reboot_sansan_city_grid":3,"project_beale":3}));
+    let income = step(&mut p);
+    assert_eq!(income.id, Some(print("magnum_opus")));
+    assert_eq!(p.game.runner.credits, 4);
+    let run = step(&mut p);
+    assert_eq!(run.server.as_deref(), Some("remote1"));
+    assert_eq!(p.game.runner.clicks, 1);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|c| c.id == print("reboot_sansan_city_grid"))
+    );
+}
+
+#[test]
+fn a_planned_refill_earns_cash_without_giving_up_a_basic_draw_bonus() {
+    for (rig, action, cards, cash) in [
+        (json!(["professional_contacts"]), "ability", 3, 9),
+        (
+            json!(["professional_contacts", "verbal_plasticity"]),
+            "draw",
+            4,
+            8,
+        ),
+        (
+            json!(["professional_contacts", "symmetrical_visage"]),
+            "draw",
+            3,
+            9,
+        ),
+    ] {
+        let mut p = access_position(json!({
+            "clicks":4, "rig":rig, "runner":{"credits":8,"hand":["sure_gamble","femme_fatale"]}
+        }));
+        p.opponent = list(
+            json!({"ice_wall":3,"fetal_ai":3,"napd_contract":3,"obokata_protocol":3,"priority_requisition":3}),
+        );
+        assert_eq!(step(&mut p).kind, action);
+        assert_eq!(p.game.runner.credits, cash);
+        assert_eq!(p.game.runner.hand.len(), cards);
+    }
+}

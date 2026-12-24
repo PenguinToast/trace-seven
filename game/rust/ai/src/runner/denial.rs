@@ -54,7 +54,7 @@ impl Seat<'_> {
         if matches!(site.id.as_str(), "rd" | "hq" | "archives") || agenda(source) {
             return 0.;
         }
-        let delay = self.counter_denial(source);
+        let delay = self.scoring_denial(source);
         if site.ice.is_empty() || site.root.len() != 1 {
             return delay;
         }

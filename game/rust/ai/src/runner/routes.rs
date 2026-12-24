@@ -691,30 +691,25 @@ impl Seat<'_> {
         via: Option<PrintId>,
         cash: i64,
         remaining: i64,
+        grip: i64,
     ) -> Option<i64> {
         let [asset] = site.root.as_slice() else {
             return Some(0);
         };
         if matches!(site.id.as_str(), "hq" | "rd" | "archives")
             || !printed(asset).is_some_and(|p| p.kind == Kind::Asset)
-            || self
-                .rig()
-                .filter_map(rules)
-                .flat_map(|d| d.modifiers)
-                .any(|m| {
-                    matches!(
-                        m,
-                        Modifier::AccessTrashWithGrip(_) | Modifier::TrashToAccessTrashDraw(_)
-                    )
-                })
+            || self.tool_trash(asset, grip)
         {
             return Some(0);
+        }
+        if via.is_none() && (asset.trash_blocked || self.damage_on_own_trash(asset) > grip) {
+            return None;
         }
         let value = self.trash_value(asset, true);
         if value == 0 {
             return Some(0);
         }
-        let price = i64::from(printed(asset)?.trash.unwrap_or_default());
+        let price = self.trash_price(asset, asset.print()?, true)?;
         let fee = (price - self.trash_credits(asset.print()?) - (remaining - cash).max(0)).max(0);
         if fee > cash && via.is_none() {
             return None;
@@ -727,7 +722,7 @@ impl Seat<'_> {
         } else {
             (rate * 15 * fee + 50) / 100
         };
-        if self.opponent.is_some() && fee > 0 && self.trash_score(value, fee, cash) <= 75 {
+        if self.opponent.is_some() && fee > 0 && !self.would_trash(asset, fee, cash, true) {
             if via.is_none() && !self.trash_payoff() {
                 return None;
             }

@@ -270,6 +270,7 @@ impl Seat<'_> {
             self.trash_value(asset, true),
             cash - before.funds.cash,
             cash,
+            self.remote_denial(remote, asset),
         )?;
         Some(pool.estimate(self, before, Some(incentive))?.0)
     }

@@ -4,6 +4,33 @@ use super::*;
 use trace7_rules::{cards::ai::Optional, observation::Interaction};
 
 impl Seat<'_> {
+    /// Compare the two answers to this question. The optional trace
+    /// starts for free and is priced again when the actual bid opens.
+    pub(crate) fn voluntary_trigger(&self, a: &Offer) -> Option<i64> {
+        use trace7_rules::cards::TurnQuestion;
+        let answer = a.answer?;
+        let take = match a.question? {
+            TurnQuestion::RevealTopToGrip | TurnQuestion::RequestExposure if !self.corp() => true,
+            TurnQuestion::SpendPowerForDraw(_, n) if !self.corp() => {
+                let runner = &self.view.runner;
+                n > 0
+                    && runner.deck > 0
+                    && runner.draw_limit != Some(0)
+                    && (runner.hand_size as i64) < runner.limit.max(1)
+            }
+            TurnQuestion::Instruction(Effect::Take(n)) if self.corp() => n > 0,
+            TurnQuestion::Instruction(Effect::Trace(_)) if self.corp() => {
+                let t = self.view.focus.as_ref().and_then(rules)?.trace?;
+                if !t.single_tag() && !t.only_stake(Effect::UnpreventableTag(1)) {
+                    return None;
+                }
+                true
+            }
+            _ => return None,
+        };
+        Some(if answer == take { 121 } else { 0 })
+    }
+
     fn bypass(&self, a: &Offer) -> bool {
         let Some(run) = &self.view.run else {
             return false;
@@ -420,5 +447,118 @@ mod tests {
                 "an unknown prompt still needs consent"
             );
         }
+    }
+
+    #[test]
+    fn take_free_income_from_either_scoring_area() {
+        use trace7_rules::{Event, id};
+        for side in [Side::Corp, Side::Runner] {
+            let mut p = crate::tests::pilot::Pilot::rig(Side::Corp);
+            let mut ssl = p.game.corp.deck.pop().unwrap();
+            ssl.id = id("ssl_endorsement").unwrap();
+            ssl.credits = 3;
+            ssl.faceup = true;
+            let uid = ssl.uid;
+            match side {
+                Side::Corp => p.game.corp.scored.push(ssl),
+                Side::Runner => p.game.runner.scored.push(ssl),
+            }
+            let before = p.game.corp.credits;
+            p.game
+                .ask(
+                    Side::Corp,
+                    Side::Corp,
+                    uid,
+                    Effect::Resolve(Event::TurnStarted),
+                )
+                .unwrap();
+            assert_eq!(p.step().answer, Some(true));
+            assert_eq!(p.game.corp.credits, before + 3);
+        }
+    }
+
+    #[test]
+    fn offer_the_free_trace_then_price_the_actual_bid() {
+        use trace7_rules::{Event, id};
+        let mut p = crate::tests::pilot::Pilot::rig(Side::Corp);
+        p.game.corp.identity.id = id("nbn_controlling_the_message").unwrap();
+        p.game.corp.credits = 5;
+        p.game
+            .ask(
+                Side::Corp,
+                Side::Corp,
+                p.game.corp.identity.uid,
+                Effect::Resolve(Event::FirstInstalledCorpTrash),
+            )
+            .unwrap();
+        assert_eq!(p.step().answer, Some(true));
+        assert!(p.observe().trace.is_some());
+        // It can tax the Runner at base strength without losing the bank.
+        assert_eq!(p.step().amount, Some(0));
+    }
+
+    #[test]
+    fn move_the_offered_breaker_then_save_a_draw_charge_when_the_grip_is_full() {
+        use trace7_rules::id;
+        let mut p = crate::tests::pilot::Pilot::rig(Side::Runner);
+        p.game.runner.identity.id = id("muslihat_multifarious_marketeer").unwrap();
+        p.game.runner.deck[0].id = id("cleaver").unwrap();
+        let breaker = p.game.runner.deck[0].uid;
+        p.game
+            .ask(
+                Side::Runner,
+                Side::Runner,
+                p.game.runner.identity.uid,
+                Effect::OfferTopToGrip(breaker),
+            )
+            .unwrap();
+        assert_eq!(p.step().answer, Some(true));
+        assert!(p.game.runner.hand.iter().any(|c| c.uid == breaker));
+        let mut tool = p.game.runner.deck.pop().unwrap();
+        let uid = tool.uid;
+        tool.id = id("amanuensis").unwrap();
+        tool.power = 2;
+        tool.faceup = true;
+        p.game.rig.push(tool);
+        p.until_action();
+        p.game.runner.tags = 1;
+        p.choose(|o| o.kind == "remove-tag");
+        assert_eq!(p.step().answer, Some(true));
+        assert_eq!(p.game.runner.hand.len(), 3);
+        p.game.draw(Side::Runner, 2).unwrap();
+        p.until_action();
+        p.game.runner.tags = 1;
+        p.choose(|o| o.kind == "remove-tag");
+        assert_eq!(p.step().answer, Some(false));
+        assert_eq!(p.game.piece(uid).unwrap().power, 1);
+    }
+
+    #[test]
+    fn request_exposure_while_the_new_install_is_still_hidden() {
+        use trace7_rules::id;
+        let mut p = crate::tests::pilot::Pilot::rig(Side::Corp);
+        p.game.runner.identity.id = id("419_amoral_scammer").unwrap();
+        let mut ice = p.game.corp.deck.pop().unwrap();
+        ice.id = id("ice_wall").unwrap();
+        p.game.corp.hand.push(ice);
+        p.choose(|o| o.id == id("ice_wall").ok() && o.server.as_deref() == Some("rd"));
+        for _ in 0..12 {
+            let v = p.observe();
+            if v.side == Side::Runner
+                && v.offers
+                    .iter()
+                    .any(|a| a.question == Some(trace7_rules::cards::TurnQuestion::RequestExposure))
+            {
+                let i = choose(&v, ARCHITECT).unwrap();
+                assert_eq!(v.offers[i].answer, Some(true));
+                assert_ne!(v.offers[i].id, id("ice_wall").ok());
+                p.apply(p.game.actions()[i].clone());
+                assert_eq!(p.game.side, Side::Corp);
+                assert!(p.game.actions().contains(&Action::Answer(true)));
+                return;
+            }
+            p.pass();
+        }
+        panic!("install did not offer exposure");
     }
 }

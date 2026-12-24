@@ -3,6 +3,7 @@
 //! A missing id never gets resolved against a deck, a private slot or a log.
 mod choices;
 mod draw;
+mod income;
 mod intent;
 mod knowledge;
 pub use knowledge::{Model, RunnerKnowledge, remote_features};
@@ -598,7 +599,12 @@ fn observe_choice(
     let plan = (planning || moving)
         .then(|| seat.visit_plan(pilot))
         .flatten();
-    let preferred = replay.unwrap_or_else(|| plan.as_ref().map_or(pilot, |p| p.index));
+    // Both the pilot and a visit plan may request a basic setup click.
+    // A repeatable ability with the same draw and extra cash also starts
+    // that plan. A recorded basic click must still preserve its intention.
+    let proposed = plan.as_ref().map_or(pilot, |p| p.index);
+    let better = planning.then(|| seat.better_income(proposed)).flatten();
+    let preferred = replay.or(better).unwrap_or(proposed);
     // Scripted moves are authoritative. Unscripted copies, exchanges
     // and paid windows can cycle at every tier. Only practice uses
     // the generic heuristic for optional yes/no questions.
@@ -627,7 +633,9 @@ fn observe_choice(
         }
     }
     if planning || moving && selected.kind == "jack-out" {
-        memory.runs.goal = plan.filter(|p| p.index == index).map(|p| p.goal);
+        memory.runs.goal = plan
+            .filter(|p| p.index == index || better == Some(index))
+            .map(|p| p.goal);
     } else if listed
         && !view.side.is_corp()
         && view.window == Some("start-window")

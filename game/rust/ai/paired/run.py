@@ -10,6 +10,7 @@ The comparison uses the current card pool, decks, rules and priors in both arms.
         --runner snowmelt --rounds 5 --jobs 2
 """
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -32,7 +33,8 @@ def build(baseline, tmp, jobs):
     shutil.copytree(baseline / "src", project / "src")
     shutil.copyfile(baseline / "build.rs", project / "build.rs")
     shutil.copyfile(ROOT / "Cargo.lock", project / "Cargo.lock")
-    shutil.copyfile(Path(__file__).with_name("main.rs"), project / "main.rs")
+    for driver in Path(__file__).parent.glob("*.rs"):
+        shutil.copyfile(driver, project / driver.name)
     (project / "Cargo.toml").write_text(f"""
 [package]
 name = "trace7-comparison"
@@ -82,7 +84,7 @@ def schedule(args):
                 if decks[corp]["format"] == decks[runner]["format"]:
                     yield dict(seed=f"{args.seed}/{n}/{corp}/{runner}",
                                decks=[decks[corp], decks[runner]], level=args.level,
-                               limit=4200, manual=args.manual)
+                               limit=4200, manual=args.manual, audit=args.audit)
 
 
 def run(binary, deals, jobs):
@@ -105,6 +107,45 @@ def run(binary, deals, jobs):
             yield from group
 
 
+def audit_summary(rows):
+    totals = Counter()
+    empty, income, tools = Counter(), Counter(), Counter()
+    yes, no = Counter(), Counter()
+    repeats = dict(same_turn=0, later_turn=0, streaks=0, longest_streak=0)
+    for row in rows:
+        if "audit" not in row:
+            continue
+        board = row["audit"]
+        ops = board["operations"]
+        totals["operations"] += sum(ops["played"].values())
+        totals["unresolved"] += ops["unresolved"]
+        totals["flat_operations"] += sum(hit["flat"] for hit in ops["hits"])
+        empty.update(ops["empty_plays"])
+        rewards = board["rewards"]
+        totals["income_comparisons"] += rewards["comparisons"]
+        income.update(hit["alternative"] for hit in rewards["better_income"])
+        for hit in rewards["remote_returns"]:
+            repeats["same_turn" if hit["same_turn"] else "later_turn"] += 1
+            # A maximal streak of consecutive basic runs ending in leave
+            # crosses three exactly once, even when it lasts several turns.
+            length = hit["consecutive"]
+            repeats["streaks"] += length == 3
+            if length >= 3:
+                repeats["longest_streak"] = max(repeats["longest_streak"], length)
+        for key, (declined, accepted) in rewards["unclassified"].items():
+            no[key] += declined
+            yes[key] += accepted
+        stalls = board["stalls"]
+        totals["probes"] += stalls["probes"]
+        totals["probe_errors"] += bool(stalls["error"])
+        if stalls["witness"]:
+            tools[stalls["witness"]["tool"]] += 1
+    return dict(**totals, empty_targets=empty, better_income=income, routes=tools,
+                remote_returns=repeats,
+                always_declined={key: count for key, count in no.most_common()
+                                 if count >= 4 and not yes[key]})
+
+
 def report(games):
     failed = False
     for mode in VARIANTS:
@@ -121,10 +162,15 @@ def report(games):
             counts["gained"] = sum(a["winner"] != mode == b["winner"] for a, b in pairs)
             counts["lost"] = sum(a["winner"] == mode != b["winner"] for a, b in pairs)
             counts["changed_trace"] = sum(a["trace"] != b["trace"] for a, b in pairs)
+        if any("audit" in row for row in rows):
+            counts["audit"] = audit_summary(rows)
+            failed |= bool(counts["audit"]["probe_errors"])
         print(json.dumps(dict(mode=mode, games=len(rows), **counts)))
         for game in games:
             if not game[mode]["winner"]:
                 print(game["seed"], mode, game[mode]["error"] or "cap")
+            if "audit" in game[mode] and game[mode]["audit"]["stalls"]["error"]:
+                print(game["seed"], mode, game[mode]["audit"]["stalls"]["error"])
     return int(failed)
 
 
@@ -137,6 +183,8 @@ if __name__ == "__main__":
     parser.add_argument("--rounds", type=int, default=1)
     parser.add_argument("--level", type=int, choices=[0, 1, 2], default=2)
     parser.add_argument("--manual", action="store_true")
+    parser.add_argument("--audit", action="store_true",
+                        help="Review empty targets, declined rewards, income, remote returns and deferred runs")
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--output", type=Path, help="Write per-deal JSON lines to a new file")
     args = parser.parse_args()

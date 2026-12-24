@@ -5,8 +5,14 @@ use super::*;
 impl Seat<'_> {
     /// Translate the offset twentieths of the paid access menu to the
     /// same scale as itinerary payoffs. Leaving the card is worth 0.7.
-    pub(super) fn trash_offer_value(&self, value: i64, paid: i64, cash: i64) -> Option<f64> {
-        let reward = (self.trash_score(value, paid, cash) - 61) as f64 / 20.;
+    pub(super) fn trash_offer_value(
+        &self,
+        value: i64,
+        paid: i64,
+        cash: i64,
+        denial: f64,
+    ) -> Option<f64> {
+        let reward = (self.denial_score(value, paid, cash, denial) - 61) as f64 / 20.;
         (paid <= cash && reward > 0.7).then_some(reward)
     }
 
@@ -36,7 +42,7 @@ impl Seat<'_> {
         }
         let site = self.server(basic.server.as_deref()?);
         let asset = self.exposed_asset(site)?;
-        let price = i64::from(printed(asset)?.trash?);
+        let price = self.trash_price(asset, asset.print()?, true)?;
         let fee = (price - self.trash_credits(asset.print()?) - self.view.corp.bad_pub).max(0);
         let value = self.trash_value(asset, true);
         if value == 0 || fee == 0 {
@@ -45,14 +51,17 @@ impl Seat<'_> {
         // Ordinary economy assets alone don't start a tactical search.
         // Compare alternate payments when a win is in reach or this
         // exposed prize itself is a priority target.
-        if value < 7 * 20 && !near_win(&self.view.runner, 3) {
+        let denial = self.remote_denial(site, asset);
+        let ordinary = self.remaining_bank_value(asset).is_some()
+            && !rules(asset).is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::TrashPriority)));
+        if (ordinary || value < 7 * 20) && denial == 0. && !near_win(&self.view.runner, 3) {
             return None;
         }
         let score = |offer: &Offer, temporary: i64, event: bool| {
             let credit = cost(offer);
             let cash = self.credits - credit;
             let paid = (fee - temporary).max(0);
-            let reward = self.trash_offer_value(value, paid, cash)?;
+            let reward = self.trash_offer_value(value, paid, cash, denial)?;
             let spent = Spend {
                 clicks: offer.click_cost.max(1),
                 credits: credit + paid,
@@ -243,7 +252,7 @@ impl Seat<'_> {
                 ..Default::default()
             };
             if self
-                .trash_offer_value(self.trash_value(&card, false), paid, cash)
+                .trash_offer_value(self.trash_value(&card, false), paid, cash, 0.)
                 .is_none()
             {
                 continue;

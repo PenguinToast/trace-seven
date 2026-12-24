@@ -342,6 +342,8 @@ impl Player {
 #[derive(Default, Debug, PartialEq)]
 pub struct Trace {
     pub runner_first: bool,
+    /// A visible operation can only affect an absent installed target.
+    pub empty_stake: bool,
     /// The visible instruction stakes only one preventable tag.
     pub single_tag: bool,
     /// An extra effect fires at this paid strength even on a failed trace.
@@ -403,6 +405,12 @@ pub struct Card {
     pub refund: Option<RefundWindow>,
     pub used: Vec<bool>,
     pub rez_cost: Option<i64>,
+    /// Current access fee for an identifiable installed Corp card. Hidden
+    /// slots cannot disclose a price or the existence of a trash option.
+    pub trash_cost: Option<i16>,
+    pub trash_blocked: bool,
+    /// Minimum grip payment of a ready installed zero-credit trash tool.
+    pub access_tool_grip: Option<u8>,
     pub cannot_score: bool,
     /// The underlying override is needed to reconstruct a simulated copy.
     pub score_value: Option<i16>,

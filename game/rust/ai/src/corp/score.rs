@@ -771,6 +771,9 @@ impl Seat<'_> {
                 }
             }
         }
+        // The projection quotes one donor from the current board.
+        // Replan after payment before committing more of its counters.
+        let mut transfer_quoted = false;
         for p in self.hand {
             if self.can_expend_for_score(p, target)
                 && let Some(d) = rules(p)
@@ -844,19 +847,13 @@ impl Seat<'_> {
                 ..
             }) = d.order_rule
             {
-                let n = self
-                    .view
-                    .servers
-                    .iter()
-                    .flat_map(|s| s.ice.iter().chain(&s.root))
-                    .filter(|p| p.uid != target.uid)
-                    .map(|p| p.counters.advancement)
-                    .max()
-                    .unwrap_or_default()
-                    .min(i64::from(*limit));
-                if n == 0 {
+                if transfer_quoted {
                     continue;
                 }
+                let Some((_, n)) = transfer_donor(self.view, target, i64::from(*limit)) else {
+                    continue;
+                };
+                transfer_quoted = true;
                 Move::Place(n)
             } else if let Some(amount) = d.tag_placement() {
                 Move::Tags(amount)

@@ -8,6 +8,9 @@ use trace7_ai::List;
 use trace7_rules::{
     DecisionPoint, Deck, Game, Kind, Occurrence, PrintId, observation::Observation, run,
 };
+mod operations;
+mod rewards;
+mod stalls;
 
 #[derive(Deserialize)]
 struct Registration {
@@ -46,6 +49,8 @@ struct Deal {
     level: u8,
     manual: bool,
     candidate: [bool; 2],
+    #[serde(default)]
+    audit: bool,
 }
 
 #[derive(Default, Serialize)]
@@ -60,6 +65,15 @@ struct Report {
     rd: usize,
     trace: String,
     error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audit: Option<Box<Audit>>,
+}
+
+#[derive(Default, Serialize)]
+struct Audit {
+    operations: operations::Audit,
+    rewards: rewards::Audit,
+    stalls: stalls::Audit,
 }
 
 impl Report {
@@ -125,6 +139,9 @@ fn play(deal: Deal, report: &mut Report) -> Result<(), String> {
         .chain_update(b"policy/")
         .chain_update(&deal.seed);
     let mut trace = Sha256::new();
+    if deal.audit {
+        report.audit = Some(Box::default());
+    }
     for step in 1..=deal.limit {
         if point.game().is_finished() {
             break;
@@ -161,6 +178,16 @@ fn play(deal: Deal, report: &mut Report) -> Result<(), String> {
         serde_json::to_writer(&mut trace, &(side, point.game().offer_terms(selection)))
             .map_err(|e| e.to_string())?;
         trace.update(b"\n");
+        if let Some(audit) = &mut report.audit {
+            let seats = stalls::Seats {
+                deal: &deal,
+                lists: &lists,
+                seed: &seed,
+            };
+            audit.stalls.record(&point, &view, step, index, seats);
+            audit.rewards.record(&point, &view, step, index);
+            audit.operations.record(&point, view, step, index);
+        }
         point.begin_revision(step);
         point = settle(point.play(index)?)?;
         report.decisions = step;

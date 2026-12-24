@@ -2,7 +2,7 @@
 //! earns a payout. Re-evaluate on each offer as earlier rezzes may
 //! have committed another mandatory draw.
 use super::*;
-use trace7_rules::cards::{Event, economy::start::Counts, effects};
+use trace7_rules::cards::{Event, effects};
 
 use trace7_rules::cards::{
     orders::{
@@ -229,11 +229,7 @@ impl Seat<'_> {
                 return Some(0);
             }
             let payout = optional
-                + d.start_income(Counts {
-                    hq: self.view.corp.hand_size,
-                    grip: self.view.runner.hand_size,
-                    hosted: installed.counters.credit + d.credits_loaded_on_rez(),
-                });
+                + self.next_payment(d, installed.counters.credit + d.credits_loaded_on_rez());
             let draws = draw_count(id, Event::TurnStarted);
             if payout <= 0
                 || draws > 0

@@ -190,10 +190,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                             1,
                             2,
                         )),
-                        yes: Branch::new(Answer::Answer, |g| {
-                            g.queue(&[Effect::Runner(RunnerEffect::Power(-1)), Effect::Draw(2)])
-                        }),
-                        no: Branch::new(Answer::Answer, |_| Ok(())),
+                        yes: Branch::steps(Answer::Answer,&[Effect::Runner(RunnerEffect::Power(-1)), Effect::Draw(2)]),
+                        no: Branch::steps(Answer::Answer, &[]),
                     })
                 }),
             ],

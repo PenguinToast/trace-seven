@@ -279,3 +279,42 @@ fn reclamation_names_the_two_recoverable_copies_in_archives() {
         2
     );
 }
+
+#[test]
+fn neither_seat_funds_a_trace_that_cannot_affect_the_board() {
+    // The opponent can still initiate a legal trace with no valid target.
+    // With $8 each, a Corp boost of 2 would guarantee success. Unboosted,
+    // the Runner could match 7. Neither purchase buys anything.
+    let mut p = fixture(BASE, RUNNER, "scapenet", json!(["corroder"]), json!([]));
+    p.game.successful_last_turn = true;
+    p.game.runner.credits = 8;
+    p.game.corp.credits = 9;
+    p.choose(|o| o.kind == "play" && o.id == id("scapenet").ok());
+    let mut bids = Vec::new();
+    settle(&mut p, |v, a| {
+        if let Some(t) = &v.trace {
+            assert!(t.empty_stake);
+            bids.push((v.side, a.amount));
+        }
+    });
+    assert_eq!(bids, vec![(Corp, Some(0)), (Runner, Some(0))]);
+}
+
+#[test]
+fn a_global_trace_reward_survives_an_empty_removal_target() {
+    let mut p = Pilot::open(json!({
+        "side":"corp","clicks":3,"corp":{"identity":BASE,"credits":10,"hand":["scapenet"]},
+        "runner":{"identity":RUNNER,"credits":4},"rig":["corroder"],
+        "servers":[{"id":"remote1","root":[{"id":"aryabhata_tech","rezzed":true}]}]
+    }));
+    p.until_action();
+    p.game.successful_last_turn = true;
+    let a = p.choose(|o| o.kind == "play" && o.id == id("scapenet").ok());
+    assert!(!a.play_warning);
+    settle(&mut p, |v, _| {
+        if let Some(t) = &v.trace {
+            assert!(!t.empty_stake);
+        }
+    });
+    assert_eq!(p.game.runner.credits, 3);
+}

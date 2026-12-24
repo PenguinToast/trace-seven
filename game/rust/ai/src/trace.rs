@@ -122,6 +122,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn trace_price(&self, t: &Trace) -> i64 {
+        if t.empty_stake {
+            return 0;
+        }
         let v = self.view;
         let corp = self.corp();
         let max = v.offers.iter().filter_map(|o| o.amount).max().unwrap_or(0);

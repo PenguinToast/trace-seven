@@ -104,6 +104,16 @@ impl Offer {
                 self.interaction = Some(Interaction::OptionalDraw(Orders::BARE_DRAW));
                 self.answer = Some(yes);
             }
+            // Publish the consequence without either copy's private UID.
+            // Revealing a card to grip is a move, not a draw.
+            Some(Effect::OfferTopToGrip(_)) => {
+                self.answer = Some(yes);
+                self.question = Some(trace7_cards::TurnQuestion::RevealTopToGrip);
+            }
+            Some(Effect::Corp(CorpEffect::OfferExposure { prevent: false, .. })) => {
+                self.answer = Some(yes);
+                self.question = Some(trace7_cards::TurnQuestion::RequestExposure);
+            }
             Some(Effect::OptionalDraw(n)) => {
                 if g.prompt.is_some_and(|p| {
                     p.owner.is_corp() && p.event == Some(crate::Event::TurnStarted)
@@ -288,6 +298,26 @@ impl Offer {
             (choice.yes.instructions(), choice.no.instructions())
         {
             self.interaction = Some(Interaction::OptionalDraw(*n));
+        }
+        if self.question.is_none()
+            && matches!(choice.yes.payment, Payment::Ordinary)
+            && choice.yes.price.credits == 0
+            && choice.yes.price.clicks == 0
+            && matches!(choice.no.instructions(), Some([]))
+        {
+            use trace7_cards::{RunnerEffect, TurnQuestion};
+            self.question = match choice.yes.instructions() {
+                Some([Effect::Take(n)]) => g
+                    .piece(uid)
+                    .map(|p| TurnQuestion::Instruction(Effect::Take(p.credits.min(*n)))),
+                Some([effect @ Effect::Trace(_)]) => Some(TurnQuestion::Instruction(*effect)),
+                Some([Effect::Runner(RunnerEffect::Power(n)), Effect::Draw(cards)]) if *n < 0 => {
+                    u8::try_from(n.unsigned_abs())
+                        .ok()
+                        .map(|cost| TurnQuestion::SpendPowerForDraw(cost, *cards))
+                }
+                _ => None,
+            }
         }
         if let Some(terms) = choice.optional_sabotage() {
             self.interaction = Some(Interaction::OptionalSabotage(terms));

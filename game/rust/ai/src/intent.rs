@@ -110,6 +110,17 @@ pub(crate) enum Payment {
     Breach,
 }
 
+fn transfer_limit(v: &Observation) -> Option<i64> {
+    match rules(v.focus.as_ref()?)?.order_rule? {
+        trace7_rules::cards::orders::Rule::Transfer {
+            ice_only: false,
+            amount_limit: Some((n, _)),
+            ..
+        } => Some(i64::from(*n)),
+        _ => None,
+    }
+}
+
 fn focus(v: &Observation) -> Option<&str> {
     if v.phase != "choice"
         || v.ordering
@@ -624,6 +635,20 @@ impl Intent {
             return Some(i);
         }
         let g = self.goal.as_ref().filter(|g| g.source == source)?;
+        if let Want::Advance(uid) = &g.want
+            && let Some(limit) = transfer_limit(v)
+            && v.offers.iter().any(|o| o.pick_purpose == Some("moveFrom"))
+        {
+            let recipient = v
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .find(|p| &p.uid == uid && crate::agenda(*p) && !p.cannot_score)?;
+            let (donor, _) = crate::corp::transfer_donor(v, recipient, limit)?;
+            return v.offers.iter().position(|o| {
+                o.pick_purpose == Some("moveFrom") && o.card.as_ref() == Some(&donor.uid)
+            });
+        }
         v.offers
             .iter()
             .position(|a| g.want.matches(v, a) == Some(true))
@@ -700,6 +725,15 @@ impl Intent {
             if v.phase == "choice" || v.suggested_funding.is_some() {
                 self.goal = Some(g);
             }
+            return;
+        }
+        // The destination came first. Keep only a confirmed scoring
+        // target through the same operation's donor question.
+        if matches!(g.want, Want::Advance(_))
+            && transfer_limit(v).is_some()
+            && g.want.matches(v, a) == Some(true)
+        {
+            self.goal = Some(g);
             return;
         }
         if matches!(g.want, Want::Install(_))
