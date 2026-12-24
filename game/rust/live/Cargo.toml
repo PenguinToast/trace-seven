@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [features]
-replay-audit = ["checkpoint"]
+replay-audit = ["checkpoint", "trace7-rules/replay-audit"]
 # Archive-only workers do not need the interpreter or printed catalog.
 manual = ["dep:trace7-rules", "dep:trace7-view", "dep:trace7-formats", "dep:serde", "serde_json/raw_value"]
 checkpoint = ["manual", "dep:ciborium", "dep:flate2", "dep:serde", "dep:trace7-entropy", "dep:subtle"]
@@ -13,7 +13,7 @@ checkpoint = ["manual", "dep:ciborium", "dep:flate2", "dep:serde", "dep:trace7-e
 [dependencies]
 trace7-view = { path = "../view", optional = true }
 trace7-heist = { path = "../heist" }
-trace7-archive = { path = "../archive" }
+trace7-archive = { path = "../archive", default-features = false }
 trace7-chance = { path = "../entropy/chance" }
 trace7-rules = { path = "../rules", optional = true }
 trace7-formats = { path = "../formats", optional = true }

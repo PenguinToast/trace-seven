@@ -1,8 +1,9 @@
-//! Read-only compatibility for TypeScript matches without a native successor.
+//! Historical recording projection for matches without a playable successor.
 //! Never deserialize an old save into the live interpreter or return its
 //! private document. Only a completed game can authorize a replay grant.
 //! Reads use the caller's authenticated snapshot. Starting a fresh solo
-//! game holds a shared lock on its original registrations until commit.
+//! game authenticates its original registrations before dealing.
+pub(super) mod sharing;
 use super::{
     ARCHIVE, Result, Side, UNAVAILABLE,
     grants::{Access, View},
@@ -144,9 +145,9 @@ fn available(brief: &Value) -> Result<()> {
     playback::available(brief)
 }
 
-// The summary trigger filters stale guests and limits guest accounts to solo
+// The projection filters stale guests and limits guest accounts to solo
 // records. The document's id and both seat owners must also agree. A pruned
-// match has a history result only, with no read of its step table.
+// match has a history result only, with no read of its recording.
 pub(super) async fn games(
     db: &(impl GenericClient + Sync),
     owner: &str,
@@ -157,7 +158,7 @@ pub(super) async fn games(
     let rows = db
         .query(
             "SELECT id,c,r,data,(m.summary).finished AS finished,(m.summary).pruned AS pruned
-         FROM matches m
+         FROM archived_matches m
          WHERE (c=$1 OR r=$1)
            AND NOT EXISTS (SELECT 1 FROM native_matches n WHERE n.id=m.id)
            AND ($4 OR (NOT (m.summary).finished AND NOT (m.summary).pruned
@@ -196,27 +197,15 @@ pub(super) async fn for_player(
     read(tx, &identity.owner, op, p).await
 }
 
-async fn owned(
-    tx: &Transaction<'_>,
-    owner: &str,
-    id: &str,
-    lock: bool,
-) -> Result<(Row, Recording)> {
+async fn owned(tx: &Transaction<'_>, owner: &str, id: &str) -> Result<(Row, Recording)> {
     let at = now() as i64;
-    let query = "SELECT id,c,r,data,(m.summary).finished AS finished,(m.summary).pruned AS pruned
-          FROM matches m WHERE id=$1 AND (c=$2 OR r=$2)
+    let query = "SELECT id,c,r,data,replay_links,(m.summary).finished AS finished,(m.summary).pruned AS pruned
+          FROM archived_matches m WHERE id=$1 AND (c=$2 OR r=$2)
           AND NOT EXISTS (SELECT 1 FROM native_matches n WHERE n.id=m.id)
           AND coalesce((m.summary).guest_expires > $3,true)
           AND ((m.summary).kind='solo' OR EXISTS (SELECT 1 FROM accounts WHERE owner=$2))";
-    let locked;
-    let sql = if lock {
-        locked = format!("{query} FOR SHARE OF m");
-        &locked[..]
-    } else {
-        query
-    };
     let row = tx
-        .query_opt(sql, &[&id, &owner, &at])
+        .query_opt(query, &[&id, &owner, &at])
         .await
         .map_err(database)?
         .ok_or(UNAVAILABLE)?;
@@ -239,7 +228,7 @@ pub(in crate::native) async fn solo_registration(
     player: &Seat,
     id: &str,
 ) -> Result<SoloRegistration> {
-    let (row, recording) = owned(tx, &player.owner, id, true).await?;
+    let (row, recording) = owned(tx, &player.owner, id).await?;
     let brief = recording.brief;
     let side = recording.consent.actor();
     let data: &str = row.try_get("data").map_err(database)?;
@@ -258,6 +247,10 @@ pub(in crate::native) async fn solo_registration(
     {
         return Err(UNAVAILABLE.into());
     }
+    available(&brief)?;
+    recordings::authenticate_match(tx, id)
+        .await
+        .map_err(|_| ARCHIVE)?;
     available(&brief)?;
     let result = super::GameResult::deserialize(&brief["winner"]).map_err(|_| ARCHIVE)?;
     if (result == super::GameResult::Draw) != (brief["winCondition"] == "simultaneousPoints") {
@@ -283,7 +276,7 @@ pub(in crate::native) async fn solo_registration(
 
 async fn read(tx: &Transaction<'_>, owner: &str, op: &str, p: &Value) -> Result<Value> {
     let id = p["match"].as_str().ok_or(UNAVAILABLE)?;
-    let (row, recording) = owned(tx, owner, id, false).await?;
+    let (row, recording) = owned(tx, owner, id).await?;
     let brief = &recording.brief;
     if brief["winner"].is_null() && !matches!(op, "watch" | "log") {
         return Err(UNAVAILABLE.into());
@@ -365,45 +358,21 @@ async fn read_branch(
 
     // Follow real parent pointers. Pinned positions from an abandoned fork
     // may still have bytes, and numeric revision order alone is insufficient.
-    let retained = recordings::retained(tx, id).await.map_err(database)?;
-    let rows = if retained.is_some() {
-        Vec::new()
-    } else {
-        tx.query(
-            "WITH RECURSIVE path(rev) AS (
-           SELECT $2::int
-           UNION ALL SELECT s.parent FROM steps s JOIN path p ON p.rev=s.rev
-           WHERE s.id=$1 AND s.parent>=0 AND s.parent<s.rev
-         )
-         SELECT rev,s.parent,s.side,s.frame FROM path JOIN steps s USING(rev)
-           WHERE s.id=$1 ORDER BY rev",
-            &[&id, &header.head],
-        )
+    let retained = recordings::retained(tx, id)
         .await
         .map_err(database)?
-    };
+        .ok_or(ARCHIVE)?;
     let op = op.to_owned();
     let request = p.clone();
     // The verified state tree shares immutable nodes via Rc. Construct it
     // after all awaits, and keep decompression off the socket executor.
     tokio::task::spawn_blocking(move || {
-        let frames = match retained {
-            Some(row) => {
-                recordings::branch(row, request["match"].as_str().ok_or(ARCHIVE)?, header.head)
-                    .map_err(|_| ARCHIVE)?
-            }
-            None => rows
-                .into_iter()
-                .map(|row| {
-                    Ok(recordings::Frame {
-                        rev: row.try_get("rev").map_err(database)?,
-                        parent: row.try_get("parent").map_err(database)?,
-                        bytes: row.try_get("frame").map_err(database)?,
-                        actor: row.try_get("side").map_err(database)?,
-                    })
-                })
-                .collect::<Result<Vec<_>>>()?,
-        };
+        let frames = recordings::branch(
+            retained,
+            request["match"].as_str().ok_or(ARCHIVE)?,
+            header.head,
+        )
+        .map_err(|_| ARCHIVE)?;
         respond(&op, &request, brief, header, projection, frames)
     })
     .await
@@ -604,14 +573,15 @@ fn caption(movement: &Value) -> Result<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
+    mod links;
     use super::*;
     use flate2::{Compression, write::ZlibEncoder};
     use std::{io::Write, path::Path};
 
     // A small logical v3 branch with a pinned fork at rev 1. The terminal
     // frame omits recordedAt, as many earlier archives did.
-    fn frame(opening: bool) -> Vec<u8> {
+    pub(in crate::native) fn frame(opening: bool) -> Vec<u8> {
         let own = json!({"identity":{"uid":"identity"},"deck":3,"hand":[],"discard":[],"scored":[],"other":[]});
         let mut view = json!({
             "side":{"$v":[5,"corp",2,"runner"]},"active":"corp","decision":"corp","turn":1,
@@ -655,7 +625,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires checkout-local PostgreSQL"]
-    async fn an_unconverted_game_exposes_only_its_owners_recorded_seat_until_cutover() {
+    async fn an_unfinished_recording_exposes_only_its_owners_recorded_seat() {
         use crate::native::{matches::store::listing, testdb};
         testdb::isolated(|mut db| async move {
             let tx = db.transaction().await.unwrap();
@@ -665,21 +635,13 @@ mod tests {
                 "seats":{"corp":{"owner":"AI","name":"Corp"},
                     "runner":{"owner":"player","name":"Runner"}}
             });
-            tx.execute(
-                "INSERT INTO matches(id,c,r,data) VALUES ('pending','AI','player',$1)",
-                &[&saved.to_string()],
-            )
-            .await
-            .unwrap();
-            // The requested revision is deliberately not the saved head.
-            // There are bytes at rev 5 on an abandoned fork.
-            tx.execute(
-                "INSERT INTO steps(id,rev,parent,side,frame) VALUES
-                    ('pending',0,-1,NULL,$1), ('pending',5,0,'corp','abandoned')",
-                &[&frame(true)],
-            )
-            .await
-            .unwrap();
+            let pending = || {
+                vec![
+                    (0, -1, None, frame(true), false),
+                    (5, 0, Some("corp".into()), b"abandoned".to_vec(), false),
+                ]
+            };
+            recordings::test_archive(&tx, &saved, pending()).await;
             let p = json!({"match":"pending","branch":2,"revision":5,"perspective":"omni"});
             let open = listing(&tx, "player", "openMatches", &Value::Null)
                 .await
@@ -706,9 +668,7 @@ mod tests {
                 assert!(read(&tx, owner, "watch", &p).await.is_err());
             }
             saved["openExpiresAt"] = 1.into();
-            tx.execute("UPDATE matches SET data=$1", &[&saved.to_string()])
-                .await
-                .unwrap();
+            recordings::test_archive(&tx, &saved, pending()).await;
             assert!(games(&tx, "player", 10, false).await.unwrap().is_empty());
             assert_eq!(
                 games(&tx, "player", 10, true).await.unwrap()[0].brief["openExpired"],
@@ -719,9 +679,7 @@ mod tests {
             // A native game takes precedence even if the old seat lost
             // access. A lookup miss must never fall back to that seat.
             saved.as_object_mut().unwrap().remove("openExpiresAt");
-            tx.execute("UPDATE matches SET data=$1", &[&saved.to_string()])
-                .await
-                .unwrap();
+            recordings::test_archive(&tx, &saved, pending()).await;
             tx.execute(
                 "INSERT INTO native_matches(id,data,owners,updated)
                 VALUES ('pending','{}', ARRAY['new-owner','AI'],8)",
@@ -746,24 +704,15 @@ mod tests {
             let data=json!({"id":"old","branch":1,"head":2,"revision":2,"winner":"runner",
                 "at":8,"lastActiveAt":now(),"version":"old-build","title":"Earlier","votes":[],"shares":[],
                 "seed":"private-seed","seats":{"corp":{"owner":"AI","name":"C"},"runner":{"owner":"player","name":"R"}}});
-            db.execute("INSERT INTO matches(id,c,r,data) VALUES('old','AI','player',$1)",&[&data.to_string()]).await.unwrap();
-            db.execute("INSERT INTO steps(id,rev,parent,side,frame) VALUES ('old',0,-1,NULL,$1),('old',2,0,'corp',$2)",
-                &[&frame(true),&frame(false)]).await.unwrap();
+            recordings::test_archive(&db,&data,vec![(0,-1,None,frame(true),false),(2,0,Some("corp".into()),frame(false),false)]).await;
             assert_eq!(preflight::check(&mut db,0).await.unwrap(),preflight::Counts::default());
             let snapshot=player.send("watch",json!({"match":"old"})).await;
             assert_eq!(snapshot["view"]["winner"],"runner");
-            recordings::copy_test_match(&mut db,"old").await.unwrap();
-            recordings::copy_test_match(&mut db,"old").await.unwrap();
-            db.execute("UPDATE steps SET frame='corrupt' WHERE id='old' AND rev=2",&[]).await.unwrap();
-            assert!(recordings::copy_test_match(&mut db,"old").await.is_err());
-            assert_eq!(player.send("watch",json!({"match":"old"})).await, snapshot);
             db.execute("UPDATE native_archives SET payload=set_byte(payload,0,0) WHERE id='old'",&[]).await.unwrap();
-            db.execute("UPDATE steps SET frame=$1 WHERE id='old' AND rev=2",&[&frame(false)]).await.unwrap();
-            assert!(recordings::copy_test_match(&mut db,"old").await.is_err());
             assert!(player.request("watch",json!({"match":"old"}),"bad-seal").await.is_err());
             let args=json!({"match":"old","revision":2,"branch":1,"to":0});
             assert!(player.request("rewind",args,"legacy-undo").await.is_err());
-            let after:Value=db.query_one("SELECT data::jsonb FROM matches WHERE id='old'",&[]).await.unwrap().get(0);
+            let after:Value=db.query_one("SELECT data::jsonb FROM archived_matches WHERE id='old'",&[]).await.unwrap().get(0);
             assert_eq!(after,data);
             assert!(db.query("SELECT 1 FROM native_matches",&[]).await.unwrap().is_empty());
         }).await;
@@ -793,21 +742,29 @@ mod tests {
             CREATE TYPE pg_temp.summary AS (finished bool,guest_expires bigint,at bigint,kind text,open_expires bigint,replay_expires bigint,pruned bool);
             CREATE TEMP TABLE native_matches(id text,data jsonb);
             CREATE TEMP TABLE admin_reports(id text, context jsonb);
-            CREATE TEMP TABLE matches(id text,c text,r text,data text,summary summary,puzzle_id text);
-            CREATE TEMP TABLE steps(id text,rev integer,parent integer,side text,frame bytea);
-            CREATE TEMP TABLE native_archives(kind text,id text,metadata jsonb,payload bytea);
+            CREATE TEMP TABLE archived_matches(id text,c text,r text,data text,summary summary,puzzle_id text,retained int[] DEFAULT ARRAY[0,1,2],replay_links jsonb);
+
+            CREATE TEMP TABLE native_archives(kind text,id text,metadata jsonb,payload bytea,retained int[],reported int[],primary key(kind,id));
             INSERT INTO accounts VALUES ('player')").await.unwrap();
         let mut m = json!({"id":"old","branch":1,"head":2,"revision":2,"winner":"runner","title":"Past game",
             "at":8,"lastActiveAt":now(),"version":"old-build","room":"table","votes":[],"shares":[],"seed":"private-seed",
             "seats":{"corp":{"owner":"opponent","name":"C"},"runner":{"owner":"player","name":"R"}}});
         tx.execute(
-            "INSERT INTO matches VALUES('old','opponent','player',$1,(true,NULL,8,'public',NULL,NULL,false),NULL)",
+            "INSERT INTO archived_matches VALUES('old','opponent','player',$1,(true,NULL,8,'public',NULL,NULL,false),NULL)",
             &[&m.to_string()],
         )
         .await
         .unwrap();
-        tx.execute("INSERT INTO steps VALUES ('old',0,-1,NULL,$1),('old',1,0,'runner','pinned'),('old',2,0,'corp',$2)",
-            &[&frame(true),&frame(false)]).await.unwrap();
+        recordings::test_archive(
+            &tx,
+            &m,
+            vec![
+                (0, -1, None, frame(true), true),
+                (1, 0, Some("runner".into()), b"pinned".to_vec(), true),
+                (2, 0, Some("corp".into()), frame(false), false),
+            ],
+        )
+        .await;
         let p =
             json!({"match":"old","branch":1,"revision":2,"formatVersion":3,"perspective":"runner"});
         let list = games(&tx, "player", 10, true).await.unwrap();
@@ -857,7 +814,7 @@ mod tests {
                 .await
                 .is_err()
         );
-        tx.batch_execute("UPDATE matches SET summary.pruned=true")
+        tx.batch_execute("UPDATE archived_matches SET summary.pruned=true")
             .await
             .unwrap();
         assert!(
@@ -865,7 +822,7 @@ mod tests {
                 .await
                 .is_err()
         );
-        tx.batch_execute("UPDATE matches SET summary.pruned=false")
+        tx.batch_execute("UPDATE archived_matches SET summary.pruned=false")
             .await
             .unwrap();
         let points = read(&tx, "player", "history", &omni).await.unwrap();
@@ -881,14 +838,14 @@ mod tests {
         assert!(point.get("free").is_none());
         m["shares"] = json!(["runner"]);
         m["grantedView"] = "corp".into();
-        tx.execute("UPDATE matches SET data=$1", &[&m.to_string()])
+        tx.execute("UPDATE archived_matches SET data=$1", &[&m.to_string()])
             .await
             .unwrap();
         assert!(read(&tx, "player", "replay", &other).await.is_err());
         assert!(read(&tx, "player", "replay", &omni).await.is_err());
         assert!(read(&tx, "player", "replay", &p).await.is_ok());
         m["shares"] = json!(["corp"]);
-        tx.execute("UPDATE matches SET data=$1", &[&m.to_string()])
+        tx.execute("UPDATE archived_matches SET data=$1", &[&m.to_string()])
             .await
             .unwrap();
         let granted = read(&tx, "player", "replay", &other).await.unwrap();
@@ -896,7 +853,7 @@ mod tests {
         assert!(read(&tx, "player", "replay", &omni).await.is_err());
         assert!(read(&tx, "player", "history", &p).await.is_err());
         m["shares"] = json!(["runner", "corp"]);
-        tx.execute("UPDATE matches SET data=$1", &[&m.to_string()])
+        tx.execute("UPDATE archived_matches SET data=$1", &[&m.to_string()])
             .await
             .unwrap();
         let full = read(&tx, "player", "replay", &other).await.unwrap();
@@ -925,7 +882,7 @@ mod tests {
         m["shares"] = json!([]);
         m.as_object_mut().unwrap().remove("grantedView");
         m["replayRevealed"] = true.into();
-        tx.execute("UPDATE matches SET data=$1", &[&m.to_string()])
+        tx.execute("UPDATE archived_matches SET data=$1", &[&m.to_string()])
             .await
             .unwrap();
         assert!(read(&tx, "player", "replay", &omni).await.is_err());
@@ -933,7 +890,7 @@ mod tests {
         assert!(read(&tx, "player", "history", &p).await.is_err());
         m["replayRevealed"] = false.into();
         m["lastActiveAt"] = 1.into();
-        tx.execute("UPDATE matches SET data=$1", &[&m.to_string()])
+        tx.execute("UPDATE archived_matches SET data=$1", &[&m.to_string()])
             .await
             .unwrap();
         assert!(
@@ -945,7 +902,7 @@ mod tests {
         assert!(read(&tx, "player", "replay", &p).await.is_ok());
         m["shares"] = json!(["corp", "runner"]);
         m["replayExpiresAt"] = 1.into();
-        tx.execute("UPDATE matches SET data=$1", &[&m.to_string()])
+        tx.execute("UPDATE archived_matches SET data=$1", &[&m.to_string()])
             .await
             .unwrap();
         assert!(
@@ -961,10 +918,10 @@ mod tests {
                 .contains("expired")
         );
         m.as_object_mut().unwrap().remove("replayExpiresAt");
-        tx.execute("UPDATE matches SET data=$1", &[&m.to_string()])
+        tx.execute("UPDATE archived_matches SET data=$1", &[&m.to_string()])
             .await
             .unwrap();
-        tx.execute("UPDATE steps SET frame='invalid' WHERE rev=0", &[])
+        tx.execute("UPDATE native_archives SET payload='invalid'", &[])
             .await
             .unwrap();
         assert!(read(&tx, "player", "replay", &p).await.is_err());

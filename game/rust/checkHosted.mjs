@@ -3,6 +3,7 @@
 // do not use ./postgres. A throwaway cluster lets us test real login roles,
 // including inherited privileges, without attaching to any existing database.
 import assert from 'node:assert/strict'
+import { version28 } from '../deploy/upgrade-fixture.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -40,7 +41,7 @@ const runtime = 'hosted_runtime'
 const host = 'game.test'
 const alias = 'mirror.test'
 const port = '55432' // Unix socket name inside a unique, private directory
-const dsn = role => 'postgresql://' + role + '@localhost:' + port + '/drill?host=' + encodeURIComponent(root)
+const dsn = (role, database = 'drill') => 'postgresql://' + role + '@localhost:' + port + '/' + database + '?host=' + encodeURIComponent(root)
 const serve = {
   ...env, DATABASE_URL: dsn(runtime),
   HOST: '127.0.0.1', PORT: '0', PUBLIC_ORIGIN: 'https://' + host, PUBLIC_ORIGIN_ALIASES: 'https://' + alias,
@@ -67,8 +68,8 @@ function sql(query, role = owner, db = 'drill') {
   return pg('psql', ['-XqAtw', '-v', 'ON_ERROR_STOP=1', '-h', root, '-p', port, '-U', role, '-d', db], query)
 }
 
-function initialize(login = runtime, rejected) {
-  invoke(init, [], { cwd: game, env: { ...env, DATABASE_URL: dsn(owner), GAME_RUNTIME_ROLE: login } }, rejected)
+function initialize(login = runtime, rejected, database = 'drill') {
+  invoke(init, [], { cwd: game, env: { ...env, DATABASE_URL: dsn(owner, database), GAME_RUNTIME_ROLE: login } }, rejected)
 }
 
 // A real TypeScript save, created with the v25 runtime role before the handoff.
@@ -84,48 +85,57 @@ async function priorGuest(db) {
     runner: { owner: 'AI', name: 'Operator', ready: true, deck: decks['starter-runner'] },
   }, 'Skirmish', { level: 1 })
   const { frame } = await store.head(game)
-  return { match: game.id, cookie: '__Host-trace7-guest=' + token, hand: frame.corp.corp.hand.map(c => c.id) }
+  assert.ok(frame.corp.corp.hand.length > 0)
 }
 
-// Rehearse the one-time writer transition with the reference replica's
-// actual schema checks. Both logins connect only to the disposable cluster.
-async function writerTransition() {
+// Start from the genuine reference ledger and extend it to the last Rust
+// schema with original storage. No prior installation is modified in place.
+async function writerTransition(database, populated) {
   const { initializeDatabase, verifyRuntimeSchema } = await import('../server/initialize.ts')
-  const login = user => new Client({ user, database: 'drill', host: root, port: Number(port), ssl: false })
-  const legacy = login(runtime)
+  sql('CREATE DATABASE ' + database + ' OWNER hosted_owner', 'bootstrap', 'postgres')
+  sql('ALTER SCHEMA public OWNER TO hosted_owner; REVOKE CREATE ON SCHEMA public FROM PUBLIC', 'bootstrap', database)
+  const login = user => new Client({ user, database, host: root, port: Number(port), ssl: false })
+  const prior = login(runtime)
   const admin = login(owner)
-  await legacy.connect()
+  await admin.connect()
   try {
-    await admin.connect()
-    // Restore the pre-native shape, preserving the published ledger and signing key.
-    sql(`DROP TABLE native_archives, native_bootstrap, native_rooms, native_steps, native_matches;
-         DELETE FROM netrunner_migrations WHERE version > 25`)
     const oldInit = () => initializeDatabase(admin, runtime, { dedicatedRole: true })
     await oldInit()
+    await prior.connect()
+    await verifyRuntimeSchema(prior)
+    if (populated) {
+      await prior.query("INSERT INTO rooms(id,data) VALUES ('unverified','{}')")
+      if (!flags.has('--init-only')) await priorGuest(prior)
+    }
+    await admin.query(version28(runtime))
+    await assert.rejects(verifyRuntimeSchema(prior), /newer game release/)
+    const inspect = query => sql(query, owner, database)
+    const fingerprint = () => inspect(`
+      SELECT max(version), (SELECT xmin FROM choice_signing WHERE id AND octet_length(secret)=32),
+             (SELECT count(*) FROM rooms), (SELECT count(*) FROM matches), (SELECT count(*) FROM steps)
+      FROM netrunner_migrations`)
+    const before = fingerprint()
+    const keyVersion = before.split('|')[1]
+    assert.ok(keyVersion)
     const lease = "SELECT pg_advisory_lock_shared(hashtext('netrunner'),hashtext(current_schema()))"
-    await legacy.query(lease)
-    await verifyRuntimeSchema(legacy)
-    initialize(runtime, /Stop the active Netrunner writer/)
-    await verifyRuntimeSchema(legacy)
-    assert.equal(sql("SELECT max(version), to_regclass('native_matches') IS NULL FROM netrunner_migrations"), '25|t')
-    if (!flags.has('--init-only')) rejected(dsn(runtime), /Run trace7-init/)
-
-    const pending = flags.has('--init-only') ? null : await priorGuest(legacy)
-    await legacy.query('SELECT pg_advisory_unlock_all()')
-    initialize()
-    await legacy.query(lease)
-    await assert.rejects(verifyRuntimeSchema(legacy), /newer game release/)
+    await prior.query(lease)
+    initialize(runtime, /Stop the active Netrunner writer/, database)
+    assert.equal(fingerprint(), before)
+    if (!flags.has('--init-only')) rejected(dsn(runtime, database), /Run trace7-init/)
+    await prior.query('SELECT pg_advisory_unlock_all()')
+    if (populated) {
+      initialize(runtime, /Verify the archive conversion and recovery drill/, database)
+      assert.equal(fingerprint(), before)
+      return
+    }
+    initialize(runtime, undefined, database)
+    assert.equal(inspect('SELECT minimum_runtime FROM netrunner_migrations WHERE version=29'), '29')
+    assert.equal(inspect('SELECT xmin FROM choice_signing WHERE id AND octet_length(secret)=32'), keyVersion)
+    assert.equal(inspect("SELECT to_regclass('matches') IS NULL AND to_regclass('rooms') IS NULL"), 't')
+    await assert.rejects(verifyRuntimeSchema(prior), /newer game release/)
     await assert.rejects(oldInit(), /newer game release/)
-    // Model a v27 replica by keeping the shared writer lease during upgrade.
-    sql('DROP TABLE native_archives; DELETE FROM netrunner_migrations WHERE version=28')
-    if (!flags.has('--init-only')) rejected(dsn(runtime), /Run trace7-init/)
-    initialize()
-    assert.equal(sql('SELECT minimum_runtime FROM netrunner_migrations WHERE version=28'), '27')
-    initialize()
-    console.log('Legacy writer blocks the first switch, then legacy startup and rollback are rejected')
-    return pending
   } finally {
-    await Promise.all([legacy.end(), admin.end()])
+    await Promise.all([prior.end(), admin.end()])
   }
 }
 
@@ -154,11 +164,12 @@ async function prepare() {
   const fingerprint = () => sql("SELECT count(*), max(version), md5(string_agg(checksum, ',' ORDER BY version))," +
     " (SELECT xmin FROM choice_signing WHERE id AND octet_length(secret)=32) FROM netrunner_migrations")
   const first = fingerprint()
-  assert.match(first, /^28\|28\|[0-9a-f]{32}\|[0-9]+$/)
+  assert.match(first, /^29\|29\|[0-9a-f]{32}\|[0-9]+$/)
   initialize()
   assert.equal(fingerprint(), first, 'A second init changed the ledger or signing row')
-  const pending = await writerTransition()
-  assert.equal(fingerprint(), first, 'Cutover changed historical checksums or the signing key')
+  await writerTransition('populated', true)
+  await writerTransition('upgrade', false)
+  console.log('A live writer and unverified originals blocked retirement. Empty storage upgraded and rejected rollback.')
   assert.equal(sql(`
     SELECT current_user='hosted_runtime'
       AND NOT has_database_privilege(current_database(),'CREATE')
@@ -169,8 +180,18 @@ async function prepare() {
       AND has_table_privilege('native_bootstrap','INSERT')
       AND NOT has_table_privilege('native_bootstrap','UPDATE,DELETE')
       AND has_table_privilege('native_archives','SELECT')
-      AND has_table_privilege('native_archives','INSERT')
-      AND NOT has_any_column_privilege('native_archives','UPDATE')
+      AND NOT has_table_privilege('native_archives','INSERT')
+      AND has_column_privilege('native_archives','claimed_name','UPDATE')
+      AND has_column_privilege('native_archives','abandoned','UPDATE')
+      AND has_column_privilege('native_archives','replay_links','UPDATE')
+      AND has_column_privilege('archived_matches','replay_links','SELECT')
+      AND NOT has_column_privilege('native_archives','metadata','UPDATE')
+      AND NOT has_column_privilege('native_archives','payload','UPDATE')
+      AND has_table_privilege('archived_matches','SELECT')
+      AND NOT has_table_privilege('archived_matches','INSERT,UPDATE,DELETE')
+      AND to_regclass('rooms') IS NULL AND to_regclass('matches') IS NULL
+      AND to_regclass('steps') IS NULL AND to_regclass('decisions') IS NULL
+      AND to_regclass('puzzle_snapshots') IS NULL
       AND NOT has_table_privilege('native_archives','DELETE,TRUNCATE')
       AND NOT has_table_privilege('native_steps','TRUNCATE')
       AND NOT has_column_privilege('bug_reports','description','SELECT')
@@ -188,7 +209,6 @@ async function prepare() {
   initialize(runtime, /excessive runtime database privileges/)
   sql('REVOKE UPDATE(payload) ON native_archives FROM unsafe_member')
   console.log('Managed bootstrap twice, stable key, role inheritance and minimum grants passed')
-  return pending
 }
 
 function rejected(url, reason) {
@@ -205,9 +225,24 @@ function startupChecks() {
   sql('REVOKE INSERT ON native_bootstrap FROM hosted_runtime')
   rejected(dsn(runtime), /runtime database grants are incomplete/)
   sql('GRANT INSERT ON native_bootstrap TO hosted_runtime')
-  sql('REVOKE INSERT ON native_archives FROM hosted_runtime')
+  sql('REVOKE SELECT ON archived_matches FROM hosted_runtime')
   rejected(dsn(runtime), /runtime database grants are incomplete/)
-  initialize()
+  sql('GRANT SELECT ON archived_matches TO hosted_runtime')
+  for (const column of ['claimed_name', 'abandoned', 'replay_links']) {
+    sql(`REVOKE UPDATE(${column}) ON native_archives FROM hosted_runtime`)
+    rejected(dsn(runtime), /runtime database grants are incomplete/)
+    initialize()
+    assert.equal(sql(`SELECT has_column_privilege('native_archives','${column}','UPDATE')`, runtime), 't')
+  }
+  const check = (env, rejected) => invoke(server, ['--check-archives'], { cwd: game, env }, rejected)
+  check({ ...serve, GAME_MULTI_ACTIVE: '' }, /Expected --check-archives on a managed database/)
+  // Even a room with a plausible header must have an authentic recording.
+  sql(`INSERT INTO native_archives(kind,id,metadata,payload)
+    VALUES ('room','damaged','{"data":"{}","c":null,"r":null,"puzzle":null}',
+            decode('54375201' || repeat('00',35),'hex'))`)
+  check(serve, /Archive verification failed/)
+  assert.equal(sql("SELECT count(*) FROM native_archives WHERE kind='room' AND id='damaged'"), '1')
+  sql("DELETE FROM native_archives WHERE kind='room' AND id='damaged'")
   console.log('Server rejected owner login, empty schema and incomplete grants')
 }
 
@@ -367,23 +402,25 @@ async function session(replica, cookie, identity = {}, denied = false) {
   }
 }
 
-async function resumeGuest(first, second, { match, cookie, hand }) {
-  // This is the only match in the prior store. The first Rust boot
-  // and both replicas' startup checks must leave its pending deal alone.
-  const count = () => sql('SELECT count(*) FROM matches m JOIN native_matches USING (id)')
-  assert.equal(count(), '0')
-  const a = await session(first, cookie)
-  const b = await session(second, cookie)
-  const { brief, view, step, readOnly } = await a.command('watch', { match })
+async function resumeGuest(first, second) {
+  const guest = cookie(await request(first, '/api/account'), '__Host-trace7-guest')
+  const a = await session(first, guest)
+  const match = await a.command('solo', {
+    side: 'corp', deck: JSON.parse(readFileSync('data/decks.json', 'utf8'))['starter-corp'],
+    enemy: 'starter-runner', level: 1, opponentSteps: true,
+  })
+  const opened = await a.command('watch', { match })
+  const b = await session(second, guest)
+  const { brief, view, step, readOnly } = await b.command('watch', { match })
   assert.ok(!readOnly && brief.side === 'corp')
-  assert.deepEqual(view.corp.hand.map(c => c.id), hand)
+  assert.equal(step, opened.step)
+  assert.deepEqual(view.corp.hand.map(c => c.id), opened.view.corp.hand.map(c => c.id))
   assert.ok(view.runner.hand.every(c => !c.id))
-  assert.equal(count(), '1')
   const key = view.actions.find(o => o.kind === 'keep').key
-  await a.command('move', { match, revision: brief.revision, branch: brief.branch, key })
-  assert.ok((await b.command('watch', { match })).step > step)
-  assert.equal(count(), '1')
-  console.log('A pre-switch guest recovered the opening and played across two Rust replicas')
+  await b.command('move', { match, revision: brief.revision, branch: brief.branch, key })
+  assert.ok((await a.command('watch', { match })).step > step)
+  assert.equal(sql('SELECT count(*) FROM native_matches'), '1')
+  console.log('The returning guest kept the same hand and played across two Rust replicas')
 }
 
 async function transfer(first, second) {
@@ -477,13 +514,17 @@ process.once('SIGINT', () => process.exit(130))
 process.once('SIGTERM', () => process.exit(143))
 
 try {
-  const pending = await prepare()
+  await prepare()
   if (!flags.has('--init-only')) {
     startupChecks()
     const first = await start(false)
     const second = await start(true)
     await proxyChecks(first)
-    await resumeGuest(first, second, pending)
+    await resumeGuest(first, second)
+    initialize()
+    assert.equal(invoke(server, ['--check-archives'], { cwd: game, env: serve }),
+      'Verified 0 match archives.\nVerified 0 room archives.')
+    assert.equal(JSON.parse(invoke(server, ['--check-saves'], { cwd: game, env: serve })).blocked, 0)
     await transfer(first, second)
   }
 } finally {

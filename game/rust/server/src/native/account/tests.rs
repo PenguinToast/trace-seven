@@ -1,10 +1,11 @@
 use super::*;
+use crate::native::testdb::kdf;
 
 mod auth;
 mod browser;
 pub(super) mod earned;
 mod email;
-mod kdf;
+mod recordings;
 mod replicas;
 mod retention;
 tokio::task_local! { pub(super) static REGISTRATION: bool; }
@@ -75,7 +76,7 @@ async fn exercise(db: &mut Client) {
         ("expired", owner, 1),
         ("other", "another", 9_000_000_000_000),
     ] {
-        let game = json!({"guestExpiresAt":expires,"seats":{"corp":{"owner":"AI"},"runner":{"owner":seat,"account":false}}});
+        let game = json!({"id":key,"guestExpiresAt":expires,"seats":{"corp":{"owner":"AI"},"runner":{"owner":seat,"account":false}}});
         db.execute(
             "INSERT INTO native_matches(id,data,owners,updated) VALUES($1,$2,ARRAY[$3::text],1)",
             &[&key, &game, owner],
@@ -83,16 +84,33 @@ async fn exercise(db: &mut Client) {
         .await
         .unwrap();
     }
-    let legacy = json!({"at":8,"guestExpiresAt":9_000_000_000_000i64,"seats":{
-        "runner":{"owner":"AI"},"corp":{"owner":owner,"account":false}
-    }});
-    db.execute(
-        "INSERT INTO matches(id,c,r,data) VALUES('legacy',$1,'AI',$2),
-             ('live',$1,'AI',$2),('other',$1,'AI',$2)",
-        &[owner, &legacy.to_string()],
-    )
-    .await
-    .unwrap();
+    let original = json!({"id":"legacy","at":8,"guestExpiresAt":9_000_000_000_000i64,
+        "winner":"corp","seats":{"runner":{"owner":"AI"},"corp":{"owner":owner,"account":false}}});
+    for id in [
+        "legacy", "live", "other", "stale", "elapsed", "solved", "mismatch", "wrong-id",
+    ] {
+        let mut game = original.clone();
+        game["id"] = json!(id);
+        match id {
+            "stale" => game["guestExpiresAt"] = json!(1),
+            "elapsed" | "solved" => {
+                game.as_object_mut().unwrap().remove("winner");
+                game["openExpiresAt"] = json!(1);
+                game["puzzle"] = json!("pocket-change");
+                game["solved"] = json!(id == "solved");
+            }
+            "mismatch" => game["seats"]["corp"]["owner"] = json!("another"),
+            "wrong-id" => game["id"] = json!("legacy"),
+            _ => {}
+        }
+        db.execute(
+            "INSERT INTO native_archives(kind,id,metadata,payload)
+             VALUES('match',$1,jsonb_build_object('c',$2::text,'r','AI','data',$3::text,'puzzle',null),'')",
+            &[&id, owner, &game.to_string()],
+        )
+        .await
+        .unwrap();
+    }
     let proof = capture_verification(db).await;
     let signup = json!({
         "emailToken":proof, "token":browser, "username":"Guest_23", "password":"orbit!F6 café 711",
@@ -130,17 +148,33 @@ async fn exercise(db: &mut Client) {
         assert_eq!(game.get("guestExpiresAt").is_none(), claimed);
         assert_eq!(game["seats"]["runner"]["account"], claimed);
     }
+    // The native seat wins even if an archive has a valid earlier owner.
+    // A solved puzzle remains claimable beyond the ordinary play deadline.
+    let claimed: Vec<String> = db
+        .query_one(
+            "SELECT array_agg(id ORDER BY id) FROM native_archives WHERE claimed_name='Guest_23'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(claimed, ["legacy", "solved"]);
     let legacy: Value = db
-        .query_one("SELECT data::jsonb FROM matches WHERE id='legacy'", &[])
+        .query_one(
+            "SELECT data::jsonb FROM archived_matches WHERE id='legacy'",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
     assert!(legacy.get("guestExpiresAt").is_none());
     assert_eq!(legacy["seats"]["corp"]["account"], true);
     assert_eq!(legacy["seats"]["corp"]["name"], "Guest_23");
-    // Changing a guest seat affects only the authoritative record.
     let frozen: Value = db
-        .query_one("SELECT data::jsonb FROM matches WHERE id='live'", &[])
+        .query_one(
+            "SELECT data::jsonb FROM archived_matches WHERE id='live'",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
@@ -182,14 +216,16 @@ async fn exercise(db: &mut Client) {
     assert_eq!(stale.body["data"]["seenTips"], json!(["discord"]));
     // An earlier owner in the source table cannot claim a tip using
     // a game whose current player is someone else.
-    let stale_seat = post(
-        db,
-        "profile",
-        Some(token),
-        json!({"user":"Guest_23","claimTip":"card-menu","match":"other"}),
-    )
-    .await;
-    assert_eq!(stale_seat.body["claimed"], false);
+    for id in ["other", "stale", "expired", "mismatch", "wrong-id"] {
+        let stale_seat = post(
+            db,
+            "profile",
+            Some(token),
+            json!({"user":"Guest_23","claimTip":"card-menu","match":id}),
+        )
+        .await;
+        assert_eq!(stale_seat.body["claimed"], false, "{id}");
+    }
     for first in [true, false] {
         let result = post(
             db,
@@ -205,7 +241,8 @@ async fn exercise(db: &mut Client) {
     let room =
         json!({"id":"open","seats":{"corp":{"owner":owner,"namesTable":true,"name":"Guest_23"}}});
     db.execute(
-        "INSERT INTO rooms(id,data) VALUES('open',$1)",
+        "INSERT INTO native_archives(kind,id,metadata,payload)
+         VALUES ('room','open',jsonb_build_object('c',null,'r',null,'data',$1::text,'puzzle',null),'')",
         &[&room.to_string()],
     )
     .await
@@ -234,11 +271,17 @@ async fn exercise(db: &mut Client) {
     assert_eq!(updated["seats"]["corp"]["name"], "New_name");
     assert_eq!(updated["title"], "New_name’s table");
     let frozen: Value = db
-        .query_one("SELECT data::jsonb FROM rooms WHERE id='open'", &[])
+        .query_one("SELECT (metadata->>'data')::jsonb FROM native_archives WHERE kind='room' AND id='open'", &[])
         .await
         .unwrap()
         .get(0);
     assert_eq!(frozen, room);
+    let row = db.query_one(
+        "SELECT claimed_name, metadata->>'data' FROM native_archives WHERE kind='match' AND id='legacy'",
+        &[],
+    ).await.unwrap();
+    assert_eq!(row.get::<_, &str>(0), "Guest_23");
+    assert_eq!(row.get::<_, &str>(1), original.to_string());
     let renamed = json!({"user":"New_name"});
     let player = hello(db, &req, &renamed).await.unwrap();
     assert_eq!(

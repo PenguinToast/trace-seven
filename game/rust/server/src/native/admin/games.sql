@@ -1,4 +1,4 @@
--- Imported openings keep their old rows. A native copy supersedes them
+-- The complete archive includes games transferred to native play. Prefer the current game
 -- even when the new game expires or no longer matches the selected filter.
 WITH player AS (
   SELECT a.owner,a.username,admins.owner IS NOT NULL AS admin,
@@ -8,7 +8,7 @@ WITH player AS (
 ), games AS (
   SELECT m.id,false AS native,g.at,g.activity,g.finished,g.kind,g.search,
          g.finished AND (g.pruned OR coalesce(g.replay_expires<=$6,false)) AS expired
-  FROM matches m CROSS JOIN LATERAL (SELECT (m.summary).*) g
+  FROM archived_matches m CROSS JOIN LATERAL (SELECT (m.summary).*) g
   WHERE ($2 IS NULL OR m.c=(SELECT owner FROM player) OR m.r=(SELECT owner FROM player))
     AND coalesce(g.guest_expires>$6,true) AND coalesce(g.open_expires>$6,true)
     AND NOT EXISTS (SELECT FROM native_matches n WHERE n.id=m.id)
@@ -41,7 +41,7 @@ SELECT b.page,b.total,b.available AS games,a.*,c.owner AS corp,r.owner AS runner
     'solo',p.kind='solo','private',p.kind='private','expired',p.expired)) END AS game
 FROM bounds b LEFT JOIN player a ON true LEFT JOIN chosen p ON true
 LEFT JOIN native_matches n ON p.native AND n.id=p.id
-LEFT JOIN matches m ON NOT p.native AND m.id=p.id
+LEFT JOIN archived_matches m ON NOT p.native AND m.id=p.id
 LEFT JOIN LATERAL json_to_record(coalesce(n.data::json,m.data::json)) AS d(
   title text,revision int,branch int,winner text,reason text,seats json) ON true
 LEFT JOIN accounts c ON c.owner=coalesce(m.c,d.seats#>>'{corp,owner}')

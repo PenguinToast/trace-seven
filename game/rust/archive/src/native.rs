@@ -7,13 +7,16 @@ use crate::{
     wire::{self, Budget, MAX_SAFE, NAMES},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::rc::Rc;
 
+#[cfg(any(test, feature = "repack"))]
 mod encode;
+#[cfg(any(test, feature = "repack"))]
 pub use encode::native_frame;
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
+#[cfg_attr(any(test, feature = "repack"), derive(serde::Serialize))]
 struct Header<'a> {
     base: Option<u32>,
     #[serde(borrow)]
@@ -24,7 +27,8 @@ struct Header<'a> {
     has_caption: bool,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
+#[cfg_attr(any(test, feature = "repack"), derive(serde::Serialize))]
 enum Value<'a> {
     Null,
     False,
@@ -36,7 +40,8 @@ enum Value<'a> {
     Object(u32),
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
+#[cfg_attr(any(test, feature = "repack"), derive(serde::Serialize))]
 enum Patch {
     Same,
     Delete,

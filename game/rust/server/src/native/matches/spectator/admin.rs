@@ -59,7 +59,7 @@ impl Path {
             let sql = if native {
                 "SELECT FROM native_steps WHERE id=$1 AND rev=$2 AND octet_length(frame)>0"
             } else {
-                "SELECT FROM steps WHERE id=$1 AND rev=$2 AND octet_length(frame)>0"
+                "SELECT FROM archived_matches WHERE id=$1 AND $2=ANY(retained)"
             };
             let retained = tx
                 .query_opt(sql, &[&id, &step])
@@ -125,7 +125,7 @@ pub(in crate::native) async fn read(
         .await
         .map_err(database)?
     else {
-        return legacy_board(role, tx, id, op, p)
+        return archived_board(role, tx, id, op, p)
             .await
             .map(super::super::reply);
     };
@@ -204,7 +204,7 @@ pub(in crate::native) async fn read(
     }
 }
 
-async fn legacy_board(
+async fn archived_board(
     role: crate::native::admin::BoardAccess,
     tx: &Transaction<'_>,
     id: &str,
@@ -217,7 +217,7 @@ async fn legacy_board(
             "SELECT data,coalesce((summary).guest_expires<=$2,false)
            OR coalesce((summary).open_expires<=$2,false)
            OR coalesce((summary).replay_expires<=$2,false)
-           OR coalesce((summary).pruned,false) FROM matches WHERE id=$1
+           OR coalesce((summary).pruned,false) FROM archived_matches WHERE id=$1
            AND NOT EXISTS (SELECT FROM native_matches WHERE id=$1)",
             &[&id, &at],
         )

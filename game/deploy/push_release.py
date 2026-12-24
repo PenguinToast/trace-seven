@@ -146,14 +146,18 @@ def receipt(deployment, run, image):
     return None
 
 
-def release_client():
-    request = api_client(os.environ["TRACE7_API_SERVER"], os.environ["TRACE7_CA_PEM"])
-    issuer = os.environ.pop("TRACE7_ISSUER_TOKEN")
+def mint_token(request, issuer):
     reply = request("POST", TOKEN, issuer, {
         "apiVersion": "authentication.k8s.io/v1", "kind": "TokenRequest",
         "spec": {"expirationSeconds": 600},
     })
-    return request, reply["status"]["token"]
+    return reply["status"]["token"]
+
+
+def release_client():
+    request = api_client(os.environ["TRACE7_API_SERVER"], os.environ["TRACE7_CA_PEM"])
+    issuer = os.environ.pop("TRACE7_ISSUER_TOKEN")
+    return request, mint_token(request, issuer)
 
 
 def deploy(*, confirm_ready=False):
@@ -168,12 +172,21 @@ def deploy(*, confirm_ready=False):
         raise ValueError("Expected a positive workflow run number.")
     candidate = {"run": run, "commit": os.environ["GITHUB_SHA"], "digest": digest}
     controls = Store(PRIVATE)
+    # A drained upgrade can outlast the first token. Keep the issuer in
+    # this process only. Never repeat an intent write or prepare a second
+    # receipt when renewing access to observe the selected deployment.
+    issuer = None if confirm_ready else os.environ["TRACE7_ISSUER_TOKEN"]
+    renew_at = None if confirm_ready else time.monotonic() + 420
     request, token = release_client()
     if not confirm_ready and not record(request, token, run, digest, lambda: prepare(controls, candidate)):
         return "superseded"
-    deadline = time.monotonic() + 480
-    while time.monotonic() < deadline:
-        if confirm_ready:
+    deadline = time.monotonic() + (480 if confirm_ready else 1800)
+    while (now := time.monotonic()) < deadline:
+        renew = renew_at is not None and now >= renew_at
+        if renew:
+            token = mint_token(request, issuer)
+            renew_at = now + 420
+        if confirm_ready or renew:
             intent = request("GET", INTENT, token)["data"]
             selected = run_number(intent["run"])
             if selected > run:

@@ -1,6 +1,5 @@
-//! The save is private. Decode only what server/model.ts needs for a seat's
-//! Brief. Never serialize a seat, deck, seed, message, or the full document.
-use super::archive::View;
+//! Render a seat's historical game summary without serializing a private
+//! seat, deck, seed, message or full recording.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -10,9 +9,7 @@ use trace7_command::{
     replay::{Consent, Mode},
 };
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Rules {
+struct Rules {
     reopen_window: i64,
     legacy_adaptive_level: i32,
     medium_title: String,
@@ -61,17 +58,15 @@ static LEGACY: LazyLock<Rules> = LazyLock::new(|| Rules {
 
 #[derive(PartialEq)]
 enum Scope {
-    Open,
     History,
     Finished,
     Profile,
 }
 
-pub(super) struct Keys<'a> {
-    pub id: &'a str,
-    pub corp: &'a str,
-    pub runner: &'a str,
-    pub profile: Option<&'a str>,
+struct Keys<'a> {
+    id: &'a str,
+    corp: &'a str,
+    runner: &'a str,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -261,21 +256,6 @@ fn both(sides: &[String]) -> bool {
     owns(sides, "corp") && owns(sides, "runner")
 }
 
-pub(super) fn project(
-    data: &str,
-    keys: Keys<'_>,
-    owner: &str,
-    rules: &Rules,
-    now: i64,
-    view: &View,
-) -> Option<Value> {
-    let scope = match view {
-        View::Open => Scope::Open,
-        View::History { .. } => Scope::History,
-    };
-    seat_brief(data, keys, owner, now, rules, scope).map(|r| r.brief)
-}
-
 /// A recording may only use a completed match belonging to the requester.
 /// Callers still enforce replay expiry and any cross-seat sharing grants.
 pub fn finished_brief(
@@ -286,12 +266,7 @@ pub fn finished_brief(
     owner: &str,
     now: i64,
 ) -> Option<Value> {
-    let keys = Keys {
-        id,
-        corp,
-        runner,
-        profile: None,
-    };
+    let keys = Keys { id, corp, runner };
     seat_brief(data, keys, owner, now, &LEGACY, Scope::Finished).map(|r| r.brief)
 }
 
@@ -313,12 +288,7 @@ pub fn recording(
     owner: &str,
     now: i64,
 ) -> Option<Recording> {
-    let keys = Keys {
-        id,
-        corp,
-        runner,
-        profile: None,
-    };
+    let keys = Keys { id, corp, runner };
     let mut row = seat_brief(data, keys, owner, now, &LEGACY, Scope::History)?;
     let game = &mut row.brief;
     if game["winner"].is_null() {
@@ -346,12 +316,7 @@ pub fn profile_brief(
     owner: &str,
     now: i64,
 ) -> Option<(Value, String)> {
-    let keys = Keys {
-        id,
-        corp,
-        runner,
-        profile: None,
-    };
+    let keys = Keys { id, corp, runner };
     let game = seat_brief(data, keys, owner, now, &LEGACY, Scope::Profile)?.brief;
     let opponent = if owner == corp { runner } else { corp };
     Some((game, opponent.to_owned()))
@@ -393,7 +358,6 @@ fn seat_brief(
     let pruned = m.replay_expired == Some(true);
     let expired = winner && (pruned || m.replay_expires_at.is_some_and(|at| at <= now));
     if m.guest_expires_at.is_some_and(|at| at <= now)
-        || (scope == Scope::Open && (winner || open_expired))
         || (scope == Scope::Finished && !winner)
         || (scope == Scope::Profile
             && open_expired
@@ -477,9 +441,6 @@ fn seat_brief(
         });
         if let Some(account) = opponent.account {
             other["account"] = json!(account);
-            if account && let Some(key) = keys.profile {
-                other["profileKey"] = json!(key);
-            }
         }
         game["opponent"] = other;
     }
@@ -492,7 +453,14 @@ fn seat_brief(
                 .unwrap_or(0)
         };
         game["reopenExpiresAt"] = json!(reopen);
-        game["replayExpiresAt"] = json!(m.guest_expires_at.or(m.replay_expires_at));
+        // A reconstruction can cross the earlier of these two deadlines.
+        // Recheck that same bound on the public brief before returning it.
+        game["replayExpiresAt"] = json!(
+            m.guest_expires_at
+                .into_iter()
+                .chain(m.replay_expires_at)
+                .min()
+        );
         if (expired || scope == Scope::Profile)
             && let Some(scores) = m.scorecards
             && scores.branch == m.branch
@@ -556,6 +524,27 @@ mod tests {
         let row = read(&saved.to_string(), "AI");
         assert!(row.consent.solo());
         assert!(row.brief.get("grantedView").is_none());
+    }
+
+    #[test]
+    fn an_archived_replay_cannot_outlast_either_deadline() {
+        let mut saved = json!({
+            "id":"solo","title":"Guest","at":1,"winner":"runner","branch":0,"revision":2,
+            "votes":[],"shares":[],"seats":{"corp":{"name":"C","owner":"AI"},
+            "runner":{"name":"R","owner":"guest"}}
+        });
+        for (guest, replay) in [(30, 60), (60, 30)] {
+            saved["guestExpiresAt"] = json!(guest);
+            saved["replayExpiresAt"] = json!(replay);
+            let data = saved.to_string();
+            let read = |now| recording(&data, "solo", "AI", "guest", "guest", now);
+            assert_eq!(read(29).unwrap().brief["replayExpiresAt"], 30);
+            if guest == 30 {
+                assert!(read(30).is_none());
+            } else {
+                assert_eq!(read(30).unwrap().brief["replayExpired"], true);
+            }
+        }
     }
 
     #[test]

@@ -4,11 +4,10 @@
 SELECT m.data::json->>'version' AS version,
        least((m.summary).guest_expires, (m.summary).open_expires,
              (m.summary).replay_expires) AS expires,
-       CASE WHEN octet_length(h.frame)>0 THEN d.step ELSE d.rev END AS head
-FROM matches m
-JOIN steps s ON s.id=m.id AND s.rev=d.rev AND s.reported AND octet_length(s.frame)>0
-LEFT JOIN steps h ON h.id=m.id AND h.rev=d.step
+       CASE WHEN d.step=ANY(m.retained) THEN d.step ELSE d.rev END AS head
+FROM archived_matches m
 WHERE m.id=n.id AND m.id=m.data::json->>'id' AND n.id=n.data->>'id'
+  AND d.rev=ANY(m.retained) AND d.rev=ANY(m.reported)
   AND NOT (m.summary).finished AND NOT (m.summary).pruned
   AND coalesce((m.summary).guest_expires>d.checked_at,true)
   AND coalesce((m.summary).open_expires>d.checked_at,true)
@@ -26,7 +25,7 @@ WHERE m.id=n.id AND m.id=m.data::json->>'id' AND n.id=n.data->>'id'
   AND (m.data::json->>'revision')::int<(n.data->>'revision')::int
   AND d.branch>=0 AND d.branch<(m.data::json->>'branch')::int
   AND (m.data::json->>'branch')::int<=(n.data->>'branch')::int
-  AND (coalesce(octet_length(h.frame),0)=0 OR h.reported)
+  AND (NOT d.step=ANY(m.retained) OR d.step=ANY(m.reported))
   AND EXISTS (SELECT FROM native_steps x WHERE x.id=n.id
               AND x.rev=(m.data::json->>'head')::int AND octet_length(x.frame)>0)
   AND NOT EXISTS (SELECT FROM native_steps x WHERE x.id=n.id

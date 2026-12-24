@@ -9,7 +9,7 @@ WITH candidates AS MATERIALIZED (
 ), {pagination}
 SELECT b.page,b.total,a.owner,a.username,p.admin,
   floor(extract(epoch FROM a.created)*1000)::bigint AS created,
-  (SELECT count(*) FROM matches m WHERE (m.c=a.owner OR m.r=a.owner)
+  (SELECT count(*) FROM archived_matches m WHERE (m.c=a.owner OR m.r=a.owner)
     AND (m.summary).at<=$4 AND coalesce((m.summary).guest_expires>$5,true)
     AND coalesce((m.summary).open_expires>$5,true)
     AND NOT EXISTS (SELECT FROM native_matches n WHERE n.id=m.id))

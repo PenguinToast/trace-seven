@@ -1,4 +1,4 @@
-//! A single write path for local play, automation and imported positions.
+//! A single write path for local play and automation.
 //! A seek authenticates a bounded parent chain. A sequential reader holds
 //! only the preceding frame, including across SQL page boundaries.
 use super::super::{
@@ -7,8 +7,8 @@ use super::super::{
     store::database,
 };
 use super::{
-    ARCHIVE, Command, Decision, Frame, ManualMatch, Match, Point, Provenance, Result, SIDES, Side,
-    Timing, board,
+    ARCHIVE, Command, Decision, Frame, ManualMatch, Match, Point, Result, SIDES, Side, Timing,
+    board,
 };
 use crate::native::spans::Span;
 use futures_util::TryStreamExt;
@@ -221,33 +221,6 @@ impl Match {
             .is_some_and(|d| matches!(d.command, Command::Preference(_))))
         .then(|| self.activity() / 1000 * 1000);
         let release = crate::native::releases::number().map_err(|_| ARCHIVE)?;
-        self.record_with_origin(
-            tx,
-            game,
-            parent,
-            decision,
-            previous,
-            timing,
-            Provenance {
-                release: (release != 0).then_some(release),
-                memory: previous.and_then(|(p, _)| p.memory.clone()),
-                at,
-            },
-        )
-        .await
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(in super::super) async fn record_with_origin(
-        &self,
-        tx: &Transaction<'_>,
-        game: &ManualMatch,
-        parent: i32,
-        decision: Option<Decision>,
-        previous: Option<(&Point, &Slots)>,
-        timing: Timing,
-        origin: Provenance,
-    ) -> Result<Point> {
         let base = previous.map(|(p, _)| &p.frame);
         if !valid_link(self.head, parent)
             || parent != base.map_or(-1, |f| f.step() as i32)
@@ -265,14 +238,9 @@ impl Match {
             })
             .unwrap_or_default();
         seek.apply(&mut events);
-        let Provenance {
-            at,
-            release,
-            memory,
-        } = origin;
         let facts = Facts {
-            release,
-            memory,
+            release: (release != 0).then_some(release),
+            memory: previous.and_then(|(p, _)| p.memory.clone()),
             at,
             timing: timing.clone(),
             decision: decision.as_ref().map(Played::from),

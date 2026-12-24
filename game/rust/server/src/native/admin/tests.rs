@@ -6,23 +6,25 @@ use serde_json::json;
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn merged_history_keeps_expiry_and_account_links_private() {
-    crate::native::testdb::isolated(exercise).await;
+    crate::native::testdb::replicas(|db, _, _| exercise(db)).await;
 }
 
 async fn exercise(mut db: tokio_postgres::Client) {
     let tx = db.transaction().await.unwrap();
+    for id in ["gone", "prior", "imported", "pruned"] {
+        let game = json!({
+            "id":id,"at":5,"title":"Training","revision":1,"branch":0,
+            "seats":{"corp":{"owner":"private-owner","name":"Alice"},
+                     "runner":{"owner":"AI","name":"Apprentice"}},
+            "winner":matches!(id,"prior"|"pruned").then_some("corp"),
+            "replayExpired":id=="pruned","openExpiresAt":(id=="gone").then_some(1),
+            "seed":"private-seed"
+        });
+        crate::native::recordings::test_archive(&tx, &game, vec![]).await;
+    }
     tx.batch_execute(r#"
             INSERT INTO accounts(owner,username,recovery,profile) VALUES
                 ('private-owner','Alicia','private-recovery','{}');
-            INSERT INTO matches(id,c,r,data)
-              SELECT id, 'private-owner','AI', json_build_object(
-                'id',id,'at',5,'title','Training','revision',1,'branch',0,
-                'seats',jsonb_build_object('corp',jsonb_build_object('name','Alice'),
-                    'runner',jsonb_build_object('name','Apprentice')),
-                'winner',CASE WHEN id NOT IN ('gone','imported') THEN 'corp' END,
-                'replayExpired',id='pruned','openExpiresAt',CASE WHEN id='gone' THEN 1 END,
-                'seed','private-seed')::text
-              FROM unnest(ARRAY['gone','prior','imported','pruned']) id;
             INSERT INTO native_matches(id,data,owners,updated)
               SELECT id, jsonb_build_object(
                 'id',id,'at',10,'lastActiveAt',20,'title','100% hidden','revision',2,'branch',1,

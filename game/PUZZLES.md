@@ -209,14 +209,17 @@ Choose **Expert** in the difficulty filter. Any line that reaches the goal count
 
 ## Checking community puzzles before an upgrade
 
-From `game/`, stream the [read-only inventory](maintenance/community-puzzles.sql) to the candidate server on a trusted machine. This checks unpublished drafts, published editions (including link-only puzzles) and the original snapshots pinned to attempts. Run the database command with read-only access. On the Mac with the production helper, use the following command.
+Use a stationary, isolated restore of schema 29 on a trusted machine. First run the [save and archive checks](rust/README.md#existing-live-games) with the matching Rust release and restricted login. Require both to pass and verify the archive counts. The SQL inventory reads the original puzzle definitions from the authenticated archive metadata. It cannot verify signatures itself. Repeat verification if the source changes.
+
+From `game/`, point a read-only PostgreSQL client at that same restore. Stream the [inventory](maintenance/community-puzzles.sql) directly to the candidate server. It checks drafts, published editions (including link-only puzzles) and community attempts retained in either store, including withdrawn editions.
 
 ```sh
 set -o pipefail
-trace7-psql -qAt < maintenance/community-puzzles.sql | rust/target/release/trace7-server puzzle check-community
+psql -XqAt -v ON_ERROR_STOP=1 -v VERBOSITY=terse < maintenance/community-puzzles.sql |
+  rust/target/release/trace7-server puzzle check-community
 ```
 
-The stream contains private positions, author text and solutions. Keep it out of logs and source control. The command reports counts by source and identifies failures by input row only. Counts include repeat snapshots. The same definition may appear as a draft, an edition and in multiple attempts.
+The stream contains private positions, author text and solutions. Keep it out of logs and source control. The command reports counts by source and identifies failures by input row only. Separate attempts count separately. If one attempt has both a live save and an archived snapshot, matching definitions count once. Conflicting copies fail the check. Official puzzles and pruned histories without a retained snapshot are excluded.
 
 Community publications can omit hints required by the official catalog. The command uses the publication rules, verifies each recorded solution and defense against its catalog pin, and checks that a fresh attempt can open. A playable draft prefix without a win is reported separately. A malformed input, stale answer or invalid publication fails the check. No puzzles are saved, migrated or republished.
 

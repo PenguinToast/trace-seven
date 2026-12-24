@@ -1,10 +1,8 @@
-//! One-time conversion. A playback instruction may omit hidden options.
+//! Offline checkpoint conformance. A playback instruction may omit hidden options.
 //! Only a unique legal successor that also satisfies the independent
-//! private checkpoint may enter the native history.
+//! private checkpoint can pass this check.
 use super::super::Timing;
-use super::{
-    Decision, ManualMatch, Match, MatchHistory, SIDES, Side, Step, Viewer, metadata, timing,
-};
+use super::{ManualMatch, Match, MatchHistory, SIDES, Side, Step, Viewer, metadata, timing};
 use serde_json::Value;
 use trace7_archive::{Node, Position};
 use trace7_live::{
@@ -191,7 +189,7 @@ fn advance(
     pos: &Position,
     after: &Timing,
     cp: &Checkpoint<'_>,
-) -> Check<(ManualMatch, Decision)> {
+) -> Check<ManualMatch> {
     let parent = prefix.last().ok_or("parent")?;
     let (by, played) = actor_move(pos)?;
     let name = played["kind"].as_str().ok_or("kind")?.to_owned();
@@ -243,11 +241,7 @@ fn advance(
             Err(reason) => error = reason,
         }
     }
-    let game = matched.ok_or(error)?;
-    Ok((
-        game,
-        Decision::recovered(by, before.turn, before.phase_name(), kind),
-    ))
+    matched.ok_or(error)
 }
 
 pub(super) fn branch(m: &Match, history: &MatchHistory) -> Check<Vec<Step>> {
@@ -284,7 +278,11 @@ pub(super) fn branch(m: &Match, history: &MatchHistory) -> Check<Vec<Step>> {
     check_frame(&opening, 0, &game)?;
     let mut previous = first;
     let mut steps = Vec::with_capacity(positions.len() + 1);
-    steps.push(Step::recovered(first, game, None, timing));
+    steps.push(Step {
+        rev: first.revision(),
+        game,
+        timing,
+    });
     for pos in positions {
         let parent = steps.last().ok_or("opening")?;
         if pos.parent() != parent.rev {
@@ -293,32 +291,16 @@ pub(super) fn branch(m: &Match, history: &MatchHistory) -> Check<Vec<Step>> {
         let cp = Checkpoint::load(pos).map_err(|_| "checkpoint")?;
         trace7_live::manual::import::catalog(cp.root, Some(pool)).map_err(|_| "pool change")?;
         let timing = timing::read(pos).map_err(|_| "timing")?;
-        let (game, decision) = advance(m, &steps, previous, pos, &timing, &cp)?;
+        let game = advance(m, &steps, previous, pos, &timing, &cp)?;
         check_frame(&cp, steps.len(), &game)?;
-        steps.push(Step::recovered(pos, game, Some(decision), timing));
+        steps.push(Step {
+            rev: pos.revision(),
+            game,
+            timing,
+        });
         previous = pos;
     }
     Ok(steps)
 }
 
-impl Step {
-    fn recovered(
-        pos: &Position,
-        game: ManualMatch,
-        decision: Option<Decision>,
-        timing: Timing,
-    ) -> Self {
-        Self {
-            memory: None,
-            rev: pos.revision(),
-            parent: pos.parent(),
-            at: pos.recorded_at().and_then(|n| u64::try_from(n).ok()),
-            game,
-            decision,
-            timing,
-        }
-    }
-}
-
-#[cfg(all(test, feature = "replay-audit"))]
 mod audit;

@@ -48,7 +48,12 @@ pub(in crate::native) async fn clustered<F>(
         let left = node(&db, &config, &mut tasks).await;
         let right = node(&db, &config, &mut tasks).await;
         tokio::select! {
-            () = test(db,left,right) => (),
+            () = async {
+                test(db,left,right).await;
+                // Final presence updates still need both subscriber connections.
+                let jobs = super::SOCKET_JOBS.with(Arc::clone);
+                super::drain_sockets(&jobs).await.unwrap();
+            } => (),
             stopped = tasks.join_next() => panic!("cluster listener stopped: {stopped:?}"),
         }
         tasks.shutdown().await;

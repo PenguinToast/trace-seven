@@ -125,7 +125,14 @@ fn idle_histograms_and_bounded_traffic_survive_protobuf_export() {
     let mut data = metrics.data.lock().unwrap().clone();
     data.storage = Some(storage::Usage::sizes(
         9000,
-        vec![Some(8123), None, None, None, Some(0), None],
+        storage::TABLES
+            .iter()
+            .map(|&table| match table {
+                "native_steps" => Some(8123),
+                "receipts" => Some(0),
+                _ => None,
+            })
+            .collect(),
     ));
     // Supply a deterministic clock at the collection boundary. The live
     // command guard records the wall-clock observations on a separate snapshot.
@@ -164,7 +171,7 @@ fn idle_histograms_and_bounded_traffic_survive_protobuf_export() {
     );
     assert_eq!(
         by(gauge(&final_batch, "trace7_postgres_bytes"), "component"),
-        BTreeMap::from([("database", 9000), ("steps", 8123), ("receipts", 0)])
+        BTreeMap::from([("database", 9000), ("native_steps", 8123), ("receipts", 0)])
     );
     let requests = counts(&final_batch, "trace7_http_requests_total")
         .iter()
@@ -458,10 +465,10 @@ fn two_native_replicas_fit_the_prometheus_rollout_limit() {
     ));
     let wire = decode(&data);
     let allocations = by(gauge(&wire, "trace7_postgres_bytes"), "component");
+    for table in ["matches", "steps", "decisions", "rooms", "puzzle_snapshots"] {
+        assert!(!allocations.contains_key(table), "{table}");
+    }
     for table in [
-        "matches",
-        "steps",
-        "rooms",
         "native_matches",
         "native_steps",
         "native_rooms",

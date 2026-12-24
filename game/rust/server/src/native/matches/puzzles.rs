@@ -281,26 +281,6 @@ impl Plan {
         })
     }
 
-    pub(super) fn import_reply(
-        &mut self,
-        revision: i32,
-        line: usize,
-        next: Option<usize>,
-    ) -> Result<()> {
-        let script = self.scripts.get(line).ok_or(UNAVAILABLE)?;
-        if self.scripts.iter().any(|s| !s.decisions.is_empty())
-            || next.is_some_and(|n| n > script.replies.len())
-        {
-            return Err(UNAVAILABLE.into());
-        }
-        self.history.push(Cursor {
-            revision,
-            line,
-            next,
-        });
-        Ok(())
-    }
-
     fn selected(&self) -> usize {
         self.recorded_line()
             .unwrap_or_else(|| self.history.last().map_or(self.tie_break, |step| step.line))

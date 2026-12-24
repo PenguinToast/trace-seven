@@ -15,6 +15,7 @@ import { matchStore } from '../../server/matchStore.ts'
 import { publicOrigin } from '../../tests/server/publicServer.ts'
 import { localServer, peerSeat, session } from '../../tests/server/testServer.ts'
 import { decodeLiveFrame } from '../../ui/liveMessages.ts'
+import { openings } from '../../rust/seeded.mjs'
 import { disposable } from './database.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -109,7 +110,7 @@ export async function joinAll(games, join) {
   }))
 }
 
-export async function fixture(t, { lane, count, timing = 'smart', spectators = false, beforeImport, debug = false,
+export async function fixture(t, { lane, count, timing = 'smart', spectators = false, solo, debug = false,
   peerIndex = i => i, metricsPort,
   seeds = Array.from({ length: count }, (_, i) => 'socket-bench-' + i) }) {
   assert.equal(process.versions.bun, undefined)
@@ -123,7 +124,7 @@ export async function fixture(t, { lane, count, timing = 'smart', spectators = f
     else delete process.env.TRACE7_SERVER
   }
   select()
-  const database = await disposable(t, resolve(release, 'trace7-init'))
+  const database = await disposable(t, native ? resolve(release, 'trace7-init') : undefined)
   const { db, url, owner } = database
   const env = {
     ...Object.fromEntries(Object.keys(process.env).map(key => [key, undefined])),
@@ -131,7 +132,7 @@ export async function fixture(t, { lane, count, timing = 'smart', spectators = f
     PORT: '0', HOST: '127.0.0.1', AI_DELAY: '20', DATABASE_URL: url,
   }
   const bootstrap = await localServer(t, env, database)
-  const store = matchStore(db)
+  const deals = []
   const games = []
   for (const [i, seed] of seeds.entries()) {
     const room = 'load' + i
@@ -157,20 +158,29 @@ export async function fixture(t, { lane, count, timing = 'smart', spectators = f
       if (timing === 'manual') await saveTiming(db, seat.owner, side, { manualWindows: true })
     }
     const viewing = spectators ? { spectators: true, publicSpectators: true } : {}
-    const { id } = await store.create(seats, room, { room, seed, ...viewing })
-    await store.saveRoom({ id: room, format: 'starter', seats, private: true, title: room, match: id, ...viewing })
-    games.push({ id, room, keys, cookies, ...session(id) })
+    deals.push({ seats, title: room, options: { room, seed, ...viewing } })
+    games.push({ room, keys, cookies })
   }
-  await beforeImport?.({ store, db, server: bootstrap, seeds, games })
+  if (solo) {
+    const peer = await bootstrap.peer(solo.key)
+    peer.ws.terminate()
+    deals.push(solo.deal)
+  }
   await bootstrap.stop()
+  let ids
   if (native) {
-    const report = execFileSync(binary, ['--import-active'], {
-      env: { ...database.env, DATABASE_URL: url }, encoding: 'utf8', timeout: 120_000,
-    })
-    assert.match(report, /Copied \d+ active games, blocked 0\./)
-    const { rows } = await db.query('SELECT count(*)::int AS n FROM native_matches WHERE id = ANY($1::text[])', [games.map(g => g.id)])
-    assert.equal(rows[0].n, count)
+    ids = await openings(database, deals)
+  } else {
+    const store = matchStore(db)
+    ids = []
+    for (const { seats, title, options } of deals) {
+      const { id } = await store.create(seats, title, options)
+      ids.push(id)
+      if (options.room) await store.saveRoom({ id: options.room, format: 'starter', seats,
+        private: true, title, match: id, spectators: options.spectators, publicSpectators: options.publicSpectators })
+    }
   }
+  for (const [i, game] of games.entries()) Object.assign(game, { id: ids[i], ...session(ids[i]) })
   if (metricsPort !== undefined) {
     assert(native && Number.isInteger(metricsPort) && metricsPort > 0 && metricsPort <= 65535)
     env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT = 'http://127.0.0.1:' + metricsPort + '/v1/metrics'
@@ -209,7 +219,7 @@ export async function fixture(t, { lane, count, timing = 'smart', spectators = f
     for (const ws of sockets) ws.terminate()
   }
   return {
-    server, db, url: owner, seeds, games, alias, rejoin,
+    server, db, url: owner, seeds, games, alias, rejoin, soloId: solo ? ids.at(-1) : undefined,
     resources: () => usage(pid),
     async restart() {
       disconnect()

@@ -2,7 +2,7 @@
 //! takes a fresh session so PostgreSQL releases its lock on every exit.
 use super::super::{
     exists,
-    managed::{initialize_fixture, verify_fixture},
+    managed::{initialize_before_retirement, initialize_fixture, verify_fixture},
 };
 use super::*;
 use crate::native::Failure;
@@ -11,6 +11,15 @@ use tokio_postgres::Client;
 async fn upgrade(config: &Config) -> Setup<()> {
     initialize_fixture(primary(config, None).await?, false).await
 }
+async fn upgrade_before_retirement(config: &Config) -> Setup<()> {
+    initialize_before_retirement(primary(config, None).await?).await
+}
+
+async fn v28(config: &Config) -> Setup<Client> {
+    upgrade_before_retirement(config).await?;
+    primary(config, None).await
+}
+
 async fn installed(config: &Config) -> Setup<Client> {
     upgrade(config).await?;
     let db = primary(config, None).await?;
@@ -44,18 +53,173 @@ fn ledger_alone_cannot_admit_a_replica_missing_live_keys_or_summaries() {
         db.batch_execute("BEGIN; DELETE FROM choice_signing")
             .await?;
         rejected(verify_fixture(&db).await, "signing");
-        db.batch_execute("ROLLBACK; ALTER TABLE matches DISABLE TRIGGER record_match_summary")
-            .await?;
-        rejected(verify_fixture(&db).await, "summary");
         db.batch_execute(
-            "INSERT INTO matches(id,c,r,data) VALUES ('game','AI','guest','{}');
-                      ALTER TABLE matches ENABLE TRIGGER record_match_summary",
+            "ROLLBACK; BEGIN; ALTER VIEW archived_matches RENAME COLUMN summary TO missing",
         )
         .await?;
-        rejected(verify_fixture(&db).await, "summaries");
-        db.batch_execute("UPDATE matches SET data=data WHERE id='game'")
+        rejected(verify_fixture(&db).await, "summary");
+        db.batch_execute("ROLLBACK; BEGIN; ALTER VIEW archived_matches RENAME TO missing")
             .await?;
+        rejected(verify_fixture(&db).await, "summary");
+        db.batch_execute("ROLLBACK").await?;
         verify_fixture(&db).await
+    });
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn retired_standalone_adoption_never_recreates_sources_or_guesses_a_partial_store() {
+    isolated(|config| async move {
+        let mut db = primary(&config, None).await?;
+        bootstrap(&mut db, false, false).await?;
+        db.batch_execute(
+            "INSERT INTO receipts(owner,id,hash,result) VALUES('seat','one','opaque','saved');
+             INSERT INTO native_archives(kind,id,metadata,payload) VALUES('room','old','{}','record');
+             ALTER TABLE puzzle_stats RENAME TO missing_stats;
+             SELECT pg_advisory_unlock_all()",
+        ).await?;
+        rejected(upgrade(&config).await, "complete native game schema");
+        assert!(!exists(&db, "netrunner_migrations").await?);
+        assert!(!exists(&db, "matches").await?);
+        db.batch_execute("ALTER TABLE missing_stats RENAME TO puzzle_stats")
+            .await?;
+        super::super::lease(&db, true).await?;
+        rejected(upgrade(&config).await, "Stop the active");
+        db.batch_execute("SELECT pg_advisory_unlock_all()").await?;
+        upgrade(&config).await?;
+        verify_fixture(&db).await?;
+        for name in ["rooms", "matches", "steps", "decisions", "puzzle_snapshots"] {
+            assert!(!exists(&db, name).await?);
+        }
+        db.query_one(
+            "SELECT 1 FROM receipts WHERE owner='seat' AND result='saved'",
+            &[],
+        )
+        .await?;
+        db.query_one(
+            "SELECT 1 FROM native_archives WHERE id='old' AND payload='record'",
+            &[],
+        )
+        .await?;
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn a_missing_archive_proof_keeps_the_source_and_ledger_intact() {
+    isolated(|config| async move {
+        let db = v28(&config).await?;
+        db.batch_execute(
+            "INSERT INTO rooms VALUES('past','original');
+             INSERT INTO native_bootstrap VALUES('rooms');
+             INSERT INTO native_archives(kind,id,metadata,payload)
+               VALUES ('room','past',jsonb_build_object('data','original'),decode(repeat('ab',36),'hex'))",
+        ).await?;
+        rejected(upgrade(&config).await, "Verify the archive");
+        assert!(!exists(&db, "archived_matches").await?);
+        assert!(!super::super::column(&db, "native_archives", "retained").await?);
+        db.query_one(
+            "SELECT 1 FROM rooms WHERE id='past' AND data='original'",
+            &[],
+        )
+        .await?;
+        db.query_one(
+            "SELECT 1 FROM native_archives WHERE id='past' AND octet_length(payload)=36",
+            &[],
+        )
+        .await?;
+        assert_eq!(
+            db.query_one("SELECT max(version) FROM netrunner_migrations", &[])
+                .await?
+                .get::<_, i32>(0),
+            28
+        );
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn a_verified_digest_cannot_hide_extra_source_fields_or_a_missing_native_head() {
+    isolated(|config| async move {
+        let mut db = v28(&config).await?;
+        // Synthetic storage exercises the relational fence only. This
+        // fixture is never published as verified replay data.
+        db.batch_execute(r#"
+            INSERT INTO native_bootstrap VALUES('rooms');
+            INSERT INTO matches(id,c,r,data) VALUES(
+              'copy','seat','AI','{"id":"copy","at":1,"revision":3,"seats":{"corp":{"owner":"seat"},"runner":{"owner":"AI"}}}');
+            INSERT INTO steps(id,rev,parent,frame) VALUES('copy',0,-1,'opening');
+            INSERT INTO native_archives(kind,id,metadata,payload)
+              SELECT 'match',id,jsonb_build_object('c',c,'r',r,'data',data),decode(repeat('ab',36),'hex') FROM matches;
+            INSERT INTO native_matches(id,data,owners,updated)
+              SELECT id,data::jsonb || '{"head":5,"revision":6}'::jsonb,ARRAY['seat'],10 FROM matches;
+            INSERT INTO native_steps VALUES('copy',5,-1,'checkpoint');
+        "#).await?;
+        const EVIDENCE: &str = include_str!("../../../sql/recording_evidence.sql");
+        let digest: String = db.query_one(EVIDENCE, &[]).await?.get(0);
+        let tx = db.transaction().await?;
+        super::super::verify_retirement(&tx, Some(&digest)).await?;
+        tx.rollback().await?;
+
+        for table in [
+            "matches",
+            "steps",
+            "decisions",
+            "rooms",
+            "puzzle_snapshots",
+            "native_archives",
+        ] {
+            let tx = db.transaction().await?;
+            tx.batch_execute(&format!(
+                "ALTER TABLE {table} ADD COLUMN unexpected text DEFAULT 'must keep'"
+            ))
+            .await?;
+            // The format only includes the known columns. An exact digest
+            // still cannot justify deleting an unrecognized field.
+            assert_eq!(
+                tx.query_one(EVIDENCE, &[]).await?.get::<_, String>(0),
+                digest
+            );
+            rejected(
+                super::super::verify_retirement(&tx, Some(&digest)).await,
+                "Unrecognized recording storage",
+            );
+            tx.rollback().await?;
+        }
+        for (change, stale) in [
+            ("UPDATE steps SET reported=true", true),
+            (
+                "UPDATE native_archives SET payload=decode(repeat('cd',36),'hex')",
+                true,
+            ),
+            ("UPDATE native_matches SET owners=ARRAY['wrong']", false),
+            ("UPDATE native_steps SET frame=''::bytea", false),
+        ] {
+            let tx = db.transaction().await?;
+            tx.batch_execute(change).await?;
+            assert_eq!(
+                tx.query_one(EVIDENCE, &[]).await?.get::<_, String>(0) != digest,
+                stale
+            );
+            rejected(
+                super::super::verify_retirement(&tx, Some(&digest)).await,
+                "Verify the archive",
+            );
+            tx.rollback().await?;
+        }
+        assert_eq!(
+            db.query_one("SELECT max(version) FROM netrunner_migrations", &[])
+                .await?
+                .get::<_, i32>(0),
+            28
+        );
+        assert_eq!(
+            db.query_one(EVIDENCE, &[]).await?.get::<_, String>(0),
+            digest
+        );
+        Ok(())
     });
 }
 
@@ -78,7 +242,7 @@ fn owner_login_rejected_before_any_schema_changes() {
 #[ignore = "requires checkout-local PostgreSQL"]
 fn a_missing_bootstrap_log_is_installed_on_v26_but_never_reset_on_restore() {
     isolated(|config| async move {
-        let db = installed(&config).await?;
+        let db = v28(&config).await?;
         db.batch_execute("DROP TABLE native_bootstrap").await?;
         // Losing this marker could resurrect a room that has already closed.
         rejected(
@@ -104,9 +268,59 @@ fn a_missing_bootstrap_log_is_installed_on_v26_but_never_reset_on_restore() {
 
 #[test]
 #[ignore = "requires checkout-local PostgreSQL"]
-fn native_archives_upgrade_online_and_are_never_reset_on_restore() {
+fn revoking_the_last_archive_link_preserves_the_original_and_survives_restart() {
     isolated(|config| async move {
         let db = installed(&config).await?;
+        let original = r#"{"id":"game","branch":4,"at":1,"winner":"corp","replayLinks":{"branch":4,"corp":"prior"}}"#;
+        db.execute(
+            "INSERT INTO native_archives(kind,id,metadata,payload) VALUES
+              ('match','game',jsonb_build_object('data',$1::text,'c','A','r','B'),'sealed'),
+              ('room','game','{}','closed')",
+            &[&original],
+        )
+        .await?;
+        db.query_one(
+            "SELECT 1 FROM archived_matches WHERE id='game' AND data=$1 AND replay_links IS NULL",
+            &[&original],
+        )
+        .await?;
+        let revoked = serde_json::json!({"branch":4});
+        db.execute(
+            "UPDATE native_archives SET replay_links=$1 WHERE kind='match' AND id='game'",
+            &[&revoked],
+        )
+        .await?;
+        for (kind, invalid) in [
+            ("room", revoked.clone()),
+            ("match", serde_json::Value::Null),
+            ("match", serde_json::json!({})),
+        ] {
+            let error = db
+                .execute(
+                    "UPDATE native_archives SET replay_links=$1 WHERE kind=$2 AND id='game'",
+                    &[&invalid, &kind],
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(error.code().unwrap().code(), "23514");
+        }
+        upgrade(&config).await?;
+        db.query_one(
+            "SELECT 1 FROM archived_matches m JOIN native_archives a USING(id)
+              WHERE a.kind='match' AND m.id='game' AND m.data=$1 AND a.metadata->>'data'=$1
+                AND a.payload='sealed' AND m.replay_links=$2 AND a.replay_links=$2",
+            &[&original, &revoked],
+        )
+        .await?;
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn native_archives_upgrade_online_and_are_never_reset_on_restore() {
+    isolated(|config| async move {
+        let db = v28(&config).await?;
         db.batch_execute("DROP TABLE native_archives").await?;
         rejected(
             upgrade(&config).await,
@@ -122,7 +336,7 @@ fn native_archives_upgrade_online_and_are_never_reset_on_restore() {
         )
         .await?;
         rejected(verify_fixture(&db).await, "trace7-init");
-        upgrade(&config).await?;
+        upgrade_before_retirement(&config).await?;
         db.query_one(
             "SELECT 1 FROM netrunner_migrations WHERE version=28 AND minimum_runtime=27",
             &[],
@@ -130,15 +344,27 @@ fn native_archives_upgrade_online_and_are_never_reset_on_restore() {
         .await?;
         db.query_one("SELECT 1 FROM native_bootstrap WHERE task='rooms'", &[])
             .await?;
+        // Version 29 must fence every old reader before it starts. No
+        // ledger entry or schema change may survive a refused attempt.
+        rejected(upgrade(&config).await, "Stop the active");
+        assert!(exists(&db, "matches").await?);
+        assert!(!exists(&db, "archived_matches").await?);
+        db.batch_execute("SELECT pg_advisory_unlock_all()").await?;
+        upgrade(&config).await?;
+        db.query_one(
+            "SELECT 1 FROM netrunner_migrations WHERE version=29 AND minimum_runtime=29",
+            &[],
+        )
+        .await?;
         db.batch_execute(
-            "INSERT INTO native_archives VALUES
+            "INSERT INTO native_archives(kind,id,metadata,payload) VALUES
                ('match','same','{}','saved'), ('room','same','{}','saved')",
         )
         .await?;
         for (kind, code) in [("other", "23514"), ("match", "23505")] {
             let err = db
                 .execute(
-                    "INSERT INTO native_archives VALUES ($1,'same','{}','replacement')",
+                    "INSERT INTO native_archives(kind,id,metadata,payload) VALUES ($1,'same','{}','replacement')",
                     &[&kind],
                 )
                 .await
@@ -234,7 +460,8 @@ fn bug_reports_pin_only_retained_ancestry() {
                 ('d','owner','menu','{}')"#,
         )
         .await?;
-        upgrade(&config).await?;
+        upgrade_before_retirement(&config).await?;
+        rejected(upgrade(&config).await, "Verify the archive");
         let rows = db
             .query(
                 "SELECT id,rev::int FROM steps WHERE reported ORDER BY rev",
@@ -345,10 +572,11 @@ fn offline_stamp_needs_lease_but_the_idempotent_preflight_keeps_writers_running(
         assert!(!exists(&db, "netrunner_migrations").await?);
         db.batch_execute("SELECT pg_advisory_unlock_all()").await?;
         let second = config.clone();
-        let peer = tokio::spawn(async move { upgrade(&second).await });
-        upgrade(&config).await?;
+        let peer = tokio::spawn(async move { upgrade_before_retirement(&second).await });
+        upgrade_before_retirement(&config).await?;
         peer.await.unwrap()?;
-        verify_fixture(&db).await?;
+        rejected(upgrade(&config).await, "Verify the archive");
+        rejected(verify_fixture(&db).await, "trace7-init");
         assert_eq!(
             db.query_one("SELECT data FROM rooms WHERE id='live'", &[])
                 .await?
@@ -360,7 +588,7 @@ fn offline_stamp_needs_lease_but_the_idempotent_preflight_keeps_writers_running(
                     BEGIN; LOCK TABLE accounts, rooms IN ROW EXCLUSIVE MODE",
         )
         .await?;
-        let reader = installed(&config).await?;
+        let reader = v28(&config).await?;
         assert!(!reader.query_one("SELECT pg_try_advisory_xact_lock(hashtext('netrunner'),hashtext(current_schema()))",&[]).await?.get::<_,bool>(0));
         db.batch_execute("ROLLBACK").await?;
         Ok(())
@@ -440,7 +668,8 @@ fn standalone_puzzle_stats_survive_ledger_adoption_rollback_and_repeated_writes(
         ('two','guest','AI','{"puzzle":"two","revision":4,"puzzleRestarts":1}')"#,
         )
         .await?;
-        bootstrap(&mut db, false, false).await?;
+        super::super::lease(&db, false).await?;
+        super::super::prepare_standalone(&mut db, super::super::NativeStore::Absent).await?;
         puzzle_counts(&db, 2).await?;
         assert_eq!(
             db.query("SELECT DISTINCT player FROM puzzle_stats", &[])
@@ -453,7 +682,8 @@ fn standalone_puzzle_stats_survive_ledger_adoption_rollback_and_repeated_writes(
                       SELECT n,'revision','{"title":"Same","changes":["Reworded"]}',n::text FROM generate_series(1,2)n;
                    INSERT INTO game_release_changes SELECT notes_id,number FROM game_releases"#)
             .await?;
-        upgrade(&config).await?;
+        upgrade_before_retirement(&config).await?;
+        rejected(upgrade(&config).await, "Verify the archive");
         assert_eq!(db.query("SELECT 1 FROM game_release_changes JOIN game_releases USING(number) WHERE notes->'changes'->>0='Reworded'",&[]).await?.len(),2);
         puzzle_counts(&db, 2).await?;
         const SAVE: &str = r#"UPDATE matches SET data='{"puzzle":"one","revision":7,"puzzleRewinds":3}' WHERE id='again'"#;
@@ -484,7 +714,7 @@ async fn catalog(db: &Client) -> Setup<Vec<serde_json::Value>> {
 #[ignore = "requires checkout-local PostgreSQL"]
 fn a_serving_replica_can_keep_its_lease_while_the_catalog_is_published_once() {
     isolated(|config| async move {
-        let db = installed(&config).await?;
+        let db = v28(&config).await?;
         db.batch_execute(
             "DROP TABLE puzzle_catalog; DELETE FROM netrunner_migrations WHERE version>=12;
                   SELECT pg_advisory_lock_shared(hashtext('netrunner'),hashtext(current_schema()))",
@@ -536,7 +766,7 @@ async fn snapshot(db: &Client) -> Setup<Vec<(String, String, i32)>> {
 #[ignore = "requires checkout-local PostgreSQL"]
 fn a_cancelled_backfill_resumes_at_its_first_uncommitted_batch_without_blocking_moves() {
     isolated(|config| async move {
-        let db = installed(&config).await?;
+        let db = v28(&config).await?;
         db.batch_execute(
             r#"DELETE FROM netrunner_migrations WHERE version >= 25;
             DROP FUNCTION record_match_summary() CASCADE;
@@ -600,14 +830,15 @@ fn a_cancelled_backfill_resumes_at_its_first_uncommitted_batch_without_blocking_
             .await?;
         db.batch_execute("BEGIN; SELECT id FROM matches WHERE id='001' FOR UPDATE")
             .await?;
-        let peer = installed(&config).await?;
+        let peer = v28(&config).await?;
         db.batch_execute("ROLLBACK").await?;
         let complete = snapshot(&peer).await?;
         assert_eq!(complete.len(), 200);
         assert_eq!(complete[..64], partial[..64]);
         assert_eq!(complete.last(), partial.last());
         assert!(complete[..199].iter().all(|r| r.2 == 1));
-        upgrade(&config).await?;
+        upgrade_before_retirement(&config).await?;
+        rejected(upgrade(&config).await, "Verify the archive");
         assert_eq!(snapshot(&db).await?, complete);
         Ok(())
     });

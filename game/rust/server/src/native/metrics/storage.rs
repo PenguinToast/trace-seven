@@ -5,10 +5,6 @@ use std::time::{Duration, Instant};
 use tokio_postgres::Client;
 
 pub(super) const TABLES: &[Label] = &[
-    "steps",
-    "decisions",
-    "matches",
-    "rooms",
     "receipts",
     "accounts",
     "sessions",

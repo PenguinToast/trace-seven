@@ -78,10 +78,11 @@ impl Socket {
         let id = NEXT_SOCKET.fetch_add(1, Ordering::Relaxed);
         let output = state.sockets.capture(id);
         let disconnected = Arc::new(AtomicBool::new(false));
-        tokio::spawn(Box::pin(super::HOSTED.scope(
+        let task = tokio::spawn(Box::pin(super::HOSTED.scope(
             crate::native::hosted(),
             peer::serve(state.clone(), id, request, rx, disconnected.clone()),
         )));
+        super::track_socket(task);
         let mut socket = Socket {
             id,
             state,

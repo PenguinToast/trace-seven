@@ -17,7 +17,7 @@ opentelemetry-proto = { version="0.32", default-features=false, features=["gen-t
 prost = { version="0.14", optional=true }
 trace7-heist = { path = "../heist" }
 p256 = { version = "0.13", default-features = false, features = ["arithmetic"], optional = true }
-trace7-archive = { path = "../archive" }
+trace7-archive = { path = "../archive", default-features = false }
 trace7-command = { path = "../command" }
 base64 = "0.22"
 bytes = "1"
@@ -52,5 +52,6 @@ ring = { version = "0.17" }
 url = { version = "2.5" }
 
 [dev-dependencies]
+trace7-archive = { path = "../archive", default-features = false, features = ["repack"] }
 trace7-catalog = { path = "../catalog" }
 trace7-rules = { path = "../rules" }

@@ -1,8 +1,8 @@
 //! Resolve a reference against the head the player actually saw. Rewinds
 //! may have moved the live head since the player opened the form.
 use super::{INVALID, Result, identifier, index, now};
-use crate::native::matches;
 use crate::native::spans::Span;
+use crate::native::{matches, recordings};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
 
@@ -26,16 +26,19 @@ async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<Record> {
         if game.id != id { return Err(UNAVAILABLE.into()); }
         return Ok(Record::Native(game));
     }
-    let row = Span::LOCK
-        .run(tx.query_opt(
-            "SELECT c,r,data FROM matches WHERE id=$1 AND (c=$2 OR r=$2)
+    // Archives are immutable. Verify the owner's effective seat and never
+    // permit an expired or unauthorized native game to fall through.
+    let row = tx
+        .query_opt(
+            "SELECT c,r,data FROM archived_matches WHERE id=$1 AND (c=$2 OR r=$2)
+         AND ((summary).kind='solo' OR EXISTS (SELECT FROM accounts WHERE owner=$2))
          AND NOT EXISTS(SELECT FROM native_matches WHERE id=$1)
          AND coalesce((summary).guest_expires>$3,true)
          AND coalesce((summary).open_expires>$3,true)
          AND coalesce((summary).replay_expires>$3,true)
-         AND NOT (summary).pruned FOR UPDATE",
+         AND NOT (summary).pruned",
             &[&id, &owner, &at],
-        ))
+        )
         .await?
         .ok_or(UNAVAILABLE)?;
     let recording = trace7_database::recording(
@@ -53,77 +56,32 @@ async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<Record> {
     Ok(Record::Archive(recording))
 }
 
-struct Step {
-    rev: i32,
-    retained: bool,
-}
-
-async fn branch(tx: &Transaction<'_>, id: &str, mut head: i32) -> Result<Vec<Step>> {
-    let sql = "SELECT rev,parent,octet_length(frame)>0 FROM steps
-        WHERE id=$1 AND rev<=$2 ORDER BY rev DESC";
-    let rows = tx.query(sql, &[&id, &head]).await?;
-    let mut path = Vec::new();
-    for row in rows {
-        let rev = row.try_get(0)?;
-        if rev == head {
-            path.push(Step {
-                rev,
-                retained: row.try_get(2)?,
-            });
-            head = row.try_get(1)?;
-        }
+// Portable playback hides timing controls. A removed tail still has a
+// parent pointer, but cannot supply a missing move or preference.
+fn archive_cursor(
+    path: &[recordings::Frame],
+    cursor: Option<usize>,
+    portable: bool,
+) -> Result<i32> {
+    let Some(mut cursor) = cursor else {
+        return Ok(path.last().ok_or(UNAVAILABLE)?.rev);
+    };
+    if !portable {
+        return Ok(path.get(cursor).ok_or(UNAVAILABLE)?.rev);
     }
-    path.reverse();
-    Ok(path)
-}
-
-// Portable playback omits legacy timing controls. Decode the envelope in
-// bounded batches and never reconstruct either player's board.
-async fn portable(
-    tx: &Transaction<'_>,
-    id: &str,
-    path: &[Step],
-    mut cursor: usize,
-) -> Result<usize> {
-    if cursor >= path.len() || path[0].rev != 0 || !path[0].retained {
+    if cursor >= path.len() || path[0].bytes.is_empty() {
         return Err(UNAVAILABLE.into());
     }
     if cursor == 0 {
-        return Ok(0);
+        return Ok(path[0].rev);
     }
-    for (i, chunk) in path[1..].chunks(32).enumerate() {
-        let revisions: Vec<_> = chunk.iter().map(|step| step.rev).collect();
-        let rows = tx
-            .query(
-                "SELECT rev,frame FROM steps WHERE id=$1 AND rev=ANY($2) ORDER BY rev",
-                &[&id, &revisions],
-            )
-            .await?;
-        let (selected, left) = tokio::task::spawn_blocking(move || -> Result<_> {
-            if rows.len() != revisions.len() {
-                return Err(UNAVAILABLE.into());
+    for frame in &path[1..] {
+        if !trace7_archive::is_preference(&frame.bytes).map_err(|_| UNAVAILABLE)? {
+            cursor -= 1;
+            if cursor == 0 {
+                return Ok(frame.rev);
             }
-            for (j, row) in rows.iter().enumerate() {
-                if row.try_get::<_, i32>(0)? != revisions[j] {
-                    return Err(UNAVAILABLE.into());
-                }
-                let preference =
-                    trace7_archive::is_preference(row.try_get(1)?).map_err(|_| UNAVAILABLE)?;
-                if !preference {
-                    cursor -= 1;
-                    if cursor == 0 {
-                        return Ok((Some(i * 32 + j + 1), 0));
-                    }
-                }
-            }
-            Ok((None, cursor))
-        })
-        .await
-        .map_err(|_| UNAVAILABLE)??;
-        if let Some(target) = selected {
-            return Ok(target);
         }
-        cursor = left;
     }
     Err(UNAVAILABLE.into())
 }
@@ -197,36 +155,40 @@ pub(super) async fn reference(
     {
         return Err(UNAVAILABLE.into());
     }
-    let path = branch(tx, id, i32::try_from(step).map_err(|_| UNAVAILABLE)?).await?;
-    let head = path.last().ok_or(UNAVAILABLE)?;
-    let target = match cursor {
-        None => head,
-        Some(n) => {
-            let n = usize::try_from(n).map_err(|_| UNAVAILABLE)?;
-            let i = if format == Some(3) {
-                portable(tx, id, &path, n).await?
-            } else {
-                n
-            };
-            path.get(i).ok_or(UNAVAILABLE)?
+    // The report itself pins its cursor. Never change the authenticated
+    // archive or reconstruct a board from the caller's submitted position.
+    let row = recordings::retained(tx, id).await?.ok_or(UNAVAILABLE)?;
+    let id = id.to_owned();
+    let rewound = captured < brief["branch"].as_i64().ok_or(UNAVAILABLE)?;
+    let (retained, revision) = tokio::task::spawn_blocking(move || -> Result<(i32, i32)> {
+        let head = i32::try_from(step).map_err(|_| UNAVAILABLE)?;
+        let path = recordings::shared_branch(row, &id, head).map_err(|_| UNAVAILABLE)?;
+        let cursor = cursor
+            .map(usize::try_from)
+            .transpose()
+            .map_err(|_| UNAVAILABLE)?;
+        let retained = path.last().ok_or(UNAVAILABLE)?.rev;
+        if head != retained && (!rewound || cursor.is_none()) {
+            return Err(UNAVAILABLE.into());
         }
+        Ok((retained, archive_cursor(&path, cursor, format == Some(3))?))
+    })
+    .await
+    .map_err(|_| UNAVAILABLE)??;
+    let at = now();
+    let deadline = if brief["winner"].is_null() {
+        "openExpiresAt"
+    } else {
+        "replayExpiresAt"
     };
-    // Native checkpoints already survive every rewind. Older stores prune
-    // abandoned frames unless marked in the original reported column.
-    if target.retained {
-        let through = if head.retained { head.rev } else { target.rev };
-        let ids: Vec<_> = path
-            .iter()
-            .filter(|s| s.rev <= through)
-            .map(|s| s.rev)
-            .collect();
-        tx.execute(
-            "UPDATE steps SET reported=true WHERE id=$1 AND rev=ANY($2) AND reported IS NOT TRUE",
-            &[&id, &ids],
-        )
-        .await?;
+    if ["guestExpiresAt", deadline]
+        .iter()
+        .any(|&key| brief[key].as_u64().is_some_and(|end| end <= at))
+    {
+        return Err(UNAVAILABLE.into());
     }
+    context["step"] = retained.into();
     context["side"] = side.into();
-    context["revision"] = target.rev.into();
+    context["revision"] = revision.into();
     Ok(context)
 }

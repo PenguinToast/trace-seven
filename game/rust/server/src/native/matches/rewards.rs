@@ -44,26 +44,6 @@ pub(super) struct Before {
 }
 
 impl Progress {
-    /// Restore verified branch evidence. Owned awards are notifications
-    /// only. The player_rewards ledger remains authoritative.
-    pub(super) fn restored(
-        candidates: impl IntoIterator<Item = (Side, String, i32)>,
-        hedge: Vec<(u32, i32)>,
-        prevention: Vec<(u32, i32)>,
-        earned: [Vec<String>; 2],
-    ) -> Self {
-        let mut progress = Self {
-            hedge,
-            prevention,
-            earned,
-            ..Default::default()
-        };
-        for (side, goal, rev) in candidates {
-            progress.qualify(side, &goal, rev);
-        }
-        progress
-    }
-
     pub(super) fn empty(&self) -> bool {
         self.pending.is_empty()
             && self.hedge.is_empty()

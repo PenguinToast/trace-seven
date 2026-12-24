@@ -24,7 +24,7 @@ pub(super) async fn load(tx: &Transaction<'_>, owner: &str, mine: bool) -> Resul
         games.push(Game::native(row.get(1), row.get(0), owner)?);
     }
     for row in tx.query(
-        "SELECT id,c,r,data FROM matches m WHERE (c=$1 OR r=$1)
+        "SELECT id,c,r,data FROM archived_matches m WHERE (c=$1 OR r=$1)
          AND NOT EXISTS (SELECT 1 FROM native_matches n WHERE n.id=m.id)
          AND coalesce((summary).guest_expires>$2,true) AND ((summary).finished OR puzzle_id IS NOT NULL)",
         &[&owner,&now],
@@ -182,7 +182,8 @@ async fn a_migrated_solved_puzzle_has_one_current_record_even_after_reopening() 
                 "runner":{"owner":"player","name":"Runner","account":true}}
         });
         tx.execute(
-            "INSERT INTO matches(id,c,r,data) VALUES ('attempt','AI','player',$1)",
+            "INSERT INTO native_archives(kind,id,metadata,payload)
+             VALUES ('match','attempt',jsonb_build_object('c','AI','r','player','data',$1::text,'puzzle',null),'')",
             &[&puzzle.to_string()],
         )
         .await

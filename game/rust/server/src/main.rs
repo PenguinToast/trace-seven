@@ -69,8 +69,13 @@ async fn serve() -> io::Result<()> {
         Ok(network) => network,
         Err(hint) => return Err(diagnostic::configuration(hint)),
     };
-    if native::archive_cli(network.public()).await? || native::import_cli(network.public()).await? {
+    if native::archive_cli(network.public()).await? {
         return Ok(());
+    }
+    if env::args_os().nth(1).is_some() {
+        return Err(diagnostic::configuration(
+            "Expected --check-saves, --check-archives or a puzzle command.",
+        ));
     }
     let port = env::var("PORT")
         .ok()

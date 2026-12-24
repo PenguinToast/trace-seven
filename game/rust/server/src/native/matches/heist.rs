@@ -18,6 +18,7 @@ pub(super) const RETIRED: &str = "This heist used earlier rules and cannot resum
 
 mod brief;
 mod latest;
+pub(super) mod recorded;
 
 pub(in crate::native) struct Opening {
     pub attempt: Attempt,
@@ -76,7 +77,8 @@ impl Match {
         Ok(mac)
     }
 
-    pub(super) fn bind_imported_heist(&mut self) -> Result<()> {
+    #[cfg(test)]
+    fn bind_imported_heist(&mut self) -> Result<()> {
         let private = self.option("heistSeed").as_str().ok_or(ARCHIVE)?;
         let signature = self.imported_deal_mac(private)?.finalize().into_bytes();
         self.settings.insert(

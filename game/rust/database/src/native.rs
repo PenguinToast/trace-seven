@@ -204,10 +204,6 @@ async fn session(
     Ok(db)
 }
 
-pub(super) async fn reader(config: &Config) -> Option<Client> {
-    primary(config, None).await.ok()
-}
-
 fn endpoint(scope: Scope) -> Result<Endpoint, SetupError> {
     let mut config = config::settings().ok_or("Unsupported PostgreSQL settings or TLS mode.")?;
     config.application_name("trace7-native");

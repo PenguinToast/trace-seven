@@ -139,7 +139,8 @@ async fn profile_keys_are_opt_in_and_revoked_independently_of_art_saves() {
 
 async fn archive(db: &Client, m: &Value) {
     db.execute(
-        "INSERT INTO matches(id,c,r,data) VALUES($1,$2,$3,$4)",
+        "INSERT INTO native_archives(kind,id,metadata,payload)
+         VALUES ('match',$1,jsonb_build_object('c',$2::text,'r',$3::text,'data',$4::text,'puzzle',null),'')",
         &[
             &m["id"].as_str().unwrap(),
             &m["seats"]["corp"]["owner"].as_str().unwrap(),

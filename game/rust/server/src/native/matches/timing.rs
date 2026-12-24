@@ -46,6 +46,7 @@ pub(super) struct Timing([Seat; 2]);
 /// A saved stop may have consumed a hold before the seat changed its
 /// preferences. Keep the stop separate from the next window's settings.
 /// A replacement server cannot inherit signed preparations or quotes.
+#[cfg(all(test, feature = "replay-audit"))]
 #[derive(Default)]
 pub(super) struct RestoredSeat {
     pub manual: bool,
@@ -59,6 +60,7 @@ pub(super) struct RestoredSeat {
 }
 
 impl Timing {
+    #[cfg(all(test, feature = "replay-audit"))]
     pub(super) fn restore(seats: [RestoredSeat; 2]) -> Result<Self> {
         for (side, seat) in SIDES.into_iter().zip(&seats) {
             if (side == Side::Corp && seat.review_programs)
@@ -84,6 +86,7 @@ impl Timing {
     }
 
     /// Imported TypeScript checkpoints record every manual pass.
+    #[cfg(all(test, feature = "replay-audit"))]
     pub(super) fn can_recover_pass(&self, side: Side) -> bool {
         let seat = &self.0[side as usize];
         !seat.manual && !seat.hold && seat.prepared.is_none()

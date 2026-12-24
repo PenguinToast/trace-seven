@@ -13,11 +13,6 @@ mod storage;
 pub(super) use observers::{Tracks, test_tracks, test_views};
 pub(super) use review::Review;
 pub(crate) use storage::preflight;
-pub(super) struct Provenance {
-    pub at: Option<u64>,
-    pub memory: Option<Box<trace7_ai::Memory>>,
-    pub release: Option<u64>,
-}
 #[cfg(test)]
 mod tests;
 
@@ -368,10 +363,12 @@ impl Decision {
         ) && state.reversible_since(disclosure);
     }
 
+    #[cfg(test)]
     pub(super) fn imported(by: Side, turn: u32, phase: &str, kind: &str) -> Self {
         Self::legacy(by, turn, phase, kind, Command::Imported(kind.to_owned()))
     }
 
+    #[cfg(test)]
     fn legacy(by: Side, turn: u32, phase: &str, kind: &str, command: Command) -> Self {
         let choice = if matches!(command, Command::Preference(_)) {
             Chosen::Preference
@@ -390,6 +387,7 @@ impl Decision {
 
     /// Only for a reconstructed and verified transition, never for a
     /// playback-only step or one with an incomplete activity journal.
+    #[cfg(test)]
     pub(super) fn recovered(by: Side, turn: u32, phase: &str, kind: &str) -> Self {
         // The old playback omitted private preference keys. Keep the row
         // private (and outside report cursors) without fabricating a key.

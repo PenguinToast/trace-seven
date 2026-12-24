@@ -11,7 +11,7 @@
     "puzzles:check": "cargo run --locked --quiet --manifest-path rust/Cargo.toml -p trace7-server -- puzzle check",
     "puzzles:export": "./postgres run cargo run --locked --quiet --manifest-path rust/Cargo.toml -p trace7-server -- puzzle export",
     "puzzles:import": "./postgres run cargo run --locked --quiet --manifest-path rust/Cargo.toml -p trace7-server -- puzzle import",
-    "check:saves": "./postgres run node --experimental-strip-types server/checkSaves.ts",
+    "check:saves": "./postgres run cargo run --locked --quiet --manifest-path rust/Cargo.toml -p trace7-server -- --check-saves",
     "check": "node --experimental-strip-types deploy/check-packaging.mjs && node node_modules/typescript/bin/tsc --noEmit && node --experimental-strip-types tests/checkProgressSchema.mjs && node --experimental-strip-types tests/checkEffects.mjs && node --experimental-strip-types story/voiceScript.ts --check && node --experimental-strip-types tests/checkLanguages.ts && node --experimental-strip-types tests/checkDecisionPanel.ts",
     "check:cards": "node --experimental-strip-types tests/audit/constructed.mjs --check && node --experimental-strip-types tests/audit/choiceOutcomes.mjs --check && node --experimental-strip-types tests/audit/choiceOutcomes.mjs --routes && npm run check:matches",
     "check:matches": "node --experimental-strip-types tests/audit/matchCoverage.mjs --check",

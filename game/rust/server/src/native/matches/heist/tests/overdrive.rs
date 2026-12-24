@@ -1,5 +1,5 @@
-//! The original upgrade and the live transaction must agree on the actual
-//! hardware retained at HQ. A rematch cannot grant the same print twice.
+//! An HQ win grants the hardware retained on the route. A rematch
+//! cannot grant the same print twice.
 use super::*;
 use crate::native::{matches, rooms::Seats};
 
@@ -49,7 +49,7 @@ async fn grants(db: &Client, owner: &str) -> Vec<String> {
 
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
-async fn a_security_four_hq_win_grants_the_same_print_once_for_legacy_and_live() {
+async fn a_security_four_hq_win_grants_the_retained_print_only_once() {
     testdb::isolated(|mut db| async move {
         KEY.get_or_init(|| [42; 32]);
         let private = random::<32>().unwrap();
@@ -63,20 +63,6 @@ async fn a_security_four_hq_win_grants_the_same_print_once_for_legacy_and_live()
             .map(|site| format!("overdrive_{}", site["system"].as_str().unwrap()))
             .collect();
         assert_eq!(expected.len(), 1);
-        // Reopen a pre-rewards revision on this test's private schema.
-        db.batch_execute("ALTER TABLE player_rewards RENAME TO empty_reward_fixture")
-            .await
-            .unwrap();
-        for (name, winner) in [("old", "runner"), ("other", "corp")] {
-            let data = json!({"heist":h,"winner":winner,"at":1}).to_string();
-            db.execute("INSERT INTO matches(id,c,r,data) VALUES ($1,'AI',$1,$2)", &[&name, &data])
-                .await
-                .unwrap();
-        }
-        trace7_database::native::initialize_test(&mut db).await.unwrap();
-        assert_eq!(grants(&db, "old").await, expected);
-        assert!(grants(&db, "other").await.is_empty());
-
         for n in 0..2 {
             let deal = raid.briefing().deal(&private).unwrap();
             let seats: Seats = serde_json::from_value(json!({

@@ -3,18 +3,19 @@
 // Only the opening is shared. TypeScript resolves each subsequent command
 // through its match store while Rust receives signed commands over the wire.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { lstatSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { decks } from '../catalog.ts'
 import { boardMoveKey, rival, sides } from '../protocol.ts'
 import { matchStore } from '../server/matchStore.ts'
+import { initializeDatabase } from '../server/initialize.ts'
 import { snapshot } from '../server/model.ts'
 import { localServer, peerSeat, session, testDB } from '../tests/server/testServer.ts'
 import { controlsComparison } from './rules/controls.mjs'
 import { projection } from './rules/projection.mjs'
 import { difference } from './rules/structured.mjs'
+import { openings, prepareOpenings } from './seeded.mjs'
 
 const game = fileURLToPath(new URL('../', import.meta.url))
 const socket = game + '.postgres'
@@ -25,6 +26,7 @@ if (process.argv.length > 3 || (process.argv[2] && process.argv[2] !== '--debug'
   throw Error('Usage: node rust/checkTiming.mjs [--debug]')
 const binary = game + 'rust/target/' + (process.argv[2] ? 'debug' : 'release') + '/trace7-server'
 process.env.TRACE7_SERVER = binary
+prepareOpenings()
 
 // Fixed stacks isolate the timing decision from the shuffle. Each physical
 // copy is still dealt by the engine and must have the correct public handle.
@@ -34,9 +36,10 @@ const cases = {
   preparation: { corp: 'tithe', runner: 'unity', identity: 'arissana_rocha_nahu_street_artist' },
   early: { corp: 'csr_campaign', runner: 'no_free_lunch' },
   repeat: { corp: 'nico_campaign' },
+  movement: { seed: 'native-transfer-movement' },
 }
 
-async function opening(store, room, fixture) {
+function opening(room, fixture) {
   const seats = {}
   for (const side of sides) {
     const deck = { ...decks['starter-' + side] }
@@ -44,9 +47,7 @@ async function opening(store, room, fixture) {
     if (side === 'runner' && fixture.identity) deck.identity = fixture.identity
     seats[side] = { ...peerSeat(side), deck }
   }
-  const m = await store.create(seats, room, { room, seed: 'timing-' + room })
-  await store.saveRoom({ id: room, format: 'starter', private: true, title: room, seats, match: m.id })
-  return m
+  return { seats, title: room, options: { room, seed: fixture.seed ?? 'timing-' + room } }
 }
 
 async function connect(server) {
@@ -68,26 +69,32 @@ function compare(reference, native, label, mismatches) {
 
 test('private timing controls across TypeScript and Rust server decisions', { timeout: 120000 }, async t => {
   const database = await testDB(t)
-  const { db, url } = database
+  const { url } = database
+  const { db } = await testDB(t)
+  await initializeDatabase(db, (await db.query('SELECT current_user AS role')).rows[0].role)
   const env = { PATH: '/usr/bin:/bin', DATABASE_URL: url }
   const first = await localServer(t, env, database)
   close(await connect(first))
   await first.stop()
   const games = {}
   let store = matchStore(db)
-  for (const [name, fixture] of Object.entries(cases)) games[name] = await opening(store, name, fixture)
-  const result = execFileSync(binary, ['--import-active'], { env, encoding: 'utf8', timeout: 30000 })
-  assert.ok(result.includes(`Copied ${Object.keys(cases).length} active games, blocked 0.`))
+  const deals = Object.entries(cases).map(([name, fixture]) => opening(name, fixture))
+  const ids = await openings(database, deals)
+  for (const [i, { title, seats, options }] of deals.entries()) {
+    const m = await store.create(seats, title, options)
+    await store.saveRoom({ id: title, format: 'starter', private: true, title, seats, match: m.id })
+    games[title] = { m, id: ids[i] }
+  }
   const server = await localServer(t, env, database)
   let peers = await connect(server)
   const mismatches = []
   const coverage = {
     seats: 0, private: 0, hold: 0, preference: 0, queue: 0, preparation: 0, cancelled: 0,
-    early: 0, interrupted: 0, repeat: 0, response: 0, reconnect: 0, rewind: 0, stale: 0,
+    early: 0, interrupted: 0, repeat: 0, response: 0, movement: 0, reconnect: 0, rewind: 0, stale: 0,
   }
   async function scenario(name, play) {
-    let m = games[name]
-    const { watch, stamp } = session(m.id)
+    let { m, id } = games[name]
+    const { watch, stamp } = session(id)
     const ts = {}, rust = {}
     const label = event => `${name} / ${m.head} / ${event}`
     async function check(event) {
@@ -132,8 +139,7 @@ test('private timing controls across TypeScript and Rust server decisions', { ti
       await check('cold reconnect')
       coverage.reconnect++
     }
-    // An imported opening rotates the native revision. Use each backend's
-    // own recorded step as the rewind target, never a numeric adjustment.
+    // Each backend supplies its own recorded step as the rewind target.
     function bookmark() {
       const side = ts.corp.view.decision
       const pass = records => records[side].view.actions.find(a => a.kind === 'continue').key
@@ -209,6 +215,33 @@ test('private timing controls across TypeScript and Rust server decisions', { ti
     assert.equal(view('corp').nextAction, undefined)
     await act('continue')
     assert.equal(view('corp').corp.credits, credits)
+  })
+
+  await scenario('movement', async ({ act, sequence, view, reconnect }) => {
+    await act('play', { server: 'new' })
+    await sequence('credit', 'credit', 'end-turn')
+    const before = view('runner')
+    assert.equal(before.servers.find(s => s.id === 'rd').ice.length, 0)
+    await act('run', { server: 'rd' })
+    await reconnect()
+    const prompt = view('runner')
+    assert.equal(prompt.manualWindows, false)
+    assert.equal(prompt.run.phase, 'movement')
+    assert.deepEqual(prompt.movementChoice, { state: 'open' })
+    assert.deepEqual(prompt.actions.map(a => a.kind), ['continue', 'jack-out'])
+    assert.equal(view('corp').movementChoice, undefined)
+    assert.equal(prompt.runner.clicks, before.runner.clicks - 1)
+    await act('jack-out')
+    await reconnect()
+    const after = view('runner')
+    assert.equal(after.run, undefined)
+    assert.equal(after.movementChoice, undefined)
+    assert.equal(after.phase, 'action')
+    assert.equal(after.decision, 'runner')
+    assert.equal(after.runner.clicks, prompt.runner.clicks)
+    assert.equal(after.runner.credits, prompt.runner.credits)
+    assert(after.actions.some(a => a.kind === 'credit'))
+    coverage.movement++
   })
 
   await scenario('preparation', async ({ move, act, sequence, view, reconnect }) => {

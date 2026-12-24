@@ -39,7 +39,10 @@ fn site(host: &str) -> String {
 
 impl Local {
     fn new(node: Node, public: bool) -> Self {
-        Self::start(node, public).0
+        let (api, worker) = Self::start(node, public);
+        // The dispatcher joins every upgraded peer after the last sender closes.
+        super::track_socket(worker.task);
+        api
     }
 
     fn start(mut node: Node, public: bool) -> (Self, Running) {
@@ -395,19 +398,21 @@ async fn public_recording_slots_span_both_seats_and_reopen_before_retention_swee
             player.play(&id, "concede").await;
             let result = player.watch(&id).await;
             let until = result["brief"]["replayExpiresAt"].as_i64().unwrap();
-            db.execute(r#"INSERT INTO matches(id,c,r,data)
-            SELECT 'old-' || n, corp, runner, json_strip_nulls(json_build_object(
+            db.execute(r#"INSERT INTO native_archives(kind,id,metadata,payload)
+            SELECT 'match','old-' || n, jsonb_build_object('c',corp,'r',runner,'puzzle',null,
+              'data',json_strip_nulls(json_build_object(
               'id','old-' || n, 'at',n, 'title','Game', 'revision',1, 'branch',0, 'winner','corp', 'shares',ARRAY[]::text[], 'votes',ARRAY[]::text[],
               'seats',json_build_object('corp',json_build_object('owner',corp,'name','Corp'), 'runner',json_build_object('owner',runner,'name','Runner')),
-              'replayExpired',n=2000, 'replayExpiresAt',CASE WHEN n<=1998 THEN $2::bigint END))::text
+              'replayExpired',n=2000, 'replayExpiresAt',CASE WHEN n<=1998 THEN $2::bigint END))::text),''
             FROM (SELECT n, CASE WHEN n % 2 = 0 THEN $1::text ELSE 'AI' END AS corp,
                      CASE WHEN n % 2 = 0 THEN 'AI' ELSE $1::text END AS runner
                   FROM generate_series(1,2000) n) AS seats"#,&[&seat.identity.owner,&until]).await.unwrap();
             db.batch_execute(
-                "INSERT INTO matches(id,c,r,data)
-            SELECT 'guest-' || n,c,r,((data::jsonb - 'winner') ||
-              jsonb_build_object('id','guest-' || n,'guestExpiresAt',1))::text
-            FROM matches CROSS JOIN generate_series(1,16) n WHERE id='old-1'",
+                "INSERT INTO native_archives(kind,id,metadata,payload)
+            SELECT 'match','guest-' || n,jsonb_build_object('c',c,'r',r,'puzzle',null,
+              'data',((data::jsonb - 'winner') ||
+              jsonb_build_object('id','guest-' || n,'guestExpiresAt',1))::text),''
+            FROM archived_matches CROSS JOIN generate_series(1,16) n WHERE id='old-1'",
             )
             .await
             .unwrap();
@@ -421,18 +426,23 @@ async fn public_recording_slots_span_both_seats_and_reopen_before_retention_swee
                         .is_some_and(|rows| rows.iter().any(|v| v["id"] == "old-2000"))
                 })
                 .await;
-            db.batch_execute("UPDATE matches SET data=jsonb_set(data::jsonb,'{replayExpiresAt}','1')::text WHERE id='old-1'").await.unwrap();
+            db.batch_execute("UPDATE native_archives SET metadata=jsonb_set(metadata,'{data}',
+                to_jsonb(jsonb_set((metadata->>'data')::jsonb,'{replayExpiresAt}','1')::text))
+                WHERE kind='match' AND id='old-1'").await.unwrap();
             player.send("solo", setup.clone()).await;
             db.batch_execute(
-                r#"UPDATE matches SET data=(data::jsonb - 'winner' || '{"replayExpiresAt":1}')::text
-            WHERE id IN (SELECT 'old-' || n FROM generate_series(2,15) n)"#,
+                r#"UPDATE native_archives SET metadata=jsonb_set(metadata,'{data}',
+                to_jsonb(((metadata->>'data')::jsonb - 'winner' || '{"replayExpiresAt":1}')::text))
+            WHERE kind='match' AND id IN (SELECT 'old-' || n FROM generate_series(2,15) n)"#,
             )
             .await
             .unwrap();
             player
                 .reject("solo", setup.clone(), "2,000 unexpired")
                 .await;
-            db.batch_execute("UPDATE matches SET data=jsonb_set(data::jsonb,'{replayExpiresAt}','1')::text WHERE id='old-16'").await.unwrap();
+            db.batch_execute("UPDATE native_archives SET metadata=jsonb_set(metadata,'{data}',
+                to_jsonb(jsonb_set((metadata->>'data')::jsonb,'{replayExpiresAt}','1')::text))
+                WHERE kind='match' AND id='old-16'").await.unwrap();
             player.reject("solo", setup, "16 open matches").await;
         })
     })

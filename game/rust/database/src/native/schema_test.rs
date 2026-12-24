@@ -27,7 +27,8 @@ async fn exercise(config: Config) -> Setup<()> {
     session
         .batch_execute(
             "
-        INSERT INTO matches(id,c,r,data) VALUES ('old','AI','player','{\"at\":8}');
+        INSERT INTO native_archives(kind,id,metadata,payload) VALUES
+          ('match','old',jsonb_build_object('c','AI','r','player','data','{\"at\":8}'::text),'saved');
         INSERT INTO native_matches VALUES ('new', '{}', ARRAY['player'], 99);
         INSERT INTO native_steps VALUES ('new',0,-1,'record');
         DELETE FROM native_matches WHERE id='new';
@@ -50,9 +51,12 @@ async fn exercise(config: Config) -> Setup<()> {
         .try_get(0)?;
     assert_eq!(key, restored);
     assert_eq!(
-        peer.query_one("SELECT (summary).activity FROM matches WHERE id='old'", &[])
-            .await?
-            .try_get::<_, i64>(0)?,
+        peer.query_one(
+            "SELECT (summary).activity FROM archived_matches WHERE id='old'",
+            &[]
+        )
+        .await?
+        .try_get::<_, i64>(0)?,
         8
     );
     assert_eq!(
@@ -62,16 +66,19 @@ async fn exercise(config: Config) -> Setup<()> {
         catalog
     );
 
+    for name in ["matches", "steps", "decisions", "puzzle_snapshots", "rooms"] {
+        assert!(!super::exists(&peer, name).await?);
+    }
     peer.batch_execute(
         "SELECT pg_advisory_unlock_all();
-        ALTER TABLE matches DISABLE TRIGGER record_match_summary",
+         ALTER VIEW archived_matches RENAME TO missing_archive",
     )
     .await?;
     assert!(bootstrap(&mut session, false, false).await.is_err());
     session
         .batch_execute(
             "SELECT pg_advisory_unlock_all();
-        ALTER TABLE matches ENABLE TRIGGER record_match_summary;
+        ALTER VIEW missing_archive RENAME TO archived_matches;
         DELETE FROM choice_signing",
         )
         .await?;
@@ -95,7 +102,7 @@ async fn exercise(config: Config) -> Setup<()> {
     // for the old hosted asset bundle store. Recreate only that table.
     peer.batch_execute(sql::LEGACY_BUNDLE).await?;
     for (i, migration) in sql::MIGRATIONS.iter().enumerate() {
-        if (25..=27).contains(&i) {
+        if (25..=28).contains(&i) {
             assert!(matches!(
                 bootstrap(&mut session, true, true).await,
                 Err(super::Message(msg)) if msg.contains("trace7-init")
@@ -155,7 +162,11 @@ async fn legacy(config: Config) -> Setup<()> {
     assert!(!super::column(&db, "matches", "summary").await?);
     db.batch_execute("SELECT pg_advisory_unlock_all(); ALTER TABLE missing_steps RENAME TO steps;")
         .await?;
-    bootstrap(&mut db, false, false).await?;
+    // No conversion proof exists for this source. Preserve every row and
+    // refuse to retire it even on the standalone automatic upgrade path.
+    assert!(matches!(bootstrap(&mut db, false, false).await,
+        Err(super::Message(m)) if m.contains("Verify the archive")));
+    assert!(!super::exists(&db, "archived_matches").await?);
     // More than two commit batches. The backfill must not touch unknown
     // match metadata, old recording formats, seat credentials or receipts.
     let count: i64 = db
@@ -183,48 +194,81 @@ fn standalone_lease_and_restore() {
 #[test]
 #[ignore = "requires checkout-local PostgreSQL"]
 fn standalone_replicas_upgrade_the_native_store_once_under_the_writer_lease() {
-    isolated(|config| async move {
-        let mut first = primary(&config, None).await?;
-        bootstrap(&mut first, false, false).await?;
-        first
-            .batch_execute(
-                "DROP TABLE native_archives, native_bootstrap;
-                 INSERT INTO native_rooms VALUES ('room', '{}');
+    for version in 26..=28 {
+        isolated(move |config| async move {
+            let mut first = primary(&config, None).await?;
+            super::lease(&first, false).await?;
+            super::prepare_standalone(&mut first, super::NativeStore::Absent).await?;
+            if version < 28 {
+                first.batch_execute("DROP TABLE native_archives").await?;
+            }
+            if version < 27 {
+                first.batch_execute("DROP TABLE native_bootstrap").await?;
+            } else {
+                first
+                    .batch_execute("INSERT INTO native_bootstrap VALUES ('rooms')")
+                    .await?;
+            }
+            first.batch_execute(
+                "INSERT INTO native_rooms VALUES ('room', '{}');
+                 INSERT INTO receipts(owner,id,hash,result) VALUES('player','command','hash','result');
                  SELECT pg_advisory_unlock_all()",
-            )
-            .await?;
-        super::lease(&first, true).await?;
-        let mut second = primary(&config, None).await?;
-        assert!(super::local_replica(&mut second).await.is_err());
-        assert!(!super::exists(&first, "native_bootstrap").await?);
-        drop(second);
-        first
-            .batch_execute("SELECT pg_advisory_unlock_all()")
-            .await?;
-        super::local_replica(&mut first).await?;
-        first
-            .execute("INSERT INTO native_bootstrap VALUES ('rooms')", &[])
-            .await?;
-        // Standalone v27 replicas also need to upgrade once. Preserve the
-        // completed import marker and coexist with subsequent readers.
-        first
-            .batch_execute("DROP TABLE native_archives; SELECT pg_advisory_unlock_all()")
-            .await?;
-        super::local_replica(&mut first).await?;
-        first
-            .execute(
-                "INSERT INTO native_archives VALUES ('room','room','{}','saved')",
-                &[],
-            )
-            .await?;
-        let mut second = primary(&config, None).await?;
-        super::local_replica(&mut second).await?;
-        second
-            .query_one(
-                "SELECT 1 FROM native_rooms JOIN native_archives USING(id)
+            ).await?;
+            super::lease(&first, true).await?;
+            let mut second = primary(&config, None).await?;
+            assert!(super::local_replica(&mut second).await.is_err());
+            assert!(super::exists(&first, "matches").await?);
+            assert!(!super::exists(&first, "archived_matches").await?);
+            drop(second);
+            first
+                .batch_execute("SELECT pg_advisory_unlock_all()")
+                .await?;
+            super::local_replica(&mut first).await?;
+            if version < 27 {
+                first
+                    .batch_execute("INSERT INTO native_bootstrap VALUES ('rooms')")
+                    .await?;
+            }
+            first
+                .execute(
+                    "INSERT INTO native_archives(kind,id,metadata,payload)
+                VALUES ('room','room','{}','saved')",
+                    &[],
+                )
+                .await?;
+            let mut second = primary(&config, None).await?;
+            super::local_replica(&mut second).await?;
+            assert!(!super::exists(&second, "matches").await?);
+            second
+                .query_one(
+                    "SELECT 1 FROM native_rooms JOIN native_archives USING(id)
                  CROSS JOIN native_bootstrap WHERE task='rooms' AND id='room' AND payload='saved'",
-                &[],
-            )
+                    &[],
+                )
+                .await?;
+            second.query_one("SELECT 1 FROM receipts WHERE owner='player' AND id='command' AND result='result'", &[]).await?;
+            Ok(())
+        });
+    }
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn standalone_retirement_never_reinstalls_a_missing_account_store() {
+    isolated(|config| async move {
+        let mut db = primary(&config, None).await?;
+        super::lease(&db, false).await?;
+        super::prepare_standalone(&mut db, super::NativeStore::Absent).await?;
+        db.batch_execute(
+            "INSERT INTO accounts(owner,username,recovery,profile) VALUES('key','Alice','opaque','{}');
+             ALTER TABLE accounts RENAME TO missing_accounts;
+             SELECT pg_advisory_unlock_all()",
+        ).await?;
+        assert!(bootstrap(&mut db, false, false).await.is_err());
+        assert!(!super::exists(&db, "accounts").await?);
+        assert!(super::exists(&db, "matches").await?);
+        assert!(!super::exists(&db, "archived_matches").await?);
+        db.query_one("SELECT 1 FROM missing_accounts WHERE username='Alice'", &[])
             .await?;
         Ok(())
     });
@@ -244,6 +288,15 @@ fn reject_non_durable_or_ambiguous_restores_before_migration() {
         bootstrap(&mut db, false, false).await?;
         for damage in [
             "ALTER TABLE native_rooms SET UNLOGGED",
+            "ALTER VIEW archived_matches RENAME COLUMN summary TO hidden",
+            "ALTER VIEW archived_matches RENAME COLUMN replay_links TO hidden",
+            "ALTER TABLE native_archives ALTER COLUMN replay_links SET NOT NULL",
+            "ALTER TABLE native_archives ALTER COLUMN replay_links SET DEFAULT '{}'::jsonb",
+            "ALTER TABLE native_archives ALTER COLUMN reported DROP NOT NULL",
+            "ALTER TABLE native_archives ALTER COLUMN retained DROP NOT NULL",
+            "ALTER TABLE native_archives ALTER COLUMN abandoned DROP NOT NULL",
+            "ALTER TABLE receipts RENAME TO missing_receipts",
+            "ALTER TABLE accounts DROP COLUMN room_defaults",
             "ALTER TABLE native_bootstrap DROP CONSTRAINT native_bootstrap_pkey",
             "ALTER TABLE native_archives ALTER COLUMN payload DROP NOT NULL",
             "ALTER TABLE native_archives DROP CONSTRAINT native_archives_pkey,

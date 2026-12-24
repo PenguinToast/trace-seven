@@ -203,14 +203,6 @@ pub(super) struct FreeRewind {
 }
 
 impl FreeRewind {
-    /// A free rewind is anchored at a specific parent on the retained
-    /// branch. Revision numbers may have gaps after a fork.
-    pub(super) fn anchored(&self, revisions: &[i32]) -> bool {
-        revisions
-            .split_last()
-            .is_some_and(|(_, ancestors)| ancestors.binary_search(&self.to).is_ok())
-    }
-
     pub fn allows(&self, side: Side, target: i32) -> bool {
         self.by == side && target >= self.to
     }

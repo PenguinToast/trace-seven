@@ -57,7 +57,8 @@ const LEGACY_COLUMNS: &str = "
         ('matches','r','text',0), ('matches','data','text',0),
         ('steps','id','text',1), ('steps','rev','integer',2),
         ('steps','parent','integer',0), ('steps','frame','bytea',0),
-        ('decisions','id','text',1), ('decisions','rev','integer',2),
+        ('decisions','id','text',1), ('decisions','rev','integer',2)";
+const RECEIPT_COLUMNS: &str = "
         ('receipts','owner','text',1), ('receipts','id','text',2),
         ('receipts','hash','text',0), ('receipts','result','text',0)";
 const NATIVE_COLUMNS: &str = "
@@ -71,11 +72,17 @@ const ARCHIVE_COLUMNS: &str = "
         ('native_archives','kind','text',1), ('native_archives','id','text',2),
         ('native_archives','metadata','jsonb',0), ('native_archives','payload','bytea',0)";
 
+const RETIRED_COLUMNS: &str = "
+        ('native_archives','kind','text',1), ('native_archives','id','text',2),
+        ('native_archives','retained','integer[]',0), ('native_archives','reported','integer[]',0),
+        ('native_archives','abandoned','boolean',0)";
+
 #[derive(PartialEq, Eq)]
 enum NativeStore {
     Absent,
     TablesOnly,
     WithBootstrap,
+    WithArchives,
     Ready,
 }
 
@@ -130,10 +137,10 @@ pub(super) async fn local_replica(db: &mut Client) -> Setup<()> {
         "SELECT pg_advisory_lock(hashtextextended('native-bootstrap:' || current_schema(), 0))",
     )
     .await?;
-    // A standalone v26 or v27 store needs one exclusive upgrade, just like a fresh
-    // install. Managed stores always require trace7-init for schema changes.
+    // Standalone stores through v28 need an exclusive lease to retire the
+    // old tables. Managed stores always require trace7-init for schema changes.
     let installed =
-        exists(db, "netrunner_migrations").await? || exists(db, "native_archives").await?;
+        exists(db, "netrunner_migrations").await? || exists(db, "archived_matches").await?;
     bootstrap(db, false, installed).await?;
     if !installed {
         lease(db, true).await?;
@@ -161,30 +168,49 @@ pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> S
         ));
     }
     let native = inspect(db, managed).await?;
-    if !managed && !replica {
-        let tx = db.transaction().await?;
-        install(&tx).await?;
-        tx.commit().await?;
-        upgrade_summaries(db, None).await?;
-    }
-    verify_storage(db).await?;
     if native != NativeStore::Ready {
-        if replica || managed {
+        if managed || replica {
             return Err(Message(PERMISSIONS));
         }
+        // bootstrap holds the exclusive session lease across the batched
+        // upgrade. Never run GAME against a retired standalone schema.
+        prepare_standalone(db, native).await?;
         let tx = db.transaction().await?;
-        if native == NativeStore::Absent {
-            tx.batch_execute(sql::NATIVE).await?;
-        }
-        if native != NativeStore::WithBootstrap {
-            tx.batch_execute(sql::NATIVE_BOOTSTRAP).await?;
-        }
-        tx.batch_execute(sql::NATIVE_ARCHIVES).await?;
+        authorize_retirement(&tx).await?;
+        tx.batch_execute(sql::RETIRE_RECORDINGS).await?;
         if inspect(&tx, true).await? != NativeStore::Ready {
             return Err(Message(PERMISSIONS));
         }
+        verify_storage(&tx).await?;
         tx.commit().await?;
+        return Ok(());
     }
+    verify_storage(db).await
+}
+
+async fn prepare_standalone(db: &mut Client, native: NativeStore) -> Setup<()> {
+    // The pre-retirement archive layout already has every shared table.
+    // Never let a partial restore pass as a fresh v28 installation.
+    if native == NativeStore::WithArchives {
+        return verify_legacy(db).await;
+    }
+    let tx = db.transaction().await?;
+    install(&tx).await?;
+    tx.commit().await?;
+    upgrade_summaries(db, None).await?;
+    verify_legacy(db).await?;
+    let tx = db.transaction().await?;
+    if native == NativeStore::Absent {
+        tx.batch_execute(sql::NATIVE).await?;
+    }
+    if matches!(native, NativeStore::Absent | NativeStore::TablesOnly) {
+        tx.batch_execute(sql::NATIVE_BOOTSTRAP).await?;
+    }
+    tx.batch_execute(sql::NATIVE_ARCHIVES).await?;
+    if inspect(&tx, true).await? != NativeStore::WithArchives {
+        return Err(Message(PERMISSIONS));
+    }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -192,6 +218,7 @@ pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> S
 // A ledger predating version 24 can legitimately predate the signing table.
 async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<NativeStore> {
     let legacy = store_exists(db, LEGACY_COLUMNS).await?;
+    let receipts = store_exists(db, RECEIPT_COLUMNS).await?;
     let matches = store_exists(db, NATIVE_COLUMNS).await?;
     let tasks = store_exists(db, BOOTSTRAP_COLUMNS).await?;
     let archives = store_exists(db, ARCHIVE_COLUMNS).await?;
@@ -203,7 +230,23 @@ async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<NativeSto
             "Restore native games and bootstrap tasks together.",
         ));
     }
-    if (matches || requires_key) && !legacy {
+    let retired = exists(db, "archived_matches").await?;
+    if (retired && !archives)
+        || (archives && !retired && column(db, "native_archives", "retained").await?)
+    {
+        return Err(Message(
+            "Restore the missing native archives and match summary view.",
+        ));
+    }
+    if retired && (legacy || exists(db, "puzzle_snapshots").await?) {
+        return Err(Message(
+            "Restore the original schema. Both retired and live recording stores are present.",
+        ));
+    }
+    if retired {
+        store_exists(db, RETIRED_COLUMNS).await?;
+    }
+    if receipts != (retired || legacy) || ((matches || requires_key) && !receipts) {
         return Err(Message(
             "Restore native matches, steps and choice signing together.",
         ));
@@ -224,8 +267,10 @@ async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<NativeSto
     if legacy {
         summaries(db).await?;
     }
-    Ok(if archives {
+    Ok(if retired {
         NativeStore::Ready
+    } else if archives {
+        NativeStore::WithArchives
     } else if tasks {
         NativeStore::WithBootstrap
     } else if matches {
@@ -406,6 +451,20 @@ async fn verify_key(db: &impl GenericClient) -> Setup<()> {
 }
 
 async fn verify_storage(db: &impl GenericClient) -> Setup<()> {
+    verify_key(db).await?;
+    if !db
+        .query_one(sql::RETIRED_STORE, &[])
+        .await?
+        .try_get::<_, bool>(0)?
+    {
+        return Err(Message(
+            "Restore the complete native game schema and archived match summary view.",
+        ));
+    }
+    Ok(())
+}
+
+async fn verify_legacy(db: &impl GenericClient) -> Setup<()> {
     db.batch_execute("SELECT id FROM puzzle_catalog LIMIT 0")
         .await?;
     verify_key(db).await?;
@@ -469,3 +528,62 @@ async fn verify_archives(db: &impl GenericClient) -> Setup<()> {
 #[cfg(all(test, unix))]
 #[path = "schema_test.rs"]
 mod tests;
+
+// A populated database never advances through this boundary on an ordinary
+// restart. The operator supplies the independent fingerprint bracketed by
+// successful v28 source verification and a restored-backup rehearsal.
+pub(super) async fn authorize_retirement(tx: &Transaction<'_>) -> Setup<()> {
+    let expected = std::env::var("GAME_VERIFIED_RECORDINGS").ok();
+    verify_retirement(tx, expected.as_deref()).await
+}
+
+async fn verify_retirement(tx: &Transaction<'_>, expected: Option<&str>) -> Setup<()> {
+    const REFUSE: &str =
+        "Verify the archive conversion and recovery drill before retiring original storage.";
+    // With every writer fenced, freeze both the evidence and the native
+    // checkpoint references until the retirement and ledger stamp commit.
+    tx.batch_execute("SET LOCAL row_security = off;
+          LOCK TABLE matches, steps, decisions, rooms, puzzle_snapshots, native_archives IN ACCESS EXCLUSIVE MODE;
+          LOCK TABLE native_matches, native_steps, native_rooms, native_bootstrap, choice_signing IN SHARE MODE").await?;
+    if !tx
+        .query_one(include_str!("../../sql/retirement_source.sql"), &[])
+        .await?
+        .try_get::<_, bool>(0)?
+    {
+        return Err(Message(
+            "Unrecognized recording storage. Preserve every source field and verify the original schema before retirement.",
+        ));
+    }
+    let empty: bool = tx
+        .query_one(
+            "SELECT NOT EXISTS (SELECT FROM matches)
+        AND NOT EXISTS (SELECT FROM rooms) AND NOT EXISTS (SELECT FROM steps)
+        AND NOT EXISTS (SELECT FROM decisions) AND NOT EXISTS (SELECT FROM puzzle_snapshots)
+        AND NOT EXISTS (SELECT FROM native_archives)",
+            &[],
+        )
+        .await?
+        .get(0);
+    if empty {
+        return Ok(());
+    }
+    let expected = expected.ok_or(Message(REFUSE))?;
+    if expected.len() != 64 || !expected.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err(Message(REFUSE));
+    }
+    let ready: bool = tx
+        .query_one(include_str!("../../sql/retirement_ready.sql"), &[])
+        .await?
+        .try_get(0)?;
+    if !ready {
+        return Err(Message(REFUSE));
+    }
+    let actual: String = tx
+        .query_one(include_str!("../../sql/recording_evidence.sql"), &[])
+        .await?
+        .get(0);
+    if actual != expected {
+        return Err(Message(REFUSE));
+    }
+    Ok(())
+}

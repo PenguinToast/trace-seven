@@ -1,5 +1,5 @@
 // From game/, after building the release server and initializer. Each lane uses
-// a fresh Unix-socket-only PostgreSQL cluster and the same seeded TS openings.
+// a fresh Unix-socket-only PostgreSQL cluster and identical starting seeds.
 // env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun node --experimental-strip-types rust/checkMixedLoad.mjs [--smoke] [--pairs 2]
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -9,6 +9,7 @@ import { difficulty, playbackVersion } from '../protocol.ts'
 import { restorePlayback } from '../engine/playback.ts'
 import { nextPush, nextRevision, peerSeat, session } from '../tests/server/testServer.ts'
 import { fixture } from '../bench/socketThroughput/fixture.mjs'
+import { prepareOpenings } from './seeded.mjs'
 
 const { values } = parseArgs({ options: {
   pairs: { type: 'string' }, smoke: { type: 'boolean' }, lane: { type: 'string' },
@@ -16,6 +17,7 @@ const { values } = parseArgs({ options: {
 const pairs = Number(values.pairs ?? (values.smoke ? 1 : 2))
 assert(Number.isInteger(pairs) && pairs >= 1 && pairs <= 8)
 assert([undefined, 'ts', 'rust'].includes(values.lane))
+if (values.lane !== 'ts') prepareOpenings()
 const settings = values.smoke
   ? { depth: 20, warmup: 2, moves: 10, readers: 6, downloads: 1, stalled: 2, spectators: 2 }
   // Each replay costs 20 of a 120-unit per-account burst. The Runner's
@@ -67,7 +69,6 @@ function spectator(snapshot, id) {
 // complete private hand lists in the comparison but never emit socket keys.
 function facts({ id, boards }) {
   const { view, brief } = boards.corp
-  // Import can advance the transport revision without making a decision.
   // Compare the actual gameplay trace and enforce sequence checks per lane.
   const state = { turn: view.turn, active: view.active, phase: view.phase, decision: view.decision, winner: brief.winner }
   for (const s of sides) {
@@ -135,15 +136,13 @@ async function play(g, n, audience, completed) {
   }
 }
 
-async function createSolo({ store, server }) {
+function skirmish() {
   const key = 'HardPlayer'
-  const p = await server.peer(key)
-  p.ws.terminate()
-  const { id } = await store.create({
+  const seats = {
     corp: { ...peerSeat(key), deck: decks['starter-corp'] },
-    runner: { owner: 'AI', name: difficulty[2], ready: true, deck: decks['starter-runner'] },
-  }, 'Skirmish', { level: 2, seed: 'mixed-skirmish' })
-  return { id, key }
+    runner: { owner: 'AI', name: difficulty[2], account: false, ready: true, deck: decks['starter-runner'] },
+  }
+  return { key, deal: { seats, title: 'Skirmish', options: { level: 2, seed: 'mixed-skirmish' } } }
 }
 
 // Drive one full opponent turn using only received pushes. No extra reads
@@ -207,13 +206,14 @@ async function immutable(f, lane, matches) {
 }
 
 async function run(t, lane, roundNumber) {
-  let solo
+  const solo = skirmish()
   const seed = 'mixed-live-' + roundNumber
   const f = await fixture(t, {
     lane, count: 5, timing: 'smart', spectators: true,
     seeds: [seed, seed, 'mixed-spectated', 'mixed-cold', 'mixed-tape'],
-    beforeImport: async setup => { solo = await createSolo(setup) },
+    solo,
   })
+  solo.id = f.soloId
   const [idle, loaded, watched, cold, archive] = f.games
   const sockets = []
   const join = async key => {

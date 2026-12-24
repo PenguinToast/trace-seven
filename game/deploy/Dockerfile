@@ -119,8 +119,6 @@ COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/
     /srv/netrunner/game/public/site.webmanifest ./public/
 COPY --link --from=build /srv/netrunner/game/public/pages/ ./public/pages/
 COPY --link --from=build /srv/netrunner/game/public/packs/ ./public/packs/
-EXPOSE 4310
-CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 
 # Stamp the reference manifest separately so that the release number and
 # commit do not invalidate the offline tests of the same files.
@@ -142,7 +140,9 @@ ENV TRACE7_MEDIA_MODE=packed
 COPY --link --from=media /export/media-manifest.json ./media-manifest.json
 # Server tests share fixtures and helpers with the rules and engine tests.
 COPY --link game/tests/ ./tests/
-COPY --link game/deploy/check-native.mjs ./deploy/
+COPY --link game/deploy/check-native.mjs game/deploy/upgrade-fixture.mjs ./deploy/
+COPY --link game/rust/database/native.sql ./rust/database/
+COPY --link game/rust/database/sql/native_bootstrap.sql game/rust/database/sql/native_archives.sql game/rust/database/sql/ledger.tsv ./rust/database/sql/
 COPY --link --from=base /usr/local/bin/node ./tests/server/node
 # Both HTTP test clients have the complete catalog offline. They stage
 # requested objects in RAM without shadowing the packaged server or bundles.
@@ -168,25 +168,13 @@ COPY --link game/ui/table/replayFile.ts game/ui/table/importReplay.ts game/ui/ta
 COPY --link game/ui/practiceRules.ts game/ui/liveMessages.ts ./ui/
 # Keep npm ws private to the integration clients.
 COPY --link --from=dependencies /srv/netrunner/game/node_modules/ws/ ./tests/server/node_modules/ws/
-# The disposable database, network and handoff tests run on this stamped image.
+# Use this stamped image only for the reference tests and external client.
 COPY --link --from=reference /srv/netrunner/game/public/manifest.json ./public/
 ARG GAME_RELEASE_NUMBER=0
 ARG GAME_COMMIT_SHA
 ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}
 RUN --network=none bun --no-env-file --no-install -e 'import { version } from "./version.ts"; \
     if ((await Bun.file("public/manifest.json").json()).version !== version) throw Error("Stale reference manifest")'
-
-# Only the explicit offline target needs the expanded object tree.
-FROM decoder AS offline-media
-RUN --network=none --mount=from=catalog,source=/tmp/media-paths.json,target=/tmp/media-paths.json \
-    --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
-    --mount=type=bind,source=game/data/faceArchive,target=/srv/netrunner/game/data/faceArchive \
-    --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
-    node --experimental-strip-types deploy/stage-media.mjs /tmp/media-paths.json /export
-
-FROM integration-ci AS integration
-COPY --link --from=offline-media /export/index.json ./index.json
-COPY --link --from=offline-media /export/objects/ ./media-objects/
 
 # Buildx supplies this context only for deployments. Inventory changes must
 # not invalidate the media stage, the offline tests or the production image.

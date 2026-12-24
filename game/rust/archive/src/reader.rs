@@ -168,6 +168,7 @@ impl Reader {
     /// Conversion cannot preserve trailing bytes accepted by old JSON readers.
     /// An opening is self-contained. Other checksums need the caller's actual
     /// revision and verified parent, supplied when validating the forest.
+    #[cfg(any(test, feature = "repack"))]
     pub(crate) fn for_conversion(&mut self, frame: &[u8]) -> Result<Node, Error> {
         let saved = self.inflate(frame)?;
         if frame[2] == 3 && self.inflater.total_in() != (frame.len() - 3) as u64 {

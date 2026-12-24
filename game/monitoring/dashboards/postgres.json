@@ -279,7 +279,7 @@
       "id": 112,
       "type": "timeseries",
       "title": "Allocation and live data",
-      "description": "Database files include indexes and catalogs. Live rows include TOAST and whole archives. Replay steps count only steps and native_steps. Incomplete samples leave a gap. Check Table storage for individual files.",
+      "description": "Database files include indexes and catalogs. Live rows include TOAST and whole archives. Replay steps cover native_steps and historical readings from steps before schema 29. Incomplete samples leave a gap. Check Table storage for individual files.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"

@@ -19,14 +19,26 @@
         OR EXISTS (SELECT FROM pg_proc p WHERE p.proowner = m.oid AND p.pronamespace = current_schema()::regnamespace)
     ) AS ddl, (
       SELECT c.relname FROM members m CROSS JOIN objects c
-      WHERE (c.relkind IN ('r', 'p') OR (c.relkind = 'v' AND c.relname = 'admin_reports')) AND (
+      WHERE (c.relkind IN ('r', 'p') OR (c.relkind = 'v' AND c.relname IN ('admin_reports','archived_matches'))) AND (
         has_table_privilege(m.oid, c.oid, 'TRUNCATE, TRIGGER')
         OR has_any_column_privilege(m.oid, c.oid, 'REFERENCES')
-        OR (c.relname IN ('release_bundles','choice_signing','puzzle_catalog','netrunner_migrations','game_releases','game_release_changes','bug_reports','admin_accounts','join_push_keys','player_rewards','native_bootstrap','native_archives') AND (
+        OR (c.relname IN ('release_bundles','choice_signing','puzzle_catalog','netrunner_migrations','game_releases','game_release_changes','bug_reports','admin_accounts','join_push_keys','player_rewards','native_bootstrap','archived_matches') AND (
           has_table_privilege(m.oid, c.oid, 'DELETE') OR has_any_column_privilege(m.oid, c.oid, 'UPDATE')
         ))
-        OR (c.relname IN ('release_bundles','choice_signing','puzzle_catalog','netrunner_migrations','admin_accounts','admin_reports')
+        OR (c.relname IN ('release_bundles','choice_signing','puzzle_catalog','netrunner_migrations','admin_accounts','admin_reports','archived_matches')
           AND has_any_column_privilege(m.oid, c.oid, 'INSERT'))
+        -- Schema 28 writers had INSERT during backfill. Only tolerate it
+        -- during the owner's initial check, before the offline revocation.
+        OR (c.relname = 'native_archives' AND (
+          has_table_privilege(m.oid, c.oid, 'DELETE')
+          OR (has_any_column_privilege(m.oid, c.oid, 'INSERT')
+            AND NOT ($2::boolean AND to_regclass('archived_matches') IS NULL))
+          OR EXISTS (
+            SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+              AND a.attname NOT IN ('claimed_name','abandoned','replay_links')
+              AND has_column_privilege(m.oid, c.oid, a.attnum, 'UPDATE')
+          )
+        ))
         OR (c.relname IN ('lobby_messages','puzzle_snapshots','puzzle_comments','game_start_guards') AND has_any_column_privilege(m.oid, c.oid, 'UPDATE'))
         OR (c.relname = 'player_cards' AND (
           has_table_privilege(m.oid, c.oid, 'DELETE') OR has_column_privilege(m.oid, c.oid, 'owner', 'UPDATE')

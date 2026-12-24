@@ -227,15 +227,20 @@ impl Reader<'_, '_> {
     ) -> Result<Reply, Error> {
         const EDITION: &str = "
             , attempt AS (
-                SELECT m.id FROM matches m WHERE (m.c=$1 OR m.r=$1) AND m.puzzle_id=$5
+                SELECT m.id FROM archived_matches m WHERE m.puzzle_id=$5
+                  AND ((m.c=$1 AND m.r='AI') OR (m.r=$1 AND m.c='AI'))
+                  AND m.data::json->>'id'=m.id AND m.data::json->>'room' IS NULL
+                  AND m.data::json#>>'{seats,corp,owner}'=m.c
+                  AND m.data::json#>>'{seats,runner,owner}'=m.r
                   AND NOT EXISTS (SELECT FROM native_matches n WHERE n.id=m.id)
                   AND coalesce((m.summary).guest_expires > $7, true)
                   AND coalesce((m.summary).open_expires > $7, true)
-                  AND (NOT (m.summary).finished OR (NOT (m.summary).pruned
-                    AND coalesce((m.summary).replay_expires > $7, true)))
+                  AND NOT (m.summary).pruned AND coalesce((m.summary).replay_expires > $7, true)
                 ORDER BY (m.summary).finished, (m.summary).at DESC, m.id DESC LIMIT 1
-            ), source AS (
-                SELECT s.definition, s.author FROM puzzle_snapshots s JOIN attempt a ON s.match_id=a.id
+            ), source(definition,author) AS (
+                SELECT (s.metadata#>>'{puzzle,definition}')::jsonb, s.metadata#>>'{puzzle,author}'
+                FROM native_archives s JOIN attempt a ON s.id=a.id WHERE s.kind='match'
+                  AND s.metadata#>>'{puzzle,definition}' IS NOT NULL
                 UNION ALL
                 SELECT d.published, a.username FROM puzzle_drafts d JOIN accounts a ON a.owner=d.owner
                 WHERE NOT EXISTS (SELECT FROM attempt) AND d.edition=$5

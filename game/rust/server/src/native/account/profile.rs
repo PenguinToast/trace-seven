@@ -360,11 +360,15 @@ async fn claim(
         };
         if tx
             .query_opt(
-                "SELECT 1 FROM matches WHERE id=$1 AND (c=$2 OR r=$2)
+                "SELECT 1 FROM archived_matches WHERE id=$1 AND (c=$2 OR r=$2)
+             AND data::json->>'id'=id AND data::json#>>'{seats,corp,owner}'=c
+             AND data::json#>>'{seats,runner,owner}'=r
+             AND coalesce((summary).guest_expires > extract(epoch FROM now())*1000,true)
              AND NOT EXISTS (SELECT 1 FROM native_matches WHERE id=$1)
              AND data::json->>'lesson' IS NULL AND (data::json->>'runId') IS DISTINCT FROM 'lessons'
              AND (NOT $3::boolean OR (c='AI' OR r='AI') AND data::json->>'room' IS NULL)
              UNION ALL SELECT 1 FROM native_matches WHERE id=$1 AND owners @> ARRAY[$2::text]
+             AND data->>'id'=id AND coalesce((data->>'guestExpiresAt')::bigint > extract(epoch FROM now())*1000,true)
              AND (data #>> '{seats,corp,owner}'=$2 OR data #>> '{seats,runner,owner}'=$2)
              AND data->>'lesson' IS NULL AND (data->>'runId') IS DISTINCT FROM 'lessons'
              AND (NOT $3 OR 'AI' IN (data #>> '{seats,corp,owner}',data #>> '{seats,runner,owner}')

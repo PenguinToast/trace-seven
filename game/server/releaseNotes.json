@@ -2099,5 +2099,12 @@
     "changes": [
       "If a move or rewind is rejected because the board changed, you now see the latest board so you can choose again."
     ]
+  },
+  {
+    "id": "older-game-replay-links",
+    "title": "Replay links",
+    "changes": [
+      "Replay links for older completed games once again show the shared perspective. You can replace or revoke links you created."
+    ]
   }
 ]

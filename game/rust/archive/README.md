@@ -1,13 +1,13 @@
-# Legacy match archives
+# Historical match archives
 
 The Rust server uses [MatchHistory](src/history.rs) to read a recorded branch
-for [playback](../server/src/native/matches/legacy.rs) or
-[import](../server/src/native/matches/import.rs). Start each branch with
+for [playback](../server/src/native/matches/legacy.rs) and
+[offline comparison](../server/src/native/matches/replay_audit.rs). Start each branch with
 revision 0 and parent −1. Pass each row’s revision, parent and stored frame
 to `push` in parent order. Rewinds can leave gaps. A rejected row leaves the
 last verified head intact.
 
-A branch can mix T7 v3 compressed JSON, v4 [CBOR](src/packed.rs) and
+Schema 29 serves authenticated v5 recordings. A frozen export can mix T7 v3 compressed JSON, v4 [CBOR](src/packed.rs) and
 v5 [Postcard](src/native.rs). All three use the same logical format.
 The [reader](src/reader.rs) applies the recorded delta and checks the
 SHA-256 digest of every reconstructed position, including preference

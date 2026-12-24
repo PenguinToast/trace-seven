@@ -157,16 +157,15 @@ async fn exercise(mut db: tokio_postgres::Client) {
     command(&tx, &author, "postPuzzleComment", post.clone())
         .await
         .unwrap();
+    let attempt = json!({"id":"attempt","at":9,"puzzle":ID,"revision":1,"winner":"corp",
+        "seats":{"corp":{"owner":"AI"},"runner":{"owner":"guest"}}});
     tx.execute(
-        "INSERT INTO matches(id,c,r,data) VALUES('attempt','AI','guest',$1)",
-        &[&json!({"at":9,"puzzle":ID,"revision":1}).to_string()],
-    )
-    .await
-    .unwrap();
-    tx.execute(
-        "INSERT INTO puzzle_snapshots(match_id,definition,author)
-            SELECT 'attempt',published,'Author' FROM puzzle_drafts",
-        &[],
+        "INSERT INTO native_archives(kind,id,metadata,payload)
+            SELECT 'match','attempt',jsonb_build_object(
+              'c','AI','r','guest','data',$1::text,
+              'puzzle',jsonb_build_object('definition',published::text,'author','Author')),''
+            FROM puzzle_drafts",
+        &[&attempt.to_string()],
     )
     .await
     .unwrap();
@@ -188,6 +187,58 @@ async fn exercise(mut db: tokio_postgres::Client) {
         .await
         .unwrap(),
         linked
+    );
+    // Only the original solver may use a withdrawn snapshot. A stale seat
+    // index, expired guest or shadowing native save cannot revive the clue.
+    let outsider = Identity::fixture("stranger".into(), None, None);
+    assert!(
+        command(&tx, &outsider, "communityPuzzle", args.clone())
+            .await
+            .is_err()
+    );
+    for change in [
+        json!({"id":"different"}),
+        json!({"room":"private"}),
+        json!({"guestExpiresAt":1}),
+        json!({"replayExpired":true}),
+        json!({"seats":{"corp":{"owner":"guest"},"runner":{"owner":"AI"}}}),
+    ] {
+        let mut invalid = attempt.clone();
+        invalid
+            .as_object_mut()
+            .unwrap()
+            .extend(change.as_object().unwrap().clone());
+        tx.execute(
+            "UPDATE native_archives SET metadata=jsonb_set(metadata,'{data}',to_jsonb($1::text))
+                WHERE kind='match' AND id='attempt'",
+            &[&invalid.to_string()],
+        )
+        .await
+        .unwrap();
+        assert!(
+            command(&tx, &guest, "communityPuzzle", args.clone())
+                .await
+                .is_err(),
+            "{change}"
+        );
+    }
+    tx.execute(
+        "UPDATE native_archives SET metadata=jsonb_set(metadata,'{data}',to_jsonb($1::text))
+            WHERE kind='match' AND id='attempt'",
+        &[&attempt.to_string()],
+    )
+    .await
+    .unwrap();
+    tx.batch_execute(
+        "INSERT INTO native_matches(id,data,owners,updated)
+            VALUES('attempt','{}',ARRAY['stranger'],1)",
+    )
+    .await
+    .unwrap();
+    assert!(
+        command(&tx, &guest, "communityPuzzle", args.clone())
+            .await
+            .is_err()
     );
     assert!(command(&tx, &guest, "puzzleComments", args).await.is_err());
     assert!(

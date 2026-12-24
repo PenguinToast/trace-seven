@@ -1,7 +1,7 @@
 // From game/ with DATABASE_URL and TEST_DATABASE_URL unset:
 // ./with-bun node --experimental-strip-types rust/checkContention.mjs [rust|ts] [--metrics]
-// For an older Rust build point CARGO_TARGET_DIR at its binaries and pass
-// rust-baseline to measure stalls. Both lanes start a private Postgres cluster.
+// Run rust-baseline from the matching Rust checkout to measure stalls.
+// Both lanes start a private Postgres cluster.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
 import pg from 'pg'
 import { fixture } from '../bench/socketThroughput/fixture.mjs'
+import { prepareOpenings } from './seeded.mjs'
 import { peerSeat } from '../tests/server/testServer.ts'
 import { collect } from './contentionMetrics.mjs'
 
@@ -28,6 +29,7 @@ if (diagnostics) {
   assert.deepEqual(lanes, ['rust'], 'Metrics require the native server with native-metrics enabled')
 } else if (!lanes.length) lanes.push('ts', 'rust')
 else assert(lanes.length === 1 && ['ts', 'rust', 'rust-baseline'].includes(lanes[0]), 'Expected ts, rust or rust-baseline')
+if (lanes.some(lane => lane !== 'ts')) prepareOpenings()
 
 const ms = n => Math.round(n * 10) / 10
 const owner = game => peerSeat(game.keys.corp).owner

@@ -441,7 +441,7 @@ The [puller runbook](https://github.com/PenguinToast/penguintoast-infrastructure
 - **PostgreSQL memory and file cache** splits container usage into working set and inactive file pages. The kernel can reclaim cache under pressure. The working set may still include active file cache.
 - **PostgreSQL memory pressure · 5m** measures how often memory contention blocked work. The time when all active tasks stalled is included in the time when at least one stalled. Look for sustained pressure alongside rising database latency. Both charts use the worker’s independent samples and omit readings older than 90 seconds.
 
-The [infrastructure sampler](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#investigate-postgresql-storage) runs [pgstattuple_approx](https://www.postgresql.org/docs/16/pgstattuple.html) every 15 minutes using the backup identity. The game needs no monitoring grants. The PostgreSQL dashboard sums the `heap` and `toast` components of `trace7_postgres_pgstattuple_*` from `job="trace7-probes"`. The replay series adds `steps` and `native_steps` when present. These measurements exclude indexes. Live and reusable estimates use the visibility and free space maps and can change after vacuum.
+The [infrastructure sampler](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#investigate-postgresql-storage) runs [pgstattuple_approx](https://www.postgresql.org/docs/16/pgstattuple.html) every 15 minutes using the backup identity. The game needs no monitoring grants. The PostgreSQL dashboard sums the `heap` and `toast` components of `trace7_postgres_pgstattuple_*` from `job="trace7-probes"`. The replay series tracks `native_steps`. Historical ranges also count `steps` until its retirement. These measurements exclude indexes. Live and reusable estimates use the visibility and free space maps and can change after vacuum.
 
 If the estimates disappear, check **Database and backup checks** for gaps or a stale storage sample. In Explore, check `up{job="trace7-probes",cluster="trace7-production"}` and `trace7_postgres_pgstattuple_sample_fresh`. A failed scrape or a sample older than 35 minutes leaves a gap. Daily growth requires fresh readings at both ends. For longer trends, use the long-term Prometheus data source in Explore. It receives the probe metrics every five minutes.
 
@@ -455,28 +455,27 @@ the two sources for `native_steps`, `native_matches`, `native_rooms`,
 `native_bootstrap` and `native_archives`. A recently reported file with no corresponding
 live estimate makes the sample **Stale or partial**. Aggregate estimates have gaps until
 the sampler covers the tables. The per-table view still shows the available
-file sizes and individual estimates. Older databases reporting only
-TypeScript tables require no native series.
+file sizes and individual estimates.
 
-1. Before switching traffic, check the infrastructure sampler's relation
-   selection and grants with the backup identity. If it uses a fixed list,
-   add all five native tables when they exist. Resolve optional names with
-   `to_regclass` and skip absent relations. Retain the legacy tables while
-   their data exists. Use the same table labels for the heap and its TOAST
-   data. The probe configuration lives in the infrastructure repository.
-2. After schema setup, compare `trace7_postgres_bytes` by `component` with
+1. Before schema 29, confirm the infrastructure sampler can handle both
+   versions. Resolve optional tables with `to_regclass`. Use the same labels
+   for the heap and its TOAST data.
+2. After retirement, verify that the game reports 16 table sizes plus the
+   database total. The `steps`, `decisions`, `matches` and `rooms` components
+   disappear once earlier replicas expire. The `archived_matches` view uses
+   the existing `native_archives` heap. The sampler must skip the retired
+   `puzzle_snapshots` table too.
+3. Compare `trace7_postgres_bytes` by `component` with
    `trace7_postgres_pgstattuple_approx_live_tuple_bytes` by `table` in
    Explore. Allow a full 15-minute probe cycle. Check series presence even
-   for empty tables. Byte values will differ because file sizes include
-   indexes and free space.
-3. Check the **PostgreSQL** and **Service health** dashboards for a fresh
-   sample, then verify both replay tables and `native_archives` under
-   **Table storage at range end** when present. Archives contain entire
-   games and rooms, so they count toward live data but stay outside the
-   replay steps series. Expect storage to grow while both copies exist.
-   **Storage change · 24h** checks coverage at each
-   endpoint. A missing earlier observation can leave that panel blank
-   after the current sample recovers.
+   for empty tables. Byte values differ because file sizes include indexes
+   and free space.
+4. Check the **PostgreSQL** and **Service health** dashboards for a fresh
+   sample, then verify `native_steps` and `native_archives` under **Table
+   storage at range end**. Archives contain whole games and rooms. They
+   count toward live data and stay outside the replay steps series.
+   **Storage change · 24h** spans the removal of duplicate storage for the
+   first day and requires fresh samples at both endpoints.
 
 ## What are players and bots experiencing?
 
@@ -516,7 +515,11 @@ max_over_time(scrape_samples_post_metric_relabeling{cluster="trace7-production",
 
 During the release 279 rollout, Prometheus counted 3,013 samples after filtering in steady state and 6,013 while the two releases overlapped. The previous limit of 6,000 dropped six complete scrapes. The 7,000 limit leaves room for 987 more samples at that peak.
 
-The native exporter test counted **3,282 raw samples per replica** with all storage components present, including `native_archives`. Two such replicas use 6,564 samples. The test reserves another 200 for collector overhead, leaving 236 below the limit. This is an offline estimate. During rollout, verify the actual series and response size with the collector, especially if an earlier release is still present.
+With 16 storage components plus the database total, the native exporter
+budget is **3,278 raw samples per replica**. Two replicas use 6,556 samples.
+Allow another 200 for collector overhead, leaving 244 below the limit.
+During rollout, verify actual series counts and response size with the
+collector, especially while an earlier release is present.
 
 Compare the peak with `up{cluster="trace7-production",job="trace7-game"}` over the same interval. Check the 2 MiB response limit separately. A third process identity during the collector’s 90-second expiry interval can exceed the sample budget.
 

@@ -175,6 +175,44 @@ class ReleaseTests(unittest.TestCase):
             ("GET", INTENT, "release"), ("GET", DEPLOYMENT, "release"), ("GET", INTENT, "release")])
         self.assertEqual(self.store.value, {"version": 1, "ready": CANDIDATE, "pending": None})
 
+    def test_drained_upgrade_refreshes_reads_without_repeating_the_intent(self):
+        selected = {"data": {"run": "9", "digest": DIGEST}}
+        previous = {"metadata": {"resourceVersion": "1"}, "data": {"run": "8", "digest": OTHER}}
+        drained = ready_deployment()
+        drained["spec"]["replicas"] = 0
+        request = Mock(side_effect=[
+            previous, ready_deployment(), {}, drained,
+            {"status": {"token": "second"}}, selected, drained,
+            {"status": {"token": "third"}}, selected, ready_deployment(),
+        ])
+        with (patch("push_release.release_client", return_value=(request, "release")),
+              patch("push_release.time.monotonic", side_effect=[0, 1, 2, 421, 850]),
+              patch("push_release.time.sleep")):
+            self.assertEqual(deploy(), "ready")
+        self.assertEqual([c.args[:3] for c in request.call_args_list], [
+            ("GET", INTENT, "release"), ("GET", DEPLOYMENT, "release"), ("PATCH", INTENT, "release"),
+            ("GET", DEPLOYMENT, "release"), ("POST", TOKEN, "issuer"),
+            ("GET", INTENT, "second"), ("GET", DEPLOYMENT, "second"), ("POST", TOKEN, "issuer"),
+            ("GET", INTENT, "third"), ("GET", DEPLOYMENT, "third")])
+        self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
+
+    def test_rollout_renewal_yields_to_newer_intent_and_never_extends_its_deadline(self):
+        selected = {"data": {"run": "9", "digest": DIGEST}}
+        stalled = ready_deployment()
+        stalled["status"]["readyReplicas"] = 0
+        for new in (True, False):
+            intent = {"data": {"run": "10", "digest": OTHER}} if new else selected
+            request = Mock(side_effect=[selected, stalled, {"status": {"token": "second"}}, intent, stalled])
+            with (patch("push_release.release_client", return_value=(request, "release")),
+                  patch("push_release.time.monotonic", side_effect=[0, 0, 421, 1800]),
+                  patch("push_release.time.sleep")):
+                if new:
+                    self.assertEqual(deploy(), "superseded")
+                else:
+                    with self.assertRaises(TimeoutError):
+                        deploy()
+            self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
+
     def test_finalizer_holds_or_yields_when_either_read_disagrees(self):
         selected = {"data": {"run": "9", "digest": DIGEST}}
         newer = {"data": {"run": "10", "digest": OTHER}}

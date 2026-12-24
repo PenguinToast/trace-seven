@@ -12,7 +12,7 @@ use tokio_postgres::types::Json;
 
 pub(in crate::native) const CHANGED: &str =
     "The replay link changed. Reopen sharing to see the current link.";
-const CLOSED: &str = "This replay link is unavailable.";
+pub(super) const CLOSED: &str = "This replay link is unavailable.";
 
 /// Retry receipts contain a digest only. Use a fixed field order, since the
 /// database may have reordered the original object on the round trip.
@@ -21,68 +21,95 @@ pub(in crate::native) fn receipt(link: &Value) -> Value {
     Value::String(format!("{:x}", Sha256::digest(fields.to_string())))
 }
 
-impl Match {
-    fn replay_link(&self, side: Side, branch: &Value) -> Result<&Value> {
-        if self.winner.is_none() {
-            return Err("Complete the match first".into());
-        }
-        if *branch != self.branch {
-            return Err("The match was rewound. Reopen the result.".into());
-        }
-        let links = self.option("replayLinks");
-        Ok(if links["branch"] == self.branch {
-            &links[side.name()]
-        } else {
-            &Value::Null
-        })
+// A published grant belongs to one branch. Both stores compare the key
+// from the dialog under the row lock, including when removing the last key.
+pub(super) fn current<'a>(
+    links: &'a Value,
+    branch: i64,
+    side: Side,
+    p: &Value,
+) -> Result<&'a Value> {
+    if p["branch"] != branch {
+        return Err("The match was rewound. Reopen the result.".into());
     }
+    Ok(if links["branch"] == branch {
+        &links[side.name()]
+    } else {
+        &Value::Null
+    })
+}
 
-    // Called under the match row lock. Compare against the grant observed
-    // by the sharing dialog before rotating, publishing or revoking a key.
-    fn set_link(&mut self, side: Side, p: &Value, access: Access) -> Result<Value> {
-        let old = self.replay_link(side, &p["branch"])?;
-        if p.get("key") != Some(&old["key"]) {
+pub(super) fn change(
+    links: &mut Value,
+    branch: i64,
+    side: Side,
+    p: &Value,
+    access: Access,
+    rewinding: bool,
+) -> Result<Value> {
+    let old = current(links, branch, side, p)?;
+    if p.get("key") != Some(&old["key"]) {
+        return Err(CHANGED.into());
+    }
+    if p["revoke"] == true {
+        if old.is_null() {
             return Err(CHANGED.into());
         }
-        if p["revoke"] == true {
-            if old.is_null() {
-                return Err(CHANGED.into());
-            }
-            self.settings
-                .get_mut("replayLinks")
-                .and_then(Value::as_object_mut)
-                .ok_or(CHANGED)?
-                .remove(side.name());
-            return Ok(Value::Null);
-        }
-        if self.rewind.is_some() {
-            return Err("Resolve the pending rewind first".into());
-        }
-        let Some(perspective @ ("corp" | "runner" | "omni")) = p["perspective"].as_str() else {
-            return Err("Invalid request".into());
-        };
-        if p.get("revoke").is_some() || !p["guests"].is_boolean() {
-            return Err("Invalid request".into());
-        }
-        access
-            .link(&p["perspective"])
-            .map_err(|_| "You can only link your own view of this match.")?;
-        if old["perspective"] == perspective && old["guests"] == p["guests"] {
-            return Ok(old.clone());
-        }
-        let link = json!({"key":random::<18>()?,"perspective":perspective,"guests":p["guests"]});
-        let links = self.settings.entry("replayLinks").or_insert(Value::Null);
-        if links["branch"] != self.branch {
-            *links = json!({"branch":self.branch});
-        }
-        links[side.name()] = link.clone();
-        // An opponent cannot consent to an uninformed rewind once a
-        // private recording has been published. Revoking it cannot undo that.
-        if self.option("room").is_string() {
-            self.replay_revealed = true;
-        }
-        Ok(link)
+        links.as_object_mut().ok_or(CHANGED)?.remove(side.name());
+        return Ok(Value::Null);
     }
+    if rewinding {
+        return Err("Resolve the pending rewind first".into());
+    }
+    let Some(perspective @ ("corp" | "runner" | "omni")) = p["perspective"].as_str() else {
+        return Err("Invalid request".into());
+    };
+    if p.get("revoke").is_some() || !p["guests"].is_boolean() {
+        return Err("Invalid request".into());
+    }
+    access
+        .link(&p["perspective"])
+        .map_err(|_| "You can only link your own view of this match.")?;
+    if old["perspective"] == perspective && old["guests"] == p["guests"] {
+        return Ok(old.clone());
+    }
+    let link = json!({"key":random::<18>()?,"perspective":perspective,"guests":p["guests"]});
+    if links["branch"] != branch {
+        *links = json!({"branch":branch});
+    }
+    links[side.name()] = link.clone();
+    Ok(link)
+}
+
+pub(super) fn publisher(grants: &Value, key: &str) -> Result<Side> {
+    SIDES
+        .into_iter()
+        .find(|s| {
+            identifier(&grants[s.name()]["key"])
+                .is_some_and(|k| bool::from(k.as_bytes().ct_eq(key.as_bytes())))
+        })
+        .ok_or_else(|| CLOSED.into())
+}
+
+// Only format negotiation comes from a recipient. Never transfer the owner's
+// stats, or allow a seated viewer to expand the link's perspective.
+pub(super) fn request(
+    access: Access,
+    grant: &Value,
+    signed_in: bool,
+    p: &Value,
+) -> Result<(super::grants::View, Value)> {
+    let view = access.link(&grant["perspective"]).map_err(|_| CLOSED)?;
+    if !signed_in && grant["guests"] != true {
+        return Err("Sign in to watch this replay.".into());
+    }
+    let mut request = json!({"perspective":view.name()});
+    for key in ["formatVersion", "compression", "legacyMove"] {
+        if let Some(v) = p.get(key) {
+            request[key] = v.clone();
+        }
+    }
+    Ok((view, request))
 }
 
 /// Minted only after validating the branch's link, consent and guest scope.
@@ -95,11 +122,13 @@ impl<'a> Linked<'a> {
 
 async fn linked(tx: &Transaction<'_>, signed_in: bool, id: &str, p: &Value) -> Result<Value> {
     let key = identifier(&p["key"]).ok_or(CLOSED)?;
-    let row = tx
+    let Some(row) = tx
         .query_opt("SELECT data FROM native_matches WHERE id=$1", &[&id])
         .await
         .map_err(database)?
-        .ok_or(CLOSED)?;
+    else {
+        return super::legacy::sharing::linked(tx, signed_in, id, key, p).await;
+    };
     let Json(m): Json<Match> = row.try_get(0).map_err(database)?;
     let grants = m.option("replayLinks");
     if m.id != id
@@ -109,30 +138,13 @@ async fn linked(tx: &Transaction<'_>, signed_in: bool, id: &str, p: &Value) -> R
     {
         return Err(CLOSED.into());
     }
-    let side = SIDES
-        .into_iter()
-        .find(|s| {
-            identifier(&grants[s.name()]["key"])
-                .is_some_and(|k| bool::from(k.as_bytes().ct_eq(key.as_bytes())))
-        })
-        .ok_or(CLOSED)?;
-    let grant = &grants[side.name()];
-    let view = m
-        .recording_access(tx, side)
-        .await?
-        .link(&grant["perspective"])
-        .map_err(|_| CLOSED)?;
-    if !signed_in && grant["guests"] != true {
-        return Err("Sign in to watch this replay.".into());
-    }
-    // Only the format negotiation is shared. In particular stats requested
-    // by a seated owner never become part of the linked recording.
-    let mut request = json!({"perspective":view.name()});
-    for key in ["formatVersion", "compression", "legacyMove"] {
-        if let Some(v) = p.get(key) {
-            request[key] = v.clone();
-        }
-    }
+    let side = publisher(grants, key)?;
+    let (view, request) = request(
+        m.recording_access(tx, side).await?,
+        &grants[side.name()],
+        signed_in,
+        p,
+    )?;
     Linked(&m, side, view).replay(tx, &request).await
 }
 
@@ -146,15 +158,35 @@ pub(super) async fn handle(
     if op == "linkedReplay" {
         return linked(tx, who.user.is_some(), id, p).await.map(reply);
     }
+    // A live copy, including a pruned or unauthorized one, always wins.
+    if tx
+        .query_opt("SELECT FROM native_matches WHERE id=$1", &[&id])
+        .await
+        .map_err(database)?
+        .is_none()
+    {
+        return super::legacy::sharing::manage(tx, who, op, id, p)
+            .await
+            .map(reply);
+    }
     let mut m = Match::load(tx, id, &who.owner, op == "setReplayLink").await?;
     let side = m.player(&who.owner, who.user.is_some())?;
-    let current = m.replay_link(side, &p["branch"])?;
+    if m.winner.is_none() {
+        return Err("Complete the match first".into());
+    }
+    let current = current(m.option("replayLinks"), m.branch.into(), side, p)?;
     if op == "replayLink" {
         return Ok(reply(current.clone()));
     }
     let already = m.replay_revealed;
     let access = m.recording_access(tx, side).await?;
-    let value = m.set_link(side, p, access)?;
+    let links = m.settings.entry("replayLinks").or_insert(Value::Null);
+    let value = change(links, m.branch.into(), side, p, access, m.rewind.is_some())?;
+    // Sharing a private view closes uninformed multiplayer rewinds even
+    // when the link is later revoked.
+    if !value.is_null() && m.option("room").is_string() {
+        m.replay_revealed = true;
+    }
     let (game, point) = m.position(tx, m.head).await?;
     m.check_recording()?;
     m.persist(tx).await?;

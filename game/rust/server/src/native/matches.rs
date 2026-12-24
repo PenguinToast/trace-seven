@@ -8,7 +8,6 @@ mod grants;
 pub(super) use grants::archive_report_allowed;
 pub(super) mod heist;
 mod hints;
-pub(in crate::native) mod import;
 mod language;
 pub(super) mod lifecycle;
 mod rewards;
@@ -16,6 +15,8 @@ mod wire;
 use lifecycle::{Deck, FreeRewind, LastRewind, Players, Proposal, Score, Votes};
 mod legacy;
 pub(super) use legacy::solo_registration;
+#[cfg(test)]
+pub(super) use legacy::tests::frame as archive_frame;
 pub(in crate::native) mod lessons;
 pub(super) mod links;
 pub(super) mod opponent;
@@ -29,6 +30,8 @@ pub(super) use puzzles::{sample_position, solved_shortcut, solver_key};
 pub(super) mod profile;
 mod quota;
 mod receipts;
+#[cfg(all(test, feature = "replay-audit"))]
+mod replay_audit;
 pub(super) mod retention;
 #[cfg(test)]
 mod selective;
@@ -426,6 +429,8 @@ impl Match {
 
 pub(super) enum Opening {
     Registered(Pair),
+    #[cfg(test)]
+    Seeded(Pair, String),
     Puzzle,
     Heist(Box<heist::Opening>),
 }
@@ -512,6 +517,15 @@ async fn deal(
     };
     m.admit(tx, actor, quota::Admission::New).await?;
     let mut game = match opening {
+        #[cfg(test)]
+        Opening::Seeded(decks, seed) => {
+            m.seed = seed;
+            if m.option("room").is_string() {
+                ManualMatch::from_room(&m.seed, decks)?
+            } else {
+                ManualMatch::from_pair(&m.seed, decks)?
+            }
+        }
         Opening::Heist(raid) => m.open_heist(*raid)?,
         Opening::Puzzle => {
             m.seed = puzzles::seed(&m)?;
@@ -606,31 +620,11 @@ pub(super) async fn handle(
     play(tx, identity, op, p, m).await
 }
 
-pub(super) fn requested_id(p: &Value) -> Result<&str> {
+fn requested_id(p: &Value) -> Result<&str> {
     p["match"]
         .as_str()
         .filter(|id| id.len() <= 80)
         .ok_or_else(|| UNAVAILABLE.into())
-}
-
-/// None requests a write transaction outside this read-only snapshot.
-/// Only an authorized, live source can take that path.
-pub(super) async fn watch(
-    tx: &Transaction<'_>,
-    who: &Identity,
-    p: &Value,
-) -> Result<Option<Update>> {
-    let id = requested_id(p)?;
-    if let Some(m) = Match::find(tx, id, &who.owner, false).await? {
-        return play(tx, who, "watch", p, m).await.map(Some);
-    }
-    if import::candidate(tx, &who.owner, id).await? {
-        return Ok(None);
-    }
-    legacy::for_player(tx, who, "watch", p)
-        .await
-        .map(reply)
-        .map(Some)
 }
 
 async fn play(

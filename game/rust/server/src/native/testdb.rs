@@ -1,16 +1,35 @@
 mod cluster;
 mod database_restart;
 mod hosting;
+pub(super) mod kdf;
 pub(in crate::native) mod network;
 mod socket;
 tokio::task_local! {
     /// Simulate a deployment without setting PUBLIC_ORIGIN for other tests.
     pub(super) static HOSTED: bool;
+    static SOCKET_JOBS: SocketJobs;
 }
 pub(super) use cluster::{clustered, subscriber};
 pub(in crate::native) use socket::Socket;
 use std::path::Path;
+use tokio::task::{JoinError, JoinHandle};
 use tokio_postgres::{Client, Config, NoTls};
+
+// Dropping a socket closes its inbox. Its worker can still be reading the
+// directory or publishing a final viewer count against this test's schema.
+type SocketJobs = Arc<Mutex<Vec<JoinHandle<()>>>>;
+
+fn track_socket(task: JoinHandle<()>) {
+    SOCKET_JOBS.with(|jobs| jobs.lock().unwrap().push(task));
+}
+
+async fn drain_sockets(jobs: &SocketJobs) -> Result<(), JoinError> {
+    let tasks = std::mem::take(&mut *jobs.lock().unwrap());
+    futures_util::future::join_all(tasks)
+        .await
+        .into_iter()
+        .collect()
+}
 
 pub(super) async fn connect(config: &Config) -> Client {
     let (db, connection) = config.connect(NoTls).await.unwrap();
@@ -50,15 +69,17 @@ where
         .unwrap();
     config.options(format!("-csearch_path={schema}"));
     let mut isolated = connect(&config).await;
-    let result = tokio::spawn(async move {
+    let jobs = SocketJobs::default();
+    let result = tokio::spawn(SOCKET_JOBS.scope(jobs.clone(), async move {
         trace7_database::native::initialize_test(&mut isolated)
             .await
             .unwrap();
         test(isolated, config).await;
-    })
+    }))
     .await;
-    // Disconnect handlers may still be finishing a read while teardown
-    // acquires exclusive locks. Retry only a deadlocked teardown statement.
+    // Join even on an assertion failure. Propagate errors after cleanup.
+    let disconnected = drain_sockets(&jobs).await;
+    // Retry only a deadlocked teardown statement.
     let drop_schema = format!("DROP SCHEMA {schema} CASCADE");
     for attempt in 0..3 {
         match db.batch_execute(&drop_schema).await {
@@ -74,6 +95,7 @@ where
         }
     }
     result.unwrap();
+    disconnected.unwrap();
 }
 
 use super::{Identity, State, commands};

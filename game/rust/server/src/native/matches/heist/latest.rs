@@ -1,10 +1,11 @@
 //! Only the latest stage across both stores can advance. The owner lock
-//! makes that check and the new stage one transaction. Opening a different
-//! raid never converts an active board just to check its status.
+//! makes that check and the new stage one transaction. Native matches
+//! take precedence over their historical copies, including after expiry.
+use super::recorded;
 use super::{
     ARCHIVE, Attempt, Json, Match, Result, Side, Span, Transaction, Value, database, ended, now,
 };
-use crate::native::matches::{GameResult, import};
+use crate::native::matches::GameResult;
 use serde::Deserialize;
 use trace7_heist::opponent::Faction;
 
@@ -37,9 +38,7 @@ impl Latest {
     ) -> Result<Option<Box<Match>>> {
         match self.route {
             Route::Native(m, _) => Ok(Some(m)),
-            Route::Recorded { heist, .. }
-                if self.winner.is_some() || import::retired_heist(&heist) =>
-            {
+            Route::Recorded { heist, .. } if self.winner.is_some() || recorded::retired(&heist) => {
                 abandon_recorded(tx, owner, &self.id).await?;
                 Ok(None)
             }
@@ -63,7 +62,7 @@ impl Latest {
         let (previous, private) = match self.route {
             Route::Native(m, attempt) => (*attempt, m.private_deal()?.to_owned()),
             Route::Recorded { heist, package } => (
-                import::restore_heist(&heist).map_err(|_| ARCHIVE)?,
+                recorded::restore(&heist)?,
                 package.filter(|s| !s.is_empty()).ok_or(ARCHIVE)?,
             ),
         };
@@ -80,6 +79,7 @@ struct Recorded {
     revision: i32,
     winner: Option<GameResult>,
     win_condition: Option<String>,
+    guest_expires_at: Option<u64>,
     heist: Value,
     heist_seed: Option<String>,
     #[serde(default)]
@@ -93,75 +93,67 @@ pub(super) async fn lock(
 ) -> Result<Option<Latest>> {
     Span::LOCK.run(tx.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':native-heist:' || $1,0))",&[&owner])).await.map_err(database)?;
     // A finished or expired job still determines the next attempt number.
-    // Compare creation time, never the time its recording was imported.
-    let sql = format!(
-        "SELECT id,legacy,live FROM (
-           SELECT id,false AS legacy,false AS live,(data->>'at')::bigint AS created
+    // Compare creation times, never the dates on which recordings were archived.
+    let sql = "SELECT id,archived FROM (
+           SELECT id,false AS archived,(data->>'at')::bigint AS created
            FROM native_matches WHERE owners @> ARRAY[$2::text]
-             AND (data ? 'heistSeed' OR data ? 'heistResult') AND data#>>'{{seats,runner,owner}}'=$2
+             AND (data ? 'heistSeed' OR data ? 'heistResult') AND data#>>'{seats,runner,owner}'=$2
              AND COALESCE((data->>'guestExpiresAt')::bigint > $1,true)
            UNION ALL
-           SELECT m.id,true,({live}),(m.summary).at
-           FROM matches m WHERE c='AI' AND r=$2 AND (m.summary).kind='solo'
+           SELECT m.id,true,(m.summary).at
+           FROM archived_matches m WHERE c='AI' AND r=$2 AND (m.summary).kind='solo'
              AND coalesce((m.summary).guest_expires > $1,true)
-             AND data::json->>'heist' IS NOT NULL AND NOT {copied}
-         ) jobs ORDER BY created DESC,id DESC LIMIT 1",
-        live = import::LIVE,
-        copied = import::COPIED,
-    );
+             AND data::json->>'heist' IS NOT NULL
+             AND NOT EXISTS (SELECT FROM native_matches n WHERE n.id=m.id)
+         ) jobs ORDER BY created DESC,id DESC LIMIT 1";
     let Some(row) = tx
-        .query_opt(&sql, &[&(now() as i64), &owner])
+        .query_opt(sql, &[&(now() as i64), &owner])
         .await
         .map_err(database)?
     else {
         return Ok(None);
     };
     let id: &str = row.try_get(0).map_err(database)?;
-    let legacy: bool = row.try_get(1).map_err(database)?;
-    let live: bool = row.try_get(2).map_err(database)?;
-    if legacy {
+    let archived: bool = row.try_get(1).map_err(database)?;
+    if archived {
         let row = tx
             .query_one(
-                "SELECT data FROM matches WHERE id=$1 AND c='AI' AND r=$2
-                AND data::json#>>'{seats,runner,owner}'=$2
-                AND data::json#>>'{seats,corp,owner}'='AI' AND data::json->>'room' IS NULL
-                AND puzzle_id IS NULL AND coalesce((summary).guest_expires > $3,true)
-                FOR UPDATE",
+                "SELECT data, (summary).pruned
+                    OR coalesce((summary).open_expires <= $3,false)
+                    OR coalesce((summary).replay_expires <= $3,false)
+                 FROM archived_matches m WHERE id=$1 AND c='AI' AND r=$2
+                   AND data::json#>>'{seats,runner,owner}'=$2
+                   AND data::json#>>'{seats,corp,owner}'='AI' AND data::json->>'room' IS NULL
+                   AND puzzle_id IS NULL AND coalesce((summary).guest_expires > $3,true)
+                   AND NOT EXISTS (SELECT FROM native_matches n WHERE n.id=m.id)",
                 &[&id, &owner, &(now() as i64)],
             )
             .await
             .map_err(database)?;
+        crate::native::recordings::authenticate_match(tx, id)
+            .await
+            .map_err(|_| ARCHIVE)?;
         let m: Recorded =
             serde_json::from_str(row.try_get(0).map_err(database)?).map_err(|_| ARCHIVE)?;
-        if m.id != id || owner == "AI" {
+        if m.id != id || owner == "AI" || m.guest_expires_at.is_some_and(|end| end <= now()) {
             return Err(ARCHIVE.into());
         }
-        if live && abandon == Some(id) && !import::retired_heist(&m.heist) {
-            // An executable game must record an actual concession. Load the
-            // native row below even if a racing watch won the transfer.
-            import::resume_owned(tx, owner, id)
-                .await
-                .map_err(|_| ARCHIVE)?;
-        } else {
-            // An old deal cannot be regenerated with current decks. Leave its
-            // board intact, but let the owner explicitly retire the route.
-            return Ok(Some(Latest {
-                id: m.id,
-                at: m.at,
-                branch: m.branch,
-                revision: m.revision,
-                ended: m.winner.is_some()
-                    && ended(m.heist["job"] == "hq", m.win_condition.as_deref()),
-                abandoned: m.heist_abandoned || (m.winner.is_none() && !live),
-                winner: m.winner,
-                number: m.heist["attempt"].as_u64().ok_or(ARCHIVE)?,
-                corp: Option::deserialize(&m.heist["corp"]).map_err(|_| ARCHIVE)?,
-                route: Route::Recorded {
-                    heist: m.heist,
-                    package: m.heist_seed,
-                },
-            }));
-        }
+        let expired: bool = row.try_get(1).map_err(database)?;
+        return Ok(Some(Latest {
+            id: m.id,
+            at: m.at,
+            branch: m.branch,
+            revision: m.revision,
+            ended: m.winner.is_some() && ended(m.heist["job"] == "hq", m.win_condition.as_deref()),
+            abandoned: m.heist_abandoned || (m.winner.is_none() && expired),
+            winner: m.winner,
+            number: m.heist["attempt"].as_u64().ok_or(ARCHIVE)?,
+            corp: Option::deserialize(&m.heist["corp"]).map_err(|_| ARCHIVE)?,
+            route: Route::Recorded {
+                heist: m.heist,
+                package: m.heist_seed,
+            },
+        }));
     }
     let row = Span::LOCK
         .run(tx.query_one(
@@ -199,13 +191,14 @@ pub(super) async fn lock(
 }
 
 // Finished and retired raids have no executable final move. Under the
-// owner and row locks, change only the unshadowed progression flag.
+// owner lock, change only the progression flag, preserving the signed record.
 async fn abandon_recorded(tx: &Transaction<'_>, owner: &str, id: &str) -> Result<()> {
     let changed = tx
         .execute(
-            "UPDATE matches m SET data=jsonb_set(data::jsonb, '{heistAbandoned}', 'true')::text
-           WHERE id=$1 AND c='AI' AND r=$2
-             AND NOT EXISTS (SELECT FROM native_matches n WHERE n.id=m.id)",
+            "UPDATE native_archives a SET abandoned=true
+             WHERE a.kind='match' AND a.id=$1 AND NOT a.abandoned
+               AND EXISTS (SELECT FROM archived_matches m WHERE m.id=a.id AND m.c='AI' AND m.r=$2)
+               AND NOT EXISTS (SELECT FROM native_matches n WHERE n.id=a.id)",
             &[&id, &owner],
         )
         .await

@@ -14,6 +14,7 @@ pub mod timing;
 mod wire;
 
 pub use history::{MatchHistory, Position, Viewer, verify_forest};
+#[cfg(any(test, feature = "repack"))]
 pub use native::native_frame;
 pub use project::Recovery;
 #[cfg(feature = "replay-audit")]

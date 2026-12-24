@@ -18,12 +18,12 @@ class StorageDashboardTests(unittest.TestCase):
         self.postgres = list(targets(files["postgres.json"]))
         self.overview = list(targets(files["overview.json"]))
 
-    def test_replay_rows_include_both_engines_without_other_tables(self):
+    def test_replay_rows_preserve_historical_samples_and_exclude_whole_archives(self):
         query, = [q for _, legend, q in self.postgres if legend == "Of which replay steps"]
         selector = re.search(r'table=~"([^"]+)"', query).group(1)
         for tables, size in [
             ({"steps": 12, "matches": 4}, 12),
-            ({"native_steps": 9, "native_matches": 2}, 9),
+            ({"native_steps": 9, "native_matches": 2, "native_archives": 8}, 9),
             ({"steps": 12, "native_steps": 9, "native_rooms": 7, "native_bootstrap": 1, "native_archives": 8}, 21),
         ]:
             self.assertEqual(sum(n for name, n in tables.items() if re.fullmatch(selector, name)), size)

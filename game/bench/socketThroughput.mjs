@@ -11,6 +11,7 @@ import { availableParallelism, loadavg } from 'node:os'
 import { parseArgs } from 'node:util'
 import test from 'node:test'
 import { fixture, joinAll } from './socketThroughput/fixture.mjs'
+import { prepareOpenings } from '../rust/seeded.mjs'
 
 const { values } = parseArgs({ options: {
   games: { type: 'string', default: '1,8,32,128' },
@@ -37,6 +38,7 @@ const config = {
 }
 assert(config.timing.every(v => ['smart', 'manual'].includes(v)))
 assert(config.warmup + config.moves <= 100, 'Keep a socket under the production per-owner burst budget')
+prepareOpenings()
 
 // A fixed conservative policy exercises both owners, turn changes, public
 // and hidden draws, discards, undefended runs and access decisions. Never
@@ -68,9 +70,7 @@ function fingerprint(boards, choice = null) {
   assert.equal(corp.brief.revision, runner.brief.revision)
   assert.equal(corp.brief.branch, runner.brief.branch)
   assert.equal(corp.step, runner.step)
-  // Import invalidates TS authorizations by bumping the Rust revision. Check
-  // each server's own head below and compare the ordered gameplay separately.
-  const record = [choice, facts(boards)]
+  const record = [choice, corp.step, corp.brief.branch, corp.brief.revision, facts(boards)]
   return createHash('sha256').update(JSON.stringify(record)).digest('hex')
 }
 

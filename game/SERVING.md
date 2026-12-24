@@ -1,6 +1,8 @@
 # How Trace Seven serves a game
 
-In the [production image](deploy/Dockerfile), the browser uses the game origin for assets and play. Cloudflare serves fingerprinted media and the main JavaScript and CSS from its cache or R2. Bun serves pages, optional code and data, accounts and live games. PostgreSQL holds player and match state. The workshop can also request [public decklists](SECURITY.md#netrunnerdb-and-retekidb-links) directly from their providers.
+In the [production image](deploy/Dockerfile), the browser uses the game origin for assets and play. Cloudflare serves fingerprinted media and the main JavaScript and CSS from its cache or R2. The [Rust server](rust/README.md#native-server) `trace7-server` handles pages, optional code and data, accounts and live games. PostgreSQL holds player and match state. The workshop can also request [public decklists](SECURITY.md#netrunnerdb-and-retekidb-links) directly from their providers.
+
+Node builds the TypeScript browser client. The [integration checks](deploy/README.md) exercise the historical TypeScript server separately as a reference. The production container needs neither Node nor Bun. Keep the reference suite on a disposable database.
 
 ## Request paths
 
@@ -11,10 +13,10 @@ flowchart TD
     Cache -->|"Cache miss"| R2["Public R2 bucket · immutable bytes"]
     Edge <-->|"Cloudflare Tunnel"| Tunnel["cloudflared in DigitalOcean Kubernetes"]
     Tunnel <-->|"HTTP and WebSockets via the game Service"| Proxy["nginx in each game pod · 8080"]
-    Proxy <-->|"loopback · 4310"| Bun["Bun in the same pod"]
-    Bun -->|"Pages, packs and modules"| Files["Files in the release image"]
-    Bun -->|"Named media requests"| Index["Read-only SQLite redirect index in the image"]
-    Bun <-->|"Accounts, commands and replays"| PG[("PostgreSQL")]
+    Proxy <-->|"loopback · 4310"| Rust["trace7-server in the same pod"]
+    Rust -->|"Pages, packs and modules"| Files["Files in the release image"]
+    Rust -->|"Named media requests"| Index["Read-only SQLite redirect index in the image"]
+    Rust <-->|"Accounts, commands and replays"| PG[("PostgreSQL")]
 ```
 
 The [infrastructure template](https://github.com/PenguinToast/penguintoast-infrastructure/blob/726f609b3f1e1af4af129eba45c9749681d4227c/infrastructure/trace7/kubernetes/game-nginx.conf.tftpl) has one upstream and one catch-all location for the game hostnames. nginx handles forwarding headers, request size limits and WebSocket upgrades. It has no per-card routing rules. The [self-hosted example](deploy/nginx.conf) also terminates TLS.
@@ -22,14 +24,14 @@ The [infrastructure template](https://github.com/PenguinToast/penguintoast-infra
 ### Opening a game
 
 1. `GET /skirmish` returns the game HTML. `/` has its own opening page. A bookmark such as `/match/abc` opens the game shell and grants no access to the board by itself. The [public guides](routes.ts) have separate pages and need no game connection.
-2. The HTML loads `/static/<sha256>.js` and `/static/<sha256>.css` with subresource integrity checks. The browser loads optional modules and data as needed, for example `/modules/pages/<sha256>.js` and `/packs/historical-fr/<sha256>.json`. Bun checks the requested hash against the file before allowing immutable caching. The historical pack maps print codes to image URLs. It contains no SVG bodies.
-3. For a French card the board can use `/historical/fr/01001.svg` and the inspector `/historical/hd/fr/01001.svg`. While the pack loads or if it fails, Bun redirects the named URL to `/static/<sha256>.svg` with `307` and `Cache-Control: no-store`. Once the URL map arrives, new lookups use the fingerprint directly. Cards already on screen can keep their named URLs without reloading. The [notification worker](public/join-alerts.js) also relies on a named URL for its `/trace-192.png` icon.
+2. The HTML loads `/static/<sha256>.js` and `/static/<sha256>.css` with subresource integrity checks. The browser loads optional modules and data as needed, for example `/modules/pages/<sha256>.js` and `/packs/historical-fr/<sha256>.json`. The Rust server checks the requested hash against the file before allowing immutable caching. The historical pack maps print codes to image URLs. It contains no SVG bodies.
+3. For a French card the board can use `/historical/fr/01001.svg` and the inspector `/historical/hd/fr/01001.svg`. While the pack loads or if it fails, the server redirects the named URL to `/static/<sha256>.svg` with `307` and `Cache-Control: no-store`. Once the URL map arrives, new lookups use the fingerprint directly. Cards already on screen can keep their named URLs without reloading. The [notification worker](public/join-alerts.js) also relies on a named URL for its `/trace-192.png` icon.
 
-Only canonical, query-free `/static/` URLs go to R2. The production game origin returns `404` for those URLs if they reach Bun. Game pods have no R2 credentials.
+Only canonical, query-free `/static/` URLs go to R2. Requests for those URLs that reach `trace7-server` in production receive `404`. Game pods have no R2 credentials.
 
-In the `runtime` image, `media-redirects.sqlite` maps each exact public path to a 32-byte SHA-256 digest. The built-in `node:sqlite` API in Bun and Node reads the file with a 256 KiB page cache. It needs no database service or startup scan. Lookups happen after protocol checks and request limits. The browser’s `/manifest.json` describes the game build, and player data stays in PostgreSQL.
+In the `runtime` image, `media-redirects.sqlite` maps each exact public path to a 32-byte SHA-256 digest. The [Rust media handler](rust/assets/src/media.rs) opens it read-only through `rusqlite` with a 256 KiB page cache. It needs no database service or startup scan. Lookups happen after protocol checks and request limits. The browser’s `/manifest.json` describes the game build, and player data stays in PostgreSQL.
 
-Only local and packed servers load the full media JSON and build lookup maps in memory. Local play reconstructs historical SVGs from the checked-in archive and reads other media from disk. In offline CI the test client stages only the requested files in memory and the packed server reads them by digest.
+Only local and packed servers load the full media JSON and build lookup maps in memory. Local play reconstructs historical SVGs from the checked-in archive and reads other media from disk. Packed mode reads approved files by digest and extension from `media-objects/`.
 
 ### Optional downloads
 
@@ -38,7 +40,7 @@ Use the shared loaders. Both reuse pending and successful downloads, verify SHA-
 - The [browser build](ui/bundle.ts) pins JSON pack hashes in the main script. [`loadPack`](browserData.ts) fetches each pack with a 30-second timeout.
 - The [HTML build](build.mjs) pins the `pages`, `ai` and `importReplay` module hashes. [`loadModule`](ui/loadModule.ts) loads a module with subresource integrity before importing its exports. It adds a numbered `?retry=` on subsequent attempts to avoid reusing a failed module request.
 
-The [HTTP handler](server/files.ts) accepts that query only for modules. When an old tab requests a hash the serving pod no longer has, the handler returns 404. Reloading the page gets a matching set of hashes. Keep the integrity check on retries.
+The [HTTP handler](rust/assets/src/routes.rs) accepts that query only for modules. When an old tab requests a hash the serving pod no longer has, the handler returns 404. Reloading the page gets a matching set of hashes. Keep the integrity check on retries.
 
 ### What a translated game downloads
 
@@ -51,9 +53,11 @@ The [browser catalog](browserPrintings.ts) uses short, published historical path
 
 ### Playing a turn
 
-Account operations such as `/api/profile` use HTTP. The [game client](ui/client.ts) opens a same-origin WebSocket at `/` and sends `hello`. A player sends a `move` message on that connection. Bun checks the session, seat, branch, board revision and legal action, then commits the decision and retry receipt in PostgreSQL. Each replica sends authorized views to its own connected players. PostgreSQL notifications tell other replicas which state to reload without sending private boards through the notification channel. Replay reads have a separate queue.
+Account operations such as `/api/profile` use HTTP. The [game client](ui/client.ts) opens a same-origin WebSocket at `/` and sends `hello`. A player sends a `move` message on that connection. The server checks the session, seat, branch, board revision and legal action, then commits the decision and retry receipt in PostgreSQL. Each replica sends authorized views to its own connected players. PostgreSQL notifications tell other replicas which state to reload without sending private boards through the notification channel. [Replay reads](rust/server/src/native/archive.rs) share at most two of the eight game connections on a replica.
 
-See [transport](server/transport.ts), [command dispatch](server/commands.ts), [transactions](server.ts), [replica notifications](server/clusterEvents.ts) and [replay storage](REPLAY.md).
+See [WebSocket transport](rust/server/src/ws.rs), [command dispatch](rust/server/src/native/commands.rs), [retry receipts](rust/server/src/native/receipts.rs) and [replica notifications](rust/server/src/native/cluster.rs).
+
+On schema 29, `native_rooms`, `native_matches` and `native_steps` hold playable state. The [historical reader](rust/server/src/native/matches/legacy.rs) authenticates retained recordings in `native_archives` and checks access before returning a perspective. It cannot turn a recording into a live game. See [replay storage](REPLAY.md) and the [upgrade procedure](deploy/README.md#upgrade-to-schema-29).
 
 ## Media inventory
 

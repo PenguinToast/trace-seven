@@ -29,12 +29,11 @@ WITH candidates AS MATERIALIZED (
     WHEN m.id IS NULL OR (m.summary).guest_expires<=$6 OR (m.summary).open_expires<=$6
       OR (m.summary).replay_expires<=$6 OR (m.summary).pruned THEN 'expired'
     WHEN (m.summary).finished THEN 'finished' ELSE 'live' END AS status,
-    coalesce(octet_length(ns.frame)>0,octet_length(s.frame)>0,pin.head IS NOT NULL) AS retained
+    coalesce(octet_length(ns.frame)>0,d.rev=ANY(m.retained),pin.head IS NOT NULL) AS retained
   FROM details d
   LEFT JOIN native_matches n ON n.id=d.key
   LEFT JOIN native_steps ns ON ns.id=n.id AND ns.rev=d.rev
-  LEFT JOIN matches m ON n.id IS NULL AND m.id=d.key
-  LEFT JOIN steps s ON s.id=m.id AND s.rev=d.rev
+  LEFT JOIN archived_matches m ON n.id IS NULL AND m.id=d.key
   LEFT JOIN LATERAL ({pinned_fork}) pin ON ns.id IS NULL
 )
 SELECT bounds.*, status, (status<>'expired' AND retained) AS recorded,

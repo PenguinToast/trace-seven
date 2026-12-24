@@ -6,18 +6,20 @@ use crate::native::testdb::{self, Node};
 use tokio::sync::Mutex;
 use tokio_postgres::Client;
 
-pub(super) static FIXTURE: Mutex<()> = Mutex::const_new(());
+pub(in crate::native) static FIXTURE: Mutex<()> = Mutex::const_new(());
 
-pub(super) async fn clustered<F>(test: impl FnOnce(Client, Node, Node) -> F + Send + 'static)
-where
+pub(in crate::native) async fn clustered<F>(
+    test: impl FnOnce(Client, Node, Node) -> F + Send + 'static,
+) where
     F: Future<Output = ()> + Send + 'static,
 {
     let _guard = FIXTURE.lock().await;
     testdb::clustered(test).await;
 }
 
-pub(super) async fn replicas<F>(test: impl FnOnce(Client, Node, Node) -> F + Send + 'static)
-where
+pub(in crate::native) async fn replicas<F>(
+    test: impl FnOnce(Client, Node, Node) -> F + Send + 'static,
+) where
     F: Future<Output = ()> + Send + 'static,
 {
     let _guard = FIXTURE.lock().await;

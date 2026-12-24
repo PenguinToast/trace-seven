@@ -1,4 +1,4 @@
-use super::{Connection, INVALID, Output, Player, Reply, UNAVAILABLE};
+use super::{INVALID, Output, Player, Reply, UNAVAILABLE};
 pub use crate::catalog::Listing;
 use crate::{catalog, comments};
 use serde::Serialize;
@@ -151,13 +151,8 @@ impl Reader<'_, '_> {
     }
 }
 
-// The worker keeps prepared statements. Native commands already hold a
-// transaction for the player's snapshot and receipt. Use the same SQL and
-// row decoders in both paths, with explicit parameter types on the latter.
-pub(super) enum Reader<'a, 'b> {
-    Cached(&'a mut Connection),
-    Transaction(&'a Transaction<'b>),
-}
+// Reads run inside the command's authorization and receipt transaction.
+pub(super) struct Reader<'a, 'b>(&'a Transaction<'b>);
 
 impl Reader<'_, '_> {
     pub(super) async fn query(
@@ -166,32 +161,23 @@ impl Reader<'_, '_> {
         sql: &'static str,
         params: &[(&(dyn ToSql + Sync), Type)],
     ) -> Result<Vec<Row>, Error> {
-        match self {
-            Self::Cached(connection) => {
-                connection
-                    .query(p, sql, &params.iter().map(|(v, _)| *v).collect::<Vec<_>>())
-                    .await
-            }
-            Self::Transaction(tx) => {
-                let mut all: Vec<(&(dyn ToSql + Sync), Type)> =
-                    Vec::with_capacity(3 + params.len());
-                all.extend([
-                    (&p.owner as &(dyn ToSql + Sync), Type::TEXT),
-                    (&p.session, Type::TEXT),
-                    (&p.user, Type::TEXT),
-                ]);
-                all.extend_from_slice(params);
-                let mut rows = tx
-                    .query_typed(&format!("{} {sql}", super::VIEWER), &all)
-                    .await?;
-                if let Some(row) = rows.first()
-                    && !row.try_get::<_, bool>("allowed")?
-                {
-                    rows.clear();
-                }
-                Ok(rows)
-            }
+        let mut all: Vec<(&(dyn ToSql + Sync), Type)> = Vec::with_capacity(3 + params.len());
+        all.extend([
+            (&p.owner as &(dyn ToSql + Sync), Type::TEXT),
+            (&p.session, Type::TEXT),
+            (&p.user, Type::TEXT),
+        ]);
+        all.extend_from_slice(params);
+        let mut rows = self
+            .0
+            .query_typed(&format!("{} {sql}", super::VIEWER), &all)
+            .await?;
+        if let Some(row) = rows.first()
+            && !row.try_get::<_, bool>("allowed")?
+        {
+            rows.clear();
         }
+        Ok(rows)
     }
 }
 
@@ -261,7 +247,7 @@ pub async fn execute(
         user: user.map(str::to_owned),
         session: session.map(str::to_owned),
     };
-    let mut reader = Reader::Transaction(tx);
+    let mut reader = Reader(tx);
     let result = match query {
         Query::Catalog => reader.catalog(p, &omit()).await.map(Some),
         Query::Community { before } => reader.community(p, before, 54, &omit()).await.map(Some),
@@ -302,6 +288,5 @@ pub async fn execute(
         Some(Reply::Invalid { reason }) => Err(reason),
         Some(Reply::Session) => Err("Session changed. Reconnect to continue."),
         None => Ok(Data::Ready(Value::Null)),
-        _ => Err(FAILED),
     }
 }

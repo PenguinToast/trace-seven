@@ -1,7 +1,7 @@
 # Two-player socket comparison
 
 Run from `game/` with PostgreSQL tools on `PATH`, the reference Bun runtime,
-Node with TypeScript stripping, and release builds of `trace7-server` and
+Node with TypeScript stripping, Cargo and release builds of `trace7-server` and
 `trace7-init`. Leave all PostgreSQL connection settings unset. The driver
 starts a new, private cluster for each lane. It uses a dedicated runtime
 role and a Unix socket in a temporary directory. No existing database is
@@ -26,11 +26,11 @@ machine, including a quiet database volume.
 * Each match has a separate pair of signed accounts, one socket per owner.
   The clients send proxied requests with distinct synthetic addresses under
   the public-origin configuration. The normal rate limits apply.
-* The reference match store deals fixed starter decks using the game index
-  as the seed suffix. Rust imports only revision zero before timing starts.
-  Each engine then plays its own game, including the private timing settings.
-  Import can bump the Rust revision, so both lanes check their own revision,
-  branch and owner pushes independently. The comparison requires matching
+* Both engines deal the same starter decks and seeds in their own databases.
+  The [Rust fixture](../../rust/seeded.mjs) runs a test-only Cargo helper
+  before measurement. It writes revision zero with the normal Rust recorder.
+  Use a checkout matching the Rust binaries. Both lanes check their own
+  revision, branch and owner pushes. The comparison requires matching
   action terms and state after every command, including resources, hands,
   discards, scores, servers, rig, run and turn. These hashes check a narrow
   workload. Full view and rule parity have separate tests.
@@ -43,7 +43,7 @@ machine, including a quiet database volume.
   against the same database. All clients sign in again and watch both
   boards, then issue one synchronized move per match and a resumed segment.
   This is a cold **application** restart. PostgreSQL and the OS page cache
-  stay up. The initial deal, account setup and import are outside the timers.
+  stay up. The initial deal and account setup are outside the timers.
 
 ## Reading the output
 

@@ -1,10 +1,7 @@
 //! Read-only account checks on the verified primary. Nothing about a
 //! credential is cached between requests. Session renewal remains part of
 //! the ordered account transaction and its socket-expiry notifications.
-use super::{Connection, Database};
 use sha2::{Digest, Sha256};
-use std::time::Duration;
-use tokio::time::timeout;
 use tokio_postgres::{Client, Error, types::Type};
 
 pub enum Probe<'a> {
@@ -17,26 +14,6 @@ pub enum Snapshot {
     SignedOut,
     SignedIn { user: String, account_id: String },
     Renew,
-}
-
-impl Database {
-    // The game owns this connection. Don't queue an account read behind
-    // gameplay or hold it on a slow database when the worker can take over.
-    pub async fn account(&self, probe: Probe<'_>) -> Option<Snapshot> {
-        let config = self.config.as_ref()?;
-        let mut guard = self.connection.try_lock().ok()?;
-        let read = async {
-            let db = Connection::ready(&mut guard, config).await?;
-            snapshot(&db.client, probe).await.ok()
-        };
-        match timeout(Duration::from_millis(300), read).await {
-            Ok(Some(snapshot)) => Some(snapshot),
-            _ => {
-                *guard = None;
-                None
-            }
-        }
-    }
 }
 
 /// Use the caller's own primary connection. A routine identity refresh has

@@ -237,10 +237,12 @@ for the waiting room, live game and each rematch.
   public schema and verifies the original 25 migrations. Migration 26
   creates native tables. Migration 27 handles the writer transition and
   records the one-time room import. Migration 28 adds [historical archives](database/sql/native_archives.sql)
-  while schema 27 writers can keep serving. The new runtime checks for
-  the archive table and its read and insert grants at startup. Installation
-  leaves historical rows in place. The game process uses its own runtime
-  credentials. Never provide owner credentials to it.
+  while schema 27 writers can keep serving. Migration 29 requires a drained
+  writer lease and [verified conversion](#existing-live-games). It removes
+  the original five recording tables in one transaction and sets the
+  minimum runtime to 29. Runtime credentials allow reads and two separate
+  annotations on the archive. Only the owner can replace a signed payload.
+  Never supply the owner's credentials to the game.
   Keep the signing key, match records, owner metadata and frames in the same
   backup. Standalone games and offline tools require a local socket or
   loopback. The [managed endpoint](database/src/config/endpoint.rs) also
@@ -295,8 +297,8 @@ For a controller change, run the [differential driver](MANUAL.md#server-boundary
 For changes to a server operation, use the [socket checks below](#native-checkpoint-format)
 and the affected tests under `tests/server`. A test that creates games by calling the
 TypeScript match store directly exercises legacy tables. Use a socket client to create
-a native game. [Exercise first resume](checkImport.mjs) on a disposable
-database for changes to the transfer path.
+a native game. [Exercise the upgrade](checkHosted.mjs) on a disposable
+database after changing schema adoption or managed grants.
 
 ### Checking native saves
 
@@ -328,163 +330,67 @@ omitting query text, browser input and credentials.
 
 ### Existing live games
 
-Rust reads finished TypeScript recordings in place. Follow the
-[online migration procedure](../deploy/README.md#online-upgrade-from-schema-27).
-The managed initializer excludes all old writers before raising the minimum
-runtime to 27. A subsequent Rust rollout can share the normal writer lease.
+Rust runs every playable match from a signed native checkpoint. The live
+server has no first-resume conversion, background copy or fallback writer.
+When live and historical IDs overlap, the live game controls access. An
+expired or unauthorized game cannot be opened through its archive.
 
-* [First boot](server/src/native/matches/import/resume.rs) transfers valid
-  waiting invitations and occupied multiplayer rooms so invites and
-  spectating work before a player reconnects. The rooms and a single-use
-  marker commit together. Restarts cannot revive closed tables. Invalid
-  invitations are skipped. An unverified table remains in the legacy store.
-* Lobby lists, logs and replays never convert solo games. An owner's first
-  live board request rechecks the credential under the account lock, locks
-  the legacy game and checks again for an existing native copy. A second
-  tab or replica waits for the same result. Recovery shares the bounded
-  archive queue. A failed verification rolls back the copy. An intact
-  original board can still be viewed with no playable actions.
-* A [solo rematch](server/src/native/rooms/result.rs) from a finished
-  TypeScript skirmish starts a fresh native game while the recording is
-  available. The server checks the player's seat and both saved decks
-  against current rules. The recording stays unchanged. Finished
-  multiplayer recordings cannot reopen their old tables.
-* Puzzle resume and Heist progression also consult unconverted attempts
-  under their existing locks. A completed Heist preparation can supply a
-  supported route for the next stage. A raid from a retired edition
-  remains read-only. Its owner can explicitly abandon the route and
-  start again. This updates only the progression flag and preserves the
-  old board without manufacturing a terminal move or result.
-* The transfer retains the chosen branch and rotates the revision for
-  fresh action credentials. Further play, rewind and replay use the native
-  copy. Legacy steps stay untouched.
+* [Recordings](server/src/native/recordings.rs) preserve the original
+  document, seat owners, puzzle edition and author, decisions, move keys,
+  revision links, reported steps and empty markers. The signed Postcard
+  payload covers every retained fork. The [projection](server/src/native/matches/legacy.rs)
+  can show the authorized history even when a game lacks a resumable
+  position. It never invents a hidden choice, move or result.
+* [Shared links](server/src/native/matches/legacy/sharing.rs) keep the original
+  branch, issuing seat, perspective and guest setting. The first change
+  writes the current grants separately. Revocation cannot reveal an older
+  key, and a live copy always takes precedence over its historical grants.
+* [Reported positions](server/src/native/reports/position.rs) use the common
+  retained ancestry after a rewind. Previously pinned forks remain available
+  to authorized administrators. The stored report fixes the exact cursor.
+* [Solo rematches](server/src/native/rooms/result.rs) check the seat and
+  both saved deck registrations, then deal a fresh game. A closed room
+  cannot be brought back through a recording. The original summary stays
+  intact when a guest signs up or a player abandons a retired Heist route.
+* [Verification](server/src/native/recordings/verify.rs) runs with the managed
+  runtime role, `PUBLIC_ORIGIN` and `GAME_MULTI_ACTIVE=1`. Use
+  `trace7-server --check-archives` to check the signatures, frame ancestry,
+  retained revisions and report markers. Also run `--check-saves` for live
+  decisions. Neither command is a substitute for a tested recovery copy.
 
-[Release 281 maintenance](../maintenance/release281/README.md) can make
-legacy defaults explicit while TypeScript still serves games. The native
-reader binds the catalog once at the opening and checks each frame against
-it. Unnormalized backups and earlier positions still need pre-wire decoding.
+#### Upgrading an existing database
 
-Run the [inventory](server/src/native/matches/import/cli.rs) against the
-source database before scheduling a cutover. It reads a consistent snapshot
-per game, needs no native tables or signing key, and reports aggregate counts
-and failure categories. The totals can change while players are active.
-The examples below use the private development cluster from `game/`.
+Follow the [deployment procedure](../deploy/README.md) for the exact release.
+A new database or an existing native database with no original records needs
+no conversion. A populated pre-29 store needs the
+[schema 28 tools](https://github.com/PenguinToast/trace-seven/tree/12c5d4706c2ca36489df3e6455f2b515e4f7f389/game/rust).
+Preserve an independent backup and both signing keys before making changes.
+For older standalone games, restore into a private managed rehearsal database
+with separate owner and runtime roles before using those tools.
 
-```sh
-env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --check-legacy
-```
+Run schema 28's managed online active-game and archive backfills. Resolve
+every rejected or busy game and check that no eligible original remains
+without a native copy. Verify all archives against their sources. Compare
+the [recording fingerprint](database/sql/recording_evidence.sql) immediately
+before and after verification and on the independently restored backup using
+the same PostgreSQL version. Rehearse the upgrade and both readbacks there.
+A changed fingerprint requires new verification and a matching restore.
 
-The following bulk tools are optional for rehearsal or repair. They require
-a single offline process, stopped game writers, the native schema and the
-original signing key. Connect over a local socket or loopback. Back up both
-stores first. Never point the development wrapper at a live store.
-
-```sh
-env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --check-active
-env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --import-active
-env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --check-saves
-```
-
-* `--check-active` exercises inserts, foreign keys and room checks, then
-  rolls back. Investigate any blocked recordings before switching writers.
-* `--import-active` commits the entire eligible batch together. A single
-  unsupported game rolls it back. Both commands skip previously copied IDs.
-* For a deliberately staged transfer, `--import-verified` commits one verified
-  game and its room at a time. It exits nonzero if any game remains blocked.
-  Earlier commits survive interruption. Check the inventory and retry after
-  fixing the cause. Blocked games remain read-only in Rust.
-* After an offline copy, run [native preflight](#checking-native-saves)
-  and recheck the legacy inventory. The managed schema excludes the old
-  writer as soon as migration 27 commits. There is no reverse replication.
-
-The [converter](server/src/native/matches/import.rs) follows saved parent
-links from each live head, including gaps after a rewind. It ignores pruned
-siblings. It verifies each source frame, reconstructs legal transitions and
-requires a unique match to the saved checkpoint, including physical cards,
-private pile order, balances and random stream. This one-time conversion can
-reject unsupported decisions or changes in game rules. It never chooses a
-plausible substitute for a missing answer. The source tables remain intact.
-Native history uses authenticated state deltas and can be read without
-executing historical moves.
-
-The converter handles room, solo, story, lesson, puzzle and current Heist
-setups. It restores policy observations from the same branch and validates
-puzzle reply progress. Inferences that depend on obsolete event ordinals
-are discarded. Old action credentials expire. Clients must reconnect to
-receive fresh offers. Missing proofs of replay consent cannot enable
-automatic sharing.
-
-Check [replay consent](command/src/replay.rs) before reading a perspective.
-Native recordings, archived games and attached reports use the authenticated
-seat and the same saved votes. A one-way grant must name the sole donor.
-Missing room information never establishes solo play without an explicit AI
-opponent. Heist requires its own route authorization. The public game
-summary describes these rights and cannot confer them.
-
-The public history can record a queued answer as a pass. For an
-approach-server toll or a start- or end-of-turn upgrade move, the importer
-checks the private intent against the physical installation, event, window,
-acting seat and complete menu. A changed destination invalidates even a
-queued decline. The native priority flow holds the answer until both seats
-pass and cancels it on interruption. A pass alone cannot authorize a move
-or payment.
-
-When the Runner commits a direct play or install from the grip, both
-seats see the reserved copy outside the grip and the remaining clicks.
-Only the payer sees the funding choices. [Visibility](rules/src/visibility.rs)
-applies that reservation to the board, replay, observation and migration
-checks. Private picks and facedown installs keep their usual visibility.
-The rules settle the action once the split is complete. The converter
-checks the original partial debit and selected accounts against the
-reservation to avoid a second charge. If a response omitted its activation,
-the converter tries the legal responses to that exact window. Distinct
-private outcomes that fit the same old description block the transfer.
-Keep the original recording for investigation. Do not repair a failed
-conversion by editing a frame or skipping the affected step.
-
-For [simultaneous reactions](live/src/manual/import/priority/order.rs), compare
-the full pending list with the legal instructions and the offered subset
-with the player's menu. Smart timing can hide an unfunded reaction that
-another effect could enable. Each offered reaction must refer to its own
-pending occurrence, even if two share a source. If the ready subset splits
-indistinguishable occurrences on one copy, stop the transfer until their
-identities can be established. A payment confirmation
-identifies the copy asking for payment. Its funding can come from other cards.
-
-For automatic payments and suggested splits, [credit scopes](cards/src/bonuses.rs)
-describe which other costs each eligible card can cover. Declare the scope
-alongside its spending rule. The [allocator](rules/src/pay/accounts.rs) spends
-a narrower balance first within the ordinary or reserved Stealth group.
-If choosing between overlapping restrictions would leave different future
-uses, ask the payer to allocate the credits. The suggestion prefers recurring
-credits, then quote order. Equivalent sources or a cost that uses all the
-narrower balances need no extra decision.
-Run and event expiry, upkeep, warnings and a bank's last self-trashing credit
-retain their own priority. Scopes never change eligibility, source order or
-shares already selected by the player.
-
-For a payment, compare the ordered [debits](live/src/manual/import/funding/ledger.rs)
-in the recorded receipts with the native journal, including payer, account,
-amount and physical bank when disclosed. Two orders can leave identical
-balances. A missing private handle supplies no evidence about which copy
-paid. Check the original funding question and every committed share before
-restoring a partial payment. Reconcile a recorded decision boundary only
-for the exact pending instruction and discard the recovery hint immediately.
-An already resolved trash can retain its recorded actor when the old command,
-movement and triggered counter change prove it. Future answers use current rules.
-
-The [hidden-copy check](live/src/manual/import/anonymous.rs) permits equivalent
-deck selections only if the old handles retired, neither copy was distinguished
-on the branch and swapping the two private identifiers gives the same state,
-menu and journal. Different payment sources or earlier visible cards must
-never be resolved by choosing the first candidate.
+Only then drain writers and provide that fingerprint in
+`GAME_VERIFIED_RECORDINGS` for a single schema 29 owner initialization.
+The initializer checks the [source layout](database/sql/retirement_source.sql),
+[ownership and retained heads](database/sql/retirement_ready.sql), and exact
+source and destination bytes under lock. A mismatch or an unexpected
+dependency aborts retirement. Never persist the proof on the Deployment.
+After commit, use a schema 29 compatible build for recovery and reconcile
+newer writes before considering a database restore.
 
 ### Which rules apply
 
 A match pins the [catalog](catalog/src/pool.rs), including the public
 naming pool and any format announced by the room. A solo pair of Standard
 lists and a Standard room have different naming scopes. Preserve that
-distinction at deal, restore, rewind and verified room import. Recorded
+distinction at deal, restore and rewind. Recorded
 puzzle solutions use the author's catalog pin. New attempts use the current
 catalog.
 
@@ -595,6 +501,10 @@ the puzzle solution validator do execute inputs.
 
 ### Auditing retained games
 
+These offline tools compare **pre-conversion exports**. Use a private
+restored schema 28 database or an existing frozen corpus. The exporter
+expects original tables. Run `--check-archives` on current installations.
+
 Run the [archive comparison](archive/README.md#checking-a-typescript-replay-snapshot)
 on a private read-only export. It checks every retained fork, including
 off-head revisions. Expired games without frames count separately. Check
@@ -664,7 +574,7 @@ them after review.
   reactions can finish before the player orders breach effects.
   A disabled start preview may correspond to an ordinary paid window
   when the exact source has no effect to resolve.
-* Follow [each compatible continuation](server/src/native/matches/import/recover/audit/continuation.rs)
+* Follow [each compatible continuation](server/src/native/matches/replay_audit/recover/audit/continuation.rs)
   through every remaining revision and the final outcome. Keep separate
   pending choices, bindings for physical copies and chance evidence. Check
   both credit balances, tags, bad publicity and the displayed run budget
@@ -673,7 +583,7 @@ them after review.
   of passes but omits a queued early answer, retain compatible previews
   alongside the ordinary pass. Each must match both positions.
 * Some older Smart recordings include a mandatory trash within an operation.
-  [The offline reader](server/src/native/matches/import/recover/audit/bindings/forced.rs)
+  [The offline reader](server/src/native/matches/replay_audit/recover/audit/bindings/forced.rs)
   requires one legal target and fresh play, trash and resolution events
   bound to the same physical operation and installation. It works without
   the caption. The live server still asks the player to confirm the loss.
@@ -856,7 +766,7 @@ stored or sent to a client.
 | Spectator or moderator | [Watch](server/src/native/matches/spectator.rs) follows current invitation checks. A [moderator](server/src/native/admin.rs) has a separate membership check. | Treating a requested perspective as permission, including after invitation revocation |
 | Replay | [Linked](server/src/native/matches/links.rs) binds link, branch and grant. [Projected](server/src/native/matches/timeline/projection.rs) has a private constructor and carries the audience into [playback](server/src/native/matches/playback/stream.rs). | Joining recordings that share a board orientation but have different permissions |
 | Card and payment receipts | [Disclosure](server/src/native/matches/receipts/disclosure.rs) grants a handle for an event subject separately from its cause and bank. | Linking a public installation back to its previous hand position or revealing a different invocation of the same print |
-| TypeScript import | [Recovery](archive/src/project.rs) exposes only the checkpoint fields needed for conversion. It cannot be serialized as a board. | Sending private recovery references to a viewer or using a masked reference as physical identity |
+| Offline comparison | [Recovery](archive/src/project.rs) exposes only the checkpoint fields needed for conversion. It cannot be serialized as a board. | Sending private recovery references to a viewer or using a masked reference as physical identity |
 
 The [seat renderer](view/src/view/mod.rs) and archive reader share the
 [visibility crate](visibility/src/lib.rs). A Runner board already has
@@ -998,7 +908,7 @@ node --experimental-strip-types rust/heist/check.mjs
 node --experimental-strip-types rust/heist/openings.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkReplicas.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkTimeline.mjs
-env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkImport.mjs
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkResume.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkTiming.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkLessons.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkPuzzles.mjs

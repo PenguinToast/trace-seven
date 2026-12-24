@@ -81,7 +81,7 @@ async fn check(
                     ELSE COALESCE((data->>'replayExpiresAt')::bigint > $2, true)
                       AND NOT COALESCE((data->>'replayExpired')::boolean, false) END
                 UNION ALL
-                SELECT NOT (m.summary).finished FROM matches m
+                SELECT NOT (m.summary).finished FROM archived_matches m
                 WHERE (m.c=$1 OR m.r=$1)
                   AND COALESCE((m.summary).guest_expires > $2, true)
                   AND COALESCE((m.summary).open_expires > $2, true)

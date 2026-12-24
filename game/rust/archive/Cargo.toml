@@ -5,7 +5,11 @@ edition = "2024"
 publish = false
 
 [features]
-replay-audit = []
+# Direct offline tools and frozen-fixture tests can repack old frames.
+# Serving crates opt out and keep only the verified reader.
+default = ["repack"]
+repack = []
+replay-audit = ["repack"]
 
 [dependencies]
 trace7-visibility = { path = "../visibility" }

@@ -6,7 +6,9 @@
 - For a new ability or interaction, follow [the rule state checklist](#adding-rule-state) and test [record visibility](#evolving-replay-records).
 - For an old backup, check [conversion requirements](#upgrading-stored-recordings). The [portable file format](#portable-file-format) has a separate importer.
 
-PostgreSQL keeps one history for watching, resuming and rewinding a match. The opening contains the full position. Every later step stores the changes from its parent. Playback reads the recorded facts visible to the viewer. To keep playing, the server also restores active abilities and opens the outstanding decision. The logical position uses v3, including when a [Rust binary envelope](rust/README.md#local-play) carries the delta. Playback and recovery never repeat historical inputs.
+Rust stores playable games in `native_matches` and `native_steps`. A [signed checkpoint](rust/README.md#native-checkpoint-format) restores the private position, active abilities and outstanding decision. Playback reads only recorded facts visible to the viewer. Historical games and closed rooms use authenticated `native_archives` recordings, including retained forks, results, puzzle snapshots and original sharing grants. A recording without a playable checkpoint supports authorized history only. The server never invents missing moves or replays inputs to reconstruct that position.
+
+Use the [managed recovery procedure](deploy/README.md) for an upgrade. On the same isolated restore, verify both `--check-saves` and `--check-archives` with the restricted role. The TypeScript storage and fixture descriptions below document the reference format and earlier backups.
 
 New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The log stores structured events. The browser renders them in the selected language. A spelling flag preserves historical English variants when needed.
 
@@ -293,7 +295,7 @@ A helper refactor can split or inline a function without changing the position. 
 
 ### Checking an update
 
-For a database with binary rows, use the [Rust-backed check](rust/README.md#local-play). For a v3-only database, run `./with-bun npm run check:saves` from the game directory. The default is the checkout database. To check a restored copy, set `DATABASE_URL` instead of unsetting it. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, checks the live head and each eligible rewind ancestor, including those of finished games still eligible to reopen, and reports counts of unchanged, refreshed and blocked games. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
+For a current database use the [Rust save checker](rust/README.md#checking-native-saves) and [archive verification](rust/README.md#existing-live-games). The following instructions cover historical TypeScript reference databases only. For a v3-only test database, run `./postgres run node --experimental-strip-types server/checkSaves.ts` from the game directory. The default is the checkout database. To check a restored copy, set `DATABASE_URL` instead of unsetting it. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, checks the live head and each eligible rewind ancestor, including those of finished games still eligible to reopen, and reports counts of unchanged, refreshed and blocked games. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
 
 Run `CHECK_CONTINUATIONS=1 BOT=hard MANUAL=1 ./with-bun bun --no-env-file fuzz.ts 20 301` to restore through the production codec at every decision and compare with uninterrupted play. The same check writes the actual play at each revision, including the terminal move. It exports and reopens the recorded board deltas, then compares every move and board against uninterrupted play. Seeds rotate through Corp, Runner and omniscient views. Omit `BOT` and `MANUAL` for randomized choices and automatic payments.
 
@@ -432,6 +434,8 @@ An addition can stay in v3 when an older reader can safely omit it. The producer
 - Test both directions. Open earlier bytes, then inject future fields and confirm that the original checksum and next delta still verify and no extra data reaches either download format.
 
 ## Upgrading stored recordings
+
+These procedures document historical releases. For a current upgrade use the [managed Rust database procedure](rust/README.md#upgrading-an-existing-database).
 
 This build reads and writes only v3 positions. A fresh database needs no recording conversion. For a database with pre-v3 positions, use the [release 183 tools](https://github.com/PenguinToast/trace-seven/tree/1dba96b2ae6daffa53cbcc8588ea16f456c49f4f/game/server) on an isolated restored copy before starting the current game server. Keep that image or its source available for as long as those backups exist. Downloaded replay files use the [browser importer](#older-downloads-and-browser-clients) and need no database migration.
 

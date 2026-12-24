@@ -158,7 +158,7 @@ jobs:
       - name: Stop the integration build monitor
         cancel: watch-build
 
-      - name: Test Rust recovery and both servers with disposable PostgreSQL
+      - name: Test Rust recovery, upgrades and replicas with disposable PostgreSQL
         timeout-minutes: 15
         shell: bash
         run: |
@@ -203,140 +203,95 @@ jobs:
           docker run --rm --network game-tests --read-only --cap-drop=ALL \
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
             netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
-          for name in game-smoke-a game-smoke-b; do
-            mode=packed
-            if [ "$name" = game-smoke-b ]; then mode=r2; fi
-            docker run -d --name "$name" --network game-tests --read-only --cap-drop=ALL \
-              -e DATABASE_URL=postgresql://player@game-db/game \
-              -e PUBLIC_ORIGIN=https://traceseven.net \
-              -e TRACE7_MEDIA_MODE="$mode" \
-              -e GAME_MULTI_ACTIVE=1 \
-              netrunner-integration:ci >/dev/null
-          done
-          for name in game-smoke-a game-smoke-b; do
-            docker exec "$name" bun --no-env-file --no-install -e '
-            (async () => {
-              const headers = {host: "traceseven.net", "x-real-ip": "127.0.0.1", "x-forwarded-proto": "https"};
-              const probe = () => new Promise(resolve => {
-                require("node:http").get("http://127.0.0.1:4310/healthz", {headers}, res => {
-                  let body = "";
-                  res.on("data", chunk => { body += chunk });
-                  res.on("end", () => resolve(res.statusCode === 200 && body === "ok"));
-                }).on("error", () => resolve(false));
-              });
-              for (let i = 0; i < 30; i++) {
-                if (await probe()) return;
-                await new Promise(resolve => setTimeout(resolve, 1000));
-              }
-              throw Error("Public-mode game did not become healthy");
-            })()'
-          done
-          docker exec game-smoke-b bun --no-env-file --no-install -e '
-            const entries = require("./media-manifest.json").assets;
-            const headers = {host: "traceseven.net", "x-real-ip": "127.0.0.1", "x-forwarded-proto": "https"};
-            const get = path => new Promise((resolve, reject) =>
-              require("node:http").get("http://127.0.0.1:4310"+path, {headers}, res => { res.resume(); resolve(res); }).on("error", reject));
-            for (const asset of [entries.find(x => x.path.startsWith("/voice/") && x.path.endsWith(".mp3")),
-                                 entries.find(x => x.path.startsWith("/historical/")),
-                                 entries.find(x => x.path === "/trace-192.png")]) {
-              if (!asset) throw Error("Missing release media for the redirect check");
-              const canonical = "/static/"+asset.sha256+require("node:path").extname(asset.path);
-              const alias = await get(asset.path), origin = await get(canonical);
-              if (alias.statusCode !== 307 || alias.headers.location !== canonical || alias.headers["cache-control"] !== "no-store" ||
-                  origin.statusCode !== 404 || origin.headers["cache-control"] !== "no-store")
-                throw Error("The game must redirect named media and leave fingerprinted media to the CDN");
-            }
-            const miss = await get("/historical/unknown.svg");
-            if (miss.statusCode !== 404 || miss.headers.location) throw Error("Unpublished name must not redirect");'
-          check_leases() {
-            test "$(docker exec game-db psql -U postgres -d game -Atc \
-              "SELECT count(DISTINCT pid) FROM pg_locks WHERE locktype='advisory' AND granted AND mode='ShareLock' AND classid=hashtext('netrunner')::oid AND objid=hashtext('public')::oid AND objsubid=2")" = 2
-          }
-          check_leases
-          # The next pod runs this as the schema owner while the game still serves.
-          docker run --rm --network game-tests --read-only --cap-drop=ALL \
-            -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
-            netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
-
-          # Keep the external Node client and media manifest out of the game
-          # image. The synthetic cookie stays in this shell and stdin pipes.
-          probe() {
-            docker run --rm -i --network "container:$1" --read-only --cap-drop=ALL \
-              netrunner-integration:ci ./tests/server/node ./deploy/check-native.mjs "$2"
-          }
-          legacy=$(probe game-smoke-b legacy)
-          pending=$(probe game-smoke-b legacy)
-
-          # Exercise both a clean installation and an upgrade of the actual
-          # reference database before admitting either release replica.
+          # The old TypeScript initializer supplies the original ledger through
+          # 25. Apply the exact published additive SQL and runtime grants to
+          # build a schema 28 fixture. No reference server serves this database.
+          docker run --rm --network none --read-only --cap-drop=ALL \
+            netrunner-integration:ci ./tests/server/node --input-type=module -e \
+            'import { version28 } from "./deploy/upgrade-fixture.mjs"; process.stdout.write(version28("player"))' |
+            docker exec -i game-db psql -Xq -v ON_ERROR_STOP=1 -U game -d game
+          docker exec game-db createdb -U postgres -O game -T game populated
           docker exec game-db createdb -U postgres -O game clean_install
+          query() {
+            docker exec game-db psql -XAt -v ON_ERROR_STOP=1 -U player -d "$1" -c "$2"
+          }
+          leases() {
+            query game "SELECT count(DISTINCT pid) FROM pg_locks WHERE locktype='advisory' AND granted
+              AND mode='ShareLock' AND classid=hashtext('netrunner')::oid
+              AND objid=hashtext('public')::oid AND objsubid=2"
+          }
           init_native() {
             docker run --rm --network game-tests --read-only --cap-drop=ALL \
               -e "DATABASE_URL=postgresql://game@game-db/$1" -e GAME_RUNTIME_ROLE=player \
               netrunner-native:ci /usr/local/bin/trace7-init
           }
-          # The offline importer accepts a local database only. Join the
-          # disposable DB's namespace, with both old game writers stopped.
-          offline() {
-            docker run --rm --network container:game-db --read-only --cap-drop=ALL \
-              -e DATABASE_URL=postgresql://player@127.0.0.1/game \
-              netrunner-native:ci /usr/local/bin/trace7-server "$1"
+          blocked() {
+            local status=0 reason
+            reason=$(init_native "$1" 2>&1) || status=$?
+            if [[ $status != 1 || "$reason" != *"$2"* ]]; then
+              echo "Expected trace7-init to refuse $1 with $2" >&2
+              exit 1
+            fi
+            test "$(query "$1" 'SELECT max(version) FROM netrunner_migrations')" = 28
           }
-          # The first managed upgrade may not admit Rust while either
-          # reference writer still accepts moves on its existing sockets.
-          status=0
-          guard=$(init_native game 2>&1) || status=$?
-          if [[ $status != 1 || "$guard" != *"Stop the active Netrunner writer"* ]]; then
-            echo 'Expected the writer handoff to refuse a live reference replica.' >&2
-            exit 1
-          fi
-          unset guard
-          check_leases
-          docker rm -fv game-smoke-a game-smoke-b >/dev/null
-          offline --check-legacy
+          # Model a running previous writer using its real database lease.
+          docker run -d --name game-smoke-a --network game-tests --read-only --cap-drop=ALL \
+            netrunner-integration:ci ./tests/server/node -e '
+              const db = new (require("pg").Client)({connectionString:"postgresql://player@game-db/game"});
+              db.connect().then(() => db.query("SELECT pg_advisory_lock_shared(hashtext($1),hashtext(current_schema()))",["netrunner"]));
+              setTimeout(() => db.end(), 90000)' >/dev/null
+          for attempt in {1..30}; do
+            if [[ $(leases) == 1 ]]; then break; fi
+            sleep 1
+          done
+          test "$(leases)" = 1
+          blocked game 'Stop the active Netrunner writer'
+          test "$(leases)" = 1
+          docker rm -fv game-smoke-a >/dev/null
+          query populated "INSERT INTO rooms(id,data) VALUES ('unverified','{}')"
+          blocked populated 'Verify the archive conversion and recovery drill'
+          test "$(query populated 'SELECT count(*) FROM rooms')" = 1
           init_native clean_install
           init_native game
-          offline --check-active
+          for db in clean_install game; do
+            test "$(query "$db" "SELECT minimum_runtime FROM netrunner_migrations WHERE version=29
+              AND to_regclass('rooms') IS NULL AND to_regclass('matches') IS NULL
+              AND to_regclass('steps') IS NULL AND to_regclass('decisions') IS NULL
+              AND to_regclass('puzzle_snapshots') IS NULL
+              AND has_table_privilege('archived_matches','SELECT')
+              AND has_column_privilege('native_archives','claimed_name','UPDATE')
+              AND has_column_privilege('native_archives','abandoned','UPDATE')
+              AND has_column_privilege('native_archives','replay_links','UPDATE')
+              AND has_column_privilege('archived_matches','replay_links','SELECT')
+              AND NOT has_column_privilege('native_archives','metadata','UPDATE')
+              AND NOT has_column_privilege('native_archives','payload','UPDATE')
+              AND NOT has_table_privilege('native_archives','INSERT,DELETE,TRUNCATE')
+              AND NOT has_table_privilege('choice_signing','UPDATE')")" = 29
+          done
+          # Both replicas run the published Rust target. The probe's synthetic
+          # guest credential and hand fingerprint stay in the connecting pipe.
+          probe() {
+            docker run --rm -i --network "container:$1" --read-only --cap-drop=ALL \
+              netrunner-integration:ci ./tests/server/node ./deploy/check-native.mjs "$2"
+          }
           runtime=(--network game-tests --read-only --cap-drop=ALL
             -e DATABASE_URL=postgresql://player@game-db/game
             -e PUBLIC_ORIGIN=https://traceseven.net -e GAME_MULTI_ACTIVE=1
             netrunner-native:ci)
-          # Preview rolls back. Only the authenticated guest reconnect
-          # should transfer the saved decision.
-          native_count() {
-            docker exec game-db psql -U postgres -d game -Atc 'SELECT count(*) FROM native_matches'
-          }
-          test "$(native_count)" = 0
           for name in game-smoke-a game-smoke-b; do
             docker run -d --name "$name" "${runtime[@]}" >/dev/null
           done
-          printf '%s' "$legacy" | probe game-smoke-a transferred
-          unset legacy
-          test "$(native_count)" = 1
-          # The second guest has never reconnected. Run the hosted tools as
-          # the restricted login while both serving replicas retain leases.
-          online() {
-            docker run --rm "${runtime[@]}" /usr/local/bin/trace7-server "$1"
-          }
-          online --backfill-active
-          test "$(native_count)" = 2
-          online --backfill-archives
-          online --check-archives
-          test "$(docker exec game-db psql -U postgres -d game -Atc \
-            "SELECT count(*) FROM native_archives WHERE kind='match'")" = 2
-          online --backfill-active
-          online --backfill-archives
-          check_leases
-          printf '%s' "$pending" | probe game-smoke-b transferred
-          unset pending
-          probe game-smoke-a start | probe game-smoke-b resume
-          check_leases
+          probe game-smoke-a deal | probe game-smoke-b play
+          probe game-smoke-b start | probe game-smoke-a resume
+          test "$(query game 'SELECT count(*) FROM native_matches')" = 2
+          test "$(leases)" = 2
           init_native game
-          check_leases
+          docker run --rm "${runtime[@]}" /usr/local/bin/trace7-server --check-archives
+          test "$(leases)" = 2
           docker rm -fv game-smoke-a game-smoke-b >/dev/null
-          offline --check-saves
-          offline --check-legacy
-          offline --import-active
+          docker run --rm --network container:game-db --read-only --cap-drop=ALL \
+            -e DATABASE_URL=postgresql://player@127.0.0.1/game \
+            netrunner-native:ci /usr/local/bin/trace7-server --check-saves
           status=0
           wait "$native_pid" || status=$?
           unset native_pid

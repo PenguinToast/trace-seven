@@ -1,8 +1,8 @@
 // Run in each release container's loopback namespace, using Node and the
 // expected media manifest from the separate integration client. Pipe the
 // synthetic guest session directly from the first probe into the second.
-// The transfer pair uses a pending Corp keep so no AI can advance the
-// recording between when the reference guest disconnects and cutover.
+// The Corp keeps a pending opening hand across replicas. Only the guest
+// may advance the recording after reconnecting.
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { on, once } from 'node:events'
@@ -15,11 +15,11 @@ import { setTimeout as wait } from 'node:timers/promises'
 
 const WebSocket = createRequire(new URL('../tests/server/node', import.meta.url))('ws')
 const [, , mode, port = '4310'] = process.argv
-const opening = mode === 'start' || mode === 'legacy'
-const transfer = mode === 'legacy' || mode === 'transferred'
-if (!['start', 'resume', 'legacy', 'transferred'].includes(mode) ||
+const opening = mode === 'start' || mode === 'deal'
+const corpOpening = mode === 'deal' || mode === 'play'
+if (!['start', 'resume', 'deal', 'play'].includes(mode) ||
     !/^\d+$/.test(port) || (opening && process.stdout.isTTY))
-  throw Error('Pipe start into resume, or legacy into transferred')
+  throw Error('Pipe start into resume, or deal into play')
 
 const host = 'traceseven.net'
 const headers = { host, origin: 'https://' + host, 'x-real-ip': '192.0.2.1', 'x-forwarded-proto': 'https' }
@@ -95,23 +95,23 @@ async function game(cookie, existing) {
     await once(socket, 'open', { signal })
     const version = await command('hello', { protocol: 1 })
     assert.equal(version, JSON.parse((await get('/manifest.json')).body).version)
-    const side = transfer ? 'corp' : 'runner'
+    const side = corpOpening ? 'corp' : 'runner'
     const match = existing?.match ?? await command('solo', {
-      side, level: 1, enemy: transfer ? 'starter-runner' : 'starter-corp', opponentSteps: true,
+      side, level: 1, enemy: corpOpening ? 'starter-runner' : 'starter-corp', opponentSteps: true,
       deck: JSON.parse(readFileSync('data/decks.json', 'utf8'))['starter-' + side],
     })
     const { brief, view, step, readOnly } = await command('watch', { match })
     assert.ok(brief.id === match && brief.side === side && view && !readOnly, 'Guest cannot recover a playable seat')
-    if (!transfer) return { match }
+    if (!corpOpening) return { match }
     const keep = view.actions.find(a => a.kind === 'keep')
     assert.ok(view.phase === 'mulligan' && keep?.key && Number.isInteger(step), 'Missing opening decision')
     assert.ok(view.runner.hand.every(card => !card.id), 'Hidden opponent hand was disclosed')
     const hand = createHash('sha256').update(JSON.stringify(view.corp.hand.map(card => card.id))).digest('hex')
     if (!existing) return { match, step, hand }
-    assert.ok(step === existing.step && hand === existing.hand, 'Migrated guest lost its pending opening')
+    assert.ok(step === existing.step && hand === existing.hand, 'Returning guest lost its pending opening')
     await command('move', { match, revision: brief.revision, branch: brief.branch, key: keep.key })
     const next = await command('watch', { match })
-    assert.ok(next.step > step && !next.readOnly, 'Migrated guest cannot advance the game')
+    assert.ok(next.step > step && !next.readOnly, 'Returning guest cannot advance the game')
   } finally {
     socket.terminate()
   }
@@ -129,5 +129,5 @@ const cookie = guest.split(';')[0]
 assert.ok(!previous || cookie === previous.cookie, 'Second replica rejected the guest')
 const result = await game(cookie, previous)
 if (opening) process.stdout.write(JSON.stringify({ cookie, ...result }))
-else if (transfer) console.log('Native server resumed the pending TypeScript deal and accepted the same guest’s first move.')
+else if (corpOpening) console.log('Second Rust replica preserved the pending hand and accepted the guest’s first move.')
 else console.log('Native replicas served the browser and media redirects and recovered a guest game.')

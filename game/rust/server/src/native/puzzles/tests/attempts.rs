@@ -329,7 +329,7 @@ async fn solver_undo_crosses_the_bots_rez_and_can_undo_a_defeat() {
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn guest_stats_survive_deletion_replay_and_signup() {
-    replicas(async |mut db, left, right| {
+    crate::native::testdb::kdf::replicas(async |mut db, left, right| {
         let browser = "2".repeat(64);
         let guest = left.guest(&format!("{:x}", Sha256::digest(&browser)));
         let viewer = right.guest("observer");

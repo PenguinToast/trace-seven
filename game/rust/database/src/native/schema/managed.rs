@@ -11,6 +11,7 @@ const NATIVE_TABLES: usize = 26;
 const NATIVE_WRITERS: usize = 27;
 // Older native writers can continue serving while the owner adds archives.
 const NATIVE_ARCHIVES: usize = 28;
+const RETIRED: usize = 29;
 
 // Standalone installs have already normalized release history. Verify the
 // complete ledger before adoption. Running migration 6 twice would erase
@@ -111,7 +112,7 @@ pub(super) async fn granted(db: &impl GenericClient, login: &str) -> Setup<bool>
 }
 
 async fn require_native_schema(db: &Client) -> Setup<()> {
-    if history(db).await?.count < NATIVE_ARCHIVES {
+    if history(db).await?.count < RETIRED {
         return Err(Message(
             "Run trace7-init as the schema owner before starting the game.",
         ));
@@ -186,12 +187,13 @@ impl Identifiers {
             GRANT SELECT, UPDATE(resolved_at) ON admin_reports TO {role};
             GRANT SELECT ON admin_accounts TO {role};
             GRANT SELECT ON netrunner_migrations, puzzle_catalog, choice_signing TO {role};
-            GRANT SELECT, INSERT ON join_push_keys, player_rewards, native_bootstrap, native_archives TO {role};
+            GRANT SELECT, INSERT ON join_push_keys, player_rewards, native_bootstrap TO {role};
+            GRANT SELECT ON archived_matches TO {role};
+            GRANT SELECT, UPDATE(claimed_name,abandoned,replay_links) ON native_archives TO {role};
             GRANT SELECT, INSERT, UPDATE(privacy,revision,link_key) ON player_cards TO {role};
             GRANT SELECT, INSERT, UPDATE(solved,rewinds,restarts) ON puzzle_stats TO {role};
-            GRANT EXECUTE ON FUNCTION puzzle_contribution(matches), record_puzzle_stats() TO {role};
             GRANT EXECUTE ON FUNCTION match_summary_for(text,text,text,text) TO {role};
-            GRANT SELECT, INSERT, DELETE ON lobby_messages, puzzle_snapshots, puzzle_comments, game_start_guards TO {role};
+            GRANT SELECT, INSERT, DELETE ON lobby_messages, puzzle_comments, game_start_guards TO {role};
             GRANT {permissions} ON {tables} TO {role};")
     }
 }
@@ -250,10 +252,27 @@ enum Runtime<'a> {
     Dedicated(&'a str),
     #[cfg(all(test, unix))]
     Isolated,
+    #[cfg(all(test, unix))]
+    BeforeRetirement,
 }
 
 #[cfg(all(test, unix))]
 pub(super) async fn initialize_fixture(db: Client, owner_check: bool) -> Setup<()> {
+    let runtime = if owner_check {
+        Runtime::Dedicated("nr_game")
+    } else {
+        Runtime::Isolated
+    };
+    test_migration(db, runtime).await
+}
+
+#[cfg(all(test, unix))]
+pub(super) async fn initialize_before_retirement(db: Client) -> Setup<()> {
+    test_migration(db, Runtime::BeforeRetirement).await
+}
+
+#[cfg(all(test, unix))]
+async fn test_migration(db: Client, runtime: Runtime<'_>) -> Setup<()> {
     assert!(
         db.query_one(
             "SELECT current_schema() ~ '^nr_test_[0-9a-f]{32}$' AND current_user='nr_game'",
@@ -262,15 +281,7 @@ pub(super) async fn initialize_fixture(db: Client, owner_check: bool) -> Setup<(
         .await?
         .get::<_, bool>(0)
     );
-    migrate(
-        db,
-        if owner_check {
-            Runtime::Dedicated("nr_game")
-        } else {
-            Runtime::Isolated
-        },
-    )
-    .await
+    migrate(db, runtime).await
 }
 
 #[cfg(all(test, unix))]
@@ -285,11 +296,20 @@ pub(super) async fn verify_fixture(db: &Client) -> Setup<()> {
 async fn migrate(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
     super::pin(&db).await?;
     let mut tx = db.transaction().await?;
+    // The first catalog lookup can precede acquisition of the writer
+    // lease. Evidence queries must see everything committed before the
+    // source locks, even with a stricter database-wide isolation default.
     tx.batch_execute(
-        "SET LOCAL lock_timeout = '5s';
+        "SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+         SET LOCAL lock_timeout = '5s';
          SELECT pg_advisory_lock(hashtext('netrunner-schema'),hashtext(current_schema()))",
     )
     .await?;
+    let migrations = match runtime {
+        #[cfg(all(test, unix))]
+        Runtime::BeforeRetirement => &sql::MIGRATIONS[..NATIVE_ARCHIVES],
+        _ => sql::MIGRATIONS,
+    };
     let serving = match runtime {
         Runtime::Dedicated(login) => {
             let names = Identifiers::lookup(&tx, login).await?;
@@ -297,7 +317,7 @@ async fn migrate(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
             Some((login, names))
         }
         #[cfg(all(test, unix))]
-        Runtime::Isolated => None,
+        Runtime::Isolated | Runtime::BeforeRetirement => None,
     };
     let mut state = history(&tx).await?;
     let native = super::inspect(&tx, state.count >= SIGNING).await?;
@@ -309,15 +329,32 @@ async fn migrate(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
     if state.count >= NATIVE_WRITERS && native == NativeStore::TablesOnly {
         return Err(Message("Restore the missing native bootstrap tasks."));
     }
-    if state.count >= NATIVE_ARCHIVES && native != NativeStore::Ready {
+    if state.count >= NATIVE_ARCHIVES
+        && !matches!(native, NativeStore::WithArchives | NativeStore::Ready)
+    {
         return Err(Message("Restore the missing native archives."));
     }
-    if state.count != 0 && !super::exists(&tx, "matches").await? {
+    if state.count != 0 && (state.count >= RETIRED) != (native == NativeStore::Ready) {
+        return Err(Message(
+            "Restore the matching recording schema and migration history.",
+        ));
+    }
+    if (1..RETIRED).contains(&state.count) && !super::exists(&tx, "matches").await? {
         return Err(Message(
             "Restore missing match tables before upgrading the game.",
         ));
     }
 
+    // A complete standalone v29 store already retired the source under
+    // the exclusive lease. Replaying historical DDL would recreate those
+    // tables and could rewrite release notes. Check the entire baseline
+    // under that lease before recording it in the owner ledger.
+    let adopted = state.count == 0 && native == NativeStore::Ready;
+    if adopted && super::exists(&tx, "netrunner_migrations").await? {
+        return Err(Message(
+            "Restore the original migration ledger before starting the game.",
+        ));
+    }
     let adopting_releases = native != NativeStore::Absent
         && state.count == 0
         && super::store_exists(&tx, RELEASE_COLUMNS).await?;
@@ -326,7 +363,7 @@ async fn migrate(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
             "Restore release history before adopting this standalone database.",
         ));
     }
-    for (index, migration) in sql::MIGRATIONS.iter().enumerate().skip(state.count) {
+    for (index, migration) in migrations.iter().enumerate().skip(state.count) {
         let version = index + 1;
         let sql::Migration {
             parts,
@@ -336,7 +373,11 @@ async fn migrate(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
         } = *migration;
         state.validate_next(minimum, online)?;
         prepare(&tx, version, online).await?;
-        if version == SUMMARIES {
+        if adopted && version <= RETIRED {
+            if version == 1 {
+                super::verify_storage(&tx).await?;
+            }
+        } else if version == SUMMARIES {
             let role = if let Some((login, names)) = &serving {
                 check_role(&tx, login, true).await?;
                 Some(names.role.as_str())
@@ -346,8 +387,15 @@ async fn migrate(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
             tx.commit().await?;
             super::upgrade_summaries(&db, role).await?;
             tx = db.transaction().await?;
-            tx.batch_execute("SET LOCAL lock_timeout='5s'").await?;
+            tx.batch_execute(
+                "SET TRANSACTION ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout='5s'",
+            )
+            .await?;
         } else {
+            if version == RETIRED {
+                super::verify_legacy(&tx).await?;
+                super::authorize_retirement(&tx).await?;
+            }
             for &part in parts {
                 if adopting_releases
                     && matches!(
@@ -360,7 +408,18 @@ async fn migrate(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
                 tx.batch_execute(part).await?;
             }
         }
-        if let Some(hook) = hook {
+        if version == RETIRED
+            && let Some((_, names)) = &serving
+        {
+            tx.batch_execute(&format!(
+                "REVOKE INSERT ON native_archives FROM {}",
+                names.role
+            ))
+            .await?;
+        }
+        if let Some(hook) = hook
+            && !(adopted && version <= RETIRED)
+        {
             seed(&tx, hook).await?;
         }
         let digest = checksum(parts);
@@ -370,6 +429,15 @@ async fn migrate(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
         ).await?;
         state.minimum = minimum;
         state.count = version;
+    }
+    #[cfg(all(test, unix))]
+    if matches!(runtime, Runtime::BeforeRetirement) {
+        if super::inspect(&tx, true).await? != NativeStore::WithArchives {
+            return Err(Message(super::PERMISSIONS));
+        }
+        super::verify_legacy(&tx).await?;
+        tx.commit().await?;
+        return Ok(());
     }
     if super::inspect(&tx, true).await? != NativeStore::Ready {
         return Err(Message(super::PERMISSIONS));
@@ -454,14 +522,18 @@ mod tests {
         assert!(history.accept(28, 28, &archives).is_err());
         assert!(history.accept(28, 27, "modified").is_err());
         history.accept(28, 27, &archives).unwrap();
+        let retirement = checksum(sql::MIGRATIONS[RETIRED - 1].parts);
+        assert!(history.accept(29, 27, &retirement).is_err());
+        assert!(history.accept(29, 29, "modified").is_err());
+        history.accept(29, 29, &retirement).unwrap();
 
         // A later additive migration need not block the current runtime.
         let future = sql::MIGRATIONS.len() as i32 + 1;
         assert!(history.accept(future, future, "future").is_err());
-        history.accept(future, 27, "future").unwrap();
+        history.accept(future, 29, "future").unwrap();
         assert!(
             history
-                .accept(future + 1, 26, "decreasing minimum")
+                .accept(future + 1, 28, "decreasing minimum")
                 .is_err()
         );
     }

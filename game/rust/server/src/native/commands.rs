@@ -158,24 +158,7 @@ pub(super) async fn read_snapshot(
         .acquire()
         .await
         .map_err(|_| Error::Unavailable)?;
-    let mut update = match snapshot(&mut db, client, op, p, true).await? {
-        Some(update) => update,
-        None => {
-            // Do not hold a read snapshot or pool slot while waiting for
-            // recovery. Another tab may already be converting this game.
-            drop(db);
-            let id = matches::requested_id(p).map_err(Error::Message)?;
-            Box::pin(resume(state, client, id)).await?;
-            db = state
-                .games
-                .acquire()
-                .await
-                .map_err(|_| Error::Unavailable)?;
-            snapshot(&mut db, client, op, p, false)
-                .await?
-                .ok_or_else(Error::internal)?
-        }
-    };
+    let mut update = snapshot(&mut db, client, op, p).await?;
     // A profile edit may have committed after the repeatable-read snapshot.
     state.portraits.attach(&*db, &mut update).await?;
     if !account::valid(&*db, client.identity).await? {
@@ -204,8 +187,7 @@ async fn snapshot(
     client: &Client<'_>,
     op: &str,
     p: &Value,
-    initial: bool,
-) -> Result<Option<Update>> {
+) -> Result<Update> {
     let read = async {
         let tx = db
             .build_transaction()
@@ -219,55 +201,13 @@ async fn snapshot(
         {
             return Err(Error::Expired);
         }
-        let update = if initial && op == "watch" {
-            Span::DISPATCH
-                .run(Box::pin(matches::watch(&tx, client.identity, p)))
-                .await
-                .map_err(Error::Message)?
-        } else {
-            Some(
-                Span::DISPATCH
-                    .run(handle(&tx, client, op, p, false))
-                    .await?,
-            )
-        };
+        let update = Span::DISPATCH
+            .run(handle(&tx, client, op, p, false))
+            .await?;
         Span::COMMIT.run(tx.commit()).await?;
         Ok(update)
     };
     Span::TRANSACTION.run(Box::pin(read)).await
-}
-
-/// First resume is the only read that can transfer a live game. Authenticate
-/// again under the account lock, then read the winner of the race in a
-/// fresh snapshot, never from an uncommitted conversion.
-async fn resume(state: &State, client: &Client<'_>, id: &str) -> Result<()> {
-    let _archive = super::archive::Admission::enter(state, "resume")
-        .await
-        .map_err(|_| Error::Unavailable)?;
-    if client.disconnected.load(Ordering::Acquire) {
-        return Err(Error::Expired);
-    }
-    let mut db = state
-        .games
-        .acquire()
-        .await
-        .map_err(|_| Error::Unavailable)?;
-    let tx = db.transaction().await?;
-    let writer = Span::AUTHORIZE
-        .run(authorize_write(&tx, client.identity, state))
-        .await?;
-    match matches::import::resume_owned(&tx, &client.identity.owner, id).await {
-        Ok(true) => commit(tx, writer, state).await,
-        Ok(false) => Ok(tx.rollback().await?),
-        Err(e) if matches::import::blocked_reason(&e).is_some() => {
-            // Keep the original seat-limited archive accessible, without
-            // exposing a failed conversion's private diagnostic or choices.
-            tx.rollback().await?;
-            super::spans::command_failure();
-            Ok(())
-        }
-        Err(e) => Err(Error::Message(e)),
-    }
 }
 
 // A live match command can hold two reconstructed positions and a pending

@@ -62,7 +62,7 @@ checker on the new export. The extra row is a new observation.
   In case 22 the subroutine still fires, but the permission to advance its
   host is a separate ability that Hush disables.
 * **Case 13** reached an encounter with Virtual Service Agent. The Runner
-  passed and the Corp had prepared Spin Doctor. The [preparation check](server/src/native/matches/import/recover/audit/implicit.rs)
+  passed and the Corp had prepared Spin Doctor. The [preparation check](server/src/native/matches/replay_audit/recover/audit/implicit.rs)
   binds the removal to a fresh event, the source at its old site, the
   same encounter and the separate recycling question. The next command
   still has to select both physical copies of Nihilo Agent. Resolving the
@@ -80,8 +80,8 @@ checker on the new export. The extra row is a new observation.
   A direct test with the Corp as the actor reproduces the difference in
   both the Epiphany reward and Kessleroid's restriction. The [Rust regression](rules/src/test_support/board/rig_audit/targets.rs)
   checks the target copy, credited side and visibility together.
-* [Implicit replies](server/src/native/matches/import/recover/audit/implicit.rs)
-  and [physical bindings](server/src/native/matches/import/recover/audit/bindings.rs)
+* [Implicit replies](server/src/native/matches/replay_audit/recover/audit/implicit.rs)
+  and [physical bindings](server/src/native/matches/replay_audit/recover/audit/bindings.rs)
   are evidence for a possible legal continuation. They cannot prove which
   private preparation, ordering or seed a player used. The checker keeps
   the original path, tests candidates against later positions and reports

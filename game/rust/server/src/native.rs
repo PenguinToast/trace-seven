@@ -13,7 +13,7 @@ mod delivery;
 mod matches;
 #[cfg(feature = "native-metrics")]
 pub(crate) mod metrics;
-pub(super) use matches::{import::import_cli, preflight::cli as check_saves_cli};
+pub(super) use matches::preflight::cli as check_saves_cli;
 mod opponent;
 mod outbound;
 mod peer;
@@ -269,7 +269,6 @@ pub(crate) async fn run(
         .await
         .map_err(crate::diagnostic::database_setup)?;
     install_key(&lease).await?;
-    matches::import::bootstrap(&mut lease).await?;
     let (cluster, notices) = if env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1") {
         let (cluster, notices) = cluster::Cluster::open(&lease).await?;
         (Some(cluster), Some(notices))

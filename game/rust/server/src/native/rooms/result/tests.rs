@@ -26,12 +26,7 @@ async fn historical_solo_deals_once_from_saved_lists_without_reviving_the_record
     testdb::replicas(|db, left, right| async move {
         let player = left.peer("NewName").await;
         let old = finished("NewName", true);
-        db.execute(
-            "INSERT INTO matches(id,c,r,data) VALUES('previous','AI','NewName',$1)",
-            &[&old.to_string()],
-        )
-        .await
-        .unwrap();
+        crate::native::recordings::test_archive(&db, &old, vec![]).await;
         let lobby = matches::lobby(&db, "NewName").await.unwrap();
         let game = &lobby[0];
         let mut p = json!({"match":game["id"],"branch":game["branch"],"revision":game["revision"],
@@ -65,7 +60,7 @@ async fn historical_solo_deals_once_from_saved_lists_without_reviving_the_record
             assert!(next[field].is_null());
         }
         assert_eq!(
-            db.query_one("SELECT data FROM matches", &[])
+            db.query_one("SELECT data FROM archived_matches", &[])
                 .await
                 .unwrap()
                 .get::<_, String>(0),
@@ -97,15 +92,19 @@ async fn historical_retry_requires_a_retained_solo_seat_and_two_legal_registrati
     testdb::replicas(|db, left, _| async move {
         let guest = left.guest("guest");
         let old = finished("guest", false);
-        db.execute(
-            "INSERT INTO matches(id,c,r,data) VALUES('previous','AI','guest',$1)",
-            &[&old.to_string()],
-        )
-        .await
-        .unwrap();
+        crate::native::recordings::test_archive(&db, &old, vec![]).await;
         let p = json!({"match":"previous","branch":2,"revision":8});
         left.guest("stranger")
             .reject("rematch", p.clone(), UNAVAILABLE)
+            .await;
+        db.execute(
+            "UPDATE native_archives SET payload='' WHERE kind='match'",
+            &[],
+        )
+        .await
+        .unwrap();
+        guest
+            .reject("rematch", p.clone(), "Unable to read this recording")
             .await;
         for (path, value, error) in [
             ("/guestExpiresAt", json!(1), UNAVAILABLE),
@@ -119,9 +118,7 @@ async fn historical_retry_requires_a_retained_solo_seat_and_two_legal_registrati
         ] {
             let mut invalid = old.clone();
             *invalid.pointer_mut(path).unwrap() = value;
-            db.execute("UPDATE matches SET data=$1", &[&invalid.to_string()])
-                .await
-                .unwrap();
+            crate::native::recordings::test_archive(&db, &invalid, vec![]).await;
             guest.reject("rematch", p.clone(), error).await;
         }
         for (key, value, error) in [
@@ -133,14 +130,10 @@ async fn historical_retry_requires_a_retained_solo_seat_and_two_legal_registrati
         ] {
             let mut invalid = old.clone();
             invalid[key] = value;
-            db.execute("UPDATE matches SET data=$1", &[&invalid.to_string()])
-                .await
-                .unwrap();
+            crate::native::recordings::test_archive(&db, &invalid, vec![]).await;
             guest.reject("rematch", p.clone(), error).await;
         }
-        db.execute("UPDATE matches SET data=$1", &[&old.to_string()])
-            .await
-            .unwrap();
+        crate::native::recordings::test_archive(&db, &old, vec![]).await;
         assert!(
             db.query("SELECT FROM native_matches", &[])
                 .await

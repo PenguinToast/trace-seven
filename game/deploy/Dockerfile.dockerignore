@@ -40,6 +40,7 @@ game/league.ts
 !game/deploy/Dockerfile.dockerignore
 !game/deploy/check-packaging.mjs
 !game/deploy/check-native.mjs
+!game/deploy/upgrade-fixture.mjs
 !game/deploy/stage-files.mjs
 !game/ai/**/*.ts
 !game/heist/**/*.ts

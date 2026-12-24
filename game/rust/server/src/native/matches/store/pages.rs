@@ -36,7 +36,8 @@ async fn retained_scorecards_are_branch_and_seat_scoped_while_profile_links_rema
             "scorecards":{"branch":2,"corp":{"corp":{"draws":8},"runner":{}},"runner":{"corp":{},"runner":{"spent":7}}},
             "seed":"private-seed","messages":[{"text":"private-message"}]
         });
-        db.execute("INSERT INTO matches(id,c,r,data) VALUES ('expired',$1,$2,$3)",&[c,r,&m.to_string()]).await.unwrap();
+        db.execute("INSERT INTO native_archives(kind,id,metadata,payload)
+           VALUES ('match','expired',jsonb_build_object('c',$1::text,'r',$2::text,'data',$3::text,'puzzle',null),'')",&[c,r,&m.to_string()]).await.unwrap();
         db.execute("INSERT INTO player_cards(owner,privacy,revision,link_key) VALUES ($1,$2,1,'current-link')",&[r,&json!({"audience":"public"})]).await.unwrap();
         for (p,side,link) in [(&corp,"corp",Some("current-link")),(&runner,"runner",None)]{
             let row=&page(p,"",0,0).await["games"][0];
@@ -51,7 +52,8 @@ async fn retained_scorecards_are_branch_and_seat_scoped_while_profile_links_rema
         db.execute("UPDATE player_cards SET privacy=$1 WHERE owner=$2",&[&json!({"audience":"link"}),r]).await.unwrap();
         assert!(page(&corp,"",0,0).await["games"][0]["opponent"].get("profileKey").is_none());
         m["branch"]=3.into();
-        db.execute("UPDATE matches SET data=$1 WHERE id='expired'",&[&m.to_string()]).await.unwrap();
+        db.execute("UPDATE native_archives SET metadata=jsonb_set(metadata,'{data}',to_jsonb($1::text))
+           WHERE kind='match' AND id='expired'",&[&m.to_string()]).await.unwrap();
         assert!(page(&runner,"",0,0).await["games"][0].get("totals").is_none());
     })).await;
 }

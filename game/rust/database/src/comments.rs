@@ -1,9 +1,6 @@
 use super::{INVALID, Reply, UNAVAILABLE};
-use serde::Deserialize;
 use tokio_postgres::{Error, Transaction, types::Type};
 
-#[derive(Deserialize)]
-#[serde(tag = "action", rename_all = "camelCase")]
 pub(super) enum Change {
     Post {
         puzzle: Option<String>,
@@ -13,7 +10,6 @@ pub(super) enum Change {
         puzzle: Option<String>,
         n: Option<i64>,
     },
-    Invalid,
 }
 
 // Hold publication steady until the mutation and its receipt have committed.
@@ -110,8 +106,8 @@ impl Change {
     }
 }
 
-// JS trims the message before putting it on the pipe. Match plain(..., true)
-// in validation.ts, including its UTF-16 limit and Bidi_Control exclusions.
+// The server trims before submission. Preserve the browser's UTF-16
+// length limit and reject invisible bidirectional overrides.
 fn valid_message(text: &str) -> bool {
     !text.is_empty()
         && text.encode_utf16().count() <= 500

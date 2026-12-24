@@ -1,5 +1,6 @@
 use super::*;
 use crate::native::matches::{retention, store};
+use crate::native::recordings::test_archive;
 
 const OWNER: &str = "member";
 async fn registered(db: &Client) {
@@ -278,12 +279,7 @@ async fn recorded_prep(db: &Client) -> (Value, Value) {
         "replayExpired":true,
         "seats":{"corp":{"owner":"AI"},"runner":{"owner":OWNER,"account":true}}
     });
-    db.execute(
-        "INSERT INTO matches(id,c,r,data) VALUES('original','AI',$1,$2)",
-        &[&OWNER, &saved.to_string()],
-    )
-    .await
-    .unwrap();
+    test_archive(db, &saved, vec![]).await;
     (
         saved,
         json!({"previous":"original","reward":reward,"job":"lab"}),
@@ -304,7 +300,7 @@ async fn legacy_heist_prep_can_continue_only_once_without_copying_a_finished_gam
         reject(&mut db, OWNER, &request, json!({}), "latest job").await;
         let unchanged = db.query_one(
             "SELECT data::jsonb=$1 AND NOT EXISTS(SELECT FROM native_matches WHERE id='original')
-             FROM matches WHERE id='original'",
+             FROM archived_matches WHERE id='original'",
             &[&saved],
         ).await.unwrap();
         assert!(unchanged.get::<_, bool>(0));
@@ -336,8 +332,10 @@ async fn legacy_heist_abandonment_only_changes_progress_for_the_latest_owned_pre
             .query_one(
                 "SELECT data::jsonb - 'heistAbandoned'=$1 AND data::json->>'heistAbandoned'='true'
                 AND summary IS NOT DISTINCT FROM match_summary_for(id,c,r,$2)
+                AND EXISTS (SELECT FROM native_archives a WHERE a.kind='match'
+                    AND a.id='original' AND a.abandoned AND a.metadata->>'data'=$2)
                 AND NOT EXISTS(SELECT FROM native_matches WHERE id='original')
-             FROM matches WHERE id='original'",
+             FROM archived_matches WHERE id='original'",
                 &[&saved, &saved.to_string()],
             )
             .await
@@ -357,12 +355,7 @@ async fn legacy_heist_retired_edition_allows_explicit_abandonment_without_redeal
             saved.as_object_mut().unwrap().remove(key);
         }
         saved["heist"]["edition"] = json!(11);
-        db.execute(
-            "UPDATE matches SET data=$1 WHERE id='original'",
-            &[&saved.to_string()],
-        )
-        .await
-        .unwrap();
+        test_archive(&db, &saved, vec![]).await;
         let p = json!({"match":"original","revision":5,"branch":1});
         denied(&mut db, "other", "abandonHeist", p.clone(), "current heist").await;
         reject(&mut db, OWNER, &intro(), json!({}), "Finish your current").await;
@@ -370,7 +363,7 @@ async fn legacy_heist_retired_edition_allows_explicit_abandonment_without_redeal
         let row = db
             .query_one(
                 "SELECT data::jsonb, NOT EXISTS(SELECT FROM native_matches WHERE id='original')
-            FROM matches WHERE id='original'",
+            FROM archived_matches WHERE id='original'",
                 &[],
             )
             .await
@@ -379,6 +372,47 @@ async fn legacy_heist_retired_edition_allows_explicit_abandonment_without_redeal
         assert_eq!(row.get::<_, Value>(0), saved);
         assert!(row.get::<_, bool>(1));
         start(&mut db, OWNER, intro()).await.unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn recorded_heist_requires_the_signed_private_deal_before_advancing_or_abandoning() {
+    testdb::isolated(|mut db| async move {
+        let (saved, request) = recorded_prep(&db).await;
+        let stamp = json!({"match":"original","revision":5,"branch":1});
+        let mut forged = saved.clone();
+        forged["heistSeed"] = "substituted".into();
+        db.execute(
+            "UPDATE native_archives SET metadata=jsonb_set(metadata,'{data}',to_jsonb($1::text))
+                    WHERE kind='match' AND id='original'",
+            &[&forged.to_string()],
+        )
+        .await
+        .unwrap();
+        reject(&mut db, OWNER, &request, json!({}), ARCHIVE).await;
+        denied(&mut db, OWNER, "abandonHeist", stamp.clone(), ARCHIVE).await;
+        test_archive(&db, &saved, vec![]).await;
+        db.batch_execute(
+            "UPDATE native_archives SET payload=set_byte(payload,4,get_byte(payload,4) # 1)
+                           WHERE kind='match' AND id='original'",
+        )
+        .await
+        .unwrap();
+        reject(&mut db, OWNER, &request, json!({}), ARCHIVE).await;
+        denied(&mut db, OWNER, "abandonHeist", stamp, ARCHIVE).await;
+        let unchanged: bool = db
+            .query_one(
+                "SELECT NOT abandoned
+               AND NOT EXISTS(SELECT FROM native_matches) AND NOT EXISTS(SELECT FROM player_rewards)
+               FROM native_archives WHERE kind='match' AND id='original'",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert!(unchanged);
     })
     .await;
 }

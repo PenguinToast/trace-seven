@@ -43,6 +43,8 @@ pub const MATCH_SUMMARY: &str = concat!(
 pub const NATIVE: &str = include_str!("../../../native.sql");
 pub const NATIVE_BOOTSTRAP: &str = ddl!("native_bootstrap");
 pub const NATIVE_ARCHIVES: &str = ddl!("native_archives");
+pub const RETIRE_RECORDINGS: &str = ddl!("retire_recordings");
+pub const RETIRED_STORE: &str = ddl!("retired_store");
 pub const STANDALONE_SIGNING: &str = concat!(ddl!("choice_signing"), ddl!("standalone_signing"));
 pub const MATCH_SUMMARY_FUNCTIONS: &str = ddl!("match_summary_functions");
 pub const INSTALL_MATCH_SUMMARY: &str = ddl!("install_match_summary");
@@ -52,10 +54,6 @@ pub const GRANTS: &str = ddl!("grants");
 // All other tables have narrower, separately verified privileges.
 pub const TABLES: &[&str] = &[
     "puzzle_drafts",
-    "rooms",
-    "matches",
-    "steps",
-    "decisions",
     "receipts",
     "accounts",
     "sessions",
@@ -141,4 +139,7 @@ pub const MIGRATIONS: &[Migration] = &[
     // once, then the runtime floor excludes legacy replicas on every restart.
     offline(27, &[NATIVE_BOOTSTRAP]),
     online(27, &[NATIVE_ARCHIVES]),
+    // All serving processes must understand archived recordings before
+    // the old writer tables can be retired.
+    offline(29, &[RETIRE_RECORDINGS]),
 ];

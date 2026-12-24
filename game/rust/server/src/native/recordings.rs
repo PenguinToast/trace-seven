@@ -6,18 +6,14 @@ use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use std::io;
 
-mod backfill;
-pub(crate) use backfill::archive_cli;
-#[cfg(test)]
-pub(super) use backfill::copy_test_match;
+mod verify;
+pub(crate) use verify::archive_cli;
 
 const LIMIT: usize = 64 * 1024 * 1024;
 const TAG: usize = 32;
 const MAGIC: &[u8] = b"T7R\x01";
 
-/// Only call after the player or administrator has been authorized against
-/// the current record in this transaction. A later claim or Heist update
-/// leaves the original authoritative until that discrepancy is reconciled.
+/// Call only after authorizing the requested seat or administrator.
 pub(super) async fn retained(
     tx: &tokio_postgres::Transaction<'_>,
     id: &str,
@@ -25,12 +21,31 @@ pub(super) async fn retained(
     tx.query_opt(
         "SELECT CASE WHEN octet_length(a.metadata::text)<=$2 THEN a.metadata END,
                 CASE WHEN octet_length(a.payload)<=$2 THEN a.payload END
-         FROM native_archives a JOIN matches m ON m.id=a.id
-         WHERE a.kind='match' AND a.id=$1 AND a.metadata->>'data'=m.data
-           AND a.metadata->>'c'=m.c AND a.metadata->>'r'=m.r",
+         FROM native_archives a WHERE kind='match' AND id=$1",
         &[&id, &(LIMIT as i32)],
     )
     .await
+}
+
+/// Check the original registration and signed game before using any of its
+/// private fields for a new deal. Authorize the seat against the effective
+/// projection first. The mutable claim and abandonment flags are separate.
+pub(super) async fn authenticate_match(
+    tx: &tokio_postgres::Transaction<'_>,
+    id: &str,
+) -> io::Result<()> {
+    let row = retained(tx, id)
+        .await
+        .map_err(|_| invalid())?
+        .ok_or_else(invalid)?;
+    let id = id.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let tokio_postgres::types::Json(meta) = row.try_get(0).map_err(|_| invalid())?;
+        let payload = row.try_get(1).map_err(|_| invalid())?;
+        authenticated_body(super::signing_key(), "match", &id, &meta, payload).map(|_| ())
+    })
+    .await
+    .map_err(|_| invalid())?
 }
 
 pub(super) struct Frame {
@@ -40,30 +55,67 @@ pub(super) struct Frame {
     pub actor: Option<String>,
 }
 
-pub(super) fn branch(row: tokio_postgres::Row, id: &str, mut head: i32) -> io::Result<Vec<Frame>> {
+pub(super) fn branch(row: tokio_postgres::Row, id: &str, head: i32) -> io::Result<Vec<Frame>> {
+    let path = path(row, id, head, false)?;
+    if path.iter().any(|f| f.bytes.is_empty()) {
+        return Err(invalid());
+    }
+    Ok(path)
+}
+
+/// Only new reports require the ancestry shared with the current head.
+/// Existing reports can still point into an authenticated, pinned fork.
+pub(super) fn shared_branch(
+    row: tokio_postgres::Row,
+    id: &str,
+    head: i32,
+) -> io::Result<Vec<Frame>> {
+    path(row, id, head, true)
+}
+
+fn path(row: tokio_postgres::Row, id: &str, mut head: i32, shared: bool) -> io::Result<Vec<Frame>> {
     let tokio_postgres::types::Json(meta) = row.try_get(0).map_err(|_| invalid())?;
     let payload = row.try_get(1).map_err(|_| invalid())?;
     let recording = Recording::open(super::signing_key(), "match", id, &meta, payload)?;
+    #[derive(Deserialize)]
+    struct Header {
+        head: i32,
+    }
+    let mut current = if shared {
+        serde_json::from_str::<Header>(&meta.data)
+            .map_err(|_| invalid())?
+            .head
+    } else {
+        head
+    };
     let mut path = Vec::new();
     for ((rev, parent, bytes), step) in recording.frames.into_iter().zip(recording.steps).rev() {
-        if rev != head {
-            continue;
-        }
-        if bytes.is_empty() || parent >= rev {
+        let common = rev == head && rev == current;
+        if (rev == head || rev == current) && (rev < 0 || parent >= rev) {
             return Err(invalid());
         }
-        path.push(Frame {
-            rev,
-            parent,
-            bytes,
-            actor: step.side,
-        });
-        head = parent;
+        if rev == current {
+            current = parent;
+        }
+        if rev == head {
+            head = parent;
+        }
+        if common {
+            path.push(Frame {
+                rev,
+                parent,
+                bytes,
+                actor: step.side,
+            });
+        }
     }
-    if head != -1 || path.last().is_none_or(|f| f.rev != 0) {
+    if current != -1 || head != -1 || path.last().is_none_or(|f| f.rev != 0) {
         return Err(invalid());
     }
     path.reverse();
+    if shared && let Some(first_missing) = path.iter().position(|f| f.bytes.is_empty()) {
+        path.truncate(first_missing);
+    }
     Ok(path)
 }
 
@@ -109,7 +161,7 @@ struct Recording {
 
 fn invalid() -> io::Error {
     crate::diagnostic::configuration(
-        "Archive verification failed. Source storage must be retained.",
+        "Archive verification failed. Inspect the recovery backup before continuing.",
     )
 }
 
@@ -130,7 +182,25 @@ fn signature(
     Ok(mac)
 }
 
+fn authenticated_body<'a>(
+    key: &[u8; 32],
+    kind: &str,
+    id: &str,
+    meta: &Metadata,
+    bytes: &'a [u8],
+) -> io::Result<&'a [u8]> {
+    if bytes.len() > LIMIT || bytes.len() < TAG + MAGIC.len() {
+        return Err(invalid());
+    }
+    let (body, tag) = bytes.split_at(bytes.len() - TAG);
+    signature(key, kind, id, meta, body)?
+        .verify_slice(tag)
+        .map_err(|_| invalid())?;
+    body.strip_prefix(MAGIC).ok_or_else(invalid)
+}
+
 impl Recording {
+    #[cfg(test)]
     fn convert(&mut self) -> io::Result<()> {
         for (_, _, frame) in &mut self.frames {
             if !frame.is_empty() {
@@ -143,6 +213,7 @@ impl Recording {
             .map_err(|_| crate::diagnostic::configuration("Broken historical frame or ancestry."))
     }
 
+    #[cfg(test)]
     fn seal(&self, key: &[u8; 32], kind: &str, id: &str, meta: &Metadata) -> io::Result<Vec<u8>> {
         let mut bytes = postcard::to_extend(self, MAGIC.to_vec()).map_err(|_| invalid())?;
         if bytes.len() > LIMIT - TAG || self.steps.len() != self.frames.len() {
@@ -162,21 +233,55 @@ impl Recording {
         meta: &Metadata,
         bytes: &[u8],
     ) -> io::Result<Self> {
-        if bytes.len() > LIMIT || bytes.len() < TAG + MAGIC.len() {
-            return Err(invalid());
-        }
-        let (body, tag) = bytes.split_at(bytes.len() - TAG);
-        signature(key, kind, id, meta, body)?
-            .verify_slice(tag)
-            .map_err(|_| invalid())?;
+        let body = authenticated_body(key, kind, id, meta, bytes)?;
         let (recording, remaining) =
-            postcard::take_from_bytes::<Self>(body.strip_prefix(MAGIC).ok_or_else(invalid)?)
-                .map_err(|_| invalid())?;
+            postcard::take_from_bytes::<Self>(body).map_err(|_| invalid())?;
         if !remaining.is_empty() || recording.steps.len() != recording.frames.len() {
             return Err(invalid());
         }
         Ok(recording)
     }
+}
+
+#[cfg(test)]
+type FixtureStep = (i32, i32, Option<String>, Vec<u8>, bool);
+
+#[cfg(test)]
+pub(super) async fn test_archive(
+    tx: &(impl tokio_postgres::GenericClient + Sync),
+    data: &serde_json::Value,
+    frames: Vec<FixtureStep>,
+) {
+    let key = super::KEY.get_or_init(|| [47; 32]);
+    let mut tape = Recording::default();
+    let id = data["id"].as_str().unwrap();
+    let meta = Metadata {
+        data: data.to_string(),
+        c: data["seats"]["corp"]["owner"].as_str().map(str::to_owned),
+        r: data["seats"]["runner"]["owner"].as_str().map(str::to_owned),
+        puzzle: None,
+    };
+    let mut retained = vec![];
+    let mut reported = vec![];
+    for (rev, parent, side, bytes, pin) in frames {
+        if !bytes.is_empty() {
+            retained.push(rev);
+        }
+        if pin {
+            reported.push(rev);
+        }
+        tape.frames.push((rev, parent, bytes));
+        tape.steps.push(Step {
+            side,
+            key: None,
+            reported: Some(pin),
+        });
+    }
+    let bytes = tape.seal(key, "match", id, &meta).unwrap();
+    tx.execute("INSERT INTO native_archives(kind,id,metadata,payload,retained,reported)
+          VALUES('match',$1,$2,$3,$4,$5) ON CONFLICT(kind,id) DO UPDATE SET metadata=excluded.metadata,
+          payload=excluded.payload,retained=excluded.retained,reported=excluded.reported",
+          &[&id,&tokio_postgres::types::Json(&meta),&bytes,&retained,&reported]).await.unwrap();
 }
 
 #[cfg(test)]

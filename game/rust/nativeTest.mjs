@@ -9,7 +9,6 @@ import { once } from 'node:events'
 import { lstatSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { deflateSync } from 'node:zlib'
 import pg from 'pg'
 import WebSocket from 'ws'
 
@@ -247,29 +246,20 @@ async function reports(db, north, south, result, outsider) {
   await assert.rejects(south.request('adminCloseReport', { report }, close), /Admin access/)
   await assert.rejects(south.request('adminDirectory', browse), /Admin access/)
 
-  // A portable legacy replay skips timing controls, preserving the actual
-  // revision and pinning only the ancestry of the captured branch.
-  const { rows: [player] } = await db.query("SELECT owner FROM accounts WHERE username='North'")
-  const legacy = { id: 'prior', title: 'Test', version: 'old', at: 10, branch: 0, revision: 4, head: 4,
-    shares: [], votes: [], seats: { corp: { name: 'North', owner: player.owner }, runner: { name: 'AI', owner: 'AI' } },
-    winner: 'corp' }
-  await db.query("INSERT INTO matches(id,c,r,data) VALUES('prior',$1,'AI',$2)", [player.owner, legacy])
-  for (const [rev, parent, kind] of [[0, -1, 'opening'], [1, 0, 'preference'], [2, 1, 'draw'], [3, 1, 'keep'], [4, 3, 'concede']]) {
-    const frame = Buffer.concat([Buffer.from('T7\x03'), deflateSync(JSON.stringify({ formatVersion: 3, playback: { kind } }))])
-    await db.query("INSERT INTO steps(id,rev,parent,frame) VALUES('prior',$1,$2,$3)", [rev, parent, frame])
-  }
-  const earlier = { ...request, position: { ...position, match: 'prior', branch: 0, step: 4 } }
+  // A report records the actual cursor. The archive variant (including
+  // preference-only steps and an abandoned fork) runs in the Rust directory
+  // tests under server/src/native/admin/tests/directory/pinned.rs.
+  const earlier = { ...request, position: { ...position, move: 0 } }
   await assert.rejects(outsider.request('reportBug', earlier), /unavailable/)
   const prior = await north.request('reportBug', earlier)
-  assert.equal((await db.query('SELECT context FROM bug_reports WHERE id=$1', [prior])).rows[0].context.position.revision, 3)
-  const pinned = await db.query("SELECT rev FROM steps WHERE id='prior' AND reported ORDER BY rev")
-  assert.deepEqual(pinned.rows.map(r => r.rev), [0, 1, 3, 4])
-  await db.query("UPDATE matches SET data=$1 WHERE id='prior'", [{ ...legacy, replayExpiresAt: 1 }])
+  assert.equal((await db.query('SELECT context FROM bug_reports WHERE id=$1', [prior])).rows[0].context.position.revision, 0)
+  await db.query("UPDATE native_matches SET data=jsonb_set(data,'{replayExpiresAt}','1') WHERE id=$1", [position.match])
   await assert.rejects(north.request('reportBug', earlier), /unavailable/)
   await db.query("INSERT INTO admin_accounts SELECT owner FROM accounts WHERE username='South'")
-  const expired = await south.request('adminDirectory', { ...browse, sort: 'oldest', query: 'prior' })
-  assert.equal(expired.reports[0].context.position.status, 'expired')
-  assert.equal(expired.reports[0].context.position.recorded, false)
+  const expired = await south.request('adminDirectory', { ...browse, sort: 'oldest' })
+  const entry = expired.reports.find(row => row.id === prior)
+  assert.equal(entry.context.position.status, 'expired')
+  assert.equal(entry.context.position.recorded, false)
   await db.query(`INSERT INTO bug_reports(id,reporter,description,context)
     SELECT n::text,reporter,'limit','{}' FROM bug_reports CROSS JOIN generate_series(1,8) n WHERE id=$1`, [prior])
   await assert.rejects(north.request('reportBug', request), /24 hours/)
@@ -397,7 +387,8 @@ test('native server authorizes and restores both seats without a JS worker', { t
   assert.equal(swapped.side, 'runner')
   assert(!swapped.match && !swapped.seats.runner.ready && !swapped.seats.corp.ready)
   await privacy(corp, runner)
-  assert.equal((await db.query('SELECT 1 FROM matches')).rowCount, 0)
-  assert.equal((await db.query('SELECT 1 FROM steps')).rowCount, 0)
+  const retired = await db.query("SELECT FROM unnest($1::text[]) name WHERE to_regclass(name) IS NOT NULL",
+    [['matches', 'steps', 'decisions', 'rooms', 'puzzle_snapshots']])
+  assert.equal(retired.rowCount, 0)
   await reports(db, corp, runner, result, await server.connect(await account(db, 'Outsider')))
 })

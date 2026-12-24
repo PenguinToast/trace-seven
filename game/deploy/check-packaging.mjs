@@ -130,9 +130,11 @@ check('Browser build', at('browser', 'npm run build'), [
   ...browserTrust,
   ...programPaths(scripts.build), 'main.tsx', rulesAudit, ...rulesSuite(files),
 ])
-const reference = stages.get('reference')
-check('Reference server', reference, [...programPaths(reference.cmd.join(' ')), 'server/initDatabase.ts'])
-check('Native release probe', stages.get('integration-ci'), ['deploy/check-native.mjs', 'data/decks.json'])
+check('Reference tests', stages.get('integration-ci'), ['server.ts', 'server/initDatabase.ts'])
+check('Native release probe', stages.get('integration-ci'), [
+  'deploy/check-native.mjs', 'deploy/upgrade-fixture.mjs', 'data/decks.json',
+  ...files.filter(f => /^rust\/database\/(?:native\.sql|sql\/(?:ledger\.tsv|native_(?:bootstrap|archives)\.sql))$/.test(f)),
+])
 const compiler = at('native-compiler', 'cargo build')
 // The checked stage contains only the reviewed browser inputs under rust/.
 // From a checkout also follow every Cargo source, SQL and embedded catalog.
