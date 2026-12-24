@@ -1,10 +1,7 @@
 //! Publish, restart and rollback exercise the same isolated PostgreSQL ledger.
 use super::*;
-use crate::native::testdb::{connect, empty_schema, isolated, schema};
+use crate::native::testdb::{connect, isolated, schema};
 use trace7_database::native::initialize_test;
-
-const RELEASE: &str = include_str!("../../../../database/sql/release.sql");
-const RELEASE_HISTORY: &str = include_str!("../../../../database/sql/release_history.sql");
 
 async fn record(db: &mut Client, n: i64, catalog: &[Change]) -> Vec<Value> {
     let (live, earlier) = publish(db, n, &format!("{n:040x}"), catalog).await.unwrap();
@@ -90,98 +87,51 @@ async fn duplicate_first_id_rolls_back_the_stamp_and_every_claim() {
     .await;
 }
 
-async fn stamps(db: &Client, columns: &str) -> Vec<Value> {
-    db.query(
-        &format!("SELECT to_jsonb(t) FROM (SELECT {columns} FROM game_releases ORDER BY number)t"),
-        &[],
-    )
-    .await
-    .unwrap()
-    .iter()
-    .map(|r| r.get(0))
-    .collect()
-}
-
-// tests/server/initialize.test.ts:414
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
-async fn legacy_editions_published_before_and_during_online_migration_are_honored() {
-    empty_schema(|mut db, _|async move{
-        db.batch_execute(RELEASE).await.unwrap();
-        db.batch_execute(RELEASE_HISTORY).await.unwrap();
-        db.batch_execute(r#"INSERT INTO game_releases(number,commit_sha,notes,notes_id) VALUES
-             (191,'a','{"title":"old","changes":["old"]}','old'),(192,'a','{"title":"","changes":[]}',NULL)"#).await.unwrap();
-        let before=stamps(&db,"*").await;
-        initialize_test(&mut db).await.unwrap();
-        assert_eq!(stamps(&db,"*").await,before);
-        let row=db.query_one("SELECT change_id,number FROM game_release_changes",&[]).await.unwrap();
-        assert_eq!((row.get::<_,&str>(0),row.get::<_,i64>(1)),("old",191));
-        db.batch_execute(r#"INSERT INTO game_releases(number,commit_sha,notes,notes_id)
-                  VALUES (193,'a','{"title":"during","changes":["during"]}','during')"#).await.unwrap();
-        let entries=["old","during","fresh"].map(|s|Change{id:s.into(),title:s.into(),changes:vec![s.into()],supersedes:None});
-        assert_eq!(record(&mut db,196,&entries).await[0]["notes"],json!({"title":"fresh","changes":["fresh"]}));
-    }).await;
-}
-
-// tests/server/initialize.test.ts:436
-#[tokio::test]
-#[ignore = "requires checkout-local PostgreSQL"]
-async fn cumulative_editions_are_normalized_only_once_including_outside_the_visible_window() {
-    empty_schema(|mut db, _| async move {
-        db.batch_execute(RELEASE).await.unwrap();
-        db.batch_execute(
-            r#"INSERT INTO game_releases(number,commit_sha,notes) VALUES
-             (1,'a','{"title":"Decks","changes":["Saved decks"]}'),
-             (12,'c','{"title":"Cards","changes":["Saved decks","New cards","Replay","Resume"]}');
-           INSERT INTO game_releases(number,commit_sha,notes)
-             SELECT n,'b','{"title":"Matches","changes":["Resume","Saved decks","Replay","Resume"]}'
-                FROM generate_series(3,10)n"#,
+async fn restart_preserves_identical_highlights_claimed_by_different_releases() {
+    isolated(|mut db| async move {
+        let entries = ledger_catalog(
+            serde_json::from_value(json!([
+                {"id":"decks","title":"Decks","changes":["Saved decks"]},
+                {"id":"more-decks","title":"Decks","changes":["Saved decks"]}
+            ]))
+            .unwrap(),
+        );
+        // Some published editions carry their claim only on the release itself.
+        let notes = json!({"title":"Decks","changes":["Saved decks"]});
+        db.execute(
+            "INSERT INTO game_releases(number,commit_sha,notes,notes_id)
+             VALUES (1,$1,$2,'decks')",
+            &[&format!("{:040x}", 1), &notes],
         )
         .await
         .unwrap();
-        let stamps_before = stamps(&db, "number,commit_sha,first_live").await;
-        initialize_test(&mut db).await.unwrap();
-        assert_eq!(
-            stamps(&db, "number,commit_sha,first_live").await,
-            stamps_before
-        );
-        let notes = stamps(&db, "notes").await;
-        assert_eq!(notes.len(), 10);
-        assert_eq!(
-            notes[0]["notes"],
-            json!({"title":"Decks","changes":["Saved decks"]})
-        );
-        assert_eq!(
-            notes[1]["notes"],
-            json!({"title":"Matches","changes":["Resume","Replay"]})
-        );
-        for item in &notes[2..9] {
-            assert_eq!(item["notes"], json!({"title":"","changes":[]}));
+        let first = record(&mut db, 1, &entries[..1]).await;
+        for number in 2..=9 {
+            assert_eq!(
+                record(&mut db, number, &entries[..1]).await[0]["notes"],
+                json!({"title":"","changes":[]})
+            );
         }
-        assert_eq!(
-            notes[9]["notes"],
-            json!({"title":"Cards","changes":["New cards"]})
-        );
-        let entries = [Change {
-            id: "preview".into(),
-            title: "Preview".into(),
-            changes: vec!["New cards".into()],
-            supersedes: None,
-        }];
-        let history = record(&mut db, 13, &entries).await;
+        let history = record(&mut db, 10, &entries).await;
+        assert_eq!(history[0]["notes"], notes);
+        assert_eq!(history[0]["notes"], first[0]["notes"]);
         assert_eq!(
             history
                 .iter()
                 .map(|r| r["number"].as_i64().unwrap())
                 .collect::<Vec<_>>(),
-            [13, 12, 10, 9, 8, 7, 6, 5]
+            [10, 9, 8, 7, 6, 5, 4, 3]
         );
-        assert_eq!(
-            history[0]["notes"],
-            json!({"title":"Preview","changes":["New cards"]})
-        );
+
         initialize_test(&mut db).await.unwrap();
-        assert_eq!(record(&mut db, 13, &entries).await, history);
+        assert_eq!(record(&mut db, 10, &entries).await, history);
+        assert_eq!(record(&mut db, 1, &entries[..1]).await, first);
+        assert_eq!(
+            record(&mut db, 11, &entries).await[0]["notes"],
+            json!({"title":"","changes":[]})
+        );
     })
     .await;
 }

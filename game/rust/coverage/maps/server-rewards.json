@@ -299,20 +299,20 @@
     "ts": "tests/server/rewards.test.ts:383",
     "title": "Security IV Headquarters wins grant permanent Overdrive from live and retained results",
     "assertions": [
-      390,
       395,
       396
     ],
-    "rust": [
-      "database/src/native/schema_test/initialize.rs::upgrading_retained_hq_results_grants_overdrive_once_only_to_the_winning_runner"
-    ],
-    "digest": "20c149b04e6819582d34b797",
-    "lane": "postgres"
+    "reason": {
+      "kind": "obsolete",
+      "detail": "The former upgrade derived Overdrive awards from matches stored by the retired writer. Native startup preserves existing player rewards and never infers new awards from archived results."
+    },
+    "digest": "20c149b04e6819582d34b797"
   },
   {
     "ts": "tests/server/rewards.test.ts:383",
     "title": "Security IV Headquarters wins grant permanent Overdrive from live and retained results",
     "assertions": [
+      390,
       406,
       407,
       410

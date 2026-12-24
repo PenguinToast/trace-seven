@@ -3,7 +3,6 @@
 // do not use ./postgres. A throwaway cluster lets us test real login roles,
 // including inherited privileges, without attaching to any existing database.
 import assert from 'node:assert/strict'
-import { version28 } from '../deploy/upgrade-fixture.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -11,7 +10,6 @@ import { accessSync, appendFileSync, constants, existsSync, mkdtempSync, readFil
 import http from 'node:http'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
-import { brotliDecompressSync, inflateSync } from 'node:zlib'
 
 const game = process.cwd()
 const flags = new Set(process.argv.slice(2))
@@ -23,8 +21,7 @@ if (process.getuid?.() === 0) throw Error('Run as an unprivileged OS user')
 
 const require = createRequire(resolve('package.json'))
 const WebSocket = require('ws')
-const { Client } = require('pg')
-const bin = resolve('rust/target', flags.has('--debug') ? 'debug' : 'release')
+const bin = resolve(process.env.CARGO_TARGET_DIR || 'rust/target', flags.has('--debug') ? 'debug' : 'release')
 const init = join(bin, 'trace7-init')
 const server = join(bin, 'trace7-server')
 accessSync(init, constants.X_OK)
@@ -73,90 +70,44 @@ function initialize(login = runtime, rejected, database = 'drill') {
   invoke(init, [], { cwd: game, env: { ...env, DATABASE_URL: dsn(owner, database), GAME_RUNTIME_ROLE: login } }, rejected)
 }
 
-// Keep a genuine frozen opening under a synthetic guest seat. A refused
-// upgrade must preserve the exact bytes, including the private starting hand.
-async function priorGuest(db) {
-  const fixtures = JSON.parse(brotliDecompressSync(readFileSync(new URL('../tests/recovery/positions.br', import.meta.url))))
-  const { frames, match } = fixtures.find(sample => sample.line === 'smc' && sample.frames)
-  const frame = Buffer.from(frames[0], 'base64')
-  assert.equal(frame.subarray(0, 3).toString('hex'), '543703')
-  const opening = JSON.parse(inflateSync(frame.subarray(3)))
-  assert.equal(opening.playback.kind, 'opening')
-  assert.ok(opening.delta[0].facts.board.corp.hand.length > 0)
-  const owner = randomBytes(32).toString('hex')
-  const at = Date.now()
-  const data = {
-    id: 'guest', at, title: 'Skirmish', head: 0, revision: 0, branch: 0, seed: match.seed,
-    version: opening.build, guestExpiresAt: at + 86400000, openExpiresAt: at + 86400000,
-    seats: { corp: { owner, name: 'Guest', account: false }, runner: { owner: 'AI', name: 'Operator' } },
-  }
-  await db.query("INSERT INTO matches(id,c,r,data) VALUES ('guest',$1,'AI',$2)", [owner, JSON.stringify(data)])
-  await db.query("INSERT INTO steps(id,rev,parent,frame) VALUES ('guest',0,-1,$1)", [frame])
+const ledgerQuery = 'SELECT version,minimum_runtime,checksum FROM netrunner_migrations ORDER BY version'
+const signingRow = 'SELECT xmin FROM choice_signing WHERE id AND octet_length(secret)=32'
+
+function checkLedger() {
+  const ledger = readFileSync(new URL('./database/sql/ledger.tsv', import.meta.url), 'utf8').trim()
+    .split(/\r?\n/).map(line => {
+      const [version, floor, , , checksum] = line.split('\t')
+      return [version, floor, checksum].join('|')
+    })
+  assert.equal(ledger.length, 29)
+  assert.match(ledger.at(-1), /^29\|29\|[a-f0-9]{64}$/)
+  assert.equal(sql(ledgerQuery, runtime), ledger.join('\n'), 'Fresh install differs from the reviewed ledger')
 }
 
-// Exercise the last managed Rust schema with original storage. No prior
-// installation is modified in place.
-async function writerTransition(database, populated) {
-  sql('CREATE DATABASE ' + database + ' OWNER hosted_owner', 'bootstrap', 'postgres')
-  sql('ALTER SCHEMA public OWNER TO hosted_owner; REVOKE CREATE ON SCHEMA public FROM PUBLIC', 'bootstrap', database)
-  const inspect = query => sql(query, owner, database)
-  inspect(version28(runtime))
-  const prior = new Client({ user: runtime, database, host: root, port: Number(port), ssl: false })
-  await prior.connect()
-  try {
-    assert.equal(sql(`
-      SELECT count(*)=28 AND max(version)=28 AND max(minimum_runtime)=27
-        AND has_table_privilege('native_archives','INSERT')
-        AND has_table_privilege('choice_signing','SELECT')
-        AND NOT has_table_privilege('choice_signing','UPDATE')
-        AND has_function_privilege('puzzle_contribution(matches)','EXECUTE')
-        AND EXISTS (SELECT FROM native_bootstrap WHERE task='rooms')
-        AND EXISTS (SELECT FROM puzzle_catalog)
-      FROM netrunner_migrations`, runtime, database), 't')
-    if (populated) {
-      await prior.query("INSERT INTO rooms(id,data) VALUES ('unverified','{}')")
-      await priorGuest(prior)
-    }
-    const fingerprint = () => inspect(`
-      SELECT max(version), (SELECT xmin FROM choice_signing WHERE id AND octet_length(secret)=32),
-             (SELECT count(*) FROM rooms), (SELECT count(*) FROM matches), (SELECT count(*) FROM steps),
-             (SELECT sha256(frame) FROM steps WHERE id='guest' AND rev=0)
-      FROM netrunner_migrations`)
-    const before = fingerprint()
-    const keyVersion = before.split('|')[1]
-    assert.ok(keyVersion)
-    const lease = "SELECT pg_advisory_lock_shared(hashtext('netrunner'),hashtext(current_schema()))"
-    await prior.query(lease)
-    initialize(runtime, /Stop the active Netrunner writer/, database)
-    assert.equal(fingerprint(), before)
-    if (!flags.has('--init-only')) rejected(dsn(runtime, database), /Run trace7-init/)
-    await prior.query('SELECT pg_advisory_unlock_all()')
-    if (populated) {
-      initialize(runtime, /Verify the archive conversion and recovery drill/, database)
-      assert.equal(fingerprint(), before)
-      return
-    }
-    initialize(runtime, undefined, database)
-    assert.equal(inspect('SELECT minimum_runtime FROM netrunner_migrations WHERE version=29'), '29')
-    assert.equal(inspect('SELECT xmin FROM choice_signing WHERE id AND octet_length(secret)=32'), keyVersion)
-    assert.equal(sql(`SELECT to_regclass('matches') IS NULL AND to_regclass('rooms') IS NULL
-      AND to_regclass('steps') IS NULL AND to_regclass('decisions') IS NULL
-      AND to_regclass('puzzle_snapshots') IS NULL
-      AND has_table_privilege('native_archives','SELECT')
-      AND NOT has_table_privilege('native_archives','INSERT,DELETE,TRUNCATE')
-      AND has_column_privilege('native_archives','replay_links','UPDATE')
-      AND NOT has_column_privilege('native_archives','payload','UPDATE')`, runtime, database), 't')
-    // Both production entrypoints must refuse a rollback past the writer floor.
-    inspect("INSERT INTO netrunner_migrations VALUES (30,30,'future')")
-    initialize(runtime, /requires a newer game release/, database)
-    if (!flags.has('--init-only')) rejected(dsn(runtime, database), /requires a newer game release/)
-    assert.equal(inspect('SELECT max(version) FROM netrunner_migrations'), '30')
-  } finally {
-    await prior.end()
+function checkIncompatibleLedgers() {
+  // Only perturb a clone of the current database. Neither entry point may
+  // repair grants or rewrite the signing row for an unsupported schema.
+  const db = 'incompatible'
+  sql('CREATE DATABASE incompatible TEMPLATE drill OWNER hosted_owner', 'bootstrap', 'postgres')
+  const inspect = query => sql(query, owner, db)
+  inspect('REVOKE UPDATE ON native_steps FROM hosted_runtime')
+  function refuse(reason) {
+    const before = [inspect(ledgerQuery), inspect(signingRow)]
+    initialize(runtime, reason, db)
+    if (!flags.has('--init-only')) rejected(dsn(runtime, db), reason)
+    assert.deepEqual([inspect(ledgerQuery), inspect(signingRow)], before)
+    assert.equal(sql("SELECT has_table_privilege('native_steps','UPDATE')", runtime, db), 'f')
   }
+  inspect("INSERT INTO netrunner_migrations VALUES (30,30,'future')")
+  refuse(/requires a newer game release/)
+  // The previous writer could add recordings. Give recovery guidance
+  // before checking current grants, and leave that login untouched.
+  inspect('DELETE FROM netrunner_migrations WHERE version >= 29; GRANT INSERT ON native_archives TO hosted_runtime')
+  refuse(/Restore or upgrade to native schema 29/)
+  assert.equal(sql("SELECT has_table_privilege('native_archives','INSERT')", runtime, db), 't')
 }
 
-async function prepare() {
+function prepare() {
   pg('initdb', ['-D', data, '--locale=C', '--encoding=UTF8', '--username=bootstrap',
     '--auth-local=trust', '--auth-host=scram-sha-256'])
   // Trust is private to this user. There is no TCP listener and the socket
@@ -178,19 +129,19 @@ async function prepare() {
   sql('REVOKE CREATE ON SCHEMA public FROM unsafe_member')
   initialize(owner, /dedicated runtime login/)
   initialize()
-  const fingerprint = () => sql("SELECT count(*), max(version), md5(string_agg(checksum, ',' ORDER BY version))," +
-    " (SELECT xmin FROM choice_signing WHERE id AND octet_length(secret)=32) FROM netrunner_migrations")
-  const first = fingerprint()
-  assert.match(first, /^29\|29\|[0-9a-f]{32}\|[0-9]+$/)
+  checkLedger()
+  const keyVersion = sql(signingRow)
+  assert.match(keyVersion, /^[0-9]+$/)
   initialize()
-  assert.equal(fingerprint(), first, 'A second init changed the ledger or signing row')
-  await writerTransition('populated', true)
-  await writerTransition('upgrade', false)
-  console.log('A live writer and unverified originals blocked retirement. Empty storage upgraded and rejected rollback.')
+  checkLedger()
+  assert.equal(sql(signingRow), keyVersion, 'A second init changed the signing row')
+  checkIncompatibleLedgers()
   assert.equal(sql(`
     SELECT current_user='hosted_runtime'
       AND NOT has_database_privilege(current_database(),'CREATE')
       AND NOT has_schema_privilege('public','CREATE')
+      AND EXISTS (SELECT FROM puzzle_catalog)
+      AND has_table_privilege('choice_signing','SELECT')
       AND NOT has_table_privilege('choice_signing','UPDATE')
       AND NOT has_table_privilege('netrunner_migrations','INSERT')
       AND has_table_privilege('native_bootstrap','SELECT')
@@ -276,9 +227,10 @@ async function within(task, label, ms = 15_000) {
   }
 }
 
-async function start(registration) {
+async function start(registration, database = 'drill') {
   const proc = spawn(server, [], {
-    cwd: game, env: { ...serve, PUBLIC_REGISTRATION: registration ? '1' : '0' }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: game, env: { ...serve, DATABASE_URL: dsn(runtime, database), PUBLIC_REGISTRATION: registration ? '1' : '0' },
+    stdio: ['ignore', 'pipe', 'pipe'],
   })
   children.add(proc)
   const exit = once(proc, 'exit')
@@ -499,6 +451,49 @@ async function handoff(retiring, next, login, identity, match) {
   return resumed
 }
 
+function reinitializeLive() {
+  const writers = () => sql(`
+    SELECT count(DISTINCT pid) FROM pg_locks WHERE locktype='advisory' AND granted
+      AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+      AND mode='ShareLock' AND classid=hashtext('netrunner')::oid
+      AND objid=hashtext('public')::oid AND objsubid=2`, runtime)
+  const keyVersion = sql(signingRow)
+  assert.equal(writers(), '2')
+  initialize()
+  assert.equal(writers(), '2')
+  assert.equal(sql(signingRow), keyVersion, 'Reinitialization replaced a live signing row')
+  checkLedger()
+}
+
+async function recoverGuest(guest, move, opening) {
+  // Dump a real decision while both replicas are running. Restore into a
+  // separate database on the same private cluster, with the original roles.
+  const file = join(root, 'guest.dump')
+  const connection = ['-h', root, '-p', port, '-U', 'bootstrap', '-w']
+  pg('pg_dump', [...connection, '-Fc', '-f', file, '-d', 'drill'])
+  sql('CREATE DATABASE restored OWNER hosted_owner', 'bootstrap', 'postgres')
+  pg('pg_restore', [...connection, '--single-transaction', '-d', 'restored', file])
+  initialize(runtime, undefined, 'restored')
+  const restored = { ...serve, DATABASE_URL: dsn(runtime, 'restored') }
+  const saves = JSON.parse(invoke(server, ['--check-saves'], { cwd: game, env: restored }))
+  assert.deepEqual(saves, { unchanged: 1, refreshed: 0, blocked: 0 })
+  const replica = await start(false, 'restored')
+  try {
+    const player = await session(replica, guest)
+    const board = await player.command('watch', { match: move.match })
+    assert.ok(!board.readOnly && board.brief.side === 'corp')
+    assert.deepEqual(board.view.corp.hand.map(c => c.id), opening.view.corp.hand.map(c => c.id))
+    assert.ok(board.view.runner.hand.every(c => !c.id))
+    // Use the original signed choice, even if a fresh action is available.
+    await player.command('move', move)
+    assert.ok((await player.command('watch', { match: move.match })).step > opening.step)
+    player.ws.close()
+  } finally {
+    await replica.stop()
+  }
+  console.log('Restored a native guest save and played the original signed choice')
+}
+
 async function resumeGuest(first, second) {
   const guest = cookie(await request(first, '/api/account'), '__Host-trace7-guest')
   const a = await session(first, guest)
@@ -514,7 +509,10 @@ async function resumeGuest(first, second) {
   assert.deepEqual(view.corp.hand.map(c => c.id), opened.view.corp.hand.map(c => c.id))
   assert.ok(view.runner.hand.every(c => !c.id))
   const key = view.actions.find(o => o.kind === 'keep').key
-  await b.command('move', { match, revision: brief.revision, branch: brief.branch, key })
+  const move = { match, revision: brief.revision, branch: brief.branch, key }
+  reinitializeLive()
+  await recoverGuest(guest, move, opened)
+  await b.command('move', move)
   assert.ok((await a.command('watch', { match })).step > step)
   assert.equal(sql('SELECT count(*) FROM native_matches'), '1')
   console.log('The returning guest kept the same hand and played across two Rust replicas')
@@ -612,14 +610,13 @@ process.once('SIGINT', () => process.exit(130))
 process.once('SIGTERM', () => process.exit(143))
 
 try {
-  await prepare()
+  prepare()
   if (!flags.has('--init-only')) {
     startupChecks()
     const first = await start(false)
     const second = await start(true)
     await proxyChecks(first)
     await resumeGuest(first, second)
-    initialize()
     assert.equal(invoke(server, ['--check-archives'], { cwd: game, env: serve }),
       'Verified 0 match archives.\nVerified 0 room archives.')
     assert.equal(JSON.parse(invoke(server, ['--check-saves'], { cwd: game, env: serve })).blocked, 0)

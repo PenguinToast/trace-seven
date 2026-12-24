@@ -13,8 +13,6 @@ use tokio_postgres::{
     AsyncMessage, Client, Config, Error, NoTls, Notification, config::TargetSessionAttrs,
 };
 
-mod rewards;
-pub use rewards::overdrive_rewards;
 mod schema;
 
 /// Operator-safe startup failure. Do not return PostgreSQL diagnostics,
@@ -271,7 +269,7 @@ pub async fn connect() -> Result<Client, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Open a role-checked read-only session for legacy inventory or diagnostics.
+/// Open a role-checked read-only session for diagnostics.
 /// Acquire no service lease and require a read-only database session.
 pub async fn connect_read_only() -> Result<Client, SetupError> {
     let scope = Scope::runtime(enabled("PUBLIC_ORIGIN"));
@@ -305,16 +303,6 @@ async fn pin(client: Client) -> Result<Client, SetupError> {
     schema::pin(&client)
         .await
         .map_err(|error| error.message())?;
-    Ok(client)
-}
-
-/// Reserve an existing database for offline inspection. Acquire exactly
-/// the writer lock used by startup, without migrating any tables.
-pub async fn offline() -> Result<Client, SetupError> {
-    let client = auxiliary(Scope::Local, None).await?;
-    schema::lease(&client, false)
-        .await
-        .map_err(|e| e.message())?;
     Ok(client)
 }
 

@@ -72,7 +72,6 @@ COPY --link game/tests/ ./tests/
 # Check the same stage inputs locally and in CI without invalidating the
 # media export or browser build when the packaging check changes.
 COPY --link game/deploy/ ./deploy/
-COPY --link game/rust/database/native.sql ./rust/database/
 COPY --link game/rust/database/sql/ ./rust/database/sql/
 COPY --link game/rust/asset-config.ts ./rust/
 COPY --link game/rust/assets/browser.json ./rust/assets/
@@ -112,13 +111,9 @@ RUN --network=none --mount=from=decoder,source=/srv/netrunner/game/deploy,target
     node --experimental-strip-types --test ./tests/media/*.test.ts
 
 # A separate Node client exercises the published Rust image over the wire.
-# Its upgrade fixture uses immutable SQL and an empty, disposable database.
 FROM dependencies AS native-client
 COPY --link --from=media /export/media-manifest.json ./
-COPY --link game/deploy/check-native.mjs game/deploy/upgrade-fixture.mjs ./deploy/
-COPY --link game/rust/database/native.sql ./rust/database/
-COPY --link game/rust/database/sql/ ./rust/database/sql/
-COPY --link game/puzzles/catalog.json game/puzzles/expansion.json ./puzzles/
+COPY --link game/deploy/check-native.mjs ./deploy/
 COPY --link game/data/decks.json ./data/
 USER 1000:1000
 
@@ -183,8 +178,9 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
     find /export -exec touch -d @0 {} +
 
 # Exercise the same feature set on every release, including the migration
-# ledger and frozen replay corpus. Reuse optimized dependencies and skip
-# optimizing the server test harness. The shipped binary is already built.
+# ledger and frozen replay corpus. Limit the package overrides to tests.
+# Keep archive decoding optimized for the frozen corpus. The packaged
+# server and initializer use the original release profile above.
 FROM native-compiler AS native-tests
 COPY --link game/rust/archive/tests/ ./rust/archive/tests/
 COPY --link game/rust/live/tests/recovery.rs ./rust/live/tests/
@@ -208,9 +204,19 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
         --locked --release -p trace7-server -p trace7-database -p trace7-archive -p trace7-assets \
         -p trace7-live -p trace7-rules -p trace7-catalog -p trace7-ai -p trace7-heist -p trace7-view \
         --config profile.release.package.trace7-server.opt-level=0 \
+        --config profile.release.package.trace7-rules.opt-level=0 \
+        --config profile.release.package.trace7-ai.opt-level=0 \
+        --config profile.release.package.trace7-live.opt-level=0 \
         --features trace7-server/native-push,trace7-server/native-metrics,trace7-live/checkpoint \
         --lib --bin trace7-server --test recovery; \
+    export RUST_MIN_STACK=8388608; \
+    start=$(date +%s); \
+    "$@" --no-run; \
+    compiled=$(date +%s); \
+    echo "Rust test compilation took $((compiled - start))s"; \
     "$@" -- --quiet; \
+    tested=$(date +%s); \
+    echo "Rust unit and recovery tests took $((tested - compiled))s"; \
     export PGHOST=/build/game/.postgres PGPORT=55431 PGDATA=/run/replay-tests/data; \
     install -d -m 0700 -o postgres "$PGDATA" "$PGHOST"; \
     pg=/usr/lib/postgresql/15/bin; \
@@ -222,21 +228,23 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
     "$pg/createuser" -U postgres nr_game; \
     "$pg/createdb" -U postgres --owner=nr_game netrunner; \
     log=/run/replay-tests/results; \
-    RUST_MIN_STACK=8388608 "$@" -- native:: --ignored --test-threads=2 --color=never --format=pretty \
+    "$@" -- native:: --ignored --test-threads=2 --color=never --format=pretty \
         --skip compare_library_decks --skip seeded::openings --skip checkpoint_policy_comparison \
         --skip independent_traces --skip expanded_archive_disclosures --skip audit_recordings \
         > "$log" || { cat "$log"; exit 1; }; \
+    echo "Rust PostgreSQL fixtures and server tests took $(($(date +%s) - tested))s"; \
     cat "$log"; \
-    test "$(grep -c '^test native::.* \.\.\. ok$' "$log")" -ge 361; \
+    test "$(grep -c '^test native::.* \.\.\. ok$' "$log")" -ge 352; \
     for fixture in \
         native::matches::legacy::tests::links::sealed_links_preserve_guest_policy_and_only_the_published_seat \
         native::matches::legacy::tests::links::rotated_and_revoked_keys_cannot_be_resurrected_by_retries_or_the_original_document \
         native::matches::legacy::tests::links::an_archive_grant_cannot_outlive_its_branch_deadlines_or_native_replacement \
         native::account::tests::recordings::claimed_archive_keeps_its_signed_seat_and_read_only_report_source \
         native::matches::heist::tests::lifecycle::legacy_heist_abandonment_only_changes_progress_for_the_latest_owned_prep \
+        native::matches::heist::tests::overdrive::a_security_four_hq_win_grants_the_retained_print_only_once \
         native::schema::tests::initialize::ledger_alone_cannot_admit_a_replica_missing_live_keys_or_summaries \
-        native::schema::tests::initialize::a_missing_archive_proof_keeps_the_source_and_ledger_intact \
-        native::schema::tests::initialize::upgrading_retained_hq_results_grants_overdrive_once_only_to_the_winning_runner \
+        native::schema::tests::initialize::incomplete_ledgers_and_old_recordings_never_trigger_a_conversion \
+        native::schema::tests::initialize::simultaneous_initializers_install_once_and_recheck_with_writers \
         native::schema::tests::initialize::revoking_the_last_archive_link_preserves_the_original_and_survives_restart; do \
         grep -Fxq "test $fixture ... ok" "$log"; \
     done

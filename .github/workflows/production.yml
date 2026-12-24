@@ -156,7 +156,7 @@ jobs:
       - name: Stop the integration build monitor
         cancel: watch-build
 
-      - name: Test Rust recovery, upgrades and replicas with disposable PostgreSQL
+      - name: Compile and run Rust tests alongside fresh installation and replica checks
         timeout-minutes: 30
         shell: bash
         run: |
@@ -179,6 +179,7 @@ jobs:
           timeout --kill-after=15s 29m docker buildx bake --builder "$CI_BUILDER" \
             -f game/deploy/ci.hcl --progress=plain native-tests &
           native_pid=$!
+          packaged_start=$SECONDS
           docker run -d --name game-db --network game-tests \
             -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16-alpine >/dev/null
           for attempt in {1..60}; do
@@ -188,14 +189,7 @@ jobs:
           docker exec game-db createuser -U postgres game
           docker exec game-db createdb -U postgres -O game game
           docker exec game-db createuser -U postgres player
-          # Check the published predecessor migrations independently of
-          # trace7-init, then exercise the exact release binary against them.
-          docker run --rm --network none --read-only --cap-drop=ALL \
-            netrunner-native-client:ci node --input-type=module -e \
-            'import { version28 } from "./deploy/upgrade-fixture.mjs"; process.stdout.write(version28("player"))' |
-            docker exec -i game-db psql -Xq -v ON_ERROR_STOP=1 -U game -d game
-          docker exec game-db createdb -U postgres -O game -T game populated
-          docker exec game-db createdb -U postgres -O game clean_install
+          install_start=$SECONDS
           query() {
             docker exec game-db psql -XAt -v ON_ERROR_STOP=1 -U player -d "$1" -c "$2"
           }
@@ -209,49 +203,23 @@ jobs:
               -e "DATABASE_URL=postgresql://game@game-db/$1" -e GAME_RUNTIME_ROLE=player \
               netrunner-native:ci /usr/local/bin/trace7-init
           }
-          blocked() {
-            local status=0 reason
-            reason=$(init_native "$1" 2>&1) || status=$?
-            if [[ $status != 1 || "$reason" != *"$2"* ]]; then
-              echo "Expected trace7-init to refuse $1 with $2" >&2
-              exit 1
-            fi
-            test "$(query "$1" 'SELECT max(version) FROM netrunner_migrations')" = 28
-          }
-          # Model a running previous writer using its real database lease.
-          docker run -d --name game-smoke-a --network game-tests --read-only --cap-drop=ALL \
-            netrunner-native-client:ci node -e '
-              const db = new (require("pg").Client)({connectionString:"postgresql://player@game-db/game"});
-              db.connect().then(() => db.query("SELECT pg_advisory_lock_shared(hashtext($1),hashtext(current_schema()))",["netrunner"]));
-              setTimeout(() => db.end(), 90000)' >/dev/null
-          for attempt in {1..30}; do
-            if [[ $(leases) == 1 ]]; then break; fi
-            sleep 1
-          done
-          test "$(leases)" = 1
-          blocked game 'Stop the active Netrunner writer'
-          test "$(leases)" = 1
-          docker rm -fv game-smoke-a >/dev/null
-          query populated "INSERT INTO rooms(id,data) VALUES ('unverified','{}')"
-          blocked populated 'Verify the archive conversion and recovery drill'
-          test "$(query populated 'SELECT count(*) FROM rooms')" = 1
-          init_native clean_install
           init_native game
-          for db in clean_install game; do
-            test "$(query "$db" "SELECT minimum_runtime FROM netrunner_migrations WHERE version=29
-              AND to_regclass('rooms') IS NULL AND to_regclass('matches') IS NULL
-              AND to_regclass('steps') IS NULL AND to_regclass('decisions') IS NULL
-              AND to_regclass('puzzle_snapshots') IS NULL
-              AND has_table_privilege('archived_matches','SELECT')
-              AND has_column_privilege('native_archives','claimed_name','UPDATE')
-              AND has_column_privilege('native_archives','abandoned','UPDATE')
-              AND has_column_privilege('native_archives','replay_links','UPDATE')
-              AND has_column_privilege('archived_matches','replay_links','SELECT')
-              AND NOT has_column_privilege('native_archives','metadata','UPDATE')
-              AND NOT has_column_privilege('native_archives','payload','UPDATE')
-              AND NOT has_table_privilege('native_archives','INSERT,DELETE,TRUNCATE')
-              AND NOT has_table_privilege('choice_signing','UPDATE')")" = 29
-          done
+          test "$(query game "SELECT minimum_runtime FROM netrunner_migrations WHERE version=29
+            AND (SELECT count(*) FROM netrunner_migrations)=29
+            AND to_regclass('rooms') IS NULL AND to_regclass('matches') IS NULL
+            AND to_regclass('steps') IS NULL AND to_regclass('decisions') IS NULL
+            AND to_regclass('puzzle_snapshots') IS NULL
+            AND has_table_privilege('archived_matches','SELECT')
+            AND has_column_privilege('native_archives','claimed_name','UPDATE')
+            AND has_column_privilege('native_archives','abandoned','UPDATE')
+            AND has_column_privilege('native_archives','replay_links','UPDATE')
+            AND has_column_privilege('archived_matches','replay_links','SELECT')
+            AND NOT has_column_privilege('native_archives','metadata','UPDATE')
+            AND NOT has_column_privilege('native_archives','payload','UPDATE')
+            AND NOT has_table_privilege('native_archives','INSERT,DELETE,TRUNCATE')
+            AND NOT has_table_privilege('choice_signing','UPDATE')")" = 29
+          install_seconds=$((SECONDS - install_start))
+          echo "Packaged clean install and grants passed in ${install_seconds}s"
           # Both replicas run the published Rust target. The probe's synthetic
           # guest credential and hand fingerprint stay in the connecting pipe.
           probe() {
@@ -276,9 +244,16 @@ jobs:
           docker run --rm --network container:game-db --read-only --cap-drop=ALL \
             -e DATABASE_URL=postgresql://player@127.0.0.1/game \
             netrunner-native:ci /usr/local/bin/trace7-server --check-saves
+          packaged_seconds=$((SECONDS - packaged_start))
+          echo "Packaged PostgreSQL and replica checks passed in ${packaged_seconds}s"
           status=0
           wait "$native_pid" || status=$?
           unset native_pid
+          {
+            echo "### Parallel Rust checks"
+            echo "The packaged probes took ${packaged_seconds}s, including ${install_seconds}s for clean install and grants."
+            echo "The Rust suites needed another $((SECONDS - packaged_start - packaged_seconds))s after the probes finished."
+          } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
       - name: Pass media checksums and generated files to the deployment runner

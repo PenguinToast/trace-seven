@@ -15,13 +15,11 @@
   },
   {
     "ts": "tests/server/initialize.test.ts:37",
-    "lane": "postgres",
     "title": "a slow match backfill leaves other games writable and resumes from committed batches",
     "assertions": [
       65,
       73,
       74,
-      82,
       86,
       87,
       100,
@@ -29,9 +27,23 @@
       102,
       104
     ],
-    "rust": [
-      "database/src/native/schema_test/initialize.rs::a_cancelled_backfill_resumes_at_its_first_uncommitted_batch_without_blocking_moves"
+    "reason": {
+      "kind": "obsolete",
+      "detail": "Only schema 25 filled match summaries in restartable batches while older writers updated matches. Native storage has no matches table or summary backfill."
+    },
+    "digest": "14f448927cad03a60e417d03"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:37",
+    "lane": "postgres",
+    "title": "a slow match backfill leaves other games writable and resumes from committed batches",
+    "assertions": [
+      82
     ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::incomplete_ledgers_and_old_recordings_never_trigger_a_conversion"
+    ],
+    "change": "Startup rejects an incomplete ledger before serving. Restoring pre-native storage requires its original converter.",
     "digest": "14f448927cad03a60e417d03"
   },
   {
@@ -61,8 +73,10 @@
       164
     ],
     "rust": [
-      "database/src/native/schema_test/initialize.rs::standalone_puzzle_stats_survive_ledger_adoption_rollback_and_repeated_writes"
+      "database/src/native/schema_test/initialize.rs::standalone_adoption_preserves_puzzle_stats_and_repeated_release_notes",
+      "server/src/native/puzzles/tests/attempts.rs::solving_on_one_branch_keeps_the_achievement_but_not_the_totals_on_retry"
     ],
+    "change": "Standalone adoption preserves the existing edition-specific statistics. Native transactions record counter deltas as a puzzle is played or retried. The prior writer used a trigger on match metadata.",
     "digest": "5c3eae11353dd699e7078de8"
   },
   {
@@ -127,8 +141,10 @@
       247
     ],
     "rust": [
-      "database/src/native/schema_test/initialize.rs::bug_reports_pin_only_retained_ancestry"
+      "server/src/native/admin/tests/directory/pinned.rs::copied_game_reports_retain_only_the_authenticated_pinned_fork",
+      "server/src/native/admin/tests/directory/pinned.rs::archived_reports_resolve_a_portable_cursor_before_a_pruned_tail_without_writes"
     ],
+    "change": "The archive preserves prior pins. Report access checks retained ancestry and cursor bounds without writing flags into retired steps.",
     "digest": "02709cc58aa92dea1f7ef711"
   },
   {
@@ -142,8 +158,10 @@
       274
     ],
     "rust": [
-      "database/src/native/schema_test/initialize.rs::offline_stamp_needs_lease_but_the_idempotent_preflight_keeps_writers_running"
+      "database/src/native/schema_test/initialize.rs::standalone_adoption_preserves_receipts_and_refuses_partial_stores",
+      "database/src/native/schema_test/initialize.rs::simultaneous_initializers_install_once_and_recheck_with_writers"
     ],
+    "change": "Only complete native standalone stores can adopt the ledger. Adoption needs the exclusive lease and preserves archived rooms. An initialized store accepts preflight while writers serve.",
     "digest": "c2033f2c23e04e1988f5a2a5"
   },
   {
@@ -155,22 +173,36 @@
       293
     ],
     "rust": [
-      "database/src/native/schema_test/initialize.rs::invalid_legacy_email_uniqueness_rolls_back_ddl_and_keeps_accounts"
+      "database/src/native/schema_test.rs::standalone_never_reinstalls_a_missing_account_store",
+      "database/src/native/schema_test/initialize.rs::incomplete_ledgers_and_old_recordings_never_trigger_a_conversion"
     ],
+    "change": "Pre-native stores are rejected before DDL, including the old upgrade that rebuilt the verified email index. An incomplete account store stays intact and cannot be replaced on startup.",
     "digest": "962d0e11deceac576c7f4fea"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:296",
+    "title": "replica schema can be installed while the version 1 writer holds its exclusive lease",
+    "assertions": [
+      312,
+      314
+    ],
+    "reason": {
+      "kind": "obsolete",
+      "detail": "A version 1 writer could insert four-column receipts across migration 2. The native baseline requires schema 29 and never installs migration 2 under an older writer."
+    },
+    "digest": "d2f19135a988a1bbf49495dd"
   },
   {
     "ts": "tests/server/initialize.test.ts:296",
     "lane": "postgres",
     "title": "replica schema can be installed while the version 1 writer holds its exclusive lease",
     "assertions": [
-      312,
-      313,
-      314
+      313
     ],
     "rust": [
-      "database/src/native/schema_test/initialize.rs::a_version_one_writer_can_still_insert_receipts_and_keep_its_exclusive_lease"
+      "database/src/native/schema_test.rs::standalone_lease_and_restore"
     ],
+    "change": "An exclusive standalone writer continues to block a second writer on the native baseline.",
     "digest": "d2f19135a988a1bbf49495dd"
   },
   {
@@ -249,12 +281,24 @@
     "title": "migration 11 honors legacy editions published before and during an upgrade",
     "assertions": [
       428,
-      429,
       433
     ],
     "rust": [
-      "server/src/native/releases/initialize.rs::legacy_editions_published_before_and_during_online_migration_are_honored"
+      "server/src/native/releases/initialize.rs::restart_preserves_identical_highlights_claimed_by_different_releases"
     ],
+    "change": "The native release ledger already exists. Startup preserves published editions and recognizes claims recorded only in notes_id.",
+    "digest": "62a104fe30dedd043bd664a2"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:414",
+    "title": "migration 11 honors legacy editions published before and during an upgrade",
+    "assertions": [
+      429
+    ],
+    "reason": {
+      "kind": "obsolete",
+      "detail": "Migration 11 populated game_release_changes from old notes_id values. Native startup reads both sources without replaying that one-time copy."
+    },
     "digest": "62a104fe30dedd043bd664a2"
   },
   {
@@ -263,14 +307,27 @@
     "title": "migration 6 rewrites cumulative history once, including builds outside the visible window",
     "assertions": [
       454,
-      456,
       462,
       463,
       465
     ],
     "rust": [
-      "server/src/native/releases/initialize.rs::cumulative_editions_are_normalized_only_once_including_outside_the_visible_window"
+      "server/src/native/releases/initialize.rs::restart_preserves_identical_highlights_claimed_by_different_releases",
+      "database/src/native/schema_test/initialize.rs::standalone_adoption_preserves_puzzle_stats_and_repeated_release_notes"
     ],
+    "change": "Native releases store per-edition highlights. Distinct claims with identical text keep their original timestamps and content across startup and rollback, including editions outside the visible history.",
+    "digest": "c0c3f62131235225441c7966"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:436",
+    "title": "migration 6 rewrites cumulative history once, including builds outside the visible window",
+    "assertions": [
+      456
+    ],
+    "reason": {
+      "kind": "obsolete",
+      "detail": "Migration 6 split cumulative notes into per-edition highlights. Running that rewrite against current editions would erase valid repeated text."
+    },
     "digest": "c0c3f62131235225441c7966"
   },
   {

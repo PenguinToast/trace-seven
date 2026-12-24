@@ -35,7 +35,11 @@ local and packed files only. Rust owns the hosted SQLite redirect path.
 The release compiler uses four Cargo jobs with the workspace's optimized
 profile and line tables. PostgreSQL tools are cached with the compiler
 before copying Rust sources. The test build shares the Cargo cache and
-limits concurrent harness builds to two to bound peak memory.
+limits concurrent harness builds to two to bound peak memory. Test-only
+Cargo overrides disable optimization for the server, rules, AI and live
+crates. The archive decoder stays optimized for the frozen replay corpus.
+The workflow reports compilation, execution and private PostgreSQL times
+separately. The packaged probes run in parallel with those tests.
 The compiler stages both executables under `/export/usr/local/bin/`.
 Normalize timestamps on the files and every parent directory in the
 export so identical binaries share one registry layer across rebuilds.
@@ -58,12 +62,9 @@ that disposable database run.
 The [release workflow](../../.github/workflows/production.yml) also runs
 the packaged Rust executables against a separate PostgreSQL 16 database.
 
-* The [upgrade fixture](upgrade-fixture.mjs) checks the original SQL
-  against the ledger and installs migrations 1 through 28 in an empty
-  database. PostgreSQL generates the disposable signing key.
-* CI checks that a shared writer lease blocks the upgrade and that unverified
-  populated storage stays on 28. It checks both a clean install and an empty
-  upgrade to 29, including runtime grants.
+* The shipped initializer installs the [native schema](../rust/database/sql/baseline.sql)
+  directly into an empty database. CI verifies the 29 historical stamps,
+  the runtime floor, absence of the old recording tables and restricted grants.
 * Two Rust replicas reopen synthetic guest games in both directions. The
   [probe](check-native.mjs) checks a pending Corp hand and submits a move
   with a fresh signed offer. It also checks proxy admission, CSP hashes,
@@ -74,6 +75,9 @@ the packaged Rust executables against a separate PostgreSQL 16 database.
 From `game/`, build `trace7-init` and `trace7-server` in the same profile
 and run the [local hosted drill](../rust/checkHosted.mjs) as an unprivileged
 user with PostgreSQL tools on `PATH` and database variables unset.
+Use a matching set of server and client tools, including `pg_dump` and
+`pg_restore`. The drill restores a signed decision from a running game
+and plays it on an independent database.
 
 ```sh
 cargo build --locked --release --manifest-path rust/Cargo.toml -p trace7-database -p trace7-server
@@ -111,94 +115,46 @@ Release 296 is the last image whose private manifest lacks optional downloads. T
 2. During **Verify pinned browser routes before promotion**, enable the edge rewrites for the supported module and pack names. This step allows 30 minutes for the initial switch. It verifies actual bytes, media types and caching through both domains, including numbered module retries and the outgoing generation. Leave the current game serving if the check fails.
 3. Subsequent releases check the same paths before promotion without the transition wait. After promotion, pass the combined manifest to `check_public_media.py` to verify the live HTML, browser imports and sampled media together.
 
-## Upgrade to schema 29
+## Native database recovery
 
-### Hosted rolling handoff
+The [initializer](../rust/database/src/native/schema/managed.rs) installs
+schema 29 directly in an empty database. It seeds the official puzzle catalog
+and creates a random signing key. A complete standalone store can be adopted
+under an exclusive writer lease. A current managed database keeps serving
+during validation. Rechecking the [ledger](../rust/database/sql/ledger.tsv)
+and grants never replaces an existing key or backfills player records.
 
-Release [294](https://github.com/PenguinToast/trace-seven/tree/c000222a3400a4b81adbbe5a57e0e3623ea38587/game/deploy/README.md#hosted-rolling-handoff)
-handled the one-time transition from 28 to 29. The owner prepared and
-verified a separate archive copy while the current writer kept serving.
-During the overlap, both readers saw the same guest claims and Heist
-progress. Only the new reader could change archived replay grants.
-
-The current release requires schema 29 and rejects overlapping recording
-stores. Keep older images and their matching database backups together.
-To investigate a backup from the overlap, use the original handoff release
-on an isolated restore. Never roll a running 29 store back to the old writer.
-For a routine compatible release, keep the writer serving throughout the
-rollout. The offline instructions below apply only to a pre-29 database
-outside that hosted transition.
-
-### Offline initializer
-
-[Migration 29](../rust/database/sql/retire_recordings.sql) is **offline**
-with minimum runtime **29**. It retires `rooms`, `matches`, `steps`,
-`decisions` and `puzzle_snapshots` using restrictive drops. A clean install
-or an upgrade with empty original tables and no archives requires no proof.
-A populated installation requires an independently verified conversion and
-a restore drill. A normal rolling update cannot perform this transition.
-
-1. While 28 serves, confirm a recoverable encrypted backup with the original
-   signing key, accounts, access grants, reports, puzzle history, receipts,
-   live saves and all source and archive rows. Verify the backup independently
-   on an isolated restore. Keep the 28 binaries and recovery material private.
-   Check storage, WAL headroom and the backup verifier's support for both
-   schemas before proceeding.
-2. Complete all pending conversions using the **schema 28** release and its
-   operator procedure. Only that release can compare the original rows with
-   their sealed replacements. Require zero eligible, blocked, missing or
-   divergent records. Check every branch and tombstone, retained report pins,
-   seat visibility, results and unexpired playable saves. Preserve historical
-   playback without inventing playable positions. Stop on any mismatch.
-3. Run [recording_evidence.sql](../rust/database/sql/recording_evidence.sql)
-   read-only on the intended schema immediately before and after the final
-   successful source comparison. The two 64-character digests must agree.
-   The query covers the source rows, archived bytes and signing key. It cannot
-   prove successful conversion or backup recovery on its own. Keep the result
-   in the private operator session. Never print row data, credentials or the
-   key. Use the same PostgreSQL version for the drill.
-4. Rehearse the exact transition on a fresh isolated restore containing both
-   copies. Confirm the same evidence, run the 28 comparison again, initialize
-   29 as below and verify both Rust checks plus permissions, private and
-   reported replay views and gameplay after restart. Confirm the original
-   recovery path still works. Retain the verified pre-upgrade backup.
-5. Schedule a short maintenance window. Fence new connections, drain all
-   writers and stop competing jobs and automatic rollouts. Secure a final
-   recovery point covering every acknowledged write. Recheck the evidence,
-   native saves and backup coverage while fenced. Any changed digest requires
-   fresh comparison and rehearsal. Never substitute a new digest just to
-   unlock the migration.
-6. Run the reviewed 29 image's `/usr/local/bin/trace7-init` once with the
-   owner `DATABASE_URL`, `GAME_RUNTIME_ROLE` and the verified digest in
-   `GAME_VERIFIED_RECORDINGS`. Leave `PUBLIC_ORIGIN` unset. Supply the digest
-   only to this one initializer. It locks the tables, checks the source
-   structure, conversion coverage and fingerprint, and commits retirement
-   with the ledger stamp. Unexpected dependencies abort the transaction.
-   Never force a drop or bypass the lease.
-7. Confirm version and minimum 29, absence of the five retired tables and
-   the expected role grants. The application can read `archived_matches`
-   and `native_archives` and can update only `claimed_name`, `abandoned` and `replay_links`
-   on the latter. Keep archive bytes immutable. Run the following checks
-   using the restricted runtime login and the selected 29 image.
+Restore an encrypted backup into an isolated database. Check the recorded
+schema, both signing keys, accounts, archive counts, puzzle data, reports,
+permissions, receipts and active saves against the recovery inventory. On
+schema 29, recheck the role grants with `trace7-init` as owner, then use
+the restricted runtime login for both checks below. The archive check
+requires managed `PUBLIC_ORIGIN` and `GAME_MULTI_ACTIVE=1`.
 
 ```sh
 trace7-server --check-saves
 trace7-server --check-archives
 ```
 
-The archive check requires managed `PUBLIC_ORIGIN` and `GAME_MULTI_ACTIVE=1`.
-It verifies authenticated recordings, retained steps, reports and frame
-ancestry. It no longer compares with source rows. Require both commands to
-succeed, zero blocked saves and matching archive counts. Start only 29-capable
-replicas. Verify readiness, signing continuity, a saved-hand reconnect and
-restricted replay access before reopening traffic. Confirm a new encrypted
-backup and restore of 29, then resume rolling updates for compatible releases.
+Require zero blocked saves and matching archive counts. Verify a saved-hand
+reconnect, private replay access and reported branches. Reconcile all newer
+writes before restoring a recovery copy to service.
 
-If initialization fails, inspect the committed ledger and original data before
-choosing a recovery path. Older images cannot use schema 29. After commit,
-prefer a compatible forward fix. A return to 28 requires a coordinated restore
-with writers fenced and every subsequent write accounted for. Never restore
-an older snapshot over newer progress or discard the pre-upgrade backup.
+### Older backups
+
+The current initializer rejects pre-29 ledgers, partial stores and original
+recording tables. Keep older images with their verified backups. Recover a
+pre-29 copy in isolation using its matching release. Preserve the original
+backup, permissions and signing keys. Compare puzzle snapshots separately.
+
+* Use the [schema 28 converter](https://github.com/PenguinToast/trace-seven/tree/12c5d4706c2ca36489df3e6455f2b515e4f7f389/game/rust)
+  for the original playable saves and historical recordings. Resolve every
+  blocked or divergent record. Check the retained branches and tombstones.
+* For a snapshot from the production overlap, follow the
+  [release 294 handoff](https://github.com/PenguinToast/trace-seven/blob/c000222a3400a4b81adbbe5a57e0e3623ea38587/game/deploy/README.md#hosted-rolling-handoff).
+  For a separate pre-29 installation, use the
+  [pinned offline initializer and recovery drill](https://github.com/PenguinToast/trace-seven/blob/e19d3af72348cf2c68e9ed1622b814c60c1199d0/game/deploy/README.md#offline-initializer)
+  on the isolated copy. Never bypass its verification or stamp a ledger by hand.
 
 ## Deployment prerequisites
 

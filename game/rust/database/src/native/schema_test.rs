@@ -3,7 +3,7 @@
 #[path = "schema_test/initialize.rs"]
 mod initialize;
 
-use super::{Setup, bootstrap, sql};
+use super::{Setup, bootstrap};
 use crate::native::{Access, primary, wait_for_session};
 use std::path::Path;
 use tokio_postgres::Config;
@@ -98,24 +98,15 @@ async fn exercise(config: Config) -> Setup<()> {
     .await?;
     peer.execute("INSERT INTO choice_signing VALUES(true,$1)", &[&key])
         .await?;
-    // The standalone installer has already applied these schemas except
-    // for the old hosted asset bundle store. Recreate only that table.
-    peer.batch_execute(sql::LEGACY_BUNDLE).await?;
-    for (i, migration) in sql::MIGRATIONS.iter().enumerate() {
-        if (25..=28).contains(&i) {
-            assert!(matches!(
-                bootstrap(&mut session, true, true).await,
-                Err(super::Message(msg)) if msg.contains("trace7-init")
-            ));
-            session
-                .batch_execute("SELECT pg_advisory_unlock_all()")
-                .await?;
-        }
-        let ddl = migration.parts.concat();
+    for line in super::sql::LEDGER.lines() {
+        let fields: Vec<_> = line.split('\t').collect();
         peer.execute(
-            "INSERT INTO netrunner_migrations
-            VALUES ($1, $2, encode(sha256(convert_to($3, 'UTF8')), 'hex'))",
-            &[&(i as i32 + 1), &migration.minimum, &ddl],
+            "INSERT INTO netrunner_migrations VALUES ($1,$2,$3)",
+            &[
+                &fields[0].parse::<i32>().unwrap(),
+                &fields[1].parse::<i32>().unwrap(),
+                &fields[4],
+            ],
         )
         .await?;
     }
@@ -142,49 +133,6 @@ async fn exercise(config: Config) -> Setup<()> {
     Ok(())
 }
 
-async fn legacy(config: Config) -> Setup<()> {
-    let mut db = primary(&config, None).await?;
-    db.batch_execute(sql::GAME).await?;
-    db.batch_execute(
-        r#"
-        INSERT INTO matches (id,c,r,data)
-          SELECT 'old-' || i,'AI','player','{ "at":8, "unknown":[true, 1.5] }'
-          FROM generate_series(1,130) i;
-        INSERT INTO steps (id,rev,parent,side,key,frame)
-          SELECT id,0,-1,'corp','original',decode('00ff0a01','hex') FROM matches;
-        INSERT INTO receipts(owner,id,hash,result) VALUES('player','prior','opaque','"ok"');
-        ALTER TABLE steps RENAME TO missing_steps;"#,
-    )
-    .await?;
-    assert!(bootstrap(&mut db, false, false).await.is_err());
-    assert!(!super::exists(&db, "steps").await?);
-    assert!(!super::exists(&db, "choice_signing").await?);
-    assert!(!super::column(&db, "matches", "summary").await?);
-    db.batch_execute("SELECT pg_advisory_unlock_all(); ALTER TABLE missing_steps RENAME TO steps;")
-        .await?;
-    // No conversion proof exists for this source. Preserve every row and
-    // refuse to retire it even on the standalone automatic upgrade path.
-    assert!(matches!(bootstrap(&mut db, false, false).await,
-        Err(super::Message(m)) if m.contains("Verify the archive")));
-    assert!(!super::exists(&db, "archived_matches").await?);
-    // More than two commit batches. The backfill must not touch unknown
-    // match metadata, old recording formats, seat credentials or receipts.
-    let count: i64 = db
-        .query_one(
-            r#"
-        SELECT count(*) FROM matches m JOIN steps USING(id)
-        WHERE c='AI' AND r='player' AND m.data='{ "at":8, "unknown":[true, 1.5] }'
-          AND (summary).activity=8 AND key='original' AND side='corp'
-          AND frame=decode('00ff0a01','hex') AND rev=0 AND parent=-1"#,
-            &[],
-        )
-        .await?
-        .try_get(0)?;
-    assert_eq!(count, 130);
-    db.query_one("SELECT 1 FROM receipts WHERE owner='player' AND id='prior' AND hash='opaque' AND result='\"ok\"'", &[]).await?;
-    Ok(())
-}
-
 #[test]
 #[ignore = "requires checkout-local PostgreSQL"]
 fn standalone_lease_and_restore() {
@@ -193,72 +141,42 @@ fn standalone_lease_and_restore() {
 
 #[test]
 #[ignore = "requires checkout-local PostgreSQL"]
-fn standalone_replicas_upgrade_the_native_store_once_under_the_writer_lease() {
-    for version in 26..=28 {
-        isolated(move |config| async move {
-            let mut first = primary(&config, None).await?;
-            super::lease(&first, false).await?;
-            super::prepare_standalone(&mut first, super::NativeStore::Absent).await?;
-            if version < 28 {
-                first.batch_execute("DROP TABLE native_archives").await?;
-            }
-            if version < 27 {
-                first.batch_execute("DROP TABLE native_bootstrap").await?;
-            } else {
-                first
-                    .batch_execute("INSERT INTO native_bootstrap VALUES ('rooms')")
-                    .await?;
-            }
-            first.batch_execute(
-                "INSERT INTO native_rooms VALUES ('room', '{}');
-                 INSERT INTO receipts(owner,id,hash,result) VALUES('player','command','hash','result');
-                 SELECT pg_advisory_unlock_all()",
-            ).await?;
-            super::lease(&first, true).await?;
-            let mut second = primary(&config, None).await?;
-            assert!(super::local_replica(&mut second).await.is_err());
-            assert!(super::exists(&first, "matches").await?);
-            assert!(!super::exists(&first, "archived_matches").await?);
-            drop(second);
-            first
-                .batch_execute("SELECT pg_advisory_unlock_all()")
-                .await?;
-            super::local_replica(&mut first).await?;
-            if version < 27 {
-                first
-                    .batch_execute("INSERT INTO native_bootstrap VALUES ('rooms')")
-                    .await?;
-            }
-            first
-                .execute(
-                    "INSERT INTO native_archives(kind,id,metadata,payload)
-                VALUES ('room','room','{}','saved')",
-                    &[],
-                )
-                .await?;
-            let mut second = primary(&config, None).await?;
+fn standalone_replicas_share_the_same_native_store() {
+    isolated(|config| async move {
+        let mut first = primary(&config, None).await?;
+        let mut second = primary(&config, None).await?;
+        let peer = tokio::spawn(async move {
             super::local_replica(&mut second).await?;
-            assert!(!super::exists(&second, "matches").await?);
-            second
-                .query_one(
-                    "SELECT 1 FROM native_rooms JOIN native_archives USING(id)
-                 CROSS JOIN native_bootstrap WHERE task='rooms' AND id='room' AND payload='saved'",
-                    &[],
-                )
-                .await?;
-            second.query_one("SELECT 1 FROM receipts WHERE owner='player' AND id='command' AND result='result'", &[]).await?;
-            Ok(())
+            Setup::Ok(second)
         });
-    }
+        super::local_replica(&mut first).await?;
+        let second = peer.await.unwrap()?;
+        first
+            .batch_execute(
+                "INSERT INTO native_rooms VALUES ('room','{}');
+             INSERT INTO receipts(owner,id,hash,result) VALUES('player','command','hash','result')",
+            )
+            .await?;
+        second
+            .query_one("SELECT 1 FROM native_rooms WHERE id='room'", &[])
+            .await?;
+        second
+            .query_one(
+                "SELECT 1 FROM receipts WHERE owner='player' AND id='command' AND result='result'",
+                &[],
+            )
+            .await?;
+        assert!(super::lease(&first, false).await.is_err());
+        Ok(())
+    });
 }
 
 #[test]
 #[ignore = "requires checkout-local PostgreSQL"]
-fn standalone_retirement_never_reinstalls_a_missing_account_store() {
+fn standalone_never_reinstalls_a_missing_account_store() {
     isolated(|config| async move {
         let mut db = primary(&config, None).await?;
-        super::lease(&db, false).await?;
-        super::prepare_standalone(&mut db, super::NativeStore::Absent).await?;
+        bootstrap(&mut db, false, false).await?;
         db.batch_execute(
             "INSERT INTO accounts(owner,username,recovery,profile) VALUES('key','Alice','opaque','{}');
              ALTER TABLE accounts RENAME TO missing_accounts;
@@ -266,18 +184,12 @@ fn standalone_retirement_never_reinstalls_a_missing_account_store() {
         ).await?;
         assert!(bootstrap(&mut db, false, false).await.is_err());
         assert!(!super::exists(&db, "accounts").await?);
-        assert!(super::exists(&db, "matches").await?);
-        assert!(!super::exists(&db, "archived_matches").await?);
+        assert!(!super::exists(&db, "matches").await?);
+        assert!(super::exists(&db, "archived_matches").await?);
         db.query_one("SELECT 1 FROM missing_accounts WHERE username='Alice'", &[])
             .await?;
         Ok(())
     });
-}
-
-#[test]
-#[ignore = "requires checkout-local PostgreSQL"]
-fn preserve_legacy_records_during_upgrade() {
-    isolated(legacy)
 }
 
 #[test]
@@ -288,6 +200,10 @@ fn reject_non_durable_or_ambiguous_restores_before_migration() {
         bootstrap(&mut db, false, false).await?;
         for damage in [
             "ALTER TABLE native_rooms SET UNLOGGED",
+            "ALTER TABLE game_releases ALTER COLUMN notes DROP NOT NULL",
+            "ALTER TABLE game_release_changes ALTER COLUMN number DROP NOT NULL",
+            "DROP TABLE native_bootstrap",
+            "ALTER TABLE native_archives RENAME TO missing_archives",
             "ALTER VIEW archived_matches RENAME COLUMN summary TO hidden",
             "ALTER VIEW archived_matches RENAME COLUMN replay_links TO hidden",
             "ALTER TABLE native_archives ALTER COLUMN replay_links SET NOT NULL",
@@ -372,7 +288,7 @@ fn standby(config: &mut Config) {
 
 #[test]
 #[ignore = "requires checkout-local PostgreSQL"]
-fn legacy_inventory_forces_read_only_and_keeps_the_selected_schema() {
+fn diagnostic_inventory_forces_read_only_and_keeps_the_selected_schema() {
     use tokio_postgres::{config::TargetSessionAttrs, error::SqlState};
     isolated(|config| async move {
         let owner = primary(&config, None).await?;

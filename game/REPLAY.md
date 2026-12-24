@@ -8,7 +8,7 @@
 
 Rust stores playable games in `native_matches` and `native_steps`. A [signed checkpoint](rust/README.md#native-checkpoint-format) restores the private position, active abilities and outstanding decision. Playback reads only recorded facts visible to the viewer. Historical games and closed rooms use authenticated `native_archives` recordings, including retained forks, results, puzzle snapshots and original sharing grants. A recording without a playable checkpoint supports authorized history only. The server never invents missing moves or replays inputs to reconstruct that position.
 
-Use the [schema 29 procedure](deploy/README.md#upgrade-to-schema-29) for a managed upgrade. The browser still exchanges [version 3 replay files](#portable-file-format). That version identifies a playback format. TypeScript examples below describe the reference tests and earlier storage layouts.
+Use the [schema 29 procedure](deploy/README.md#native-database-recovery) for a managed restore. The browser still exchanges [version 3 replay files](#portable-file-format). That version identifies a playback format. TypeScript examples below describe the reference tests and earlier storage layouts.
 
 New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The log stores structured events. The browser renders them in the selected language. A spelling flag preserves historical English variants when needed.
 
@@ -64,7 +64,7 @@ A rewind, gap or change of perspective starts a new read. A disconnected spectat
 
 ### TypeScript reference storage
 
-The following cache behavior and table layout apply to the reference tests and earlier backups. [Migration 29](rust/database/sql/retire_recordings.sql) retired the original tables. For the current database, see [Resuming a live match](#resuming-a-live-match).
+The following cache behavior and table layout apply to the reference tests and earlier backups. [Migration 29](deploy/README.md#older-backups) retired the original tables. For the current database, see [Resuming a live match](#resuming-a-live-match).
 
 The [rewind picker](server/history.ts) caches the decision captions and visible log entries separately for each match and perspective. On a rewind, it keeps the common sequence of recorded revisions and drops the abandoned suffix. A recording rewrite changes the epoch and discards the whole entry. The picker recalculates which decisions can be undone for free on every request.
 
@@ -321,7 +321,7 @@ A helper refactor can split or inline a function without changing the position. 
 
 For a current local database run `npm run check:saves` from `game/` with `DATABASE_URL` pointing at the private restore. The [Rust checker](rust/README.md#checking-native-saves) authenticates playable heads and eligible rewind targets under the candidate build. Require zero blocked games.
 
-For a [managed restore](deploy/README.md#upgrade-to-schema-29), run `trace7-server --check-saves` and `trace7-server --check-archives` against the same copy as the restricted runtime role. The [archive check](rust/server/src/native/recordings/verify.rs) requires `PUBLIC_ORIGIN` and `GAME_MULTI_ACTIVE=1`. It verifies signatures, retained branches and report markers. Require both checks to pass and reconcile archive counts with the backup. After retirement the checker cannot compare the recordings to the original tables.
+For a [managed restore](deploy/README.md#native-database-recovery), run `trace7-server --check-saves` and `trace7-server --check-archives` against the same copy as the restricted runtime role. The [archive check](rust/server/src/native/recordings/verify.rs) requires `PUBLIC_ORIGIN` and `GAME_MULTI_ACTIVE=1`. It verifies signatures, retained branches and report markers. Require both checks to pass and reconcile archive counts with the backup. After retirement the checker cannot compare the recordings to the original tables.
 
 For a historical v3 reference database only, point `DATABASE_URL` at an isolated copy and run `./postgres run node --experimental-strip-types server/checkSaves.ts` from the matching game directory. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, checks the live head and each eligible rewind ancestor, including those of finished games still eligible to reopen, and reports counts of unchanged, refreshed and blocked games. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
 
@@ -471,7 +471,7 @@ An addition can stay in v3 when an older reader can safely omit it. The producer
 
 A fresh schema 29 database needs no conversion. For older backups, keep the original intact and work on an isolated restore. The procedures below prepare historical TypeScript recordings for the next stage. They cannot produce a current playable database on their own.
 
-For populated original tables, use the [schema 28 tools](rust/README.md#upgrading-an-existing-database) to convert active games, archive the originals and compare the results with their sources. Resolve every missing playable copy and verify the retained forks. Rehearse recovery from an independent encrypted backup before [retiring the original tables](deploy/README.md#upgrade-to-schema-29). A digest alone cannot establish recoverability.
+For populated original tables, use the [schema 28 tools](rust/README.md#upgrading-an-existing-database) to convert active games, archive the originals and compare the results with their sources. Resolve every missing playable copy and verify the retained forks. Rehearse recovery from an independent encrypted backup before [retiring the original tables](deploy/README.md#native-database-recovery). A digest alone cannot establish recoverability.
 
 For a database with pre-v3 positions, use the [release 183 tools](https://github.com/PenguinToast/trace-seven/tree/1dba96b2ae6daffa53cbcc8588ea16f456c49f4f/game/server) on that copy. Keep that image or its source available for as long as those backups exist. Downloaded replay files use the [browser importer](#older-downloads-and-browser-clients) and need no database migration.
 
@@ -493,7 +493,7 @@ For a backup that predates the conversion, use the [release 197 converter](https
 
 ### Rollback
 
-A database that has reached schema 29 requires a [compatible Rust build](deploy/README.md#upgrade-to-schema-29). Keep the verified pre-upgrade backup. Restoring an earlier snapshot requires reconciliation of every intervening write.
+A database that has reached schema 29 requires a [compatible Rust build](deploy/README.md#native-database-recovery). Keep the verified pre-upgrade backup. Restoring an earlier snapshot requires reconciliation of every intervening write.
 
 For historical TypeScript databases, the message migration requires release 197 or later. The rollback build must also support the designs and rules in each saved card pool. Release 268 cannot resume games that use the new historical or Reboot designs. Release 183 is for [offline conversion](#upgrading-stored-recordings) only.
 

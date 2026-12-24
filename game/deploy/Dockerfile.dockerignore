@@ -21,9 +21,11 @@
 !game/rust/entropy/chance/src/**/*.rs
 !game/rust/archive/packedKeys.json
 !game/rust/assets/browser.json
-!game/rust/database/native.sql
-!game/rust/database/sql/*.sql
+!game/rust/database/sql/baseline.sql
+!game/rust/database/sql/check_role.sql
+!game/rust/database/sql/grants.sql
 !game/rust/database/sql/ledger.tsv
+!game/rust/database/sql/retired_store.sql
 # The local training workspace must stay out of every build stage.
 game/rust/recurrent
 !game/tsconfig.json
@@ -41,7 +43,6 @@ game/league.ts
 !game/deploy/Dockerfile.dockerignore
 !game/deploy/check-packaging.mjs
 !game/deploy/check-native.mjs
-!game/deploy/upgrade-fixture.mjs
 !game/deploy/stage-files.mjs
 !game/ai/**/*.ts
 !game/heist/**/*.ts

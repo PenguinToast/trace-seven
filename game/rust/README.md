@@ -59,8 +59,7 @@ the allowlist and runs the [ruling assertions](../rulingChecks.mjs) used
 by the card inspector. The [release checks](../deploy/README.md) run
 the Rust rules, AI, server, database and recovery suites in `native-tests`.
 The `browser-tests` target exercises the generated site and packed media.
-A separate `native-client` image contains the external Node probe and the
-[upgrade fixture](../deploy/upgrade-fixture.mjs). The historical TypeScript
+A separate `native-client` image contains the [external Node probe](../deploy/check-native.mjs). The historical TypeScript
 server suite remains available for [local comparisons](../README.md#development-checks).
 
 The final image runs `/usr/local/bin/trace7-server` as UID 1000 with native
@@ -216,11 +215,11 @@ for the waiting room, live game and each rematch.
   The [replica check](checkReplicas.mjs) exercises races over real sockets,
   including replay link rotation and revocation on another process.
   The [hosted check](checkHosted.mjs) creates a private PostgreSQL cluster
-  and tests repeat initialization, blocked upgrades, restricted grants,
-  rollback refusal, proxy admission, signup and session revocation.
+  and tests repeat initialization, old ledger refusal, restricted grants,
+  rollback refusal, proxy admission, signup and session revocation. It
+  dumps a live guest game and checks the original signed choice on a restore.
   The [release workflow](../../.github/workflows/production.yml) checks
-  a fresh installation and an empty schema 28 upgrade using the published
-  SQL and ledger. An [external client](../deploy/check-native.mjs) resumes
+  a fresh native installation, ledger and restricted grants. An [external client](../deploy/check-native.mjs) resumes
   guest games across two replicas of the built Rust image in both directions
   before publication.
 * The `native-metrics` feature adds [OpenTelemetry](server/src/native/metrics.rs).
@@ -237,21 +236,14 @@ for the waiting room, live game and each rematch.
   and exclude panic payloads and arbitrary database error strings. See [monitoring](../monitoring/README.md)
   for collector and dashboard configuration.
 * [Schema setup](database/src/native.rs) prepares fresh local databases and
-  verifies existing migration checksums. The three [native tables](database/native.sql)
-  isolate new rooms, matches and steps. On managed databases installation
-  and DML grants are separate owner operations. Build the [owner command](database/src/bin/trace7-init.rs)
-  with `cargo build --locked --release -p trace7-database --bin trace7-init`
-  from this directory. It requires an owner `DATABASE_URL` and the name of
-  an existing, unprivileged login in `GAME_RUNTIME_ROLE`. It targets the
-  public schema and verifies the original 25 migrations. Migration 26
-  creates native tables. Migration 27 handles the writer transition and
-  records the one-time room import. Migration 28 adds [historical archives](database/sql/native_archives.sql)
-  while schema 27 writers can keep serving. The
-  [hosted rolling handoff](../deploy/README.md#hosted-rolling-handoff)
-  and the offline initializer both require [verified conversion](#existing-live-games)
-  for populated databases. The owner removes
-  the original five recording tables in one transaction and sets the
-  minimum runtime to 29. Runtime credentials allow reads, guest claims,
+  validates existing native stores. The [schema](database/sql/baseline.sql)
+  includes native rooms, matches, steps, authenticated archives and views.
+  Build the [owner command](database/src/bin/trace7-init.rs) with
+  `cargo build --locked --release -p trace7-database --bin trace7-init`
+  from this directory. It takes the owner `DATABASE_URL` and the name of
+  an existing unprivileged login in `GAME_RUNTIME_ROLE`. The owner checks
+  the public schema, [published ledger](database/sql/ledger.tsv) and grants
+  in one transaction. Schema 29 is the baseline. Runtime credentials allow reads, guest claims,
   Heist abandonment and replay grants. Only the owner can replace a signed payload.
   Never supply the owner's credentials to the game.
   Keep the signing key, match records, owner metadata and frames in the same
@@ -308,7 +300,7 @@ For a controller change, run the [differential driver](MANUAL.md#server-boundary
 For changes to a server operation, use the [socket checks below](#native-checkpoint-format)
 and the affected tests under `tests/server`. A test that creates games by calling the
 TypeScript match store directly exercises legacy tables. Use a socket client to create
-a native game. [Exercise the upgrade](checkHosted.mjs) on a disposable
+a native game. [Exercise installation and recovery](checkHosted.mjs) on a disposable
 database after changing schema adoption or managed grants.
 
 ### Checking native saves
@@ -371,30 +363,15 @@ expired or unauthorized game cannot be opened through its archive.
 
 #### Upgrading an existing database
 
-Follow the [deployment procedure](../deploy/README.md) for the exact release.
-A new database or an existing native database with no original records needs
-no conversion. A populated pre-29 store needs the
-[schema 28 tools](https://github.com/PenguinToast/trace-seven/tree/12c5d4706c2ca36489df3e6455f2b515e4f7f389/game/rust).
-Preserve an independent backup and both signing keys before making changes.
-For older standalone games, restore into a private managed rehearsal database
-with separate owner and runtime roles before using those tools.
+For a current managed database, the initializer checks all 29 published
+entries and the minimum runtime. A compatible release can restart while
+another replica serves. Standalone stores must be empty or complete.
+An incomplete restore fails before any signing key can be generated.
 
-Run schema 28's managed online active-game and archive backfills. Resolve
-every rejected or busy game and check that no eligible original remains
-without a native copy. Verify all archives against their sources. Compare
-the [recording fingerprint](database/sql/recording_evidence.sql) immediately
-before and after verification and on the independently restored backup using
-the same PostgreSQL version. Rehearse the upgrade and both readbacks there.
-A changed fingerprint requires new verification and a matching restore.
-
-For an offline upgrade only, stop writers and provide that fingerprint in
-`GAME_VERIFIED_RECORDINGS` for a single schema 29 owner initialization.
-The initializer checks the [source layout](database/sql/retirement_source.sql),
-[ownership and retained heads](database/sql/retirement_ready.sql), and exact
-source and destination bytes under lock. A mismatch or an unexpected
-dependency aborts retirement. Never persist the proof on the Deployment.
-After commit, use a schema 29 compatible build for recovery and reconcile
-newer writes before considering a database restore.
+Use [the archived conversion tools](../deploy/README.md#older-backups) on
+an isolated copy of an older backup. The current release has no converter.
+After conversion, [verify recovery](../deploy/README.md#native-database-recovery)
+before bringing any restored copy into service.
 
 ### Which rules apply
 

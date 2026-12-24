@@ -134,17 +134,15 @@ check('Browser build', at('browser', 'npm run build'), [
   ...programPaths(scripts.build), 'main.tsx', rulesAudit, ...rulesSuite(files),
 ])
 const client = stages.get('native-client')
-check('Native release probe', client, [
-  'deploy/check-native.mjs', 'deploy/upgrade-fixture.mjs', 'data/decks.json',
-  'puzzles/catalog.json', 'puzzles/expansion.json', 'rust/database/native.sql', 'rust/database/sql/ledger.tsv',
-  ...files.filter(f => /^rust\/database\/sql\/.*\.sql$/.test(f)),
-])
-if ([...client.files].some(f => f === 'server.ts' || f.startsWith('server/') || f.startsWith('tests/server/')))
-  throw Error('The probe must run independently of the retired server')
+check('Native release probe', client, ['deploy/check-native.mjs', 'data/decks.json'])
+if ([...client.files].some(f => f === 'server.ts' || /^(server|tests\/server|rust\/database)\//.test(f)))
+  throw Error('The probe must run independently of server sources and schema files')
 const compiler = at('native-compiler', 'cargo build')
-// The checked stage contains only the reviewed browser inputs under rust/.
+// The checked stage includes the browser allowlist and database inputs.
 // From a checkout also follow every Cargo source, SQL and embedded catalog.
-check('Native compiler', compiler, ['rust/assets/browser.json',
+check('Native compiler', compiler, [
+  'rust/assets/browser.json',
+  ...['baseline.sql', 'check_role.sql', 'grants.sql', 'ledger.tsv', 'retired_store.sql'].map(f => 'rust/database/sql/' + f),
   ...files.filter(file => /^rust\/(?:Cargo\.lock|(?:.*\/)?(?:Cargo\.toml|build\.rs|src\/.*\.rs))$/.test(file)),
 ])
 if ([...compiler.files].some(file => script.test(file)) || /\b(?:bun|node)\b/.test(compiler.command))
