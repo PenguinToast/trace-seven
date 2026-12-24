@@ -725,6 +725,31 @@ impl Seat<'_> {
         needed <= clicks.min(credits)
     }
 
+    /// Prefer a score, full recovery, or an executable tag finish.
+    /// Otherwise remove exposed points before the Runner clears the tag.
+    pub(super) fn return_stolen(&self) -> Option<usize> {
+        if self.level != ARCHITECT || self.view.runner.tags == 0 {
+            return None;
+        }
+        self.view
+            .runner
+            .scored
+            .iter()
+            .filter_map(|p| {
+                let points = crate::prizes::returnable(p)?;
+                let i = self.view.offers.iter().position(|a| {
+                    legal(a)
+                        && a.kind == "ability"
+                        && a.card.as_ref() == Some(&p.uid)
+                        && a.direct_ability()
+                            .is_some_and(|ab| matches!(ab.cost, Cost::ClickRemoveTag))
+                })?;
+                Some((points, i))
+            })
+            .max()
+            .map(|(_, i)| i)
+    }
+
     pub(super) fn recover_agenda(&self) -> Option<usize> {
         if self.level != ARCHITECT
             || self.view.runner.scored.is_empty()
@@ -1691,7 +1716,32 @@ impl Seat<'_> {
                         && left(p) > 2
                         && future.finishes(left(p), 2, cash)
                 });
-                target.then_some((wall.stop, wall.toll, index))
+                // Use the last click to stage the upgrade instead of
+                // burning a live top-install grant too late to score.
+                // This is an opportunity, not a known draw.
+                let via_deck = || {
+                    let grant = self.view.offers.iter().find(|a| {
+                        a.kind == "ability" && legal(a) && self.top_install_priority(a).is_some()
+                    })?;
+                    let q = LocalPlacement::quote(&charged, false)?;
+                    let choices = self.remaining_corp_deck()?;
+                    Some(choices.keys().any(|&id| {
+                        id.card().kind == Kind::Agenda
+                            && !self.blocks_same_turn_score(&id)
+                            && self.estimated_requirement(id, 0) > 2
+                            && q.finishes(
+                                self.estimated_requirement(id, 0),
+                                3 - grant.click_cost.max(1),
+                                cash - cost(grant),
+                            )
+                    }))
+                };
+                (target
+                    || held
+                        && self.clicks == 1
+                        && self.view.corp.deck > 1
+                        && via_deck() == Some(true))
+                .then_some((wall.stop, wall.toll, index))
             })
             .max()
             .map(|(_, _, i)| i)

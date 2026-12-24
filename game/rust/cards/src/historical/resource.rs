@@ -2404,7 +2404,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "data_folding",
         &Definition {
-            reactions: &[Reaction::fixed(Event::TurnStarted).only_if(|g| g.unused_memory() >= 2)],
+            reactions: &[Reaction::fixed(Event::TurnStarted).with_unused_memory(2)],
             triggers: &[on(Event::TurnStarted, Effect::Gain(1))],
             ..Definition::EMPTY
         },

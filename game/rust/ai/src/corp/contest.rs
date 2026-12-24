@@ -52,7 +52,11 @@ impl Seat<'_> {
             let Some(d) = definition(id) else { continue };
             let mut viruses = if purged { 0 } else { p.counters.virus };
             if self.view.active.is_corp() {
-                bank += crate::income::link_income(id, self.view.runner.link);
+                bank += crate::income::rig_income(
+                    id,
+                    self.view.runner.link,
+                    self.view.runner.max_memory - self.view.runner.memory,
+                );
                 for effect in effects(id, Event::TurnStarted) {
                     match effect {
                         Effect::Take(n) => bank += p.counters.credit.min(i64::from(n)),

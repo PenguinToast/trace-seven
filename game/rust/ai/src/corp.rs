@@ -292,6 +292,7 @@ impl Seat<'_> {
             .or_else(|| self.place_known_agenda())
             .or_else(|| score.map(|s| self.tag_before_scoring(&s).unwrap_or(s.action)))
             .or_else(|| retrieved.map(|(action, _)| action))
+            .or_else(|| self.return_stolen())
             .or_else(|| self.bank_for_successive_scores())
             .or_else(|| self.successive_remote())
             .or_else(|| self.corp_dig().map(|d| d.action))
@@ -1686,6 +1687,21 @@ impl Seat<'_> {
                     && self.credits - cost(action) >= self.trace_boost_needed(i64::from(trace.base))
                 {
                     return 99;
+                }
+                // A Current can take a click from the first basic run
+                // each turn. Event runs still get through, so keep the
+                // money for ice and don't replace our own active Current.
+                if self.level == ARCHITECT
+                    && face.has_subtype("current")
+                    && self.view.corp.active_current.is_none()
+                    && d.modifiers
+                        .iter()
+                        .any(|m| matches!(m, Modifier::FirstBasicRunClicks(1..)))
+                {
+                    let left = self.credits - cost(action);
+                    if left >= 3 && !self.breaks_reserve(left, None) {
+                        return if runner.active_current.is_some() { 95 } else { 72 };
+                    }
                 }
                 if income(d) && self.credits < 5 { 93 } else { 0 }
             }

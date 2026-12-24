@@ -928,3 +928,19 @@ fn retrieve_a_second_transfer_only_if_it_completes_the_installed_prize() {
     assert!(t.scored(prize));
     assert_eq!(t.piece(guard).advancement, 0);
 }
+
+#[test]
+fn a_waived_install_can_rebuild_the_trashed_income_source() {
+    let mut t = Office::listed(&[("sure_gamble", 8)]);
+    t.live("ice_wall", "rd");
+    t.live("ice_wall", "hq");
+    let other = discard(&mut t, "ash_2x3zb9cy");
+    let cash = discard(&mut t, "adonis_campaign");
+    let spell = t.add("interns");
+    t.game.corp.credits = 5;
+    t.game.corp.clicks = 2;
+    let a = t.act();
+    assert_eq!(a.card, t.handle(spell), "{a:?}");
+    assert!(t.game.installed().any(|p| p.uid == cash));
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == other));
+}

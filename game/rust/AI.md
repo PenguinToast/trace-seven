@@ -205,6 +205,15 @@ counters when each menu arrives. For an access restriction, estimate
 the bid needed to deny a **funded steal**. A restriction that leaves its
 source accessible may still permit removal followed by a second run.
 
+Use the card's power-purchase rule at the projected encounter as well as
+the live installation. Carry the purchased strength forward without
+buying the same counters twice. For conditional income, report spare
+memory and link to the same payout function from either seat. A change
+in the rig can switch the income off. Public score-area abilities that
+cost a removable tag are part of the same tag threat used for bidding,
+subroutine choices and clearing tags. A tagged status alone cannot
+pay that cost.
+
 The [funding menu](rules/src/pay/accounts.rs) exposes a one-credit
 substitution when a hosted source earns an otherwise missed reward.
 Keep the recommended payment if a warning, a required Stealth payment

@@ -97,10 +97,7 @@ impl Seat<'_> {
     /// unless the payment itself shrinks a credible punishment.
     pub(super) fn open_tag_priority(&self, tags: i64) -> Option<i64> {
         self.opponent?;
-        if self.memory.knowledge.tag_plan(self.opponent)
-            || self.tagged_score_damage() > 0
-            || self.swap_threat(tags).is_some()
-        {
+        if self.tag_has_reply(tags) {
             return None;
         }
         if tags > 1 && self.clicks_to_clear_tags(tags, self.credits) > self.clicks {
@@ -207,6 +204,34 @@ impl Seat<'_> {
             && !self.mill_installed()
     }
 
+    /// Both players draw, even if the Runner's draw is capped. Drawing
+    /// past R&D wins now. Emptying it threatens the next mandatory draw.
+    pub(crate) fn shared_draw(&self, d: &Definition) -> Option<i64> {
+        let [Effect::DrawTogether(n)] = d.play else {
+            return None;
+        };
+        if self.level != ARCHITECT {
+            return None;
+        }
+        let n = i64::from(*n);
+        let deck = self.view.corp.deck;
+        let r = &self.view.runner;
+        let draw = n.min(r.deck).min(r.draw_limit.map_or(n, |cap| cap as i64));
+        Some(if deck < n {
+            500
+        } else if deck == n {
+            460
+        } else if self.mill_installed() && r.tagged()
+            || draw >= 3 && self.hand.len() as i64 <= r.limit
+        {
+            // The first-action window closes with even a basic draw.
+            // Three fresh cards replace the event and two basic clicks.
+            153
+        } else {
+            0
+        })
+    }
+
     pub(super) fn mill_action(&self, a: &Offer) -> Option<i64> {
         let ability = a.direct_ability()?;
         if self.level != ARCHITECT
@@ -235,7 +260,22 @@ impl Seat<'_> {
         Some(if deck == 1 { 400 } else { 61 })
     }
 
+    fn exposes_point(&self, tags: i64) -> bool {
+        self.level == crate::ARCHITECT
+            && tags > 0
+            && self
+                .view
+                .runner
+                .scored
+                .iter()
+                .any(|p| crate::prizes::returnable(p).is_some())
+    }
+
     pub(crate) fn keep_tag(&self, tags: i64) -> bool {
+        if self.exposes_point(tags) {
+            return false;
+        }
+
         if self.view.runner.always_tagged {
             return self.tag_damage_at(tags, true) == self.tag_damage_at(0, true);
         }
@@ -300,13 +340,16 @@ impl Seat<'_> {
         danger
     }
 
+    fn tag_has_reply(&self, tags: i64) -> bool {
+        self.memory.knowledge.tag_plan(self.opponent)
+            || self.tagged_score_damage() > 0
+            || self.swap_threat(tags).is_some()
+            || self.exposes_point(tags)
+    }
+
     pub(super) fn event_clears_threat(&self, n: i64) -> bool {
         let tags = self.view.runner.tags;
-        tags > 0
-            && n >= tags
-            && (self.memory.knowledge.tag_plan(self.opponent)
-                || self.tagged_score_damage() > 0
-                || self.swap_threat(tags).is_some())
+        tags > 0 && n >= tags && self.tag_has_reply(tags)
     }
 
     /// If this is the last safe opportunity to clear the tags, do not
@@ -356,7 +399,7 @@ impl Seat<'_> {
             return None;
         }
         let swap = self.swap_threat(tags);
-        if !know.tag_plan(self.opponent) && self.tagged_score_damage() == 0 && swap.is_none() {
+        if !self.tag_has_reply(tags) {
             return None;
         }
         let remove = choices

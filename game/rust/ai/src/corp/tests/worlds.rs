@@ -144,3 +144,20 @@ fn collect_the_break_fee_before_sacrificing_ice_to_save_a_remote_agenda() {
     assert_eq!(t.site(target), site);
     assert!(t.game.corp.discard.iter().any(|p| p.uid == gate));
 }
+
+#[test]
+fn spend_a_removable_tag_to_deny_a_point_without_an_enforcement_operation() {
+    let mut t = Office::standard();
+    let mut source = t.copy("oracle_thinktank");
+    source.faceup = true;
+    t.game.runner.scored.push(source);
+    t.game.runner.points = 1;
+    t.game.runner.tags = 1;
+    t.game.corp.credits = 0;
+    t.game.corp.clicks = 1;
+    let before = t.game.corp.deck.len();
+    assert_eq!(t.act().kind, "ability");
+    assert_eq!(t.game.runner.tags, 0);
+    assert_eq!(t.game.runner.points, 0);
+    assert_eq!(t.game.corp.deck.len(), before + 1);
+}

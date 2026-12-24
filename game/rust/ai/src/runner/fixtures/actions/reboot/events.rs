@@ -364,3 +364,31 @@ fn event_rebates_stack_only_while_the_next_copy_can_pay_for_events() {
         assert_eq!(seat.play(a) > 50, affordable);
     }
 }
+
+#[test]
+fn invest_in_meat_armor_for_a_listed_attack_or_an_unknown_list() {
+    for (threat, value) in [
+        (Some("scorched_earth"), true),
+        (Some("punitive_counterstrike"), true),
+        (Some("neural_emp"), false),
+        (None, true),
+    ] {
+        let mut p = listed(
+            json!({"runner":{"credits":9,"hand":["plascrete_carapace","sure_gamble"]}}),
+            &[("ice_wall", 3)],
+        );
+        if let Some(threat) = threat {
+            p.opponent.insert(id(threat).unwrap(), 1);
+        } else {
+            p.opponent.clear();
+        }
+        let v = p.observe();
+        let a = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.id == id("plascrete_carapace").ok())
+            .unwrap();
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.play(a) > 50, value, "{threat:?}");
+    }
+}

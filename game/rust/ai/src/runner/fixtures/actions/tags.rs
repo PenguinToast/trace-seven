@@ -134,3 +134,14 @@ fn stored_credits_make_a_cheap_resource_worth_protecting() {
         assert_eq!(p.pick().kind == "remove-tag", protect);
     }
 }
+
+#[test]
+fn a_stolen_returnable_agenda_puts_a_point_at_risk_until_the_tag_is_cleared() {
+    for (agenda, exposed) in [("oracle_thinktank", true), ("post_truth_dividend", false)] {
+        let mut p = access_position(json!({
+            "clicks":1,"runner":{"tags":1,"credits":2,"hand":[],"scored":[agenda]}
+        }));
+        p.opponent = List::from([(id("hedge_fund").unwrap(), 3), (id(agenda).unwrap(), 1)]);
+        assert_eq!(p.pick().kind == "remove-tag", exposed);
+    }
+}

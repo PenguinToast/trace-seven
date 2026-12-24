@@ -223,6 +223,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "oracle_thinktank",
         &Definition {
+            ai: &[crate::ai::Hint::ShuffleFromRunnerScore],
             scoring: Some(&crate::behavior::Scoring {
                 score_effect: Some(Side::Runner),
                 ability_area: Some(Side::Runner),

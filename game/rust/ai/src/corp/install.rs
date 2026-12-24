@@ -40,7 +40,7 @@ impl Seat<'_> {
     /// Use the same placement policy for the initial card picker and the
     /// subsequent choice of server. Keep the ice score at full precision
     /// so two equally affordable centrals can differ by a small margin.
-    fn install_value(&self, card: &Seen, name: &str, price: i64) -> Option<f64> {
+    pub(super) fn install_value(&self, card: &Seen, name: &str, price: i64) -> Option<f64> {
         let face = printed(card)?;
         let site = self.server(name);
         if face.kind == Kind::Ice {

@@ -9,6 +9,25 @@ fn piece(p: &Pilot, name: &str) -> bool {
 }
 
 #[test]
+fn spare_memory_funds_each_active_copy_on_the_next_turn() {
+    for (extra, expected) in [(false, 2), (true, 0)] {
+        let mut rig = vec!["magnum_opus", "data_folding", "data_folding"];
+        if extra {
+            rig.push("corroder");
+        }
+        let p = access_position(json!({
+          "rig":rig,
+          "runner":{"identity":"kate_mac_mccaffrey_digital_tinker","credits":12,"hand":["data_folding"]}
+        }));
+        inspect(&p, |s| {
+            assert_eq!(s.rebuild_cash(0, 0, 1), expected);
+            let t = print("data_folding");
+            assert_eq!(s.stacks_engine(t, definition(t).unwrap()), !extra);
+        });
+    }
+}
+
+#[test]
 fn enable_link_income_before_buying_independent_copies() {
     let mut p = access_position(json!({
         "runner":{"identity":"kate_mac_mccaffrey_digital_tinker","hand":["underworld_contact","dyson_mem_chip","underworld_contact","dyson_mem_chip","dyson_mem_chip"]},
@@ -246,6 +265,33 @@ fn an_extra_install_prefers_a_funded_break_over_relying_on_a_partial_rig() {
         assert!(piece(&p, "self_modifying_code"));
         assert!(piece(&p, "reboot_d4v1d"));
         assert!(!piece(&p, "reboot_sage"));
+    }
+}
+
+#[test]
+fn encounter_search_pays_for_exact_strength_and_the_break() {
+    // Two for the search, three for the program, three counters and
+    // one credit for the subroutine.
+    for (cash, enough) in [(9, true), (8, false)] {
+        let mut p = access_position(json!({
+            "runner":{"credits":cash,"identity":"hayley_kaplan_universal_scholar",
+                "deck":["atman"],"hand":["sure_gamble"]},
+            "rig":["self_modifying_code"],
+            "servers":[{"id":"remote1","ice":[{"id":"wall_of_static","rezzed":true}],
+                "root":[{"id":"offworld_office","counters":{"advancement":1}}]}]
+        }));
+        p.own = list(json!({"self_modifying_code":1,"sure_gamble":9,"atman":1}));
+        inspect(&p, |s| {
+            let mut plan = s.reactive_route(None, None).unwrap();
+            let quote = plan
+                .quote(s, &s.server("remote1").ice[0], "remote1")
+                .unwrap();
+            assert_eq!(quote.ordinary(0), 9);
+        });
+        p.apply(Action::Run("remote1".into()));
+        settle(&mut p);
+        assert_eq!(piece(&p, "atman"), enough);
+        assert_eq!(!p.game.runner.scored.is_empty(), enough);
     }
 }
 

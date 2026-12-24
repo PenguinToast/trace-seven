@@ -753,3 +753,22 @@ fn stage_a_funded_local_upgrade_before_exposing_the_agenda() {
     t.turn(3);
     assert!(t.scored(doc));
 }
+
+#[test]
+fn stage_a_local_upgrade_before_the_last_chance_to_use_a_top_install_grant() {
+    let mut t = office(&[("the_holo_man", 1), ("kingmaking", 1), ("hedge_fund", 9)]);
+    t.identity("epiphany_analytica_nations_undivided");
+    let target = t.top("kingmaking");
+    t.top("hedge_fund");
+    let tool = t.add("the_holo_man");
+    t.game.corp.identity.power = 1;
+    t.game.corp.credits = 8;
+    t.turn(1);
+    assert!(!t.in_hq(tool));
+    assert_eq!(t.game.corp.identity.power, 1);
+    t.next_turn();
+    t.game.installed_hq = false;
+    super::turn_assets::start(&mut t);
+    t.turn(3);
+    assert!(t.scored(target));
+}

@@ -276,6 +276,58 @@ impl Seat<'_> {
                     .max()
                     .unwrap_or_default()
             }
+            Kind::Asset | Kind::Upgrade | Kind::Ice if from == Fetch::Install => {
+                // A waived install can rebuild a trashed engine or guard.
+                // Reuse the actual granted-install quote at both pickers.
+                // A copy already in HQ is a cheaper ordinary action.
+                if self.hand.iter().any(|p| p.id == Some(id))
+                    || self
+                        .view
+                        .servers
+                        .iter()
+                        .flat_map(|s| &s.root)
+                        .any(|p| p.id == Some(id) && id.card().unique)
+                {
+                    return 0;
+                }
+                let Some(card) = self.view.corp.discard.iter().find(|p| p.id == Some(id)) else {
+                    return 0;
+                };
+                let grade = |name: &str, price: i64| {
+                    let site = self.server(name);
+                    if id.card().kind == Kind::Asset && (!remote(site) || !install::vacant(site))
+                        || price + defense::fee(card) > self.credits + self.clicks
+                    {
+                        return 0;
+                    }
+                    let value = self.install_value(card, name, price).unwrap_or_default();
+                    // Compare with the lost actions. Keep a real scoring
+                    // finish above even a high-value development target.
+                    ((10. * value).round() as i64 - 12 * (effort - 1).max(0) - 4 * search_fee)
+                        .clamp(0, 88)
+                };
+                if let Some(Interaction::InstallSites(sites)) =
+                    menu.and_then(|a| a.interaction.as_ref())
+                {
+                    sites
+                        .iter()
+                        .map(|(name, fee)| grade(name, (*fee).into()))
+                        .max()
+                        .unwrap_or_default()
+                } else {
+                    self.view
+                        .servers
+                        .iter()
+                        .map(|s| grade(&s.id, 0))
+                        .chain(
+                            self.scoring_rooms()
+                                .filter(|s| s.id.is_empty() || s.id == "new")
+                                .map(|_| grade("new", 0)),
+                        )
+                        .max()
+                        .unwrap_or_default()
+                }
+            }
             Kind::Operation if matches!(from, Fetch::Recover | Fetch::Deck) => {
                 let Some(d) = definition(id) else { return 0 };
                 if self.clicks < play_clicks(id)

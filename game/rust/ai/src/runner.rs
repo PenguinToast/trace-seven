@@ -220,6 +220,22 @@ pub(super) fn projected_strength(id: PrintId, server: &str, ice: &Seen) -> Optio
 
 impl Seat<'_> {
     pub(super) fn runner_plan(&self, menu: &crate::Menu) -> Option<usize> {
+        // A forced deckout takes precedence over development and
+        // prospective steals. An exact draw leaves time for a refill.
+        if self.level == ARCHITECT
+            && self.view.phase == "action"
+            && let Some(i) = self.view.offers.iter().position(|a| {
+                a.kind == "play"
+                    && !a.secondary
+                    && !a.play_warning
+                    && rules(a).is_some_and(|d| {
+                        matches!(d.play,
+                        [Effect::DrawTogether(n)] if i64::from(*n) > self.view.corp.deck)
+                    })
+            })
+        {
+            return Some(i);
+        }
         if self.level == ARCHITECT
             && let Some(i) = self
                 .survive_pass()
@@ -3072,6 +3088,9 @@ impl Seat<'_> {
         }
         if d.ai.iter().any(|h| matches!(h, Hint::DeferredIncome)) {
             return 87;
+        }
+        if self.unneeded_meat_shield(d) {
+            return 0;
         }
         if d.prevention.is_some() && self.credits - price >= 2 {
             return 76;

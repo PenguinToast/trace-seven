@@ -55,6 +55,15 @@ pub(crate) fn altered_host(ice: &Seen, program: PrintId, server: &str) -> Option
 }
 
 impl Seat<'_> {
+    fn host_prize(&self, site: &Server) -> bool {
+        match site.id.as_str() {
+            "hq" => self.view.corp.hand_size > 0,
+            "rd" => self.view.corp.deck > 0,
+            "archives" => self.view.corp.discard.iter().any(agenda),
+            _ => !site.root.is_empty(),
+        }
+    }
+
     fn ice_host_value(&self, program: PrintId, server: &Server, ice: &Seen) -> Option<i64> {
         let rule = definition(program)?;
         if rule
@@ -97,7 +106,13 @@ impl Seat<'_> {
             Modifier::HostServerRezTax(n) => Some(i64::from(*n)),
             _ => None,
         }) {
-            return Some(tax * server.ice.iter().filter(|ice| !ice.rezzed).count() as i64);
+            // A free move can tax empty HQ before the mandatory draw.
+            // A paid installation still needs a current prize below.
+            return Some(if server.id == "hq" || self.host_prize(server) {
+                tax * server.ice.iter().filter(|ice| !ice.rezzed).count() as i64
+            } else {
+                0
+            });
         }
         if let Some(breaker) = rule.breaker {
             if !ice.rezzed
@@ -161,13 +176,7 @@ impl Seat<'_> {
         let mut value = 0;
         for (server, site) in self.view.servers.iter().enumerate() {
             let central = matches!(site.id.as_str(), "hq" | "rd" | "archives");
-            let worthwhile = match site.id.as_str() {
-                "hq" => self.view.corp.hand_size > 0,
-                "rd" => self.view.corp.deck > 0,
-                "archives" => self.view.corp.discard.iter().any(agenda),
-                _ => !site.root.is_empty(),
-            };
-            if !worthwhile {
+            if !self.host_prize(site) {
                 continue;
             }
             let toll = site_tolls(site).map(|(price, _)| price).sum::<i64>();
@@ -177,25 +186,33 @@ impl Seat<'_> {
                     .iter()
                     .filter_map(printed)
                     .any(|p| p.has_subtype("caissa"));
-                if !ice.rezzed
-                    || !accepts(HostMove {
-                        on_ice: false,
-                        from: None,
-                        to: Site {
-                            server,
-                            central,
-                            index,
-                            outermost: index + 1 == site.ice.len(),
-                        },
-                        occupied,
-                    })
-                    || self.ice_host_value(program, site, ice).unwrap_or_default() == 0
-                    || !self.mobile_passage(program, site, ice, bank - toll)
+                if !accepts(HostMove {
+                    on_ice: false,
+                    from: None,
+                    to: Site {
+                        server,
+                        central,
+                        index,
+                        outermost: index + 1 == site.ice.len(),
+                    },
+                    occupied,
+                }) {
+                    continue;
+                }
+                let benefit = self.ice_host_value(program, site, ice).unwrap_or_default();
+                // A server-wide rez tax works on facedown ice. Only a
+                // breaker needs a specific active target and passage quote.
+                let breaker = d.breaker.is_some();
+                if benefit <= 0
+                    || breaker
+                        && (!ice.rezzed || !self.mobile_passage(program, site, ice, bank - toll))
                 {
                     continue;
                 }
                 let score = if self.clicks <= spent {
                     65
+                } else if !breaker {
+                    80 + 8 * benefit.min(5)
                 } else if !central && self.score_window(site).points >= 0.6 {
                     198
                 } else {
@@ -226,7 +243,12 @@ impl Seat<'_> {
                 }
                 // A paid move relocates coverage. Price both sites without
                 // this copy so moving it can't look like gaining another.
-                let old = if a.kind == "ability" && definition(*program)?.breaker.is_some() {
+                let rule = definition(*program)?;
+                let tax = rule
+                    .modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::HostServerRezTax(_)));
+                let old = if a.kind == "ability" && (rule.breaker.is_some() || tax) {
                     self.view.servers.iter().find_map(|site| {
                         site.ice.iter().find_map(|ice| {
                             ice.hosted

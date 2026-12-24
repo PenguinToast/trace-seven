@@ -19,6 +19,27 @@ impl super::Seat<'_> {
     }
 }
 
+/// A public agenda can expose a point even when the Corp has no
+/// recovery operation. The cost uses a physical, removable tag.
+pub(super) fn returnable(p: &super::Seen) -> Option<usize> {
+    use trace7_rules::cards::{Cost, ai::Hint};
+    let id = p.print()?;
+    let d = definition(id)?;
+    if p.suppressed
+        || !d
+            .ai
+            .iter()
+            .any(|h| matches!(h, Hint::ShuffleFromRunnerScore))
+        || !d
+            .abilities
+            .iter()
+            .any(|a| matches!(a.cost, Cost::ClickRemoveTag))
+    {
+        return None;
+    }
+    prize(id, false).filter(|&n| n > 0)
+}
+
 pub(super) fn prize(id: PrintId, from_archives: bool) -> Option<usize> {
     if id.card().kind != Kind::Agenda {
         return None;

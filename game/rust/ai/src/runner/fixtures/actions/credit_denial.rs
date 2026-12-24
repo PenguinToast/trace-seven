@@ -320,3 +320,33 @@ fn retain_the_three_credit_reserve_when_the_same_defense_is_uninstalled() {
     assert!(p.game.corp.hand.iter().any(|c| c.uid == guard));
     assert_eq!(p.game.runner.credits, 3);
 }
+
+#[test]
+fn install_a_rez_tax_before_the_ice_is_active_and_keep_an_equivalent_host() {
+    let mut p = position(
+        json!({
+            "runner":{"credits":9,"hand":["rook"]},
+            "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":false},{"id":"enigma","rezzed":false}]}]
+        }),
+        &[("ice_wall", 1), ("enigma", 1)],
+    );
+    assert!(price(&p, "rook") > 70);
+    play(&mut p, "rook");
+    assert_eq!(p.step().id, id("rook").ok());
+    settle(&mut p);
+    assert_ne!(p.pick().id, id("rook").ok());
+}
+
+#[test]
+fn take_a_shared_draw_while_it_can_refill_grip_or_exhaust_rd() {
+    for print in ["fisk_investment_seminar", "reboot_fisk_investment_seminar"] {
+        let mut p = position(json!({"runner":{"hand":[print,"sure_gamble"]}}), &[]);
+        assert!(price(&p, print) > 120);
+        p.game.runner.deck.clear();
+        assert!(price(&p, print) < 50);
+        p.game.corp.deck.truncate(2);
+        assert_eq!(p.step().id, id(print).ok());
+        settle(&mut p);
+        assert_eq!(p.game.winner, Some(Runner));
+    }
+}

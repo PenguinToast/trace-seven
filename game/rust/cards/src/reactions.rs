@@ -388,6 +388,7 @@ impl Definition {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Condition {
     State(fn(&dyn Facts) -> bool),
+    UnusedMemory(i16),
     PriorTurn(fn(bool) -> bool),
     RepeatedAction(u8),
     Run(fn(RunFacts) -> bool),
@@ -479,6 +480,7 @@ impl Reaction {
     pub fn eligible(&self, facts: &dyn Facts) -> bool {
         match self.condition {
             Condition::State(predicate) => predicate(facts),
+            Condition::UnusedMemory(_) => self.enabled_by_memory(i64::from(facts.unused_memory())),
             Condition::PriorTurn(test) => test(facts.successful_last_turn()),
             Condition::RepeatedAction(n) => facts.action_count() == usize::from(n),
             Condition::Run(predicate) => predicate(RunFacts {
@@ -497,6 +499,15 @@ impl Reaction {
 
     pub(crate) const fn when(event: Event, eligible: fn(&dyn Facts) -> bool) -> Self {
         Self::new(event, |_| None).only_if(eligible)
+    }
+
+    pub(crate) const fn with_unused_memory(mut self, minimum: i16) -> Self {
+        self.condition = Condition::UnusedMemory(minimum);
+        self
+    }
+
+    pub fn enabled_by_memory(&self, available: i64) -> bool {
+        matches!(self.condition, Condition::UnusedMemory(n) if available >= i64::from(n))
     }
 
     pub(crate) const fn only_if(mut self, eligible: fn(&dyn Facts) -> bool) -> Self {

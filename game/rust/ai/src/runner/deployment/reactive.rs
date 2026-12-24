@@ -189,6 +189,27 @@ impl Seat<'_> {
             })
     }
 
+    /// Price the same counter purchase as the install prompt, with
+    /// this physical layer current. The caller funds it once and
+    /// carries the powered tool to the next layer.
+    fn buy_for_layer(&self, tool: &mut Seen, ice: &Seen) -> i64 {
+        let Some(id) = tool.id else {
+            return 0;
+        };
+        let bank = self.credits
+            + self
+                .view
+                .run
+                .as_ref()
+                .map_or(self.view.corp.bad_pub, |r| r.credits);
+        let Some(power) = crate::intent::power_for(self.view, id, bank, Some(ice)) else {
+            return 0;
+        };
+        tool.counters.power = power;
+        tool.strength = Some(i64::from(id.card().strength.unwrap_or_default()) + power);
+        power
+    }
+
     pub(crate) fn installed_passage(
         &self,
         id: PrintId,
@@ -201,12 +222,10 @@ impl Seat<'_> {
         if !site.ice.iter().any(|target| target.uid == ice.uid) {
             return None;
         }
-        let tool = self.charged_tool(id, site, retired);
-        Some(
-            self.reactive_passage(&tool, ice, self.weaken_pool())?
-                .price
-                .credits,
-        )
+        let mut tool = self.charged_tool(id, site, retired);
+        let purchase = self.buy_for_layer(&mut tool, ice);
+        let pass = self.reactive_passage(&tool, ice, self.weaken_pool())?;
+        Some(purchase + pass.price.credits)
     }
 
     pub(in crate::runner) fn reactive_route<'a>(
@@ -309,10 +328,11 @@ impl<'a> Route<'a> {
                 if let Some(power) = rig::counted_power(id, space) {
                     tool.counters.power = power;
                 }
+                let power = s.buy_for_layer(&mut tool, ice);
                 let p = s.reactive_passage(&tool, ice, self.weaken)?;
                 let (price, used) =
                     s.program_install_price(id, discount, retired, self.install_spend)?;
-                let cost = fee + price + p.price.credits;
+                let cost = fee + price + power + p.price.credits;
                 let key = (cost, !p.keep, p.weaken, id);
                 if choice.as_ref().is_none_or(|(k, _, _, _, _)| key < *k) {
                     choice = Some((key, tool, p, target, (space, used)));

@@ -17,10 +17,17 @@ pub(crate) fn rez_balance(d: &Definition, card: PrintId) -> i64 {
     }
 }
 
-pub(crate) fn link_income(id: PrintId, link: i64) -> i64 {
+pub(crate) fn rig_income(id: PrintId, link: i64, unused: i64) -> i64 {
     use trace7_rules::cards::RunnerEffect;
     effects(id, Event::TurnStarted)
         .filter_map(|e| match e {
+            Effect::Gain(amount)
+                if definition(id)
+                    .and_then(|d| d.reaction(Event::TurnStarted))
+                    .is_some_and(|r| r.enabled_by_memory(unused)) =>
+            {
+                Some(i64::from(amount))
+            }
             Effect::Runner(RunnerEffect::GainForLink { minimum, amount })
                 if link >= i64::from(minimum) =>
             {

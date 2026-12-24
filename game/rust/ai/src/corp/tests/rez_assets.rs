@@ -484,3 +484,17 @@ fn tag_pressure_starts_next_turn_but_the_response_waits_for_a_tagged_run() {
         assert_eq!(t.piece(hit).rezzed, tagged);
     }
 }
+
+#[test]
+fn a_funded_current_taxes_basic_runs_without_replaying_its_duplicate() {
+    let mut t = Office::standard();
+    let id = trace7_rules::id("enhanced_login_protocol").unwrap();
+    t.add(id.name());
+    t.add(id.name());
+    t.game.corp.credits = 10;
+    t.game.corp.clicks = 2;
+    assert_eq!(t.step().id, Some(id));
+    t.settle();
+    assert_eq!(t.observe().corp.active_current, Some(id));
+    assert_ne!(t.pick().id, Some(id));
+}

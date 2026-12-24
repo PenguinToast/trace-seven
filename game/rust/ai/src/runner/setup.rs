@@ -183,6 +183,12 @@ impl Seat<'_> {
         let (Some(card), Some(d)) = (printed(a), rules(a)) else {
             return 0;
         };
+        if self.unneeded_meat_shield(d) {
+            return 0;
+        }
+        if self.level == ARCHITECT && matches!(d.play, [Effect::DrawTogether(3..)]) {
+            return 90;
+        }
         if let Some(score) = self.keep_sweep(a, d) {
             return score;
         }
@@ -474,16 +480,17 @@ impl Seat<'_> {
         (value - (22 * price + 95 * reserved + 5) / 10 - (10. * delay).round() as i64).max(0)
     }
 
-    /// Link can switch on a recurring payout or discount a visible
+    /// Link or unused memory can enable a payout. Link can also discount a
     /// trace. Do not buy the conditional payout ahead of its enabler.
-    fn link_install(&self, id: PrintId, d: &Definition) -> Option<i64> {
-        use crate::income::link_income;
+    fn support_install(&self, id: PrintId, d: &Definition) -> Option<i64> {
+        use crate::income::rig_income;
         use trace7_rules::cards::ice::Subroutine;
         if self.level != ARCHITECT {
             return None;
         }
         let link = self.view.runner.link;
-        if link_income(id, link) > 0 {
+        let free = self.view.runner.max_memory - self.view.runner.memory;
+        if rig_income(id, link, free) > 0 {
             return Some(75);
         }
         let added: i64 = d
@@ -494,7 +501,16 @@ impl Seat<'_> {
                 _ => None,
             })
             .sum();
-        if added <= 0 {
+        let memory = d
+            .modifiers
+            .iter()
+            .filter_map(|m| match m {
+                Modifier::Memory(n) => Some(i64::from(*n)),
+                _ => None,
+            })
+            .sum::<i64>()
+            - i64::from(id.card().memory.unwrap_or_default());
+        if added <= 0 && memory <= 0 {
             return None;
         }
         if self
@@ -502,9 +518,14 @@ impl Seat<'_> {
             .filter(|p| !p.suppressed)
             .chain(self.hand)
             .filter_map(|p| p.id)
-            .any(|target| link_income(target, link + added) > link_income(target, link))
+            .any(|target| {
+                rig_income(target, link + added, free + memory) > rig_income(target, link, free)
+            })
         {
             return Some(79);
+        }
+        if added <= 0 {
+            return None;
         }
         let helps = |base: i16| self.trace_floor(i64::from(base)) > 0;
         let contested = self
@@ -529,6 +550,62 @@ impl Seat<'_> {
         contested.then_some(58)
     }
 
+    /// A finite meat shield has no payoff in a match without a
+    /// relevant attack. With an unknown registration keep the reserve.
+    pub(super) fn unneeded_meat_shield(&self, d: &Definition) -> bool {
+        use trace7_rules::cards::{
+            Subroutine,
+            behavior::Damage,
+            combat::{Facts, Impact},
+            effects, prevention,
+        };
+        let (Some(list), Some(prevent)) = (self.opponent, d.prevention) else {
+            return false;
+        };
+        if !d.abilities.is_empty() || !d.modifiers.is_empty() {
+            return false;
+        }
+        let probe = |kind| {
+            prevent(prevention::Facts {
+                kind,
+                first: true,
+                remaining: 1,
+                power: 1,
+                funds: 10,
+                copies: 1,
+                access: true,
+                during_run: true,
+            })
+        };
+        if probe(Damage::Meat).is_none_or(|r| r.cost != prevention::Cost::Power)
+            || probe(Damage::Net).is_some()
+            || probe(Damage::Core).is_some()
+        {
+            return false;
+        }
+        let mut attacks = list.keys().copied().chain(self.view.corp.identity);
+        let tagged = Facts {
+            tagged: true,
+            ..Facts::default()
+        };
+        !attacks.any(|id| {
+            let Some(c) = definition(id) else {
+                return false;
+            };
+            let meat = |e| matches!(c.impact(e, tagged), Some(Impact::Damage(Damage::Meat, _)));
+            c.attack_effects().any(meat)
+                || c.abilities
+                    .iter()
+                    .any(|a| a.effects().iter().copied().any(meat))
+                || c.triggers.iter().any(|t| effects(id, t.on).any(meat))
+                || c.ice.is_some_and(|ice| {
+                    ice.subs.iter().any(
+                        |row| matches!(row, Subroutine::Damage(hit) if hit.kind == Damage::Meat),
+                    )
+                })
+        })
+    }
+
     pub(super) fn stacks_engine(&self, id: PrintId, d: &Definition) -> bool {
         let face = id.card();
         self.widens_access(face, d)
@@ -538,7 +615,7 @@ impl Seat<'_> {
                     trace7_rules::cards::bonuses::CreditScope::Event
                         | trace7_rules::cards::bonuses::CreditScope::RunEvent
                 )
-            || !face.unique && !face.has_subtype("console") && self.link_install(id, d).is_some()
+            || !face.unique && !face.has_subtype("console") && self.support_install(id, d).is_some()
     }
 
     /// Ordinary setup value before any concrete run is available.
@@ -682,7 +759,7 @@ impl Seat<'_> {
                 return self.priced(64, price);
             }
         }
-        if let Some(value) = self.link_install(id, d) {
+        if let Some(value) = self.support_install(id, d) {
             return self.priced(value, price);
         }
         let taxed = d
@@ -1119,6 +1196,14 @@ impl Seat<'_> {
         let hard = self.level == ARCHITECT;
         if a.id.is_some_and(|id| runs::run_event_refund(id) > 0) {
             return Some(self.priced(78, cost(a)));
+        }
+        if hard
+            && d.host_move.is_some()
+            && d.modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::HostServerRezTax(_)))
+        {
+            return self.mobile_install(a);
         }
         if let Some(value) = a.id.and_then(|id| self.mill_install(id, d)) {
             return Some(value);

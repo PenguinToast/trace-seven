@@ -44,7 +44,12 @@ impl Seat<'_> {
         if turns > 0 && !self.view.active.is_corp() {
             for p in self.rig().filter(|p| !p.suppressed) {
                 if let Some(id) = p.id {
-                    gain += turns as i64 * crate::income::link_income(id, self.view.runner.link);
+                    gain += turns as i64
+                        * crate::income::rig_income(
+                            id,
+                            self.view.runner.link,
+                            self.view.runner.max_memory - self.view.runner.memory,
+                        );
                     for effect in trace7_rules::cards::effects(id, trace7_rules::Event::TurnStarted)
                     {
                         if let Effect::Take(n) = effect {

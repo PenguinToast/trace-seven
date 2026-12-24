@@ -408,11 +408,19 @@ fn prepare(s: &Seat<'_>, id: PrintId, credits: i64) -> Option<Parameter> {
 /// Share the purchasable strength with initial install pricing. The target
 /// selection and the later purchase use the same visible defenses and cash.
 pub(crate) fn installation_power(v: &Observation, id: PrintId, credits: i64) -> Option<i64> {
+    power_for(v, id, credits, v.run.as_ref().and_then(|r| r.ice.as_ref()))
+}
+
+pub(crate) fn power_for(
+    v: &Observation,
+    id: PrintId,
+    credits: i64,
+    current: Option<&Seen>,
+) -> Option<i64> {
     let terms = definition(id)?.power_purchase?;
     if !effects(id, Event::Installed).any(|e| matches!(e, Effect::Runner(RunnerEffect::BuyPower))) {
         return None;
     }
-    let current = v.run.as_ref().and_then(|r| r.ice.as_ref());
     let budget = Budget {
         credits: credits.max(0).try_into().ok()?,
         strength: id.card().strength.unwrap_or_default(),

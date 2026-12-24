@@ -254,6 +254,9 @@ impl Seat<'_> {
         // The menu already accounts for restricted funds. Never assume
         // that the credits used to install a card can also pay for a run.
         let corp = face.side.is_corp();
+        if !corp && let Some(value) = self.shared_draw(d) {
+            return value;
+        }
         if !corp
             && !face.has_subtype("run")
             && !self.central_payoff(d)

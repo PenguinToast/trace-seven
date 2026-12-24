@@ -30,6 +30,8 @@ pub enum ScoringTool {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Hint {
+    /// The agenda's activated ability shuffles itself out of the Runner's score area.
+    ShuffleFromRunnerScore,
     /// Sell spare programs while retaining the only answer to a visible layer.
     SellPrograms,
     /// A legal installation can bring back the program paid as a cost.
