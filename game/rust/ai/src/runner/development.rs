@@ -193,6 +193,11 @@ impl Seat<'_> {
             }
             return None;
         }
+        if self.view.phase == "choice"
+            && let Some(i) = focus.and_then(|d| self.stack_install_choice(d))
+        {
+            return Some(i);
+        }
         if focus.is_some_and(setup::free_recovery)
             && let Some(i) = menu
                 .iter()
@@ -523,5 +528,86 @@ impl Seat<'_> {
             }
         }
         false
+    }
+}
+
+impl Seat<'_> {
+    /// Estimate a discounted install from the remaining registration.
+    /// Require at least one affordable fresh tool in expectation.
+    pub(super) fn stack_install_value(&self, d: &Definition, cost: i64) -> Option<i64> {
+        self.opponent?;
+        let [Effect::TrashStackAndInstall { count, discount }] = d.play else {
+            return None;
+        };
+        if self.view.runner.deck <= 0 {
+            return None;
+        }
+        // A rezzed heap lock prevents the subsequent installation.
+        if self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
+            p.rezzed
+                && !p.suppressed
+                && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::LockHeap))
+        }) {
+            return Some(0);
+        }
+        let n = i64::from(*count);
+        let wallet = self.credits - cost + i64::from(*discount);
+        let outs: i64 = self
+            .remaining_stack()?
+            .into_iter()
+            .filter(|(id, _)| {
+                let c = id.card();
+                matches!(c.kind, Kind::Hardware | Kind::Resource | Kind::Program)
+                    && i64::from(c.cost.unwrap_or_default()) <= wallet
+                    && !self.installed(&c.id)
+            })
+            .map(|(_, n)| i64::from(n))
+            .sum();
+        Some(if n * outs >= self.view.runner.deck {
+            102
+        } else {
+            0
+        })
+    }
+
+    /// Once the top cards have been revealed only the live installation
+    /// offers compete. Use the same valuation at the discounted price.
+    fn stack_install_choice(&self, d: &Definition) -> Option<usize> {
+        self.opponent?;
+
+        let [Effect::TrashStackAndInstall { discount, .. }] = d.play else {
+            return None;
+        };
+        let menu = &self.view.offers;
+        if !menu
+            .iter()
+            .any(|a| a.kind == "select" && a.pick_purpose == Some("install"))
+        {
+            return None;
+        }
+        menu.iter()
+            .enumerate()
+            .rev()
+            .filter_map(|(i, a)| {
+                if a.mode.as_deref() == Some("decline") {
+                    return Some((i, 1));
+                }
+                if a.kind != "select" || a.pick_purpose != Some("install") || a.play_warning {
+                    return None;
+                }
+                let id = a.id?;
+                let card = id.card();
+                let cost = (i64::from(card.cost?) - i64::from(*discount)).max(0);
+                let play = Offer {
+                    kind: "play",
+                    id: Some(id),
+                    credit_cost: cost,
+                    ..Default::default()
+                };
+                let score = self.runner_play(&play, card, definition(id)?);
+                Some((i, score))
+            })
+            .max_by_key(|(_, score)| *score)
+            .map(|(i, _)| i)
     }
 }

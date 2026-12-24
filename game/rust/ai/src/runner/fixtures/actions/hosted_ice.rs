@@ -140,3 +140,87 @@ fn use_a_decoder_instead_of_a_bypass_if_a_tag_can_end_the_run() {
     assert_eq!(p.game.runner.tags, 0);
     assert!(p.game.rig.iter().any(|p| p.uid == bypass && p.power == 2));
 }
+
+#[test]
+fn bind_a_fresh_virus_to_the_guard_stopping_an_imminent_score() {
+    let mut p = access_position(json!({
+        "clicks": 2,
+        "runner":{"credits":3, "hand":["botulus","surfer","surfer","surfer"]},
+        "corp":{"credits":6, "scored":["offworld_office","offworld_office"],
+                "hand":["hedge_fund"],"deck":["project_atlas"]},
+        "servers":[
+            {"id":"rd","ice":["palisade"]},
+            {"id":"remote1","ice":["palisade"],
+              "root":[{"id":"offworld_office","rezzed":false,"counters":{"advancement":1}}]}]
+    }));
+    p.opponent = List::from([
+        (id("offworld_office").unwrap(), 3),
+        (id("palisade").unwrap(), 3),
+        (id("hedge_fund").unwrap(), 9),
+        (id("project_atlas").unwrap(), 1),
+    ]);
+    let offer = p.step();
+    assert_eq!(offer.id, Some(id("botulus").unwrap()), "{offer:?}");
+    settle(&mut p);
+    let next = p.step();
+    assert_eq!(next.server.as_deref(), Some("remote1"), "{next:?}");
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+}
+
+#[test]
+fn let_a_virus_grow_on_the_guard_it_can_remove_soon() {
+    for other in ["hadrians_wall", "wall_of_thorns"] {
+        let mut p = access_position(json!({
+            "runner":{"credits":5, "hand":["parasite","surfer","surfer","surfer"]},
+            "corp":{"credits":6, "hand":["hedge_fund"],"deck":["project_atlas"]},
+            "servers":[
+                {"id":"hq","ice":[{"id":other,"rezzed":true}]},
+                {"id":"rd","ice":["ice_wall"]}]
+        }));
+        p.opponent = List::from([
+            (id("ice_wall").unwrap(), 2),
+            (id(other).unwrap(), 1),
+            (id("project_atlas").unwrap(), 1),
+            (id("hedge_fund").unwrap(), 9),
+        ]);
+        let offer = p.step();
+        assert_eq!(offer.id, Some(id("parasite").unwrap()), "{offer:?}");
+        settle(&mut p);
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(seat.server("rd").ice[0].hosted[0].id, offer.id);
+    }
+}
+
+#[test]
+fn pay_to_bypass_a_legal_host_before_the_corp_can_score() {
+    let mut p = access_position(json!({
+        "clicks":2,
+        "runner":{"credits":8,"hand":["physarum_entangler","surfer","surfer","surfer"]},
+        "corp":{"hand":["offworld_office"],"scored":["offworld_office","offworld_office"]},
+        "servers":[
+           {"id":"hq","ice":["wall_of_static"]},
+           {"id":"remote1","ice":["enigma"],
+            "root":[{"id":"project_atlas","rezzed":false,"counters":{"advancement":1}}]}
+        ]
+    }));
+    p.opponent = List::from([
+        (id("wall_of_static").unwrap(), 3),
+        (id("project_atlas").unwrap(), 2),
+        (id("enigma").unwrap(), 3),
+        (id("offworld_office").unwrap(), 3),
+        (id("hedge_fund").unwrap(), 8),
+    ]);
+    let install = p.step();
+    assert_eq!(
+        install.id,
+        Some(id("physarum_entangler").unwrap()),
+        "{install:?}"
+    );
+    settle(&mut p);
+    let next = p.step();
+    assert_eq!(next.server.as_deref(), Some("remote1"), "{next:?}");
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+}

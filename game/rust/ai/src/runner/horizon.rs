@@ -189,8 +189,10 @@ impl Seat<'_> {
     }
 
     pub(super) fn tools(&self) -> Vec<Tool> {
+        self.tools_with(self.remaining_stack().unwrap_or_default())
+    }
+    pub(super) fn tools_with(&self, stack: List) -> Vec<Tool> {
         let r = &self.view.runner;
-        let stack = self.remaining_stack().unwrap_or_default();
         // Price a held answer first, including tools we cannot yet afford.
         let mut tools = Vec::new();
         let mut discount = None;

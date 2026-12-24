@@ -2,7 +2,21 @@
 //! access to either pile. Price only legal removals, then re-evaluate
 //! actual offers after paid windows and the success response.
 use super::*;
-use trace7_rules::cards::CompanionSpend;
+use trace7_rules::cards::{CompanionSpend, Event, effects};
+
+fn host_cost(d: &Definition) -> Option<i64> {
+    d.modifiers.iter().find_map(|m| match m {
+        Modifier::HostAccess(fee) => Some(i64::from(*fee)),
+        _ => None,
+    })
+}
+
+pub(super) fn stored_hq_access(id: PrintId) -> Option<(i64, i64)> {
+    effects(id, Event::HqBreach).find_map(|effect| match effect {
+        Effect::ExtraAccessForHost { cost, count } => Some((cost.into(), count.into())),
+        _ => None,
+    })
+}
 
 impl Seat<'_> {
     pub(super) fn replaces_with_remote_access(&self, via: Option<PrintId>) -> bool {
@@ -28,19 +42,71 @@ impl Seat<'_> {
             .sum()
     }
 
-    fn host_fee(&self) -> Option<i64> {
+    fn host_fee(&self, target: PrintId) -> Option<i64> {
         self.rig()
-            .filter(|p| !p.suppressed && p.hosted.is_empty())
-            .filter_map(rules)
-            .flat_map(|d| d.modifiers)
-            .filter_map(|m| {
-                if let Modifier::HostAccess(n) = m {
-                    Some(i64::from(*n))
-                } else {
-                    None
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| {
+                let d = rules(p)?;
+                let storage = d.storage.as_ref()?;
+                // Noninstalled cards occupy storage even with no installed children.
+                if p.held.len() >= storage.limit || !storage.permits_print(p.id?, target) {
+                    return None;
                 }
+                host_cost(d)
             })
             .min()
+    }
+
+    /// Holding an accessed card denies it without triggering trash effects
+    /// and loads a later HQ breach. Preserve any payable steal in this run.
+    pub(crate) fn host_access(&self, a: &Offer) -> Option<i64> {
+        host_cost(rules(a)?)?;
+        stored_hq_access(a.id?)?;
+        let reserve = self.remaining_steal_fee(self.view.accessing.as_ref()?);
+        let purse = self.credits
+            + self.view.run.as_ref().map_or(0, |r| {
+                r.credits + self.run_accounts(self.server(&r.server), false)
+            });
+        Some(if purse >= reserve && purse - cost(a) < reserve {
+            -1
+        } else {
+            240
+        })
+    }
+
+    /// Value one loaded tool only when the approach leaves its payment
+    /// and the steal tax. Existing accesses may already cover all of HQ.
+    pub(super) fn loaded_hq_value(
+        &self,
+        site: &Server,
+        access: Access,
+        via: Option<PrintId>,
+        cash: i64,
+    ) -> i64 {
+        let paid = self
+            .rig()
+            .filter(|p| !p.suppressed && !p.held.is_empty())
+            .find_map(|p| stored_hq_access(p.id?));
+        let Some((fee, count)) = paid else {
+            return 0;
+        };
+        // Reserve the bonus for a direct breach or a transfer whose
+        // value the planner compares with breaching. A replacement
+        // such as an HQ reveal never spends the hosted card.
+        if via
+            .and_then(definition)
+            .is_some_and(|d| d.run_notes.instead.is_some())
+            && drain::Drain::from_source(via).is_none()
+        {
+            return 0;
+        }
+        if self.breach_reward("hq").is_some()
+            || cash + self.run_accounts(site, false) < fee + self.steal_taxes(site).pool
+        {
+            return 0;
+        }
+        let more = self.view.corp.hand_size as i64 - self.access_width(false, access, via);
+        (145 * count.min(more) - 58 * fee).max(0)
     }
 
     fn removal_value(&self, site: &Server, target: &Seen, bank: i64, grip: i64) -> Option<i64> {
@@ -63,7 +129,7 @@ impl Seat<'_> {
             };
             let trash = i64::from(print.trash?);
             let host = self
-                .host_fee()
+                .host_fee(id)
                 .filter(|fee| *fee <= bank && (*fee < trash || hit != 0));
             let damage = damage + if host.is_some() { 0 } else { hit };
             let fee = host.unwrap_or_else(|| (trash - self.trash_credits(id)).max(0));
@@ -148,18 +214,15 @@ impl Seat<'_> {
         }
         let bank = self.credits + run.credits + self.companion_bank(CompanionSpend::AfterSuccess);
         if let Some(card) = &v.accessing {
-            if let Some(index) = v.offers.iter().position(|a| {
-                a.kind == "ability"
-                    && rules(a).is_some_and(|d| {
-                        d.modifiers
-                            .iter()
-                            .any(|m| matches!(m, Modifier::HostAccess(_)))
-                    })
-            }) && (self.installed_trash_damage() > 0
-                || card
-                    .id
-                    .and_then(|id| id.card().trash)
-                    .is_some_and(|fee| i64::from(fee) > cost(&v.offers[index])))
+            if let Some(index) = v
+                .offers
+                .iter()
+                .position(|a| a.kind == "ability" && rules(a).and_then(host_cost).is_some())
+                && (self.installed_trash_damage() > 0
+                    || card
+                        .id
+                        .and_then(|id| id.card().trash)
+                        .is_some_and(|fee| i64::from(fee) > cost(&v.offers[index])))
             {
                 return Some(index);
             }

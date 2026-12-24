@@ -428,3 +428,115 @@ fn a_new_recycling_asset_can_finish_the_agenda_without_replacing_the_income_sour
         }
     }
 }
+
+#[test]
+fn use_an_encounter_install_for_defense_until_the_runner_spends_the_last_click() {
+    for last in [false, true] {
+        let mut t = start();
+        t.game.corp.credits = 8;
+        t.live("scatter_field", "hq");
+        let prize = t.add("project_ingatan");
+        let wall = t.add("ice_wall");
+        t.game.active = Runner;
+        t.game.side = Runner;
+        t.game.runner.clicks = if last { 1 } else { 3 };
+        t.apply(Action::Run("hq".into()));
+        t.settle();
+        assert_eq!(t.in_hq(prize), !last);
+        assert_eq!(t.in_hq(wall), last);
+        if last {
+            t.apply(Action::EndTurn);
+            t.settle();
+            t.turn(3);
+            assert!(t.scored(prize));
+        } else {
+            assert!(
+                t.game
+                    .servers
+                    .iter()
+                    .any(|s| s.ice.iter().any(|p| p.uid == wall))
+            );
+        }
+    }
+}
+
+#[test]
+fn an_encounter_can_install_a_recycler_while_an_agenda_is_at_risk() {
+    let mut t = start();
+    t.live("scatter_field", "hq");
+    t.add("ice_wall");
+    let doctor = t.add("spin_doctor");
+    let prize = t.add("project_ingatan");
+    t.game.active = Runner;
+    t.game.side = Runner;
+    t.game.runner.clicks = 3;
+    t.apply(Action::Run("hq".into()));
+    t.settle();
+    assert!(
+        t.game
+            .servers
+            .iter()
+            .any(|s| s.root.iter().any(|p| p.uid == doctor))
+    );
+    assert!(
+        t.game
+            .servers
+            .iter()
+            .all(|s| s.root.iter().all(|p| p.uid != prize))
+    );
+}
+
+#[test]
+fn an_encounter_can_return_scoring_acceleration_before_installing_defense() {
+    let mut t = start();
+    t.live("drafter", "rd");
+    let boost = discard(&mut t, "nanomanagement", true);
+    let wall = t.add("ice_wall");
+    t.top("hedge_fund");
+    super::rez_review::attack(&mut t, "rd");
+    t.settle();
+    assert!(t.in_hq(boost));
+    assert!(!t.in_hq(wall));
+}
+
+#[test]
+fn use_a_free_resource_trash_after_scoring() {
+    let mut t = start();
+    let resource = t.rig("professional_contacts");
+    let prize = t.put("above_the_law", "new");
+    t.game.piece_mut(prize).unwrap().advancement = 4;
+    t.apply(Action::Score(prize));
+    t.settle();
+    assert!(t.scored(prize));
+    assert!(t.game.runner.discard.iter().any(|p| p.uid == resource));
+}
+
+#[test]
+fn take_the_identity_rez_discount_after_a_bioroid_pass() {
+    let mut t = start();
+    t.identity("haas_bioroid_architects_of_tomorrow");
+    t.add("sure_gamble");
+    t.add("sure_gamble");
+    t.live("ichi_1_0", "rd");
+    let target = t.put("eli_1_0", "hq");
+    t.game.active = Runner;
+    t.game.side = Runner;
+    t.game.runner.clicks = 4;
+    t.apply(Action::Run("rd".into()));
+    t.settle();
+    assert!(t.piece(target).rezzed);
+}
+
+#[test]
+fn reclaim_a_scoring_operation_after_the_agenda_is_stolen() {
+    let mut t = start();
+    discard(&mut t, "ice_wall", true);
+    let launch = discard(&mut t, "seamless_launch", true);
+    t.put("the_basalt_spire", "new");
+    t.game.active = Runner;
+    t.game.side = Runner;
+    t.game.runner.clicks = 4;
+    t.apply(Action::Run("remote1".into()));
+    t.settle();
+    assert!(t.in_hq(launch));
+}

@@ -110,3 +110,22 @@ fn a_server_bound_program_breaks_every_layer_of_its_server_only() {
     assert!(tool.funds(&actor, rd, 30));
     assert!(!tool.funds(&actor, actor.server("hq"), 30));
 }
+
+#[test]
+fn attaching_a_virus_leaves_only_one_break_per_remaining_power_counter() {
+    let mut p = position(
+        json!([{"id":"remote1","ice":["lotus_field","ice_wall","ice_wall"]}]),
+        &["cerberus_lady_h1"],
+        &[("ice_wall", 2), ("lotus_field", 1), ("project_atlas", 1)],
+    );
+    for n in [1, 2] {
+        p.game.rig[0].power = n;
+        let v = p.observe();
+        let actor = Seat::new(&v, &p.memory, p.context());
+        let site = actor.server("remote1");
+        assert_eq!(
+            actor.improves_host(id("botulus").unwrap(), site, &site.ice[0], 0, 30),
+            n == 2,
+        );
+    }
+}

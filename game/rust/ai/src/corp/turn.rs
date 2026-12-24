@@ -4,6 +4,28 @@
 use super::*;
 use trace7_rules::cards::{Event, economy::start::Counts, effects};
 
+use trace7_rules::cards::{
+    orders::{
+        Rule,
+        modes::{Benefit, Menu},
+    },
+    selection::Destination,
+};
+fn start_modes(d: &Definition) -> Option<&Menu> {
+    let Rule::Modes(menu) = d.order_rule? else {
+        return None;
+    };
+    (menu.public_trigger == Some(Event::TurnStarted)).then_some(menu)
+}
+
+fn sale_payout(d: &Definition) -> Option<i64> {
+    let target = d.target()?;
+    let Destination::TrashForQuoted(amount) = target.destination else {
+        return None;
+    };
+    target.optional.then_some(i64::from(amount))
+}
+
 fn draw_count(id: PrintId, event: Event) -> i64 {
     effects(id, event)
         .map(|e| match e {
@@ -31,9 +53,115 @@ fn committed_draws(card: &Seen) -> i64 {
 }
 
 impl Seat<'_> {
-    pub(super) fn use_damage_asset(&self, p: &Seen) -> Option<bool> {
-        let amount = rules(p)?.start_damage(p.counters.advancement)?;
-        Some(amount > self.view.runner.hand_size as i64 || amount >= 4)
+    /// Preserve installations protecting servers and assets still paying
+    /// out. A spare asset can be sold for the quoted turn-start credits.
+    fn sale_value(&self, p: &Seen) -> i64 {
+        let Some(id) = p.id.filter(|id| id.card().kind == Kind::Asset) else {
+            return 0;
+        };
+        let hold = self.print_preservation(id);
+        let pays = rules(p).is_some_and(|d| {
+            self.optional_refill(d).is_some_and(|gain| gain > 0)
+                || p.rezzed
+                    && (d.first_runner_click_income().is_some_and(|n| n > 0)
+                        || start_modes(d).is_some())
+        });
+        if pays || p.rezzed && (p.counters.credit > 0 || hold > 50) {
+            return 0;
+        }
+        146 - hold / 3
+    }
+    /// Use the same branch at rez and at resolution. An optional draw
+    /// must leave room for the mandatory draw and pending campaigns.
+    pub(super) fn optional_refill(&self, d: &Definition) -> Option<i64> {
+        let (credit, draw) = d.ai.iter().find_map(|hint| match hint {
+            Hint::StartRefill([Effect::TrashSelf, Effect::Gain(credit), Effect::Draw(draw)]) => {
+                Some((i64::from(*credit), i64::from(*draw)))
+            }
+            _ => None,
+        })?;
+        let pending = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .map(committed_draws)
+            .sum::<i64>();
+        Some(
+            if self.view.corp.deck >= draw + pending + 3 && !self.spends_last_turns(draw + pending)
+            {
+                credit
+            } else {
+                0
+            },
+        )
+    }
+
+    fn elective_income(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        if self.level == APPRENTICE || !self.practice {
+            return None;
+        }
+        if let Some(payout) = self.optional_refill(d) {
+            return Some(payout);
+        }
+        if let Some(menu) = start_modes(d) {
+            return menu.rows.iter().find_map(|(_, b)| match b {
+                Benefit::Credits(n) => Some(i64::from(*n)),
+                _ => None,
+            });
+        }
+        let gain = sale_payout(d)?;
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .any(|p| a.card.as_ref() != Some(&p.uid) && self.sale_value(p) > 96)
+            .then_some(gain)
+    }
+    pub(super) fn elective_reward(&self, a: &Offer) -> Option<i64> {
+        if self.level == APPRENTICE || !self.practice {
+            return None;
+        }
+        let d = rules(self.view.focus.as_ref()?)?;
+        if let Some(yes) = a.answer
+            && let Some(payout) = self.optional_refill(d)
+        {
+            return Some(if (payout > 0) == yes { 125 } else { 0 });
+        }
+        if a.pick_purpose == Some("trash") && sale_payout(d).is_some() {
+            let uid = a.card.as_ref()?;
+            return self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| s.root.iter().chain(&s.ice))
+                .find(|p| p.uid == *uid)
+                .map(|p| self.sale_value(p));
+        }
+        let mode = a.mode.as_deref()?;
+        let row = start_modes(d)?
+            .rows
+            .iter()
+            .find(|(key, _)| key.name() == mode)?;
+        Some(match row.1 {
+            Benefit::Credits(1..) => 125,
+            Benefit::Draw(n)
+                if self.view.corp.deck > i64::from(n) + 3
+                    && !self.spends_last_turns(i64::from(n)) =>
+            {
+                110
+            }
+            Benefit::AdvanceIce(_) => 104,
+            _ => return None,
+        })
+    }
+
+    pub(super) fn use_damage_asset(&self, p: &Seen, rez: i64) -> Option<bool> {
+        let (kind, amount) = rules(p)?.start_hit(p.counters.advancement)?;
+        if self.practice && self.level == ARCHITECT {
+            return Some(self.release_start_hit(p, kind, amount, rez));
+        }
+        Some(usize::from(amount) > self.view.runner.hand_size || amount >= 4)
     }
 
     pub(super) fn turn_asset(&self, a: &Offer) -> Option<i64> {
@@ -86,21 +214,26 @@ impl Seat<'_> {
         if active && self.view.window == Some("end-window") && triggered(Event::TurnEnded) {
             return Some(80);
         }
-        if let Some(useful) = self.use_damage_asset(installed) {
-            return Some(if before && useful { 70 } else { 0 });
+        if before && let Some(useful) = self.use_damage_asset(installed, a.rez_pool_cost()) {
+            return Some(if useful { 70 } else { 0 });
         }
         // Campaigns, direct income and conditional payouts share the same
         // deadline. The card's own printed steps determine how much reaches
         // the pool now. The remaining hosted balance cannot defend a server.
         if triggered(Event::TurnStarted) {
-            if !before || a.rez.reaction != Some(Event::TurnStarted) {
+            if !before {
                 return Some(0);
             }
-            let payout = d.start_income(Counts {
-                hq: self.view.corp.hand_size,
-                grip: self.view.runner.hand_size,
-                hosted: installed.counters.credit + d.credits_loaded_on_rez(),
-            });
+            let optional = self.elective_income(a, d).unwrap_or_default();
+            if optional <= 0 && a.rez.reaction != Some(Event::TurnStarted) {
+                return Some(0);
+            }
+            let payout = optional
+                + d.start_income(Counts {
+                    hq: self.view.corp.hand_size,
+                    grip: self.view.runner.hand_size,
+                    hosted: installed.counters.credit + d.credits_loaded_on_rez(),
+                });
             let draws = draw_count(id, Event::TurnStarted);
             if payout <= 0
                 || draws > 0

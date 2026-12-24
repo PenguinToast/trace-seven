@@ -310,6 +310,9 @@ impl Seat<'_> {
     /// are weighted by the public list. Physical handles, never candidate
     /// print identities, become the private continuation target.
     pub(crate) fn choose_host(&self, program: PrintId, bank: i64) -> Option<String> {
+        if let Some((_, ice)) = self.host_investment(program, bank) {
+            return Some(ice.uid.clone());
+        }
         let turns = u8::from(self.clicks <= 1);
         let mut best = None;
         for site in &self.view.servers {

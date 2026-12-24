@@ -116,8 +116,84 @@ impl Seat<'_> {
                 })
                 && cost(a) < self.credits
                 && self.view.corp.deck > 0
+                && self.prefer_operation_search(a)
         })
     }
+
+    /// Spend a turn's clicks ahead of scoring development only for a
+    /// funded hit or a return better than taking basic credits. Estimate
+    /// the remaining prints from our registration and visible zones.
+    fn prefer_operation_search(&self, search: &Offer) -> bool {
+        if self.level != ARCHITECT
+            || !matches!(
+                rules(search).and_then(|d| d.order_rule),
+                Some(Rule::PlayFromDeck { subtype: None, .. })
+            )
+        {
+            return true;
+        }
+        let Some(pool) = self.remaining_corp_deck() else {
+            return true;
+        };
+        // The searching operation leaves HQ. Account for that copy
+        // before pricing a payout that depends on the remaining hand.
+        let hand: Vec<_> = self
+            .hand
+            .iter()
+            .filter(|p| Some(&p.uid) != search.card.as_ref())
+            .cloned()
+            .collect();
+        let next = Seat {
+            hand: &hand,
+            credits: self.credits - cost(search),
+            clicks: self.clicks - search.click_cost,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        pool.keys().any(|&id| {
+            if id.card().kind != Kind::Operation
+                || definition(id).is_none_or(|d| !next.conditions(d, self.view.runner.tags, false))
+            {
+                return false;
+            }
+            let extra = (play_clicks(id) - 1).max(0);
+            if extra > next.clicks {
+                return false;
+            }
+            let (damage, gain) = next.searched_operation(id);
+            damage > 0 || gain > cost(search) + search.click_cost + extra
+        })
+    }
+
+    /// Only the first click is waived. Reserve the operation's own
+    /// price before considering an additional bid.
+    fn searched_operation(&self, id: PrintId) -> (i64, i64) {
+        let price = i64::from(id.card().cost.unwrap_or_default());
+        if id.card().kind != Kind::Operation || price > self.credits {
+            return (0, 0);
+        }
+        let Some(d) = definition(id) else {
+            return (0, 0);
+        };
+        let play = Offer {
+            kind: "play",
+            id: Some(id),
+            credit_cost: price,
+            ..Default::default()
+        };
+        let paid = Seat {
+            credits: self.credits - price,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        (
+            paid.strike(&play, d, self.view.runner.tags).damage,
+            self.cash_gain(&play),
+        )
+    }
+
     pub(in crate::corp) fn agenda_resolution(&self) -> Option<usize> {
         let menu = &self.view.offers;
         let f = self.view.focus.as_ref()?;
@@ -160,7 +236,16 @@ impl Seat<'_> {
                         && printed(*a).is_some_and(|c| c.kind == Kind::Operation)
                 })
                 .max_by_key(|(_, a)| {
-                    rules(*a).map_or(0, |d| self.strike(*a, d, self.view.runner.tags).damage)
+                    if self.level == ARCHITECT
+                        && matches!(d.order_rule, Some(Rule::PlayFromDeck { subtype: None, .. }))
+                        && let Some(id) = a.id
+                    {
+                        return self.searched_operation(id);
+                    }
+                    (
+                        rules(*a).map_or(0, |d| self.strike(*a, d, self.view.runner.tags).damage),
+                        0,
+                    )
                 })
                 .map(|(i, _)| i);
         }

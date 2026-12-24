@@ -8,14 +8,16 @@ use tools::{Aid, Assist};
 use trace7_rules::cards::ability::Encounter;
 pub(super) use viruses::shared_price;
 
+fn grip_boost(a: &trace7_rules::cards::Ability) -> bool {
+    matches!(
+        (a.cost, a.effects()),
+        (Cost::TrashGrip, [Effect::Runner(RunnerEffect::Boost(_))])
+    )
+}
+
 fn uses_grip(d: &Definition) -> bool {
     rig::manual_cost(d, 0, 1, || 0).is_some_and(|price| price.grip > 0)
-        || d.abilities.iter().any(|a| {
-            matches!(
-                (a.cost, a.effects()),
-                (Cost::TrashGrip, [Effect::Runner(RunnerEffect::Boost(_))])
-            )
-        })
+        || d.abilities.iter().any(grip_boost)
 }
 
 pub(super) fn weakener(d: &Definition) -> bool {
@@ -43,10 +45,13 @@ pub(crate) struct Payment<'a> {
 }
 
 #[derive(Default)]
-pub(crate) struct Plan<'a>(Vec<(&'a str, Option<Payment<'a>>)>);
+pub(crate) struct Plan<'a> {
+    layers: Vec<(&'a str, Option<Payment<'a>>)>,
+    pub(super) spare_weaken: i64,
+}
 impl<'a> Plan<'a> {
     pub(crate) fn layer(&self, ice: &Seen) -> Option<Option<Payment<'a>>> {
-        self.0
+        self.layers
             .iter()
             .find(|(uid, _)| *uid == ice.uid)
             .map(|(_, p)| *p)
@@ -266,6 +271,7 @@ impl Pool {
 
 #[derive(Default)]
 struct Search {
+    spare_weaken: i64,
     best: Option<Total>,
     visited: Vec<std::collections::HashMap<Pool, Total>>,
     choices: Vec<Option<Purchase>>,
@@ -279,6 +285,7 @@ impl Search {
         }
         let Some((next, rest)) = menus.split_first() else {
             self.best = Some(sum);
+            self.spare_weaken = budget.weaken.min(budget.viruses);
             self.choices.clone_from(&self.current);
             return;
         };
@@ -360,14 +367,33 @@ impl Seat<'_> {
         available: Option<i64>,
         clicks: i64,
     ) -> Option<Plan<'a>> {
-        if self.level != ARCHITECT {
+        self.allocate_prepared(layers, grip, available, clicks, None)
+    }
+
+    pub(super) fn allocate_prepared<'a>(
+        &'a self,
+        layers: impl Iterator<Item = &'a Seen>,
+        grip: i64,
+        available: Option<i64>,
+        clicks: i64,
+        install: Option<&'a Seen>,
+    ) -> Option<Plan<'a>> {
+        // A manually paid boost or break needs the same grip budget
+        // before the run and at the encounter, even on the lower tiers.
+        if self.level != ARCHITECT
+            && (self.corp()
+                || !self
+                    .rig()
+                    .chain(install)
+                    .any(|p| !p.suppressed && rules(p).is_some_and(uses_grip)))
+        {
             return None;
         }
         let mut budget = Budget {
             aids: Vec::new(),
             tools: Vec::new(),
             pool: Pool {
-                viruses: self.rig().map(|p| p.counters.virus).sum(),
+                viruses: self.rig().chain(install).map(|p| p.counters.virus).sum(),
                 grip,
                 clicks: clicks.max(0),
                 weaken: 0,
@@ -381,7 +407,7 @@ impl Seat<'_> {
             budget.aids.push(aid);
         }
         let mut sacrifice = false;
-        for piece in self.rig().filter(|p| !p.suppressed) {
+        for piece in self.rig().chain(install).filter(|p| !p.suppressed) {
             let Some(d) = rules(piece) else {
                 continue;
             };
@@ -417,7 +443,8 @@ impl Seat<'_> {
             }
             limited |= shared
                 || d.breaker.is_some_and(|b| {
-                    matches!(b.payment, BreakPayment::Power(_) | BreakPayment::Virus(_))
+                    b.pump.counter().is_some()
+                        || matches!(b.payment, BreakPayment::Power(_) | BreakPayment::Virus(_))
                 })
                 || uses_grip(d);
             budget.tools.push(piece);
@@ -461,8 +488,9 @@ impl Seat<'_> {
             ..Search::default()
         };
         search.visit(&mut budget.pool, &menus, Total::default());
-        Some(Plan(
-            steps
+        Some(Plan {
+            spare_weaken: search.spare_weaken,
+            layers: steps
                 .into_iter()
                 .zip(
                     search
@@ -471,7 +499,7 @@ impl Seat<'_> {
                         .map(|p| p.map(|p| budget.payment(&p))),
                 )
                 .collect(),
-        ))
+        })
     }
 
     pub(super) fn use_allocation(&self) -> Option<usize> {
@@ -528,20 +556,18 @@ impl Seat<'_> {
                     && a.direct_break().is_some()
             });
         }
-        if pay.grip > 0 {
-            return self.view.offers.iter().position(|a| {
-                a.kind == "ability" && a.card.as_deref() == pay.tool && a.break_quote.is_none()
-            });
-        }
         let source = pay.tool?;
         if run.phase == "encounter-ice"
-            && (pay.virus > 0 || pay.power > 0 && self.extra_break_price().is_some())
+            && (pay.grip > 0
+                || pay.virus > 0
+                || pay.power > 0 && self.extra_break_price().is_some())
             && !menu
                 .iter()
                 .any(|a| a.auto_break && a.card.as_deref() == Some(source))
         {
-            // A counter-funded pump can open a manual break, and the
-            // first selective break can unlock a cheaper follow-up.
+            // Pump only during the encounter and only until a break
+            // is offered. An early pump can consume the last grip
+            // card needed for the actual break.
             let offered = || {
                 menu.iter()
                     .enumerate()
@@ -553,7 +579,9 @@ impl Seat<'_> {
                 })
                 .or_else(|| {
                     offered().find(|(_, a)| {
-                        a.pump_strength > 0 || a.direct_ability().and_then(viruses::boost).is_some()
+                        a.pump_strength > 0
+                            || a.direct_ability().and_then(viruses::boost).is_some()
+                            || pay.grip > 0 && a.direct_ability().is_some_and(grip_boost)
                     })
                 })
                 .map(|(index, _)| index);

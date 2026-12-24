@@ -152,6 +152,8 @@ pub struct Observation {
     pub window: Option<&'static str>,
     pub corp: Player,
     pub runner: Player,
+    /// Public damage attempts this turn, including fully prevented hits.
+    pub damage_attempts: u8,
     /// Only the acting player's hand. Other hands contribute a count only.
     pub hand: Vec<Card>,
     pub servers: Vec<Server>,
@@ -296,6 +298,10 @@ pub struct Player {
 }
 
 impl Observation {
+    pub fn damage_attempted(&self, kind: trace7_cards::behavior::Damage) -> bool {
+        self.damage_attempts & crate::prevention::attempt_bit(kind) != 0
+    }
+
     /// Only public counters and point history enter printed damage and tag
     /// instructions. A planned move changes physical tags, not modifiers.
     pub fn combat_facts(&self, physical: i64) -> trace7_cards::combat::Facts {
@@ -662,6 +668,17 @@ pub enum Toll {
     TrashCard,
     TrashProgram,
     EndRun,
+}
+
+impl Toll {
+    fn damage(kind: trace7_cards::behavior::Damage, amount: u8) -> Self {
+        use trace7_cards::behavior::Damage;
+        match kind {
+            Damage::Net => Self::Damage(amount),
+            Damage::Core => Self::CoreDamage(amount),
+            Damage::Meat => Self::MeatDamage(amount.into()),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

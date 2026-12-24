@@ -25,36 +25,41 @@ pub(super) fn virus_on_central(piece: &Seen) -> i64 {
 impl Seat<'_> {
     pub(super) fn mark_breach(&self) -> Option<usize> {
         let f = self.view.focus.as_ref()?;
-        if self.view.phase != "choice"
-            || self.view.run.is_some()
-            || !matches!(
-                rules(f)?.alternative_breach,
-                Some(AlternativeBreach::GainFirstChosen(_))
-            )
-        {
+        if self.view.phase != "choice" || self.view.run.is_some() {
             return None;
         }
-        let cheap = !self.view.corp.discard.iter().any(agenda)
-            && self
-                .server("archives")
-                .ice
-                .iter()
-                .try_fold(0i64, |total, ice| {
-                    Some(
-                        total
-                            + if ice.rezzed {
-                                self.route_price(ice)?
-                            } else {
-                                2
-                            },
-                    )
-                })
-                .is_some_and(|fee| fee < 2);
-        let mode = if cheap { "archives" } else { "skip" };
+        let AlternativeBreach::GainFirstChosen(gain) = rules(f)?.alternative_breach? else {
+            return None;
+        };
+        let mode = if self.profitable_assignment(i64::from(gain)) {
+            "archives"
+        } else {
+            "skip"
+        };
         self.view
             .offers
             .iter()
             .position(|a| a.kind == "choice" && a.mode.as_deref() == Some(mode))
+    }
+
+    /// Use the same route at install and assignment. A visible agenda
+    /// needs a real breach and an uncertain layer can use up the payout.
+    pub(super) fn profitable_assignment(&self, gain: i64) -> bool {
+        !self.view.corp.discard.iter().any(agenda)
+            && self
+                .server("archives")
+                .ice
+                .iter()
+                .try_fold(0i64, |fee, ice| {
+                    Some(
+                        fee + if ice.rezzed {
+                            self.route_price(ice)?
+                        } else {
+                            2
+                        },
+                    )
+                })
+                .is_some_and(|fee| fee < gain)
     }
 
     pub(crate) fn breach_reward(&self, server: &str) -> Option<i64> {

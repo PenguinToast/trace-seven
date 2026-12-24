@@ -492,3 +492,268 @@ fn fetch_a_second_hit_and_keep_both_through_discard_for_the_next_tagged_turn() {
     drive(&mut t);
     assert_eq!(t.game.winner, Some(Corp));
 }
+
+#[test]
+fn keep_both_tags_until_the_second_hit_is_ready() {
+    let mut t = setup(9, 2, 4, &["end_of_the_line"], 1);
+    let held = t.game.corp.hand[0].uid;
+    *t.own.get_mut(&id("end_of_the_line").unwrap()).unwrap() += 1;
+    let second = t.top("end_of_the_line");
+    t.turn(1);
+    assert!(t.in_hq(held));
+    assert_eq!(t.game.runner.tags, 2);
+    t.next_turn();
+    if !t.in_hq(second) {
+        t.apply(Action::Draw);
+        t.settle();
+    }
+    t.turn(2);
+    assert_eq!(t.game.winner, Some(Corp));
+}
+
+#[test]
+fn bank_the_one_tag_trace_for_two_qualifying_hits() {
+    let mut t = setup(10, 0, 5, &["sea_source", "scorched_earth"], 2);
+    t.game.successful_last_turn = true;
+    t.game.runner.credits = 0;
+    let tag = t.game.corp.hand[1].uid;
+    *t.own.get_mut(&id("scorched_earth").unwrap()).unwrap() += 1;
+    t.turn(2);
+    assert!(t.in_hq(tag));
+    t.next_turn();
+    t.add("scorched_earth");
+    t.turn(3);
+    assert_eq!(t.game.winner, Some(Corp));
+}
+
+#[test]
+fn the_pair_must_exhaust_prevention_before_it_can_exceed_the_grip() {
+    for (armor, bank, lethal) in [(4, 10, false), (3, 9, false), (3, 10, true)] {
+        let mut t = setup(
+            bank,
+            0,
+            4,
+            &["measured_response", "measured_response", "hedge_fund"],
+            2,
+        );
+        t.game.successful_last_turn = true;
+        t.game.runner.points = 4;
+        t.game.runner.credits = 0;
+        let plate = t.rig("plascrete_carapace");
+        t.game.piece_mut(plate).unwrap().power = armor;
+        assert_eq!(
+            t.pick().id == id("measured_response").ok(),
+            lethal,
+            "{armor}, {bank}"
+        );
+        if lethal {
+            t.turn(2);
+            assert_eq!(t.game.winner, Some(Corp));
+        }
+    }
+}
+
+#[test]
+fn a_prevented_attempt_still_exhausts_first_hit_protection() {
+    let mut t = setup(7, 0, 0, &["neural_emp", "neural_emp"], 2);
+    t.rig("net_shield");
+    t.game.ran_last_turn = true;
+    t.game.runner.credits = 2;
+    t.choose(|a| a.kind == "play" && a.id == id("neural_emp").ok());
+    t.apply(Action::Answer(true));
+    t.settle();
+    assert_eq!(t.game.runner.credits, 1);
+    assert!(t.game.winner.is_none());
+    assert!(!t.observe().corp.net_selection_used);
+    assert_eq!(t.pick().id, id("neural_emp").ok());
+    t.act();
+    assert_eq!(t.game.winner, Some(Corp));
+}
+
+#[test]
+fn count_the_credit_defense_once_across_repeated_net_hits() {
+    for (funds, grip, win) in [(2, 1, true), (3, 1, false), (3, 0, true), (6, 0, false)] {
+        let mut t = setup(7, 0, grip, &["neural_emp", "neural_emp", "hedge_fund"], 2);
+        t.rig("feedback_filter");
+        t.game.ran_last_turn = true;
+        t.game.runner.credits = funds;
+        assert_eq!(t.pick().id == id("neural_emp").ok(), win, "{funds}, {grip}");
+    }
+}
+
+#[test]
+fn mix_a_post_run_hit_only_if_the_runner_cannot_buy_it_off() {
+    for (success, threat, cash, armor, lethal) in [
+        (true, 4, 7, 2, true),
+        (false, 4, 7, 2, false),
+        (true, 3, 7, 2, false),
+        (true, 4, 8, 2, false),
+        (true, 4, 7, 3, false),
+    ] {
+        let mut t = setup(
+            8,
+            1,
+            5,
+            &["end_of_the_line", "measured_response", "hedge_fund"],
+            2,
+        );
+        t.game.successful_last_turn = success;
+        t.game.runner.points = threat;
+        t.game.runner.credits = cash;
+        let plate = t.rig("plascrete_carapace");
+        t.game.piece_mut(plate).unwrap().power = armor;
+        let choice = t.pick().id;
+        let attack = [id("measured_response").ok(), id("end_of_the_line").ok()].contains(&choice);
+        assert_eq!(
+            attack, lethal,
+            "{success} {threat} {cash} {armor} {choice:?}"
+        );
+        if lethal {
+            t.turn(2);
+            assert_eq!(t.game.winner, Some(Corp));
+        }
+    }
+}
+
+#[test]
+fn a_differently_named_hit_can_exploit_the_second_tag() {
+    for (next, spent, bank) in [
+        ("high_profile_target", false, true),
+        ("end_of_the_line", true, false),
+        ("send_a_message", false, false),
+    ] {
+        let mut t = setup(10, 2, 5, &["end_of_the_line"], 1);
+        if spent {
+            archive(&mut t, next)
+        } else {
+            t.top(next);
+            *t.own.entry(id(next).unwrap()).or_default() += 1;
+        }
+        let original = t.game.corp.hand[0].uid;
+        t.turn(1);
+        assert_eq!(t.in_hq(original), bank, "{next}, spent {spent}");
+        if bank {
+            t.next_turn();
+            if !t.game.corp.hand.iter().any(|p| p.id.name() == next) {
+                t.apply(Action::Draw);
+                t.settle();
+            }
+            t.turn(2);
+            assert_eq!(t.game.winner, Some(Corp));
+        }
+    }
+}
+
+#[test]
+fn release_a_start_hit_when_the_paid_follow_up_survives_defenses() {
+    for (tags, bank, runner, armor, win) in [
+        (1, 7, 2, 0, true),
+        (0, 7, 2, 0, false),
+        (1, 7, 3, 0, false),
+        (1, 7, 2, 1, false),
+        (1, 0, 2, 0, false),
+    ] {
+        let mut t = setup(bank, tags, 5, &["end_of_the_line"], 3);
+        t.rig("feedback_filter");
+        if armor > 0 {
+            let plate = t.rig("plascrete_carapace");
+            t.game.piece_mut(plate).unwrap().power = armor;
+        }
+        t.game.runner.credits = runner;
+        t.put("reaper_function", "new");
+        super::turn_assets::start(&mut t);
+        assert_eq!(
+            t.game.runner.hand.len(),
+            if win { 3 } else { 5 },
+            "{tags}, {bank}, {runner}, {armor}"
+        );
+        if win {
+            t.turn(3);
+            assert_eq!(t.game.winner, Some(Corp));
+        }
+    }
+}
+
+#[test]
+fn combine_distinct_upkeep_sources_after_visible_net_prevention() {
+    for (assets, grip, bank, win) in [
+        (1, 2, 2, false),
+        (2, 3, 2, true),
+        (2, 3, 3, false),
+        (3, 5, 2, true),
+    ] {
+        let mut t = setup(15, 0, grip, &[], 3);
+        t.rig("feedback_filter");
+        t.game.runner.credits = bank;
+        for _ in 0..assets {
+            t.put("reaper_function", "new");
+        }
+        t.game.reopen_response(Runner).unwrap();
+        t.game.phase = Phase::Start;
+        t.settle();
+        assert_eq!(t.game.winner == Some(Corp), win, "{assets} {grip} {bank}");
+        if !win {
+            assert_eq!(t.game.runner.hand.len(), grip);
+        }
+    }
+}
+
+#[test]
+fn scored_damage_bonus_changes_the_hit_but_not_the_buyout() {
+    for (cash, win) in [(7, true), (8, false)] {
+        let mut t = setup(5, 0, 4, &["measured_response", "hedge_fund"], 1);
+        let mut agenda = t.copy("the_cleaners");
+        agenda.faceup = true;
+        agenda.score_value = agenda.id.card().points;
+        t.game.corp.points = agenda.score_value.unwrap();
+        t.game.corp.scored.push(agenda);
+        t.game.successful_last_turn = true;
+        t.game.runner.points = 4;
+        t.game.runner.credits = cash;
+        assert_eq!(t.pick().id == id("measured_response").ok(), win);
+        t.turn(1);
+        assert_eq!(t.game.winner == Some(Corp), win);
+    }
+}
+
+#[test]
+fn upkeep_armor_only_stops_the_matching_kind() {
+    for (power, win) in [(1, true), (2, false)] {
+        let mut t = setup(15, 0, 3, &[], 3);
+        let plate = t.rig("plascrete_carapace");
+        t.game.piece_mut(plate).unwrap().power = power;
+        let scaled = t.put("clearinghouse", "new");
+        t.game.piece_mut(scaled).unwrap().advancement = 3;
+        t.put("reaper_function", "new");
+        t.game.reopen_response(Runner).unwrap();
+        t.game.phase = Phase::Start;
+        t.settle();
+        assert_eq!(t.game.winner == Some(Corp), win);
+        if !win {
+            assert_eq!(t.game.runner.hand.len(), 3);
+        }
+    }
+}
+
+#[test]
+fn a_known_draw_completes_the_post_run_pair_only_while_its_window_is_live() {
+    let response = id("measured_response").unwrap();
+    for (success, cash, grip, funded, win) in [
+        (true, 7, 5, 10, true),
+        (true, 8, 5, 10, false),
+        (false, 7, 5, 10, false),
+        (true, 7, 5, 9, false),
+        (true, 8, 3, 10, true),
+        (true, 16, 3, 10, false),
+        (true, 8, 3, 9, false),
+    ] {
+        let mut t = setup(funded, 0, grip, &["measured_response"], 3);
+        t.game.successful_last_turn = success;
+        t.game.runner.points = 4;
+        t.game.runner.credits = cash;
+        let v = t.observe();
+        let seat = Seat::new(&v, &t.memory, t.context());
+        assert_eq!(seat.winning_damage_draw(&[Some(response)], 1, 2, 0), win);
+        assert!(!seat.winning_damage_draw(&[None], 1, 2, 0));
+    }
+}

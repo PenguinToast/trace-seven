@@ -8,6 +8,8 @@ use crate::limits::{TurnLimit, Usage};
 use crate::reactions::Quote;
 use crate::shared::prelude::*;
 
+const REAPER_DAMAGE: u8 = 2;
+const TRASH_FOR_NET: crate::TurnQuestion = crate::TurnQuestion::TrashForNetDamage(REAPER_DAMAGE);
 const BLADDERWORT_INCOME: i16 = 1;
 const DAMAGE_THRESHOLD: i16 = 4;
 
@@ -304,11 +306,17 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             triggers: &[crate::Trigger::preview(
                 Event::TurnStarted,
-                crate::TurnQuestion::TrashForNetDamage(2),
+                TRASH_FOR_NET,
                 |_| {
-                    public_question(Number("Trash to do {0} net damage?", 2), |g| {
-                        g.queue(&[Effect::TrashSelf, Effect::Damage(Damage::Net, 2)])
-                    })
+                    public_question(
+                        Number("Trash to do {0} net damage?", REAPER_DAMAGE.into()),
+                        |g| {
+                            let hit = TRASH_FOR_NET
+                                .trash_damage(0)
+                                .ok_or("Invalid damage question")?;
+                            g.queue(&[Effect::TrashSelf, hit])
+                        },
+                    )
                 },
             )],
             ..Definition::EMPTY

@@ -129,8 +129,15 @@ impl Seat<'_> {
             }
             // A player can jack out before a later encounter. Compare
             // marginal pressure only if both purchases remain possible.
-            let baseline = if pass.paid <= after { pass.tax } else { 0. };
-            if !on_rez && !bypass && !stops && !held && price > 0 && pay.tax <= baseline {
+            // Spending a grip card costs a future draw. Count it here
+            // without charging it again to the Runner's credit pool.
+            let pressure = |g: Guard| g.tax + g.grip as f64;
+            let baseline = if pass.paid <= after {
+                pressure(pass)
+            } else {
+                0.
+            };
+            if !on_rez && !bypass && !stops && !held && price > 0 && pressure(pay) <= baseline {
                 return 0;
             }
         }

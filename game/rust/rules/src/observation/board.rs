@@ -863,6 +863,7 @@ impl Game {
             window: self.window(),
             corp: b.player_stats(Corp),
             runner: b.player_stats(Runner),
+            damage_attempts: self.runner_state.damage_attempts,
             hand: b
                 .hand(seat)
                 .flatten()

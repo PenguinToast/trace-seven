@@ -246,3 +246,39 @@ fn a_known_miss_but_not_a_hidden_reversal_changes_the_winning_estimate() {
     assert!((single / certain - 1. / 40.).abs() < 1e-9);
     assert!((triple / certain - 3. / 40.).abs() < 1e-9);
 }
+
+#[test]
+fn evidence_of_a_protected_hand_does_not_turn_known_misses_into_prizes() {
+    let mut p = access_position(json!({
+        "corp":{"hand":["offworld_office","hedge_fund"], "deck":["hedge_fund","hedge_fund","offworld_office"]},
+        "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    p.game.corp.deck.truncate(3);
+    p.game.runner.points = p.game.goal - 2;
+    p.opponent =
+        serde_json::from_value(json!({"offworld_office":2,"hedge_fund":3,"ice_wall":1})).unwrap();
+    let mut v = p.observe();
+    let read = |v: &Observation, held: &[&str]| {
+        let mut m = p.memory.observed(v);
+        m.knowledge.remember_public(&[], held);
+        let s = Seat::new(v, &m, p.context());
+        s.hq_win_density(s.server("hq"))
+    };
+    let neutral = read(&v, &[]);
+    v.hq_changes
+        .recent
+        .push((v.corp_draws, trace7_rules::observation::HqChange::HiddenIce));
+    v.hq_changes.count += 1;
+    let blind = read(&v, &[]);
+    assert!(blind > 2. / 5.);
+    assert!(read(&v, &["hedge_fund"]) < 0.5);
+    assert_eq!(read(&v, &["hedge_fund", "hedge_fund"]), 0.);
+    v.hq_changes.recent.push((
+        v.corp_draws,
+        trace7_rules::observation::HqChange::Seen(id("hedge_fund").unwrap()),
+    ));
+    v.hq_changes.count += 1;
+    assert!(read(&v, &[]) < blind);
+    v.corp_draws += 8;
+    assert_eq!(read(&v, &[]), neutral);
+}

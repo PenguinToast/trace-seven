@@ -286,3 +286,180 @@ fn save_the_fujii_steal_until_every_advanceable_alternative_is_visible() {
     assert_eq!(read(&p).advanceable_alternatives, 0);
     assert_eq!(p.pick().server.as_deref(), Some("remote1"));
 }
+
+#[test]
+fn fund_a_fresh_charged_fracter_before_the_incumbent_score() {
+    let mut p = remote(
+        json!({
+            "clicks":3,
+            "runner":{"credits":3,"hand":["cerberus_lady_h1","surfer","surfer","surfer"]},
+            "corp":{"credits":6,"scored":["offworld_office","offworld_office"],
+                      "hand":["hedge_fund"],"deck":["hedge_fund","project_atlas"]},
+            "servers":[{"id":"remote1","ice":["wall_of_static"],
+                 "root":[{"id":"offworld_office","rezzed":false,"counters":{"advancement":1}}]}]
+        }),
+        &[
+            ("offworld_office", 3),
+            ("wall_of_static", 1),
+            ("hedge_fund", 11),
+            ("project_atlas", 2),
+        ],
+    );
+    let next = p.step();
+    assert_eq!(next.kind, "credit", "{next:?}");
+    settle(&mut p);
+    let next = p.step();
+    assert_eq!(next.id, Some(id("cerberus_lady_h1").unwrap()), "{next:?}");
+    settle(&mut p);
+    let next = p.step();
+    assert_eq!(next.server.as_deref(), Some("remote1"), "{next:?}");
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+}
+
+#[test]
+fn a_fresh_breaker_spends_each_starting_counter_only_once() {
+    // One spends two counters on the break, the other on boosts.
+    for (solver, guard) in [
+        ("cerberus_lady_h1", "spiderweb"),
+        ("propeller", "wall_of_static"),
+    ] {
+        let p = remote(
+            json!({
+              "runner":{"credits":15,"hand":[solver,"surfer"]},
+              "servers":[{"id":"remote1","ice":[guard,guard,guard],
+                "root":[{"id":"offworld_office","rezzed":false,"counters":{"advancement":1}}]}]
+            }),
+            &[("offworld_office", 3), (guard, 3)],
+        );
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let site = seat.server("remote1");
+        let tool = seat.charged_tool(id(solver).unwrap(), site, None);
+        let quote = |n: usize, event| {
+            seat.approach_cost(
+                &site.id,
+                site.ice[..n].iter(),
+                11,
+                1,
+                0,
+                Some(crate::runner::routes::Entry {
+                    event,
+                    clicks: 2,
+                    cash: 11,
+                    pending_install: false,
+                    setup: crate::runner::preparation::Step {
+                        install: Some(&tool),
+                        ..Default::default()
+                    },
+                }),
+            )
+        };
+        assert!(quote(2, None).is_some());
+        assert!(quote(3, None).is_none());
+        assert!(quote(3, Some(id("inside_job").unwrap())).is_some());
+    }
+}
+
+#[test]
+fn a_projected_discard_breaker_needs_another_card_to_pay_the_break() {
+    let p = remote(
+        json!({
+            "runner":{"credits":6,"hand":["faust"]},
+            "servers":[{"id":"remote1","ice":["ice_wall"],
+                "root":[{"id":"offworld_office","rezzed":false}]}]
+        }),
+        &[("offworld_office", 3), ("ice_wall", 1)],
+    );
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let site = seat.server("remote1");
+    let tool = seat.charged_tool(id("faust").unwrap(), site, None);
+    let quote = |grip| {
+        seat.approach_cost(
+            &site.id,
+            site.ice.iter(),
+            3,
+            grip,
+            0,
+            Some(crate::runner::routes::Entry {
+                event: None,
+                clicks: 2,
+                cash: 3,
+                pending_install: false,
+                setup: crate::runner::preparation::Step {
+                    install: Some(&tool),
+                    ..Default::default()
+                },
+            }),
+        )
+    };
+    assert!(quote(0).is_none());
+    assert_eq!(quote(1).unwrap().grip, 0);
+}
+
+#[test]
+fn put_a_search_program_on_the_board_before_the_scoring_window_closes() {
+    let mut p = remote(
+        json!({
+            "clicks":2,
+            "runner":{"credits":6,"hand":["self_modifying_code","sure_gamble"],"deck":["surfer","surfer","corroder"]},
+            "corp":{"credits":6,"scored":["offworld_office","offworld_office"],
+                      "hand":["hedge_fund"],"deck":["hedge_fund","project_atlas"]},
+            "servers":[{"id":"remote1","ice":["wall_of_static"],
+                 "root":[{"id":"offworld_office","rezzed":false,"counters":{"advancement":1}}]}]
+        }),
+        &[
+            ("offworld_office", 3),
+            ("wall_of_static", 1),
+            ("hedge_fund", 11),
+            ("project_atlas", 2),
+        ],
+    );
+    for p0 in p.game.runner.hand.iter().chain(&p.game.runner.deck) {
+        *p.own.entry(p0.id).or_default() += 1;
+    }
+    let next = p.step();
+    assert_eq!(
+        next.id,
+        Some(id("self_modifying_code").unwrap()),
+        "{next:?}"
+    );
+    settle(&mut p);
+    let next = p.step();
+    assert_eq!(next.server.as_deref(), Some("remote1"), "{next:?}");
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+}
+
+#[test]
+fn save_two_credits_for_a_bypass_before_the_corp_scores() {
+    for ice in ["ice_wall", "wall_of_static"] {
+        let mut p = remote(
+            json!({
+               "clicks":3,
+               "runner":{"credits":0,"hand":["inside_job","inside_job","inside_job","inside_job"]},
+               "corp":{"credits":8,"scored":["offworld_office","offworld_office"],
+                       "deck":["hedge_fund","project_atlas"],"hand":["hedge_fund"]},
+               "servers":[{"id":"remote1","ice":[{"id":ice,"rezzed":false}],
+                 "root":[{"id":"offworld_office","rezzed":false,"counters":{"advancement":2}}]}]
+            }),
+            &[
+                ("offworld_office", 3),
+                ("project_atlas", 2),
+                ("hedge_fund", 11),
+                ("ice_wall", 3),
+                ("wall_of_static", 3),
+            ],
+        );
+        for _ in 0..2 {
+            let bank = p.step();
+            settle(&mut p);
+            assert_eq!(bank.kind, "credit", "{bank:?}");
+        }
+        let offer = p.step();
+        assert_eq!(offer.id, Some(id("inside_job").unwrap()), "{offer:?}");
+        settle(&mut p);
+        assert_eq!(p.game.runner.points, 2);
+    }
+}

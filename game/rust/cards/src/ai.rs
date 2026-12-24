@@ -86,6 +86,8 @@ pub enum Hint {
     /// Reimburses each click spent during a run only after the run ends.
     ReimburseClicksOnSuccess,
     DeferredIncome,
+    /// Instructions offered by the optional turn-start refill.
+    StartRefill(&'static [crate::Effect]),
     /// Each copy pays out independently, even with another copy installed.
     IndependentIncome,
     FlexibleIncome,
@@ -94,6 +96,8 @@ pub enum Hint {
     RunFunding,
     /// Remove this installed tool on encounter to reduce ice strength.
     RemoveToWeaken(i16),
+    /// Using this tool to break a subroutine forfeits access this run.
+    BreakPreventsAccess,
     /// Forfeit this scored agenda to remove that many remaining Runner
     /// clicks, provided the full amount is available.
     ForfeitToDenyClicks(u8),
@@ -103,6 +107,8 @@ pub enum Hint {
     TaggedAfterSuccess(u16),
     /// Compare this operation by its net return after the offered play cost.
     NetIncome,
+    /// The played operation pays one credit per item in this count.
+    IncomeCount(crate::behavior::Count),
     DenyStealForTurn,
 
     DrainGripOnScore,

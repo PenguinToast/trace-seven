@@ -325,3 +325,35 @@ fn choose_clicks_then_keep_the_breach_after_restoring_each_real_prompt() {
     assert_eq!(p.game.runner.tags, 0);
     assert_eq!(p.game.runner.clicks, 2);
 }
+
+#[test]
+fn a_run_end_hit_spends_a_card_before_the_retry_on_every_exit() {
+    let mut p = Pilot::open(json!({
+        "side":"runner","clicks":4,
+        "corp":{"credits":5,"identity":"the_syndicate_profit_over_principle","deck":["hedge_fund"]},
+        "runner":{"credits":5,"identity":"the_catalyst_convention_breaker","hand":["stimhack","sure_gamble"],"deck":["diesel"]}
+    }));
+    p.until_action();
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let mut run = attack(&s, "hq", Some("stimhack"));
+    assert_eq!(run.left.hand, 1);
+    assert_eq!(run.left.temporary, 9);
+    for kind in [End::Access, End::Jack, End::Stop] {
+        run.stopped = kind == End::Stop;
+        let end = pick(&run, kind);
+        let again = end.close().unwrap().retry().unwrap();
+        assert_eq!(again.left.hand, 0);
+        assert_eq!(again.left.temporary, 0);
+    }
+    run.left.hand = 0;
+    assert!(pick(&run, End::Stop).close().is_none());
+
+    p.game.corp.identity.id = id("reboot_echo_memvaults_reality_reimagined").unwrap();
+    p.game.corp.identity.face = 1;
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let mut run = attack(&s, "hq", Some("stimhack"));
+    run.left.hand = 0;
+    assert_eq!(pick(&run, End::Jack).close().unwrap().left.hand, 0);
+}

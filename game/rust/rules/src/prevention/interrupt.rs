@@ -34,7 +34,7 @@ pub fn tags(g: &Game) -> u16 {
 
 pub(crate) fn first_threat(g: &Game) -> bool {
     let state = &g.runner_state;
-    if state.damage_attempts & 1 == 0 {
+    if state.damage_attempts & super::attempt_bit(Damage::Net) == 0 {
         state.tag_attempts == 1
     } else {
         state.tag_attempts == 0

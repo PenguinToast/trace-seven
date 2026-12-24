@@ -1,0 +1,229 @@
+//! Compare opening resources with the first turn's threats. Deck
+//! registrations describe possible replies, never the hand actually dealt.
+use super::*;
+use trace7_rules::cards::{Event, effects};
+
+impl Seat<'_> {
+    /// Two install-turn scores can avoid a scoring remote entirely.
+    /// A first score that replaces its credits leaves the second funded.
+    fn consecutive_scores(&self) -> bool {
+        let mut funded = false;
+        for p in self.hand.iter().filter(agenda) {
+            let Some(id) = p.print() else { return false };
+            let Some(need) = id.card().advancement.map(i64::from) else {
+                return false;
+            };
+            if need > 2
+                || need > self.credits
+                || self.blocks_same_turn_score(p)
+                || definition(id).is_none_or(|d| {
+                    d.requirement.is_some()
+                        || d.scoring.is_some_and(|s| s.cost_restriction.is_some())
+                })
+            {
+                return false;
+            }
+            let gain: i64 = effects(id, Event::Scored)
+                .filter_map(|e| e.credit_gain().map(i64::from))
+                .sum();
+            funded |= gain >= need;
+        }
+        funded
+    }
+
+    /// Draw and conditional income can support an early specialist.
+    /// Check whether the public registration contains a relevant guard
+    /// and whether returning this hand leaves any chance of upgrading.
+    fn lacks_opening_plan(&self) -> bool {
+        let (Some(own), Some(corp)) = (self.own, self.opponent) else {
+            return false;
+        };
+        let funds = |id: PrintId| {
+            let Some(d) = definition(id) else {
+                return false;
+            };
+            let fee = i64::from(id.card().cost.unwrap_or(0));
+            fee <= self.credits
+                && (d
+                    .ai
+                    .iter()
+                    .any(|h| matches!(h, Hint::IndependentIncome | Hint::DeferredIncome))
+                    || id.card().kind == Kind::Event
+                        && !d.has_play_restrictions()
+                        && d.refill()
+                            .is_some_and(|p| p.variable.is_none() && p.credits - fee >= 3))
+        };
+        let hand = || self.hand.iter().filter_map(Seen::print);
+        if hand().any(funds) {
+            return false;
+        }
+        let guards: Vec<_> = corp
+            .iter()
+            .filter_map(|(&id, &n)| {
+                let print = id.card();
+                let d = definition(id)?;
+                if n == 0
+                    || print.kind != Kind::Ice
+                    || i64::from(print.cost?) > self.view.corp.credits
+                    || d.rez_cost.is_some_and(|rule| rule.requires_forfeit())
+                    || d.ice.is_some_and(|ice| ice.break_clicks > 0)
+                    || d.modifiers.contains(&Modifier::BreakWithGrip)
+                {
+                    return None;
+                }
+                trace7_rules::observation::row::printed_rows(id, None)
+                    .iter()
+                    .any(|r| r.effect.end == Some("run") || r.effect.no_steal)
+                    .then_some(print)
+            })
+            .collect();
+        if guards.is_empty() {
+            return false;
+        }
+        // Leave at least one credit to operate the breaker. Class
+        // coverage is evidence of a useful install, not a free passage.
+        let specialist = |id: PrintId| {
+            let Some(b) = definition(id).and_then(|d| d.breaker) else {
+                return false;
+            };
+            i64::from(id.card().cost.unwrap_or(0)) < self.credits
+                && b.class
+                    .subtype()
+                    .is_some_and(|kind| guards.iter().any(|ice| ice.has_subtype(kind)))
+        };
+        !hand().any(specialist)
+            && own
+                .iter()
+                .any(|(&id, &n)| n > 0 && (funds(id) || specialist(id)))
+    }
+
+    pub(super) fn redraw(&self) -> bool {
+        if self.level == APPRENTICE || self.hand.is_empty() {
+            return false;
+        }
+        if self.corp() {
+            let count = self.hand.iter().filter(agenda).count();
+            if count >= 3 {
+                return true;
+            }
+            if self.view.servers.iter().any(|s| !s.ice.is_empty()) {
+                return false;
+            }
+            return !self
+                .hand
+                .iter()
+                .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Ice))
+                || count == 2 && self.level == ARCHITECT && !self.consecutive_scores();
+        }
+        !self.hand.iter().filter_map(rules).any(|d| {
+            income(d)
+                || d.refill().is_some_and(|terms| terms.draw >= 3)
+                || d.pays_after_run()
+                || d.ai.iter().any(|h| matches!(h, Hint::ExtraDraw))
+        }) || self.lacks_opening_plan()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{position, rezzed_ice};
+    use trace7_rules::{Side, id};
+
+    fn opening(side: Side, hand: [&str; 5]) -> Observation {
+        let mut v = position(side, "mulligan");
+        v.offers = ["keep", "mulligan"]
+            .into_iter()
+            .map(|kind| Offer {
+                kind,
+                ..Default::default()
+            })
+            .collect();
+        v.corp.credits = 5;
+        v.runner.credits = 5;
+        v.hand = hand
+            .into_iter()
+            .map(|name| Seen {
+                id: Some(id(name).unwrap()),
+                ..Default::default()
+            })
+            .collect();
+        v
+    }
+
+    #[test]
+    fn distinguish_two_funded_scores_from_two_exposed_prizes() {
+        let mut v = opening(
+            Side::Corp,
+            [
+                "project_atlas",
+                "project_atlas",
+                "ice_wall",
+                "hedge_fund",
+                "enigma",
+            ],
+        );
+        let pick = |v: &Observation, level| {
+            decide(
+                v,
+                &Memory::default(),
+                Context {
+                    level,
+                    practice: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .index
+        };
+        assert_eq!(pick(&v, ARCHITECT), 1);
+        assert_eq!(pick(&v, 1), 0);
+        v.servers.push(Server {
+            ice: vec![rezzed_ice("enigma", "gate")],
+            ..Default::default()
+        });
+        assert_eq!(pick(&v, ARCHITECT), 0);
+        v.servers.clear();
+        for i in 0..2 {
+            v.hand[i].id = Some(id("hostile_takeover").unwrap());
+        }
+        assert_eq!(pick(&v, ARCHITECT), 0);
+        v.corp.credits = 1;
+        assert_eq!(pick(&v, ARCHITECT), 1);
+    }
+
+    #[test]
+    fn a_run_payout_needs_an_answer_to_the_opponents_opening_guard() {
+        let mut v = opening(
+            Side::Runner,
+            ["bravado", "corroder", "jailbreak", "surfer", "surfer"],
+        );
+        let own = List::from([(id("sure_gamble").unwrap(), 3)]);
+        let pick = |v: &Observation, guard, own: &List| {
+            let corp = List::from([(id(guard).unwrap(), 3)]);
+            decide(
+                v,
+                &Memory::default(),
+                Context {
+                    level: ARCHITECT,
+                    practice: true,
+                    own: Some(own),
+                    opponent: Some(&corp),
+                    roll: None,
+                },
+            )
+            .unwrap()
+            .index
+        };
+        assert_eq!(pick(&v, "ice_wall", &own), 0);
+        assert_eq!(pick(&v, "enigma", &own), 1);
+        assert_eq!(pick(&v, "tollbooth", &own), 0);
+        // Without an upgrade in the deck, keep the current hand.
+        assert_eq!(
+            pick(&v, "enigma", &List::from([(id("corroder").unwrap(), 3)])),
+            0
+        );
+        v.hand[0].id = Some(id("sure_gamble").unwrap());
+        assert_eq!(pick(&v, "enigma", &own), 0);
+    }
+}

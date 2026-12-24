@@ -42,6 +42,7 @@ impl<'a> Arrival<'a> {
             r.left.hand -= damage;
             r.left.cash += gain;
         }
+        r.left.hand -= routes::exit_damage(r.via).against(s, r.left.hand).cards;
         if r.left.hand < 0 {
             return None;
         }

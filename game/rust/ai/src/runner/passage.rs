@@ -335,6 +335,17 @@ impl Seat<'_> {
             .and_then(|id| self.bypass_passage(site, id))
             .is_some()
     }
+    pub(super) fn automatic_bypass(&self, via: Option<PrintId>) -> Option<PrintId> {
+        self.opponent?;
+        // After payment the destination picker has already moved the
+        // event out of the grip. Its bypass still applies to the run.
+        let source = via.or_else(|| {
+            self.view.pending_run.as_ref()?;
+            self.memory.runs.pending_source(self.view)
+        })?;
+        definition(source)?.run_notes.automatic.map(|_| source)
+    }
+
     pub(super) fn bypass_passage(&self, site: &Server, via: PrintId) -> Option<Approach> {
         let notes = &definition(via)?.run_notes;
         if notes.bypasses.is_empty() && notes.automatic.is_none()

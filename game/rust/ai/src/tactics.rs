@@ -15,6 +15,7 @@ pub(super) struct Strike {
     pub damage: i64,
     pub tags: i64,
     meat: i64,
+    net: i64,
     bid: i64,
 }
 impl Strike {
@@ -27,6 +28,9 @@ impl Strike {
                 self.damage += n as i64;
                 if matches!(kind, Damage::Meat) {
                     self.meat += n as i64;
+                }
+                if kind == Damage::Net && !matches!(effect, Effect::UnpreventableDamage(..)) {
+                    self.net += n as i64;
                 }
             }
             Some(Impact::Tags(n) | Impact::ScoreTurnTags(n)) => self.tags += i64::from(n),
@@ -48,23 +52,37 @@ struct Race {
     clicks: i64,
     funds: i64,
     shield: i64,
+    net_spent: i64,
     used: [Option<usize>; 3],
 }
 impl Race {
-    fn apply(&mut self, hit: Strike) {
+    fn apply(&mut self, seat: &Seat<'_>, hit: Strike) {
         let blocked = self.shield.min(hit.meat);
         self.shield -= blocked;
-        self.grip -= hit.damage - blocked;
+        let net = (seat.net_guard(hit.net) - self.net_spent)
+            .max(0)
+            .min(hit.net);
+        self.net_spent += net;
+        self.grip -= hit.damage - blocked - net;
         self.physical_tags += hit.tags;
         self.funds -= hit.bid;
     }
 }
 
 impl Seat<'_> {
-    // A future operation may gain or lose its tag requirement between steps.
-    // Only the live menu can vouch for unrelated play restrictions.
-    fn conditions(&self, d: &Definition, physical: i64, offered: bool) -> bool {
-        trace7_rules::play::PlayForecast::after_tags(&self.view.runner, physical)
+    // Future operations can gain or lose a tag requirement between steps.
+    // A public success can also establish play conditions before funding.
+    // Only a live offer can vouch for unrelated restrictions.
+    pub(super) fn conditions(&self, d: &Definition, physical: i64, offered: bool) -> bool {
+        use trace7_rules::play::PlayForecast;
+        let v = self.view;
+        let forecast = if v.corp.last_successful_run {
+            PlayForecast::after_success(v.corp.points.max(v.runner.points))
+        } else {
+            PlayForecast::default()
+        };
+        forecast
+            .with_tags(&v.runner, physical)
             .requirements(d)
             .met_or_offered(offered)
     }
@@ -90,18 +108,60 @@ impl Seat<'_> {
         access: bool,
         during_run: bool,
     ) -> impl Iterator<Item = prevention::Offer> {
+        // During the Runner turn, an off-run Corp attack belongs to
+        // the next turn. Prevention opens again before those attacks.
+        let next_turn = !access && !during_run && !self.view.active.is_corp();
+        let first = next_turn || !self.view.damage_attempted(kind);
         self.rig().filter(|p| !p.suppressed).filter_map(move |p| {
             rules(p)?.prevention?(prevention::Facts {
                 kind,
-                first: !p.used.first().copied().unwrap_or(false),
+                first,
                 remaining,
                 power: p.counters.power as i16,
-                funds: 0,
+                funds: self.view.runner.credits.clamp(0, i16::MAX.into()) as i16,
                 copies: 1,
                 access,
                 during_run,
             })
         })
+    }
+
+    /// Off-run net prevention from visible sources. Per-point payments
+    /// share one pool. Counts and single-use defenses can cover successive
+    /// hits only up to their total capacity.
+    pub(crate) fn net_guard(&self, amount: i64) -> i64 {
+        if amount <= 0 {
+            return 0;
+        }
+        let mut free = 0;
+        let mut paid = Vec::new();
+        for offer in self.prevention_offers(Damage::Net, amount as usize, false, false) {
+            use prevention::Cost::*;
+            let limit = offer.limit.min(u32::MAX as usize) as i64;
+            match offer.cost {
+                Free | Power => free += limit,
+                Trash => free += limit.min(amount),
+                Credits(price) if price > 0 => paid.push((i64::from(price), limit, 1)),
+                PayToKeep(price) if price > 0 => {
+                    free += limit;
+                    // Each further payment retains a whole-hit defense.
+                    paid.push((
+                        i64::from(price),
+                        self.view.runner.credits / i64::from(price),
+                        limit,
+                    ));
+                }
+                _ => {}
+            }
+        }
+        let mut funds = self.view.runner.credits;
+        paid.sort_unstable_by(|&(a, _, x), &(b, _, y)| (a * y).cmp(&(b * x)));
+        for (price, limit, points) in paid {
+            let n = limit.min(funds / price);
+            funds -= n * price;
+            free += n * points;
+        }
+        free
     }
 
     pub(super) fn meat_shield(&self) -> i64 {
@@ -156,6 +216,9 @@ impl Seat<'_> {
             }
             hit.effect(d, e, facts);
         }
+        if let Some(terms) = self.unpaid_response(d) {
+            hit.effect(d, Effect::Damage(terms.kind, terms.amount.into()), facts);
+        }
         if let Some(trace) = d.trace {
             hit.bid = (1 + r.link + r.credits - i64::from(trace.base)).max(0);
         }
@@ -165,6 +228,21 @@ impl Seat<'_> {
             hit.damage += extra;
         }
         hit
+    }
+
+    fn fixed_hit(&self, kind: Damage, n: u16) -> Strike {
+        let amount = i64::from(n);
+        let meat = if kind == Damage::Meat && n > 0 {
+            amount + self.meat_bonus()
+        } else {
+            0
+        };
+        Strike {
+            damage: amount.max(meat),
+            meat,
+            net: if kind == Damage::Net { amount } else { 0 },
+            ..Default::default()
+        }
     }
 
     fn meat_bonus(&self) -> i64 {
@@ -185,6 +263,7 @@ impl Seat<'_> {
         if hit.meat > 0 {
             hit.damage -= self.meat_shield().min(hit.meat)
         }
+        hit.damage -= self.net_guard(hit.net).min(hit.net);
         hit
     }
 
@@ -212,16 +291,89 @@ impl Seat<'_> {
     /// credits the Corp can still click for.
     pub(super) fn funded_from_hand(&self) -> bool {
         let state = self.race();
-        self.view.runner.tagged()
+        self.live_damage_window()
             && !self.flatline_blocked()
             && self.hits(state, 1, false).is_some()
     }
 
+    /// An optional attack before the action phase spends no click.
+    /// Include other start effects already active or offered now. Spend
+    /// their legal rez prices before trying a funded line from hand.
+    pub(super) fn release_start_hit(
+        &self,
+        source: &Seen,
+        kind: Damage,
+        amount: u16,
+        rez: i64,
+    ) -> bool {
+        if amount == 0 || self.flatline_blocked() || rez > self.credits {
+            return false;
+        }
+        let fire = |s: &mut Race, kind: Damage, n: u16, cost: i64| {
+            s.funds -= cost;
+            s.apply(self, self.fixed_hit(kind, n));
+        };
+        let lethal = |s: Race| {
+            s.grip < 0 || self.hits(s, 1, false).is_some() || self.hits(s, 0, true).is_some()
+        };
+        let mut state = self.race();
+        fire(&mut state, kind, amount, rez);
+        if self.view.runner.hand_size as i64 - state.grip >= 4 || lethal(state) {
+            return true;
+        }
+        let mut extra: Vec<_> = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| p.uid != source.uid && !p.suppressed)
+            .filter_map(|p| {
+                let (kind, n) = rules(p)?.start_hit(p.counters.advancement)?;
+                if n == 0 {
+                    return None;
+                }
+                let fee = if p.rezzed {
+                    0
+                } else {
+                    self.view
+                        .offers
+                        .iter()
+                        .find(|a| {
+                            a.kind == "rez"
+                                && !a.secondary
+                                && !a.early_answer
+                                && a.card.as_ref() == Some(&p.uid)
+                        })?
+                        .rez_pool_cost()
+                };
+                Some((fee, kind, n))
+            })
+            .collect();
+        extra.sort_by_key(|&(fee, _, n)| (fee, std::cmp::Reverse(n)));
+        for (fee, kind, n) in extra {
+            if fee > state.funds {
+                break;
+            }
+            fire(&mut state, kind, n, fee);
+            if lethal(state) {
+                return true;
+            }
+        }
+        false
+    }
+
     pub(super) fn lethal_on_current_tags(&self) -> bool {
+        self.view.runner.tagged() && self.lethal_from_hq()
+    }
+
+    fn lethal_from_hq(&self) -> bool {
         let state = self.race();
-        self.view.runner.tagged()
-            && !self.flatline_blocked()
+        !self.flatline_blocked()
             && (self.hits(state, 1, false).is_some() || self.hits(state, 0, true).is_some())
+    }
+    fn live_damage_window(&self) -> bool {
+        self.view.runner.tagged()
+            || self.level == ARCHITECT && self.practice && self.view.corp.last_successful_run
     }
 
     pub(super) fn lethal_score(&self, p: &impl Visible) -> bool {
@@ -269,6 +421,7 @@ impl Seat<'_> {
             clicks: self.clicks,
             funds: self.credits,
             shield: self.meat_shield(),
+            net_spent: 0,
             used: [None; 3],
         }
     }
@@ -309,7 +462,7 @@ impl Seat<'_> {
             next.used[depth] = Some(i);
             next.clicks -= clicks;
             next.funds -= price;
-            next.apply(hit);
+            next.apply(self, hit);
             if next.physical_tags < 0 || next.funds + if fund { next.clicks } else { 0 } < 0 {
                 continue;
             }
@@ -342,7 +495,7 @@ impl Seat<'_> {
         if self.clicks < 1 + play + credits {
             return None;
         }
-        race.apply(self.shot(&piece, d, race.physical_tags));
+        race.apply(self, self.shot(&piece, d, race.physical_tags));
         if race.grip >= 0 {
             return None;
         }
@@ -419,7 +572,7 @@ impl Seat<'_> {
             return None;
         }
         let mut race = self.race();
-        race.apply(self.shot(p, d, race.physical_tags));
+        race.apply(self, self.shot(p, d, race.physical_tags));
         if race.grip < 0 || self.hits(race, 1, false).is_some() || self.spends_last_turns(1) {
             self.view
                 .offers

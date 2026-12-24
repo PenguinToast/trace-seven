@@ -40,6 +40,9 @@ impl Seat<'_> {
     /// The current damage has already been applied. Emptying the grip is
     /// survivable if the last remaining hit leaves no further exposure.
     pub(super) fn escape_hit(&self) -> bool {
+        if self.fatal_jack() {
+            return false;
+        }
         self.ice().is_some_and(|ice| {
             let hit = self.unbroken_damage(ice);
             if self.practice
@@ -483,6 +486,9 @@ impl Seat<'_> {
             .iter()
             .filter(|row| row.effect.end == Some("run"))
             .count();
+        // A limited aid can still break the stop after the encounter
+        // toll consumes our entire credit pool.
+        let left = cash - toll;
         stops > 0
             && !rules(ice).and_then(|d| d.ice).is_some_and(|b| {
                 b.break_clicks > 0
@@ -490,9 +496,82 @@ impl Seat<'_> {
                         * stops.div_ceil(usize::from(b.break_count.max(1))) as i64
                         <= self.clicks
             })
+            && self.route_price(ice).is_none_or(|price| price > left)
             && self
-                .route_price(ice)
-                .is_none_or(|price| price > cash - toll)
+                .allocation(std::iter::once(ice), self.hand.len() as i64, Some(left))
+                .and_then(|plan| plan.layer(ice).flatten())
+                .is_none_or(|pay| pay.credits > left)
+    }
+
+    fn fatal_jack(&self) -> bool {
+        let hand = self.hand.len() as i64;
+        let pending = self.pending_exit_damage(hand);
+        pending > 0 && pending + self.jack_effects().1 > hand && !self.flatline_blocked()
+    }
+
+    /// These runs pay on success or replace the breach. The breaker
+    /// can forfeit every normal access without losing the objective.
+    fn reward_without_access(&self, run: &trace7_rules::observation::Run) -> bool {
+        use trace7_rules::cards::selection::Instead;
+        if let Some(p) = run.instruction {
+            if runs::fixed(p.target).is_some_and(|target| target != run.server) {
+                return false;
+            }
+            if p.gain_after_success > 0 || p.take_on_success > 0 {
+                return true;
+            }
+        }
+        match run
+            .source
+            .and_then(definition)
+            .and_then(|d| d.run_notes.instead)
+        {
+            Some(Instead::TrashTopRd(_)) => self.view.corp.deck > 0,
+            Some(Instead::PayForTagAccess) | None => false,
+            Some(_) => true,
+        }
+    }
+
+    /// Keep an ordinary breach alive if we can fully break with a
+    /// different tool or let the ice resolve without risking the rig,
+    /// grip or tags. Otherwise the break can still protect us.
+    pub(super) fn sacrifices_access(&self, a: &Offer) -> bool {
+        let locks = |o: &Offer| {
+            rules(o).is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::BreakPreventsAccess)))
+        };
+        if self.view.phase != "encounter-ice"
+            || !(a.auto_break || a.direct_break().is_some() || a.pump_strength > 0)
+            || !locks(a)
+        {
+            return false;
+        }
+        let Some(run) = &self.view.run else {
+            return false;
+        };
+        if run.no_access || self.reward_without_access(run) || self.success_payoff(&run.server) {
+            return false;
+        }
+        if self.view.offers.iter().any(|o| o.auto_break && !locks(o)) {
+            return true;
+        }
+        let Some(ice) = self.ice() else { return false };
+        if run
+            .source
+            .and_then(definition)
+            .and_then(|d| d.run_notes.first_matching_break)
+            .is_some_and(|class| crate::runner::removable_match(ice, class))
+        {
+            return false;
+        }
+        ice.subs.iter().filter(|r| r.unresolved()).all(|r| {
+            let fx = &r.effect;
+            !fx.trash
+                && !fx.core
+                && fx.damage.is_none()
+                && !fx.damage_per_tag
+                && !fx.tag
+                && !fx.return_to_grip
+        })
     }
 
     pub(super) fn jack_out(&self) -> i64 {
@@ -502,7 +581,12 @@ impl Seat<'_> {
         let Some(run) = &self.view.run else {
             return 0;
         };
-        if run.no_access || run.no_steal {
+        if self.fatal_jack() {
+            // A voluntary exit flatlines us. Continuing may let a success
+            // draw or winning steal resolve first.
+            return -200;
+        }
+        if (run.no_access || run.no_steal) && !self.reward_without_access(run) {
             if run.ice_ahead == 0
                 && self.success_payoff(&run.server)
                 && !self.lethal_success(self.server(&run.server))

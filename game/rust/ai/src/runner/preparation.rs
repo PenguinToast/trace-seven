@@ -328,7 +328,10 @@ impl Seat<'_> {
                     return None;
                 }
                 step.income = -cost(a);
-                if d.breaker.is_some() || p.id.and_then(|id| self.declaration(id)).is_some() {
+                if d.breaker.is_some()
+                    || self.opponent.is_some() && d.program_search_fee().is_some()
+                    || p.id.and_then(|id| self.declaration(id)).is_some()
+                {
                     let r = &self.view.runner;
                     if self.installed(&print.id)
                         || r.memory + i64::from(print.memory.unwrap_or(0)) > r.max_memory
@@ -405,6 +408,36 @@ impl Seat<'_> {
                 }
             }
         }
+        // An unaffordable breaker has no live install offer. Look one
+        // install beyond the income lines, then recheck the live menu
+        // after earning the credits.
+        if two && self.opponent.is_some() {
+            let incomes = lines.len();
+            for tool in self.tools_with(List::new()) {
+                let Some(index) = tool.held.filter(|_| tool.price > self.credits) else {
+                    continue;
+                };
+                for j in 0..incomes {
+                    let prior = &lines[j];
+                    if prior.clicks >= self.clicks
+                        || prior.step.install.is_some()
+                        || self.credits + prior.step.income < tool.price
+                    {
+                        continue;
+                    }
+                    lines.push(SetupLine {
+                        first: prior.first,
+                        clicks: prior.clicks + 1,
+                        tax: prior.tax + 95,
+                        step: Step {
+                            income: prior.step.income - tool.price,
+                            install: Some(&self.hand[index]),
+                            ..prior.step
+                        },
+                    });
+                }
+            }
+        }
         lines
     }
 
@@ -455,16 +488,23 @@ impl Seat<'_> {
     fn prepared_route(&self, site: &Server, fee: i64, clicks: i64, step: Step<'_>) -> i64 {
         let name = &site.id;
         let mut step = step;
-        let declared = step.install.and_then(|p| {
+        let projected = step.install.and_then(|p| {
+            let id = p.id?;
+            if self.opponent.is_some() {
+                let mut ready = self.charged_tool(id, site, None);
+                ready.uid.clone_from(&p.uid);
+                ready.declared = self.declaration(id);
+                return Some(ready);
+            }
             Some(Seen {
                 id: p.id,
                 uid: p.uid.clone(),
                 strength: p.strength,
-                declared: Some(self.declaration(p.id?)?),
+                declared: Some(self.declaration(id)?),
                 ..Default::default()
             })
         });
-        if let Some(p) = declared.as_ref() {
+        if let Some(p) = projected.as_ref() {
             step.install = Some(p);
         }
         let next = Launch::Prepared(step);
@@ -482,7 +522,10 @@ impl Seat<'_> {
                 || d.extra_play_clicks > 0
                 || id.card().has_subtype("priority")
                 || step.consumes(face)
-                || plan.credits <= 0 && plan.rez_tax <= 0 && plan.gain_after == 0
+                || plan.credits <= 0
+                    && plan.rez_tax <= 0
+                    && plan.gain_after == 0
+                    && self.automatic_bypass(Some(id)).is_none()
             {
                 continue;
             }

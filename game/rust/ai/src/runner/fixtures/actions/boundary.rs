@@ -124,8 +124,8 @@ fn security_testing_keeps_success_income_and_central_charges_without_access() {
     let bare = Seat::new(&baseline, &p.memory, p.context());
     // The hidden upgrade can affect passage but isn't itself a prize.
     assert_eq!(
-        s.reward(rd, Access::None, None, None, 3),
-        bare.reward(bare.server("rd"), Access::None, None, None, 3),
+        s.reward(rd, Access::None, None, None, 3, true),
+        bare.reward(bare.server("rd"), Access::None, None, None, 3, true),
     );
     let scores: Vec<_> = v
         .offers

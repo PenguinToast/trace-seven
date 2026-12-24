@@ -314,6 +314,10 @@ impl Definition {
     }
 
     pub fn first_agenda_damage(&self, power: i16) -> Option<u16> {
+        self.first_agenda_hit(power).map(|(_, n)| n)
+    }
+
+    pub fn first_agenda_hit(&self, power: i16) -> Option<(Damage, u16)> {
         let amount = self.amount?;
         if !self.triggers.iter().any(|t| {
             t.on == Event::FirstAgenda && t.effect(None) == Some(order(Orders::ChooseAmount))
@@ -326,7 +330,7 @@ impl Definition {
         };
         let quote = amount.quote_for(budget, (amount.limit)(budget))?;
         quote.then.iter().find_map(|e| match e {
-            Effect::Damage(_, n) => Some(*n),
+            Effect::Damage(kind, n) => Some((*kind, *n)),
             _ => None,
         })
     }

@@ -119,6 +119,44 @@ fn discard_install_restores_the_batch_and_spends_credits_before_ending() {
 }
 
 #[test]
+fn smart_keeps_a_paid_window_for_new_income_or_a_waived_trade_after_discard() {
+    use crate::priority::{Decision, Mode, policy};
+    for source in ["coalescence", "simulchip"] {
+        let mut g = table();
+        g.runner.identity.id = id("magdalene_keino_chemutai_cryptarchitect").unwrap();
+        let mut target = g.runner.deck.pop().unwrap();
+        target.id = id("cleaver").unwrap();
+        target.faceup = true;
+        let program = target.uid;
+        g.runner.discard.push(target);
+        g.runner_state.trashed_program = true;
+        g.runner.hand[0].id = id(source).unwrap();
+        let uid = g.runner.hand[0].uid;
+        g.draw(Runner, 1).unwrap();
+        g.discard_step().unwrap();
+        g.apply(Action::Discard(uid)).unwrap();
+        g.apply(Pick(Choice::Pick(uid))).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.window(), Some("end-window"));
+        let decision = |g: &crate::Game| policy(g, &g.actions(), Mode::Smart, true);
+        assert_eq!(decision(&g), Decision::Stop);
+        g.runner.hand[0].id = id("dirty_laundry").unwrap();
+        g.runner.deck.reverse();
+        assert_eq!(decision(&g), Decision::Stop);
+        let mut older = g.clone();
+        older.piece_mut(uid).unwrap().installed -= 1;
+        assert!(matches!(decision(&older), Decision::Pass(_)));
+        let credits = g.runner.credits;
+        g.apply(Action::Ability { uid, index: 0 }).unwrap();
+        if source == "coalescence" {
+            assert_eq!(g.runner.credits, credits + 2);
+        } else {
+            assert!(g.actions().contains(&Pick(Choice::Pick(program))));
+        }
+    }
+}
+
+#[test]
 fn hardware_draw_uses_the_first_install_even_if_the_console_arrives_later() {
     for first in [true, false] {
         let mut g = table();

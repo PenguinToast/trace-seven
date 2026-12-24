@@ -100,3 +100,87 @@ fn discard_the_recurring_breaker_instead_of_the_last_payoff() {
     assert!(p.game.runner.discard.iter().any(|card| card.uid == tool));
     assert!(p.game.runner.hand.iter().any(|card| card.uid == payoff));
 }
+
+#[test]
+fn develop_a_run_replacement_and_keep_going_when_breaking_denies_normal_access() {
+    let mut p = board(
+        json!({"eater":3,"keyhole":3}),
+        json!({
+          "runner":{"hand":["keyhole","keyhole","eater","eater"],"credits":12},
+          "rig":["eater"],
+          "corp":{"hand":[],"deck":["hedge_fund","offworld_office","hedge_fund"]},
+          "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true},{"id":"ice_wall","rezzed":true}]}]
+        }),
+    );
+    p.opponent.insert(id("offworld_office").unwrap(), 3);
+    p.opponent.insert(id("hedge_fund").unwrap(), 3);
+    assert_eq!(p.step().id, Some(id("keyhole").unwrap()));
+    settle(&mut p);
+    assert_eq!(p.step().id, Some(id("keyhole").unwrap()));
+    settle(&mut p);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|c| c.id == id("offworld_office").unwrap())
+    );
+    assert_eq!(p.game.runner.points, 0);
+}
+
+#[test]
+fn pay_a_stop_to_preserve_the_winning_access() {
+    let mut p = board(
+        json!({"eater":3,"keyhole":3}),
+        json!({
+            "runner":{"hand":["sure_gamble"],"credits":6},
+            "corp":{"deck":["offworld_office"]},
+            "rig":["eater"],
+            "servers":[{"id":"rd","ice":[{"id":"pop_up_window","rezzed":true}]}]
+        }),
+    );
+    p.opponent.insert(id("offworld_office").unwrap(), 3);
+    p.opponent.insert(id("pop_up_window").unwrap(), 1);
+    p.game.runner.points = p.game.goal - 2;
+    p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("rd"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn directly_steal_the_known_winner_with_a_replacement_installed() {
+    let mut p = board(
+        json!({"keyhole":2}),
+        json!({"corp":{"deck":["offworld_office"]},"rig":["keyhole"]}),
+    );
+    p.opponent.insert(id("offworld_office").unwrap(), 3);
+    p.game.runner.points = p.game.goal - 2;
+    p.memory = p.memory.observed(&p.observe());
+    p.memory
+        .knowledge
+        .remember_public(&["offworld_office"], &[]);
+    p.step();
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn remove_the_matched_ice_even_if_the_breaker_costs_the_first_access() {
+    let mut p = board(
+        json!({"eater":3,"knifed":2}),
+        json!({
+            "runner":{"hand":["knifed","eater","eater"],"credits":8},
+            "corp":{"hand":[],"deck":["offworld_office"]},
+            "rig":["eater"],
+            "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }),
+    );
+    p.opponent.insert(id("offworld_office").unwrap(), 3);
+    assert_eq!(p.step().id, Some(id("knifed").unwrap()));
+    settle(&mut p);
+    assert!(p.game.server("rd").unwrap().ice.is_empty());
+    assert_eq!(p.game.runner.points, 0);
+    p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("rd"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+}

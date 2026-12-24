@@ -256,6 +256,23 @@ fn combat_forecasts_match_settlement_across_paid_choices_modes_and_traces() {
 }
 
 #[test]
+fn score_and_first_agenda_damage_exhaust_one_net_prevention_budget() {
+    for (grip, cash, lethal) in [(1, 2, true), (1, 3, false), (0, 3, true), (0, 6, false)] {
+        let mut t = setup(grip, &[]);
+        t.identity("jinteki_personal_evolution");
+        t.rig("feedback_filter");
+        t.game.runner.credits = cash;
+        t.live("phat_gioan_baotixita", "new");
+        let prize = t.put("house_of_knives", "new");
+        t.game.piece_mut(prize).unwrap().advancement = 3;
+        let v = t.observe();
+        let score = v.offers.iter().find(|a| a.kind == "score").unwrap();
+        let seat = Seat::new(&v, &t.memory, t.context());
+        assert_eq!(seat.lethal_score_after(score, 0), lethal, "{grip}, {cash}");
+    }
+}
+
+#[test]
 fn combat_forecast_uses_the_scored_cards_tag_branch_and_meat_prevention() {
     let print = id("orbital_superiority").unwrap();
     for (tags, armor, damage, added) in [(0, 0, 0, 1), (1, 0, 4, 0), (1, 2, 2, 0)] {
@@ -281,5 +298,23 @@ fn combat_forecast_uses_the_scored_cards_tag_branch_and_meat_prevention() {
             v.runner.hand_size as i64 - t.game.runner.hand.len() as i64,
             hit
         );
+    }
+}
+
+#[test]
+fn a_public_success_can_fund_a_response_absent_from_the_current_menu() {
+    for succeeds in [false, true] {
+        let mut t = setup(0, &["neural_emp"]);
+        t.game.ran_last_turn = succeeds;
+        t.game.successful_last_turn = succeeds;
+        t.game.corp.credits = 1;
+        t.game.corp.clicks = 2;
+        if succeeds {
+            assert_eq!(forecast(&t).unwrap(), [Play::Credit, op("neural_emp")]);
+            t.turn(2);
+            assert_eq!(t.game.winner, Some(Corp));
+        } else {
+            assert!(forecast(&t).is_none());
+        }
     }
 }

@@ -38,6 +38,7 @@ fn protect_resources_and_untagged_actions_but_skip_a_clear_with_no_exposure() {
         3
     ));
     assert!(choice(vec![], vec![], vec!["red_team"], "hedge_fund", 3));
+    assert!(!choice(vec!["red_team"], vec![], vec![], "hedge_fund", 3));
 }
 
 #[test]
@@ -119,5 +120,17 @@ fn avoid_lethal_retaliation_unless_the_breach_can_win_or_remove_its_source() {
             trash,
             "{site} {agenda} {cash}"
         );
+    }
+}
+
+#[test]
+fn stored_credits_make_a_cheap_resource_worth_protecting() {
+    for (stored, protect) in [(1, false), (9, true)] {
+        let mut p = access_position(json!({
+            "clicks":1, "runner":{"tags":1,"credits":2},
+            "rig":[{"id":"telework_contract","counters":{"credit":stored}}]
+        }));
+        p.opponent = List::from([(id("hedge_fund").unwrap(), 3)]);
+        assert_eq!(p.pick().kind == "remove-tag", protect);
     }
 }

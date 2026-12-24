@@ -2,7 +2,7 @@
 //! published opposing list and the Runner's own board authorize estimates.
 use super::*;
 use crate::prizes::SiteTax;
-use trace7_rules::cards::{Event, RunnerEffect, effects};
+use trace7_rules::cards::{Event, effects};
 
 impl Seat<'_> {
     /// An active trash reaction sees its own removal. A hidden copy
@@ -139,9 +139,7 @@ impl Seat<'_> {
             return n;
         };
         for event in [Event::RdAccessCount, Event::HqAccessCount] {
-            if effects(source, event)
-                .any(|fx| matches!(fx, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))
-            {
+            if crate::runner::central::grows_access(source, event) {
                 return if event == Event::RdAccessCount {
                     self.virus_access(AccessSite::Rd, self.memory.knowledge.top(), n)
                 } else {

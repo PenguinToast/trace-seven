@@ -120,9 +120,15 @@ impl Seat<'_> {
                     let run = self.view.run.as_ref()?;
                     let site = self.server(&run.server);
                     let cash = self.credits + run.credits + self.run_accounts(site, false);
+                    let width = self.access_width(
+                        false,
+                        run.instruction
+                            .map_or(trace7_rules::cards::Access::None, |p| p.extra_access),
+                        run.source,
+                    );
                     take(
                         *extra > 0
-                            && self.view.corp.hand_size > 1
+                            && self.view.corp.hand_size as i64 > width
                             && self.steal_taxes(site).pool + a.credit_cost <= cash,
                     )
                 }

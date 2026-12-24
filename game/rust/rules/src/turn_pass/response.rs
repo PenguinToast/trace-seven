@@ -208,13 +208,13 @@ impl Game {
             .iter()
             .filter_map(|&id| {
                 let d = definition(id)?;
-                let (n, fee) = d.timing.preventable_damage?;
-                (self.runner.hand.len() < n
+                let terms = d.timing.preventable_damage?;
+                (self.runner.hand.len() < usize::from(terms.amount) + self.extra_damage(terms.kind)
                     && self.corp.credits >= id.card().cost.unwrap_or_default()
                     && scope.has(id)
                     && self.unmet_requirement(d).is_none()
-                    && fee > money)
-                    .then(|| fee.abs_diff(money))
+                    && terms.credits > money)
+                    .then(|| terms.credits.abs_diff(money))
             })
             .max()
     }
@@ -245,8 +245,10 @@ impl Game {
             };
             self.unmet_requirement(d).is_none()
                 && (d.timing.damage_threat.is_some_and(|check| check(risk))
-                    || d.timing.preventable_damage.is_some_and(|(n, price)| {
-                        can_draw && risk.grip < n && crate::pay::ordinary(self) < price
+                    || d.timing.preventable_damage.is_some_and(|terms| {
+                        can_draw
+                            && risk.grip < usize::from(terms.amount) + self.extra_damage(terms.kind)
+                            && crate::pay::ordinary(self) < terms.credits
                     }))
         })
     }

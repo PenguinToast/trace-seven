@@ -135,6 +135,8 @@ fn a_full_hand_can_fund_the_first_stop_before_installing_ice() {
         t.add(print);
     }
     assert_eq!(card(&t), Some("celebrity_gift"));
+    t.act();
+    assert_eq!(t.game.corp.credits, 12);
 }
 
 // glacierPlan:104
@@ -256,4 +258,47 @@ fn a_contested_six_advance_finish_needs_an_exhausted_stack_and_the_full_reserve(
     t.turn(3);
     assert_eq!(t.game.winner, Some(Corp));
     assert!(t.scored(target));
+}
+
+#[test]
+fn save_a_scored_stop_until_a_prize_is_at_risk_and_other_defenses_are_past() {
+    for (site, needed, spend) in [
+        ("remote", 4, true),
+        ("hq", 2, false),
+        ("rd", 4, false),
+        ("rd", 2, true),
+    ] {
+        let mut t = Office::new();
+        let mut stop = t.copy("nisei_mk_ii");
+        stop.faceup = true;
+        stop.agenda = 1;
+        let uid = stop.uid;
+        t.game.corp.scored.push(stop);
+        let prize = t.put("project_atlas", "new");
+        t.game.active = Runner;
+        t.game.side = Runner;
+        t.game.runner.points = t.game.goal - needed;
+        let target = if site == "remote" {
+            t.site(prize)
+        } else {
+            site.into()
+        };
+        t.apply(Action::Run(target));
+        t.pass();
+        assert_eq!(t.pick().kind, "continue");
+        for _ in 0..12 {
+            if t.game.side == Corp && t.game.window() == Some("approach-server") {
+                break;
+            }
+            t.pass();
+        }
+        assert_eq!(t.game.window(), Some("approach-server"));
+        if spend {
+            assert_eq!(t.step().card, t.handle(uid));
+            assert_eq!(t.piece(uid).agenda, 0);
+            assert!(t.game.run.is_none());
+        } else {
+            assert_eq!(t.pick().kind, "continue");
+        }
+    }
 }

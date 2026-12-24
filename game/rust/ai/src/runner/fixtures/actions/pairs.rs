@@ -329,3 +329,41 @@ fn empty_breach_reveals_which_of_two_paid_centrals_wins() {
         assert_eq!(p.game.winner, Some(Runner));
     }
 }
+
+#[test]
+fn a_blind_archives_miss_can_strengthen_a_breaker_or_scout_a_later_run() {
+    for tool in ["aumakua", "find_the_truth"] {
+        let mut p = position(
+            json!({
+                "runner":{"credits":7,"hand":vec!["surfer";5]},
+                "corp":{"deck":["project_atlas","hedge_fund"], "hand":["hedge_fund"],
+                    "discard":vec![json!({"id":"hedge_fund","faceup":false});3]},
+                "rig":[tool],
+                "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+            }),
+            json!({"project_atlas":1,"hedge_fund":5,"ice_wall":2}),
+        );
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(
+            seat.archive_follow_up(seat.server("archives"), 0),
+            tool == "aumakua"
+        );
+        let first = p.step();
+        assert_eq!(
+            first.server.as_deref(),
+            Some("archives"),
+            "{tool} {first:?}"
+        );
+        settle(&mut p);
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        let seat = Seat::new(&v, &p.memory, p.context());
+        assert!(!seat.archive_follow_up(seat.server("archives"), 1));
+        if tool == "aumakua" {
+            assert_eq!(v.rig[0].strength, Some(1));
+        } else {
+            assert_eq!(p.memory.knowledge.top(), id("project_atlas").ok());
+        }
+    }
+}

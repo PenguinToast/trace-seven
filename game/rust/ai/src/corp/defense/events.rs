@@ -35,7 +35,7 @@ impl Route<'_> {
 }
 
 impl Seat<'_> {
-    pub(in crate::corp) fn skips_encounter(
+    pub(crate) fn skips_encounter(
         &self,
         site: &Server,
         ice: &Seen,

@@ -102,6 +102,14 @@ impl Mode {
     }
 }
 
+/// Fixed damage which the Runner may prevent for a single payment.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DamageOffer {
+    pub kind: Damage,
+    pub amount: u8,
+    pub credits: i16,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct TagOffer {
     pub credits: i16,
@@ -183,6 +191,7 @@ impl crate::TurnQuestion {
     /// Freeze the advancement total before trashing the installed source.
     pub(crate) fn trash_damage(self, advancement: u16) -> Option<Effect> {
         match self {
+            Self::TrashForNetDamage(n) => Some(Effect::Damage(Damage::Net, n.into())),
             Self::TrashForMeatPerAdvancement => Some(Effect::Damage(Damage::Meat, advancement)),
             _ => None,
         }
@@ -252,17 +261,21 @@ impl Definition {
 
     /// Only the public, printed opening question is considered. No private
     /// trigger availability or controller timing is exposed to forecasts.
-    pub fn start_damage(&self, advancement: i64) -> Option<i64> {
+    pub fn start_hit(&self, advancement: i64) -> Option<(Damage, u16)> {
         let count = u16::try_from(advancement).ok()?;
         self.triggers.iter().find_map(|t| {
             if t.on != Event::TurnStarted {
                 return None;
             }
-            let Effect::Damage(_, n) = t.preview_key()?.trash_damage(count)? else {
+            let Effect::Damage(kind, n) = t.preview_key()?.trash_damage(count)? else {
                 return None;
             };
-            Some(i64::from(n))
+            Some((kind, n))
         })
+    }
+
+    pub fn start_damage(&self, advancement: i64) -> Option<i64> {
+        self.start_hit(advancement).map(|(_, n)| i64::from(n))
     }
 
     pub fn play_tag_offer(&self) -> Option<TagOffer> {

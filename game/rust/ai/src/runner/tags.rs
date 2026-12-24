@@ -64,10 +64,17 @@ impl Seat<'_> {
         if tags > 1 && self.clicks_to_clear_tags(tags, self.credits) > self.clicks {
             return Some(20);
         }
-        let exposed = self
-            .rig()
-            .chain(self.hand)
-            .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Resource));
+        // A resource in the grip cannot be trashed. Keep paying to
+        // protect installed capital, but do not sacrifice tempo simply
+        // to save a cheap utility card that costs the Corp a click and
+        // credits to remove.
+        let exposed = self.rig().any(|p| {
+            printed(p).is_some_and(|c| {
+                c.kind == Kind::Resource
+                    && i64::from(c.cost.unwrap_or_default()) + p.counters.credit
+                        > self.view.runner.basic_remove_tag_cost() * tags
+            })
+        });
         let restricted = self
             .hand
             .iter()

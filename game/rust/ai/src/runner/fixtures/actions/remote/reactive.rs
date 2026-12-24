@@ -190,6 +190,39 @@ fn two_approaches_need_two_activations_and_two_distinct_weakening_counters() {
     }
 }
 
+#[test]
+fn a_reactive_kill_and_the_next_break_share_weakening_counters() {
+    // Two counters kill Enigma. Corroder needs one more against
+    // Wall of Static with only a single credit left for the break.
+    let mut p = rig(
+        &["wall_of_static", "enigma"],
+        &["datasucker", "clone_chip", "corroder"],
+        &["parasite"],
+        &[],
+    );
+    p.game.runner.credits = 3;
+    for n in [2, 3] {
+        p.game.rig[0].virus = n;
+        assert_eq!(prize(&p), (n == 3).then_some(2));
+    }
+}
+
+#[test]
+fn retiring_a_projected_tutor_leaves_only_the_original_memory() {
+    for guard in ["enigma", "lotus_field"] {
+        let p = rig(&[guard], &[], &[], &["sage"]);
+        let v = p.observe();
+        let actor = Seat::new(&v, &p.memory, p.context());
+        let site = actor.server("remote1");
+        let tutor = actor.charged_tool(id("self_modifying_code").unwrap(), site, None);
+        let mut route = actor.reactive_route(Some(&tutor), None).unwrap();
+        assert_eq!(
+            route.quote(&actor, &site.ice[0], &site.id).is_some(),
+            guard == "enigma",
+        );
+    }
+}
+
 // reactiveInstall:140
 #[test]
 fn a_stored_decoder_uses_the_discount_and_the_run_credit() {

@@ -104,3 +104,94 @@ impl Seat<'_> {
             .map(|(_, i)| i)
     }
 }
+
+impl Seat<'_> {
+    /// Buy a way through a visible guard only if the rest of that route
+    /// is payable too. Reuse this choice at the subsequent host prompt.
+    pub(in crate::runner) fn host_investment(
+        &self,
+        program: PrintId,
+        bank: i64,
+    ) -> Option<(i64, &Seen)> {
+        self.opponent?;
+        let d = definition(program)?;
+        let r = &self.view.runner;
+        if self.view.run.is_some()
+            || !d.modifiers.contains(&Modifier::HostIce)
+            || i64::from(program.card().memory.unwrap_or_default()) + r.memory > r.max_memory
+        {
+            return None;
+        }
+        let breaks = self.host_break_capacity(program).is_some();
+        let removes = d.modifiers.iter().any(|m| {
+            matches!(
+                m,
+                Modifier::TrashHostAtStrength(_) | Modifier::TrashHostAtViruses(_)
+            )
+        });
+        if !breaks && !removes && d.bypass.is_none() {
+            return None;
+        }
+
+        let mut best = None;
+        for site in self
+            .view
+            .servers
+            .iter()
+            .filter(|site| site.id != "archives")
+        {
+            let central = matches!(site.id.as_str(), "rd" | "hq");
+            for ice in site.ice.iter().filter(|ice| ice.rezzed) {
+                if ice.hosted.iter().any(|p| p.id == Some(program))
+                    || self.breaks_needed(ice) == 0
+                    || self.route_price(ice).is_some_and(|price| price < 2)
+                    || breaks
+                        && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::OnlyFracter))
+                {
+                    continue;
+                }
+                let reaches = |turn| self.improves_host(program, site, ice, turn, bank);
+                // Give priority to denying a score now. Time for counters
+                // to accumulate is useful mainly for later breaches.
+                let value = if reaches(0) {
+                    if !central && self.clicks >= 2 && self.score_window(site).points >= 0.6 {
+                        198
+                    } else {
+                        128
+                    }
+                } else if reaches(if removes { 3 } else { 2 }) {
+                    119
+                } else {
+                    continue;
+                };
+                let bid = value + 2 * i64::from(central);
+                if best.is_none_or(|(old, _)| bid > old) {
+                    best = Some((bid, ice));
+                }
+            }
+        }
+        best
+    }
+}
+
+/// A Runner may pay a bypass on the host of an active trojan. Its
+/// printed restriction and cost apply again at the next encounter.
+pub(crate) fn hosted_bypass(ice: &Seen, rows: usize, extra: Option<&Seen>) -> Option<i64> {
+    use trace7_rules::cards::ice::{BypassCost, BypassTarget};
+    ice.hosted
+        .iter()
+        .chain(extra)
+        .filter(|p| !p.suppressed)
+        .filter_map(|p| {
+            let bypass = rules(p)?.bypass?;
+            match (bypass.target, bypass.cost) {
+                (BypassTarget::HostExcept(class), BypassCost::PerSubroutine(n))
+                    if !crate::runner::matches_class(ice, class) =>
+                {
+                    Some(i64::from(n) * rows as i64)
+                }
+                _ => None,
+            }
+        })
+        .min()
+}

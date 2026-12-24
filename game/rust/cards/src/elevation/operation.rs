@@ -8,6 +8,11 @@ use crate::orders::{Amount, Benefit, Budget, Filter, Install, Quote, Rule};
 use crate::shared::prelude::*;
 use smallvec::smallvec;
 
+const RESPONSE: crate::combat::DamageOffer = crate::combat::DamageOffer {
+    kind: Damage::Meat,
+    amount: 4,
+    credits: 8,
+};
 const PER_TAG: i16 = 5;
 const CASH: crate::orders::ArchivePlay = crate::orders::ArchivePlay { gain: 5, refund: 1 };
 
@@ -227,7 +232,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "measured_response",
         &Definition {
             timing: crate::eligibility::Timing {
-                preventable_damage: Some((4, 8)),
+                preventable_damage: Some(RESPONSE),
                 ..crate::eligibility::Timing::DEFAULT
             },
             requires: &[Condition::Threat(4), Condition::SuccessfulLastTurn],
@@ -238,12 +243,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "Prevent 4 meat damage? You have {0} in grip.",
                         ctx.stats.grip as i32,
                     )),
-                    yes: Branch::new(Label::Prevent(Damage::Meat, 4), |game| {
-                        game.prevented_damage(Side::Runner, 4, Damage::Meat)
+                    yes: Branch::new(Label::Prevent(RESPONSE.kind, RESPONSE.amount), |game| {
+                        game.prevented_damage(Side::Runner, RESPONSE.amount.into(), RESPONSE.kind)
                     })
-                    .paying(Price::credits(8)),
-                    no: Branch::new(Label::Prevent(Damage::Meat, 4), |game| {
-                        game.damage(4, Damage::Meat)
+                    .paying(Price::credits(RESPONSE.credits)),
+                    no: Branch::new(Label::Prevent(RESPONSE.kind, RESPONSE.amount), |game| {
+                        game.damage(RESPONSE.amount.into(), RESPONSE.kind)
                     }),
                 })
             })],

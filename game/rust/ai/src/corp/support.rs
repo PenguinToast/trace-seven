@@ -31,7 +31,10 @@ impl Seat<'_> {
         let d = rules(a)?;
         let name = a.id?.name();
         if a.kind == "play" {
-            if d.ai.iter().any(|h| matches!(h, Hint::NetIncome)) {
+            if d.ai
+                .iter()
+                .any(|h| matches!(h, Hint::NetIncome | Hint::IncomeCount(_)))
+            {
                 return Some(self.net_income_priority(self.cash_gain(a)));
             }
             return match name {
@@ -67,6 +70,17 @@ impl Seat<'_> {
         let rez = a.kind == "rez";
         for ability in d.abilities {
             match (ability.cost, ability.effects()) {
+                // A counter can finish the Runner before a jack out. Even
+                // without a flatline, free damage pressures the next access.
+                (Cost::Agenda(_), [Effect::Damage(_, hits)])
+                    if !rez && a.ability_id == Some(ability.id) =>
+                {
+                    return Some(if i64::from(*hits) > self.view.runner.hand_size as i64 {
+                        425
+                    } else {
+                        90
+                    });
+                }
                 (Cost::Click(n), [Effect::Gain(amount)]) if n >= 3 && *amount > i16::from(n) => {
                     return Some(if self.clicks >= i64::from(n) && self.credits < 12 {
                         95

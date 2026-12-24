@@ -81,7 +81,15 @@ impl Pool {
             *chance = mass
                 .iter()
                 .enumerate()
-                .map(|(n, p)| p * self.win(Pile::Rd { seen: 0 }, n))
+                .map(|(n, p)| {
+                    p * self.win(
+                        Pile::Hq {
+                            size: size - known,
+                            held: 0,
+                        },
+                        n,
+                    )
+                })
                 .sum();
         }
         chances

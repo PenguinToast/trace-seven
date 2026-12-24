@@ -236,3 +236,121 @@ fn hades_can_recover_and_stage_a_contested_score_after_a_prolonged_stalemate() {
     turn(&mut t, 3);
     assert!(t.scored(target));
 }
+
+#[test]
+fn spend_a_scored_damage_counter_while_the_run_is_live() {
+    use trace7_rules::{Action, Side::Runner};
+    for grip in [0, 2] {
+        let mut t = Office::new();
+        let mut source = t.copy("house_of_knives");
+        source.faceup = true;
+        source.agenda = 3;
+        let uid = source.uid;
+        t.game.corp.scored.push(source);
+        for _ in 0..grip {
+            t.add("sure_gamble");
+        }
+        t.game.active = Runner;
+        t.game.side = Runner;
+        t.apply(Action::Run("hq".into()));
+        t.apply(Action::Continue);
+        assert_eq!(t.step().card, t.handle(uid));
+        assert_eq!(t.game.winner, (grip == 0).then_some(Corp));
+        assert_eq!(t.piece(uid).agenda, 2);
+        if grip > 0 {
+            assert_eq!(t.game.runner.hand.len(), grip - 1);
+        }
+    }
+}
+
+#[test]
+fn use_the_last_counter_window_before_damage_and_end_the_run() {
+    use trace7_rules::{
+        Action,
+        Side::Runner,
+        priority::{Decision, Mode, policy},
+    };
+    let mut t = Office::new();
+    let mut source = t.copy("house_of_knives");
+    source.faceup = true;
+    source.agenda = 1;
+    let uid = source.uid;
+    t.game.corp.scored.push(source);
+    t.live("wall_of_thorns", "hq");
+    t.add("sure_gamble");
+    t.add("sure_gamble");
+    t.game.active = Runner;
+    t.game.side = Runner;
+    t.apply(Action::Run("hq".into()));
+    for _ in 0..12 {
+        if t.game.window() == Some("encounter-ice") && t.game.side == Corp {
+            break;
+        }
+        t.pass();
+    }
+    assert_eq!(t.game.window(), Some("encounter-ice"));
+    assert_eq!(
+        policy(&t.game, &t.game.actions(), Mode::Smart, true),
+        Decision::Stop
+    );
+    assert_eq!(t.step().card, t.handle(uid));
+    t.settle();
+    assert_eq!(t.game.winner, Some(Corp));
+}
+
+#[test]
+fn price_both_operation_fees_before_delaying_a_funded_score() {
+    for reverse in [false, true] {
+        let mut t = Office::standard();
+        t.add("consulting_visit");
+        t.add("offworld_office");
+        t.put("lotus_field", "new");
+        t.top("restructure");
+        t.own = pool(&[
+            ("consulting_visit", 1),
+            ("offworld_office", 1),
+            ("lotus_field", 1),
+            ("hedge_fund", 8),
+            ("restructure", 1),
+        ]);
+        if reverse {
+            t.game.corp.deck.reverse();
+        }
+        t.game.corp.clicks = 2;
+        t.game.corp.credits = 11;
+        // Only Hedge Fund is affordable after the search, and the net
+        // two credits cost both clicks needed to set up Offworld Office.
+        assert_eq!(t.pick().id, trace7_rules::id("offworld_office").ok());
+        t.game.corp.credits = 12;
+        assert_eq!(t.pick().id, trace7_rules::id("consulting_visit").ok());
+        t.turn(2);
+        assert_eq!(t.game.corp.credits, 15);
+    }
+}
+
+#[test]
+fn search_for_a_lethal_operation_only_when_its_condition_and_extra_click_are_met() {
+    for (attack, successful, clicks, payable) in [
+        ("neural_emp", false, 2, false),
+        ("neural_emp", true, 2, true),
+        ("boom", true, 2, false),
+        ("boom", true, 3, true),
+    ] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 9;
+        t.game.corp.clicks = clicks;
+        t.game.ran_last_turn = successful;
+        t.game.successful_last_turn = successful;
+        t.game.runner.tags = 2;
+        t.add("consulting_visit");
+        t.top(attack);
+        t.own = pool(&[("hedge_fund", 8), ("consulting_visit", 1), (attack, 1)]);
+        let view = t.observe();
+        let seat = crate::Seat::new(&view, &t.memory, t.context());
+        assert_eq!(seat.operation_search().is_some(), payable);
+        if payable {
+            t.turn(clicks);
+            assert_eq!(t.game.winner, Some(Corp));
+        }
+    }
+}

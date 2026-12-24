@@ -327,6 +327,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
         source: p.id,
         name,
         active: g.active,
+        installed_this_turn: p.installed == g.serial,
         face: p.face,
         power: p.power,
         mode: None,
@@ -712,10 +713,10 @@ impl RunnerTiming for Game {
         }
     }
 
-    fn heap_install_window(&self, window: &str) -> bool {
+    fn heap_install_window(&self, window: &str, new_install_at_end: bool) -> bool {
         // Only inspect public targets. The trade itself can put a program
         // into the heap, so it belongs in the pool while the cost applies.
-        let candidates = self
+        let mut candidates = self
             .runner
             .discard
             .iter()
@@ -725,6 +726,13 @@ impl RunnerTiming for Game {
                     .filter(|p| p.faceup && !self.trashed_program()),
             )
             .filter(|p| p.id.card().kind == crate::Kind::Program);
+        if new_install_at_end {
+            // Even a breaker can be worth recovering before the waiver
+            // expires. Otherwise look for setup, just as at turn start.
+            return !self.heap_locked()
+                && candidates
+                    .any(|p| self.trashed_program() || !p.id.card().has_subtype("icebreaker"));
+        }
         self.install_window(window, candidates)
     }
 
@@ -1053,6 +1061,13 @@ fn smart_reason(g: &Game, side: Side, window: &str, actions: &[Action]) -> Optio
             _ if window == "response" && side == g.active => true,
             Action::Rez { uid, .. } => smart_rez(g, *uid, window),
             _ => true,
+        })
+        .or_else(|| {
+            if side == Side::Corp {
+                corp::lethal_counters(g, actions, prior.map(Box::as_ref))
+            } else {
+                None
+            }
         })
         .map(Pause::Ability)
 }

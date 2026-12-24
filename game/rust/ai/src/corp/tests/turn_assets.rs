@@ -322,3 +322,138 @@ fn early_runner_payouts_respect_the_remaining_opportunity_at_start() {
         }
     }
 }
+
+#[test]
+fn two_campaigns_can_pay_out_together_without_an_extra_click() {
+    let mut t = Office::standard();
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 6;
+    let a = t.put("nico_campaign", "new");
+    let b = t.add("nico_campaign");
+    t.turn(1);
+    assert!(!t.in_hq(a) && !t.in_hq(b));
+    assert_ne!(t.site(a), t.site(b));
+    start(&mut t);
+    assert_eq!(t.game.corp.credits, 8);
+}
+
+#[test]
+fn prepare_runner_income_before_smart_can_pass_the_start_window() {
+    for name in ["sundew", "cpc_generator"] {
+        let mut t = Office::new();
+        let uid = t.put(name, "new");
+        assert_ne!(t.pick().card, t.handle(uid), "{name}");
+        t.game.corp.clicks = 0;
+        assert!(t.game.actions().contains(&Action::EndTurn));
+        assert_eq!(t.step().card, t.handle(uid), "{name}");
+        assert!(t.piece(uid).rezzed);
+        through(&mut t, |t| t.game.active == Runner && in_actions(t));
+        if t.game.can_combine() {
+            t.game.combine().unwrap();
+        }
+        let before = t.game.corp.credits;
+        t.apply(Action::Credit);
+        through(&mut t, in_actions);
+        assert_eq!(
+            t.game.corp.credits - before,
+            if name == "sundew" { 2 } else { 1 }
+        );
+    }
+}
+
+#[test]
+fn take_turn_start_credits_and_reserve_rd_for_the_mandatory_draw() {
+    for available in [8, 1] {
+        let mut t = Office::standard();
+        let source = t.put("wall_to_wall", "new");
+        t.game.corp.credits = 5;
+        for _ in 0..8 {
+            t.top("hedge_fund");
+        }
+        t.game.corp.deck.truncate(available);
+        start(&mut t);
+        assert!(t.piece(source).rezzed);
+        assert_eq!(t.game.corp.credits, 5); // The first credit covers the rez.
+        assert_eq!(t.game.corp.deck.len(), available.saturating_sub(2));
+        assert!(t.game.winner.is_none());
+    }
+}
+
+#[test]
+fn a_sale_consumes_a_spare_asset_and_leaves_live_ice_in_play() {
+    for spare in [true, false] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 5;
+        let wall = t.live("ice_wall", "rd");
+        let income = t.live("sundew", "new");
+        if spare {
+            t.put("svyatogor_excavator", "new");
+            t.put("project_junebug", "new");
+        } else {
+            t.live("svyatogor_excavator", "new");
+        }
+        start(&mut t);
+        assert_eq!(t.game.corp.credits, if spare { 8 } else { 5 });
+        assert_eq!(t.site(wall), "rd");
+        assert!(t.piece(wall).rezzed);
+        assert!(t.piece(income).rezzed);
+    }
+}
+
+#[test]
+fn keep_a_unique_refill_for_its_own_payout_when_selling_a_spare() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 5;
+    t.live("svyatogor_excavator", "new");
+    t.live("rashida_jaheem", "new");
+    t.put("project_junebug", "new");
+    for _ in 0..9 {
+        t.top("hedge_fund");
+    }
+    let size = t.game.corp.deck.len();
+    start(&mut t);
+    assert_eq!(t.game.corp.credits, 11);
+    assert_eq!(t.game.corp.deck.len(), size - 4);
+}
+
+#[test]
+fn take_an_optional_cash_refill_only_with_room_for_future_draws() {
+    for available in [9, 3] {
+        let mut t = Office::standard();
+        let source = if available == 3 {
+            t.live("rashida_jaheem", "new")
+        } else {
+            t.put("rashida_jaheem", "new")
+        };
+        t.game.corp.credits = 5;
+        for _ in 0..available {
+            t.top("hedge_fund");
+        }
+        t.game.corp.deck.truncate(available);
+        start(&mut t);
+        let collected = available > 3;
+        assert_eq!(
+            t.game.corp.discard.iter().any(|p| p.uid == source),
+            collected
+        );
+        assert_eq!(t.game.corp.credits, if collected { 8 } else { 5 });
+        assert_eq!(
+            t.game.corp.deck.len(),
+            available - if collected { 4 } else { 1 }
+        );
+        assert!(t.game.winner.is_none());
+    }
+}
+
+#[test]
+fn deploy_an_optional_refill_in_an_empty_remote() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 6;
+    for _ in 0..9 {
+        t.top("hedge_fund");
+    }
+    let source = t.add("rashida_jaheem");
+    t.turn(1);
+    assert!(!t.in_hq(source));
+    assert_eq!(t.site(source), "remote1");
+}

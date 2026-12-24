@@ -103,7 +103,7 @@ impl Search<'_, '_> {
                         hit.effect(def, e, facts);
                     }
                 }
-                race.apply(hit);
+                race.apply(self.seat, hit);
             }
             Step::Attack => {
                 let Play::Operation(id) = m.play else {
@@ -118,7 +118,7 @@ impl Search<'_, '_> {
                 if !hit.matters() || hit.bid > race.funds {
                     return None;
                 }
-                race.apply(hit);
+                race.apply(self.seat, hit);
             }
             _ => return None,
         }
@@ -314,8 +314,9 @@ impl Seat<'_> {
             let price = offer.map_or(i64::from(card.cost.unwrap_or_default()), cost);
             // Discovery asks what a card can do. Only the search step
             // has the projected tag count and can evaluate the effect.
-            let effect = if d.has_attack() {
-                possible |= d.can_damage();
+            let unpaid = self.unpaid_response(d).is_some();
+            let effect = if unpaid || d.has_attack() {
+                possible |= unpaid || d.can_damage();
                 Step::Attack
             } else if let [Effect::GainClicks(n)] = d.play {
                 Step::ExtraClicks(i64::from(*n))

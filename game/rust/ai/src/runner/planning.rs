@@ -338,6 +338,7 @@ impl Seat<'_> {
         after: &Approach,
         via: Option<PrintId>,
         investment: i64,
+        timely: bool,
     ) -> i64 {
         let Some(list) = self.opponent else { return 0 };
         let server = site.id.as_str();
@@ -421,8 +422,10 @@ impl Seat<'_> {
         {
             return discount;
         }
-        let urgency = if rd {
+        let urgency = if rd && timely {
             0.5 + 1.5 / self.clicks.max(1) as f64
+        } else if rd {
+            0.5
         } else {
             0.45
         };

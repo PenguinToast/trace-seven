@@ -15,6 +15,10 @@ pub(crate) fn bypass_blocked(ice: &Seen, site: &Server) -> bool {
         })
 }
 
+pub(super) fn grows_access(id: PrintId, when: Event) -> bool {
+    effects(id, when).any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))
+}
+
 fn denies_ice(id: PrintId) -> bool {
     definition(id).is_some_and(|d| {
         d.requires_bad_publicity() && d.play_runs().any(|step| step.run.ice_rez_limit == Some(0))
@@ -39,11 +43,7 @@ impl Seat<'_> {
         };
         self.rig()
             .filter(|p| !p.suppressed && p.counters.virus > 0)
-            .filter_map(|p| {
-                effects(p.id?, when)
-                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))
-                    .then_some(p.counters.virus)
-            })
+            .filter_map(|p| grows_access(p.id?, when).then_some(p.counters.virus))
             .sum()
     }
 

@@ -146,6 +146,19 @@ fn a_future_free_rez_does_not_justify_trashing_live_defenses_during_install() {
 }
 
 #[test]
+fn a_future_hq_trash_cost_does_not_trash_an_inner_layer_during_install() {
+    for name in ["anemone", "boto"] {
+        let mut t = Office::standard();
+        let inner = t.live("tatu_bola", "hq");
+        let outer = t.add(name);
+        t.choose(|a| a.kind == "play" && a.server.as_deref() == Some("hq"));
+        assert_eq!(t.step().mode.as_deref(), Some("decline"));
+        assert_eq!(t.site(inner), "hq");
+        assert_eq!(t.site(outer), "hq");
+    }
+}
+
+#[test]
 fn a_grip_contest_and_a_future_attack_sample_different_numbers_of_cards() {
     let mut t = Office::listed(&[("cleaver", 2), ("sure_gamble", 7)]);
     t.game.runner.credits = 18;

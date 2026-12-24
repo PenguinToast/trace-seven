@@ -2155,5 +2155,14 @@
     "changes": [
       "Fixed a crash that could occur while ice subroutines resolved."
     ]
+  },
+  {
+    "id": "hard-skirmish-and-smart-timing",
+    "title": "Hard Skirmish and Smart timing",
+    "changes": [
+      "In Hard Skirmish, the bot weighs both decks, how many cards the Runner can access and the risk of damage when choosing which servers to attack or defend.",
+      "Smart timing now pauses before the Runner can jack out if agenda counters could deal lethal damage. At turn end, it can also pause so the Runner can use a newly installed card to gain credits or reinstall a program.",
+      "Scoring an agenda no longer interrupts play when two effects remove the same installed program."
+    ]
   }
 ]

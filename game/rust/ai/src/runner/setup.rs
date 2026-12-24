@@ -170,6 +170,7 @@ impl Seat<'_> {
             71
         } else {
             let multi = has_hint(|h| matches!(h, Hint::ExtraAccess))
+                || (d.storage.is_some() && a.id.and_then(cross_access::stored_hq_access).is_some())
                 || d.play_runs()
                     .any(|step| matches!(step.run.extra_access, Access::Extra(_)));
             let draws = d.refill().is_some_and(|terms| terms.draw > 0)
@@ -292,6 +293,77 @@ impl Seat<'_> {
         (value - (22 * price + 95 * reserved + 5) / 10).max(0)
     }
 
+    /// Install tools that widen or redirect a breach, or pay on successful
+    /// runs. Look at the same effects the route planner prices after install.
+    /// A plain run ability duplicates an action already on the menu.
+    pub(super) fn engine_install(&self, id: PrintId, d: &Definition, price: i64) -> i64 {
+        use trace7_rules::cards::{
+            AlternativeBreach, Event,
+            bonuses::{Balance, Spend},
+            effects,
+        };
+        let on_install: usize = effects(id, Event::Installed)
+            .filter_map(|e| match e {
+                Effect::Damage(_, n) => Some(usize::from(n)),
+                _ => None,
+            })
+            .sum();
+        if on_install > 0 && on_install >= self.hand.len() {
+            return 0;
+        }
+        if routes::rd_trash_width(d).is_some()
+            || routes::gain_on(Some(id), Event::SuccessfulRun) > 0
+            || self.view.runner.deck > 0 && routes::draw_on_first_success(id) > 0
+            || [Event::HqAccessCount, Event::RdAccessCount]
+                .into_iter()
+                .any(|when| central::grows_access(id, when))
+            || d.run_abilities().any(|(_, step)| {
+                step.run.success_server.is_some() || step.run.extra_access != Access::None
+            })
+        {
+            return self.priced(99, price);
+        }
+        // A breach replacement beats a credit click only if there is
+        // a profitable assignment that preserves the valuable accesses.
+        let assignment = matches!(d.alternative_breach, Some(AlternativeBreach::GainFirstChosen(gain))
+            if gain >= 2 && self.profitable_assignment(i64::from(gain)));
+        let filter = d.modifiers.contains(&Modifier::FilterFirstDraw) && self.view.runner.deck >= 2;
+        let mut draws = 0;
+        let mut lost = 0;
+        for effect in effects(id, Event::TurnStarted) {
+            match effect {
+                Effect::Draw(n) => draws += i64::from(n),
+                Effect::LoseClick => lost += 1,
+                _ => (),
+            }
+        }
+        let draws_pay = draws > lost && self.view.runner.deck >= 2 * draws;
+        // Restricted credits must apply to a run or an actual purchase.
+        // Do not count the balance toward the price of this installation.
+        let recurring = d.bonuses.recurring.is_some_and(|r| {
+            matches!(r.amount, Balance::Fixed(1..))
+                && ([(true, true), (true, false), (false, false)]
+                    .into_iter()
+                    .any(|(central, hq)| (r.accepts)(Spend::Run { central, hq }))
+                    || self
+                        .rig()
+                        .chain(self.hand)
+                        .filter_map(|p| p.id)
+                        .any(|t| t != id && (r.accepts)(Spend::Ability(t)))
+                    || self.hand.iter().filter_map(|p| p.id).any(|t| {
+                        t != id
+                            && t.card().cost.unwrap_or_default() > 0
+                            && (r.accepts)(Spend::Install(t))
+                    }))
+        });
+        if assignment || draws_pay || filter || recurring {
+            let reserve = (4 - self.credits + price).clamp(0, price.max(0));
+            let base = if assignment { 90 } else { 76 };
+            return base - 2 * price - 5 * reserve;
+        }
+        0
+    }
+
     pub(super) fn setup_priority(&self, a: &Offer, d: &Definition) -> Option<i64> {
         let easy = self.level == APPRENTICE;
         let hard = self.level == ARCHITECT;
@@ -367,8 +439,10 @@ impl Seat<'_> {
             let score = (value + 5) / 10 - 14 * i64::from(reserve);
             return Some(self.priced(score, cost(a)));
         }
-        let access =
-            d.ai.iter()
+        let access = (d.storage.is_some()
+            && a.id.and_then(cross_access::stored_hq_access).is_some())
+            || d.ai
+                .iter()
                 .any(|h| matches!(h, Hint::Setup(Setup::GrowingAccess) | Hint::ExtraAccess));
         let discount = d
             .modifiers
@@ -460,6 +534,15 @@ impl Seat<'_> {
                 Payout::Fixed(_) => {
                     if self.profitable_ability(a) {
                         103
+                    } else if self.opponent.is_some()
+                        && saving
+                        && cost(a) == 0
+                        && matches!(ability.cost, Cost::Click(1))
+                        && matches!(ability.effects(), [Effect::Gain(2..)])
+                    {
+                        // A pure installed payout still beats banking a
+                        // single credit after reaching the opening reserve.
+                        68
                     } else {
                         0
                     }

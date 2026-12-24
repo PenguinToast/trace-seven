@@ -129,6 +129,18 @@ impl Seat<'_> {
         {
             // Continuing damage can make every later success lethal.
             240
+        } else if site
+            && self.opponent.is_some()
+            && !accessed.suppressed
+            && accessed
+                .print()
+                .or_else(|| self.memory.knowledge.known_root(&accessed.uid))
+                .and_then(definition)
+                .is_some_and(|d| d.timing.threatens_start.is_some())
+        {
+            // Removing an installed start-of-turn threat can save grip
+            // on several turns. The same bid applies on the route and on access.
+            300
         } else if site && hints.iter().any(|h| matches!(h, Hint::AccessOnly)) {
             0
         } else if hints.iter().any(|h| matches!(h, Hint::TrashPriority))
@@ -254,6 +266,12 @@ impl Seat<'_> {
                 Cost::TrashBatch(_) | Cost::TrashInstalled | Cost::TrashProgram => 90,
                 _ => 105,
             });
+        }
+        if self.view.phase == "access"
+            && a.kind == "ability"
+            && let Some(score) = self.host_access(a)
+        {
+            return Some(score);
         }
         if a.access.is_some() {
             return Some(self.access(a));

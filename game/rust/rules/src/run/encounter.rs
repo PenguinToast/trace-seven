@@ -291,6 +291,42 @@ fn encounter_reactions(g: &mut Game, uid: Uid, include_runner: bool) -> Result<(
 }
 
 impl Run {
+    /// After encounter priority, direct damage followed by an end-run
+    /// row can close the run before another opportunity to spend counters.
+    pub(crate) fn damage_before_end_run(&self, g: &Game) -> Option<usize> {
+        if self.phase != Window::EncounterIce
+            || self.subs.len() < 2
+            || self.displaced()
+            || self.subroutine_end_prevented()
+        {
+            return None;
+        }
+        let ice = g.piece(self.ice?)?;
+        if !ice.rezzed || self.bypassed == Some(ice.uid) || g.assigned_sub(ice.uid).is_some() {
+            return None;
+        }
+        let mut damage = 0;
+        for (_, row) in self
+            .subs
+            .iter()
+            .zip(live_subroutines(g, ice))
+            .skip(usize::from(self.breaks.skip))
+            .filter(|(s, _)| live(s))
+            .skip(usize::from(self.spec.stop_first_subroutine))
+        {
+            match row.instruction {
+                Subroutine::Damage(hit)
+                    if hit.requires.is_none() && matches!(hit.after, AfterDamage::Continue) =>
+                {
+                    damage += usize::from(hit.amount);
+                }
+                Subroutine::EndRun => return Some(damage),
+                _ => return None,
+            }
+        }
+        None
+    }
+
     pub(crate) fn strengthen(&mut self, uid: Uid, bonus: i16) {
         if let Some((_, n)) = self.ice_strength.iter_mut().find(|(id, _)| *id == uid) {
             *n += bonus;

@@ -26,7 +26,7 @@ pub trait RunnerTiming {
     fn faces_net_damage(&self) -> bool;
     fn facedown_in_archives(&self) -> bool;
     fn hidden_install_window(&self, window: &str) -> bool;
-    fn heap_install_window(&self, window: &str) -> bool;
+    fn heap_install_window(&self, window: &str, new_install_at_end: bool) -> bool;
     fn grip_install_window(&self, window: &str) -> bool;
 }
 
@@ -37,6 +37,7 @@ pub struct Window<'a> {
     pub source: trace7_catalog::PrintId,
     pub name: &'a str,
     pub active: Side,
+    pub installed_this_turn: bool,
     pub face: u8,
     pub power: i16,
     pub mode: Option<&'static str>,
@@ -175,7 +176,7 @@ pub struct Timing {
     pub reads_stack: Option<Stop>,
     pub threatens_start: Option<Stop>,
     /// An otherwise lethal operation can be prevented by a fixed payment.
-    pub preventable_damage: Option<(usize, i16)>,
+    pub preventable_damage: Option<crate::combat::DamageOffer>,
     /// Public risk from a newly affordable operation, independent of HQ contents.
     pub damage_threat: Option<fn(DamageThreat) -> bool>,
     /// A purge before the next trigger changes its outcome.
@@ -191,6 +192,12 @@ pub struct Timing {
 }
 
 impl Window<'_> {
+    /// An installation during discard has no following click or response
+    /// menu. Use the public installation turn, including after restore.
+    pub(crate) fn new_runner_install_at_end(&self) -> bool {
+        self.name == "end-window" && self.active == Side::Runner && self.installed_this_turn
+    }
+
     /// Returning cards can protect Archives or shuffle a known top of R&D.
     /// Keep this stop independent of the identities of the threatened cards.
     pub(crate) fn central_pile(&self) -> bool {

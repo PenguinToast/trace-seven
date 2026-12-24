@@ -72,6 +72,73 @@ pub(super) fn fresh_remote(site: &Server) -> bool {
 }
 
 impl Seat<'_> {
+    fn checked_remotes(&self, count: usize) -> bool {
+        self.view
+            .run_events
+            .iter()
+            .filter(|e| matches!(e, RunEvent::Outcome { server, success: true, .. } if server.starts_with("remote")))
+            .take(count)
+            .count() == count
+    }
+
+    /// Use the last click to install a short agenda after a real asset
+    /// survived a turn in an unprotected remote. Price the attempt below
+    /// a protected score and stop when the Runner starts checking remotes.
+    pub(super) fn quiet_install(&self, action: &Offer, site: &Server) -> Option<i64> {
+        if self.level != ARCHITECT
+            || !self.practice
+            || self.view.phase != "action"
+            || self.view.corp.deck == 0
+            || self.clicks != 1
+            || action.server.as_deref() != Some("new")
+            || !site.ice.is_empty()
+            || self.memory.bluff.failed
+            || !self.view.runner.stolen_from.is_empty()
+            || self.checked_remotes(1)
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|room| room.root.iter().any(agenda))
+        {
+            return None;
+        }
+        let p = self
+            .hand
+            .iter()
+            .find(|p| action.card.as_ref() == Some(&p.uid))?;
+        let id = p.id?;
+        let text = definition(id)?;
+        let finish = schedule::Advances::finishing(left(p), self.delayed_advances());
+        let cash = self.credits - cost(action);
+        if finish.actions > 3
+            || cash < finish.actions
+            || text.requirement.is_some()
+            || text.scoring.is_some_and(|r| r.cost_restriction.is_some())
+            || text.modifiers.contains(&Modifier::InstallFaceup)
+            || near_win(&self.view.runner, prizes::prize(id, false)? as i64)
+            || (!self.blocks_same_turn_score(p) && self.fast_from_hand(p, cash))
+        {
+            return None;
+        }
+        let passed_up_asset = self.view.servers.iter().any(|s| {
+            remote(s)
+                && s.ice.is_empty()
+                && s.root.iter().any(|p| {
+                    !p.installed_this_turn && printed(p).is_some_and(|f| f.kind == Kind::Asset)
+                })
+        });
+        if !passed_up_asset
+            || !self
+                .own?
+                .iter()
+                .any(|(id, n)| *n > 0 && id.card().kind == Kind::Asset)
+        {
+            return None;
+        }
+        Some(74)
+    }
+
     fn available_cover(&self, id: PrintId) -> bool {
         id.card().kind == Kind::Asset
             && !(id.card().unique
@@ -113,12 +180,7 @@ impl Seat<'_> {
             return false;
         }
         let r = &self.view.runner;
-        let saw_checks = self
-            .view.run_events.iter()
-            .filter(|e| matches!(e, RunEvent::Outcome{server,success:true,..} if server.starts_with("remote")))
-            .take(2)
-            .count() >= 2;
-        if saw_checks
+        if self.checked_remotes(2)
             && r.hand_size >= 2
             && r.tags == 0
             && !self.view.corp.scored.iter().filter_map(rules).any(|d| {
@@ -194,6 +256,49 @@ mod tests {
         corp::tests::office::{Office, pool},
         tests::pilot::registered,
     };
+
+    #[test]
+    fn race_another_remote_only_after_the_runner_passed_up_an_asset() {
+        let mut t = Office::standard();
+        t.game.corp.clicks = 1;
+        t.game.corp.credits = 10;
+        t.own = pool(&[
+            ("nico_campaign", 3),
+            ("project_atlas", 3),
+            ("hedge_fund", 8),
+            ("scorched_earth", 2),
+        ]);
+        for _ in 0..3 {
+            t.add("project_atlas");
+        }
+        for _ in 0..2 {
+            t.add("scorched_earth");
+        }
+        let asset = t.put("nico_campaign", "new");
+        assert_ne!(t.pick().server.as_deref(), Some("new"));
+        t.next_turn();
+        t.game.corp.clicks = 1;
+        let mut v = t.observe();
+        let tries = |v: &crate::Observation| {
+            let choice = crate::decide(v, &t.memory, t.context()).unwrap();
+            v.offers[choice.index].server.as_deref() == Some("new")
+        };
+        v.runner.points = v.runner.goal - 2;
+        assert!(!tries(&v));
+        v.runner.points = 0;
+        v.run_events.push(super::RunEvent::Outcome {
+            server: t.site(asset),
+            success: true,
+            stopped_by_ice: false,
+        });
+        assert!(!tries(&v));
+        // With no evidence of remote theft, get the short agenda out of
+        // flooded HQ. An uncontested turn should finish the score.
+        assert_eq!(t.act().server.as_deref(), Some("new"));
+        t.next_turn();
+        t.turn(3);
+        assert_eq!(t.game.corp.points, 2);
+    }
 
     #[test]
     fn after_the_first_decoy_defending_a_thin_hq_can_beat_completing_the_disguise() {

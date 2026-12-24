@@ -81,6 +81,11 @@ fn campaign(action: &Offer) -> bool {
     })
 }
 
+fn single_net_hit(d: &Definition) -> bool {
+    use trace7_rules::cards::behavior::Damage;
+    matches!(d.play, [Effect::Damage(Damage::Net, 1)])
+}
+
 fn tag_offer(d: &Definition) -> Option<i64> {
     d.play_tag_offer().map(|t| i64::from(t.credits))
 }
@@ -240,6 +245,21 @@ impl Seat<'_> {
             .then(|| choice.target.to_owned())
     }
 
+    /// An ordinary play leaves HQ before its trigger. A grant from
+    /// another pile does not spend a card in hand.
+    fn operation_income(&self, a: &Offer, d: &Definition) -> Economy {
+        use trace7_rules::cards::behavior::Count;
+        let mut terms = self.quote_income(d.play_economy(), cost(a));
+        if d.ai
+            .iter()
+            .any(|h| matches!(h, Hint::IncomeCount(Count::Hq)))
+        {
+            let from_hq = self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref());
+            terms.credits += self.hand.len() as i64 - i64::from(from_hq);
+        }
+        terms
+    }
+
     fn cash_gain(&self, a: &Offer) -> i64 {
         if !legal(a) {
             return 0;
@@ -272,7 +292,7 @@ impl Seat<'_> {
             return 0;
         }
         let price = cost(a);
-        let terms = self.quote_income(d.play_economy(), price);
+        let terms = self.operation_income(a, d);
         if terms.draw > 0 || terms.lose_click {
             return 0;
         }
@@ -436,6 +456,20 @@ impl Seat<'_> {
         }
     }
 
+    /// Extra HQ capacity bought by credits disappears when we rez ice
+    /// or pay for a score. Above a normal hand, save the click unless
+    /// the draw serves a concrete purpose such as diluting a winning steal.
+    fn fragile_hq_space(&self, hand_size: i64) -> bool {
+        self.level == ARCHITECT
+            && hand_size >= 5
+            && self
+                .view
+                .corp
+                .active_identity
+                .and_then(definition)
+                .is_some_and(|d| d.modifiers.contains(&Modifier::BaseHandFromCredits))
+    }
+
     fn draw_priority(&self, hand_size: i64) -> i64 {
         let corp = &self.view.corp;
         if corp.deck <= 1 {
@@ -499,7 +533,7 @@ impl Seat<'_> {
                     }
                 }
             }
-            if count == 0 {
+            if count == 0 && !self.fragile_hq_space(hand_size) {
                 // A fortress has enough defensive layers in its list to
                 // prioritize using one over digging for a different card.
                 return if self.fortress() { 26 } else { 47 };
@@ -515,7 +549,9 @@ impl Seat<'_> {
         {
             return 0;
         }
-        if hand_size < 3 {
+        if self.fragile_hq_space(hand_size) {
+            0
+        } else if hand_size < 3 {
             38
         } else if self.credits >= if self.level == ARCHITECT { 14 } else { 9 }
             && corp.deck > 6
@@ -863,6 +899,7 @@ impl Seat<'_> {
             || scores[best] >= 12.
             || !matches!(plan.kind, "play" | "credit")
             || plan.click_cost >= self.clicks
+            || self.fragile_hq_space(self.hand.len() as i64)
             || agenda(plan)
             || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
             || self
@@ -1029,6 +1066,9 @@ impl Seat<'_> {
             && self.guard(self.server("hq"), self.credits).stop
         {
             return 0;
+        }
+        if let Some(rank) = self.quiet_install(action, site) {
+            return rank;
         }
         let rank = self.stage_agenda(action.id, face, site);
         if (100..200).contains(&rank)
@@ -1278,9 +1318,13 @@ impl Seat<'_> {
                 let hit = self.strike(action, d, runner.tags);
                 if self.level == ARCHITECT
                     && self.opponent.is_some()
-                    && runner.tags == 1
                     && hit.tags < 0
                     && hit.damage <= grip
+                    && (runner.tags == 1
+                        || self.practice
+                            && runner.tags > 1
+                            && d.tag_cost_damage().is_some_and(|n| n >= 3)
+                            && self.available_tag_hit(runner.tags, action.id))
                     && !self.forced_rebuild(action, hit.damage)
                     && !self.score_after_hit(action, hit.damage, hit.tags)
                 {
@@ -1324,6 +1368,18 @@ impl Seat<'_> {
                 }
                 if d.play.contains(&Effect::TrashProgramOrHardware) {
                     return if self.view.rig.is_empty() { 0 } else { 100 };
+                }
+                // The Runner can replace one lost card in one click.
+                // Keep a small hit for the lethal planner unless an earlier
+                // tactical line could choose which card to remove.
+                if self.practice
+                    && self.level == ARCHITECT
+                    && (single_net_hit(d) || d.timing.preventable_damage.is_some())
+                {
+                    return 0;
+                }
+                if action.id.is_some_and(|id| self.bank_trace(id)) {
+                    return 0;
                 }
                 if hit.damage > 0 && (hit.damage >= 3 || grip - hit.damage < 2) {
                     return 143;
@@ -1398,6 +1454,29 @@ impl Seat<'_> {
             }
             Kind::Asset if self.swarm_asset(action, target, d) => 80,
             Kind::Asset if self.exposed_income(target, d) => 0,
+            // Unlike click abilities, start-of-turn income from a second
+            // non-unique copy adds to the first without competing for clicks.
+            Kind::Asset
+                if self.level == ARCHITECT
+                    && self.practice
+                    && self.view.phase == "action"
+                    && name == "new"
+                    && (self.optional_refill(d).unwrap_or_default() > 0
+                        || d.start_income(trace7_rules::cards::economy::start::Counts {
+                            hq: self.view.corp.hand_size.saturating_sub(1),
+                            grip: runner.hand_size,
+                            hosted: d.credits_loaded_on_rez(),
+                        }) > 0)
+                    && (!face.unique
+                        || !self
+                            .view
+                            .servers
+                            .iter()
+                            .flat_map(|s| &s.root)
+                            .any(|p| p.id == action.id)) =>
+            {
+                71
+            }
             Kind::Asset
                 if root.is_empty()
                     && (income(d)

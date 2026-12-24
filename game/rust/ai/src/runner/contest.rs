@@ -102,6 +102,7 @@ impl Seat<'_> {
         let route = super::passage::Route::launch(self, site, None);
         let mut total = 0u32;
         let mut closed = 0u32;
+        let bypass = self.automatic_bypass(entry.event);
         for (id, copies) in self.available_guards() {
             total += u32::from(copies);
             let fee = route
@@ -113,7 +114,9 @@ impl Seat<'_> {
                 continue;
             }
             let ice = horizon::possible_layer(layer, id, &site.id);
-            if self.closed_guard(&ice, bank, entry.setup.install) {
+            if !bypass.is_some_and(|id| self.skips_encounter(site, &ice, id, 1))
+                && self.closed_guard(&ice, bank, entry.setup.install)
+            {
                 closed += u32::from(copies);
             }
         }

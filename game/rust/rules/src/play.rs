@@ -37,9 +37,12 @@ pub struct PlayForecast {
 
 impl PlayForecast {
     pub fn after_tags(runner: &Player, physical: i64) -> Self {
+        Self::default().with_tags(runner, physical)
+    }
+    pub fn with_tags(self, runner: &Player, physical: i64) -> Self {
         Self {
             tags: Some(runner.tags_with(physical)),
-            ..Self::default()
+            ..self
         }
     }
 
@@ -231,7 +234,11 @@ impl Position<'_> {
                     .and_then(|serial| serial.checked_add(1))
                     == Some(game?.serial)
             }
-            Condition::RanLastTurn(_) => game?.ran_last_turn,
+            Condition::RanLastTurn(_) => match self {
+                Self::Live(g) => g.ran_last_turn,
+                // A success implies a run. Its absence does not rule one out.
+                Self::Forecast(f) => f.previous_success.filter(|&ran| ran)?,
+            },
             Condition::UnsuccessfulLastTurn => {
                 game?.failed_run.and_then(|serial| serial.checked_add(1)) == Some(game?.serial)
             }

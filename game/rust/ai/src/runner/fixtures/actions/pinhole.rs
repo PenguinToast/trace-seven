@@ -145,3 +145,78 @@ fn avoid_a_lethal_global_trash_trigger_or_host_the_accessed_asset_instead() {
         }
     }
 }
+
+#[test]
+fn load_a_regular_access_and_spend_it_on_a_later_hq_breach() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "rig":["cupellation"], "runner":{"credits":5},
+            "corp":{"hand":vec!["offworld_office";3]},
+            "servers":[{"id":"remote1","root":["regolith_mining_license"]}]
+        }),
+        &[
+            ("offworld_office", 3),
+            ("hedge_fund", 3),
+            ("regolith_mining_license", 1),
+        ],
+    );
+    let target = p.game.server("remote1").unwrap().root[0].uid;
+    super::historical_damage::attack(&mut p, "remote1");
+    hosted(&p, target);
+    assert_eq!(p.game.runner.credits, 4);
+    let menu = [Action::Run("rd".into()), Action::Run("hq".into())];
+    let view = p.game.observe(Runner, &menu).unwrap();
+    let seat = Seat::new(&view, &p.memory, p.context());
+    let bonus = |via| seat.loaded_hq_value(seat.server("hq"), Access::None, via, 4);
+    // Revealing HQ replaces its breach. A voluntary transfer can
+    // still be declined for the additional accesses.
+    assert_eq!(bonus(Some(id("burner").unwrap())), 0);
+    assert!(bonus(Some(id("account_siphon").unwrap())) > 0);
+    let choice = decide(&view, &p.memory, p.context()).unwrap();
+    assert_eq!(menu[choice.index], Action::Run("hq".into()));
+    super::historical_damage::attack(&mut p, "hq");
+    assert_eq!(p.game.runner.scored.len(), 3);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn a_filled_tool_cannot_discount_a_second_remote_removal() {
+    let mut p = cohort(false, true);
+    let mut occupied = p.game.corp.deck.pop().unwrap();
+    occupied.host = Some(p.game.rig[0].uid);
+    p.game.hosted.push(occupied);
+    p.game.runner.credits = 2;
+    assert_ne!(p.pick().id, id("pinhole_threading").ok());
+}
+
+#[test]
+fn hosting_an_upgrade_must_leave_the_next_steal_funded() {
+    for credits in [3, 4] {
+        let mut p = access_position(json!({"clicks":1,"runner":{"credits":credits},
+            "rig":["cupellation"],
+            "servers":[{"id":"remote1","root":[{"id":"magistrate_revontulet","rezzed":true}]},
+            {"id":"remote2","root":["the_holo_man","kingmaking"]}]
+        }));
+        p.game.runner.points = 5;
+        super::historical_damage::attack(&mut p, "remote2");
+        assert_eq!(p.game.winner, Some(Runner));
+        assert_eq!(p.game.hosted.len(), usize::from(credits > 3));
+    }
+}
+
+#[test]
+fn keep_a_loaded_tool_when_an_interface_already_covers_the_entire_hand() {
+    let mut p = access_position(json!({
+        "rig":["cupellation","hq_interface"],
+        "runner":{"credits":5},
+        "corp":{"hand":["project_atlas","project_atlas"]}
+    }));
+    let mut occupied = p.game.corp.deck.pop().unwrap();
+    occupied.host = Some(p.game.rig[0].uid);
+    let target = occupied.uid;
+    p.game.hosted.push(occupied);
+    super::historical_damage::attack(&mut p, "hq");
+    hosted(&p, target);
+    assert_eq!(p.game.runner.scored.len(), 2);
+    assert_eq!(p.game.runner.credits, 5);
+}

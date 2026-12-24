@@ -67,6 +67,26 @@ impl Seat<'_> {
         false
     }
 
+    /// Tags can bring an agenda within a turn's scoring range. Ignore
+    /// extra counters once they can no longer reduce the printed cost.
+    fn tag_discount(&self, id: PrintId, d: &Definition, before: i64, after: i64) -> bool {
+        if !self.practice
+            || self.level != ARCHITECT
+            || id.card().kind != Kind::Agenda
+            || before >= after
+        {
+            return false;
+        }
+        d.requirement.is_some_and(|discount| {
+            let need = |tags| {
+                (i64::from(id.card().advancement.unwrap_or_default())
+                    + i64::from(discount(self.stats_after_tags(tags))))
+                .max(0)
+            };
+            need(after) < need(before)
+        })
+    }
+
     fn tag_payoff(&self, id: PrintId, count: i64, bank: i64) -> bool {
         let Some(d) = definition(id) else {
             return false;
@@ -84,7 +104,7 @@ impl Seat<'_> {
                 printed(p).is_some_and(|f| matches!(f.kind, Kind::Program | Kind::Hardware))
             });
         }
-        self.tag_attack(id, d, count) > 0
+        self.tag_attack(id, d, count) > 0 || self.tag_discount(id, d, 0, count)
     }
 
     fn welcomes_tags(&self) -> bool {
@@ -125,6 +145,7 @@ impl Seat<'_> {
             boosted.left > base.left
                 && definition(id).is_some_and(|d| {
                     self.tag_attack(id, d, boosted.left) > self.tag_attack(id, d, base.left)
+                        || self.tag_discount(id, d, base.left, boosted.left)
                 })
         };
         let held = || {

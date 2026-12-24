@@ -282,7 +282,8 @@ impl Seat<'_> {
         let run = self.view.run.as_ref()?;
         if action.kind == "ability"
             && let Some(stop) = rules(action)?.abilities.iter().find(|a| {
-                matches!(a.cost, Cost::RemoveTag | Cost::TrashAndAdvance(0))
+                (matches!(a.cost, Cost::RemoveTag | Cost::TrashAndAdvance(0))
+                    || matches!(a.cost, Cost::Agenda(_)) && action.ability_id == Some(a.id))
                     && matches!(
                         a.effects(),
                         [Effect::Corp(trace7_rules::cards::CorpEffect::EndRun)]
@@ -290,17 +291,16 @@ impl Seat<'_> {
             })
         {
             let site = self.server(&run.server);
-            let risk = match run.server.as_str() {
-                "archives" => self.view.corp.discard.iter().any(agenda),
-                "rd" => self.view.corp.deck > 0,
-                "hq" => self.hand.iter().any(agenda),
-                _ => site.root.iter().any(agenda),
-            };
+            let risk = self.theft_risk(site);
             // Let the attacking player pay for each layer. Decide
             // whether the threatened breach merits a sacrifice only
             // when all ordinary defenses have been passed.
             let worthwhile = match stop.cost {
                 Cost::RemoveTag => risk,
+                Cost::Agenda(_) => {
+                    risk && (run.server != "rd"
+                        || self.view.runner.goal - self.view.runner.points <= 2)
+                }
                 Cost::TrashAndAdvance(0) => {
                     site.root.iter().any(agenda) || risk && self.view.runner.clicks == 0
                 }

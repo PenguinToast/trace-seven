@@ -572,3 +572,43 @@ fn keep_the_delayed_install_only_with_both_the_ice_and_long_agenda() {
         }
     }
 }
+
+#[test]
+fn keep_both_hits_for_a_runner_who_can_survive_one() {
+    let mut t = Office::standard();
+    t.game.corp.points = 4;
+    t.game.corp.credits = 10;
+    t.game.corp.clicks = 0;
+    t.game.runner.credits = 0;
+    for _ in 0..4 {
+        t.add("sure_gamble");
+        t.add("hedge_fund");
+    }
+    let first = t.add("measured_response");
+    let second = t.add("measured_response");
+    t.apply(Action::EndTurn);
+    t.settle();
+    assert!(t.in_hq(first) && t.in_hq(second));
+    t.apply(Action::Run("archives".into()));
+    t.settle();
+    t.game.runner.clicks = 0;
+    t.apply(Action::EndTurn);
+    t.settle();
+    t.turn(3);
+    assert_eq!(t.game.winner, Some(Corp));
+}
+
+#[test]
+fn bank_a_single_net_hit_until_another_can_finish_the_attack() {
+    let mut t = Office::standard();
+    t.game.ran_last_turn = true;
+    t.add("sure_gamble");
+    let held = t.add("neural_emp");
+    t.turn(1);
+    assert!(t.in_hq(held));
+    t.next_turn();
+    t.game.ran_last_turn = true;
+    t.add("neural_emp");
+    t.turn(2);
+    assert_eq!(t.game.winner, Some(Corp));
+}

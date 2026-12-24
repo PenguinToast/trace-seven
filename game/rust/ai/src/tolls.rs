@@ -1,7 +1,7 @@
 //! Weigh the legal alternatives at an ice, toll or steal prompt. In
 //! particular a payment by the Corp can *allow* the run to continue.
 use super::*;
-use trace7_rules::cards::{Event, effects};
+use trace7_rules::cards::{Event, behavior::Damage, effects};
 use trace7_rules::observation::Toll;
 
 pub(super) fn approach_toll(id: PrintId) -> Option<(i64, i64)> {
@@ -40,12 +40,12 @@ impl Seat<'_> {
         hit
     }
 
-    pub(super) fn first_agenda_hit(p: &Seen) -> Option<i64> {
+    pub(super) fn first_agenda_hit(p: &Seen) -> Option<(Damage, u16)> {
         if p.suppressed || p.used.first() == Some(&true) {
             return None;
         }
         let power = i16::try_from(p.counters.power).unwrap_or(i16::MAX);
-        rules(p)?.first_agenda_damage(power).map(i64::from)
+        rules(p)?.first_agenda_hit(power)
     }
 
     pub(super) fn first_agenda_damage(&self) -> i64 {
@@ -55,6 +55,7 @@ impl Seat<'_> {
             .flat_map(|s| &s.root)
             .filter(|p| p.rezzed)
             .filter_map(Self::first_agenda_hit)
+            .map(|(_, n)| i64::from(n))
             .sum()
     }
 
@@ -84,6 +85,8 @@ impl Seat<'_> {
                 self.access_hits(self.server(server), &mut bank) as usize
             });
         let total = identity + printed + quote.cards + self.first_agenda_damage() as usize + later;
+        let total =
+            total + self.pending_exit_damage(self.hand.len().saturating_sub(total) as i64) as usize;
         self.view.offers.iter().any(|o| o.access == Some("leave"))
             && (total > self.hand.len()
                 || self.exposed_after_steal(self.hand.len() - total, clicks))
@@ -299,7 +302,12 @@ impl Seat<'_> {
                         .iter()
                         .any(|o| o.toll == Some(Toll::EndRun))
                     && !self.finale()
+                    && (self.opponent.is_none()
+                        || self.tag_damage_at(total, true) > self.hand.len() as i64)
                 {
+                    // With a registered list an uncleared tag need not
+                    // forfeit the run. Check the same final-window damage
+                    // combinations used when deciding to clear tags.
                     0
                 } else {
                     73

@@ -106,6 +106,80 @@ impl Seat<'_> {
         best.filter(|_| ranked).map(|(i, _)| i)
     }
 
+    /// An ice subroutine can develop a server without spending a
+    /// Corp click. Take the infrastructure while the Runner can still
+    /// redirect their next run. On their last click, an ordinary short
+    /// agenda can convert the same install into a fully funded score.
+    pub(super) fn subroutine_install(&self, a: &Offer) -> Option<i64> {
+        let v = self.view;
+        if self.level != ARCHITECT
+            || !self.practice
+            || v.active.is_corp()
+            || v.accessing.is_some()
+            || a.pick_purpose != Some("install")
+        {
+            return None;
+        }
+        let run = v.run.as_ref()?;
+        let focus = v.focus.as_ref()?;
+        if let Some(name) = a.server.as_deref() {
+            let site = self.server(name);
+            if printed(focus)?.kind == Kind::Ice {
+                return Some(
+                    (10. * self.ice_placement(focus, printed(focus)?, site, name)).round() as i64,
+                );
+            }
+            if matches!(printed(focus)?.kind, Kind::Agenda | Kind::Asset) {
+                if agenda(focus) && run.server == name {
+                    return Some(-100);
+                }
+                if site
+                    .root
+                    .iter()
+                    .any(|p| printed(p).is_some_and(|f| f.kind != Kind::Upgrade))
+                {
+                    return Some(-1);
+                }
+                let guard = self.guard(site, self.credits - cost(a));
+                return Some(if guard.stop {
+                    130
+                } else {
+                    30 + (4. * guard.tax.min(12.)).round() as i64
+                });
+            }
+            return None;
+        }
+        if printed(focus)?.kind != Kind::Ice {
+            return None;
+        }
+        let face = printed(a)?;
+        match face.kind {
+            Kind::Ice => Some(128 - i64::from(face.cost.unwrap_or_default())),
+            Kind::Upgrade => Some(118),
+            // Income can fund existing defenses. A recycler can save
+            // agendas in Archives even before the current breach.
+            Kind::Asset
+                if rules(a).is_some_and(|d| income(d) || research::recycler(d).is_some()) =>
+            {
+                Some(129)
+            }
+            Kind::Asset => Some(108),
+            Kind::Agenda => {
+                let needed = i64::from(face.advancement?);
+                let text = rules(a)?;
+                let ready = v.runner.clicks == 0
+                    && v.corp.deck > 0
+                    && needed <= 3
+                    && self.credits >= needed
+                    && text.requirement.is_none()
+                    && text.scoring.is_none_or(|r| r.cost_restriction.is_none())
+                    && !v.servers.iter().flat_map(|s| &s.root).any(agenda);
+                Some(if ready { 188 } else { -5 })
+            }
+            _ => None,
+        }
+    }
+
     /// An opening install separates the ice selection from the server
     /// choice. Price both against this seat's current defenses, including
     /// any ice just placed by an earlier part of the same setup ability.

@@ -11,6 +11,14 @@ use trace7_cards::{
     prevention::{Choice, Cost, Facts, Offer, Plan, TrashPart},
 };
 
+pub(crate) fn attempt_bit(kind: Damage) -> u8 {
+    match kind {
+        Damage::Net => 1,
+        Damage::Meat => 2,
+        Damage::Core => 4,
+    }
+}
+
 /// A prevention effect completes after its costs and their reactions.
 /// Preserve the activated copy even if it has left the rig by then.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -321,11 +329,7 @@ impl Game {
         self.damage_from(source, remaining.into(), Damage::Net)
     }
     fn attempted(&mut self, kind: Damage) -> bool {
-        let bit = match kind {
-            Damage::Net => 1,
-            Damage::Meat => 2,
-            Damage::Core => 4,
-        };
+        let bit = attempt_bit(kind);
         let first = self.runner_state.damage_attempts & bit == 0;
         self.runner_state.damage_attempts |= bit;
         first

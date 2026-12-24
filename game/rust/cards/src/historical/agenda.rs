@@ -954,7 +954,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[when(Event::Scored, counters::<3>)],
             timing: Timing {
-                smart_stop: Some(|w| w.name == "approach-server"),
+                // A jack out or an end-run subroutine can close the
+                // last chance to deal lethal damage before approach.
+                smart_stop: Some(|w| w.grip == 0 || w.name == "approach-server"),
                 ..Timing::DEFAULT
             },
             abilities: &[

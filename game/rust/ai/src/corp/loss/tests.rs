@@ -342,3 +342,26 @@ fn future_responses_share_one_rez_and_draw_budget() {
     assert_eq!(seat.recovery_slots(1), 2);
     assert_eq!(seat.recovery_slots(3), 0);
 }
+
+#[test]
+fn a_pending_loss_keeps_the_last_two_qualifying_attacks() {
+    let mut t = table(
+        &[
+            "measured_response",
+            "measured_response",
+            "measured_response",
+            "seamless_launch",
+        ],
+        1,
+    );
+    sabotage(&mut t, 2);
+    t.settle();
+    assert_eq!(t.game.corp.hand.len(), 2);
+    assert!(
+        t.game
+            .corp
+            .hand
+            .iter()
+            .all(|p| p.id.name() == "measured_response")
+    );
+}

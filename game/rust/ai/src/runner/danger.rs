@@ -11,6 +11,16 @@ pub(crate) enum Danger {
 
 impl Seat<'_> {
     pub(crate) fn central_danger(&self, server: &str, grip: i64) -> Option<Danger> {
+        self.central_loss(server, grip, self.view.corp.credits, false)
+    }
+
+    fn central_loss(
+        &self,
+        server: &str,
+        grip: i64,
+        bank: i64,
+        include_price: bool,
+    ) -> Option<Danger> {
         if !matches!(server, "rd" | "hq") || self.view.runner.deck == 0 {
             return None;
         }
@@ -24,7 +34,7 @@ impl Seat<'_> {
                 continue;
             }
             let Some(d) = definition(id) else { continue };
-            if d.access_damage(AccessSite::pile(server), c.credits, 0) > grip
+            if d.access_damage(AccessSite::pile(server), bank, 0) > grip
                 && self.reachable_on_breach(server, id) != Some(false)
             {
                 return Some(Danger::Access);
@@ -36,11 +46,63 @@ impl Seat<'_> {
             }
             let scored = c.scored.iter().filter(|copy| copy.id == Some(id)).count();
             let damage = identity + crate::tolls::retaliation(Some(id), scored);
-            if damage as i64 > grip && self.reachable_on_breach(server, id) != Some(false) {
+            let fee = if include_price {
+                i64::from(d.steal_net)
+            } else {
+                0
+            };
+            if damage as i64 + fee > grip && self.reachable_on_breach(server, id) != Some(false) {
                 risk = Some(Danger::Steal);
             }
         }
         risk
+    }
+
+    /// A breach can cost grip and authorize operations that deal net damage
+    /// next turn. Share the Corp's credits across the access and follow-up.
+    /// Use a possible pair to build reserves, never to veto a winning run.
+    pub(in crate::runner) fn draw_for_response(&self, grip: i64) -> bool {
+        use trace7_rules::cards::behavior::Damage;
+        use trace7_rules::play::{PlayForecast, Requirements};
+        let Some(list) = self.opponent else {
+            return false;
+        };
+        let c = &self.view.corp;
+        let r = &self.view.runner;
+        if c.deck == 0 || self.flatline_blocked() {
+            return false;
+        }
+        let play = PlayForecast::after_success(c.points.max(r.points)).with_tags(r, r.tags);
+        list.keys().any(|&id| {
+            if id.card().kind != Kind::Operation {
+                return false;
+            }
+            let Some(d) = definition(id) else {
+                return false;
+            };
+            let [Effect::Damage(Damage::Net, n)] = d.play else {
+                return false;
+            };
+            if !d.requires_previous_run() || play.requirements(d) != Requirements::Met {
+                return false;
+            }
+            let fee = i64::from(id.card().cost.unwrap_or_default());
+            let actions = i64::from(trace7_rules::printed_play_clicks(id));
+            let copies = self.incoming_copies(id).min(2);
+            (1..=copies).rev().any(|count| {
+                let left = 3 - count * actions;
+                let bank = c.credits - (count * fee - left - self.start_income()).max(0);
+                if left < 0 || bank < 0 {
+                    return false;
+                }
+                let net = i64::from(*n) * count;
+                let reserve =
+                    grip - (net - self.net_guard(i64::from(*n))).max(0) - self.start_damage();
+                reserve < 0
+                    || self.central_loss("rd", reserve, bank, true).is_some()
+                    || c.hand_size > 0 && self.central_loss("hq", reserve, bank, true).is_some()
+            })
+        })
     }
 }
 

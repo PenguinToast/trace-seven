@@ -269,11 +269,26 @@ fn tag_damage_orders_the_per_tag_hit_before_the_spend_on_a_last_chance() {
 
 #[test]
 fn declining_prevention_on_the_final_click_preserves_a_payable_archives_win() {
-    for (cash, n, pay) in [(8, 4, false), (10, 4, true), (8, 3, true)] {
+    for (cash, n, boosted, pay) in [
+        (8, 4, false, false),
+        (10, 4, false, true),
+        (8, 3, false, true),
+        (8, 4, true, true),
+        (8, 5, true, false),
+    ] {
+        let scored = if boosted {
+            vec!["the_cleaners"]
+        } else {
+            vec![]
+        };
         let mut p = listed_position(
-            json!({"corp":{"hand":["measured_response"]},"runner":{"credits":cash,"hand":vec!["sure_gamble";n]}}),
+            json!({"corp":{"hand":["measured_response"],"scored":scored},
+                "runner":{"credits":cash,"hand":vec!["sure_gamble";n]}}),
             &[("bellona", 1), ("measured_response", 1)],
         );
+        if boosted {
+            p.opponent.insert(id("the_cleaners").unwrap(), 1);
+        }
         p.game.runner.points = p.game.goal - 2;
         let mut card = p.game.corp.deck.pop().unwrap();
         card.id = id("bellona").unwrap();
@@ -285,6 +300,7 @@ fn declining_prevention_on_the_final_click_preserves_a_payable_archives_win() {
         p.game.corp.clicks = 1;
         p.choose(|a| a.kind == "play" && a.id == id("measured_response").ok());
         settle(&mut p);
+        assert!(p.game.winner.is_none());
         assert_eq!(p.game.runner.credits, if pay { cash - 8 } else { cash });
         if !pay {
             p.game.active = Runner;
@@ -294,4 +310,181 @@ fn declining_prevention_on_the_final_click_preserves_a_payable_archives_win() {
             assert_eq!(p.game.winner, Some(Runner));
         }
     }
+}
+
+#[test]
+fn save_the_prevention_fee_when_another_card_cannot_cover_a_pair() {
+    let mut p = listed_position(
+        json!({"runner":{"credits":7,"hand":vec!["surfer";4],"deck":vec!["sure_gamble";8]},
+            "corp":{"credits":9,"hand":["measured_response"],"deck":["measured_response","offworld_office"]}}),
+        &[("measured_response", 2), ("offworld_office", 1)],
+    );
+    p.game.corp.points = 4;
+    assert_eq!(p.pick().kind, "credit");
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    // A blind threat justifies saving up without treating the pair as
+    // certain when deciding whether to keep running.
+    assert!(!seat.response_risk(4, 7, 4));
+    p.game.runner.credits = 8;
+    p.game.runner.hand.pop();
+    assert_eq!(p.pick().kind, "draw");
+    p.game.corp.credits = 8;
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    assert_eq!(seat.response_reserve(true), None);
+}
+
+#[test]
+fn repeated_meat_hits_need_a_retention_payment_or_a_permanent_shield() {
+    for (guard, cash, lethal) in [
+        ("guru_davinder", 3, true),
+        ("guru_davinder", 4, false),
+        ("paparazzi", 0, false),
+    ] {
+        let mut p = listed_position(
+            json!({"runner":{"credits":cash,"hand":vec!["surfer";3]},"rig":[guard],
+                "corp":{"credits":10,"hand":["measured_response","measured_response"]}}),
+            &[("measured_response", 2)],
+        );
+        p.game.runner.points = 4;
+        let v = p.observe();
+        let runner = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(runner.success_damage(3, cash, 4, true), lethal);
+
+        p.game.active = Corp;
+        p.game.side = Corp;
+        p.game.successful_last_turn = true;
+        p.game.corp.clicks = 2;
+        let v = p.observe();
+        let m = Memory::default();
+        let list = List::from([(id(guard).unwrap(), 1)]);
+        let corp = Seat::new(
+            &v,
+            &m,
+            Context {
+                own: Some(&p.opponent),
+                opponent: Some(&list),
+                ..p.context()
+            },
+        );
+        assert_eq!(corp.lethal_response().is_some(), lethal);
+        for _ in 0..2 {
+            p.choose(|a| a.kind == "play" && a.id == id("measured_response").ok());
+            settle(&mut p);
+        }
+        assert_eq!(p.game.winner == Some(Corp), lethal);
+    }
+}
+
+#[test]
+fn access_and_its_possible_response_share_the_corp_bank() {
+    let mut p = listed_position(
+        json!({"runner":{"credits":4,"hand":vec!["surfer";4],"deck":vec!["sure_gamble";8]},
+           "corp":{"credits":7,"hand":["snare","neural_emp"],"deck":["neural_emp","offworld_office"]}}),
+        &[("snare", 1), ("neural_emp", 2), ("offworld_office", 1)],
+    );
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    assert!(seat.draw_for_response(4));
+    assert!(!seat.draw_for_response(5));
+    assert_eq!(p.pick().kind, "draw");
+    // Paying four for the trap and clicking for one leaves enough for
+    // just one operation. Four cards now survive the entire sequence.
+    p.game.corp.credits = 6;
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    assert!(!seat.draw_for_response(4));
+}
+
+#[test]
+fn a_single_blind_discard_does_not_justify_another_known_hit() {
+    let mut p = listed_position(
+        json!({"runner":{"credits":4,"hand":vec!["surfer";5]},
+             "corp":{"credits":10,"hand":["hedge_fund"],"deck":["offworld_office"],
+                "discard":["shock",{"id":"offworld_office","faceup":false}]},
+             "servers":[{"id":"rd","ice":["wall_of_static"]},{"id":"hq","ice":["wall_of_static"]}]}),
+        &[
+            ("offworld_office", 2),
+            ("wall_of_static", 2),
+            ("hedge_fund", 1),
+            ("shock", 1),
+        ],
+    );
+    assert_ne!(p.pick().server.as_deref(), Some("archives"));
+    p.game.corp.discard[1].faceup = true;
+    assert_eq!(p.pick().server.as_deref(), Some("archives"));
+}
+
+#[test]
+fn remove_an_open_start_of_turn_damage_source_before_it_fires_again() {
+    let mut p = listed_position(
+        json!({"runner":{"credits":4,"hand":vec!["surfer";5]},
+             "corp":{"credits":10,"hand":["hedge_fund"],"deck":["offworld_office"]},
+             "servers":[{"id":"remote1","root":[{"id":"bio_ethics_association","rezzed":true}]}]}),
+        &[
+            ("offworld_office", 1),
+            ("hedge_fund", 1),
+            ("bio_ethics_association", 1),
+        ],
+    );
+    let offer = p.step();
+    assert_eq!(offer.server.as_deref(), Some("remote1"), "{offer:?}");
+    settle(&mut p);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|p| p.id.name() == "bio_ethics_association")
+    );
+}
+
+#[test]
+fn prepare_for_a_tag_and_attack_before_risking_a_successful_run() {
+    let mut p = listed_position(
+        json!({"runner":{"credits":7,"hand":vec!["surfer";3],"deck":vec!["sure_gamble";8]},
+            "corp":{"credits":7,"hand":["public_trail"],"deck":["end_of_the_line","offworld_office"]}}),
+        &[
+            ("public_trail", 1),
+            ("end_of_the_line", 1),
+            ("offworld_office", 1),
+        ],
+    );
+    assert_eq!(p.pick().kind, "draw");
+    p.game.runner.credits = 8;
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    assert_eq!(seat.response_reserve(true), None);
+    p.game.runner.credits = 7;
+    p.game.corp.credits = 5;
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    assert_eq!(seat.response_reserve(true), None);
+}
+
+#[test]
+fn one_draw_cannot_supply_both_the_tag_and_the_attack() {
+    let mut p = listed_position(
+        json!({"runner":{"credits":5,"hand":vec!["surfer";3],"deck":vec!["sure_gamble";8]},
+            "corp":{"credits":6,"hand":["hedge_fund"],"deck":["public_trail","end_of_the_line"]}}),
+        &[
+            ("public_trail", 1),
+            ("end_of_the_line", 1),
+            ("hedge_fund", 1),
+        ],
+    );
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    assert!(seat.response_risk(3, 5, 0));
+    attack(&mut p, "hq");
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    // The Corp needs its spare click to bank. HQ has been revealed,
+    // and either operation could still be the next mandatory draw.
+    assert_eq!(
+        p.memory.knowledge.known_hq().collect::<Vec<_>>(),
+        [id("hedge_fund").unwrap()]
+    );
+    assert!(!seat.response_risk(3, 5, 0));
 }

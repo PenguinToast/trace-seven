@@ -75,16 +75,47 @@ impl Seat<'_> {
         }
     }
 
-    /// Damage is often a two-card line. Keep at most the two usable
-    /// copies, then give redundant hits their ordinary discard weight.
-    pub(super) fn saved_hit(&self, id: PrintId) -> bool {
-        self.own
-            .is_some_and(|list| list.get(&id).is_some_and(|n| *n >= 2))
-            && definition(id).is_some_and(|d| d.tag_cost_damage().is_some_and(|amount| amount >= 3))
-            && self.hand.iter().filter(|p| p.id == Some(id)).count() <= 2
+    pub(super) fn hq_copies(&self, id: PrintId) -> usize {
+        self.hand.iter().filter(|p| p.id == Some(id)).count()
+    }
+
+    /// A second attack can outlast a buyout, exhaust protection or
+    /// exploit the same tag. Preserve up to two copies for that window.
+    pub(super) fn saved_response(&self, id: PrintId, copies: usize) -> bool {
+        copies <= 2
+            && self.practice
+            && self.level == ARCHITECT
+            && id.card().kind == Kind::Operation
+            && definition(id).is_some_and(|d| {
+                d.timing.preventable_damage.is_some()
+                    || single_net_hit(d)
+                    || d.requires_tags()
+                        && (matches!(d.play, [Effect::Damage(_, 4..)])
+                            || d.tag_scaled_damage() && d.tag_cost_damage().is_none())
+            })
+    }
+
+    /// A batch of discards can leave selected cards in HQ until it
+    /// commits. Value only the copies still available for the next pick.
+    pub(super) fn saved_hit(&self, id: PrintId, copies: usize) -> bool {
+        copies <= 2
+            && (self.saved_response(id, copies)
+                || definition(id).is_some_and(|d| d.tag_cost_damage().is_some_and(|n| n >= 3))
+                    && (self
+                        .own
+                        .is_some_and(|list| list.get(&id).is_some_and(|n| *n >= 2))
+                        || self.practice
+                            && self.level == ARCHITECT
+                            && self.available_tag_hit(2, Some(id))))
     }
 
     pub(crate) fn corp_prompt(&self, a: &Offer) -> Option<i64> {
+        // The new card is the focus during installation. Resolve voluntary
+        // replacements before consulting its later rez, score or encounter
+        // effects, which may also offer to trash a card.
+        if a.pick_purpose == Some("replace") && a.mode.as_deref() == Some("decline") {
+            return Some(300);
+        }
         // An extra encounter neither installs nor rezzes the ice. Compare
         // the offered physical layers against the Runner's current rig.
         if a.pick_purpose == Some("encounter") {
@@ -163,16 +194,33 @@ impl Seat<'_> {
                         .hand
                         .iter()
                         .filter_map(Visible::print)
-                        .any(|id| self.saved_hit(id));
+                        .any(|id| self.saved_hit(id, self.hq_copies(id)));
                     return Some(if yes == use_search { 165 } else { 0 });
                 }
                 if let Some(id) = a.id
-                    && self.saved_hit(id)
-                    && self.hand.iter().filter(|p| p.id == Some(id)).count() == 1
+                    && self.hq_copies(id) == 1
+                    && self.saved_hit(id, 1)
                 {
                     return Some(205);
                 }
             }
+        }
+        // A batch reveal pays for each selected card. Finish the
+        // batch without exposing an agenda when another card will do.
+        if a.kind == "select"
+            && self.view.focus.as_ref().and_then(rules).is_some_and(|d| {
+                use trace7_rules::cards::{CorpEffect, orders::Batch};
+                matches!(
+                    d.play,
+                    [Effect::Corp(CorpEffect::Batch(Batch::RevealHq { .. }))]
+                )
+            })
+        {
+            return Some(if a.unselect {
+                -1
+            } else {
+                145 - i64::from(agenda(a))
+            });
         }
         if a.pick_purpose == Some("revealForCredits") {
             return Some(if a.amount.is_some_and(|n| n > 0) {
@@ -198,17 +246,12 @@ impl Seat<'_> {
         {
             return Some(value);
         }
-        // Optional install replacements are not the agenda's on-score
-        // decision, even if its printed effect can rez the same upgrade.
-        if a.pick_purpose == Some("replace") && a.mode.as_deref() == Some("decline") {
-            return Some(300);
-        }
         if let Some(yes) = a.answer
             && let Some(useful) = self
                 .view
                 .focus
                 .as_ref()
-                .and_then(|p| self.use_damage_asset(p))
+                .and_then(|p| self.use_damage_asset(p, 0))
         {
             return Some(if yes == useful { 120 } else { 0 });
         }
@@ -513,6 +556,15 @@ impl Seat<'_> {
         {
             return Some(7);
         }
+        if a.pick_purpose == Some("install")
+            && !inward()
+            && let Some(score) = self.subroutine_install(a)
+        {
+            return Some(score);
+        }
+        if let Some(rank) = self.optional_reward(a) {
+            return Some(rank);
+        }
         let card = printed(a)?;
         if a.advances_target() {
             if card.kind == Kind::Agenda {
@@ -550,6 +602,43 @@ impl Seat<'_> {
                         .round() as i64,
                 );
             }
+        }
+        if self.level == ARCHITECT
+            && a.pick_purpose == Some("recover")
+            && let Some(rank) = self.optional_recovery(a)
+        {
+            return Some(rank);
+        }
+        // An asset can grant an operation after the turn's clicks are
+        // spent. Check its real draw and income against declining.
+        if self.level == ARCHITECT
+            && a.kind == "select"
+            && !a.unselect
+            && card.kind == Kind::Operation
+            && source.and_then(definition).is_some_and(|d| {
+                use trace7_rules::cards::{CorpEffect, Selection};
+                d.abilities.iter().flat_map(|b| b.effects()).any(|e| {
+                    matches!(
+                        e,
+                        Effect::Corp(CorpEffect::SelectCards(Selection::GrantedPlay))
+                    )
+                })
+            })
+        {
+            let terms = self.operation_income(a, rules(a)?);
+            let net = terms.credits - cost(a);
+            if terms.draw > 0
+                && (self.view.corp.deck <= terms.draw || self.spends_last_turns(terms.draw))
+            {
+                return Some(0);
+            }
+            return Some(if net > 0 {
+                112 + net
+            } else if self.operation_draw(a).is_some_and(|v| v > 0) {
+                110
+            } else {
+                10
+            });
         }
         None
     }

@@ -88,7 +88,7 @@ impl Seat<'_> {
     }
 
     /// Resolution and opening estimates use the same public access count.
-    pub(super) fn access_width(&self, rd: bool, access: Access, via: Option<PrintId>) -> i64 {
+    pub(crate) fn access_width(&self, rd: bool, access: Access, via: Option<PrintId>) -> i64 {
         let width = 1 + match access {
             Access::Virus => self
                 .rig()
@@ -133,6 +133,47 @@ impl Seat<'_> {
             held: self.memory.knowledge.known_hq().count(),
         };
         pool().map_or(0., |p| p.win(hq, 1))
+    }
+
+    /// ICE concentrating on HQ suggests a hand worth protecting.
+    /// A deeper scoring remote can absorb those agendas instead. Recent
+    /// public HQ sightings refine that read until enough new draws pass.
+    fn hq_agenda_odds(&self) -> f64 {
+        use trace7_rules::observation::HqChange;
+        let v = self.view;
+        if self.corp() || self.opponent.is_none() {
+            return 1.;
+        }
+        let guards = self.server("hq").ice.len();
+        let priority = guards.cmp(&self.server("rd").ice.len()) as i32;
+        let remote = v
+            .servers
+            .iter()
+            .filter(|s| !matches!(s.id.as_str(), "rd" | "hq" | "archives"))
+            .map(|s| s.ice.len())
+            .max()
+            .unwrap_or(0);
+        let depth = guards.min(3) as i32 - remote.min(3) as i32;
+        let mut sample = 0i32;
+        let mut installed = false;
+        for &(at, change) in v.hq_changes.recent.iter().rev() {
+            if v.corp_draws.saturating_sub(at) >= 8 {
+                break;
+            }
+            installed |= matches!(change, HqChange::HiddenIce);
+            if let HqChange::Seen(id) = change {
+                sample += if id.card().kind == Kind::Agenda {
+                    2
+                } else {
+                    -1
+                };
+            }
+        }
+        // Treat this as limited evidence. Two sightings can be the
+        // same copy, and a server's defenses can outlast its prize.
+        let defense = if installed { 2 * priority + depth } else { 0 };
+        let read = defense + sample.clamp(-4, 4);
+        (f64::from(read) * 0.25).clamp(-1.1, 1.1).exp()
     }
 
     /// A run and its HQ density premium spend the same credits, clicks
@@ -245,7 +286,7 @@ impl Seat<'_> {
             return 0.;
         }
         let win = pool.win(pile, width);
-        let block = pile.central_hit(pool.slots, pool.blocks, width, pool.placed_block);
+        let block = pool.value(pile, pool.blocks, width, pool.placed_block);
         if win == 0.
             && v.servers.iter().flat_map(|s| &s.root).any(|p| {
                 p.id.is_none() && p.counters.advancement > 0 && memory.known_root(&p.uid).is_none()
@@ -288,6 +329,7 @@ impl Seat<'_> {
         let mut slots = 0;
         let mut wins = 0;
         let mut blocks = 0;
+        let mut agendas = 0;
         let mut hidden_agendas = 0;
         let mut hidden_wins = 0;
         let mut hidden_blocks = 0;
@@ -303,6 +345,7 @@ impl Seat<'_> {
             if count == 0 || id.card().kind != Kind::Agenda {
                 continue;
             }
+            agendas += count;
             let hidden = !id.card().has_subtype("public");
             if hidden {
                 hidden_agendas += count;
@@ -352,6 +395,13 @@ impl Seat<'_> {
         let placed =
             |count: usize| placement.map(|p| p * count as f64 / hidden_agendas.max(1) as f64);
         Some(Pool {
+            agendas,
+            placement,
+            hq_odds: if site.id == "hq" {
+                self.hq_agenda_odds()
+            } else {
+                1.
+            },
             slots,
             wins,
             blocks,
@@ -364,6 +414,9 @@ impl Seat<'_> {
 
 #[derive(Clone, Copy)]
 struct Pool {
+    agendas: usize,
+    placement: Option<f64>,
+    hq_odds: f64,
     slots: usize,
     wins: usize,
     blocks: usize,
@@ -374,7 +427,34 @@ struct Pool {
 
 impl Pool {
     fn win(&self, pile: Pile, width: usize) -> f64 {
-        pile.central_hit(self.slots, self.wins, width, self.placed_win)
+        self.value(pile, self.wins, width, self.placed_win)
+    }
+
+    /// Keep the exact probability of drawing only known misses. The
+    /// defense read applies to the remaining hands and cannot change
+    /// a forced outcome when every unlocated card must be in HQ.
+    fn value(&self, pile: Pile, prizes: usize, width: usize, placed: Option<f64>) -> f64 {
+        let chance = pile.central_hit(self.slots, prizes, width, placed);
+        let Pile::Hq { size, held } = pile else {
+            return chance;
+        };
+        if self.hq_odds == 1.
+            || self.agendas >= self.slots
+            || self.slots <= size.saturating_sub(held)
+            || chance == 0.
+        {
+            return chance;
+        }
+        let fresh = if held == 0 || width > held {
+            1.
+        } else {
+            1. - combinations(held, width) / combinations(size, width)
+        };
+        // Guarding HQ suggests an agenda, without saying which print
+        // is there. Preserve the share that pays or wins at access.
+        let any = pile.central_hit(self.slots, self.agendas, width, self.placement);
+        let estimate = (any / fresh).min(1.);
+        chance / ((1. - estimate) / self.hq_odds + estimate)
     }
 }
 

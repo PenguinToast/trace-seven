@@ -74,7 +74,15 @@ impl Seat<'_> {
         }
         // These sources must already be active when the first Runner
         // action starts. A run in progress is too late to collect them.
-        if (action.rez.first_click_income > 0
+        // Smart timing may skip the Runner's start window. On the
+        // Corp's last response use the next turn's printed income.
+        let preparing = self.view.active.is_corp()
+            && self.clicks == 0
+            && self.view.window == Some("response")
+            && (d.first_runner_click_income().is_some_and(|n| n > 0)
+                || d.triggers.iter().any(|t| t.on == Event::RunnerCreditAction));
+        if (preparing
+            || action.rez.first_click_income > 0
             || action.rez.reaction == Some(Event::RunnerCreditAction))
             && !self.breaks_reserve(after, None)
         {

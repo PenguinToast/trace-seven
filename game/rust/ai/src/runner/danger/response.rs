@@ -235,11 +235,17 @@ impl Seat<'_> {
         if self.level != ARCHITECT || c.deck == 0 || self.flatline_blocked() {
             return false;
         }
+        self.tag_response(grip, credits, threat)
+            || self.success_damage(grip, credits, threat, false)
+    }
+
+    fn tag_response(&self, grip: i64, credits: i64, threat: i64) -> bool {
+        let c = &self.view.corp;
         // The current hand and the next draw supply both halves. Only
         // one click remains for the Corp to bank before playing them.
-        let seen = &self.memory.knowledge;
         if let Some(list) = self.opponent
             && c.hand_size > 0
+            && c.deck > 0
         {
             for tag in list
                 .keys()
@@ -254,24 +260,48 @@ impl Seat<'_> {
                 };
                 if !trace7_rules::play::PlayForecast::success_response(d, threat)
                     || credits >= i64::from(terms.credits)
-                    || seen.copies(self.opponent, tag) == 0
+                    || self.incoming_copies(tag) == 0
                 {
                     continue;
                 }
-                let cash = c.credits + 1 - i64::from(tag.card().cost.unwrap_or_default());
-                if self.lethal_tag_follow_up(
-                    grip,
-                    cash,
-                    self.view.runner.tags + i64::from(terms.tags),
-                ) {
+                if tag.card().has_subtype("terminal") {
+                    continue;
+                }
+                let left = 3 - i64::from(trace7_rules::printed_play_clicks(tag));
+                let cash = c.credits + self.start_income()
+                    - i64::from(tag.card().cost.unwrap_or_default());
+                let tags = self.view.runner.tags + i64::from(terms.tags);
+                let known = &self.memory.knowledge;
+                if self.payable_tag_kill(grip, tags, |attack, fee| {
+                    let bank = left - i64::from(trace7_rules::printed_play_clicks(attack));
+                    if bank < 0 || fee > cash + bank || self.incoming_copies(attack) == 0 {
+                        return false;
+                    }
+                    // One unknown slot cannot supply both operations.
+                    let others = known
+                        .known_hq()
+                        .chain(known.top())
+                        .filter(|&id| id != tag && id != attack)
+                        .count();
+                    others < c.hand_size && attack != tag
+                }) {
                     return true;
                 }
             }
         }
-        self.success_damage(grip, credits, threat, false)
+        false
     }
 
     pub(crate) fn lethal_tag_follow_up(&self, grip: i64, cash: i64, tags: i64) -> bool {
+        self.payable_tag_kill(grip, tags, |_, fee| fee <= cash)
+    }
+
+    fn payable_tag_kill(
+        &self,
+        grip: i64,
+        tags: i64,
+        payable: impl Fn(PrintId, i64) -> bool,
+    ) -> bool {
         if self.flatline_blocked() || self.opponent.is_none() {
             return false;
         }
@@ -279,16 +309,65 @@ impl Seat<'_> {
             .knowledge
             .tag_finishers(self.opponent)
             .any(|id| {
-                if id.card().kind != Kind::Operation
-                    || i64::from(id.card().cost.unwrap_or_default()) > cash
-                {
+                if id.card().kind != Kind::Operation {
                     return false;
                 }
                 let Some(d) = definition(id) else {
                     return false;
                 };
                 self.tag_attack(id, d, tags) > grip
+                    && payable(id, i64::from(id.card().cost.unwrap_or_default()))
             })
+    }
+
+    /// Copies that could be in HQ after the mandatory draw. A card
+    /// known deeper in R&D cannot also occupy an unknown hand slot.
+    pub(in crate::runner) fn incoming_copies(&self, id: PrintId) -> i64 {
+        let known = &self.memory.knowledge;
+        let other = known
+            .known_hq()
+            .chain(known.top())
+            .filter(|&p| p != id)
+            .count();
+        let deeper = known
+            .depths()
+            .iter()
+            .skip(1)
+            .filter(|&&p| p == Some(id))
+            .count();
+        let available = usize::from(known.copies(self.opponent, id)).saturating_sub(deeper);
+        available.min((self.view.corp.hand_size + 1).saturating_sub(other)) as i64
+    }
+
+    /// A possible second hit can justify saving up before a steal.
+    /// Keep the stronger evidence requirement when deciding to abandon
+    /// a breach. Stop drawing if even a full grip needs a paid defense.
+    pub(in crate::runner) fn response_reserve(&self, draw: bool) -> Option<i64> {
+        let list = self.opponent?;
+        let r = &self.view.runner;
+        let grip = (self.hand.len() as i64).min(r.limit);
+        let room = (grip + r.deck).min(r.limit);
+        // Before the first run, a draw can cover damage after an unpaid
+        // tag as well. Stop when the tag can be avoided or the hit still
+        // kills at the grip limit.
+        let level = r.points.max(self.view.corp.points);
+        if draw
+            && room > grip
+            && self.level == ARCHITECT
+            && self.tag_response(grip, self.credits, level)
+            && !self.tag_response(room, self.credits, level)
+        {
+            return Some(85);
+        }
+        if !preventable_damage().iter().any(|p| list.contains_key(p)) {
+            return None;
+        }
+        let threat = self.steal_threat();
+        if !self.success_damage(grip, self.credits, threat, true) {
+            return None;
+        }
+        let refill = room > grip && !self.success_damage(room, self.credits, threat, true);
+        (draw == refill).then_some(85)
     }
 
     pub(in crate::runner) fn success_damage(
@@ -307,25 +386,23 @@ impl Seat<'_> {
             let Some(d) = definition(id) else {
                 return false;
             };
-            let Some((hit, payment)) = d.timing.preventable_damage else {
+            let Some(terms) = d.timing.preventable_damage else {
                 return false;
             };
-            if hit == 0
-                || payment == 0
+            if self.opponent.is_some_and(|list| !list.contains_key(&id))
+                || terms.amount == 0
+                || terms.credits <= 0
                 || !trace7_rules::play::PlayForecast::success_response(d, threat)
             {
                 return false;
             }
-            let covered = grip.max(0) / hit as i64 + cash.max(0) / i64::from(payment);
+            let covered = self.response_coverage(terms, cash, grip);
             if covered >= 3 {
                 return false;
             }
             let Some(list) = self.opponent else {
                 return covered == 0 && known.threat(None, id.name(), false);
             };
-            if !list.contains_key(&id) {
-                return false;
-            }
             let pair = known
                 .known_hq()
                 .chain(known.top())
@@ -333,9 +410,8 @@ impl Seat<'_> {
                 .take(2)
                 .count()
                 == 2;
-            let possible = i64::from(known.copies(Some(list), id));
-            let live = possible
-                .min(c.hand_size as i64 + 1)
+            let live = self
+                .incoming_copies(id)
                 .min(if spare || pair { 2 } else { 1 });
             let recover = c
                 .scored

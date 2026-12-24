@@ -4,9 +4,67 @@
 use super::*;
 use trace7_rules::cards::{CorpEffect, Cost, Event, Run, ability::Requirement, effects};
 
+pub(super) fn rd_trash_width(d: &Definition) -> Option<i64> {
+    match d.run_notes.instead? {
+        trace7_rules::cards::selection::Instead::TrashTopRd(n) => Some(i64::from(n)),
+        _ => None,
+    }
+}
+
 pub(crate) fn printed_break(ice: &Seen, runner: &Player) -> Option<(i64, i64)> {
     ice.printed_break_price(runner, None)
         .filter(|&cost| cost != (0, 0))
+}
+
+/// The source's printed hit fires on every exit (including a failed run),
+/// unless play ends during access. Core damage also lowers the grip limit.
+#[derive(Default)]
+pub(super) struct ExitDamage {
+    pub cards: i64,
+    pub core: i64,
+}
+
+impl ExitDamage {
+    /// The run source charges this price even when the Corp stops the run.
+    pub(super) fn price(&self) -> i64 {
+        100 * self.cards + 280 * self.core
+    }
+
+    pub(super) fn against(mut self, seat: &Seat<'_>, grip: i64) -> Self {
+        if self.cards > grip && seat.flatline_blocked() {
+            self.cards = grip.max(0);
+            self.core = self.core.min(self.cards);
+        }
+        self
+    }
+}
+
+pub(super) fn exit_damage(via: Option<PrintId>) -> ExitDamage {
+    let mut hit = ExitDamage::default();
+    if let Some(id) = via {
+        for effect in effects(id, Event::OwnRunEnded) {
+            let (kind, n) = match effect {
+                Effect::Damage(kind, n) | Effect::UnpreventableDamage(kind, n) => {
+                    (kind, i64::from(n))
+                }
+                Effect::DamageCost(kind, n) => (kind, i64::from(n)),
+                _ => continue,
+            };
+            hit.cards += n;
+            if kind == trace7_rules::cards::behavior::Damage::Core {
+                hit.core += n;
+            }
+        }
+    }
+    hit
+}
+
+impl Seat<'_> {
+    pub(crate) fn pending_exit_damage(&self, grip: i64) -> i64 {
+        exit_damage(self.view.run.as_ref().and_then(|r| r.source))
+            .against(self, grip)
+            .cards
+    }
 }
 
 /// Public resources still available after initiating the run. Discarding
@@ -84,6 +142,15 @@ pub(super) fn gain_on(source: Option<PrintId>, event: Event) -> i64 {
         .sum()
 }
 
+pub(super) fn draw_on_first_success(id: PrintId) -> i64 {
+    effects(id, Event::FirstSuccessfulRun)
+        .map(|e| match e {
+            Effect::Draw(n) => i64::from(n),
+            _ => 0,
+        })
+        .sum()
+}
+
 /// Income paid on success is available for access, unlike an end-of-run
 /// payout. Neither can pay for a preceding encounter.
 pub(super) fn success_income(via: Option<PrintId>) -> i64 {
@@ -130,11 +197,7 @@ impl Seat<'_> {
             self.rig()
                 .filter(|p| !p.suppressed)
                 .filter_map(|p| p.id)
-                .flat_map(|id| effects(id, Event::FirstSuccessfulRun))
-                .map(|e| match e {
-                    Effect::Draw(n) => i64::from(n),
-                    _ => 0,
-                })
+                .map(draw_on_first_success)
                 .sum()
         }
     }
@@ -708,6 +771,29 @@ impl Seat<'_> {
         let Some(p) = plan else {
             return reward + access_value * width.min(3);
         };
+        // Clearing a known layer now also opens later trips.
+        if let Some(class) = via
+            .and_then(definition)
+            .and_then(|d| d.run_notes.first_matching_break)
+            && site
+                .ice
+                .iter()
+                .rev()
+                .any(|p| p.rezzed && removable_match(p, class) && self.route_price(p).is_some())
+        {
+            reward += 580;
+        }
+        // Moving a prize to Archives denies a Corp draw and prepares
+        // a later theft. The replacement samples fresh cards each run.
+        // Ordinary multiaccess doesn't widen this selection.
+        if let Some(n) = via.and_then(definition).and_then(rd_trash_width) {
+            let extra = if self.known_rd_width(Access::None, None).is_some() {
+                0
+            } else {
+                (n.min(self.view.corp.deck) - 1).clamp(0, 3)
+            };
+            return reward + 2 * access_value * extra;
+        }
         let extra = width
             + match p.extra_access {
                 Access::Extra(n) => i64::from(n),
@@ -718,6 +804,17 @@ impl Seat<'_> {
                 _ => 0,
             };
         reward += access_value * extra.min(3) + i64::from(p.extra_access == Access::Virus) * 80;
+        // When a wide run can choose either pile, seeing most of HQ
+        // can remove a prize the Corp could score from hand next turn.
+        // Scale the premium by the fraction sampled, up to one access.
+        if hard
+            && site.id == "hq"
+            && size > 1
+            && matches!(p.target, trace7_rules::cards::Target::HqOrRd)
+            && matches!(p.extra_access, Access::Extra(n) if n > 0)
+        {
+            reward += access_value * (extra + 1).min(size) / size;
+        }
         if repeated && extra > 0 {
             // A deeper repeat reveals fresh cards but the prefix has
             // already paid out. Do not award it all over again.

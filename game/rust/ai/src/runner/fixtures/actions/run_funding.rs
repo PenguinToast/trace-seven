@@ -86,6 +86,41 @@ fn little_engine_requires_the_stops_before_paying_for_the_next_layer() {
     }
 }
 
+#[test]
+fn bypassing_little_engine_spends_run_money_and_skips_the_payout() {
+    for cash in [2, 3] {
+        let mut p = pilot(
+            "spar-shaper",
+            json!({
+                "corp":{"hand":["offworld_office"]},
+                "runner":{"credits":cash},
+                "rig":["corroder","cyberfeeder"],
+                "servers":[{"id":"hq","ice":[
+                    {"id":"little_engine","rezzed":true,"hosted":["physarum_entangler"]}
+                ]}]
+            }),
+        );
+        p.own.clear();
+        p.opponent = List::from([
+            (id("little_engine").unwrap(), 1),
+            (id("offworld_office").unwrap(), 3),
+        ]);
+        p.game
+            .rig
+            .iter_mut()
+            .find(|p| p.id.name() == "cyberfeeder")
+            .unwrap()
+            .credits = 1;
+        // The recurring credit can power Corroder but cannot pay Physarum.
+        let after = passage(&p, "hq").map(|a| a.credits);
+        assert_eq!(after, (cash == 3).then_some(0));
+        assert_eq!(play(&mut p, "hq"), after.is_some());
+        if let Some(credits) = after {
+            assert_eq!(i64::from(p.game.runner.credits), credits);
+        }
+    }
+}
+
 // runFunding:30
 #[test]
 fn two_afshars_share_a_budget_but_only_hq_loses_cash_between_breaks() {
@@ -455,6 +490,26 @@ fn gain_the_global_steal_fee_before_attacking_blind_hq() {
     assert!(play(&mut p, "hq"));
     assert_eq!(p.game.winner, Some(Runner));
     assert_eq!(p.game.runner.scored[0].id, id("next_big_thing").unwrap());
+}
+
+#[test]
+fn a_wide_run_can_sample_the_whole_hand_before_the_corp_installs() {
+    for (size, destination) in [(2, "hq"), (6, "rd")] {
+        let mut p = access_position(json!({
+            "runner":{"hand":["jailbreak"],"credits":9},
+            "corp":{"deck":vec!["offworld_office";3],"hand":vec!["hedge_fund";size]}
+        }));
+        p.own = List::from([(id("conduit").unwrap(), 1), (id("jailbreak").unwrap(), 1)]);
+        p.opponent = List::from([
+            (id("offworld_office").unwrap(), 3),
+            (id("hedge_fund").unwrap(), 12),
+        ]);
+        p.choose(|a| a.kind == "play" && a.id == id("jailbreak").ok());
+        let first = p.pick();
+        assert_eq!(first.mode.as_deref(), Some(destination));
+        std::mem::swap(&mut p.game.corp.hand[0], &mut p.game.corp.deck[0]);
+        assert_eq!(p.pick().mode, first.mode);
+    }
 }
 
 // runFunding:280

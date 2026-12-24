@@ -24,6 +24,7 @@ fn position(side: Role, phase: &'static str) -> Observation {
         window: None,
         active: side,
         turn: 1,
+        damage_attempts: 0,
         corp: Player {
             goal: 7,
             ..Default::default()

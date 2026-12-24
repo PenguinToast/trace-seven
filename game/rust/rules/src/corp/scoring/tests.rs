@@ -784,6 +784,136 @@ fn a_purge_before_scoring_consumes_the_bonus_for_that_entire_turn() {
 }
 
 #[test]
+fn smart_offers_emergency_money_for_a_publicly_boosted_operation() {
+    use crate::priority::{Decision, Mode, policy};
+    let mut g = board();
+    g.formats = ["unlimited".into(), "unlimited".into()];
+    score(&mut g, "the_cleaners", 5);
+    let uid = install(&mut g, "no_free_lunch");
+    g.corp.credits = 5;
+    g.runner.points = 4;
+    g.runner.credits = 5;
+    g.successful_last_turn = true;
+    g.side = Runner;
+    g.phase = Phase::Response;
+    let stop = |g: &Game| {
+        let menu = g.actions();
+        assert!(menu.contains(&Action::Ability { uid, index: 0 }));
+        policy(g, &menu, Mode::Smart, true) == Decision::Stop
+    };
+    assert!(!stop(&g));
+    g.runner.hand.truncate(4);
+    assert!(stop(&g));
+    g.corp.hand[0].id = id("measured_response").unwrap();
+    assert!(stop(&restore(&g)));
+    g.runner.credits = 8;
+    assert!(!stop(&g));
+}
+
+#[test]
+fn smart_keeps_a_lethal_counter_before_the_runner_can_jack_out() {
+    use crate::priority::{Decision, Mode, policy};
+    let mut g = board();
+    let uid = score(&mut g, "house_of_knives", 3);
+    install(&mut g, "ice_wall");
+    g.active = Runner;
+    g.side = Runner;
+    g.phase = Phase::Action;
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.apply(Action::Continue).unwrap();
+    assert_eq!(g.window(), Some("initiation"));
+    let stop = |g: &Game| policy(g, &g.actions(), Mode::Smart, true) == Decision::Stop;
+    assert!(!g.runner.hand.is_empty());
+    assert!(!stop(&g));
+    g.runner.hand[0].id = id("dirty_laundry").unwrap();
+    g.runner.deck.reverse();
+    assert!(!stop(&g));
+    g.runner.hand.clear();
+    assert!(stop(&g));
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    assert_eq!(g.winner, Some(Corp));
+}
+
+#[test]
+fn smart_counts_independent_live_damage_abilities_before_a_jack_out() {
+    use crate::priority::{Decision, Mode, Opening, Pause, pause, policy};
+    let mut g = board();
+    let first = score(&mut g, "house_of_knives", 3);
+    let second = score(&mut g, "house_of_knives", 3);
+    install(&mut g, "ice_wall");
+    g.active = Runner;
+    g.side = Runner;
+    g.phase = Phase::Action;
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.apply(Action::Continue).unwrap();
+    assert_eq!(g.window(), Some("initiation"));
+    let stop = |g: &Game| policy(g, &g.actions(), Mode::Smart, true) == Decision::Stop;
+    let knife = |uid| Action::Ability { uid, index: 0 };
+    g.runner.hand.truncate(2);
+    assert!(!stop(&g));
+    g.runner.hand.truncate(1);
+    let menu = g.actions();
+    assert!(stop(&g));
+    assert!(
+        matches!(pause(&g, &menu, Opening::Policy(Mode::Smart)), Some(Pause::Ability(i))
+        if menu[i] == knife(first) || menu[i] == knife(second))
+    );
+    g.runner.hand[0].id = id("dirty_laundry").unwrap();
+    g.runner.deck.reverse();
+    assert!(stop(&g));
+    g.piece_mut(second).unwrap().agenda = 0;
+    assert!(!stop(&g));
+    let mut menu = g.actions();
+    menu.push(knife(first));
+    assert_ne!(policy(&g, &menu, Mode::Smart, true), Decision::Stop);
+    g.piece_mut(second).unwrap().agenda = 1;
+    g.apply(knife(first)).unwrap();
+    let mut restored = restore(&g);
+    assert!(!restored.actions().contains(&knife(first)));
+    assert!(stop(&restored));
+    restored.apply(knife(second)).unwrap();
+    assert_eq!(restored.winner, Some(Corp));
+}
+
+#[test]
+fn smart_counts_live_damage_before_ice_would_end_the_run() {
+    use crate::priority::{Decision, Mode, policy};
+    let mut g = board();
+    let uid = score(&mut g, "house_of_knives", 3);
+    install(&mut g, "wall_of_thorns");
+    g.active = Runner;
+    g.side = Runner;
+    g.phase = Phase::Action;
+    g.apply(Action::Run("hq".into())).unwrap();
+    for _ in 0..12 {
+        if g.window() == Some("encounter-ice") && g.side == Corp {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    assert_eq!(g.window(), Some("encounter-ice"));
+    assert_eq!(g.side, Corp);
+    let stop = |g: &Game| policy(g, &g.actions(), Mode::Smart, true) == Decision::Stop;
+    g.runner.hand.truncate(3);
+    assert!(!stop(&g));
+    g.runner.hand.truncate(2);
+    assert!(stop(&g));
+    g.runner.hand[0].id = id("dirty_laundry").unwrap();
+    g.runner.deck.reverse();
+    assert!(stop(&restore(&g)));
+    for i in [0, 1] {
+        let mut broken = g.clone();
+        broken.run.as_mut().unwrap().subs[i].broken = true;
+        assert!(!stop(&broken));
+    }
+    let mut ignored = g.clone();
+    ignored.run.as_mut().unwrap().spec.stop_first_subroutine = true;
+    assert!(!stop(&ignored));
+    g.piece_mut(uid).unwrap().agenda = 0;
+    assert!(!stop(&g));
+}
+
+#[test]
 fn house_of_knives_is_once_per_copy_per_run_after_restore() {
     let mut g = board();
     let uid = score(&mut g, "house_of_knives", 3);

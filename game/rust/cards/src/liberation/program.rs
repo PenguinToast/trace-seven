@@ -260,7 +260,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             ))],
             timing: crate::eligibility::Timing {
                 smart_stop: Some(|w| {
-                    w.name != "response" && w.runner.emergency_credits(w.name, w.source, 2)
+                    w.new_runner_install_at_end()
+                        || w.name != "response" && w.runner.emergency_credits(w.name, w.source, 2)
                 }),
                 ..crate::eligibility::Timing::DEFAULT
             },

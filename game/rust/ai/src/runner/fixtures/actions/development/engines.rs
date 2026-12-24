@@ -9,6 +9,22 @@ fn piece(p: &Pilot, name: &str) -> bool {
 }
 
 #[test]
+fn collect_new_own_turn_income_after_discard_before_passing() {
+    let mut p = access_position(json!({
+        "runner":{"credits":7},
+        "rig":[{"id":"coalescence","counters":{"power":2}}]
+    }));
+    p.game.runner.clicks = 0;
+    p.game.phase = trace7_rules::Phase::End;
+    p.game.rig[0].installed = p.game.serial;
+    for expected in [9, 11] {
+        assert_eq!(p.step().kind, "ability");
+        assert_eq!(p.game.runner.credits, expected);
+    }
+    assert_eq!(p.pick().kind, "continue");
+}
+
+#[test]
 fn cash_out_local_viruses_before_passing_priority_even_with_a_full_bank() {
     let mut p = access_position(json!({"runner":{"hand":["cache"]}}));
     p.game.manual_windows = [true; 2];
@@ -500,6 +516,34 @@ fn tutor_for_repeatable_income_then_use_the_last_click() {
 }
 
 #[test]
+fn turn_a_stack_discount_into_a_way_through_the_wall() {
+    let mut p = access_position(json!({
+        "runner":{"credits":5,"hand":["the_price","surfer","surfer","surfer"],
+            "deck":["surfer","surfer","unity","corroder"]},
+        "corp":{"hand":["offworld_office"]},
+        "servers":[
+           {"id":"hq","ice":["wall_of_static"]},
+           {"id":"rd","ice":["wall_of_static"]}
+        ]
+    }));
+    p.opponent = List::from([
+        (print("wall_of_static"), 3),
+        (print("offworld_office"), 2),
+        (print("hedge_fund"), 8),
+    ]);
+    for card in p.game.runner.hand.iter().chain(&p.game.runner.deck) {
+        *p.own.entry(card.id).or_default() += 1;
+    }
+    // The decision to play uses counts, before seeing the top cards.
+    p.game.runner.deck.reverse();
+    assert_eq!(p.pick().id, Some(print("the_price")));
+    p.game.runner.deck.reverse();
+    let event = step(&mut p);
+    assert_eq!(event.id, Some(print("the_price")), "{event:?}");
+    assert!(piece(&p, "corroder"));
+}
+
+#[test]
 fn only_take_a_second_install_if_both_working_programs_fit() {
     for room in [false, true] {
         let mut p = access_position(
@@ -512,4 +556,114 @@ fn only_take_a_second_install_if_both_working_programs_fit() {
         assert!(piece(&p, "cache") && piece(&p, "corroder"));
         assert_eq!(piece(&p, "reboot_hyperdriver"), room);
     }
+}
+
+#[test]
+fn grow_access_before_a_blind_breach_but_take_a_visible_win_first() {
+    for winning in [false, true] {
+        let setup = if winning {
+            json!({
+                "runner": {
+                    "credits": 12, "hand": ["medium", "medium", "medium"],
+                    "scored": ["offworld_office", "offworld_office"]
+                },
+                "corp": { "discard": ["offworld_office"] }
+            })
+        } else {
+            json!({
+                "runner": { "credits": 12, "hand": ["medium", "medium", "medium"] },
+                "corp": { "deck": ["hedge_fund", "offworld_office"] }
+            })
+        };
+        let mut p = access_position(setup);
+        p.opponent = list(json!({"hedge_fund": 9, "offworld_office": 3}));
+        let offer = step(&mut p);
+        if winning {
+            assert_eq!(offer.server.as_deref(), Some("archives"), "{offer:?}");
+            assert!(p.game.winner.is_some());
+        } else {
+            assert_eq!(offer.id, Some(print("medium")), "{offer:?}");
+            assert!(piece(&p, "medium"));
+            let next = step(&mut p);
+            assert_ne!(next.id, Some(print("medium")), "{next:?}");
+        }
+    }
+}
+
+#[test]
+fn install_the_success_reward_while_there_is_time_to_collect_it() {
+    let mut p = access_position(json!({
+        "clicks": 2,
+        "runner": { "credits": 12, "hand": vec!["desperado"; 5] },
+        "corp": { "deck": ["hedge_fund", "offworld_office"] }
+    }));
+    p.opponent = list(json!({"hedge_fund": 9, "offworld_office": 1}));
+    assert_eq!(step(&mut p).id, Some(print("desperado")));
+    let cash = p.game.runner.credits;
+    let run = step(&mut p);
+    assert_eq!(run.server.as_deref(), Some("rd"), "{run:?}");
+    assert_eq!(p.game.runner.credits, cash + 1);
+}
+
+#[test]
+fn buy_an_alternative_route_when_hq_is_closed() {
+    let mut p = access_position(json!({
+        "clicks": 2,
+        "runner": { "credits": 12, "hand": vec!["sneakdoor_beta"; 4] },
+        "corp": { "hand": ["offworld_office"] },
+        "servers": [
+            {"id": "hq", "ice": ["vanilla"]},
+            {"id": "rd", "ice": ["vanilla"]}
+        ]
+    }));
+    p.opponent = list(json!({"hedge_fund": 8, "offworld_office": 1, "vanilla": 2}));
+    assert_eq!(step(&mut p).id, Some(print("sneakdoor_beta")));
+    let attack = step(&mut p);
+    assert_eq!(
+        (attack.kind, attack.id),
+        ("ability", Some(print("sneakdoor_beta"))),
+        "{attack:?}"
+    );
+    assert_eq!(p.game.runner.scored[0].id, print("offworld_office"));
+}
+
+#[test]
+fn buy_a_breach_payout_only_with_a_profitable_assignment() {
+    let make = |ice: &[&str]| {
+        let mut p = access_position(json!({
+            "runner":{"credits":5,"hand":["security_testing","security_testing","security_testing"]},
+            "corp":{"credits":5,"hand":["hedge_fund"],"deck":["offworld_office","hedge_fund"]},
+            "servers":[
+                {"id":"rd","ice":["vanilla"]},
+                {"id":"hq","ice":["vanilla"]},
+                {"id":"archives","ice":ice}
+            ]
+        }));
+        p.opponent = list(json!({"hedge_fund":8, "offworld_office":3, "vanilla":3}));
+        p
+    };
+    let open = make(&[]);
+    assert_eq!(open.pick().id, Some(print("security_testing")));
+    let blocked = make(&["vanilla"]);
+    assert_ne!(blocked.pick().id, Some(print("security_testing")));
+}
+
+#[test]
+fn a_guarded_single_access_gains_urgency_if_the_rez_is_out_of_reach() {
+    let mut p = access_position(json!({
+        "clicks":1,
+        "runner":{"credits":5,"hand":vec!["disrupter";3]},
+        "corp":{"credits":5,"hand":["hedge_fund"],"deck":["offworld_office","hedge_fund"]},
+        "servers":[{"id":"rd","ice":[{"id":"bastion","rezzed":false}]}]
+    }));
+    p.opponent = list(json!({"offworld_office":3,"hedge_fund":8,"bastion":3}));
+    let urgency = |p: &Pilot, width| {
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        s.opportune_breach(s.server("rd"), width)
+    };
+    assert!(!urgency(&p, 1));
+    assert!(urgency(&p, 2));
+    p.game.corp.credits = 1;
+    assert!(urgency(&p, 1));
 }

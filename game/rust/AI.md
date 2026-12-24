@@ -84,6 +84,61 @@ the next Corp turn and retaliation at the end of this run. A Runner
 facing lethal retaliation needs a way to win or remove its source before
 the run ends.
 
+### Opening plans and changes of target
+
+At the [mulligan](ai/src/opening.rs), Hard considers whether the Corp
+can score two agendas on their install turns and recover enough money
+from one to fund the other. Otherwise a second agenda can tie up HQ
+before the first defense is in place. Against a registered Corp list,
+a Runner holding only conditional income or draw looks for an affordable
+specialist against early ice that can stop a steal. A redraw needs a
+possible improvement in the Runner's own list. Matching a breaker class
+is an estimate. Actual passage also requires strength and payment.
+
+[Corp defense](ai/src/corp/defense.rs) accounts for the Runner's ability
+to switch servers. A first affordable layer on an exposed central can
+outweigh another layer on a closed server. Multiaccess, the points at
+risk and an imminent score can reverse that choice. The Corp can risk
+a short agenda in a new remote after an unprotected asset has survived a turn.
+Evidence that the Runner checks those servers lowers that incentive.
+
+The [Runner](ai/src/runner.rs) weighs the cost of a guarded, single-card
+breach against developing repeatable income or wider access. Cheap runs,
+successful-run payouts and a possible win for either side preserve the
+incentive to run. [HQ estimates](ai/src/runner/closing.rs) use recent
+public sightings and the distribution of ice as limited evidence.
+Account for the route's expenses before counting payable agendas.
+An access-forfeiting breaker can still serve an objective that replaces
+the breach. A skipped encounter spends no breaker counters. On all
+difficulties, budget grip payments for manual boosts and breaks on
+the route and make those payments at the encounter.
+
+Face-down discards alone are weak evidence that the Corp is holding
+agendas in Archives. Price the [payoff of a miss](ai/src/runner/directives.rs)
+separately. An open Archives can charge a growing breaker against a
+stronger visible guard, or reveal the next R&D card while the Runner
+still has a click. Count this opportunity once while there is a fresh
+discard to check and the run actually breaches Archives.
+
+### Damage and expiring abilities
+
+Both sides price [conditional hits](ai/src/tactics/response.rs) with
+the card's damage type, amount and buyout. For a sequence of hits,
+track cash, remaining protection and previous attempts, including a
+fully prevented first hit. A tag followed by a lethal operation needs
+two possible cards, enough clicks and the combined play cost. The
+Runner can draw before a risky success and can leave a tag when the
+exposed resources are worth less than clearing it. A mixed sequence
+can still overvalue protection usable against several damage types.
+
+[Smart timing](rules/src/priority/corp.rs) keeps a counter window when
+payable counters from distinct scored cards could be lethal, including
+before live damage rows end the run. The check uses grip size and public
+ice instructions. [Card timing](cards/src/eligibility/timing.rs) can also
+request an end-of-turn window for a newly installed Runner ability before
+an income opportunity or a heap-install cost waiver expires. Each seat
+still chooses from the legal menu.
+
 ### Dividing sabotage between HQ and R&D
 
 The [loss policy](ai/src/corp/loss.rs) compares finishing from R&D now with
@@ -257,6 +312,14 @@ across all three games. The AI sees its seat observation and registered counts.
 Only fixed Hard practice supplies the opposing registration.
 
 From `game/rust`, supply a baseline `ai` directory or extract one from Git.
+For `BASELINE=b286787f1`, in the extracted `ai/src` tree replace
+`d.timing.preventable_damage` wherever it is unpacked as a tuple with
+`d.timing.preventable_damage.map(|t| (usize::from(t.amount), t.credits))`.
+The four reads are in `runner/danger/response.rs`,
+`runner/danger/survival.rs`, `runner/faceup.rs` and `tactics/response.rs`.
+This projects the current typed hit to the original two fields. Both
+policies still see the current legal offers and Smart timing windows.
+
 For `BASELINE=9d75a8bae`, adapt only the temporary copy under `$old/ai/src`
 after extraction and before running the comparison. In `optional.rs`, add
 `Interaction::OptionalDraw(_)`, `Interaction::IcePick(_)`,
@@ -286,6 +349,25 @@ pairs. A different trace means the chosen sequence of typed offers changed.
 Rez and sabotage totals count resolved events, including automatic effects.
 Use them to see which behaviors the sample exercised. Inspect any errors or
 decision caps before interpreting the win totals.
+
+### Opening, access and damage comparison
+
+With the adapted `b286787f1` baseline, use the default deck set and
+Smart timing for both seats.
+
+```sh
+python3 -B ai/paired/run.py "$old/ai" --seed access-and-damage --rounds 8 --jobs 1
+```
+
+Across 5,416 matched Hard deals, all three games per deal finished.
+The half-widths below are approximate 95% paired intervals for this
+schedule. They do not describe how well a strategy transfers to a
+different set of decks or a human opponent.
+
+| Updated seat | Original wins | Updated wins | Wins gained | Wins lost | Win rate change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | 3,144 | 3,753 | 1,124 | 515 | +11.24 ± 1.43 points |
+| Runner | 2,272 | 2,651 | 1,106 | 727 | +7.00 ± 1.54 points |
 
 ### Corp policy comparison during the migration
 

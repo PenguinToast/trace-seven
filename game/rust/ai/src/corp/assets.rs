@@ -58,7 +58,7 @@ fn tag_trace(id: PrintId) -> bool {
     definition(id).is_some_and(|d| {
         d.requires_previous_success()
             && d.trace
-                .is_some_and(|t| t.success.iter().any(|e| matches!(e, Effect::Tag(1..))))
+                .is_some_and(|t| matches!(t.success, [Effect::Tag(1)]))
     })
 }
 
@@ -234,6 +234,42 @@ impl Seat<'_> {
         self.alliance_plan(a, id)
     }
 
+    /// Compatibility depends on the projected counters and printed play
+    /// conditions, not on matching titles. A spent copy cannot complete
+    /// the plan without an explicit recovery.
+    pub(super) fn available_tag_hit(&self, tags: i64, aside: Option<PrintId>) -> bool {
+        let projection = trace7_rules::play::PlayForecast::after_tags(&self.view.runner, tags);
+        let eligible = |id: PrintId| {
+            id.card().kind == Kind::Operation
+                && definition(id).is_some_and(|d| {
+                    d.requires_tags()
+                        && d.can_damage()
+                        && projection.requirements(d).met_or_offered(false)
+                })
+        };
+        let mut skip = aside;
+        self.hand.iter().filter_map(|p| p.id).any(|id| {
+            if skip == Some(id) {
+                skip = None;
+                false
+            } else {
+                eligible(id)
+            }
+        }) || self
+            .remaining_corp_deck()
+            .is_some_and(|list| list.keys().copied().any(eligible))
+    }
+
+    /// A single removable tag is worth more if it enables two attacks.
+    /// Earlier tactical searches can still use the trace to win now.
+    pub(super) fn bank_trace(&self, id: PrintId) -> bool {
+        self.practice
+            && self.level == ARCHITECT
+            && id.card().kind == Kind::Operation
+            && tag_trace(id)
+            && self.available_tag_hit(1, None)
+    }
+
     /// A zero-card R&D lets a recurring recycler choose the mandatory
     /// draw. Secure the two damage sources before bringing back the tag.
     fn keep_for_kill(&self, id: PrintId, discard: bool) -> Option<i64> {
@@ -267,7 +303,10 @@ impl Seat<'_> {
     }
 
     pub(super) fn asset_choice(&self, a: &Offer) -> Option<i64> {
-        if let Some(value) = self.start_resource_choice(a) {
+        if let Some(value) = self
+            .start_resource_choice(a)
+            .or_else(|| self.elective_reward(a))
+        {
             return Some(value);
         }
         if let Some(value) = self.recycle_choice(a) {

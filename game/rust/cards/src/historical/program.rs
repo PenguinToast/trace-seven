@@ -2113,6 +2113,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "eater",
         &Definition {
+            ai: &[crate::ai::Hint::BreakPreventsAccess],
             breaker: Some(fixed(Class::Any, 1, 1, 1, 1)),
             triggers: &[when(Event::Break, |_| {
                 Decision::Apply(|g| g.prevent_access())

@@ -244,7 +244,7 @@ impl Offer {
     }
 
     fn card_answer(&mut self, g: &Game, uid: Uid, event: crate::Event, yes: bool) {
-        use trace7_cards::behavior::{Decision, Label};
+        use trace7_cards::behavior::{Decision, Label, Payment};
         // Derive the live terms from the very same immutable card decision
         // as the menu. A price or purpose can differ between two visits.
         let choice = match g.decision_for(uid, event) {
@@ -307,7 +307,11 @@ impl Offer {
             Some([Effect::Damage(trace7_cards::behavior::Damage::Meat, n)]) => {
                 Some(Toll::MeatDamage(*n))
             }
-            _ => None,
+            _ if matches!(branch.payment, Payment::AvoidDamage { .. }) => Some(Toll::Pay),
+            _ => match choice.branch(!yes).payment {
+                Payment::AvoidDamage { kind, amount } => Some(Toll::damage(kind, amount)),
+                _ => None,
+            },
         };
         match &branch.label {
             Label::Purpose(k) | Label::PublicPurpose(k) | Label::PurposeChoice(k, _) => {

@@ -225,6 +225,14 @@ impl Offer {
                 Some("order")
             }
             CorpEffect::Batch(batch) => g.batch_terms(batch).purpose,
+            // The grant covers the first click. The operation's
+            // price and any additional clicks still apply.
+            CorpEffect::SelectCards(Selection::GrantedPlay) => {
+                let print = g.piece(uid)?.id;
+                self.credit_cost = i64::from(g.operation_cost(print));
+                self.click_cost = i64::from(g.play_clicks(print).saturating_sub(1));
+                None
+            }
             CorpEffect::SelectCards(Selection::Installed { .. }) => {
                 let target = crate::corp_extra::selection::target(g, g.prompt?.source)?;
                 (!target.purpose.is_empty()).then_some(target.purpose)

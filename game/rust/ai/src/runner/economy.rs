@@ -206,6 +206,9 @@ impl Seat<'_> {
                 }
             }
         }
+        if let Some(score) = self.response_reserve(draw) {
+            return score;
+        }
         let defended = self.view.servers.iter().any(|s| !s.ice.is_empty());
         if draw {
             if runner.deck == 0 {
@@ -229,6 +232,9 @@ impl Seat<'_> {
                 return if grip < 2 { 101 } else { 66 };
             }
             if self.level == ARCHITECT && self.opponent.is_some() {
+                if grip < safe && self.draw_for_response(grip) {
+                    return 85;
+                }
                 if let Some(value) = self.draw_for_pressure() {
                     return value;
                 }

@@ -106,17 +106,13 @@ impl Offer {
                 }
             }
             Decline if live.is_some_and(|r| r.phase == Window::SelectTrash) => {
-                use trace7_cards::{behavior::Damage, ice::OnDecline};
+                use trace7_cards::ice::OnDecline;
                 self.mode("decline");
                 if let Some(OnDecline::Damage(kind, amount)) = live
                     .and_then(|r| r.trash)
                     .and_then(|rule| rule.alternative.decline())
                 {
-                    self.toll = Some(match kind {
-                        Damage::Net => Toll::Damage(amount),
-                        Damage::Core => Toll::CoreDamage(amount),
-                        Damage::Meat => Toll::MeatDamage(amount.into()),
-                    });
+                    self.toll = Some(Toll::damage(kind, amount));
                 }
             }
             BypassDecline | SkipBypasses(_) | Decline => self.mode("decline"),

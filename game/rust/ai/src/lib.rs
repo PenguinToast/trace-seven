@@ -58,6 +58,7 @@ pub struct Decision {
 
 mod corp;
 mod encounter;
+mod opening;
 mod optional;
 mod runner;
 pub use runner::matches_class;
@@ -179,7 +180,10 @@ impl Seat<'_> {
     }
 
     fn profitable_ability(&self, action: &Offer) -> bool {
-        let Some(payout) = action.direct_ability().and_then(|a| a.payout) else {
+        let Some(ability) = action.direct_ability() else {
+            return false;
+        };
+        let Some(payout) = ability.payout else {
             return false;
         };
         let Some(uid) = action.card.as_deref() else {
@@ -191,31 +195,19 @@ impl Seat<'_> {
                 .find(|p| p.uid == uid)
                 .map_or(0, |p| p.counters.credit)
         };
-        payout.amount(balance()) > 1
-            && (!matches!(payout, Payout::Fixed(_))
-                || self.credits < 5
-                || action.click_cost == 0 && self.view.phase == "response")
-    }
-
-    fn redraw(&self) -> bool {
-        if self.level == APPRENTICE || self.hand.is_empty() {
+        if payout.amount(balance()) <= 1 {
             return false;
         }
-        if self.corp() {
-            let protected = self.view.servers.iter().any(|s| !s.ice.is_empty());
-            return self.hand.iter().filter(agenda).count() >= 3
-                || !protected
-                    && !self
-                        .hand
-                        .iter()
-                        .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Ice));
+        // A source installed during discard has no earlier paid menu.
+        // Collect own-turn income before it closes for the opposing turn.
+        if self.view.phase == "end-window" {
+            use trace7_rules::cards::ability::Requirement;
+            return action.click_cost == 0
+                && matches!(ability.requirement, Some(Requirement::OwnTurn));
         }
-        !self.hand.iter().filter_map(rules).any(|d| {
-            income(d)
-                || d.refill().is_some_and(|terms| terms.draw >= 3)
-                || d.pays_after_run()
-                || d.ai.iter().any(|h| matches!(h, Hint::ExtraDraw))
-        })
+        !matches!(payout, Payout::Fixed(_))
+            || self.credits < 5
+            || action.click_cost == 0 && self.view.phase == "response"
     }
 
     fn quote_income(&self, mut terms: Economy, price: i64) -> Economy {
@@ -327,6 +319,9 @@ impl Seat<'_> {
         {
             return -10;
         }
+        if !self.corp() && self.sacrifices_access(action) {
+            return -1;
+        }
         if matches!(action.kind, "ability" | "runner-ability")
             && let Some(value) = self.selective_break(action)
         {
@@ -384,7 +379,7 @@ impl Seat<'_> {
             "ability" if !self.corp() && self.search_during_encounter(action) => 106,
             "ability" if self.view.phase == "action" && !self.corp() => self.runner_click(action),
             "ability"
-                if matches!(self.view.phase, "action" | "response")
+                if matches!(self.view.phase, "action" | "response" | "end-window")
                     && self.profitable_ability(action) =>
             {
                 103

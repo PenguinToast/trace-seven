@@ -260,3 +260,15 @@ fn count_every_hq_trash_and_keep_the_only_agenda() {
         assert_eq!(t.pick().kind == "trash-resource", allowed);
     }
 }
+
+#[test]
+fn buy_tags_that_put_an_agenda_in_scoring_range() {
+    for (agenda, pay) in [("freedom_of_information", true), ("offworld_office", false)] {
+        let mut t = Office::listed(&[("daily_casts", 3)]);
+        t.add(agenda);
+        t.game.runner.tags = 1;
+        t.game.runner.credits = 4;
+        t.game.corp.credits = 6;
+        assert_eq!(access(&mut t, "behold", 0), pay);
+    }
+}

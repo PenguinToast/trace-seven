@@ -262,3 +262,26 @@ fn optional_trash_offers_only_the_faceup_resource() {
     assert!(actions.contains(&Action::Select(target)));
     assert!(!actions.contains(&Action::Select(hidden)));
 }
+
+#[test]
+fn charge_a_discard_breaker_on_rd_unless_a_free_decoder_covers_the_gate() {
+    let rezzes = |free: bool| {
+        let mut t = Office::listed(&[("faust", 1), ("yog_0", 1)]);
+        let gate = t.put("enigma", "rd");
+        t.rig("faust");
+        if free {
+            t.rig("yog_0");
+        }
+        for _ in 0..4 {
+            t.add("sure_gamble");
+        }
+        t.game.corp.credits = 10;
+        t.game.runner.credits = 10;
+        approach(&mut t, gate);
+        let v = t.observe();
+        let choice = decide(&v, &t.memory, t.context()).unwrap();
+        v.offers[choice.index].card == t.handle(gate)
+    };
+    assert!(rezzes(false));
+    assert!(!rezzes(true));
+}

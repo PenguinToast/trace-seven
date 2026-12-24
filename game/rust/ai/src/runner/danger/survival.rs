@@ -133,7 +133,7 @@ impl Seat<'_> {
         }
         let answer = a.answer?;
         let d = rules(self.view.focus.as_ref()?)?;
-        let (damage, price) = d.timing.preventable_damage?;
+        let terms = d.timing.preventable_damage?;
         let grip = self.hand.len() as i64;
         let wins = |cash: i64, cards: i64, clicks: i64| {
             self.view.servers.iter().any(|site| {
@@ -153,9 +153,19 @@ impl Seat<'_> {
                     && 1 + left.clicks + fee.clicks <= clicks
             })
         };
-        let pay = grip < damage as i64
-            || !wins(self.credits, 0, 4)
-            || (0..=3).any(|bank| wins(self.credits - i64::from(price) + bank, grip, 4 - bank));
+        // The Corp's damage increase applies before interrupts on its turn.
+        // First-hit armor may already be spent by the final click. Only
+        // decline a guaranteed buyout if the full hit leaves a winning line.
+        let (hit, _) = self.damage_offer_hit(terms);
+        let pay = grip < hit
+            || !wins(self.credits, grip - hit, 4)
+            || (0..=3).any(|bank| {
+                wins(
+                    self.credits - i64::from(terms.credits) + bank,
+                    grip,
+                    4 - bank,
+                )
+            });
         Some(if answer == pay { 135 } else { 5 })
     }
 }

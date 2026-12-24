@@ -6,6 +6,7 @@ use trace7_rules::cards::{Event, ability::Encounter, effects, effects_on, ice::S
 
 #[derive(Default)]
 pub(in crate::runner) struct Route<'a> {
+    install: Option<&'a Seen>,
     spent: Vec<&'a str>,
     tools: Vec<Seen>,
     stack: Option<List>,
@@ -41,6 +42,18 @@ fn install_counters(seat: &Seat<'_>, tool: &mut Seen, id: PrintId) {
 }
 
 impl Seat<'_> {
+    /// Include the same starting counters in pre-run and mid-run installs.
+    pub(in crate::runner) fn charged_tool(
+        &self,
+        id: PrintId,
+        site: &Server,
+        retired: Option<&Seen>,
+    ) -> Seen {
+        let mut tool = self.project_install(id, site, retired);
+        install_counters(self, &mut tool, id);
+        tool
+    }
+
     pub(crate) fn host_break_capacity(&self, id: PrintId) -> Option<usize> {
         let mut tool = Seen::default();
         install_counters(self, &mut tool, id);
@@ -181,8 +194,7 @@ impl Seat<'_> {
         if !site.ice.iter().any(|target| target.uid == ice.uid) {
             return None;
         }
-        let mut tool = self.project_install(id, site, retired);
-        install_counters(self, &mut tool, id);
+        let tool = self.charged_tool(id, site, retired);
         Some(
             self.reactive_passage(&tool, ice, self.weaken_pool())?
                 .price
@@ -190,10 +202,14 @@ impl Seat<'_> {
         )
     }
 
-    pub(in crate::runner) fn reactive_route(&self) -> Option<Route<'_>> {
+    pub(in crate::runner) fn reactive_route<'a>(
+        &'a self,
+        install: Option<&'a Seen>,
+        allocation: Option<&allocation::Plan<'_>>,
+    ) -> Option<Route<'a>> {
         if self.level != ARCHITECT
             || self.corp()
-            || !self.rig().any(|p| {
+            || !self.rig().chain(install).any(|p| {
                 !p.suppressed
                     && rules(p).is_some_and(|d| {
                         d.heap_install.is_some() || d.program_search_fee().is_some()
@@ -203,9 +219,17 @@ impl Seat<'_> {
             return None;
         }
         Some(Route {
-            weaken: self.weaken_pool(),
-            memory: self.view.runner.max_memory - self.view.runner.memory,
-            first: true,
+            // A late install shares the virus counters with every
+            // breaker in the preselected allocation.
+            weaken: allocation.map_or_else(|| self.weaken_pool(), |plan| plan.spare_weaken),
+            memory: self.view.runner.max_memory
+                - self.view.runner.memory
+                - install
+                    .and_then(printed)
+                    .and_then(|p| p.memory)
+                    .map_or(0, i64::from),
+            first: install.is_none(),
+            install,
             ..Default::default()
         })
     }
@@ -237,7 +261,7 @@ impl<'a> Route<'a> {
             }
             return Some(p.price.credits);
         }
-        for source in s.rig().filter(|p| !p.suppressed) {
+        for source in s.rig().chain(self.install).filter(|p| !p.suppressed) {
             if self.spent.contains(&source.uid.as_str()) {
                 continue;
             }
@@ -278,8 +302,13 @@ impl<'a> Route<'a> {
                 if space < 0 {
                     return None;
                 }
-                let mut tool = s.project_install(id, s.server(site), Some(source));
-                install_counters(s, &mut tool, id);
+                // Only an observed installation can release memory on
+                // the observed board. A projected tutor never occupied it.
+                let retired = self
+                    .install
+                    .is_none_or(|p| !std::ptr::eq(p, source))
+                    .then_some(source);
+                let tool = s.charged_tool(id, s.server(site), retired);
                 let p = s.reactive_passage(&tool, ice, self.weaken)?;
                 let cost = fee + (i64::from(id.card().cost?) - rebate).max(0) + p.price.credits;
                 let key = (cost, !p.keep, p.weaken, id);

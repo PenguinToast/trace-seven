@@ -190,7 +190,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "simulchip",
         &Definition {
             timing: Timing {
-                smart_stop: Some(|w| w.runner.heap_install_window(w.name)),
+                smart_stop: Some(|w| {
+                    w.runner.heap_install_window(w.name, w.new_runner_install_at_end())
+                }),
                 ..Timing::DEFAULT
             },
             heap_install: Some(&crate::ability::HeapInstall {

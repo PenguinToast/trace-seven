@@ -312,3 +312,55 @@ fn cashing_out_uses_the_entire_balance_bound_before_self_trash() {
     assert_eq!(i64::from(t.game.corp.credits - before), quote);
     assert!(t.game.corp.discard.iter().any(|p| p.uid == source));
 }
+
+#[test]
+fn turn_the_last_humanoid_resources_grant_into_immediate_income() {
+    let mut t = Office::standard();
+    let item = t.live("humanoid_resources", "new");
+    t.game.corp.credits = 5;
+    for _ in 0..8 {
+        t.top("hedge_fund");
+    }
+    assert_eq!(t.pick().card, t.handle(item));
+    t.act();
+    assert_eq!(t.game.corp.credits, 13);
+}
+
+#[test]
+fn compare_granted_operations_after_paying_their_actual_play_costs() {
+    let mut t = Office::standard();
+    let source = t.live("humanoid_resources", "new");
+    t.game.corp.credits = 5;
+    let digital = t.add("your_digital_life");
+    for _ in 0..4 {
+        t.add("hedge_fund");
+    }
+    let handle = t.handle(source);
+    t.choose(|a| a.kind == "ability" && a.card == handle);
+    t.settle();
+    // The grant follows a draw of three. Digital Life pays seven for
+    // two, beating Hedge Fund's nine for five.
+    assert!(!t.in_hq(digital));
+    assert_eq!(t.game.corp.credits, 14);
+}
+
+#[test]
+fn cash_in_a_full_hq_and_count_only_the_cards_remaining_after_play() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 2;
+    let payout = t.add("your_digital_life");
+    for _ in 0..5 {
+        t.add("hedge_fund");
+    }
+    let v = t.observe();
+    let seat = crate::Seat::new(&v, &t.memory, t.context());
+    let offer = v
+        .offers
+        .iter()
+        .find(|a| a.kind == "play" && a.card == t.handle(payout))
+        .unwrap();
+    assert_eq!(seat.cash_gain(offer), 3);
+    let target = t.handle(payout);
+    assert_eq!(t.act().card, target);
+    assert_eq!(t.game.corp.credits, 5);
+}

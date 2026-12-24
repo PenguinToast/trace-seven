@@ -689,3 +689,39 @@ fn preserve_draw_and_bypass_outs_over_reactive_tools_when_discarding() {
         assert_eq!(p.step().id, Some(id(expected).unwrap()));
     }
 }
+
+#[test]
+fn an_unclearable_encounter_tag_requires_a_check_for_lethal_punishment() {
+    for finish in [false, true] {
+        let mut p = access_position(json!({
+            "clicks":1,
+            "runner":{"hand":["sure_gamble"],"credits":8},
+            "corp":{"credits":9,"deck":["offworld_office"],"hand":["hedge_fund"]},
+            "servers":[{"id":"rd","ice":[{"id":"data_raven","rezzed":true}]}]
+        }));
+        p.opponent = serde_json::from_value(json!({
+            "offworld_office":3,"hedge_fund":3,"data_raven":3
+        }))
+        .unwrap();
+        if finish {
+            p.opponent.insert(id("scorched_earth").unwrap(), 1);
+        }
+        p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("rd"));
+        for _ in 0..20 {
+            if p.game.side == Runner
+                && p.observe()
+                    .offers
+                    .iter()
+                    .any(|a| matches!(a.toll, Some(trace7_rules::observation::Toll::Tags(_))))
+            {
+                break;
+            }
+            p.pass();
+        }
+        use trace7_rules::observation::Toll;
+        assert_eq!(
+            p.pick().toll,
+            Some(if finish { Toll::EndRun } else { Toll::Tags(1) })
+        );
+    }
+}

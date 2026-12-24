@@ -229,3 +229,20 @@ fn rearranged_top_is_a_one_action_intent_and_only_on_the_selected_branch() {
     assert_eq!(selected.id, id(DIAGNOSTICS).ok());
     assert_eq!(t.memory.arranged_top, None);
 }
+
+#[test]
+fn avoid_spending_a_click_filling_hq_slots_that_vanish_when_paying_to_score() {
+    let mut t = corp(CI);
+    t.game.corp.credits = 8;
+    t.game.corp.clicks = 2;
+    for card in [LABOR, LABOR, SHIPMENT, SHIPMENT] {
+        t.add(card);
+    }
+    assert_eq!(t.pick().kind, "draw");
+    t.add(LABOR);
+    assert_eq!(t.pick().kind, "credit");
+    t.game.corp.clicks = 3;
+    let agenda = t.add(PV);
+    t.turn(3);
+    assert!(t.scored(agenda));
+}

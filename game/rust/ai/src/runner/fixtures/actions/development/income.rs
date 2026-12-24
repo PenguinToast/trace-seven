@@ -182,3 +182,21 @@ fn the_grid_threat_is_weighted_by_points_that_can_be_scored_from_hq() {
     assert!(score(1) > 0.);
     assert!(score(1) < score(3));
 }
+
+#[test]
+fn a_repeatable_double_payout_still_funds_the_rig_above_the_opening_reserve() {
+    let mut p = access_position(json!({
+        "clicks": 1,
+        "rig": ["magnum_opus"],
+        "runner":{"credits": 6, "hand":vec!["magnum_opus";5]},
+        "corp":{"deck":["hedge_fund","offworld_office"]},
+        "servers":[{"id":"rd","ice":["ice_wall"]}]
+    }));
+    p.opponent = list(json!({"hedge_fund":9,"offworld_office":1,"ice_wall":1}));
+    let offer = step(&mut p);
+    assert_eq!(
+        (offer.kind, offer.id),
+        ("ability", Some(print("magnum_opus")))
+    );
+    assert_eq!(p.game.runner.credits, 8);
+}

@@ -20,7 +20,7 @@ impl Seat<'_> {
         if let Some(priority) = self.protected_discard(offer) {
             return DISCARD - priority;
         }
-        if self.level == ARCHITECT && self.saved_hit(id) {
+        if self.level == ARCHITECT && self.saved_hit(id, copies) {
             return 140;
         }
         let retain = self.hq_preservation(id);

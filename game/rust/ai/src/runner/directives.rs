@@ -19,6 +19,43 @@ fn sacrifice(d: &Definition) -> bool {
 }
 
 impl Seat<'_> {
+    /// An open Archives has no installed card to trash. A missed steal
+    /// can charge a breaker or show the next R&D card. Count that option
+    /// once, and only while there is a fresh discard to check.
+    pub(super) fn archive_follow_up(&self, site: &Server, left: i64) -> bool {
+        let v = self.view;
+        if !site.ice.is_empty()
+            || !site.root.is_empty()
+            || !v.corp.discard.iter().any(|p| p.print().is_none())
+            || v.corp.discard.iter().any(agenda)
+        {
+            return false;
+        }
+        let look = left > 0
+            && v.corp.deck > 0
+            && !v.runner.successful_run
+            && self.memory.knowledge.top().is_none();
+        self.rig().filter(|p| !p.suppressed).any(|tool| {
+            let Some(id) = tool.print() else { return false };
+            let Some(d) = definition(id) else {
+                return false;
+            };
+            if look && d.first_success_look() {
+                return true;
+            }
+            let (Some(breaker), Some(strength)) = (d.breaker, tool.strength) else {
+                return false;
+            };
+            d.strength.is_some()
+                && effects(id, Event::CleanBreach).any(|e| matches!(e, Effect::AddVirus(1..)))
+                && self.layers().any(|ice| {
+                    ice.rezzed
+                        && matches_class(ice, breaker.class)
+                        && self.encounter_strength(ice) > strength
+                })
+        })
+    }
+
     fn click_break_value(
         &self,
         run: &trace7_rules::observation::Run,

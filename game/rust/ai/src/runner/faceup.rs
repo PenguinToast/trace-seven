@@ -48,13 +48,14 @@ impl Seat<'_> {
             .iter()
             .filter_map(|&id| {
                 let d = definition(id)?;
-                let (hit, payment) = d.timing.preventable_damage?;
+                let terms = d.timing.preventable_damage?;
+                let (hit, armor) = self.damage_offer_hit(terms);
                 (trace7_rules::play::PlayForecast::success_response(d, threat)
                     && self
                         .opponent
                         .is_none_or(|list| self.memory.knowledge.copies(Some(list), id) > 0)
-                    && grip < hit as i64)
-                    .then_some(i64::from(payment))
+                    && grip + armor < hit)
+                    .then_some(i64::from(terms.credits))
             })
             .max()
             .unwrap_or(0)

@@ -41,13 +41,12 @@ impl Seat<'_> {
             || clicks < 1
             || self.credits < price
             || n as i64 > self.view.corp.deck
-            || !self.view.runner.tagged()
-            || self.lethal_on_current_tags()
+            || !self.live_damage_window()
         {
             return false;
         }
         let guaranteed = self.guaranteed_draw(prefix, n);
-        if guaranteed.is_empty() {
+        if guaranteed.is_empty() || self.lethal_from_hq() || self.lethal_response().is_some() {
             return false;
         }
         let mut hand = self
@@ -72,12 +71,12 @@ impl Seat<'_> {
             new_server: Server::default(),
             ..*self
         };
-        candidate.lethal_on_current_tags()
+        candidate.lethal_from_hq() || candidate.lethal_response().is_some()
     }
 
     pub(super) fn damage_draw(&self) -> Option<usize> {
         let c = &self.view.corp;
-        if self.level == APPRENTICE || !self.view.runner.tagged() || !self.practice {
+        if self.level == APPRENTICE || !self.live_damage_window() || !self.practice {
             return None;
         }
         let prefix = self.memory.knowledge.depths();
@@ -118,7 +117,8 @@ impl Seat<'_> {
         }
         // Hard also digs for a possible winning tag attack, but only if
         // the payment and action clicks are reachable after the draw.
-        if self.level == ARCHITECT
+        if self.view.runner.tagged()
+            && self.level == ARCHITECT
             && self.opponent.is_some()
             && c.deck > 2
             && prefix.first().is_none_or(Option::is_none)

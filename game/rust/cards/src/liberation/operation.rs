@@ -7,6 +7,7 @@ use crate::orders::modes::ModeId;
 use crate::orders::{Benefit, Bonus, Install, Rule, ThreatOffer};
 use crate::shared::prelude::*;
 
+const DIGITAL_INCOME: Count = Count::Hq;
 const MIND_DAMAGE: Hit = Hit(
     Damage::Net,
     Amount::PerTag {
@@ -199,8 +200,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "your_digital_life",
         &Definition {
+            ai: &[Hint::IncomeCount(DIGITAL_INCOME)],
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.gain(Side::Corp, g.count(Count::Hq)))
+                Decision::Apply(|g| g.gain(Side::Corp, g.count(DIGITAL_INCOME)))
             })],
             ..Definition::EMPTY
         },

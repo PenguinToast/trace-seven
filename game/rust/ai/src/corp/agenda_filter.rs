@@ -245,6 +245,9 @@ impl Seat<'_> {
     /// return to R&D and an optional trash have different starting scores
     /// but preserve the same scoring tools, protection and income.
     pub(super) fn hq_preservation(&self, id: PrintId) -> i64 {
+        if self.saved_response(id, self.hq_copies(id)) || self.bank_trace(id) {
+            return 120;
+        }
         let face = id.card();
         if face.kind == Kind::Agenda {
             return 200;
@@ -259,6 +262,12 @@ impl Seat<'_> {
         {
             return 0;
         }
+        self.print_preservation(id)
+    }
+
+    /// Evaluate an installed copy without treating it as its own duplicate.
+    pub(super) fn print_preservation(&self, id: PrintId) -> i64 {
+        let face = id.card();
         if let Some(d) = definition(id) {
             if d.ai
                 .iter()

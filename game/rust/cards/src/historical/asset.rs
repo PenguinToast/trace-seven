@@ -4,6 +4,7 @@ use crate::bonuses::{Balance, Bonuses, Recurring, Spend};
 use crate::eligibility::Timing;
 use crate::shared::prelude::*;
 
+const RASHIDA: &[Effect] = &[Effect::TrashSelf, Effect::Gain(3), Effect::Draw(3)];
 const RESPONSE_DAMAGE: u16 = 2;
 
 pub(crate) const fn advancement_bank<const RATE: u8>() -> Definition {
@@ -2320,14 +2321,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "rashida_jaheem",
         &Definition {
+            ai: &[Hint::StartRefill(RASHIDA)],
             triggers: &[when(Event::TurnStarted, |_| {
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Source,
-                    yes: Branch::steps(
-                        Label::Answer,
-                        &[Effect::TrashSelf, Effect::Gain(3), Effect::Draw(3)],
-                    ),
+                    yes: Branch::steps(Label::Answer, RASHIDA),
                     no: Branch::new(Label::Answer, |_| Ok(())),
                 })
             })],

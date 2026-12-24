@@ -4,34 +4,49 @@
 use super::*;
 
 impl Seat<'_> {
-    pub(crate) fn printed_hit(&self, id: PrintId, facts: Facts) -> i64 {
-        let Some(d) = definition(id) else { return 0 };
-        let mut hit = Strike::default();
+    /// Resolve each score trigger against the same remaining protection.
+    /// A psi result can promise only the lesser of its two attacks.
+    fn score_triggers(&self, state: &mut Option<Race>, id: PrintId, facts: Facts) {
+        let Some(d) = definition(id) else { return };
+        let apply = |state: &mut Option<Race>, effect: Effect| {
+            let mut hit = Strike::default();
+            hit.effect(d, effect, facts);
+            if hit.damage == 0 {
+                return;
+            }
+            if hit.meat > 0 {
+                let bonus = self.meat_bonus();
+                hit.meat += bonus;
+                hit.damage += bonus;
+            }
+            state.get_or_insert_with(|| self.race()).apply(self, hit);
+        };
         for effect in effects(id, Event::Scored) {
             if let Effect::Psi(_) = effect
                 && let Some(stake) = d.psi
             {
-                let amount = |effects: &[Effect]| {
-                    effects
-                        .iter()
-                        .filter_map(|&e| match d.impact(e, facts)? {
-                            Impact::Damage(_, n) => Some(n as i64),
-                            Impact::Tags(_) | Impact::ScoreTurnTags(_) | Impact::AddToScore(..) => {
-                                None
-                            }
-                        })
-                        .sum::<i64>()
+                let branch = |effects: &[Effect]| {
+                    let mut next = *state;
+                    for &effect in effects {
+                        apply(&mut next, effect);
+                    }
+                    next
                 };
-                hit.damage += amount(stake.on_same).min(amount(stake.on_different));
+                let same = branch(stake.on_same);
+                let different = branch(stake.on_different);
+                *state = same
+                    .zip(different)
+                    .map(|(a, b)| if a.grip > b.grip { a } else { b });
             } else {
-                hit.effect(d, effect, facts);
+                apply(state, effect);
             }
         }
-        if hit.meat > 0 {
-            let bonus = self.meat_bonus();
-            hit.damage += bonus - self.meat_shield().min(hit.meat + bonus);
-        }
-        hit.damage
+    }
+
+    pub(crate) fn printed_hit(&self, id: PrintId, facts: Facts) -> i64 {
+        let mut state = None;
+        self.score_triggers(&mut state, id, facts);
+        state.map_or(0, |s| self.view.runner.hand_size as i64 - s.grip)
     }
 
     pub(super) fn score_damage(&self, id: PrintId, installed: bool, mut budget: i64) -> i64 {
@@ -50,17 +65,16 @@ impl Seat<'_> {
             return 0;
         }
         let facts = self.view.combat_facts(self.view.runner.tags);
-        let mut hit = self
-            .view
-            .corp
-            .active_identity
-            .map_or(0, |identity| self.printed_hit(identity, facts));
-        if !sacrifice || self.opponent.is_some() {
-            hit += self.printed_hit(id, facts);
+        let mut state = None;
+        if let Some(identity) = self.view.corp.active_identity {
+            self.score_triggers(&mut state, identity, facts);
         }
-        let mut least = None;
+        if !sacrifice || self.opponent.is_some() {
+            self.score_triggers(&mut state, id, facts);
+        }
+        let mut least: Option<Strike> = None;
         for p in self.view.servers.iter().flat_map(|s| &s.root) {
-            let Some(amount) = Self::first_agenda_hit(p) else {
+            let Some((kind, amount)) = Self::first_agenda_hit(p) else {
                 continue;
             };
             if !p.rezzed {
@@ -75,14 +89,24 @@ impl Seat<'_> {
                 }
                 budget -= cost;
             }
-            hit += amount;
             spare = spare.saturating_sub(1);
-            least = Some(least.map_or(amount, |previous: i64| previous.min(amount)));
+            let mut hit = self.fixed_hit(kind, amount);
+            // Hold back the weakest source until we know another
+            // installation can pay the sacrifice without losing its hit.
+            if sacrifice && least.is_none_or(|s| hit.damage < s.damage) {
+                let Some(previous) = least.replace(hit) else {
+                    continue;
+                };
+                hit = previous;
+            }
+            state.get_or_insert_with(|| self.race()).apply(self, hit);
         }
-        if sacrifice && spare == 0 {
-            hit -= least.unwrap_or_default();
+        if spare > 0
+            && let Some(hit) = least
+        {
+            state.get_or_insert_with(|| self.race()).apply(self, hit);
         }
-        hit
+        state.map_or(0, |s| self.view.runner.hand_size as i64 - s.grip)
     }
 
     pub(crate) fn lethal_score_after(&self, p: &impl Visible, budget: i64) -> bool {

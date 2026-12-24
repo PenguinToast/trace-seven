@@ -101,7 +101,7 @@ impl<'a> Attachment<'a> {
         })
     }
 
-    fn pass(&self, s: &Seat<'_>, ice: &Seen) -> Option<i64> {
+    fn pass(&self, s: &Seat<'_>, ice: &Seen, site: &Server) -> Option<i64> {
         let host = ice.uid == self.host.uid;
         if host && self.removed {
             return Some(0);
@@ -115,6 +115,13 @@ impl<'a> Attachment<'a> {
         if !self.removed && !self.tool.suppressed {
             if host && hosted_breaks(rules(&self.tool)?, self.tool.counters.virus) >= rows {
                 return Some(0);
+            }
+            if host
+                && rules(&self.tool)?.bypass.is_some()
+                && !bypass_blocked(ice, site)
+                && let Some(fee) = hosted_bypass(ice, ice.subs.len(), Some(&self.tool))
+            {
+                price = Some(price.map_or(fee, |p| p.min(fee)));
             }
             let prior = EarlierBreaks {
                 installation_host: Some(self.host.uid.as_str()),
@@ -140,7 +147,7 @@ impl<'a> Attachment<'a> {
             } else {
                 return false;
             };
-            let Some(cost) = self.pass(s, layer) else {
+            let Some(cost) = self.pass(s, layer, site) else {
                 return false;
             };
             left -= cost;
@@ -150,6 +157,60 @@ impl<'a> Attachment<'a> {
 }
 
 impl Seat<'_> {
+    /// A reachable site on its own does not justify an attachment.
+    /// Require a cheaper crossing if we already have an answer.
+    pub(in crate::runner) fn improves_host(
+        &self,
+        program: PrintId,
+        site: &Server,
+        ice: &Seen,
+        turn: u8,
+        bank: i64,
+    ) -> bool {
+        if !eligible(program, ice) || site.ice.iter().any(|i| !i.rezzed) {
+            return false;
+        }
+        let Some(a) = Attachment::project(self, program, ice, turn) else {
+            return false;
+        };
+        let Some(price) = a.pass(self, ice, site) else {
+            return false;
+        };
+        if self.route_price(ice).is_some_and(|old| old <= price) {
+            return false;
+        }
+        // Project only the changed layer. Use the ordinary traversal
+        // so the rest of this server shares one grip and counter pool.
+        let changed = (!a.removed).then(|| {
+            let mut layer = ice.clone();
+            layer.strength = a.strength;
+            layer.hosted.push(a.tool);
+            layer
+        });
+        let layers = site.ice.iter().filter_map(|layer| {
+            if layer.uid == ice.uid {
+                changed.as_ref()
+            } else {
+                Some(layer)
+            }
+        });
+        self.approach_cost(
+            &site.id,
+            layers,
+            bank,
+            (self.hand.len() as i64 - 1).max(0),
+            0,
+            Some(crate::runner::routes::Entry {
+                event: None,
+                clicks: (self.clicks - 2).max(0),
+                cash: bank,
+                pending_install: false,
+                setup: Default::default(),
+            }),
+        )
+        .is_some()
+    }
+
     pub(in crate::runner) fn hosted_odds(
         &self,
         program: PrintId,

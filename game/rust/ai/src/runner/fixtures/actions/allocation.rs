@@ -70,6 +70,29 @@ fn two_weakens_save_a_discard_then_the_pump_covers_both_batches() {
 }
 
 #[test]
+fn unlisted_runners_pay_the_quoted_grip_and_virus_cost_to_pass_a_stop() {
+    for level in [APPRENTICE, 1] {
+        let mut p = access_position(json!({
+            "runner":{"hand":vec!["sure_gamble";4]},
+            "corp":{"deck":["offworld_office"]},
+            "servers":[{"id":"rd","ice":[{"id":"sleipnir","rezzed":true}]}],
+            "rig":[{"id":"audrey_v2","counters":{"virus":2}}]
+        }));
+        p.level = level;
+        inspect(&mut p, Runner, |seat| {
+            let layers = &seat.server("rd").ice;
+            assert!(seat.opponent.is_none());
+            assert!(seat.passage(layers, 0, 1).is_none());
+            assert!(seat.passage(layers, 0, 4).is_some());
+        });
+        attack(&mut p, "rd");
+        assert_eq!(p.game.runner.scored[0].id.name(), "offworld_office");
+        assert_eq!(p.game.runner.hand.len(), 2);
+        assert_eq!(p.game.rig[0].virus, 0);
+    }
+}
+
+#[test]
 fn two_encounters_cannot_share_the_same_discard_or_counter() {
     for (grip, virus, stop) in [(1, 2, true), (2, 2, false), (2, 1, true)] {
         let mut p = access_position(json!({

@@ -84,6 +84,104 @@ impl Seat<'_> {
         true
     }
 
+    /// Some automatic grants still offer an explicit decline. A free
+    /// trash can remove an expensive resource or a hosted Trojan.
+    pub(super) fn optional_reward(&self, a: &Offer) -> Option<i64> {
+        let v = self.view;
+        if self.level != ARCHITECT || !self.practice || a.unselect {
+            return None;
+        }
+        let source = v.focus.as_ref()?;
+        let d = rules(source)?;
+        // The theft trigger follows the card to the Runner's score area.
+        if crate::tactics::response::recovery(d)
+            && v.runner.scored.iter().any(|p| p.uid == source.uid)
+        {
+            if a.answer == Some(true) {
+                let hq = v.run.as_ref().is_some_and(|r| r.server == "hq");
+                return v
+                    .corp
+                    .discard
+                    .iter()
+                    .any(|p| !agenda(p) || !hq)
+                    .then_some(120);
+            }
+            return self.optional_recovery(a);
+        }
+        if a.kind != "select" {
+            return None;
+        }
+        let card = printed(a)?;
+        if !card.side.is_corp() {
+            let id = source.id?;
+            let remove = [Event::Scored, Event::RezzedAgainstThisServer]
+                .into_iter()
+                .flat_map(|event| effects(id, event))
+                .any(|e| {
+                    matches!(
+                        e,
+                        Effect::Corp(
+                            CorpEffect::OptionalTrashResource
+                                | CorpEffect::OptionalTrashTrojan
+                                | CorpEffect::TrashResources { .. }
+                        )
+                    )
+                });
+            return remove.then_some(125 + i64::from(card.cost.unwrap_or_default()));
+        }
+        // A passed bioroid can give a large discount on another ice.
+        // Reserve cash for the rest of the defense before spending it.
+        if card.kind != Kind::Ice {
+            return None;
+        }
+        let discount = d.modifiers.iter().find_map(|m| match m {
+            Modifier::PassRezDiscount { amount, .. } => Some(i64::from(*amount)),
+            _ => None,
+        })?;
+        let (site, piece) = v.servers.iter().find_map(|s| {
+            s.ice
+                .iter()
+                .find(|p| Some(&p.uid) == a.card.as_ref())
+                .map(|p| (s, p))
+        })?;
+        let price = (defense::fee(piece) - discount).max(0);
+        Some(
+            if price == 0 || !self.breaks_reserve(self.credits - price, Some(site)) {
+                140 - price
+            } else {
+                0
+            },
+        )
+    }
+
+    /// Rescue an Archives prize during the attack. On other servers,
+    /// recover a useful card to dilute HQ before the breach.
+    pub(super) fn optional_recovery(&self, a: &Offer) -> Option<i64> {
+        if a.kind != "select"
+            || a.unselect
+            || !self
+                .view
+                .corp
+                .discard
+                .iter()
+                .any(|p| Some(&p.uid) == a.card.as_ref())
+        {
+            return None;
+        }
+        let archives = self
+            .view
+            .run
+            .as_ref()
+            .is_some_and(|r| r.server == "archives");
+        Some(if !agenda(a) {
+            100 + self.hq_preservation(a.id?)
+        } else if archives {
+            210
+        } else {
+            94
+        })
+    }
+
     pub(super) fn optional_defense(&self) -> Option<usize> {
         let menu = &self.view.offers;
         let source = self.view.focus.as_ref()?.id?;

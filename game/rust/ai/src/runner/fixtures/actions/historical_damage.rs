@@ -305,3 +305,160 @@ fn preserve_temporary_credits_for_the_known_top_agenda() {
     assert!(claimed(&p, "napd_contract"));
     assert_eq!(p.game.runner.clicks, 0);
 }
+
+#[test]
+fn leave_an_optional_damage_cost_if_the_run_end_would_flatline_us() {
+    for winning in [false, true] {
+        let mut p = access_position(json!({
+          "corp":{"identity":"the_syndicate_profit_over_principle","hand":["obokata_protocol"]},
+          "runner":{"hand":["stimhack","sure_gamble","sure_gamble","sure_gamble","sure_gamble"]}
+        }));
+        if winning {
+            p.game.runner.points = p.game.goal - 3;
+        }
+        p.choose(|a| a.kind == "play" && a.id == id("stimhack").ok());
+        p.choose(|a| a.pick_purpose == Some("run") && a.mode.as_deref() == Some("hq"));
+        settle(&mut p);
+        assert_eq!(claimed(&p, "obokata_protocol"), winning);
+        assert_eq!(p.game.runner.core, if winning { 0 } else { 1 });
+        assert_eq!(p.game.winner, winning.then_some(Runner));
+    }
+}
+
+#[test]
+fn keep_a_core_damage_event_for_a_breach_that_needs_the_credits() {
+    let p = listed_position(
+        json!({"clicks": 1,
+            "runner": {"credits": 8, "hand": vec!["stimhack";3]},
+            "corp": {"deck": ["hedge_fund", "offworld_office"]}
+        }),
+        &[("offworld_office", 3), ("hedge_fund", 9)],
+    );
+    let choice = p.pick();
+    assert_eq!(choice.kind, "run", "{choice:?}");
+    assert_eq!(choice.server.as_deref(), Some("rd"), "{choice:?}");
+    let mut p = listed_position(
+        json!({"clicks": 1,
+            "runner": {"credits": 0, "hand": ["stimhack"],
+                "scored": ["offworld_office", "offworld_office"]},
+            "corp": {"discard": ["napd_contract"]}
+        }),
+        &[
+            ("napd_contract", 1),
+            ("offworld_office", 2),
+            ("hedge_fund", 9),
+        ],
+    );
+    let points = p.game.runner.points;
+    p.game.runner.points = 0;
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let offer = v
+        .offers
+        .iter()
+        .find(|a| a.id == id("stimhack").ok())
+        .unwrap();
+    assert!(s.offered_route(offer, "archives") < 0);
+    p.game.runner.points = points;
+    let choice = p.step();
+    assert_eq!(choice.id, Some(id("stimhack").unwrap()), "{choice:?}");
+    settle(&mut p);
+    assert!(claimed(&p, "napd_contract"));
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn the_run_event_cannot_also_pay_a_grip_breaker() {
+    let mut p = listed_position(
+        json!({
+            "clicks":1,
+            "runner":{"hand":["stimhack"]}, "rig":["faust"],
+            "servers":[{"id":"remote1","root":["oaktown_renovation"],"ice":[{"id":"ice_wall","rezzed":true}]}]
+        }),
+        &[
+            ("ice_wall", 1),
+            ("oaktown_renovation", 1),
+            ("hedge_fund", 8),
+        ],
+    );
+    p.game.runner.points = p.game.goal - 2;
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let event = v
+        .offers
+        .iter()
+        .find(|a| a.id == id("stimhack").ok())
+        .unwrap();
+    assert!(s.offered_route(event, "remote1") <= 0);
+    run_remote(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn do_not_upgrade_an_asset_run_to_a_lethal_payment_event() {
+    let mut p = listed_position(
+        json!({
+          "clicks":2,
+          "corp":{"identity":"jinteki_personal_evolution"},
+          "runner":{"credits":12,"hand":["stimhack"],"deck":[]},
+          "servers":[{"id":"remote1","root":[{"id":"jackson_howard","rezzed":true}]}]
+        }),
+        &[("jackson_howard", 1), ("hedge_fund", 8)],
+    );
+    p.game.runner.points = p.game.goal - 2;
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let basic = v
+        .offers
+        .iter()
+        .find(|a| a.kind == "run" && a.server.as_deref() == Some("remote1"))
+        .unwrap();
+    assert!(s.fund_trash_run(basic).is_none());
+    assert_ne!(p.pick().id, id("stimhack").ok());
+}
+
+#[test]
+fn after_spending_the_last_grip_card_keep_the_counter_reserved_for_the_inner_toll() {
+    let mut p = listed_position(
+        json!({
+            "clicks":1, "runner":{"credits":3,"hand":["stimhack"]}, "rig":["faust","d4v1d"],
+            "servers":[{"id":"remote1","root":["oaktown_renovation"],"ice":[
+                {"id":"tollbooth","rezzed":true}, {"id":"ice_wall","rezzed":true}
+            ]}]
+        }),
+        &[
+            ("ice_wall", 1),
+            ("tollbooth", 1),
+            ("oaktown_renovation", 1),
+            ("hedge_fund", 7),
+        ],
+    );
+    p.game.runner.points = p.game.goal - 2;
+    p.game
+        .rig
+        .iter_mut()
+        .find(|tool| tool.id.name() == "d4v1d")
+        .unwrap()
+        .power = 1;
+    run_remote(&mut p);
+    assert_eq!(p.game.runner.credits, 0);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn pay_the_post_steal_damage_cost_budgeted_on_approach_when_offered() {
+    for (cash, winner, core, remaining) in [(2, false, 0, 0), (1, false, 1, 1), (2, true, 0, 2)] {
+        let mut p = access_position(json!({
+            "corp":{"identity":"thule_subsea_safety_below","deck":["offworld_office"]},
+            "runner":{"credits":cash,"hand":["sure_gamble","sure_gamble","sure_gamble"]}
+        }));
+        if winner {
+            p.game.runner.points = p.game.goal - 2;
+        }
+        p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("rd"));
+        settle(&mut p);
+        assert_eq!(p.game.winner.is_some(), winner);
+        assert_eq!(p.game.runner.core, core);
+        assert_eq!(p.game.runner.credits, remaining);
+    }
+}
