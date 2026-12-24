@@ -84,6 +84,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_stim_graft",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Run,
             run_notes: crate::RunNotes {
                 retain_source: true,
                 ..crate::RunNotes::CHOOSE
@@ -199,6 +200,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_elysium",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Run,
             modifiers: &[Modifier::Memory(2)],
             bonuses: Bonuses {
                 recurring: Some(Recurring {

@@ -1742,6 +1742,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "dedicated_server",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::RezIce,
             bonuses: Bonuses::recurring(
                 2,
                 |cost| matches!(cost, Spend::Rez { card, .. } if card.card().kind == trace7_catalog::Kind::Ice),
@@ -1752,6 +1753,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mumba_temple",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Rez,
             bonuses: Bonuses::recurring(2, |cost| matches!(cost, Spend::Rez { .. })),
             ..Definition::EMPTY
         },
@@ -1759,6 +1761,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "net_police",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Trace,
             bonuses: Bonuses {
                 recurring: Some(Recurring {
                     amount: Balance::RunnerLink,
@@ -1772,6 +1775,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "primary_transmission_dish",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Trace,
             bonuses: Bonuses::recurring(3, |cost| matches!(cost, Spend::Trace)),
             ..Definition::EMPTY
         },
@@ -1779,6 +1783,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "the_root",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Build,
             bonuses: Bonuses::recurring(3, |cost| {
                 matches!(
                     cost,

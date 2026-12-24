@@ -26,6 +26,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mahkota_langit_grid",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::LocalRezIceOrAsset,
             modifiers: &[Modifier::AssetTrashCostHere(2)],
             bonuses: crate::bonuses::Bonuses::recurring(2, |payment| {
                 matches!(payment, crate::bonuses::Spend::Rez { here: true, card }

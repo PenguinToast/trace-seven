@@ -2036,6 +2036,12 @@ impl Game {
             .filter(|d| d.owner == owner && d.source == source)
     }
 
+    pub(crate) fn derez_lock_price(&self, uid: Uid) -> Option<i16> {
+        self.piece(uid)
+            .filter(|p| p.rezzed)
+            .and_then(|p| self.root_rez_cost(p))
+    }
+
     pub fn ask(&mut self, side: Side, owner: Side, source: Uid, effect: Effect) -> Result<()> {
         if self.prompt.is_some() {
             return Err("Decision already pending");
@@ -2755,10 +2761,7 @@ impl Game {
                 }
             }
             Effect::OfferDerezLock(uid) => {
-                if let Some(cost) = self
-                    .piece(uid)
-                    .filter(|p| p.rezzed)
-                    .and_then(|p| self.root_rez_cost(p))
+                if let Some(cost) = self.derez_lock_price(uid)
                     && cost <= crate::pay::ability(self, source)
                 {
                     self.ask(Runner, owner, source, effect)?;
@@ -3657,11 +3660,7 @@ impl Game {
             }
             (Effect::OfferDerezLock(uid), Action::Answer(yes)) => {
                 if yes {
-                    let cost = self
-                        .piece(uid)
-                        .filter(|p| p.rezzed)
-                        .and_then(|p| self.root_rez_cost(p))
-                        .ok_or("No rezzed card")?;
+                    let cost = self.derez_lock_price(uid).ok_or("No rezzed card")?;
                     self.effects(
                         Runner,
                         source,

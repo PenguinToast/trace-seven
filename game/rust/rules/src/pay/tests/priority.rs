@@ -18,6 +18,141 @@ fn credit(g: &Game, source: Uid) -> i16 {
 fn power(g: &Game, source: Uid) -> i16 {
     g.piece(source).unwrap().power
 }
+
+#[test]
+fn narrower_balances_win_without_reordering_or_reassigning_the_quote() {
+    let mut g = table();
+    loaded(&mut g, "prepaid_voicepad", 1);
+    loaded(&mut g, "public_terminal", 1);
+    let event = accounts(&g, Purpose::PlayRunEvent).collect::<Vec<_>>();
+    assert_eq!(
+        suggest(&g, Purpose::PlayRunEvent, &event, &[], 1).0,
+        [0, 1, 0]
+    );
+    assert_eq!(
+        suggest(
+            &g,
+            Purpose::PlayEvent,
+            &accounts(&g, Purpose::PlayEvent).collect::<Vec<_>>(),
+            &[],
+            1
+        )
+        .0,
+        [1, 0]
+    );
+
+    let mut g = table();
+    let mantle = loaded(&mut g, "mantle", 1);
+    let cloak = loaded(&mut g, "cloak", 1);
+    let lockpick = loaded(&mut g, "lockpick", 1);
+    let decoder = put(&mut g, "unity");
+    attack(&mut g, 0);
+    let purpose = Purpose::Stealth(decoder);
+    let offer = accounts(&g, purpose).collect::<Vec<_>>();
+    assert_eq!(suggest(&g, purpose, &offer, &[], 2).0, [0, 1, 1]);
+    assert_eq!(suggest(&g, purpose, &offer, &[1], 1).0, [0, 1]);
+    stealth_pay(&mut g, decoder, 1).unwrap();
+    assert_eq!(
+        [credit(&g, mantle), credit(&g, cloak), credit(&g, lockpick)],
+        [1, 1, 0]
+    );
+}
+
+#[test]
+fn a_hosted_only_balance_wins_unless_spending_it_costs_the_program() {
+    for (host, expected) in [("omni_drive", [0, 1, 0]), ("flame_out", [1, 0, 0])] {
+        let mut g = table();
+        loaded(&mut g, "multithreader", 2);
+        let source = loaded(&mut g, host, 2);
+        let program = put(&mut g, "unity");
+        g.piece_mut(program).unwrap().host = Some(source);
+        let purpose = Purpose::Ability(program);
+        let offer = accounts(&g, purpose).collect::<Vec<_>>();
+        assert_eq!(suggest(&g, purpose, &offer, &[], 1).0, expected, "{host}");
+    }
+}
+
+#[test]
+fn a_rez_response_waits_for_a_split_before_trashing_its_source() {
+    let mut g = table();
+    let contact = put(&mut g, "councilman");
+    let target = put(&mut g, "pad_campaign");
+    let initiator = loaded(&mut g, "debbie_downtown_moreira", 3);
+    let central = loaded(&mut g, "cezve", 2);
+    attack(&mut g, 0);
+    g.run.as_mut().unwrap().source = Some(initiator);
+    g.ask(Runner, Runner, contact, Effect::OfferDerezLock(target))
+        .unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.funding.as_ref().unwrap().suggested(&g), [0, 2, 0]);
+    assert!(g.piece(target).unwrap().rezzed);
+    assert!(g.rig.iter().any(|p| p.uid == contact));
+    let mut g = restore(&g);
+    g.apply(Action::Funding(2)).unwrap();
+    assert!(!g.piece(target).unwrap().rezzed);
+    assert!(g.runner.discard.iter().any(|p| p.uid == contact));
+    assert_eq!([credit(&g, initiator), credit(&g, central)], [1, 2]);
+}
+
+#[test]
+fn a_paid_derez_quotes_the_ice_before_resolving_the_target() {
+    let mut g = table();
+    g.manual_funding[Runner as usize] = true;
+    let switch = put(&mut g, "rubicon_switch");
+    let mantle = loaded(&mut g, "mantle", 1);
+    let ice = put(&mut g, "ice_wall");
+    g.runner_state.ice_rezzed_this_turn.push(ice);
+    g.apply(Action::Ability {
+        uid: switch,
+        index: 0,
+    })
+    .unwrap();
+    g.apply(Action::Runner(runner::Choice::Pick(ice))).unwrap();
+    assert!(g.piece(ice).unwrap().rezzed);
+    assert_eq!(g.funding.as_ref().unwrap().cost, 1);
+    let mut g = restore(&g);
+    g.apply(Action::Funding(0)).unwrap();
+    assert!(!g.piece(ice).unwrap().rezzed);
+    assert_eq!(credit(&g, mantle), 1);
+}
+
+#[test]
+fn a_runner_amount_for_a_corp_effect_reserves_the_split_before_shuffling() {
+    let mut g = table();
+    let root = put(&mut g, "alexa_belsky");
+    let initiator = loaded(&mut g, "debbie_downtown_moreira", 3);
+    let central = loaded(&mut g, "cezve", 2);
+    attack(&mut g, 0);
+    g.run.as_mut().unwrap().source = Some(initiator);
+    let hand = g.corp.hand.len();
+    let pool = g.runner.credits;
+    crate::corp_extra::orders::choose_amount(&mut g, root).unwrap();
+    g.apply(Action::CorpChoice(
+        crate::corp_extra::orders::Choice::Amount(2),
+    ))
+    .unwrap();
+    assert_eq!(g.funding.as_ref().unwrap().suggested(&g), [0, 2, 0]);
+    assert_eq!(g.corp.hand.len(), hand);
+    let mut g = restore(&g);
+    g.apply(Action::Funding(2)).unwrap();
+    assert_eq!(g.corp.hand.len(), 1);
+    assert_eq!([credit(&g, initiator), credit(&g, central)], [1, 2]);
+    assert_eq!(g.runner.credits, pool);
+}
+
+#[test]
+fn local_advancement_credits_precede_general_build_credits() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    let root = loaded(&mut g, "the_root", 3);
+    let simone = loaded(&mut g, "simone_diego", 2);
+    let ice = put(&mut g, "pharos");
+    g.apply(Action::Advance(ice)).unwrap();
+    assert_eq!([credit(&g, root), credit(&g, simone)], [3, 1]);
+}
+
 fn install(g: &mut Game, name: &str) -> Uid {
     g.phase = crate::Phase::Action;
     g.side = Runner;
@@ -45,7 +180,7 @@ fn verify_install(g: &Game, split: [i16; 2]) {
 
 // paymentPriority:11
 #[test]
-fn preserve_stealth_until_the_special_cost_then_use_recurring_before_stored() {
+fn preserve_stealth_then_ask_before_choosing_between_run_and_ability_credits() {
     let mut g = table();
     let penrose = put(&mut g, "penrose");
     let toolkit = loaded(&mut g, "penumbral_toolkit", 4);
@@ -78,6 +213,8 @@ fn preserve_stealth_until_the_special_cost_then_use_recurring_before_stored() {
         .find(|a| matches!(a,Action::Encounter(Choice::Pump{uid,..}) if *uid==penrose))
         .unwrap_or_else(|| panic!("{:?}", g.actions()));
     g.apply(pump).unwrap();
+    assert_eq!(g.funding.as_ref().unwrap().suggested(&g), [0, 1]);
+    g.apply(Action::Funding(0)).unwrap();
     assert!(g.funding.is_none());
     assert_eq!(
         [credit(&g, mantle), credit(&g, toolkit), g.runner.credits],

@@ -12,6 +12,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "debbie_downtown_moreira",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::OwnRun,
             run_notes: crate::RunNotes {
                 server_prompt: "Run a server",
                 ..crate::RunNotes::STANDARD
@@ -276,6 +277,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "urban_art_vernissage",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Install,
             trade: Some(&Trade {
                 accepts: |id| id.card().has_subtype("trojan") && !id.card().has_subtype("virus"),
                 payment: Payment::ReturnToGrip,

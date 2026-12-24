@@ -1519,6 +1519,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "pheromones",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::HqRun,
             reactions: &[Reaction::fixed(Event::SuccessfulHq)],
             bonuses: Bonuses {
                 recurring: Some(crate::bonuses::Recurring {
@@ -1778,6 +1779,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "multithreader",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Program,
             bonuses: Bonuses::recurring(
                 2,
                 |usage| matches!(usage, Spend::Ability(id) if id.card().kind == trace7_catalog::Kind::Program),
@@ -1788,6 +1790,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "paricia",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::AssetTrash,
             bonuses: Bonuses::recurring(
                 2,
                 |usage| matches!(usage, Spend::Trash { target: Some(id), .. } if id.card().kind == trace7_catalog::Kind::Asset),
@@ -2067,6 +2070,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cloak",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Icebreaker,
             bonuses: Bonuses::recurring(
                 1,
                 |purpose| matches!(purpose, Spend::Ability(id) if id.card().has_subtype("icebreaker")),
@@ -2323,6 +2327,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sahasrara",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::ProgramOrHardwareInstall,
             bonuses: Bonuses::recurring(
                 2,
                 |purpose| matches!(purpose, Spend::Install(id) if id.card().kind == trace7_catalog::Kind::Program),

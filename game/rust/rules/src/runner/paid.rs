@@ -36,19 +36,26 @@ impl Game {
 
 pub fn ability_price(g: &Game, action: &Action) -> Option<(Uid, i16)> {
     if let Some(super::Pending::BoardTarget { source }) = g.runner_pending
-        && matches!(
-            super::targets::rule(g, source)?.action,
-            trace7_cards::selection::BoardAction::BuyTrash
-        )
         && let Action::Runner(super::Choice::Pick(uid)) = *action
     {
-        return g
-            .trash_cost(g.piece(uid)?)
-            .filter(|n| *n > 0)
-            .map(|n| (source, n));
+        use trace7_cards::selection::BoardAction;
+        let target = g.piece(uid)?;
+        let price = match super::targets::rule(g, source)?.action {
+            BoardAction::BuyTrash => g.trash_cost(target)?,
+            BoardAction::PayToDerezRecentIce if target.rezzed => target.id.card().cost?,
+            _ => return None,
+        };
+        return (price > 0).then_some((source, price));
     }
     if let Some(super::Pending::Protection(offer)) = &g.runner_pending {
         return offer.price(g, action);
+    }
+    if *action == Action::Answer(true)
+        && let Some(prompt) = g.prompt
+        && let crate::Effect::OfferDerezLock(target) = prompt.effect
+    {
+        let price = g.derez_lock_price(target)?;
+        return (price > 0).then_some((prompt.source, price));
     }
     if *action == Action::Answer(true)
         && let Some(prompt) = g.prompt

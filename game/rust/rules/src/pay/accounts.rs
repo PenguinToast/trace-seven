@@ -3,7 +3,7 @@
 use super::*;
 use crate::{Kind, Piece, PrintId};
 use trace7_cards::Modifier::*;
-use trace7_cards::bonuses::{Spend, TrashReason};
+use trace7_cards::bonuses::{CreditScope, Spend, TrashReason};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Purpose {
@@ -119,6 +119,33 @@ pub struct Account {
 }
 
 impl Account {
+    // Read the same effective text as eligibility, including borrowed
+    // identities. Advice is not part of a saved or signed payment quote.
+    fn scope(self, g: &Game) -> CreditScope {
+        use trace7_cards::CompanionSpend;
+        let Source::Card(uid) = self.source else {
+            return CreditScope::Unspecified;
+        };
+        let Some(text) = g.piece(uid).and_then(|p| g.credit_text(p)) else {
+            return CreditScope::Unspecified;
+        };
+        for modifier in text.modifiers {
+            match *modifier {
+                RunCredits => return CreditScope::Run,
+                CompanionCredits { spend, .. } => {
+                    return match spend {
+                        CompanionSpend::AfterSuccess => CreditScope::SuccessfulRun,
+                        CompanionSpend::Event => CreditScope::Event,
+                        CompanionSpend::NonConnectionInstall => CreditScope::NonConnectionInstall,
+                        CompanionSpend::ProgramAbilityDuringRun => CreditScope::ProgramDuringRun,
+                    };
+                }
+                _ => {}
+            }
+        }
+        text.credit_scope
+    }
+
     pub(super) fn new(source: Source, total: i16) -> Self {
         Self {
             source,
@@ -476,6 +503,52 @@ fn install_tradeoff(
     safe >= i32::from(owed) && remaining.iter().copied().any(forfeits)
 }
 
+// Each group has two consecutive ranks, recurring then stored.
+const ORDINARY: u8 = 3;
+const RESERVED_STEALTH: u8 = 7;
+
+/// Apply the partial order only within the ordinary and reserved Stealth
+/// card groups. Each time, take the first source with no narrower option.
+/// Recurrence and quote order break ties in the recommendation. Return
+/// true when the choice of which remaining uses to give up needs consent.
+/// Sorting by pairwise comparisons would not give a transitive ordering.
+fn prioritize(g: &Game, accounts: &[Account], parts: &mut [(u8, usize, i16)], owed: i16) -> bool {
+    parts.sort_unstable();
+    for first in [ORDINARY, RESERVED_STEALTH] {
+        let start = parts.partition_point(|p| p.0 < first);
+        let end = parts.partition_point(|p| p.0 <= first + 1);
+        let mut due = i32::from(owed) - parts[..start].iter().map(|p| i32::from(p.2)).sum::<i32>();
+        let group = &mut parts[start..end];
+        if group.len() < 2 || due <= 0 || due >= group.iter().map(|p| i32::from(p.2)).sum::<i32>() {
+            continue;
+        }
+        let mut scopes: Vec<_> = group.iter().map(|p| accounts[p.1].scope(g)).collect();
+        for i in 0..group.len() {
+            let rest = &scopes[i..];
+            if let Some(j) = rest
+                .iter()
+                .position(|&scope| !rest.iter().any(|s| s.narrower_than(scope)))
+            {
+                scopes[i..=i + j].rotate_right(1);
+                group[i..=i + j].rotate_right(1);
+            }
+            due -= i32::from(group[i].2);
+            if due <= 0 {
+                // Only compare credits we would spend with credits we could
+                // spare instead. Two incomparable banks may both be required
+                // before a more flexible third one. A partial bank is in both.
+                let spare = i + usize::from(due == 0);
+                return scopes[..=i].iter().any(|&paid| {
+                    scopes[spare..]
+                        .iter()
+                        .any(|&kept| paid != kept && !paid.narrower_than(kept))
+                });
+            }
+        }
+    }
+    false
+}
+
 /// Expiring credits are first. Avoid emptying a self-trashing source and
 /// reserve stealth if it may be needed later. Suggestions never authorize a
 /// debit and depend only on the owner's deck and visible balances.
@@ -517,15 +590,12 @@ pub(super) fn suggest(
             {
                 if event(uid) {
                     6
-                } else if a.recurring {
-                    7
                 } else {
-                    8
+                    RESERVED_STEALTH + u8::from(!a.recurring)
                 }
             }
             Source::Card(uid) if event(uid) => 1,
-            Source::Card(_) if a.recurring => 3,
-            Source::Card(_) => 4,
+            Source::Card(_) => ORDINARY + u8::from(!a.recurring),
         };
         let excess = a.excess(g);
         if excess > 0 {
@@ -539,7 +609,7 @@ pub(super) fn suggest(
             parts.push((9, i, 1));
         }
     }
-    parts.sort_unstable();
+    ask |= prioritize(g, accounts, &mut parts, owed);
     let mut split = vec![0; accounts.len()];
     let mut remaining = owed;
     for (rank, i, available) in parts {

@@ -325,7 +325,7 @@ pub(crate) fn install_credit(g: &Game, p: &crate::Piece, id: crate::PrintId) -> 
     Account::card(g, p, Purpose::Install(id), None, None).map_or(0, |a| a.total)
 }
 
-fn event_purpose(id: crate::PrintId) -> Purpose {
+pub(crate) fn event_purpose(id: crate::PrintId) -> Purpose {
     if id.card().has_subtype("run") {
         Purpose::PlayRunEvent
     } else {
@@ -550,8 +550,7 @@ fn quote(g: &Game, action: &Action, collection: Collection) -> Option<(Purpose, 
             Some((event_purpose(print), cost))
         }
         Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(n)) if g.side == Runner => {
-            let (print, cost) = crate::corp_extra::orders::event_payment(g, n)?;
-            Some((event_purpose(print), cost))
+            crate::corp_extra::orders::runner_payment(g, n)
         }
         Action::Encounter(
             Choice::FullBreak { uid, cost, .. }

@@ -1668,6 +1668,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "net_mercur",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Any,
             hosted_credits: Some(|_| true),
             rewards: Some(crate::selection::Rewards {
                 prompt: None,
@@ -2005,6 +2006,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ice_analyzer",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::ProgramOrHardwareInstall,
             hosted_credits: Some(
                 |s| matches!(s, Spend::Install(id) if id.card().kind == trace7_catalog::Kind::Program),
             ),
@@ -2027,6 +2029,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "miss_bones",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::InstalledTrash,
             hosted_credits: Some(|s| {
                 matches!(
                     s,
@@ -2262,6 +2265,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "crash_space",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::RemoveTag,
             bonuses: Bonuses::recurring(2, |purpose| matches!(purpose, Spend::RemoveTag)),
             prevention: Some(|f| {
                 (f.kind == Damage::Meat).then_some(Prevention::amount(3, PreventionCost::Trash))
@@ -2311,6 +2315,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "compromised_employee",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Trace,
             bonuses: Bonuses::recurring(1, |purpose| matches!(purpose, Spend::Trace)),
             reactions: &[Reaction::fixed(Event::IceRezzed)],
             triggers: &[on(Event::IceRezzed, Effect::Gain(1))],
@@ -2320,6 +2325,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "inside_man",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::ProgramOrHardwareInstall,
             bonuses: Bonuses::recurring(
                 2,
                 |purpose| matches!(purpose, Spend::Install(id) if id.card().kind == trace7_catalog::Kind::Hardware),
@@ -2594,6 +2600,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "scrubber",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Trash,
             bonuses: Bonuses::recurring(2, |spend| matches!(spend, Spend::Trash { .. })),
             ..Definition::EMPTY
         },

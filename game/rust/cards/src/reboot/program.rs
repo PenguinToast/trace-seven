@@ -50,6 +50,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_epiph4ny",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::BreakerUseOrInstall,
             modifiers: &[Modifier::FrontPrint("reboot_futureproofing")],
             triggers: &[on(Event::Installed, Effect::Load(7))],
             hosted_credits: Some(|spend| {
@@ -76,6 +77,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_blaze",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::EncounterBreaker,
             modifiers: &[Modifier::FrontPrint("reboot_molotov")],
             modify_strength: Some(|t| if t.host { -1 } else { 0 }),
             bonuses: Bonuses::recurring(

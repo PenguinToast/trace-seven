@@ -156,6 +156,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cybersand_harvester",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::CorpInstall,
             timing: Timing {
                 smart_stop: Some(|w| {
                     w.name == "approach-server" && w.runner.approach_funding(w.uid)

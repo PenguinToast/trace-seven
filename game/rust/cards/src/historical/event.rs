@@ -1390,6 +1390,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "net_celebrity",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Run,
             bonuses: crate::bonuses::Bonuses::recurring(1, |spend| {
                 matches!(spend, crate::bonuses::Spend::Run { .. })
             }),

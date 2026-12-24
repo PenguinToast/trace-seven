@@ -193,17 +193,30 @@ pub fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
 
 /// X is the instruction's input, not necessarily what the Runner pays.
 /// Funding and the policy's credit cost must include the same reductions.
-pub(crate) fn event_payment(g: &Game, n: i16) -> Option<(crate::PrintId, i16)> {
+pub(crate) fn runner_payment(g: &Game, n: i16) -> Option<(crate::pay::Purpose, i16)> {
     let prompt = g.prompt?;
     if prompt.effect != rule(ChooseAmount) {
         return None;
     }
     let id = g.piece(prompt.source)?.id;
     let (terms, budget) = amount(g, prompt.source)?;
-    if !terms.play_cost || id.card().kind != Kind::Event {
-        return None;
+    let quote = terms.quote_for(budget, n)?;
+    if terms.play_cost && id.card().kind == Kind::Event {
+        return Some((crate::pay::event_purpose(id), quote.pay?));
     }
-    Some((id, terms.quote_for(budget, n)?.pay?))
+    if let Some(cards::Selection::ShuffleExcept { spend, .. }) = runner_demand(&quote) {
+        return Some((crate::pay::Purpose::Ordinary, spend));
+    }
+    None
+}
+
+fn runner_demand(quote: &cards::orders::Quote) -> Option<cards::Selection> {
+    match quote.then.as_slice() {
+        [
+            Effect::Corp(CorpEffect::SelectCards(demand @ cards::Selection::ShuffleExcept { .. })),
+        ] => Some(*demand),
+        _ => None,
+    }
 }
 
 fn amount_with(
@@ -373,6 +386,11 @@ pub(crate) fn commit_amount(
     // continuation below any nested decisions caused by the payment.
     if quote.remove_tags > 0 {
         g.pay_tags(Corp, quote.remove_tags, None)?;
+    }
+    // A Runner payment must consume the committed split in this action.
+    // Delaying the demand until the effect queue drains loses that reservation.
+    if let Some(demand) = runner_demand(&quote) {
+        return super::selection::apply(g, source, None, demand);
     }
     g.effects(Corp, source, &quote.then)?;
     g.queue.defer_effects(depth, quote.then.len());

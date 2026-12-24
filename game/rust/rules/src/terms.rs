@@ -182,7 +182,7 @@ impl Game {
             }
             Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(n)) => {
                 t.credits =
-                    crate::corp_extra::orders::event_payment(self, *n).map(|(_, cost)| cost);
+                    crate::corp_extra::orders::runner_payment(self, *n).map(|(_, cost)| cost);
             }
             Action::Encounter(c) => self.encounter_terms(*c, &mut t),
             Action::Advance(_) => t.credits = Some(1),

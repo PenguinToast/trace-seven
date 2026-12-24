@@ -756,6 +756,79 @@ fn bypass_spends_only_stealth_and_avoids_unbroken_damage() {
 }
 
 #[test]
+fn bypass_preserves_the_hardware_payment_in_either_rig_order() {
+    for reversed in [false, true] {
+        let mut g = table();
+        install(&mut g, "tithe");
+        let ice = g.server_mut("hq").unwrap().ice.pop().unwrap();
+        g.server_mut("rd").unwrap().ice.push(ice);
+        install(&mut g, "afterimage");
+        install(&mut g, "mu_safecracker");
+        let mut banks = [("mantle", 1), ("mantle", 1), ("trickster_taka", 2)];
+        if reversed {
+            banks.reverse();
+        }
+        for (name, credits) in banks {
+            let uid = install(&mut g, name);
+            g.piece_mut(uid).unwrap().credits = credits;
+        }
+        let credits = |g: &Game, name: &str| {
+            g.rig
+                .iter()
+                .filter(|p| p.id.name() == name)
+                .map(|p| p.credits)
+                .collect::<Vec<_>>()
+        };
+        let pool = g.runner.credits;
+        g.apply(Action::Run("rd".into())).unwrap();
+        pass(&mut g, Window::Bypass);
+        let mut g = restore(&g);
+        g.apply(Action::Answer(true)).unwrap();
+        assert_eq!(credits(&g, "trickster_taka"), [0]);
+        assert_eq!(credits(&g, "mantle"), [1, 1]);
+        pass(&mut g, Window::AccessCost);
+        g.apply(Action::Answer(true)).unwrap();
+        assert_eq!(active(&g).unwrap().total, 2);
+        assert_eq!(credits(&g, "mantle"), [0, 0]);
+        assert_eq!(g.runner.credits, pool);
+    }
+}
+
+#[test]
+fn bypass_asks_only_when_the_runner_must_choose_between_different_future_uses() {
+    for n in [1, 2] {
+        let mut g = table();
+        install(&mut g, "tithe");
+        install(&mut g, "afterimage");
+        let cloak = install(&mut g, "cloak");
+        let taka = install(&mut g, "trickster_taka");
+        let mantle = install(&mut g, "mantle");
+        for (uid, credits) in [(cloak, 1), (taka, n), (mantle, 1)] {
+            g.piece_mut(uid).unwrap().credits = credits;
+        }
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::Bypass);
+        g.apply(Action::Answer(true)).unwrap();
+        if n == 2 {
+            // Cloak can fund a breaker outside a run. Taka can fund a
+            // non-breaker during a run. Neither covers all the other's uses.
+            assert_eq!(g.funding.as_ref().unwrap().suggested(&g), [1, 1, 0]);
+            assert_eq!(g.piece(cloak).unwrap().credits, 1);
+            assert_eq!(g.piece(taka).unwrap().credits, 2);
+            g.apply(Action::Funding(0)).unwrap();
+            g = restore(&g);
+            g.apply(Action::Funding(2)).unwrap();
+        }
+        // With one credit on each, both come before Mantle automatically.
+        assert!(g.funding.is_none());
+        assert_eq!(g.piece(taka).unwrap().credits, 0);
+        assert_eq!(g.piece(cloak).unwrap().credits, n - 1);
+        assert_eq!(g.piece(mantle).unwrap().credits, 1);
+        assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    }
+}
+
+#[test]
 fn an_unfunded_access_ability_remains_in_the_success_window() {
     let mut g = table();
     let tool = install(&mut g, "mu_safecracker");

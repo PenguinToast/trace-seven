@@ -627,6 +627,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nbn_making_news",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Trace,
             bonuses: Bonuses::recurring(2, |purpose| matches!(purpose, Spend::Trace)),
             ..Definition::EMPTY
         },
@@ -634,6 +635,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "weyland_consortium_because_we_built_it",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::AdvanceIce,
             bonuses: Bonuses::recurring(
                 1,
                 |purpose| matches!(purpose, Spend::Advance { card, .. } if card.card().kind == trace7_catalog::Kind::Ice),
@@ -951,6 +953,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ele_smoke_scovak_cynosure_of_the_net",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Icebreaker,
             bonuses: Bonuses::recurring(
                 1,
                 |purpose| matches!(purpose, Spend::Ability(id) if id.card().has_subtype("icebreaker")),
@@ -989,6 +992,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "whizzard_master_gamer",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::ActualTrash,
             bonuses: Bonuses::recurring(3, |spend| {
                 matches!(
                     spend,

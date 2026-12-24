@@ -701,6 +701,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "omni_drive",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::HostedProgram,
             program_host: Some(crate::selection::ProgramHost {
                 slots: 1,
                 capacity: 1,
@@ -739,6 +740,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "flame_out",
         &Definition {
+            // A first spend trashes the hosted program at turn end. Don't
+            // promote it above recurring credits just for its narrow scope.
+            credit_scope: crate::bonuses::CreditScope::Unspecified,
             program_host: Some(crate::selection::ProgramHost {
                 slots: 1,
                 ..crate::selection::ProgramHost::ANY
@@ -1070,6 +1074,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "public_terminal",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::RunEvent,
             bonuses: Bonuses::recurring(1, |purpose| matches!(purpose, Spend::PlayRunEvent)),
             ..Definition::EMPTY
         },
@@ -1157,6 +1162,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "maui",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::HqRun,
             modifiers: &[Modifier::Memory(2)],
             bonuses: Bonuses {
                 recurring: Some(crate::bonuses::Recurring {
@@ -1338,6 +1344,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cyberfeeder",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::BreakerUseOrVirusInstall,
             bonuses: Bonuses::recurring(1, |purpose| match purpose {
                 Spend::Ability(id) => id.card().has_subtype("icebreaker"),
                 Spend::Install(id) => {
@@ -1351,6 +1358,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cybsoft_macrodrive",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::ProgramOrHardwareInstall,
             bonuses: Bonuses::recurring(
                 1,
                 |purpose| matches!(purpose, Spend::Install(id) if id.card().kind == Kind::Program),
@@ -1361,6 +1369,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "dyson_fractal_generator",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::BreakerClass,
             bonuses: Bonuses::recurring(
                 1,
                 |purpose| matches!(purpose, Spend::Ability(id) if id.card().has_subtype("fracter")),
@@ -1391,6 +1400,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "lockpick",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::BreakerClass,
             bonuses: Bonuses::recurring(
                 1,
                 |purpose| matches!(purpose, Spend::Ability(id) if id.card().has_subtype("decoder")),
@@ -1401,6 +1411,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "prepaid_voicepad",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Event,
             bonuses: Bonuses::recurring(1, |purpose| matches!(purpose, Spend::PlayEvent)),
             ..Definition::EMPTY
         },
@@ -1408,6 +1419,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "silencer",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::BreakerClass,
             bonuses: Bonuses::recurring(
                 1,
                 |purpose| matches!(purpose, Spend::Ability(id) if id.card().has_subtype("killer")),
@@ -1432,6 +1444,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "spinal_modem",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Icebreaker,
             modifiers: &[Modifier::Memory(1)],
             bonuses: Bonuses::recurring(
                 2,
@@ -1460,6 +1473,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "the_toolbox",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Icebreaker,
             modifiers: &[Modifier::Memory(2), Modifier::Link(2)],
             bonuses: Bonuses::recurring(
                 2,

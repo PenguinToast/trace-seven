@@ -98,6 +98,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "open_market",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::ResourceInstall,
             hosted_credits: Some(|s| {
                 matches!(s, crate::bonuses::Spend::Install(id)
                 if id.card().kind == trace7_catalog::Kind::Resource

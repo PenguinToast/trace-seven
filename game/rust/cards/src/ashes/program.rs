@@ -207,6 +207,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mantle",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::ProgramOrHardware,
             bonuses: Bonuses::recurring(1, |spend| {
                 use trace7_catalog::Kind::{Hardware, Program};
                 matches!(spend, Spend::Ability(id) if matches!(id.card().kind, Hardware | Program))

@@ -83,6 +83,106 @@ pub struct Recurring {
     pub accepts: fn(Spend) -> bool,
 }
 
+/// Which alternative uses a balance has. Only used to recommend a split
+/// between sources already accepted by the printed spending rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CreditScope {
+    Unspecified,
+    Any,
+    Run,
+    CentralRun,
+    HqRun,
+    OwnRun,
+    SuccessfulRun,
+    ProgramOrHardware,
+    Program,
+    HostedProgram,
+    ProgramDuringRun,
+    Icebreaker,
+    BreakerClass,
+    EncounterBreaker,
+    BreakerUseOrVirusInstall,
+    BreakerUseOrInstall,
+    Event,
+    RunEvent,
+    Install,
+    NonConnectionInstall,
+    ProgramOrHardwareInstall,
+    ResourceInstall,
+    Trash,
+    ActualTrash,
+    InstalledTrash,
+    AssetTrash,
+    Build,
+    CorpInstall,
+    LocalIceInstall,
+    AdvanceIce,
+    LocalAdvance,
+    Rez,
+    RezIce,
+    LocalRezIceOrAsset,
+    LocalRezIce,
+    RemoveTag,
+    Trace,
+}
+
+impl CreditScope {
+    /// Partial order. For example, a central-only balance and a balance
+    /// for one card's own run overlap, but neither can replace the other.
+    pub fn narrower_than(self, other: Self) -> bool {
+        use CreditScope::*;
+        match other {
+            Any => !matches!(self, Unspecified | Any),
+            Run => matches!(
+                self,
+                CentralRun | HqRun | OwnRun | SuccessfulRun | ProgramDuringRun | EncounterBreaker
+            ),
+            CentralRun => self == HqRun,
+            ProgramOrHardware => matches!(
+                self,
+                Program
+                    | HostedProgram
+                    | ProgramDuringRun
+                    | Icebreaker
+                    | BreakerClass
+                    | EncounterBreaker
+            ),
+            Program => matches!(
+                self,
+                HostedProgram | ProgramDuringRun | Icebreaker | BreakerClass | EncounterBreaker
+            ),
+            Icebreaker => matches!(self, BreakerClass | EncounterBreaker),
+            ProgramDuringRun => self == EncounterBreaker,
+            BreakerUseOrVirusInstall | BreakerUseOrInstall => {
+                matches!(self, Icebreaker | BreakerClass | EncounterBreaker)
+            }
+            Event => self == RunEvent,
+            Install => matches!(
+                self,
+                NonConnectionInstall | ProgramOrHardwareInstall | ResourceInstall
+            ),
+            NonConnectionInstall => self == ProgramOrHardwareInstall,
+            Trash => matches!(self, ActualTrash | InstalledTrash | AssetTrash),
+            ActualTrash => self == InstalledTrash,
+            Build => matches!(
+                self,
+                CorpInstall
+                    | LocalIceInstall
+                    | AdvanceIce
+                    | LocalAdvance
+                    | Rez
+                    | RezIce
+                    | LocalRezIceOrAsset
+                    | LocalRezIce
+            ),
+            CorpInstall => self == LocalIceInstall,
+            Rez => matches!(self, RezIce | LocalRezIceOrAsset | LocalRezIce),
+            RezIce | LocalRezIceOrAsset => self == LocalRezIce,
+            _ => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum Balance {
     Fixed(i16),

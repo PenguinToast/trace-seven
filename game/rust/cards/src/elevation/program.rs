@@ -29,6 +29,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "azimat",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::Trash,
             bonuses: Bonuses::recurring(2, |spend| matches!(spend, Spend::Trash { .. })),
             ..Definition::EMPTY
         },

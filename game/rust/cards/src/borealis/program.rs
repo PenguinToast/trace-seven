@@ -144,6 +144,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cezve",
         &Definition {
+            credit_scope: crate::bonuses::CreditScope::CentralRun,
             bonuses: crate::bonuses::Bonuses::recurring(2, |usage| {
                 matches!(usage, crate::bonuses::Spend::Run { central: true, .. })
             }),

@@ -60,7 +60,7 @@ fn loaded(g: &mut Game, card: &str, n: i16) -> Uid {
 }
 
 #[test]
-fn a_resource_starting_a_run_keeps_its_credits_until_after_recurring_credits() {
+fn a_run_initiator_and_central_credits_offer_a_choice_with_recurring_suggested() {
     let mut g = table();
     let source = loaded(&mut g, "debbie_downtown_moreira", 3);
     let recurring = loaded(&mut g, "cezve", 2);
@@ -74,8 +74,10 @@ fn a_resource_starting_a_run_keeps_its_credits_until_after_recurring_credits() {
         sources.iter().map(|a| a.source).collect::<Vec<_>>(),
         [Source::Card(source), Source::Card(recurring)]
     );
-    assert_eq!(suggest(&g, cost, &sources, &[], 2), (vec![0, 2], false));
-    ability_pay(&mut g, breaker, 2).unwrap();
+    assert_eq!(suggest(&g, cost, &sources, &[], 2), (vec![0, 2], true));
+    ability_balance(&mut g, breaker, 2).unwrap();
+    assert!(g.funding.is_some());
+    g.apply(Action::Funding(0)).unwrap();
     assert_eq!(g.piece(source).unwrap().credits, 3);
     assert_eq!(g.piece(recurring).unwrap().credits, 0);
 }
@@ -725,7 +727,7 @@ fn corp_advancement_debits_the_quoted_upgrade_after_a_root_reorder() {
 }
 
 #[test]
-fn companion_split_spends_only_excess_before_recurring_credits() {
+fn companion_excess_still_prompts_and_explicit_splits_override_the_recommendation() {
     let mut g = table();
     let taka = loaded(&mut g, "trickster_taka", 4);
     let mantle = loaded(&mut g, "mantle", 1);
@@ -736,7 +738,7 @@ fn companion_split_spends_only_excess_before_recurring_credits() {
         .into_iter()
         .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
         .unwrap();
-    for (credits, from_card) in [(4, 2), (3, 1), (2, 1)] {
+    for (credits, from_card) in [(4, 2), (3, 1), (2, 2)] {
         let mut game = g.clone();
         game.piece_mut(taka).unwrap().credits = credits;
         game.apply(pump.clone()).unwrap();
@@ -744,8 +746,8 @@ fn companion_split_spends_only_excess_before_recurring_credits() {
             game = restore(&game);
             let view = view::view(&game, Runner, &game.actions());
             let sources = &view["funding"]["sources"];
-            assert_eq!(sources[0]["suggested"], from_card);
-            assert_eq!(sources[1]["suggested"], 2 - from_card);
+            assert_eq!(sources[0]["suggested"], 2);
+            assert_eq!(sources[1]["suggested"], 0);
             game.apply(Action::Funding(from_card)).unwrap();
             if from_card == 1 {
                 game.apply(Action::Funding(1)).unwrap();
