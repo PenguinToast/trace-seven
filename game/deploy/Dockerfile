@@ -13,7 +13,12 @@ FROM dependencies AS production-dependencies
 RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 
 FROM dependencies AS source
+# Keep shared fixtures and helpers here. A new test case should not invalidate
+# the log audit or catalog, and a check script should not rebuild the browser.
 COPY --link --exclude=public --exclude=data/faceArchive --exclude=deploy --exclude=server --exclude=server.ts --exclude=rust \
+    --exclude=tests/**/*.test.ts --exclude=tests/audit/logGames.ts \
+    --exclude=tests/checkProgressSchema.mjs --exclude=tests/checkEffects.mjs \
+    --exclude=tests/checkDecisionPanel.ts --exclude=tests/checkLanguages.ts \
     --exclude=tests/recovery --exclude=tests/server --exclude=tests/media game/ ./
 
 # Catalog imports can change without changing any published paths. Share
@@ -47,13 +52,12 @@ RUN --network=none node --experimental-strip-types deploy/build-redirects.mjs /e
 # These checks and the browser build can run in parallel. Editing a server
 # route does not invalidate the browser bundle or its in-process rules tests.
 FROM source AS checked
+COPY --link game/tests/audit/logGames.ts ./tests/audit/
 # Reserve four of the six build cores for the concurrent Node rules suite.
 RUN TRACE7_AUDIT_WORKERS=2 npm run audit:log
 COPY --link game/server.ts ./
 COPY --link game/server/ ./server/
-COPY --link game/tests/server/ ./tests/server/
-COPY --link game/tests/media/ ./tests/media/
-COPY --link game/tests/recovery/ ./tests/recovery/
+COPY --link game/tests/ ./tests/
 # Check the same stage inputs locally and in CI without invalidating the
 # media export or browser build when the packaging check changes.
 COPY --link game/deploy/ ./deploy/
@@ -64,6 +68,9 @@ RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public
     npm run check && node --test deploy/test-stage-media.mjs
 
 FROM catalog AS browser
+COPY --link --exclude=recovery --exclude=server --exclude=media --exclude=audit/logGames.ts \
+    --exclude=checkProgressSchema.mjs --exclude=checkEffects.mjs \
+    --exclude=checkDecisionPanel.ts --exclude=checkLanguages.ts game/tests/ ./tests/
 COPY --link game/rust/asset-config.ts ./rust/
 COPY --link game/rust/assets/browser.json ./rust/assets/
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
@@ -81,7 +88,7 @@ RUN --mount=type=bind,from=bun,source=/usr/local/bin/bun,target=/usr/local/bin/b
     --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     bun test --no-env-file --no-install --isolate tests/ai tests/engine tests/heist tests/rulings
 
-FROM bun AS reference
+FROM bun AS reference-files
 WORKDIR /srv/netrunner/game
 # Start Bun directly. An obsolete Node command must not silently run Bun
 # with Node flags via the upstream image's entrypoint or fallback symlink.
@@ -112,19 +119,23 @@ COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/
     /srv/netrunner/game/public/site.webmanifest ./public/
 COPY --link --from=build /srv/netrunner/game/public/pages/ ./public/pages/
 COPY --link --from=build /srv/netrunner/game/public/packs/ ./public/packs/
+EXPOSE 4310
+CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
+
+# Stamp the reference manifest separately so that the release number and
+# commit do not invalidate the offline tests of the same files.
+FROM reference-files AS reference
 ARG GAME_RELEASE_NUMBER=0
 ARG GAME_COMMIT_SHA
 ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}
-# Keep the reference server's recovery tests stamped after the browser build.
 RUN bun --no-env-file --no-install -e 'import { version } from "./version.ts"; \
     const path = "public/manifest.json"; const manifest = await Bun.file(path).json(); \
     await Bun.write(path, JSON.stringify({ ...manifest, version }, null, 2))'
 USER 1000:1000
-EXPOSE 4310
-CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 
 # Reference tests also provide an external Node client for the Rust image.
-FROM reference AS integration-ci
+FROM reference-files AS integration-ci
+USER 1000:1000
 # The reference file handler must start without the offline manifest.
 RUN --network=none test ! -e media-manifest.json && bun --no-env-file --no-install -e 'import "./server/files.ts"'
 ENV TRACE7_MEDIA_MODE=packed
@@ -138,7 +149,10 @@ COPY --link --from=base /usr/local/bin/node ./tests/server/node
 # Exercise recovery and trace export with the reference runtime and packaged
 # dependencies. These tests need no database.
 # A complete Heist history cold-loads and plays 167 prefixes in one test.
-RUN --network=none --mount=type=bind,source=game,target=/sources/game \
+RUN --network=none --mount=from=decoder,source=/srv/netrunner/game/deploy,target=/sources/game/deploy \
+    --mount=from=decoder,source=/srv/netrunner/game/server,target=/sources/game/server \
+    --mount=type=bind,source=game/public,target=/sources/game/public \
+    --mount=type=bind,source=game/data/faceArchive,target=/sources/game/data/faceArchive \
     --mount=type=bind,source=library/art/objects,target=/sources/library/art/objects \
     --mount=type=tmpfs,target=/srv/netrunner/game/media-objects \
     export TRACE7_PACKED_SOURCE=/sources/game && \
@@ -154,6 +168,13 @@ COPY --link game/ui/table/replayFile.ts game/ui/table/importReplay.ts game/ui/ta
 COPY --link game/ui/practiceRules.ts game/ui/liveMessages.ts ./ui/
 # Keep npm ws private to the integration clients.
 COPY --link --from=dependencies /srv/netrunner/game/node_modules/ws/ ./tests/server/node_modules/ws/
+# The disposable database, network and handoff tests run on this stamped image.
+COPY --link --from=reference /srv/netrunner/game/public/manifest.json ./public/
+ARG GAME_RELEASE_NUMBER=0
+ARG GAME_COMMIT_SHA
+ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}
+RUN --network=none bun --no-env-file --no-install -e 'import { version } from "./version.ts"; \
+    if ((await Bun.file("public/manifest.json").json()).version !== version) throw Error("Stale reference manifest")'
 
 # Only the explicit offline target needs the expanded object tree.
 FROM decoder AS offline-media
@@ -227,7 +248,9 @@ COPY --link game/data/languages/ ./data/languages/
 COPY --link game/server/releaseNotes.json ./server/
 COPY --link game/public/privacy.html game/public/join-alerts.js ./public/
 COPY --link --from=redirects /export/media-redirects.sqlite /export/media-manifest.sha256 ./
-COPY --link --from=native-site /srv/netrunner/game/public/ ./public/
+# A new commit changes the version stamp even when every browser byte is unchanged.
+COPY --link --exclude=manifest.json --from=browser /srv/netrunner/game/public/ ./public/
+COPY --link --from=native-site /srv/netrunner/game/public/manifest.json ./public/
 ARG GAME_RELEASE_NUMBER=0
 ARG GAME_COMMIT_SHA
 ENV TRACE7_MEDIA_MODE=r2 \

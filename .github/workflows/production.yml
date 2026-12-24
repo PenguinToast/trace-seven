@@ -176,7 +176,9 @@ jobs:
           done
           docker exec game-db createuser -U postgres game
           docker exec game-db createdb -U postgres -O game game
+          # Share compilation across isolated Node workers only within this run.
           docker run --rm --network game-tests \
+            -e NODE_COMPILE_CACHE=/tmp/trace7-node-cache \
             -e TEST_DATABASE_URL=postgresql://game@game-db/game \
             netrunner-integration:ci ./tests/server/node --experimental-strip-types --test 'tests/server/*.test.ts'
           # Also exercise modules that the Node test client imports in-process.
