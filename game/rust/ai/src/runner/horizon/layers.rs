@@ -453,7 +453,9 @@ impl Seat<'_> {
                     let passed = tolls::passing(site) * site.ice.len() as i64;
                     projected.spent += passed;
                     affordable_now.spent += passed;
+                    let mut pass_hit = false;
                     for &guard in reply {
+                        remaining -= self.pass_loss(tolls::layer_damage(guard), &mut pass_hit);
                         let entry = LayerCost::enter(guard).ordinary(0);
                         projected.spent += entry;
                         affordable_now.spent += entry;

@@ -121,6 +121,7 @@ impl Seat<'_> {
         if upgrades.is_empty() {
             return None;
         }
+        opening.passage.credits += tolls::passing(site) * site.ice.len() as i64;
         let mut replies = vec![opening];
         for guard in &site.ice {
             let id = guard.print()?;

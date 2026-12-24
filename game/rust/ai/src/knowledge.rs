@@ -28,6 +28,10 @@ pub(super) struct Knowledge {
     misses: BTreeMap<String, Misses>,
     flood: Option<Flood>,
     shown_cards: ShownCards,
+    /// Public facedown slots. True means observed arriving from unseen R&D.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    archive_slots: BTreeMap<String, bool>,
+    archive_size: usize,
     // Final public balance observed on the Runner's turn, and the best
     // such opportunity the Corp has already had for each surviving root.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -149,6 +153,12 @@ impl Knowledge {
                 self.corp_balance = Some(v.corp.credits);
             }
         }
+        if scouting && listed && !v.side.is_corp() {
+            self.observe_archives(v);
+        } else {
+            self.archive_slots.clear();
+            self.archive_size = 0;
+        }
         if scouting && listed {
             if v.side.is_corp() {
                 self.observe_flood(v);
@@ -244,6 +254,39 @@ impl Knowledge {
             let shown = self.shown.entry(print).or_default();
             *shown = n.max(*shown);
         }
+    }
+
+    /// The observation has no private discard sources. Infer only an
+    /// uninterrupted transfer of unseen cards on the Runner's turn.
+    /// HQ's public cursor also changes on hidden discards and swaps.
+    fn observe_archives(&mut self, v: &Observation) {
+        let pile = &v.corp.discard;
+        let prior = &self.shown_cards;
+        let lost = prior.deck_size - v.corp.deck;
+        let old = self.archive_slots.len();
+        self.archive_slots
+            .retain(|uid, _| pile.iter().any(|p| &p.uid == uid && p.id.is_none()));
+        let hidden = pile.iter().filter(|p| p.id.is_none()).count();
+        let milled = lost > 0
+            && old == self.archive_slots.len()
+            && hidden.checked_sub(old) == Some(lost as usize)
+            && pile.len().checked_sub(self.archive_size) == Some(lost as usize)
+            && v.active == Side::Runner
+            && prior.turn == Some(v.turn)
+            && prior.hq_cursor == Some(v.hq_changes.count)
+            && prior.draws == v.corp_draws
+            && prior.shuffles == v.corp_shuffles
+            && prior.top.iter().take(lost as usize).all(Option::is_none);
+        for p in pile.iter().filter(|p| p.id.is_none()) {
+            if !self.archive_slots.contains_key(&p.uid) {
+                self.archive_slots.insert(p.uid.clone(), milled);
+            }
+        }
+        self.archive_size = pile.len();
+    }
+
+    pub(super) fn unseen_mills(&self) -> usize {
+        self.archive_slots.values().filter(|m| **m).count()
     }
 
     fn observe_roots(&mut self, v: &Observation) {

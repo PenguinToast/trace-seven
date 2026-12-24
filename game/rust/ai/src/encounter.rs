@@ -25,11 +25,61 @@ impl Seat<'_> {
     pub(super) fn ice(&self) -> Option<&Seen> {
         let ice = self.view.run.as_ref()?.ice.as_ref()?;
         let projected = self.estimates.live_guard.get_or_init(|| {
-            self.project_hq_stop(ice, None)
-                .or_else(|| self.conditional_stop(ice, self.view.runner.hand_size, None))
+            let stops = self
+                .project_hq_stop(ice, None)
+                .or_else(|| self.conditional_stop(ice, self.view.runner.hand_size, None));
+            self.targetless_trashes(stops.as_ref().unwrap_or(ice), None)
+                .or(stops)
                 .map(Box::new)
         });
         Some(projected.as_deref().unwrap_or(ice))
+    }
+
+    /// Pure typed trashes cannot fire on a held or facedown card.
+    /// Use the installed rig (including hosted programs), plus any
+    /// purchase being considered before the run. Do not suppress a
+    /// modal penalty when its trash target is unavailable.
+    pub(crate) fn targetless_trashes(&self, ice: &Seen, install: Option<&Seen>) -> Option<Seen> {
+        use trace7_rules::{
+            cards::ice::{Subroutine, TrashChoice, TrashTarget},
+            observation::row::Passage,
+        };
+        if ice.suppressed || !ice.subs.iter().any(|r| r.unresolved() && r.effect.trash) {
+            return None;
+        }
+        let printed_rows = rules(ice)?.ice?.subs;
+        if ice.subs.len() != printed_rows.len() || ice.subs.iter().any(|r| r.granted) {
+            return None;
+        }
+        let mut result: Option<Seen> = None;
+        for (n, (row, sub)) in ice.subs.iter().zip(printed_rows).enumerate() {
+            if !row.unresolved() || !row.effect.trash {
+                continue;
+            }
+            let target = match sub {
+                Subroutine::Trash(rule) if rule.alternative == TrashChoice::None => rule.target,
+                Subroutine::TrashAll(target) => *target,
+                _ => continue,
+            };
+            // Untyped targets include facedown cards. AI status may
+            // also be granted independently of the printed subtype.
+            if matches!(
+                target,
+                TrashTarget::Installed | TrashTarget::OneInstalled | TrashTarget::AiProgram
+            ) || self
+                .rig()
+                .chain(install)
+                .filter_map(printed)
+                .any(|c| target.accepts(c))
+            {
+                continue;
+            }
+            let row = &mut result.get_or_insert_with(|| ice.clone()).subs[n];
+            row.effect.trash = false;
+            row.effect.safe_to_fire = true;
+            row.passage = Passage::Dormant;
+        }
+        result
     }
 
     /// Evaluate printed stops on the public balances when the earlier
@@ -539,14 +589,33 @@ impl Seat<'_> {
         if price > available {
             return None;
         }
-        Some(self.clear_value(price, 0))
+        Some(self.clear_value(action, price, 0))
     }
 
     pub(super) fn full_break(&self, action: &Offer) -> i64 {
-        self.clear_value(cost(action), action.counters_spent)
+        self.clear_value(action, cost(action), action.counters_spent)
     }
 
-    fn clear_value(&self, price: i64, counters: i64) -> i64 {
+    /// The first row's breaker can determine what happens on passing.
+    /// A harmless credit loss is a stop when the resulting tag lets
+    /// the Corp end the run before success. Use the launch predicate.
+    fn encounter_risk(&self, action: &Offer) -> i64 {
+        let Some(ice) = self.ice() else { return 90 };
+        if self.view.runner.tags == 0
+            && ice.subs.first().is_some_and(|row| row.unresolved())
+            && action.id.is_some_and(|id| id.card().has_subtype("decoder"))
+            && self
+                .view
+                .run
+                .as_ref()
+                .is_some_and(|r| self.needs_decoder(&r.server, ice))
+        {
+            return 90;
+        }
+        self.ice_threat(ice)
+    }
+
+    fn clear_value(&self, action: &Offer, price: i64, counters: i64) -> i64 {
         if self.practice
             && self.level != ARCHITECT
             && price > 0
@@ -559,7 +628,7 @@ impl Seat<'_> {
         {
             return if cover { 210 - price.min(35) * 2 } else { 0 };
         }
-        let risk = self.ice().map_or(90, |ice| self.ice_threat(ice));
+        let risk = self.encounter_risk(action);
         if self.level > APPRENTICE && (risk == 0 || price * 5 > risk && risk < 60) {
             return 0;
         }
@@ -592,7 +661,7 @@ impl Seat<'_> {
         {
             return 0;
         }
-        let risk = self.ice().map_or(90, |ice| self.ice_threat(ice));
+        let risk = self.encounter_risk(action);
         if risk == 0 {
             return 0;
         }
@@ -785,24 +854,17 @@ impl Seat<'_> {
     /// These runs pay on success or replace the breach. The breaker
     /// can forfeit every normal access without losing the objective.
     fn reward_without_access(&self, run: &trace7_rules::observation::Run) -> bool {
-        use trace7_rules::cards::selection::Instead;
-        if let Some(p) = run.instruction {
-            if runs::fixed(p.target).is_some_and(|target| target != run.server) {
-                return false;
-            }
-            if p.gain_after_success > 0 || p.take_on_success > 0 {
-                return true;
-            }
-        }
-        match run
-            .source
-            .and_then(definition)
-            .and_then(|d| d.run_notes.instead)
-        {
-            Some(Instead::TrashTopRd(_)) => self.view.corp.deck > 0,
-            Some(Instead::PayForTagAccess) | None => false,
-            Some(_) => true,
-        }
+        self.independent_run_reward(&run.server, run.source, run.instruction.as_ref())
+    }
+
+    /// All remaining damage rows must quote a payment. Share the same
+    /// total with the projection that reserves money for later steals.
+    pub(crate) fn damage_toll(ice: &Seen) -> Option<i64> {
+        ice.subs
+            .iter()
+            .filter(|s| s.unresolved() && s.effect.damage.is_some())
+            .map(|s| s.effect.pay_instead)
+            .sum()
     }
 
     /// Keep an ordinary breach alive if we can fully break with a
@@ -819,7 +881,7 @@ impl Seat<'_> {
         let Some(run) = &self.view.run else {
             return false;
         };
-        if run.no_access || self.reward_without_access(run) || self.success_payoff(&run.server) {
+        if run.no_access || self.reward_without_access(run) {
             return false;
         }
         if self.view.offers.iter().any(|o| o.auto_break && !locks(o)) {
@@ -834,15 +896,56 @@ impl Seat<'_> {
         {
             return false;
         }
+        let site = self.server(&run.server);
+        let can_take_toll = Self::damage_toll(ice).is_some_and(|price| {
+            !run.no_spend && price <= self.runner_funds(site).ordinary
+                || self.hand.len() as i64 - self.unbroken_damage(ice)
+                    >= self.known_access_damage(site).max(3)
+        });
         ice.subs.iter().filter(|r| r.unresolved()).all(|r| {
             let fx = &r.effect;
             !fx.trash
                 && !fx.core
-                && fx.damage.is_none()
+                && (fx.damage.is_none() || can_take_toll)
                 && !fx.damage_per_tag
                 && !fx.tag
                 && !fx.return_to_grip
         })
+    }
+
+    pub(crate) fn lethal_pass(&self, hit: i64) -> bool {
+        let grip = self.view.runner.hand_size as i64;
+        hit > grip && !self.flatline_blocked() && hit - self.net_prevention(hit, true) > grip
+    }
+
+    /// A fully broken layer still fires its pass trigger. If a rez
+    /// revealed lethal damage, letting a clean stop fire can save the
+    /// Runner even at the first ice, before there is a jack-out window.
+    pub(crate) fn survive_pass(&self) -> Option<usize> {
+        let v = self.view;
+        if v.phase != "encounter-ice" || v.run.as_ref()?.temporary {
+            return None;
+        }
+        let ice = self.ice()?;
+        if !self.lethal_pass(tolls::layer_damage(ice)) {
+            return None;
+        }
+        if v.runner.deck > 0
+            && v.runner.draw_limit != Some(0)
+            && let Some(i) = v.offers.iter().position(|a| {
+                a.kind == "ability"
+                    && a.direct_ability()
+                        .is_some_and(|b| matches!(b.effects(), [Effect::Draw(1..)]))
+            })
+        {
+            return Some(i);
+        }
+        let next = ice.subs.iter().find(|r| r.unresolved())?;
+        if next.effect.end == Some("run") && next.effect.damage.is_none() {
+            v.offers.iter().position(|a| a.kind == "continue")
+        } else {
+            None
+        }
     }
 
     pub(super) fn jack_out(&self) -> i64 {
@@ -870,6 +973,14 @@ impl Seat<'_> {
         let ahead = run.ice_ahead;
         if self.exit_with_payment() {
             return 200;
+        }
+        if ahead > 0
+            && site
+                .ice
+                .get(ahead - 1)
+                .is_some_and(|ice| ice.rezzed && self.lethal_pass(tolls::layer_damage(ice)))
+        {
+            return 150;
         }
         if ahead > 0 && self.bypass_remaining(site) {
             return 0;

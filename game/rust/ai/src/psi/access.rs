@@ -250,6 +250,20 @@ impl Seat<'_> {
         cost
     }
 
+    /// The Corp can guarantee a mismatch by bidding more than the
+    /// Runner can pay. Program-only credits cannot match that bid.
+    pub(crate) fn corp_bid_ceiling(&self, corp: i64) -> i64 {
+        let limited = self
+            .view
+            .runner
+            .active_current
+            .into_iter()
+            .chain(self.view.corp.active_current)
+            .filter_map(definition)
+            .any(|d| d.modifiers.contains(&Modifier::NoSecretTwo));
+        corp.min(if limited { 1 } else { 2 })
+    }
+
     /// Price every known outer stop before a possible forced encounter.
     /// If the Corp can exceed the Runner's highest legal bid, the Runner
     /// must be able to survive the strongest available target at bid zero.
@@ -261,15 +275,7 @@ impl Seat<'_> {
         if !layers.iter().any(forces) || self.can_avoid() {
             return false;
         }
-        let limited = self
-            .view
-            .runner
-            .active_current
-            .into_iter()
-            .chain(self.view.corp.active_current)
-            .filter_map(definition)
-            .any(|d| d.modifiers.contains(&Modifier::NoSecretTwo));
-        let ceiling = self.view.corp.credits.min(if limited { 1 } else { 2 });
+        let ceiling = self.corp_bid_ceiling(self.view.corp.credits);
         let accounts = self.runner_accounts(site);
         let mut bid = cash + accounts.ordinary;
         let mut held = accounts.program;

@@ -299,3 +299,29 @@ fn credit_alone_cannot_pay_a_harmonic_rez() {
     assert!(t.piece(donor).rezzed);
     assert!(tax(&t, "hq") > 0.);
 }
+
+#[test]
+fn passing_a_bypassed_layer_still_costs_grip_only_if_the_corp_can_rez_it() {
+    use crate::corp::defense::Layer;
+    let mut t = Office::standard();
+    t.put("kakugo", "rd");
+    t.game.runner.credits = 5;
+    for shield in [false, true] {
+        if shield {
+            t.rig("guru_davinder");
+        }
+        let v = t.observe();
+        let s = Seat::new(&v, &t.memory, t.context());
+        let rd = s.server("rd");
+        let skipped = [&rd.ice[0]];
+        let change = Layer::DuringRun {
+            approaches: &skipped,
+            skipped: &skipped,
+        };
+        assert_eq!(s.price_defense(rd, 0, change, None).passage, 0);
+        let wall = s.price_defense(rd, 12, change, None);
+        assert!(!wall.stop);
+        assert_eq!(wall.passage, i64::from(!shield));
+        assert_eq!(wall.damage, wall.passage);
+    }
+}

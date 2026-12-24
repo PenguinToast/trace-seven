@@ -62,7 +62,7 @@ fn payout(p: &Seen, event: Event) -> i64 {
 }
 
 impl Seat<'_> {
-    fn pass_layer(&self, trip: &mut Passage, ice: &Seen) -> Option<()> {
+    fn pass_layer(&self, site: &Server, trip: &mut Passage, ice: &Seen) -> Option<()> {
         if !ice.rezzed
             || ice
                 .print()
@@ -70,7 +70,9 @@ impl Seat<'_> {
         {
             return None;
         }
-        trip.pay(self.cross_layer(ice, None, true)?);
+        let mut fee = self.cross_layer(ice, None, true)?;
+        fee.credits += tolls::passing(site);
+        trip.pay(fee);
         trip.debit -= ice
             .hosted
             .iter()
@@ -91,7 +93,10 @@ impl Seat<'_> {
             };
             let mut trip = Passage::launch(action, a, self.view.corp.bad_pub);
             for ice in self.server(server).ice.iter().rev() {
-                if self.pass_layer(&mut trip, ice).is_none() {
+                if self
+                    .pass_layer(self.server(server), &mut trip, ice)
+                    .is_none()
+                {
                     break;
                 }
                 let mut exit = trip;
@@ -141,7 +146,7 @@ impl Seat<'_> {
             self.view.corp.bad_pub,
         );
         for ice in outer.iter().rev() {
-            self.pass_layer(&mut trip, ice)?;
+            self.pass_layer(run.server, &mut trip, ice)?;
         }
         Some((trip, price))
     }

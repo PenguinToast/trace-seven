@@ -4,6 +4,33 @@
 use super::*;
 use trace7_rules::cards::{Cost, Event, economy::start::Counts, effects};
 
+/// A newly active account can fund a specific rez. This is never cash
+/// for advancing or playing operations.
+pub(crate) fn rez_balance(d: &Definition, card: PrintId) -> i64 {
+    use trace7_rules::cards::bonuses::{Balance, Spend};
+    let Some(account) = d.bonuses.recurring else {
+        return 0;
+    };
+    match account.amount {
+        Balance::Fixed(n) if (account.accepts)(Spend::Rez { card, here: false }) => i64::from(n),
+        _ => 0,
+    }
+}
+
+pub(crate) fn link_income(id: PrintId, link: i64) -> i64 {
+    use trace7_rules::cards::RunnerEffect;
+    effects(id, Event::TurnStarted)
+        .filter_map(|e| match e {
+            Effect::Runner(RunnerEffect::GainForLink { minimum, amount })
+                if link >= i64::from(minimum) =>
+            {
+                Some(i64::from(amount))
+            }
+            _ => None,
+        })
+        .sum()
+}
+
 /// A click spent now can return several clicks in the same action phase.
 /// The source trashes itself, so each installed copy is available once.
 pub(crate) fn stored_clicks(d: &Definition) -> Option<i64> {
@@ -161,9 +188,35 @@ impl Seat<'_> {
         })
     }
 
+    /// Unrevealed guards signal possible demand to the Runner. For
+    /// visible purchases, including the Corp's own HQ, check the actual
+    /// spending restriction. Ignore another copy of the account.
+    fn rez_demand(&self, source: PrintId, d: &Definition) -> bool {
+        use trace7_rules::cards::bonuses::CreditScope;
+        if !matches!(d.credit_scope, CreditScope::Rez | CreditScope::RezIce) {
+            return false;
+        }
+        let purchase = |id: PrintId| {
+            let printed = id.card();
+            id != source
+                && matches!(printed.kind, Kind::Ice | Kind::Asset | Kind::Upgrade)
+                && printed.cost.is_some_and(|n| n > 0)
+                && rez_balance(d, id) > 0
+        };
+        self.view.servers.iter().any(|s| {
+            s.ice
+                .iter()
+                .any(|p| !p.rezzed && p.print().is_none_or(purchase))
+                || s.root
+                    .iter()
+                    .any(|p| !p.rezzed && p.print().is_some_and(purchase))
+        }) || self.corp() && self.hand.iter().any(|p| p.print().is_some_and(purchase))
+    }
+
     pub(crate) fn scoring_asset(&self, id: Option<PrintId>, d: &Definition) -> bool {
         let corp = if self.corp() { self.own } else { self.opponent };
         steal_threat(d)
+            || id.is_some_and(|id| self.rez_demand(id,d))
             || mode_income(d).unwrap_or_default() > 0
             // This contingent payment can be denied by running there
             // first. It is valuable, but not part of start_income.

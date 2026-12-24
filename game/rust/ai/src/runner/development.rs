@@ -505,6 +505,21 @@ impl Seat<'_> {
     pub(super) fn rig_decision(&self) -> Option<usize> {
         let menu = &self.view.offers;
         let focus = self.view.focus.as_ref().and_then(rules);
+        // The draw filter offers only the newly drawn grip cards.
+        if self.view.phase == "choice"
+            && focus.is_some_and(|d| d.abilities.iter().any(draw_priority::filters_draw))
+            && menu.iter().all(|a| {
+                a.card_pick
+                    && a.pick_purpose.is_none()
+                    && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+            })
+        {
+            return menu
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, a)| self.discard_from_grip(a))
+                .map(|(i, _)| i);
+        }
         if self.view.phase == "choice"
             && let Some(i) = self
                 .run_install()
@@ -1223,7 +1238,69 @@ impl Seat<'_> {
         Some((value, price))
     }
 
+    /// Buying a concealed host is drawing several cards and keeping one
+    /// payable install. Price the best of the sample without looking at
+    /// stack order. Exclude other searches to keep the valuation finite.
+    pub(super) fn hosted_stack_value(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        use trace7_rules::cards::{Event, effects};
+        let discount = d.abilities.iter().find_map(|b| b.release_discount())?;
+        let count = effects(a.id?, Event::Installed).find_map(|e| match e {
+            Effect::Runner(RunnerEffect::HostStack { count }) => Some(count),
+            _ => None,
+        })?;
+        let size = self.view.runner.deck;
+        if size == 0 || self.installed(a.id?.name()) {
+            return Some(0);
+        }
+        let mut bids = vec![];
+        for (id, copies) in self.remaining_stack()? {
+            // The observation quotes only stored programs before release.
+            if copies == 0
+                || id.card().kind != Kind::Program
+                || definition(id)
+                    .is_none_or(|child| child.storage.is_some() || reserve(child).is_some())
+            {
+                continue;
+            }
+            if let Some(bid) = self
+                .discounted_install(id, discount, cost(a), false)
+                .filter(|b| *b > 0)
+            {
+                bids.push((bid, i64::from(copies)));
+            }
+        }
+        bids.sort_unstable();
+        let (mut left, mut missed, mut score) = (size, 1., 0.);
+        for (bid, n) in bids.into_iter().rev() {
+            left = (left - n).max(0);
+            let next: f64 = (0..size.min(i64::from(count)))
+                .map(|i| (left - i).max(0) as f64 / (size - i) as f64)
+                .product();
+            score += (missed - next) * bid.min(100) as f64;
+            missed = next;
+        }
+        Some(score.round() as i64)
+    }
+
     pub(crate) fn open_reserve(&self, action: &Offer) -> bool {
+        if let Some(discount) = action.direct_ability().and_then(|b| b.release_discount()) {
+            // During a run the deployment policy chooses the required
+            // breaker. Outside it, release for a valuable install now.
+            return self.view.run.is_none()
+                && !self.view.active.is_corp()
+                && matches!(self.view.phase, "action" | "response")
+                && self
+                    .rig()
+                    .find(|p| action.card.as_ref() == Some(&p.uid))
+                    .is_some_and(|host| {
+                        host.stored.iter().any(|&(id, price)| {
+                            i64::from(price) <= self.credits
+                                && self
+                                    .discounted_install(id, discount, 0, false)
+                                    .is_some_and(|bid| bid >= 60)
+                        })
+                    });
+        }
         action.direct_ability().is_some_and(|a| {
             matches!(a.cost, Cost::TrashAndPay(0))
                 && matches!(
@@ -1519,7 +1596,11 @@ impl Seat<'_> {
                 (*discount, *charge)
             }
             _ => {
-                let (_, discount) = reserve(d)?;
+                let discount = d
+                    .abilities
+                    .iter()
+                    .find_map(|b| b.release_discount())
+                    .or_else(|| reserve(d).map(|(_, discount)| discount))?;
                 // The second menu returns reserved cards to the stack.
                 // Protect the same tools we would keep on a grip discard.
                 if menu

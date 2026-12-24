@@ -468,3 +468,19 @@ fn prepare_the_end_of_actions_discount_only_with_an_ice_to_install() {
     assert_eq!(t.site(ice), t.site(upgrade));
     assert_eq!(t.game.corp.credits, 7);
 }
+
+#[test]
+fn tag_pressure_starts_next_turn_but_the_response_waits_for_a_tagged_run() {
+    for tagged in [false, true] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 12;
+        let source = t.put("reboot_city_surveillance", "new");
+        let hit = t.put("reboot_dedicated_response_team", "new");
+        actions(&mut t, 0);
+        assert!(t.piece(source).rezzed);
+        assert!(!t.piece(hit).rezzed);
+        t.game.runner.tags = if tagged { 1 } else { 0 };
+        window(&mut t, "rd", "approach-server");
+        assert_eq!(t.piece(hit).rezzed, tagged);
+    }
+}

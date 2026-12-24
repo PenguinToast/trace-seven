@@ -177,12 +177,24 @@ impl Seat<'_> {
         if self.clicks < 2 {
             return None;
         }
+        let lethal = |name: &str| {
+            self.lethal_pass(
+                self.server(name)
+                    .ice
+                    .iter()
+                    .filter(|p| p.rezzed)
+                    .map(crate::tolls::layer_damage)
+                    .sum(),
+            )
+        };
         if success {
-            return offered("hq");
+            return offered("hq").filter(|_| !lethal("hq"));
         }
         ["archives", "hq", "rd"]
             .into_iter()
-            .filter_map(|id| Some((self.server(id).ice.len(), offered(id)?)))
+            // A mere attempt can satisfy this restriction. Prefer a
+            // safe lane, even if a cheaper one has a lethal pass.
+            .filter_map(|id| Some(((lethal(id), self.server(id).ice.len()), offered(id)?)))
             .min_by_key(|&(n, _)| n)
             .map(|(_, i)| i)
     }
@@ -299,11 +311,7 @@ impl Seat<'_> {
             .server("rd")
             .ice
             .iter()
-            .filter(|p| p.rezzed && !p.suppressed)
-            .filter_map(|p| p.id)
-            .any(|id| {
-                effects(id, Event::PassedIce).any(|e| matches!(e,Effect::Damage(_,n) if n>0))
-            });
+            .any(|p| p.rezzed && crate::tolls::layer_damage(p) > 0);
         if c.hand_size > 0
             && self.server("hq").ice.is_empty()
             && tax

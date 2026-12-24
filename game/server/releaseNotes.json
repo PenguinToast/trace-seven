@@ -2172,5 +2172,13 @@
       "In Hard Skirmish, both bots may skip an optional ability to save credits for stealing or defending an agenda. The Runner may also let a subroutine fire to afford a later run.",
       "In Hard Skirmish, the Runner bot is less likely to run again on a remote server if the cards it saw there haven’t changed."
     ]
+  },
+  {
+    "id": "hard-skirmish-agenda-tactics",
+    "title": "Agenda tactics in Hard Skirmish",
+    "changes": [
+      "In Hard Skirmish, the Corp bot can advance a card, search R&D for an agenda and move the counters to that agenda to score it.",
+      "In Hard Skirmish, the Runner bot can plan a second run to access new cards in R&D while keeping enough credits to steal an agenda."
+    ]
   }
 ]

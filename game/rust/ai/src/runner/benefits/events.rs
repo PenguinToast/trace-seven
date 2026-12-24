@@ -4,6 +4,67 @@ use super::*;
 use trace7_rules::cards::selection::RunnerPile;
 
 impl Seat<'_> {
+    /// Select from the same spare programs at launch and while filling
+    /// the batch. A selected copy can still appear in the observed grip.
+    fn spares(&self, choices: impl Iterator<Item = (usize, PrintId)>) -> Vec<usize> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut sales = Vec::new();
+        for (i, id) in choices {
+            if id.card().kind != Kind::Program {
+                continue;
+            }
+            let spare = !seen.insert(id);
+            let value = self.discard_from_grip(&Offer {
+                id: Some(id),
+                pick_purpose: Some("recover"),
+                ..Default::default()
+            });
+            // Protect the last useful tool, search or access engine.
+            if spare || value >= 175 {
+                sales.push((spare, value, i));
+            }
+        }
+        sales.sort_unstable_by(|a, b| b.cmp(a));
+        sales.into_iter().map(|(_, _, i)| i).collect()
+    }
+
+    pub(in crate::runner) fn sale_income(&self, d: &Definition) -> Option<i64> {
+        if !d.ai.iter().any(|hint| matches!(hint, Hint::SellPrograms)) {
+            return None;
+        }
+        let [Effect::RunnerPile(RunnerPile::MoveCards { limit, .. })] = d.play else {
+            return None;
+        };
+        let spares = self.spares(
+            self.hand
+                .iter()
+                .enumerate()
+                .filter_map(|(i, p)| Some((i, p.id?))),
+        );
+        let moved = spares.len().min(usize::from(limit.unwrap_or(u8::MAX)));
+        let payout = d.after_runner_batch?(trace7_rules::cards::batches::Outcome {
+            moved,
+            selected: moved,
+            ..Default::default()
+        })
+        .ok()?;
+        let Some(Effect::Gain(n)) = payout else {
+            return Some(0);
+        };
+        let remaining = self.hand.len() as i64 - moved as i64 - 1;
+        let grip = self.grip_after_draws(remaining, (self.clicks - 1).max(0));
+        if self.net_exposed(grip, true) || self.tag_damage_at(self.view.runner.tags, true) > grip {
+            return Some(0);
+        }
+        Some(if n >= 4 {
+            88
+        } else if n > 1 {
+            52
+        } else {
+            0
+        })
+    }
+
     pub(in crate::runner) fn reorder_value(&self, site: &Server, visits: i64) -> i64 {
         let Some(price) = self.return_crossing(site) else {
             return if visits > 1
@@ -328,6 +389,10 @@ impl Seat<'_> {
                 .map(|(i, _)| i)
                 .or_else(stop);
         }
+        if matches!(d.play, [Effect::RunnerPile(RunnerPile::ForceRez)]) {
+            let (uid, _) = self.force_guard(None)?;
+            return menu.iter().position(|a| a.card.as_deref() == Some(uid));
+        }
         if matches!(d.play, [Effect::RunnerPile(RunnerPile::DerezIce)]) {
             return menu
                 .iter()
@@ -373,21 +438,12 @@ impl Seat<'_> {
             }
         }
         if d.ai.iter().any(|hint| matches!(hint, Hint::SellPrograms)) {
-            return menu
+            let choices = menu
                 .iter()
-                .position(|a| {
-                    if a.kind != "select" || a.unselect {
-                        return false;
-                    }
-                    let Some(b) = rules(a).and_then(|r| r.breaker) else {
-                        return true;
-                    };
-                    let covers = self.layers().any(|ice| {
-                        ice.rezzed && matches_class(ice, b.class) && self.row_price(ice).is_none()
-                    });
-                    !covers || menu.iter().filter(|p| p.id == a.id && !p.unselect).count() > 1
-                })
-                .or_else(stop);
+                .enumerate()
+                .filter(|(_, a)| a.kind == "select" && !a.unselect)
+                .filter_map(|(i, a)| Some((i, a.id?)));
+            return self.spares(choices).first().copied().or_else(stop);
         }
         if matches!(d.play, [Effect::RunnerPile(RunnerPile::AddPrimarySubtypes)]) {
             return self

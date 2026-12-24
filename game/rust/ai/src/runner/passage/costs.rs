@@ -45,6 +45,7 @@ impl<'a> Route<'a> {
             || actor.breaks_needed(ice) != ice.subs.len()
             || actor.native_break(ice, ice.subs.len()).is_some()
             || tolls::passing(self.site) > 0
+            || tolls::layer_damage(ice) > 0
             || encounters::encounter_hit(ice) > 0
             || actor.encounter_funds(ice, &self.site.id, Some(full)).entry > 0
         {

@@ -191,6 +191,19 @@ impl Seat<'_> {
     }
 
     pub(super) fn printed_choice(&self, a: &Offer) -> Option<i64> {
+        if let Some(rank) = self.free_ice_counter(a) {
+            return Some(rank);
+        }
+        if self.corp()
+            && a.kind == "select"
+            && let Some(copy) = a.card.as_deref()
+            && let Some(d) = self.view.focus.as_ref().and_then(rules)
+            && let Some(amount) = self
+                .ice_dividend(d, Some(copy))
+                .or_else(|| self.ice_grant(d, Some(copy), 0))
+        {
+            return Some(120 + amount);
+        }
         if self.corp()
             && let Some(Interaction::AddCounters(n)) = a.interaction
         {

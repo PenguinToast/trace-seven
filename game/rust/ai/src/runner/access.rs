@@ -73,6 +73,85 @@ impl Seat<'_> {
         })
     }
 
+    /// An exposed threat can repay the credit and click cost of a
+    /// charged tool on its first use. Price only actual trash savings.
+    pub(super) fn access_tool_install(&self, tool: PrintId, price: i64) -> i64 {
+        if self.rig().any(|p| p.access_tool_grip == Some(0)) {
+            return 0;
+        }
+        let mut held = self.hand.to_vec();
+        let index = held.iter().position(|p| p.id == Some(tool));
+        let mut installed = index.map_or_else(
+            || Seen {
+                id: Some(tool),
+                ..Default::default()
+            },
+            |i| held.remove(i),
+        );
+        installed.access_tool_grip = Some(0);
+        let ready = Seat {
+            hand: &held,
+            projected_install: Some(&installed),
+            credits: self.credits - price,
+            clicks: self.clicks - 1,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let mut value = 0;
+        for site in &self.view.servers {
+            let (cash, extra) = runs::entry_fees(self.view, site, true, true);
+            if !site.ice.is_empty()
+                || self.credits < price + cash
+                || self.breach_reward(&site.id).is_some()
+            {
+                continue;
+            }
+            if site.id == "rd" && self.view.corp.deck > 1
+                || site.id == "hq" && self.view.corp.hand_size > 0
+            {
+                // Repeated opportunities to move past a miss on R&D,
+                // or deny a card the Corp already drew.
+                value = value.max(self.priced(66, price));
+            }
+            if self.clicks < 2 + extra {
+                continue;
+            }
+            for card in &site.root {
+                let Some(id) = card.print() else { continue };
+                let Some(fee) = self.trash_price(card, id, true) else {
+                    continue;
+                };
+                if card.trash_blocked
+                    || fee - self.trash_credits(id) - self.view.corp.bad_pub <= price + 1
+                {
+                    continue;
+                }
+                let grip = self.hand.len() as i64
+                    - 1
+                    - self.single_access_damage(
+                        id,
+                        AccessSite::Installed,
+                        card.counters.advancement,
+                    )
+                    - Self::trash_grip(card);
+                if grip < self.damage_on_own_trash(card) {
+                    continue;
+                }
+                let bid = self.tactical_trash(card, true, grip).unwrap_or_else(|| {
+                    self.tool_score(card, true, 0, 0, 0, self.remote_denial(site, card))
+                });
+                if bid > 75 {
+                    // Buying a charge still needs a worthwhile run.
+                    // Reprice the lane with the tool and remaining bank,
+                    // so a high printed fee alone cannot force setup.
+                    value = value.max(ready.run(&site.id, cash).min(85));
+                }
+            }
+        }
+        value
+    }
+
     pub(super) fn trash_tool_draw(d: &Definition) -> u8 {
         d.modifiers
             .iter()

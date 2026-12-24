@@ -119,7 +119,21 @@ enum Placement {
 fn placement(v: &Observation) -> Option<Placement> {
     use trace7_rules::cards::orders::Rule;
     let d = rules(v.focus.as_ref()?)?;
-    match d.order_rule? {
+    // Repeated placements can be on the play instruction itself
+    // instead of a distribution rule. Retain the chosen recipient.
+    let Some(rule) = d.order_rule else {
+        if crate::corp::free_placement(d).is_some() {
+            return Some(Placement::Payment);
+        }
+        use trace7_rules::cards::{CorpEffect, Orders};
+        return d.play.iter().find_map(|step| match step {
+            Effect::Corp(CorpEffect::Orders(Orders::PlaceIndividually(n))) => {
+                Some(Placement::Distribution(i64::from(*n)))
+            }
+            _ => None,
+        });
+    };
+    match rule {
         Rule::Transfer {
             ice_only: false,
             amount_limit: Some((n, _)),
@@ -160,7 +174,23 @@ impl Want {
         }
         let target = |uid: &String| a.card.as_ref() == Some(uid);
         match self {
-            Self::Advance(card) if a.advances_target() => Some(target(card)),
+            Self::Advance(card)
+                if a.advances_target()
+                    || (a.kind == "select"
+                        && a.id.is_some_and(|id| id.card().kind == Kind::Ice)
+                        && v.focus
+                            .as_ref()
+                            .and_then(rules)
+                            .and_then(|d| d.target())
+                            .is_some_and(|q| {
+                                matches!(
+                                    q.destination,
+                                    trace7_rules::cards::selection::Destination::AdvanceAndLock(_)
+                                )
+                            })) =>
+            {
+                Some(target(card))
+            }
             Self::Tutor(print) if a.card_pick && a.kind == "select" => Some(a.id == Some(*print)),
             Self::Run(site) if a.pick_purpose == Some("run") => server(v, a).map(|s| s == site),
             Self::Install(w) if !v.side.is_corp() => {

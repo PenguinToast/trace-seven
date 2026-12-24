@@ -554,6 +554,13 @@ impl Seat<'_> {
 }
 
 impl Seat<'_> {
+    pub(crate) fn lethal_score_source(&self, p: &Seen, grip: i64) -> bool {
+        p.rezzed
+            && Self::first_agenda_hit(p).is_some()
+            && !self.flatline_blocked()
+            && self.score_exposure() > grip
+    }
+
     /// Preserve a winning run above this rule. Otherwise remove a
     /// vulnerable damage source before trying to draw through the hit.
     pub(super) fn protect_against_score(&self) -> Option<usize> {
@@ -576,9 +583,19 @@ impl Seat<'_> {
                     && site.root.iter().any(|p| {
                         p.rezzed
                             && Self::first_agenda_hit(p).is_some()
-                            && p.print()
-                                .and_then(|id| self.trash_price(p, id, true))
-                                .is_some_and(|price| cost(a) + price <= self.credits)
+                            && self
+                                .purchase(
+                                    p,
+                                    true,
+                                    false,
+                                    access::Funding {
+                                        cash: self.credits - cost(a),
+                                        cards: self.hand.len() as i64,
+                                        temporary: self.view.corp.bad_pub,
+                                        ..Default::default()
+                                    },
+                                )
+                                .is_some()
                     })
             })
             .or_else(|| {

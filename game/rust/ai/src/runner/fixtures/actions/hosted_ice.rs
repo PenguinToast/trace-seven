@@ -86,9 +86,14 @@ fn a_previously_seen_wall_needs_funding_and_a_hosted_answer_must_stay_installed(
 
 #[test]
 fn use_a_decoder_instead_of_a_bypass_if_a_tag_can_end_the_run() {
+    for (decoder, fee) in [("sang_kancil", 1), ("shibboleth", 3)] {
+        pay_for_decoder(decoder, fee);
+    }
+}
+fn pay_for_decoder(decoder: &str, fee: i16) {
     let mut p = access_position(json!({
         "corp":{"hand":["offworld_office"]},
-        "rig":["sang_kancil",{"id":"malandragem","counters":{"power":2}}],
+        "rig":[decoder,{"id":"malandragem","counters":{"power":2}}],
         "servers":[{"id":"remote1","root":[{"id":"b_1001","rezzed":true}]},
             {"id":"hq","ice":[{"id":"virtual_service_agent","rezzed":true}]}]
     }));
@@ -100,9 +105,10 @@ fn use_a_decoder_instead_of_a_bypass_if_a_tag_can_end_the_run() {
         ]
         .map(|(n, c)| (id(n).unwrap(), c)),
     );
-    for cash in [0, 1] {
+    p.game.corp.points = 4;
+    for cash in [fee - 1, fee] {
         p.game.runner.credits = cash;
-        assert_eq!(reachable(&p), cash == 1, "{cash}");
+        assert_eq!(reachable(&p), cash == fee, "{cash}");
     }
     let prize = p.game.corp.hand[0].uid;
     let bypass = p

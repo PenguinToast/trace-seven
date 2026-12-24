@@ -246,3 +246,48 @@ fn avoid_spending_a_click_filling_hq_slots_that_vanish_when_paying_to_score() {
     t.turn(3);
     assert!(t.scored(agenda));
 }
+
+#[test]
+fn a_free_double_places_two_counters_even_without_a_click_counter() {
+    let mut t = corp(CI);
+    let prize = t.put(PV, "new");
+    t.put("urtica_cipher", "new");
+    t.game.corp.credits = 1;
+    t.add(SHIPMENT);
+    t.turn(3);
+    assert!(t.scored(prize));
+    assert!(archived(&t, SHIPMENT));
+}
+
+#[test]
+fn add_the_fourth_click_to_install_and_move_all_counters_for_a_winning_score() {
+    let mut t = corp("weyland_consortium_builder_of_nations");
+    t.game.goal = 6;
+    t.game.corp.credits = 10;
+    let ice = t.live("ice_wall", "rd");
+    let asset = t.put("urtica_cipher", "new");
+    t.game.piece_mut(ice).unwrap().advancement = 5;
+    t.game.piece_mut(asset).unwrap().advancement = 4;
+    let prize = t.add("government_takeover");
+    t.add("red_planet_couriers");
+    t.add(LABOR);
+    t.turn(3);
+    assert!(t.scored(prize));
+    assert_eq!(t.game.winner, Some(Corp));
+    assert_eq!(t.piece(ice).advancement + t.piece(asset).advancement, 0);
+}
+
+#[test]
+fn hold_the_fast_score_until_the_credit_based_limit_can_keep_the_other_agenda() {
+    let mut t = corp(CI);
+    let prize = t.add(PV);
+    t.add("global_food_initiative");
+    t.add(LABOR);
+    t.game.corp.credits = 7;
+    let v = t.observe();
+    assert!(Seat::new(&v, &t.memory, t.context()).fast_score().is_none());
+    t.game.corp.credits += 1;
+    t.turn(3);
+    assert!(t.scored(prize));
+    assert_eq!(t.game.corp.hand.len(), 1);
+}

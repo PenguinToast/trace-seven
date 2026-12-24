@@ -25,6 +25,57 @@ fn answer(id: PrintId) -> bool {
 }
 
 impl Seat<'_> {
+    /// A dedicated agenda counter can advance an offered ice without
+    /// spending a click or credit. Prefer the attacked server, a complete
+    /// transfer for an operation in hand, or a first counter on a defense.
+    pub(crate) fn free_ice_counter(&self, a: &Offer) -> Option<i64> {
+        use trace7_rules::cards::{
+            Cost, Orders,
+            orders::{Placement, Rule},
+        };
+        if !self.corp() || self.level != ARCHITECT {
+            return None;
+        }
+        let d = match a.kind {
+            "ability" if cost(a) == 0 && a.click_cost == 0 => rules(a)?,
+            "select" if a.pick_purpose == Some("advance") => rules(self.view.focus.as_ref()?)?,
+            _ => return None,
+        };
+        let [ability] = d.abilities else { return None };
+        let [
+            Effect::Corp(CorpEffect::Orders(Orders::PlaceOn {
+                count,
+                target: Placement::AdvanceableIce,
+            })),
+        ] = ability.effects()
+        else {
+            return None;
+        };
+        if !matches!(ability.cost, Cost::Agenda(1)) {
+            return None;
+        }
+        if a.kind == "ability" {
+            return (a.ability_id == Some(ability.id)).then_some(125);
+        }
+        let (site, ice) = self
+            .view
+            .servers
+            .iter()
+            .find_map(|s| Some((s, s.ice.iter().find(|p| Some(&p.uid) == a.card.as_ref())?)))?;
+        let n = ice.counters.advancement;
+        let transfer = self.hand.iter().filter_map(rules).any(|d| matches!(
+            d.order_rule, Some(Rule::Transfer { amount_limit: Some((limit, _)), ice_only: false, .. })
+            if n < i64::from(*limit) && n + i64::from(*count) >= i64::from(*limit)
+        ));
+        let attacked = self.view.run.as_ref().is_some_and(|r| r.server == site.id);
+        Some(
+            120 + 12 * i64::from(attacked)
+                + 6 * i64::from(transfer)
+                + 3 * i64::from(n == 0)
+                + i64::from(site.root.iter().any(agenda)),
+        )
+    }
+
     pub(super) fn pending_strength_bonus(&self, a: &Offer) -> Option<bool> {
         let bonus = rules(a)?.protection?;
         let ice = self

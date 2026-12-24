@@ -133,16 +133,38 @@ impl Seat<'_> {
         })
     }
 
+    /// Direct damage on passing an active ice is currently net. Reserve
+    /// only protection that doesn't require credits, and only once in the
+    /// forecast. The same finite counters cannot protect every layer.
+    pub(crate) fn pass_loss(&self, hit: i64, prior: &mut bool) -> i64 {
+        if hit <= 0 || std::mem::replace(prior, true) {
+            return hit;
+        }
+        let free: i64 = self
+            .prevention_offers(Damage::Net, hit as usize, false, true)
+            .filter_map(|offer| {
+                use prevention::Cost::*;
+                matches!(offer.cost, Free | Power | Trash | PayToKeep(_))
+                    .then_some(offer.limit.min(hit as usize) as i64)
+            })
+            .sum();
+        (hit - free).max(0)
+    }
+
     /// Off-run net prevention from visible sources. Per-point payments
     /// share one pool. Counts and single-use defenses can cover successive
     /// hits only up to their total capacity.
     pub(crate) fn net_guard(&self, amount: i64) -> i64 {
+        self.net_prevention(amount, false)
+    }
+
+    pub(crate) fn net_prevention(&self, amount: i64, during_run: bool) -> i64 {
         if amount <= 0 {
             return 0;
         }
         let mut free = 0;
         let mut paid = Vec::new();
-        for offer in self.prevention_offers(Damage::Net, amount as usize, false, false) {
+        for offer in self.prevention_offers(Damage::Net, amount as usize, false, during_run) {
             use prevention::Cost::*;
             let limit = offer.limit.min(u32::MAX as usize) as i64;
             match offer.cost {

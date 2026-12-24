@@ -234,6 +234,17 @@ impl Seat<'_> {
         if payable(self.credits, self.hand.len() as i64, self.clicks) {
             return Some(action);
         }
+        // Even if we know the top card, the rebate may make a winning
+        // steal affordable without spending the last run click.
+        if let Some((i, cash, draw)) = self.inspection_payment()
+            && payable(
+                self.credits + cash,
+                self.hand.len() as i64 + i64::from(draw),
+                self.clicks,
+            )
+        {
+            return Some(i);
+        }
         if !prepare || self.clicks <= crossing.clicks {
             return None;
         }

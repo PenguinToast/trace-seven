@@ -273,7 +273,30 @@ impl Seat<'_> {
 
     pub(super) fn optional_defense(&self) -> Option<usize> {
         let menu = &self.view.offers;
-        let source = self.view.focus.as_ref()?.id?;
+        let focus = self.view.focus.as_ref()?;
+        if let Some(pay) = menu.iter().find(|a| {
+            a.answer == Some(true)
+                && matches!(
+                    a.question,
+                    Some(TurnQuestion::Instruction(Effect::RezOrTrash(_)))
+                )
+        }) {
+            // Declining loses the layer entirely. Buy a useful defense
+            // unless it spends another room's protection or score.
+            let (site, ice) = self
+                .view
+                .servers
+                .iter()
+                .find_map(|s| s.ice.iter().find(|p| p.uid == focus.uid).map(|p| (s, p)))?;
+            let after = self.credits - pay.rez_pool_cost();
+            let guard = self.coverage_with(site, self.credits, defense::Layer::Alone(ice));
+            let keep =
+                (guard.stop || guard.tax > 0. || guard.damage > 0 || pay.rez_pool_cost() == 0)
+                    && !self.spends_winning_score(after)
+                    && !self.breaks_reserve(after, Some(site));
+            return menu.iter().position(|a| a.answer == Some(keep));
+        }
+        let source = focus.id?;
         let d = definition(source)?;
         if let Some(i) = self.free_defense(source, d) {
             return Some(i);

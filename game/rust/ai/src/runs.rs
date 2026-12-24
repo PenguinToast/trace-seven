@@ -212,6 +212,13 @@ pub(super) fn destinations(offer: &Offer, target: Target) -> impl Iterator<Item 
         .chain(fixed(target).filter(|_| offer.run_targets.is_empty()))
 }
 
+pub(crate) fn breach_width(d: &super::Definition, site: &str, first_hq: bool) -> i64 {
+    d.modifiers
+        .iter()
+        .map(|m| i64::from(m.breach_bonus(site, first_hq, |t| attacks(t, site))))
+        .sum()
+}
+
 /// Central attacks that need no additional fact about the ice or run history.
 pub(crate) fn attacks(target: Target, name: &str) -> bool {
     matches!(
@@ -304,12 +311,7 @@ impl super::Seat<'_> {
     pub(crate) fn breach_bonus(&self, site: &str, first_hq: bool) -> i64 {
         let runner = &self.view.runner;
         let first = first_hq && !runner.passage.breached_hq;
-        let contribution = |d: &super::Definition, unused| {
-            d.modifiers
-                .iter()
-                .map(|m| i64::from(m.breach_bonus(site, first && unused, |t| attacks(t, site))))
-                .sum::<i64>()
-        };
+        let contribution = |d: &super::Definition, unused| breach_width(d, site, first && unused);
         let identity = runner
             .active_identity
             .and_then(super::definition)

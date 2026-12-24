@@ -298,6 +298,8 @@ impl Offer {
                 Orders::AdvanceLocal
                 | Orders::Place(_)
                 | Orders::PlaceOn { .. }
+                | Orders::MoveAllAdvancements
+                | Orders::PlaceIndividually(_)
                 | Orders::Distribute(_),
             ) => Some("advance"),
             CorpEffect::Orders(Orders::OptionalPlaceAnywhere(n) | Orders::PlaceAnywhere(n)) => {

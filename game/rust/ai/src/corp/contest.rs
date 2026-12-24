@@ -52,6 +52,7 @@ impl Seat<'_> {
             let Some(d) = definition(id) else { continue };
             let mut viruses = if purged { 0 } else { p.counters.virus };
             if self.view.active.is_corp() {
+                bank += crate::income::link_income(id, self.view.runner.link);
                 for effect in effects(id, Event::TurnStarted) {
                     match effect {
                         Effect::Take(n) => bank += p.counters.credit.min(i64::from(n)),
@@ -127,7 +128,11 @@ impl Seat<'_> {
                 return false;
             }
             let cost = price + (cash - funds) as f64;
-            if self.contest_bank(n) as f64 >= cost {
+            let forced = (wall.passage - r.hand_size as i64).max(0);
+            if forced > n || forced > r.deck {
+                return false;
+            }
+            if self.contest_bank(n - forced) as f64 >= cost - wall.passage as f64 {
                 return true;
             }
             let extra = (wall.damage - r.hand_size as i64).max(0);

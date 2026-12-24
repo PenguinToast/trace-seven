@@ -231,3 +231,18 @@ fn the_final_click_beats_the_trace_and_steals_before_the_upgrade_in_either_order
         );
     }
 }
+
+#[test]
+fn an_unbeatable_trace_without_removal_denies_even_an_unadvanced_prize() {
+    let mut p = remote(FREE, false, false, None);
+    p.game.runner.credits = 1;
+    p.game.server_mut(TARGET).unwrap().root[0].advancement = 0;
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let run = v
+        .offers
+        .iter()
+        .find(|a| a.server.as_deref() == Some(TARGET))
+        .unwrap();
+    assert!(s.offered_route(run, TARGET) <= 0);
+}

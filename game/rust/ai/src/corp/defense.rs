@@ -391,6 +391,8 @@ pub(super) struct Guard {
     // part a Runner could instead pay in cards or in bioroid clicks.
     pub toll: i64,
     pub damage: i64,
+    /// Subset of damage that breaking or bypassing cannot avoid.
+    pub passage: i64,
     pub damage_tax: f64,
     pub bioroid: i64,
     pub bioroid_tax: f64,
@@ -1082,7 +1084,7 @@ impl Seat<'_> {
                     && self.view.phase == "action"
                     && !deployed
                     && agendas > 0
-                    && self.clicks >= 2
+                    && self.clicks >= 1
                     && !site
                         .root
                         .iter()
@@ -1302,11 +1304,24 @@ impl Seat<'_> {
         if !after.stop {
             return None;
         }
+        // The final click can also buy the first scoring room. Use
+        // only cash already held and preserve a central defense when
+        // losing the agenda out of HQ would be likely.
+        let tomorrow = self.clicks == 1;
+        if tomorrow
+            && (self.level != ARCHITECT
+                || !site.ice.is_empty()
+                || self.view.corp.deck < 3
+                || self.central_exposure_risk() >= 0.25
+                || (!self.guard(self.server("hq"), bank).stop && self.hq_after_install().0 >= 0.5))
+        {
+            return None;
+        }
         let funds = self.credits - surcharge - after.paid;
         let with_refund = funds + self.bank().refund;
         let acceleration = self.delayed_advances();
         let probe = Seat {
-            clicks: self.clicks - 1,
+            clicks: if tomorrow { 3 } else { self.clicks - 1 },
             credits: self.credits - surcharge,
             estimates: Default::default(),
             new_server: Server::default(),
@@ -1314,7 +1329,8 @@ impl Seat<'_> {
         };
         for p in self.hand.iter().filter(agenda) {
             let face = printed(p)?;
-            let rescue = agendas == 1
+            let rescue = !tomorrow
+                && agendas == 1
                 && self.view.corp.deck > 2
                 && near_win(
                     &self.view.runner,
@@ -1325,7 +1341,7 @@ impl Seat<'_> {
             if !rescue
                 && (funds < 3
                     || with_refund < left(p)
-                    || left(p) > self.clicks + 1 + acceleration
+                    || left(p) > probe.clicks + 2 + acceleration
                     || self.coverage_after(site, bank, None).stop)
             {
                 continue;
@@ -1338,7 +1354,8 @@ impl Seat<'_> {
                             .root
                             .iter()
                             .any(|q| printed(q).is_some_and(|c| c.kind == Kind::Asset))
-                        && self.stage_agenda(p.id, face, other) >= if rescue { 1 } else { 100 }
+                        && (if tomorrow { &probe } else { self }).stage_agenda(p.id, face, other)
+                            >= if rescue { 1 } else { 100 }
                 })
             {
                 continue;
@@ -1346,7 +1363,8 @@ impl Seat<'_> {
             return Some(if rescue {
                 13. + after.tax.min(20.) * 0.1 - after.paid as f64 * 0.02
             } else {
-                11.5 + after.tax.min(10.) * 0.1 - self.grip_answer_risk(ice, site)
+                let priority = if tomorrow { 10.6 } else { 11.5 };
+                priority + after.tax.min(10.) * 0.1 - self.grip_answer_risk(ice, site)
             });
         }
         None
@@ -1449,8 +1467,8 @@ impl Seat<'_> {
             if !next.stop && (guard.stop || next.tax < guard.tax) {
                 // The cheaper route already spends an install and uses a
                 // different set of breakers. It has no quoted damage swap.
-                next.damage_tax = 0.;
-                next.damage = 0;
+                next.damage_tax = next.passage as f64;
+                next.damage = next.passage;
                 guard = next;
             }
         }
@@ -1464,7 +1482,7 @@ impl Seat<'_> {
         change: Layer<'_>,
         extra: Option<&Seen>,
     ) -> Guard {
-        if site.root.is_empty() && change.layers(site).next().is_none() {
+        if site.root.is_empty() && change.approaches(site).next().is_none() {
             return Guard::default();
         }
         let price = || {
@@ -1594,6 +1612,8 @@ impl Seat<'_> {
         let mut recurring = RezFunds::default();
         let mut breaker_funds = self.accounts_after(site, extra, removed, false).program;
         let mut slid = false;
+        let mut pass_hit = false;
+        let mut passage = 0;
         for (pos, ice) in change.approaches(site).enumerate() {
             if std::mem::take(&mut slid) {
                 continue;
@@ -1655,6 +1675,12 @@ impl Seat<'_> {
             {
                 forfeits += 1;
             }
+            // The direct damage triggered by passing an active layer
+            // is currently net. Quote prevention on the full chain,
+            // not once per layer. Only earlier hits reduce grip here.
+            let previous = passage;
+            let previous_hit = pass_hit;
+            passage += self.pass_loss(tolls::layer_damage(ice), &mut pass_hit);
             // A bypass skips the encounter only. It neither refunds the
             // activation nor rolls back the effects above.
             if change.skipped(ice) {
@@ -1674,7 +1700,7 @@ impl Seat<'_> {
                 .or_else(|| {
                     self.conditional_stop(
                         ice,
-                        (launch.grip - guard.grip - guard.damage).max(0) as usize,
+                        (launch.grip - guard.grip - guard.damage - previous).max(0) as usize,
                         change.proposed(),
                     )
                 });
@@ -1784,7 +1810,7 @@ impl Seat<'_> {
                     cash,
                     temporary: ordinary - cash,
                     held: breaker_funds,
-                    grip: launch.grip - guard.grip - guard.damage,
+                    grip: launch.grip - guard.grip - guard.damage - previous,
                     clicks: if self.view.active.is_corp() {
                         3
                     } else {
@@ -1851,6 +1877,9 @@ impl Seat<'_> {
                     && payment.is_none_or(|p| p > (n, 0))
                 {
                     discards = 0;
+                    // Removed ice has no active pass trigger.
+                    pass_hit = previous_hit;
+                    passage = previous;
                     spent_removals.push(uid);
                     best = None;
                     route = Some(n);
@@ -1959,6 +1988,16 @@ impl Seat<'_> {
         if let Some(pool) = power {
             guard = pool.finish(guard.paid);
         }
+        // A finite break allocation replaces the row quote, but cannot
+        // undo passing the layers. Charge these hits exactly once.
+        guard.passage = if passage > 0 && self.flatline_blocked() {
+            passage.min(launch.grip.max(0))
+        } else {
+            passage
+        };
+        guard.damage += guard.passage;
+        guard.damage_tax += guard.passage as f64;
+        guard.tax += guard.passage as f64;
         if activation_losses > 0 {
             let pool = (guard.toll - self.run_funding(site)).max(0);
             let reserve = if pool > 0 { preceding_loss } else { 0 };

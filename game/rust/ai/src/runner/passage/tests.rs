@@ -498,3 +498,28 @@ fn floating_damage_leaves_the_inner_break_funded_from_three_distinct_accounts() 
     assert_eq!((inner.left.cash, inner.left.hand), (0, 2));
     assert!(inner.retry().unwrap().cross().stopped);
 }
+
+#[test]
+fn draw_before_a_possible_lethal_trace_only_if_the_reply_is_funded() {
+    let mut p = table(
+        json!([{"id":"assassin","rezzed":false}]),
+        json!([]),
+        &["sure_gamble"; 2],
+    );
+    p.opponent = List::from([(id("assassin").unwrap(), 1)]);
+    let prepare = |p: &Pilot| {
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let run = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "run" && a.server.as_deref() == Some("hq"))
+            .unwrap();
+        s.draw_against_rez(run).map(|i| v.offers[i].kind)
+    };
+    assert_eq!(prepare(&p), None);
+    p.game.runner.credits = 5;
+    assert_eq!(prepare(&p), Some("draw"));
+    p.game.corp.credits = 0;
+    assert_eq!(prepare(&p), None);
+}

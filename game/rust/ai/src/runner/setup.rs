@@ -227,7 +227,7 @@ impl Seat<'_> {
             // A copy on another ice cannot cover this host. Retain it
             // like a breaker for a known defense until the gap closes.
             100
-        } else if self.installed(&card.id) && !self.widens_access(card, d) {
+        } else if self.installed(&card.id) && !a.id.is_some_and(|id| self.stacks_engine(id, d)) {
             0
         } else if let Some(b) = d.breaker {
             if self
@@ -322,6 +322,38 @@ impl Seat<'_> {
     }
 
     pub(crate) fn event_priority(&self, d: &Definition) -> Option<i64> {
+        if self.level == ARCHITECT {
+            if let Some(value) = self.sale_income(d) {
+                return Some(value);
+            }
+            if let [Effect::RevealStackSplit { count, trash, per }] = d.play {
+                let n = i64::from(*count).min(self.view.runner.deck);
+                if n <= 1 || self.hand.len() as i64 >= self.view.runner.limit {
+                    return Some(0);
+                }
+                let stack = self.remaining_stack()?;
+                let (mut discarded, mut total) = (0, 0);
+                for (id, copies) in stack {
+                    total += i64::from(copies);
+                    if id.card().kind == *trash {
+                        discarded += i64::from(copies)
+                    }
+                }
+                if total == 0 {
+                    return None;
+                }
+                // The event spends one grip card. Do not treat the
+                // random discarded tools as free, guaranteed income.
+                let kept = n * (total - discarded);
+                let rebate = n * discarded * i64::from(*per);
+                return Some(if kept >= 2 * total && kept + rebate >= 3 * total {
+                    76
+                } else {
+                    0
+                });
+            }
+        }
+
         if self.level == ARCHITECT
             && let [Effect::ToGrip(trace7_rules::cards::selection::ToGrip::Top { count, max })] =
                 d.play
@@ -428,14 +460,79 @@ impl Seat<'_> {
         })
     }
 
-    /// Price one setup click in tenths of a plan point. Open-list Hard
-    /// reserves seven credits to exploit a concrete opportunity instead.
+    /// Price setup against the same recovery and funding opportunities
+    /// as a bid or break. Beyond an ordinary cushion, charge for a
+    /// missed play only if the payment actually delays that play.
     pub(super) fn priced(&self, value: i64, price: i64) -> i64 {
         if self.opponent.is_none() || price <= 0 {
             return value;
         }
-        let reserved = (price - (self.credits - 7).max(0)).max(0);
-        (value - (22 * price + 95 * reserved + 5) / 10).max(0)
+        let cushion = self.cash_reserve().min(6);
+        let reserved = (price - (self.credits - cushion).max(0)).max(0);
+        let delay =
+            self.funded_followup(self.credits, price, self.hand.len() as i64, self.clicks - 1);
+        (value - (22 * price + 95 * reserved + 5) / 10 - (10. * delay).round() as i64).max(0)
+    }
+
+    /// Link can switch on a recurring payout or discount a visible
+    /// trace. Do not buy the conditional payout ahead of its enabler.
+    fn link_install(&self, id: PrintId, d: &Definition) -> Option<i64> {
+        use crate::income::link_income;
+        use trace7_rules::cards::ice::Subroutine;
+        if self.level != ARCHITECT {
+            return None;
+        }
+        let link = self.view.runner.link;
+        if link_income(id, link) > 0 {
+            return Some(75);
+        }
+        let added: i64 = d
+            .modifiers
+            .iter()
+            .filter_map(|m| match m {
+                Modifier::Link(n) => Some(i64::from(*n)),
+                _ => None,
+            })
+            .sum();
+        if added <= 0 {
+            return None;
+        }
+        if self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .chain(self.hand)
+            .filter_map(|p| p.id)
+            .any(|target| link_income(target, link + added) > link_income(target, link))
+        {
+            return Some(79);
+        }
+        let helps = |base: i16| self.trace_floor(i64::from(base)) > 0;
+        let contested = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.ice)
+            .filter(|p| p.rezzed && !p.suppressed)
+            .filter_map(|p| rules(p)?.ice)
+            .any(|ice| {
+                ice.subs
+                    .iter()
+                    .any(|row| matches!(row, Subroutine::Trace(t) if helps(t.base)))
+            })
+            || self
+                .memory
+                .knowledge
+                .known_hq()
+                .chain(self.memory.knowledge.top())
+                .filter_map(|t| definition(t)?.trace)
+                .any(|t| helps(t.base));
+        contested.then_some(58)
+    }
+
+    pub(super) fn stacks_engine(&self, id: PrintId, d: &Definition) -> bool {
+        let face = id.card();
+        self.widens_access(face, d)
+            || !face.unique && !face.has_subtype("console") && self.link_install(id, d).is_some()
     }
 
     /// Ordinary setup value before any concrete run is available.
@@ -546,11 +643,38 @@ impl Seat<'_> {
             let short = self.level == ARCHITECT && self.credits - price < 3;
             return self.priced(if short { 51 } else { 65 }, price);
         }
+        if self.level == ARCHITECT && d.abilities.iter().any(draw_priority::filters_draw) {
+            return if self.view.runner.deck >= 4 && !self.installed(id.name()) {
+                self.priced(68, price)
+            } else {
+                0
+            };
+        }
         if deposit(d).is_some() {
             return 71;
         }
         if let Some(value) = self.mill_install(id, d) {
             return value;
+        }
+        if self.level == ARCHITECT
+            && d.modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::RefundLostClicks(1..)))
+        {
+            let loses = |p: &Seen| {
+                p.id.is_some_and(|t| {
+                    effects(t, Event::TurnStarted).any(|e| matches!(e, Effect::LoseClick))
+                })
+            };
+            if self.rig().any(|p| !p.suppressed && loses(p)) {
+                return self.priced(84, price);
+            }
+            if self.hand.iter().any(loses) {
+                return self.priced(64, price);
+            }
+        }
+        if let Some(value) = self.link_install(id, d) {
+            return self.priced(value, price);
         }
         let taxed = d
             .modifiers
@@ -649,6 +773,12 @@ impl Seat<'_> {
             && routes::draw_on_first_success(id) > 0
         {
             return 85;
+        }
+        if self.level == ARCHITECT
+            && d.modifiers.contains(&Modifier::AccessTrashWithVirus)
+            && effects(id, Event::Installed).any(|e| matches!(e, Effect::AddVirus(1..)))
+        {
+            return self.access_tool_install(id, price);
         }
         if Self::trash_tool_draw(d) > 0 && self.view.runner.deck > 0 {
             // Removing a central miss can both renew access and refill grip.

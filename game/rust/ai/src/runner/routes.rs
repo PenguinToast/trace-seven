@@ -583,11 +583,25 @@ impl Seat<'_> {
         Self::pass_without_decoder(ice) && self.tag_stops_run(site)
     }
 
+    /// At pass the engine checks the breaker of the *first* subroutine,
+    /// not full-break status. A bypass or leaving that row to fire can
+    /// therefore grant a tag independently of the row's printed effect.
+    pub(crate) fn decoder_pass_tags(ice: &Seen, row: usize) -> i64 {
+        if row != 0 || ice.suppressed {
+            return 0;
+        }
+        ice.print().map_or(0, |id| {
+            effects(id, Event::PassedWithoutDecoder)
+                .filter_map(|e| match e {
+                    Effect::Tag(n) if n > 0 => Some(i64::from(n)),
+                    _ => None,
+                })
+                .sum()
+        })
+    }
+
     pub(crate) fn pass_without_decoder(ice: &Seen) -> bool {
-        !ice.suppressed
-            && ice.print().is_some_and(|id| {
-                effects(id, Event::PassedWithoutDecoder).any(|e| matches!(e, Effect::Tag(1..)))
-            })
+        Self::decoder_pass_tags(ice, 0) > 0
     }
 
     /// Printed ice is observed before its encounter trigger grants extra

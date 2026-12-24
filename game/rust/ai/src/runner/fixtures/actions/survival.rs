@@ -407,6 +407,30 @@ fn cover_a_payable_after_run_hit_before_using_the_income_engine() {
 }
 
 #[test]
+fn spend_the_credit_reserve_to_remove_a_lethal_score_trigger() {
+    let mut p = listed_position(
+        json!({"clicks":3,
+        "runner":{"credits":4,"hand":["cleaver","cleaver"]},
+        "corp":{"credits":6,"hand":["breaking_news"]},
+        "servers":[{"id":"remote1","root":[{"id":"phat_gioan_baotixita","rezzed":true,"counters":{"power":2}}]}]}),
+        &[
+            ("breaking_news", 2),
+            ("phat_gioan_baotixita", 1),
+            ("hedge_fund", 8),
+        ],
+    );
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|c| c.id == id("phat_gioan_baotixita").unwrap())
+    );
+}
+
+#[test]
 fn remove_a_revealed_payable_damage_source_before_risking_grip_elsewhere() {
     let mut p = listed_position(
         json!({"clicks":2,

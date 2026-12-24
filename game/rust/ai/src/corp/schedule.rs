@@ -99,7 +99,7 @@ impl Seat<'_> {
 impl Bank {
     /// Project a score from the resources left after its last paid action.
     /// Do not count an intervening draw as money or another accelerator.
-    fn scored(mut self, id: PrintId, draws: i64) -> Self {
+    pub(super) fn scored(mut self, id: PrintId, draws: i64) -> Self {
         self.points += i64::from(id.card().points.unwrap_or_default());
         self.deck -= draws;
         for effect in effects(id, Event::Scored) {

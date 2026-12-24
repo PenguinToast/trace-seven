@@ -4,7 +4,7 @@ use super::*;
 use trace7_rules::cards::ice::{BypassContext, BypassCost, BypassSource};
 
 impl Seat<'_> {
-    pub(super) fn power_bypass(&self, site: &Server, need: &[&Seen]) -> bool {
+    pub(in crate::runner) fn power_bypass(&self, site: &Server, need: &[&Seen]) -> bool {
         if need.is_empty() {
             return true;
         }

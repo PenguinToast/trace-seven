@@ -273,6 +273,18 @@ impl Seat<'_> {
                 prize.spend.cards += self.faceup_damage(site);
             }
             if active {
+                // Before access, reserve the largest bid the Corp could
+                // use to deny this steal. Funding a contest makes the
+                // prize possible, not certain. During access the actual
+                // bid and remaining fee have separate menus.
+                if place != AccessSite::Installed
+                    && self.view.access_server.is_none()
+                    && d.psi.is_some_and(|p| {
+                        p.stakes == trace7_rules::cards::psi::Stakes::StealUninstalled
+                    })
+                {
+                    prize.spend.credits += self.corp_bid_ceiling(self.view.corp.credits);
+                }
                 prize.spend.credits += i64::from(d.steal_fee);
                 prize.spend.clicks += i64::from(d.steal_clicks);
                 prize.spend.cards += i64::from(d.steal_net);
@@ -440,8 +452,9 @@ impl Seat<'_> {
         } else {
             0.45
         };
-        let invest = investment + (self.clicks - after.clicks - 1).max(0);
-        let bonus = urgency - invest as f64 / width as f64;
+        let invest = self.cash_price(self.credits, investment.max(0))
+            + (self.clicks - after.clicks - 1).max(0) as f64;
+        let bonus = urgency - invest / width as f64;
         if bonus <= 0.0 {
             return discount;
         }
@@ -506,7 +519,8 @@ impl Seat<'_> {
             }) {
                 return None;
             }
-            let cash = self.cross_layer(ice, None, true)?.credits;
+            let cash =
+                self.cross_layer(ice, None, true)?.credits - LayerCost::enter(ice).ordinary(0);
             let damage = self.unbroken_damage(ice);
             (cash > 0 && damage > 0).then_some((cash, damage))
         })
@@ -643,8 +657,11 @@ impl Seat<'_> {
     ) -> Option<()> {
         spend.credits += tolls::passing(site) * site.ice.len() as i64;
         let mut uncovered = vec![];
+        // Multi-visit quotes cannot reuse one-shot prevention on each leg.
+        let mut pass_hit = combined || spend.cards > 0;
         for ice in site.ice.iter().rev().filter(|p| p.rezzed) {
-            let mut pass = self.cross_layer(ice, breaker, combined || site.ice.len() > 1);
+            spend.cards += self.pass_loss(tolls::layer_damage(ice), &mut pass_hit);
+            let mut pass = self.encounter_cost(ice, breaker, combined || site.ice.len() > 1, None);
             // A per-row mark is repeatable, unlike a charge. Use it
             // when the ordinary crossing is impossible or dominated.
             if let Some(price) = paid_bypass(ice, site, ice.subs.len(), self.rig(), false)
@@ -687,6 +704,22 @@ impl Seat<'_> {
         repeatable: bool,
         strength: Option<i64>,
     ) -> Option<Spend> {
+        let mut spend = self.encounter_cost(ice, breaker, repeatable, strength)?;
+        // Isolated quotes may be combined across several visits. A
+        // one-use defense cannot be spent independently by every quote.
+        spend.cards += tolls::layer_damage(ice);
+        Some(spend)
+    }
+
+    fn encounter_cost(
+        &self,
+        ice: &Seen,
+        breaker: Option<&Seen>,
+        repeatable: bool,
+        strength: Option<i64>,
+    ) -> Option<Spend> {
+        let trashes = self.targetless_trashes(ice, breaker);
+        let ice = trashes.as_ref().unwrap_or(ice);
         let mut spend = Spend {
             credits: crate::encounter::LayerCost::enter(ice).ordinary(0),
             ..Default::default()

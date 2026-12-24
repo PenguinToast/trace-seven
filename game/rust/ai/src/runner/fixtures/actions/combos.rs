@@ -129,6 +129,22 @@ fn develop_a_run_replacement_and_keep_going_when_breaking_denies_normal_access()
 }
 
 #[test]
+fn a_known_agenda_requires_a_breaker_that_preserves_access() {
+    let mut p = board(
+        json!({"eater":3,"keyhole":3}),
+        json!({
+            "runner":{"credits":12,"hand":["sure_gamble"]},
+            "corp":{"discard":[{"id":"offworld_office","faceup":true}]},
+            "rig":["eater","keyhole"],
+            "servers":[{"id":"archives","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }),
+    );
+    p.game.runner.points = p.game.goal - 2;
+    let a = p.pick();
+    assert!(a.kind != "run" || a.server.as_deref() != Some("archives"));
+}
+
+#[test]
 fn pay_a_stop_to_preserve_the_winning_access() {
     let mut p = board(
         json!({"eater":3,"keyhole":3}),
@@ -183,4 +199,39 @@ fn remove_the_matched_ice_even_if_the_breaker_costs_the_first_access() {
     p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("rd"));
     settle(&mut p);
     assert_eq!(p.game.runner.points, 2);
+}
+
+#[test]
+fn pay_nonlethal_tolls_instead_of_losing_a_known_access() {
+    let mut p = board(
+        json!({"eater":3}),
+        json!({
+            "runner":{"credits":4,"hand":vec!["sure_gamble";5]},
+            "corp":{"discard":[{"id":"offworld_office","faceup":true}]},
+            "rig":["eater"],
+            "servers":[{"id":"archives","ice":[{"id":"pup","rezzed":true}]}]
+        }),
+    );
+    p.opponent.insert(id("offworld_office").unwrap(), 1);
+    p.game.runner.points = p.game.goal - 2;
+    p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("archives"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn fund_a_contested_archive_prize_before_retrying() {
+    let mut p = board(
+        json!({"eater":3}),
+        json!({
+            "runner":{"credits":0,"hand":["sure_gamble"]},
+            "corp":{"credits":6,"discard":[{"id":"the_future_perfect","faceup":true}]}
+        }),
+    );
+    p.opponent.insert(id("the_future_perfect").unwrap(), 1);
+    p.game.runner.points = p.game.goal - 3;
+    let a = p.pick();
+    assert!(a.kind != "run" || a.server.as_deref() != Some("archives"));
+    p.game.corp.credits = 0;
+    assert_eq!(p.pick().server.as_deref(), Some("archives"));
 }

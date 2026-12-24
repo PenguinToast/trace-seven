@@ -372,3 +372,149 @@ impl Seat<'_> {
 
 #[cfg(test)]
 mod tests;
+
+impl Seat<'_> {
+    /// Restrict hypothetical events to attacks with the same passage as
+    /// a basic run. The access count comes from the current rig, including
+    /// available memory and first-breach modifiers.
+    pub(in crate::runner) fn widening_event(
+        &self,
+        id: PrintId,
+    ) -> Option<(&'static trace7_rules::cards::Run, &'static str, usize)> {
+        let v = self.view;
+        let d = definition(id)?;
+        let [Effect::StartRun(run)] = d.play else {
+            return None;
+        };
+        let name = runs::fixed(run.target)?;
+        if id.card().kind != Kind::Event
+            || !matches!(name, "rd" | "hq")
+            || !matches!(
+                run.extra_access,
+                Access::Extra(1..) | Access::UnusedMemory(1..)
+            )
+            || !d.triggers.is_empty()
+            || d.run_notes.instead.is_some()
+            || *run
+                != (trace7_rules::cards::Run {
+                    target: run.target,
+                    extra_access: run.extra_access,
+                    ..trace7_rules::cards::Run::ANY
+                })
+            || d.has_play_restrictions()
+            || !d.pay_extra.is_empty()
+            || id.card().has_subtype("priority")
+            || d.extra_play_clicks > 0
+            || !self.arrival_succeeds(name)
+            || self.breach_reward(name).is_some()
+        {
+            return None;
+        }
+        let site = self.server(name);
+        if site.ice.iter().any(|p| !p.rezzed)
+            || v.phase == "action"
+                && !v.offers.iter().any(|o| {
+                    o.kind == "run" && o.server.as_deref() == Some(name) && !o.play_warning
+                })
+        {
+            return None;
+        }
+        let rd = name == "rd";
+        let (size, known) = if rd {
+            (v.corp.deck, self.memory.knowledge.prefix().count() as i64)
+        } else {
+            (v.corp.hand_size as i64, 0)
+        };
+        let width = self.access_width(rd, run.extra_access, Some(id)).min(size);
+        let basic = self.access_width(rd, Access::None, None);
+        (width > known.max(basic)).then_some((run, name, (width - basic) as usize))
+    }
+
+    fn replay_access(&self, id: PrintId, setup: i64, clicks: i64, install: bool) -> Option<i64> {
+        if self.hand.iter().any(|q| q.id == Some(id)) {
+            return None;
+        }
+        let (run, name, _) = self.widening_event(id)?;
+        let site = self.server(name);
+        let v = self.view;
+        let (fee, tax) = runs::entry_fees(v, site, true, false);
+        let fee = fee + setup + i64::from(id.card().cost?);
+        if fee > self.credits || tax + clicks > self.clicks {
+            return None;
+        }
+        // Installing the tool spends one grip card, as a normal event would.
+        let launch = if install {
+            Launch::Now
+        } else {
+            Launch::FromHeap
+        };
+        let bid = self.route(name, Some(id), fee, tax + clicks, Some(run), launch);
+        (bid > 0).then_some(bid)
+    }
+
+    pub(in crate::runner) fn replay_clicks(&self, a: &Offer) -> Option<i64> {
+        if self.level != ARCHITECT
+            || self.view.phase != "action"
+            || !matches!(a.kind, "play" | "ability")
+        {
+            return None;
+        }
+        let id = a.id?;
+        let RecoveryTool::Replay(clicks) = tool(id)? else {
+            return None;
+        };
+        let install = a.kind == "play";
+        let clicks = if install {
+            clicks + a.click_cost.max(1)
+        } else {
+            clicks.max(a.click_cost)
+        };
+        if clicks > self.clicks || self.heap_locked() || install && self.installed(id.name()) {
+            return None;
+        }
+        Some(clicks)
+    }
+
+    pub(in crate::runner) fn replay_bid(&self, a: &Offer) -> Option<i64> {
+        let clicks = self.replay_clicks(a)?;
+        let install = a.kind == "play";
+        let best = self
+            .view
+            .runner
+            .discard
+            .iter()
+            .filter_map(|p| self.replay_access(p.id?, cost(a), clicks, install))
+            .max()?;
+        // An extra click spent on the replay competes with earning a credit.
+        Some((best - 10 * (clicks - 1)).max(0))
+    }
+
+    pub(in crate::runner) fn replay_pick(&self) -> Option<usize> {
+        let v = self.view;
+        if self.level != ARCHITECT
+            || v.phase != "choice"
+            || v.run.is_some()
+            || !matches!(tool(v.focus.as_ref()?.id?), Some(RecoveryTool::Replay(_)))
+        {
+            return None;
+        }
+        v.offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.kind == "select" && !a.unselect && !a.play_warning)
+            .filter_map(|(i, a)| {
+                use trace7_rules::cards::Central;
+                let id = a.id?;
+                let bid = self.replay_access(id, 0, 0, false)?;
+                let (_, name, _) = self.widening_event(id)?;
+                let goal = if name == "hq" {
+                    Central::Hq
+                } else {
+                    Central::Rd
+                };
+                Some((self.memory.runs.following(goal), bid, i))
+            })
+            .max()
+            .map(|(_, _, i)| i)
+    }
+}

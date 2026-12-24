@@ -20,7 +20,7 @@ fn placement(p: &impl Visible) -> Option<i64> {
     free_placement(rules(p)?)
 }
 
-fn free_placement(d: &Definition) -> Option<i64> {
+pub(crate) fn free_placement(d: &Definition) -> Option<i64> {
     use trace7_rules::cards::orders::{Budget, Placement};
     if !matches!(
         d.play,
@@ -53,14 +53,7 @@ fn acceleration(p: &impl Visible) -> bool {
     rules(p).is_some_and(|d| d.play.iter().any(|e| matches!(e, Effect::GainClicks(2..))))
 }
 fn transfer(p: &impl Visible) -> bool {
-    rules(p).is_some_and(|d| {
-        d.play.iter().any(|e| {
-            matches!(
-                e,
-                Effect::Corp(CorpEffect::Orders(Orders::MoveAllAdvancements))
-            )
-        })
-    })
+    rules(p).is_some_and(transfer_all)
 }
 fn distributed(p: &impl Visible) -> bool {
     rules(p).is_some_and(|d| {

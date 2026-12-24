@@ -152,6 +152,37 @@ fn security_testing_keeps_success_income_and_central_charges_without_access() {
 }
 
 #[test]
+fn filter_a_planned_basic_draw_for_fresh_coverage_but_keep_a_limited_draw() {
+    let mut p = access_position(json!({
+        "runner":{"hand":["mr_li"],"deck":["corroder","mr_li"]},
+        "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    let v = p.observe();
+    let install = v
+        .offers
+        .iter()
+        .find(|a| a.kind == "play" && a.id == id("mr_li").ok())
+        .unwrap();
+    assert!(Seat::new(&v, &p.memory, p.context()).rank(install) > 0);
+    p.choose(|a| a.kind == "play" && a.id == id("mr_li").ok());
+    settle(&mut p);
+    let mut v = p.observe();
+    let draw = v.offers.iter().position(|a| a.kind == "draw").unwrap();
+    let filtered = Seat::new(&v, &p.memory, p.context())
+        .filtered_draw(draw)
+        .unwrap();
+    v.runner.draw_limit = Some(1);
+    assert_eq!(
+        Seat::new(&v, &p.memory, p.context()).filtered_draw(draw),
+        None
+    );
+    p.apply(p.game.actions()[filtered].clone());
+    settle(&mut p);
+    assert_eq!(p.game.runner.hand.len(), 1);
+    assert_eq!(p.game.runner.hand[0].id, id("corroder").unwrap());
+}
+
+#[test]
 fn fund_a_plan_with_the_unused_open_assignment_but_not_through_ice() {
     let mut p = access_position(json!({
         "rig":["security_testing"],

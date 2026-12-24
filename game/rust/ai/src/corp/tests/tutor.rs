@@ -132,7 +132,7 @@ fn one_counter_cannot_pay_for_two_separate_searches() {
 }
 
 #[test]
-fn save_the_unrestricted_search_for_acceleration_when_a_second_source_can_fetch_the_agenda() {
+fn use_one_free_search_when_basic_advances_already_win() {
     let mut t = Office::new();
     scored(&mut t, "project_atlas", 4);
     t.game.corp.points += t.game.goal - 3;
@@ -149,6 +149,51 @@ fn save_the_unrestricted_search_for_acceleration_when_a_second_source_can_fetch_
         ("clone_retirement", 1),
     ]);
     let picks = turn(&mut t);
+    assert_eq!(picks[0].card, Some(print("project_atlas")));
+    assert!(
+        t.game
+            .corp
+            .scored
+            .iter()
+            .any(|a| a.id == print("clone_retirement"))
+    );
+    assert!(t.game.corp.hand.iter().any(|c| c.id == print("fast_track")));
+    assert!(
+        t.game
+            .corp
+            .deck
+            .iter()
+            .any(|c| c.id == print("biotic_labor"))
+    );
+    assert_eq!(t.game.winner, Some(Corp));
+}
+
+#[test]
+fn keep_the_unrestricted_tutor_for_the_hit_when_both_searches_are_required() {
+    let mut t = Office::new();
+    t.identity("nbn_making_news");
+    scored(&mut t, "project_atlas", 4);
+    scored(&mut t, "astroscript_pilot_program", 3);
+    t.game.goal = 7;
+    t.game.corp.clicks = 3;
+    t.game.corp.credits = 7;
+    for _ in 0..3 {
+        t.add("sure_gamble");
+    }
+    t.add("fast_track");
+    t.add("biotic_labor");
+    t.top("breaking_news");
+    t.top("high_profile_target");
+    t.own = pool(&[
+        ("hedge_fund", 8),
+        ("project_atlas", 1),
+        ("astroscript_pilot_program", 1),
+        ("fast_track", 1),
+        ("biotic_labor", 1),
+        ("breaking_news", 1),
+        ("high_profile_target", 1),
+    ]);
+    let picks = turn(&mut t);
     let mut search = picks
         .iter()
         .filter_map(|p| Some((p.card?.name(), p.search.as_ref()?.title.name())))
@@ -157,15 +202,16 @@ fn save_the_unrestricted_search_for_acceleration_when_a_second_source_can_fetch_
     assert_eq!(
         search,
         [
-            ("fast_track", "clone_retirement"),
-            ("project_atlas", "biotic_labor")
+            ("fast_track", "breaking_news"),
+            ("project_atlas", "high_profile_target")
         ]
     );
     assert_eq!(
         picks[0].search.as_ref().unwrap().sequence.last(),
-        Some(&Play::Score(print("clone_retirement")))
+        Some(&Play::Operation(print("high_profile_target")))
     );
     assert_eq!(t.game.winner, Some(Corp));
+    assert!(t.game.corp.points < t.game.goal);
 }
 
 #[test]

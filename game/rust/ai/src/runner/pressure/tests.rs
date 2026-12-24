@@ -59,6 +59,29 @@ fn act(p: &mut Pilot, rez: bool) -> Offer {
     panic!("run did not finish")
 }
 
+#[test]
+fn force_the_expensive_guard_off_rd_then_take_the_open_route() {
+    let order = "forged_activation_orders";
+    let mut p = contest(order, &["bastion", "ice_wall", "bastion", "ice_wall"]);
+    p.game.corp.credits = 1;
+    for name in ["hq", "rd"] {
+        p.game.server_mut(name).unwrap().ice[0].runner_seen = true;
+    }
+    let score = |p: &Pilot| {
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let a = v.offers.iter().find(|o| o.id == id(order).ok()).unwrap();
+        s.force_guard(Some(a)).map_or(0, |(_, n)| n)
+    };
+    let forced = score(&p);
+    p.game.corp.credits = 8;
+    assert!(score(&p) < forced);
+    p.game.corp.credits = 1;
+    assert_eq!(act(&mut p, false).id, id(order).ok());
+    assert!(p.game.server("rd").unwrap().ice.is_empty());
+    assert_eq!(act(&mut p, false).server.as_deref(), Some("rd"));
+}
+
 fn probe(p: &Pilot, entry: &str) -> Probe {
     let line = pick(p).expect("a paid stop should open the other central");
     let v = p.observe();

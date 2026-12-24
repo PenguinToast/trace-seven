@@ -540,3 +540,41 @@ fn reclaim_a_scoring_operation_after_the_agenda_is_stolen() {
     t.settle();
     assert!(t.in_hq(launch));
 }
+
+#[test]
+fn finish_from_hq_with_two_individual_placements_and_a_basic_advance() {
+    let mut t = start();
+    let prize = t.add("project_beale");
+    t.add("audacity");
+    t.add("palisade");
+    t.add("palisade");
+    t.put("urtica_cipher", "new");
+    let a = turn(&mut t, 10, 3);
+    assert!(names(&a).contains(&"audacity"), "{:?}", names(&a));
+    assert!(t.scored(prize));
+    assert!(t.game.corp.hand.is_empty());
+}
+
+#[test]
+fn an_hq_cost_cannot_count_the_agenda_after_install_or_reuse_discarded_tools() {
+    for (target, cards) in [
+        ("project_beale", ["audacity", "palisade"].as_slice()),
+        (
+            "offworld_office",
+            ["audacity", "audacity", "palisade"].as_slice(),
+        ),
+        (
+            "project_beale",
+            ["audacity", "offworld_office", "palisade"].as_slice(),
+        ),
+    ] {
+        let mut t = start();
+        t.add(target);
+        for &id in cards {
+            t.add(id);
+        }
+        let v = t.observe();
+        let seat = crate::Seat::new(&v, &t.memory, t.context());
+        assert!(seat.fast_score().is_none(), "{target} {cards:?}");
+    }
+}

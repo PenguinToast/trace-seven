@@ -386,3 +386,79 @@ fn a_granted_operation_prices_repeatable_cash_from_the_completed_rooms() {
     assert!(!t.in_hq(income));
     assert!(t.in_hq(fixed));
 }
+
+#[test]
+fn collect_the_largest_placed_balance_without_selling_the_ice() {
+    let mut t = Office::standard();
+    let small = t.put("ice_wall", "hq");
+    let large = t.put("ice_wall", "rd");
+    let root = t.put("project_atlas", "new");
+    t.game.corp.credits = 0;
+    let play = t.add("commercialization");
+    t.game.piece_mut(root).unwrap().advancement = 2;
+    let bid = |t: &Office| {
+        let v = t.observe();
+        let a = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.card == t.handle(play))
+            .unwrap();
+        crate::Seat::new(&v, &t.memory, t.context()).cash_gain(a)
+    };
+    assert_eq!(bid(&t), 0);
+    t.game.piece_mut(small).unwrap().advancement = 1;
+    t.game.piece_mut(large).unwrap().advancement = 4;
+    assert_eq!(bid(&t), 4);
+    t.game.piece_mut(root).unwrap().advancement = 1;
+    let target = t.handle(play);
+    assert_eq!(t.step().card, target);
+    let target = t.handle(large);
+    assert_eq!(t.step().card, target);
+    assert_eq!(t.game.corp.credits, 4);
+    assert_eq!(t.game.piece(large).unwrap().advancement, 4);
+}
+
+#[test]
+fn mass_income_counts_physical_advanced_cards_even_when_unrezzed() {
+    let mut t = Office::standard();
+    let guard = t.put("ice_wall", "hq");
+    t.put("ice_wall", "rd");
+    let root = t.put("project_atlas", "new");
+    t.game.corp.credits = 3;
+    let payout = t.add("mass_commercialization");
+    t.game.piece_mut(guard).unwrap().advancement = 3;
+    t.game.piece_mut(root).unwrap().advancement = 1;
+    let v = t.observe();
+    let a = v
+        .offers
+        .iter()
+        .find(|a| a.kind == "play" && a.card == t.handle(payout))
+        .unwrap();
+    let seat = crate::Seat::new(&v, &t.memory, t.context());
+    assert_eq!(seat.cash_gain(a), 4 - crate::cost(a));
+}
+
+#[test]
+fn count_only_occupied_remote_roots_or_only_rezzed_ice_for_the_offered_return() {
+    let mut t = Office::standard();
+    t.live("ice_wall", "new");
+    t.live("ice_wall", "hq");
+    t.put("ice_wall", "rd");
+    t.put("hokusai_grid", "hq");
+    for _ in 0..3 {
+        t.put("nico_campaign", "new");
+    }
+    t.game.corp.credits = 4;
+    let rooms = t.add("diversified_portfolio");
+    let ice = t.add("peak_efficiency");
+    let v = t.observe();
+    let seat = crate::Seat::new(&v, &t.memory, t.context());
+    for (uid, gain) in [(rooms, 3), (ice, 2)] {
+        let a = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.card == t.handle(uid))
+            .unwrap();
+        assert_eq!(seat.cash_gain(a), gain - crate::cost(a));
+    }
+}

@@ -33,6 +33,20 @@ pub(super) fn on_rez(id: PrintId) -> Option<&'static [Effect]> {
     }
 }
 
+pub(super) fn rez_damage(rez: Rez, hq: usize) -> i64 {
+    if rez.keep || hq == 0 {
+        return 0;
+    }
+    on_rez(rez.id)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|e| match *e {
+            Effect::Damage(_, n) => Some(i64::from(n)),
+            _ => None,
+        })
+        .sum()
+}
+
 impl<'a> Route<'a> {
     pub(super) fn replies<'b>(&'b self, pool: &'b List) -> impl Iterator<Item = Reply> + 'b {
         let layer = self
@@ -121,17 +135,10 @@ impl<'a> Route<'a> {
     fn resolve_rez(&mut self, ice: &'a Seen, rez: Rez) {
         self.left.corp -= rez.fee;
         self.exposed.push((self.ahead - 1, rez.id));
-        if !rez.keep
-            && self.left.hq > 0
-            && let Some(effects) = on_rez(rez.id)
-        {
+        if !rez.keep && self.left.hq > 0 && on_rez(rez.id).is_some() {
+            self.left.hand -= rez_damage(rez, self.left.hq);
             self.left.hq -= 1;
             self.hq_unknown = true;
-            for effect in effects {
-                if let Effect::Damage(_, n) = *effect {
-                    self.left.hand -= i64::from(n);
-                }
-            }
         }
         for e in effects(rez.id, Event::RezzedAgainstThisServer) {
             match e {

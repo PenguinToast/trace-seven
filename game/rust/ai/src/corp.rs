@@ -14,6 +14,7 @@ pub(crate) use bluff::Bluff;
 mod breach;
 mod choices;
 mod combo;
+pub(crate) use combo::free_placement;
 mod contest;
 mod decoy;
 mod defense;
@@ -36,10 +37,11 @@ mod remotes;
 pub(crate) use remotes::grants_install;
 mod rescue;
 mod research;
+mod retrieval;
 mod schedule;
 mod score;
 pub(super) use score::{
-    LocalPlacement, discount as local_discount, placement_count, placement_payment,
+    LocalPlacement, discount as local_discount, placement_count, placement_payment, transfer_all,
 };
 mod resources;
 mod roots;
@@ -160,13 +162,15 @@ pub(super) fn transfer_donor<'a>(
         // Keep the first equally useful donor. Preserve an unrezzed
         // advanceable layer when its counters may reduce the rez cost.
         .rev()
-        .max_by_key(|&(p, n)| {
-            let discount = !p.rezzed
-                && rules(p).is_some_and(|d| {
-                    d.advanceable && d.ice.is_some_and(|ice| ice.rez_adjustment.is_some())
-                });
-            (n.min(need), !agenda(p), !discount, n)
-        })
+        .max_by_key(|&(p, n)| donor_priority(p, n, need))
+}
+
+fn donor_priority(p: &Seen, n: i64, need: i64) -> (i64, bool, bool, i64) {
+    let discount = !p.rezzed
+        && rules(p).is_some_and(|d| {
+            d.advanceable && d.ice.is_some_and(|ice| ice.rez_adjustment.is_some())
+        });
+    (n.min(need), !agenda(p), !discount, n)
 }
 
 impl Seat<'_> {
@@ -179,7 +183,7 @@ impl Seat<'_> {
 
         if self.level > APPRENTICE
             && self.view.phase == "choice"
-            && let Some(action) = self.agenda_resolution()
+            && let Some(action) = self.retrieval_pick().or_else(|| self.agenda_resolution())
         {
             return Some(action);
         }
@@ -272,6 +276,10 @@ impl Seat<'_> {
         {
             return Some(choice.action);
         }
+        let retrieved = self.retrieved_finish();
+        if let Some((action, true)) = retrieved {
+            return Some(action);
+        }
         self.recover_agenda()
             .or_else(|| self.protect_discard(score.as_ref()))
             .or_else(|| self.damage_plan())
@@ -283,6 +291,7 @@ impl Seat<'_> {
             .or_else(|| self.fund_terminal_tags())
             .or_else(|| self.place_known_agenda())
             .or_else(|| score.map(|s| self.tag_before_scoring(&s).unwrap_or(s.action)))
+            .or_else(|| retrieved.map(|(action, _)| action))
             .or_else(|| self.bank_for_successive_scores())
             .or_else(|| self.successive_remote())
             .or_else(|| self.corp_dig().map(|d| d.action))
@@ -312,21 +321,23 @@ impl Seat<'_> {
             return None;
         }
         let choice = self.fast_score()?;
-        (self.view.offers[choice.action].card == action.card && !choice.installing)
-            .then(|| choice.target.to_owned())
+        if self.view.offers[choice.action].card != action.card {
+            return None;
+        }
+        if let Some(uid) = choice.donor_target {
+            return Some(uid);
+        }
+        (!choice.installing).then(|| choice.target.to_owned())
     }
 
     /// An ordinary play leaves HQ before its trigger. A grant from
     /// another pile does not spend a card in hand.
-    fn operation_income(&self, a: &Offer, d: &Definition) -> Economy {
-        use trace7_rules::cards::behavior::Count;
+    fn operation_income(&self, a: &Offer, d: &'static Definition) -> Economy {
         let mut terms = self.quote_income(d.play_economy(), cost(a));
-        if d.ai
-            .iter()
-            .any(|h| matches!(h, Hint::IncomeCount(Count::Hq)))
-        {
+        if let Some(quote) = resources::dividend(d) {
             let from_hq = self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref());
-            terms.credits += self.hand.len() as i64 - i64::from(from_hq);
+            let hq = self.hand.len() as i64 - i64::from(from_hq);
+            terms.credits += self.dividend_value(quote, hq);
         }
         terms
     }
@@ -531,8 +542,11 @@ impl Seat<'_> {
     /// or pay for a score. Above a normal hand, save the click unless
     /// the draw serves a concrete purpose such as diluting a winning steal.
     fn fragile_hq_space(&self, hand_size: i64) -> bool {
+        hand_size >= 5 && self.view.corp.limit - hand_size <= 3 && self.bank_hq()
+    }
+
+    fn bank_hq(&self) -> bool {
         self.level == ARCHITECT
-            && hand_size >= 5
             && self
                 .view
                 .corp
@@ -620,6 +634,10 @@ impl Seat<'_> {
                         return 74;
                     }
                 }
+            }
+            if self.bank_hq() && corp.limit > hand_size + 3 && corp.deck > 5 {
+                // Find the operations that turn a funded hand into a score.
+                return if count < 3 { 67 } else { 50 };
             }
             if !develop && count == 0 && !self.fragile_hq_space(hand_size) {
                 // A fortress has enough defensive layers in its list to
@@ -833,6 +851,26 @@ impl Seat<'_> {
         }
     }
 
+    /// With a credit-based limit, a transaction builds both the next
+    /// scoring budget and room for cards. Check any simultaneous draw.
+    fn fund_hq(&self, a: &Offer) -> Option<i64> {
+        if a.kind != "play" || a.server.is_some() || !self.bank_hq() {
+            return None;
+        }
+        let d = rules(a)?;
+        let terms = self.operation_income(a, d);
+        let net = terms.credits - cost(a);
+        if net <= a.click_cost.max(1)
+            || !terms.direct()
+            || terms.draw > 0 && self.view.corp.deck as i64 <= terms.draw + 2
+            || terms.draw > net + 1
+        {
+            return None;
+        }
+        let room = self.view.corp.limit - self.hand.len() as i64;
+        (room < 7).then_some(110 + (net + terms.draw) / a.click_cost.max(1))
+    }
+
     fn development_rank(&self, a: &Offer) -> i64 {
         if !legal(a) {
             0
@@ -860,7 +898,8 @@ impl Seat<'_> {
                 90
             }
         } else if let Some(rank) = self
-            .horizontal_offer(a)
+            .fund_hq(a)
+            .or_else(|| self.horizontal_offer(a))
             .or_else(|| self.draw_reserve(a))
             .or_else(|| self.break_stalemate(a))
             .or_else(|| self.support_action(a))
@@ -972,6 +1011,9 @@ impl Seat<'_> {
             .max_by(|&i, &j| ranks[i].total_cmp(&ranks[j]))?;
         if ranks[best] <= 0. {
             return None;
+        }
+        if let Some(free) = self.refunded_income(&actions[best]) {
+            return Some(free);
         }
         if actions[best].kind == "purge"
             && let Some(ice) = self.cover_instead_of_purge(ranks)
@@ -1483,6 +1525,12 @@ impl Seat<'_> {
             }
             Kind::Operation if remotes::remote_income(d) => self.collect_remote_income(),
             Kind::Operation => {
+                if let Some(rank) = self
+                    .retrieval_rank(action, d)
+                    .or_else(|| self.ice_grant(d, None, cost(action)))
+                {
+                    return rank;
+                }
                 if let Some(clicks) = d.ai.iter().find_map(|hint| match hint {
                     Hint::ClicksUnlessGripTrash(n) => Some(i64::from(*n)),
                     _ => None,

@@ -43,7 +43,7 @@ impl Attack {
         // needed to furnish the payment cannot also earn cash.
         let setup = setup.max(self.installs - i64::from(self.install_during_run));
         let available = grip - self.reserve - wall.grip;
-        if wall.stop || available < 0 {
+        if wall.stop || available < wall.passage {
             return false;
         }
         if available >= wall.damage {

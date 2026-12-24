@@ -238,6 +238,52 @@ fn an_unspent_trash_tool_makes_a_taxed_asset_playable_again() {
 }
 
 #[test]
+fn buy_two_trash_charges_to_remove_a_scoring_upgrade_we_cannot_pay_for() {
+    let mut p = access_position(json!({
+        "clicks":2,
+        "runner":{"credits":3,"hand":["imp","sure_gamble","sure_gamble","sure_gamble"]},
+        "servers":[{"id":"remote1","root":[{"id":"sansan_city_grid","rezzed":true}]}]
+    }));
+    p.opponent = List::from([
+        (id("sansan_city_grid").unwrap(), 1),
+        (id("project_vitruvius").unwrap(), 3),
+    ]);
+    let bought = p.step();
+    assert_eq!(bought.id, id("imp").ok(), "{bought:?}");
+    settle(&mut p);
+    let lane = p.step();
+    assert_eq!(lane.server.as_deref(), Some("remote1"), "{lane:?}");
+    settle(&mut p);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|c| c.id == id("sansan_city_grid").unwrap())
+    );
+    assert_eq!(p.game.rig[0].virus, 1);
+    assert_eq!(p.game.runner.credits, 1);
+}
+
+#[test]
+fn clear_a_miss_to_renew_rd_if_another_run_is_available() {
+    for clicks in [1, 2] {
+        let mut p = access_position(json!({
+            "clicks":clicks, "rig":[{"id":"imp","counters":{"virus":2}}],
+            "corp":{"deck":["ice_wall","project_vitruvius"]}
+        }));
+        p.apply(Action::Run("rd".into()));
+        settle(&mut p);
+        assert_eq!(p.game.rig[0].virus, if clicks == 2 { 1 } else { 2 });
+        if clicks == 2 {
+            p.apply(Action::Run("rd".into()));
+            settle(&mut p);
+            assert_eq!(p.game.runner.points, 2);
+        }
+    }
+}
+
+#[test]
 fn removing_an_executive_can_win_with_a_tool_even_without_trash_money() {
     let mut p = access_position(json!({
         "runner":{"credits":0},"rig":[{"id":"imp","counters":{"virus":1}}],

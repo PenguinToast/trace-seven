@@ -157,6 +157,9 @@ def audit_summary(games, mode):
             repeats["streaks"] += length == 3
             if length >= 3:
                 repeats["longest_streak"] = max(repeats["longest_streak"], length)
+        if lethal := rewards.get("lethal_on_run"):
+            totals["lethal_on_run"] += 1
+            totals["lethal_from_rezzed_ice"] += bool(lethal["rezzed_ice"])
         for hit in rewards["repeated_stops"]:
             stops["retries"] += 1
             stops["streaks"] += hit["count"] == 3

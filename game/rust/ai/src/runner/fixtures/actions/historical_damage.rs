@@ -278,6 +278,39 @@ fn price_the_inner_ice_and_access_damage_before_spending_clicks_on_a_bioroid() {
 }
 
 #[test]
+fn targetless_program_trashes_leave_clicks_for_both_inner_stops() {
+    let mut p = listed_position(
+        json!({
+            "clicks":2,"runner":{"credits":17,"hand":["datasucker","surfer","surfer","surfer"]},
+            "corp":{"credits":7, "hand":["hedge_fund"]},
+            "rig":["reboot_armitage_codebusting"],
+            "servers":[{"id":"remote1","ice":["reboot_heimdall_1_0","ichi_1_0"],
+                "root":[{"id":"project_atlas","counters":{"advancement":1}}]}]
+        }),
+        &[
+            ("project_atlas", 1),
+            ("reboot_heimdall_1_0", 1),
+            ("ichi_1_0", 1),
+            ("hedge_fund", 9),
+        ],
+    );
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let outer = &s.server("remote1").ice[1];
+    let program = s
+        .hand
+        .iter()
+        .find(|p| p.id == id("datasucker").ok())
+        .unwrap();
+    assert!(s.targetless_trashes(outer, Some(program)).is_none());
+    let projected = s.targetless_trashes(outer, None).unwrap();
+    assert!(projected.subs[..2].iter().all(|row| s.threat(row) == 0));
+    assert!(s.threat(&projected.subs[2]) > 0);
+    attack(&mut p, "remote1");
+    assert!(claimed(&p, "project_atlas"));
+}
+
+#[test]
 fn keep_all_clicks_for_the_deeper_stop() {
     let mut p = bioroid(
         "project_atlas",

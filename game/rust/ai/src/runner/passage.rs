@@ -58,6 +58,7 @@ pub(super) struct Route<'a> {
     hq_unknown: bool,
     transient: bool,
     first_leg: bool,
+    pass_hit: bool,
 }
 
 impl<'a> Route<'a> {
@@ -102,6 +103,7 @@ impl<'a> Route<'a> {
             hq_unknown: false,
             transient: live.is_some(),
             first_leg: true,
+            pass_hit: false,
             tools: actor
                 .rig()
                 .filter(|p| !p.suppressed)
@@ -256,6 +258,19 @@ impl<'a> Route<'a> {
 
     fn pass(&mut self, ice: &'a Seen) {
         if !self.pay(tolls::passing(self.site)) {
+            self.stopped = true;
+            return;
+        }
+        let hit = if ice.rezzed {
+            tolls::layer_damage(ice)
+        } else {
+            self.exposed
+                .iter()
+                .find(|(i, _)| *i + 1 == self.ahead)
+                .map_or(0, |(_, id)| tolls::pass_hit(*id))
+        };
+        self.left.hand -= self.actor.pass_loss(hit, &mut self.pass_hit);
+        if self.left.hand < 0 {
             self.stopped = true;
             return;
         }
@@ -442,5 +457,75 @@ impl Seat<'_> {
                     .iter()
                     .any(|p| p.hq_unknown && !p.certain_finish("hq"))
             })
+    }
+}
+
+impl Seat<'_> {
+    /// Can a spare draw save this run from an affordable outer rez?
+    /// Check the hand *after* playing the event. Use the same remaining
+    /// print pool and legal rez payments as the other defensive replies.
+    /// This cautious preparation only applies when one draw buys survival.
+    pub(crate) fn draw_against_rez(&self, index: usize) -> Option<usize> {
+        let a = &self.view.offers[index];
+        let event = a.kind == "play"
+            && !a.run_targets.is_empty()
+            && rules(a).is_some_and(|d| !d.has_play_restrictions());
+        if !event && a.kind != "run"
+            || self.clicks <= a.click_cost.max(1)
+            || self.view.runner.deck == 0
+            || self.flatline_blocked()
+        {
+            return None;
+        }
+        let grip = self.hand.len() as i64 - i64::from(event);
+        let covered = self.grip_after_draws(grip, 1);
+        if covered <= grip {
+            return None;
+        }
+        let target = if event {
+            a.run_targets
+                .iter()
+                .max_by_key(|name| self.offered_route(a, name))?
+                .as_str()
+        } else {
+            a.server.as_deref()?
+        };
+        let site = self.server(target);
+        let outer = site.ice.last()?;
+        if outer.rezzed || outer.suppressed || self.view.runner.passage.outer_ice_block {
+            return None;
+        }
+        let draw = self
+            .view
+            .offers
+            .iter()
+            .position(|a| a.kind == "draw" && !a.secondary)?;
+        let route = Route::launch(self, site, a.id)?;
+        let pool = self.available_guards();
+        let funds = self.credits - cost(a) + self.view.corp.bad_pub;
+        let may_die = route
+            .replies(&pool)
+            .filter_map(responses::Reply::payment)
+            .any(|rez| {
+                let mut ice = horizon::possible_layer(outer, rez.id, &site.id);
+                ice.rezzed = true;
+                let mut hit = responses::rez_damage(rez, self.view.corp.hand_size)
+                    + tolls::layer_damage(&ice);
+                let skip = self
+                    .automatic_bypass(a.id)
+                    .is_some_and(|via| self.skips_encounter(site, &ice, via, 1));
+                if !skip {
+                    hit += encounters::encounter_hit(&ice);
+                    if self.unbroken_damage(&ice) > 0
+                        && self.row_price(&ice).is_none_or(|price| price > funds)
+                        && !self.power_bypass(site, &[&ice])
+                    {
+                        hit += self.uncovered_row_hits(site, &ice, rez.fee, funds);
+                    }
+                }
+                let loss = self.pass_loss(hit, &mut false);
+                loss > grip && loss <= covered
+            });
+        may_die.then_some(draw)
     }
 }

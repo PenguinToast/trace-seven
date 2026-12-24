@@ -121,6 +121,8 @@ pub enum Hint {
     NetIncome,
     /// The played operation pays one credit per item in this count.
     IncomeCount(crate::behavior::Count),
+    /// Credits per installed card with at least one placed advancement.
+    AdvancedIncome(i16),
     DenyStealForTurn,
 
     DrainGripOnScore,

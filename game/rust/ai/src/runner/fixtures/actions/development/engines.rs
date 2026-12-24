@@ -9,6 +9,33 @@ fn piece(p: &Pilot, name: &str) -> bool {
 }
 
 #[test]
+fn enable_link_income_before_buying_independent_copies() {
+    let mut p = access_position(json!({
+        "runner":{"identity":"kate_mac_mccaffrey_digital_tinker","hand":["underworld_contact","dyson_mem_chip","underworld_contact","dyson_mem_chip","dyson_mem_chip"]},
+        "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    for name in ["dyson_mem_chip", "underworld_contact", "underworld_contact"] {
+        let next = p.step();
+        assert_eq!(next.id, Some(print(name)), "{next:?}");
+        settle(&mut p);
+    }
+    assert_eq!(as_seat(&mut p, Runner, |s| s.rebuild_cash(0, 0, 1)), 2);
+}
+
+#[test]
+fn refund_a_recurrent_click_loss_after_installing_the_draw_engine() {
+    let mut p = access_position(json!({
+        "runner":{"hand":["adjusted_chronotype","wyldside","wyldside","wyldside","adjusted_chronotype"]},
+        "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    for name in ["wyldside", "adjusted_chronotype"] {
+        let next = p.step();
+        assert_eq!(next.id, Some(print(name)), "{next:?}");
+        settle(&mut p);
+    }
+}
+
+#[test]
 fn take_a_fresh_discounted_access_engine_from_the_first_program_revealed() {
     for installed in [false, true] {
         let rig = if installed { vec!["conduit"] } else { vec![] };
@@ -1017,4 +1044,137 @@ fn a_free_chance_to_finish_competes_with_a_long_income_setup() {
         p.opponent = list(json!({(prize):3,"ice_wall":1,"hedge_fund":3}));
         assert_eq!(lane(&p).as_deref(), expected);
     }
+}
+
+#[test]
+fn a_hosted_sample_can_supply_a_discounted_program_but_not_an_event() {
+    for useful in [true, false] {
+        let hit = if useful { "medium" } else { "diesel" };
+        let mut p = access_position(json!({
+            "runner":{"credits":2,"hand":["street_peddler"],"deck":[hit,"sure_gamble","sure_gamble"]}
+        }));
+        p.game.runner.deck.truncate(3);
+        p.own = list(json!({"street_peddler":1,(hit):1,"sure_gamble":2}));
+        let score = inspect(&p, |s| {
+            let a = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.kind == "play" && a.id == Some(print("street_peddler")))
+                .unwrap();
+            s.rank(a)
+        });
+        if !useful {
+            assert!(score <= 0);
+            continue;
+        }
+        assert!(score >= 60, "{score}");
+        p.choose(|a| a.kind == "play" && a.id == Some(print("street_peddler")));
+        // The paid activation occurs before the next action phase.
+        settle(&mut p);
+        assert!(piece(&p, "medium"));
+        assert_eq!(p.game.runner.credits, 0);
+    }
+}
+
+#[test]
+fn a_heap_replay_can_buy_three_fresh_accesses_but_must_pay_for_every_step() {
+    let setup = |clicks: i64, cash: i64, copies: usize| {
+        let mut p = access_position(json!({
+            "clicks":clicks,
+            "runner":{"credits":cash, "hand":["same_old_thing"],"discard":["diesel","legwork"]},
+            "corp":{"hand":vec!["project_beale";copies]}
+        }));
+        p.game.runner.points = p.game.goal - 1;
+        p.opponent = list(json!({"project_beale":copies,"hedge_fund":8}));
+        p
+    };
+    let bid = |p: &Pilot| {
+        inspect(p, |s| {
+            let offer = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.id == Some(print("same_old_thing")))
+                .unwrap();
+            s.replay_bid(offer)
+        })
+    };
+    for short in [setup(2, 4, 3), setup(3, 1, 3), setup(3, 4, 1)] {
+        assert_eq!(bid(&short), None);
+    }
+    let mut p = setup(3, 4, 3);
+    assert!(bid(&p).is_some_and(|n| n > 0));
+    p.choose(|a| a.kind == "play" && a.id == Some(print("same_old_thing")));
+    settle(&mut p);
+    assert!(bid(&p).is_some_and(|n| n > 0));
+    p.choose(|a| a.kind == "ability" && a.id == Some(print("same_old_thing")));
+    settle(&mut p);
+    assert!(p.game.winner.is_some());
+    assert_eq!(p.game.runner.credits, 2);
+}
+
+#[test]
+fn fund_a_wider_breach_past_a_miss_without_spending_the_steal_fee() {
+    for fund in [false, true] {
+        let mut hand = vec!["r_d_interface"];
+        if fund {
+            hand.push("sure_gamble");
+        }
+        let mut p = access_position(json!({
+            "clicks":4,
+            "runner":{"credits":5,"hand":hand},
+            "corp":{"hand":[],"deck":["hedge_fund","napd_contract","napd_contract","napd_contract"]}
+        }));
+        p.game.runner.points = p.game.goal - 2;
+        p.game.corp.deck.truncate(4);
+        p.opponent = list(json!({"napd_contract":3,"hedge_fund":1}));
+        attack(&mut p, "rd");
+        let visit = inspect(&p, |s| {
+            let run = s
+                .view
+                .offers
+                .iter()
+                .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))
+                .unwrap();
+            s.visit_plan(run).map(|v| s.view.offers[v.index].id)
+        });
+        if !fund {
+            assert_eq!(visit, None);
+            continue;
+        }
+        assert_eq!(visit, Some(Some(print("sure_gamble"))));
+        for name in ["sure_gamble", "r_d_interface"] {
+            assert_eq!(p.pick().id, Some(print(name)));
+            p.step();
+            settle(&mut p);
+        }
+        assert_eq!(p.pick().server.as_deref(), Some("rd"));
+        p.step();
+        settle(&mut p);
+        assert!(p.game.winner.is_some());
+    }
+}
+
+#[test]
+fn fund_a_replay_instead_of_repeating_a_known_miss_or_missing_the_steal_fee() {
+    let fee = i64::from(print("deep_data_mining").card().cost.unwrap());
+    let mut p = access_position(json!({
+        "clicks":4,
+        "rig":["same_old_thing"],
+        "runner":{"credits":fee+3,"discard":["diesel","deep_data_mining"]},
+        "corp":{"hand":[],"deck":["hedge_fund","napd_contract","napd_contract","napd_contract"]}
+    }));
+    p.game.runner.points = p.game.goal - 2;
+    p.game.corp.deck.truncate(4);
+    p.opponent = list(json!({"hedge_fund":1,"napd_contract":3}));
+    attack(&mut p, "rd");
+    assert_eq!(p.pick().kind, "credit");
+    p.step();
+    settle(&mut p);
+    assert_eq!(p.pick().id, Some(print("same_old_thing")));
+    p.step();
+    settle(&mut p);
+    assert!(p.game.winner.is_some());
+    assert_eq!(p.game.runner.credits, 0);
 }

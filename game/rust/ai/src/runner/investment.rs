@@ -10,6 +10,166 @@ use trace7_rules::{
     },
 };
 
+// Reading R&D spends the installed copy. A second reading of the same
+// card can wait for a draw, shuffle or steal to change the top.
+fn reads_rd(a: &trace7_rules::cards::Ability) -> bool {
+    matches!(a.cost, Cost::TrashAndPay(0))
+        && a.extra.is_none()
+        && matches!(
+            a.effects(),
+            [Effect::LookTop {
+                pile: trace7_rules::Side::Corp,
+                count: 1,
+                ..
+            }]
+        )
+}
+
+fn trash_income(id: PrintId) -> i64 {
+    effects(id, Event::PaidTrash)
+        .map(|e| {
+            if let Effect::Gain(n) = e {
+                i64::from(n)
+            } else {
+                0
+            }
+        })
+        .sum()
+}
+
+impl Seat<'_> {
+    fn inspection_rebate(&self) -> (i64, bool) {
+        let runner = &self.view.runner;
+        let mut cash = 0;
+        let mut draw = false;
+        for id in self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.id)
+            .chain(runner.active_identity)
+        {
+            cash += trash_income(id);
+            draw |= effects(id, Event::PaidTrash).any(|e| matches!(e, Effect::Draw(1..)));
+        }
+        (
+            cash,
+            draw && runner.deck > 0 && runner.draw_limit != Some(0),
+        )
+    }
+
+    /// Could the inspection inform a run this turn? Price the known layers
+    /// and leave the decision to attack (including steal costs) to the
+    /// ordinary menu after the private look arrives.
+    fn can_use_look(&self, clicks: i64, cash: i64) -> bool {
+        if clicks <= 0 || self.memory.knowledge.top().is_some() || self.view.corp.deck <= 0 {
+            return false;
+        }
+        let Some(due) = self.inspected_approach() else {
+            return false;
+        };
+        clicks >= due.clicks
+            && cash + self.view.corp.bad_pub + clicks - due.clicks >= due.credits
+            && self.hand.len() as i64 >= due.cards
+    }
+
+    fn inspected_approach(&self) -> Option<planning::Spend> {
+        let rd = self.server("rd");
+        let (credits, extra) = runs::entry_fees(self.view, rd, true, true);
+        let mut due = planning::Spend {
+            clicks: 1 + extra,
+            credits,
+            cards: 0,
+        };
+        self.price_layers(rd, None, true, &mut due)?;
+        Some(due)
+    }
+
+    pub(super) fn inspection_payment(&self) -> Option<(usize, i64, bool)> {
+        self.opponent?;
+        let i = self.view.offers.iter().position(|o| {
+            o.kind == "ability"
+                && !o.secondary
+                && !o.play_warning
+                && o.click_cost == 0
+                && cost(o) == 0
+                && o.direct_ability().is_some_and(reads_rd)
+        })?;
+        let (cash, draw) = self.inspection_rebate();
+        Some((i, cash, draw))
+    }
+
+    pub(super) fn inspect_before_run(&self) -> Option<usize> {
+        let (i, cash, draw) = self.inspection_payment()?;
+        if let Some(id) = self.memory.knowledge.top() {
+            // A separate paid window has no run offer yet. The rebate
+            // can still be the missing payment on a known top agenda.
+            let (fee, clicks, cards) = self.future_steal(self.server("rd"), id)?;
+            let due = self.inspected_approach()?;
+            let bank = self.credits + self.view.corp.bad_pub - due.credits;
+            let grip = self.hand.len() as i64 - due.cards;
+            return (self.clicks >= due.clicks + clicks
+                && (bank < fee || grip < cards)
+                && bank + cash >= fee
+                && grip + i64::from(draw) >= cards)
+                .then_some(i);
+        }
+        (self.can_use_look(self.clicks, self.credits + cash) || cash + i64::from(draw) >= 2)
+            .then_some(i)
+    }
+
+    fn inspection_setup(&self, a: &Offer, id: PrintId, d: &Definition) -> Option<i64> {
+        if d.abilities.iter().any(reads_rd) {
+            if self.installed(id.name()) {
+                return Some(0);
+            }
+            let (cash, draw) = self.inspection_rebate();
+            let useful =
+                self.can_use_look(self.clicks - a.click_cost, self.credits - cost(a) + cash);
+            let rank = match (useful, cash + i64::from(draw)) {
+                (_, 2..) => 98,
+                (true, 1) => 86,
+                (true, _) => 62,
+                _ => 38,
+            };
+            return Some(self.priced(rank, cost(a)));
+        }
+        let gain = trash_income(id);
+        if gain <= 0 {
+            return None;
+        }
+        // Count each possible payment once. A discarded tool, or one that
+        // trashes itself as an effect, doesn't promise another rebate.
+        let fuel = |p: PrintId| {
+            definition(p).is_some_and(|d| {
+                d.abilities
+                    .iter()
+                    .any(|a| matches!(a.cost, Cost::TrashAndPay(_) | Cost::ClickAndTrash(_)))
+            })
+        };
+        let ready = self
+            .rig()
+            .chain(self.hand)
+            .filter_map(|p| p.id)
+            .filter(|&p| fuel(p))
+            .count() as i64;
+        let future = self.remaining_stack().map_or(0, |list| {
+            list.iter()
+                .filter(|(id, _)| fuel(**id))
+                .map(|(_, n)| i64::from(*n))
+                .sum::<i64>()
+        });
+        let outlay = cost(a) + a.click_cost.max(1);
+        let value = if gain * ready > outlay {
+            101
+        } else if gain * (ready + future / 2) > outlay {
+            90
+        } else {
+            0
+        };
+        Some(self.priced(value, cost(a)))
+    }
+}
+
 fn power_income(d: &Definition) -> Option<i64> {
     let initial = i64::from(d.install_power()?);
     d.abilities
@@ -107,7 +267,7 @@ impl Seat<'_> {
         if self.installed(&card.id)
             && !discount
             && !self.refresh_income(id, d)
-            && !self.widens_access(card, d)
+            && !self.stacks_engine(id, d)
         {
             return None;
         }
@@ -169,6 +329,11 @@ impl Seat<'_> {
             return Some(94);
         }
         self.opponent?;
+        if self.level == ARCHITECT
+            && let Some(value) = self.inspection_setup(a, id, d)
+        {
+            return Some(value);
+        }
         if d.ai
             .iter()
             .any(|h| matches!(h, Hint::DrawBy(Count::RunnerClicks)))

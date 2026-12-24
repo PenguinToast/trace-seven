@@ -259,6 +259,33 @@ fn a_forced_encounter_can_pass_after_the_original_remote_disappears() {
 }
 
 #[test]
+fn fund_a_bid_before_launching_into_an_unbeatable_defense() {
+    for guard in ["konjin", "caprice_nisei"] {
+        let mut rd = json!({"id":"rd"});
+        rd[if guard == "konjin" { "ice" } else { "root" }] = json!([{"id":guard,"rezzed":true}]);
+        let mut p = Pilot::open(json!({
+            "side":"runner","clicks":4,
+            "corp":{"identity":"gamenet_where_dreams_are_real","credits":5,"deck":["priority_requisition","hedge_fund"]},
+            "runner":{"identity":"virtual_intelligence_p_i_you_can_call_me_vic","credits":0,"deck":vec!["sure_gamble";8],"hand":["sure_gamble"]},
+            "servers":[rd,{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }));
+        p.until_action();
+        p.opponent = list(&[guard, "ice_wall", "hedge_fund", "priority_requisition"]);
+        for cash in [0, 1, 2] {
+            p.game.runner.credits = cash;
+            let v = p.observe();
+            let seat = Seat::new(&v, &p.memory, p.context());
+            let offer = v
+                .offers
+                .iter()
+                .find(|a| a.server.as_deref() == Some("rd"))
+                .unwrap();
+            assert_eq!(seat.offered_route(offer, "rd") > 0, cash >= 2, "{guard}");
+        }
+    }
+}
+
+#[test]
 fn a_known_forced_loss_is_rejected_before_the_run_and_again_before_the_inner_ice() {
     for defense in ["funded", "broke", "limited"] {
         let limited = defense == "limited";

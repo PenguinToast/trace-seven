@@ -35,6 +35,24 @@ pub(crate) fn passing(site: &Server) -> i64 {
         .sum()
 }
 
+/// Damage on passing is independent of how the Runner got past
+/// the subroutines. The caller knows whether the layer is active.
+pub(crate) fn pass_hit(id: PrintId) -> i64 {
+    effects(id, Event::PassedIce)
+        .filter_map(|e| match e {
+            Effect::Damage(_, n) => Some(i64::from(n)),
+            _ => None,
+        })
+        .sum()
+}
+
+pub(crate) fn layer_damage(ice: &Seen) -> i64 {
+    let Some(id) = ice.print().filter(|_| !ice.suppressed) else {
+        return 0;
+    };
+    pass_hit(id)
+}
+
 pub(super) fn approach_toll(id: PrintId) -> Option<(i64, i64)> {
     effects(id, Event::ApproachServer).find_map(|effect| match effect {
         Effect::EndUnlessPay { credits, clicks } => Some((i64::from(credits), i64::from(clicks))),

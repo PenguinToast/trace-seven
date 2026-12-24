@@ -1,0 +1,430 @@
+//! Price the actual follow-up of a one-card search. A card moved to
+//! HQ still costs its install or play click. Only an exposed offer or
+//! the Corp's own remaining registration can supply an R&D target.
+use super::*;
+use trace7_rules::{
+    cards::{
+        CorpEffect, Orders, Origin,
+        orders::{Filter, InstallPrice, Search},
+    },
+    observation::Interaction,
+};
+
+const FINISH: i64 = 140;
+const WIN: i64 = 210;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Fetch {
+    Agenda,
+    Deck,
+    Recover,
+    Install,
+}
+fn fetch(d: &Definition) -> Option<Fetch> {
+    // A lone counter-funded tutor has no placement competing for the
+    // spent counter. Its click cost comes from the activated offer.
+    let mut instruction = d.play;
+    if let [ability] = d.abilities
+        && matches!(ability.cost, trace7_rules::cards::Cost::Agenda(_))
+        && matches!(
+            ability.effects(),
+            [Effect::Corp(CorpEffect::ToHq(
+                Search::Reveal | Search::Deck
+            ))]
+        )
+    {
+        instruction = ability.effects();
+    }
+    match instruction {
+        [Effect::Corp(CorpEffect::ToHq(Search::Reveal | Search::Deck))] => Some(Fetch::Deck),
+        [Effect::Corp(CorpEffect::ToHq(Search::Agenda | Search::RevealAgenda))] => {
+            Some(Fetch::Agenda)
+        }
+        [Effect::Corp(CorpEffect::ToHq(Search::Archives))] => Some(Fetch::Recover),
+        [Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::HandOrArchives)))] => {
+            let i = d.install_order(false)?;
+            (matches!(i.filter, Filter::Any)
+                && i.after.is_none()
+                && matches!(i.price, InstallPrice::WaiveCredits))
+            .then_some(Fetch::Install)
+        }
+        _ => None,
+    }
+}
+
+impl Seat<'_> {
+    pub(super) fn scoring_rooms(&self) -> impl Iterator<Item = &Server> {
+        let rooms = self.view.servers.iter().filter(|s| remote(s));
+        let room_count = rooms.clone().count();
+        let full = self
+            .view
+            .corp
+            .active_identity
+            .and_then(definition)
+            .is_some_and(|d| {
+                d.modifiers.iter().any(
+                    |m| matches!(m,Modifier::RemoteLimit(limit) if room_count>=usize::from(*limit)),
+                )
+            });
+        rooms
+            .filter(|s| install::vacant(s))
+            .chain((!full).then(|| self.server("new")))
+    }
+
+    /// Both the planning and the destination menu price the same score.
+    fn fetched_score(
+        &self,
+        id: PrintId,
+        site: &Server,
+        from: Fetch,
+        fee: i64,
+        first: usize,
+    ) -> i64 {
+        if !remote(site) || !install::vacant(site) {
+            return 0;
+        }
+        let direct = from == Fetch::Install;
+        let (extra, income) = if direct {
+            definition(id)
+                .and_then(Definition::outside_hq_reward)
+                .unwrap_or_default()
+        } else {
+            (0, 0)
+        };
+        let cash = self.credits - fee + income;
+        let clicks = self.clicks - i64::from(!direct);
+        if cash < 0 || id.card().advancement.is_none() {
+            return 0;
+        }
+        let points = i64::from(id.card().points.unwrap_or_default());
+        let remaining =
+            self.view.corp.deck - i64::from(matches!(from, Fetch::Agenda | Fetch::Deck));
+        let wins = near_win(&self.view.corp, points);
+        let mut p = Seen {
+            id: Some(id),
+            advancement: Some(self.estimated_requirement(id, 0)),
+            ..Default::default()
+        };
+        if !wins && remaining <= schedule::mandatory_draw(&p) {
+            return 0;
+        }
+        let need = (self.staging_need(Some(id), id.card(), site) - extra).max(0);
+        p.counters.advancement = extra;
+        let mut held = self.hand.to_vec();
+        if !direct {
+            held.push(p.clone());
+        }
+        let ready = Seat {
+            hand: &held,
+            credits: cash,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        if clicks >= 0
+            && let Some(wins) = ready.score_after(&p, site, first, !direct)
+        {
+            return if wins { WIN } else { FINISH + points };
+        }
+        if from == Fetch::Deck {
+            return 0;
+        }
+        // A search on the last click can prepare a score from hand.
+        // Keep the card through discard and price an actual defense of
+        // HQ. Don't count unknown draws or the same rez money twice.
+        if !direct
+            && self.clicks == 0
+            && remaining > schedule::mandatory_draw(&p)
+            && !self.hand.iter().any(agenda)
+            && (held.len() as i64) <= self.view.corp.limit
+        {
+            let hq = self.server("hq");
+            let wall = ready.guard(hq, cash);
+            if wall.stop && self.reveal_risk(hq, defense::Layer::Current, cash, 0, &p) < 1. / 3. {
+                let future = Seat {
+                    credits: cash - wall.paid,
+                    clicks: 3,
+                    estimates: Default::default(),
+                    new_server: Server::default(),
+                    ..ready
+                };
+                if let Some(win) = future.score_after(&p, site, first, true) {
+                    return if win { 98 } else { 76 + points };
+                }
+            }
+        }
+        // Avoid tutoring another exposed prize just to fill a slot in HQ.
+        // Stage a single funded score where the public rig cannot pass.
+        let early = (need - 3).max(0);
+        if remaining <= 0
+            || self.hand.iter().any(agenda)
+            || site.ice.is_empty()
+            || early > clicks.min(cash)
+        {
+            return 0;
+        }
+        let guard = self.guard(site, cash - early);
+        if !guard.stop
+            || cash - guard.paid < need
+            || self.reveal_risk(site, defense::Layer::Current, cash - early, 0, &p) >= 1. / 3.
+        {
+            return 0;
+        }
+        78 + 3 * points
+    }
+
+    /// Reversing the search also works. The agenda may already be in
+    /// HQ, with the missing acceleration in Archives. Ask for the
+    /// same score both with and without that card. Equal follow-ups
+    /// are no reason to spend the recovery.
+    fn returned_accelerator(&self, id: PrintId, first: usize) -> i64 {
+        if !self.hand.iter().any(agenda) {
+            return 0;
+        }
+        let mut held = self.hand.to_vec();
+        held.push(Seen {
+            id: Some(id),
+            ..Default::default()
+        });
+        let ready = Seat {
+            hand: &held,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let mut best = 0;
+        for p in self.hand.iter().filter(agenda) {
+            for room in self.scoring_rooms() {
+                if let Some(wins) = ready.score_after(p, room, first, true)
+                    && self.score_after(p, room, first, true) < Some(wins)
+                {
+                    if wins {
+                        return WIN;
+                    }
+                    best =
+                        best.max(FINISH + printed(p).and_then(|c| c.points).map_or(0, i64::from));
+                }
+            }
+        }
+        best
+    }
+
+    /// A searched win can supersede a lower immediate score. Other
+    /// improvements wait for any live win or defense of Archives.
+    pub(super) fn retrieved_finish(&self) -> Option<(usize, bool)> {
+        if self.level != ARCHITECT {
+            return None;
+        }
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| {
+                legal(a)
+                    && match a.kind {
+                        "play" => printed(*a).is_some_and(|c| c.kind == Kind::Operation),
+                        "ability" => {
+                            printed(*a).is_some_and(|c| c.kind == Kind::Agenda)
+                                && a.direct_ability().is_some_and(|b| {
+                                    matches!(b.cost, trace7_rules::cards::Cost::Agenda(_))
+                                })
+                        }
+                        _ => false,
+                    }
+            })
+            .filter_map(|(i, a)| Some((i, self.retrieval_rank(a, rules(a)?)?)))
+            .filter(|(_, rank)| *rank >= FINISH)
+            .rev()
+            .max_by_key(|(_, rank)| *rank)
+            .map(|(i, rank)| (i, rank == WIN))
+    }
+
+    fn fetched_value(
+        &self,
+        from: Fetch,
+        id: PrintId,
+        menu: Option<&Offer>,
+        search_fee: i64,
+        effort: i64,
+        first: usize,
+    ) -> i64 {
+        match id.card().kind {
+            Kind::Agenda => {
+                if let Some(Interaction::InstallSites(sites)) =
+                    menu.and_then(|a| a.interaction.as_ref())
+                {
+                    return sites
+                        .iter()
+                        .map(|(name, fee)| {
+                            self.fetched_score(id, self.server(name), from, (*fee).into(), first)
+                        })
+                        .max()
+                        .unwrap_or_default();
+                }
+                self.scoring_rooms()
+                    .map(|room| self.fetched_score(id, room, from, 0, first))
+                    .max()
+                    .unwrap_or_default()
+            }
+            Kind::Operation if matches!(from, Fetch::Recover | Fetch::Deck) => {
+                let Some(d) = definition(id) else { return 0 };
+                if self.clicks < play_clicks(id)
+                    || self.hand.iter().any(|p| p.id == Some(id))
+                    || d.has_play_restrictions()
+                    || !d.pay_extra.is_empty()
+                {
+                    return 0;
+                }
+                let price = i64::from(id.card().cost.unwrap_or_default());
+                let score = self.returned_accelerator(id, first);
+                if from == Fetch::Deck {
+                    return if self.view.corp.deck > 1 || score == WIN {
+                        score
+                    } else {
+                        0
+                    };
+                }
+                if score > 0 {
+                    return score;
+                }
+                if self.credits < price {
+                    return 0;
+                }
+                let play = Offer {
+                    id: Some(id),
+                    kind: "play",
+                    credit_cost: price,
+                    ..Default::default()
+                };
+                let terms = self.operation_income(&play, d);
+                if terms.lose_click
+                    || terms.draw >= self.view.corp.deck
+                    || id.card().has_subtype("terminal")
+                {
+                    return 0;
+                }
+                // A transaction drawing cards can match basic credits
+                // and still save draw clicks. Price only room in HQ.
+                let room = (self.view.corp.limit - self.hand.len() as i64).max(0);
+                let draws = terms.draw.min(room);
+                let net = terms.credits - price - search_fee;
+                let excess = net + draws - effort - play_clicks(id);
+                if net > 0 && excess > 0 {
+                    self.net_income_priority(1 + excess).min(77)
+                } else {
+                    0
+                }
+            }
+            _ => 0,
+        }
+    }
+
+    pub(super) fn retrieval_rank(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        if self.level != ARCHITECT {
+            return None;
+        }
+        let from = fetch(d)?;
+        let first = self.view.offers.iter().position(|b| {
+            b.kind == a.kind && b.card == a.card && b.ability_id == a.ability_id && legal(b)
+        })?;
+        let effort = a.click_cost.max(i64::from(a.kind == "play"));
+        let hand: Vec<_> = self
+            .hand
+            .iter()
+            .filter(|p| Some(&p.uid) != a.card.as_ref())
+            .cloned()
+            .collect();
+        let next = Seat {
+            hand: &hand,
+            credits: self.credits - cost(a),
+            clicks: self.clicks - effort,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let rank = |id| next.fetched_value(from, id, None, cost(a), effort, first);
+        Some(
+            match from {
+                Fetch::Agenda | Fetch::Deck => self
+                    .remaining_corp_deck()
+                    .and_then(|l| l.keys().copied().map(rank).max()),
+                _ => self
+                    .view
+                    .corp
+                    .discard
+                    .iter()
+                    .filter_map(|p| p.id)
+                    .map(rank)
+                    .max(),
+            }
+            .unwrap_or_default(),
+        )
+        .filter(|&rank| from != Fetch::Deck || rank >= FINISH)
+    }
+
+    pub(super) fn retrieval_pick(&self) -> Option<usize> {
+        if self.level != ARCHITECT {
+            return None;
+        }
+        let f = self.view.focus.as_ref()?;
+        let offered = || {
+            self.view
+                .offers
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| legal(a))
+        };
+        // A waived Archives installation is a two-part choice. Keep the
+        // room that made the score feasible when it is offered separately.
+        if agenda(f) && self.view.corp.discard.iter().any(|p| p.uid == f.uid) {
+            return offered()
+                .filter(|(_, a)| a.pick_purpose == Some("install") && a.interaction.is_none())
+                .filter_map(|(i, a)| {
+                    Some((
+                        i,
+                        self.fetched_score(
+                            f.id?,
+                            self.server(a.server.as_deref()?),
+                            Fetch::Install,
+                            cost(a),
+                            i,
+                        ),
+                    ))
+                })
+                .filter(|(_, rank)| *rank > 0)
+                .rev()
+                .max_by_key(|(_, r)| *r)
+                .map(|(i, _)| i);
+        }
+        let source = f.id?;
+        let from = fetch(definition(source)?)?;
+        offered()
+            .filter(|(_, a)| a.kind == "select" && !a.unselect)
+            .filter(|(_, a)| {
+                from != Fetch::Install
+                    || self
+                        .view
+                        .corp
+                        .discard
+                        .iter()
+                        .any(|p| Some(&p.uid) == a.card.as_ref())
+            })
+            .filter_map(|(i, a)| {
+                Some((
+                    i,
+                    self.fetched_value(
+                        from,
+                        a.id?,
+                        Some(a),
+                        i64::from(source.card().cost.unwrap_or_default()),
+                        play_clicks(source),
+                        i,
+                    ),
+                ))
+            })
+            .filter(|(_, rank)| *rank > 0)
+            .rev()
+            .max_by_key(|(_, r)| *r)
+            .map(|(i, _)| i)
+    }
+}

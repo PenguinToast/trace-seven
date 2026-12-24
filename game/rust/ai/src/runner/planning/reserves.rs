@@ -10,25 +10,50 @@ impl Spend {
 }
 
 impl Seat<'_> {
-    fn crossing_cost(&self, layers: &[Seen]) -> Option<Spend> {
+    fn crossing_cost(&self, site: &Server, layers: &[Seen]) -> Option<Spend> {
+        self.price_inner(site, layers, false)
+    }
+
+    fn price_inner(&self, site: &Server, layers: &[Seen], accept_damage: bool) -> Option<Spend> {
         let mut spend = Spend::default();
         for ice in layers {
             if !ice.rezzed {
                 return None;
             }
-            let mut pass = self.cross_layer(ice, None, true)?;
+            // The root toll and damage on passing survive a paid break.
+            spend.credits += tolls::passing(site);
+            spend.cards += tolls::layer_damage(ice);
+            let mut pass = self.encounter_cost(ice, None, true, None)?;
             // If all the damage rows can be bought off, fund them before
             // paying a steal fee, rather than counting the same grip twice.
             if pass.cards > 0
-                && let Some(price) = ice
-                    .subs
-                    .iter()
-                    .filter(|s| !s.broken && !s.fired && s.effect.damage.is_some())
-                    .map(|s| s.effect.pay_instead)
-                    .sum::<Option<i64>>()
+                && let Some(price) = Self::damage_toll(ice)
             {
                 pass.credits += price;
                 pass.cards = 0;
+            }
+            // If a full click break is out of reach, the stops can
+            // still be paid when the remaining damage is survivable.
+            if accept_damage && pass.clicks > 0 {
+                let safe_hits = ice
+                    .subs
+                    .iter()
+                    .filter(|r| {
+                        r.unresolved()
+                            && !r.effect.safe_to_fire
+                            && r.effect.damage.is_some()
+                            && r.effect.end.is_none()
+                            && !r.effect.no_steal
+                            && !r.loses_clicks
+                    })
+                    .count();
+                let remaining = self.breaks_needed(ice).saturating_sub(safe_hits);
+                if safe_hits > 0
+                    && let Some((clicks, 0)) = self.native_break(ice, remaining)
+                {
+                    pass.clicks = clicks;
+                    pass.cards += self.unbroken_damage(ice);
+                }
             }
             spend.credits += pass.credits;
             spend.cards += pass.cards;
@@ -50,24 +75,48 @@ impl Seat<'_> {
                     && (row.effect.end.is_some()
                         || row.effect.no_steal
                         || row.effect.no_spend
-                        || row.effect.damage.is_some()
                         || row.loses_clicks)
             })
         {
             return false;
         }
         let site = self.server(&run.server);
+        let mut cash = self.view.runner.credits + run.credits;
+        if ice
+            .subs
+            .iter()
+            .any(|r| r.unresolved() && r.effect.damage.is_some())
+        {
+            let Some(price) = super::super::trace_passage::TraceBudget::new(self, site)
+                .and_then(|mut t| t.pay_damage_trace(ice))
+            else {
+                return false;
+            };
+            cash -= price;
+        }
+        self.needs_inner_clicks(site, ice, cost, cash, self.clicks, self.hand.len() as i64)
+    }
+
+    pub(in crate::runner) fn needs_inner_clicks(
+        &self,
+        site: &Server,
+        ice: &Seen,
+        cost: i64,
+        cash: i64,
+        clicks: i64,
+        grip: i64,
+    ) -> bool {
         let Some(index) = site.ice.iter().position(|p| p.uid == ice.uid) else {
             return false;
         };
-        self.crossing_cost(&site.ice[..index]).is_some_and(|inner| {
-            inner.clicks > self.clicks - cost
-                && inner.affordable(
-                    self.view.runner.credits + run.credits,
-                    self.clicks,
-                    self.hand.len() as i64,
-                )
-        })
+        if index == 0 {
+            return false;
+        }
+        [false, true]
+            .into_iter()
+            .filter_map(|accept| self.price_inner(site, &site.ice[..index], accept))
+            .find(|inner| inner.affordable(cash, clicks, grip))
+            .is_some_and(|inner| inner.clicks > clicks - cost)
     }
 
     pub(crate) fn click_to_keep_steal(&self, ice: &Seen) -> bool {
@@ -101,12 +150,12 @@ impl Seat<'_> {
         let Some(index) = site.ice.iter().position(|p| p.uid == ice.uid) else {
             return false;
         };
-        let Some(inner) = self.crossing_cost(&site.ice[..index]) else {
+        let Some(inner) = self.crossing_cost(site, &site.ice[..index]) else {
             return false;
         };
-        let credits = cash - inner.credits;
+        let credits = cash - inner.credits - tolls::passing(site);
         let clicks = self.clicks - inner.clicks;
-        let hand = self.hand.len() as i64 - inner.cards;
+        let hand = self.hand.len() as i64 - inner.cards - tolls::layer_damage(ice);
         if need <= 0 || clicks < need || credits < 0 || hand < 0 {
             return false;
         }
@@ -316,7 +365,7 @@ impl Seat<'_> {
                     .max()
             };
             let Some(trash) = price else { continue };
-            let Some(route) = self.crossing_cost(&site.ice) else {
+            let Some(route) = self.crossing_cost(site, &site.ice) else {
                 continue;
             };
             if route.cards > self.hand.len() as i64 {

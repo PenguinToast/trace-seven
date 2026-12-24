@@ -26,9 +26,51 @@ impl Seat<'_> {
             .position(|a| a.kind == "rez" && a.id.is_some_and(collect_loss))
     }
 
+    /// Compare the chosen root rez with buying a reusable account
+    /// first. Charge the account's full price so existing funds are not
+    /// spent twice. Ice uses the engine's exact paired quote instead.
+    pub(super) fn funded_root(&self, pick: &Offer) -> Option<(i64, usize)> {
+        if self.level != ARCHITECT || pick.kind != "rez" || pick.rez_pool_cost() == 0 {
+            return None;
+        }
+        let target = pick.id?;
+        if target.card().kind == Kind::Ice {
+            return None;
+        }
+        let direct = pick.rez_pool_cost();
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                if a.kind != "rez" || !legal(a) || a.id == Some(target) {
+                    return None;
+                }
+                let source = a.id?;
+                if source.card().kind != Kind::Asset {
+                    return None;
+                }
+                let funds = crate::income::rez_balance(definition(source)?, target);
+                let price = a.credit_cost + (direct - funds).max(0);
+                (funds > 0
+                    && price <= direct
+                    && self
+                        .view
+                        .servers
+                        .iter()
+                        .flat_map(|s| &s.root)
+                        .any(|p| Some(&p.uid) == a.card.as_ref() && !p.suppressed))
+                .then_some((price, i))
+            })
+            .min()
+    }
+
     pub(crate) fn asset_setup(&self, choice: usize) -> Option<usize> {
         let v = self.view;
         let pick = &v.offers[choice];
+        if let Some((_, rez)) = self.funded_root(pick) {
+            return Some(rez);
+        }
         if let Some(rez) = self.upgrade_before(pick) {
             return Some(rez);
         }
@@ -74,7 +116,79 @@ impl Seat<'_> {
         })
     }
 
+    /// The turn-start threat can drain a credit instead of tagging.
+    /// Price it as recurring pressure, never as a guaranteed tag.
+    fn tag_asset(&self, a: &Offer) -> Option<i64> {
+        use trace7_rules::cards::combat::Impact;
+        if self.level != ARCHITECT
+            || !matches!(a.kind, "play" | "rez")
+            || printed(a)?.kind != Kind::Asset
+        {
+            return None;
+        }
+        let pressure = |d: &Definition| {
+            matches!(
+                d.impact(
+                    Effect::Resolve(Event::OpponentTurnStarted),
+                    Default::default()
+                ),
+                Some(Impact::Tags(1..))
+            )
+        };
+        let v = self.view;
+        let d = rules(a)?;
+        let start = pressure(d);
+        if !start
+            && !d
+                .ai
+                .iter()
+                .any(|h| matches!(h, Hint::TaggedAfterSuccess(1..)))
+        {
+            return None;
+        }
+        let tagged = v.runner.effective_tags() > 0;
+        if a.kind == "play" {
+            let fee = cost(a) + i64::from(printed(a)?.cost.unwrap_or_default());
+            if a.server.as_deref() != Some("new")
+                || self.credits - fee < 3
+                || self.breaks_reserve(self.credits - fee, None)
+            {
+                return None;
+            }
+            let backup = || {
+                v.servers
+                    .iter()
+                    .flat_map(|s| &s.root)
+                    .any(|p| p.rezzed && !p.suppressed && rules(p).is_some_and(pressure))
+            };
+            return (start || tagged || backup()).then_some(if start { 68 } else { 43 });
+        }
+        let after = self.credits - a.rez_pool_cost();
+        let ready = if start {
+            v.active.is_corp() && self.clicks == 0 && after >= 2
+        } else {
+            // Wait until a tagged run reaches a different server.
+            tagged
+                && v.run.as_ref().is_some_and(|r| {
+                    r.phase == "approach-server"
+                        && !self
+                            .server(&r.server)
+                            .root
+                            .iter()
+                            .any(|p| Some(&p.uid) == a.card.as_ref())
+                })
+        };
+        Some(if ready && !self.breaks_reserve(after, None) {
+            105
+        } else {
+            0
+        })
+    }
+
     pub(super) fn window_asset(&self, a: &Offer) -> Option<i64> {
+        if let Some(rank) = self.tag_asset(a) {
+            return Some(rank);
+        }
         if let Some(rank) = self.advancement_bank(a) {
             return Some(rank);
         }

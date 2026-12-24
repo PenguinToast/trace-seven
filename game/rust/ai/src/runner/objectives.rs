@@ -194,6 +194,7 @@ impl Seat<'_> {
             .filter(|p| rules(*p).is_some_and(|d| self.central_payoff(d)))
             .map(|p| i64::from(printed(p).and_then(|f| f.cost).unwrap_or(0)))
             .min()?;
+        let mut grip = self.hand.len() as i64;
         let mut remaining = self.credits - fee - reserve;
         let mut stored = true;
         for server in self.view.servers.iter().filter(|s| {
@@ -206,6 +207,7 @@ impl Seat<'_> {
                 self.view.corp.bad_pub + extra,
                 self.view.runner.passage.outer_ice_block,
                 &mut stored,
+                &mut grip,
             )?;
         }
         if remaining < 0 {

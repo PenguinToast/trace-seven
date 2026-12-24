@@ -62,6 +62,32 @@ impl Seat<'_> {
         None
     }
 
+    /// Before developing, earn income that refunds its entire action.
+    /// A known replacement in HQ cannot earn the same title reward twice.
+    /// Re-plan after payment. This may unlock a previously missing play.
+    pub(super) fn refunded_income(&self, next: &Offer) -> Option<usize> {
+        if self.level != ARCHITECT || rules(next).is_some_and(|d| d.requires_first_action()) {
+            return None;
+        }
+        self.view.offers.iter().position(|a| {
+            if a.kind != "play" || a.server.is_some() || !legal(a) {
+                return false;
+            }
+            let Some(id) = a.id else { return false };
+            let Some(d) = definition(id) else {
+                return false;
+            };
+            matches!(d.play, [Effect::Gain(n)] if i64::from(*n) > cost(a))
+                && matches!(effects(id, Event::FirstPlayOfTitle).next(),
+                  Some(Effect::GainClicks(n)) if i64::from(n) >= a.click_cost.max(1))
+                && !self
+                    .memory
+                    .title_rewards
+                    .iter()
+                    .any(|(turn, title)| *turn == self.view.turn && *title == id.card().title)
+        })
+    }
+
     /// Improve a basic credit, or fund a paid layer of ice before its
     /// installation fee would put the transaction out of reach.
     pub(crate) fn fund_corp_action(&self, index: usize) -> Option<usize> {
@@ -199,6 +225,9 @@ impl Seat<'_> {
     }
 
     pub(crate) fn support_action(&self, a: &Offer) -> Option<i64> {
+        if let Some(rank) = self.free_ice_counter(a) {
+            return Some(rank);
+        }
         if let Some(rank) = self.salvage(a) {
             return Some(rank);
         }
@@ -244,9 +273,7 @@ impl Seat<'_> {
                 // out of one-click scoring and defense searches.
                 return Some(self.net_income_priority(net - (a.click_cost - 1).max(0)));
             }
-            if d.ai
-                .iter()
-                .any(|h| matches!(h, Hint::NetIncome | Hint::IncomeCount(_)))
+            if resources::dividend(d).is_some() || d.ai.iter().any(|h| matches!(h, Hint::NetIncome))
             {
                 return Some(self.net_income_priority(self.cash_gain(a)));
             }

@@ -12,6 +12,27 @@ use trace7_rules::{
 };
 
 #[test]
+fn preserve_a_forced_wall_unless_it_spends_the_remote_score() {
+    use trace7_rules::Side::Runner;
+    for credits in [3, 4] {
+        let mut t = Office::standard();
+        let wall = t.put("ice_wall", "rd");
+        t.put("project_beale", "new");
+        t.game.corp.credits = credits;
+        t.game.side = Runner;
+        t.game.active = Runner;
+        t.game.runner.clicks = 1;
+        t.add("forged_activation_orders");
+        t.choose(|a| a.id == trace7_rules::id("forged_activation_orders").ok());
+        t.apply(Action::Select(wall));
+        let keep = credits == 4;
+        assert_eq!(t.step().answer, Some(keep));
+        assert_eq!(t.game.corp.credits, 3);
+        assert_eq!(t.piece(wall).rezzed, keep);
+    }
+}
+
+#[test]
 fn next_design_protects_rd_before_refilling_an_agenda_free_opening_hand() {
     let mut t = Office::deal("opening", "reboot-precon-17", "reboot-precon-6");
     let corp = &mut t.game.corp;

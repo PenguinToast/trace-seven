@@ -82,6 +82,44 @@ fn reach_exit(p: &mut Pilot) {
 }
 
 #[test]
+fn let_the_stop_fire_if_passing_a_broken_barrier_would_flatline() {
+    for grip in [0, 1] {
+        let mut p = access_position(json!({
+            "runner":{"credits":9,"hand":vec!["sure_gamble";grip]},
+            "rig":["corroder"],
+            "servers":[{"id":"remote1","ice":[{"id":"kakugo","rezzed":true}],"root":["project_vitruvius"]}]
+        }));
+        p.game.runner.points = p.game.goal - 2;
+        p.game.server_mut("remote1").unwrap().root[0].faceup = true;
+        p.opponent = List::from([
+            (id("kakugo").unwrap(), 1),
+            (id("project_vitruvius").unwrap(), 1),
+        ]);
+        // Commit to the approach to exercise the live encounter even
+        // when the launch planner would first pay for a draw.
+        p.apply(Action::Run("remote1".into()));
+        settle(&mut p);
+        assert_eq!(p.game.winner, (grip == 1).then_some(Runner));
+        if grip == 0 {
+            assert_eq!(p.game.runner.credits, 9);
+        }
+    }
+}
+
+#[test]
+fn jack_out_before_known_lethal_pass_damage_on_the_inner_barrier() {
+    let mut p = access_position(json!({
+        "runner":{"credits":9,"hand":[]},"rig":["corroder"],
+        "servers":[{"id":"rd","ice":[{"id":"kakugo","rezzed":true},{"id":"ice_wall","rezzed":false}]}]
+    }));
+    p.apply(Action::Run("rd".into()));
+    reach_exit(&mut p);
+    assert_eq!(p.step().kind, "jack-out");
+    settle(&mut p);
+    assert!(p.game.winner.is_none());
+}
+
+#[test]
 fn bank_between_attacks_when_the_first_breach_is_already_funded() {
     let mut p = access_position(json!({
         "clicks":3,

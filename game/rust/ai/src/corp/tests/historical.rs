@@ -735,3 +735,171 @@ fn preserve_the_mandatory_draw_even_after_a_free_search_grant() {
     assert!(t.scored(score));
     assert_eq!(t.game.corp.deck[0].uid, guard);
 }
+
+#[test]
+fn searches_and_granted_installations_keep_the_target_that_wins_now() {
+    for search in ["fast_track", "interns"] {
+        let mut t = Office::standard();
+        let grid = t.live("sansan_city_grid", "new");
+        let cost = if search == "fast_track" { 1 } else { 2 };
+        let operation = t.add(search);
+        let win = if cost == 1 {
+            let p = t.top("hostile_takeover");
+            t.top("project_atlas");
+            t.own = pool(&[
+                ("hedge_fund", 8),
+                ("project_atlas", 1),
+                ("hostile_takeover", 1),
+                ("sansan_city_grid", 1),
+                (search, 1),
+            ]);
+            p
+        } else {
+            discard(&mut t, "project_atlas");
+            discard(&mut t, "hostile_takeover")
+        };
+        t.game.corp.points = t.game.goal - 1;
+        t.game.corp.credits = 5;
+        t.game.corp.clicks = 3;
+        assert_eq!(t.pick().card, t.handle(operation), "{search}");
+        turn(&mut t, 3);
+        assert!(t.scored(win), "{search} via {:?}", t.site(grid));
+    }
+}
+
+#[test]
+fn returning_income_to_hq_needs_another_click_and_the_upfront_fee() {
+    let mut t = Office::standard();
+    let operation = t.add("archived_memories");
+    discard(&mut t, "restructure");
+    let gain = discard(&mut t, "hedge_fund");
+    for (clicks, cash) in [(1, 5), (2, 4)] {
+        t.game.corp.clicks = clicks;
+        t.game.corp.credits = cash;
+        assert_ne!(t.pick().card, t.handle(operation));
+    }
+    t.game.corp.clicks = 2;
+    t.game.corp.credits = 5;
+    assert_eq!(t.act().card, t.handle(operation));
+    assert!(t.in_hq(gain));
+    assert_eq!(t.pick().card, t.handle(gain));
+}
+
+#[test]
+fn load_an_active_guard_for_a_funded_transfer_next_turn() {
+    let mut t = Office::standard();
+    let donor = t.live("lotus_field", "rd");
+    let score = t.add("project_atlas");
+    let grant = t.add("dedication_ceremony");
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 5;
+    assert_ne!(t.pick().card, t.handle(grant));
+    t.add("trick_of_light");
+    assert_eq!(t.act().card, t.handle(grant));
+    assert_eq!(t.piece(donor).advancement, 3);
+    t.next_turn();
+    turn(&mut t, 3);
+    assert!(t.scored(score));
+    assert_eq!(t.piece(donor).advancement, 1);
+}
+
+#[test]
+fn a_searched_agenda_uses_the_same_transfer_and_discount_as_an_hq_agenda() {
+    let mut t = Office::standard();
+    t.live("sansan_city_grid", "new");
+    let donor = t.live("ice_wall", "hq");
+    let search = t.add("fast_track");
+    t.add("trick_of_light");
+    let win = t.top("project_atlas");
+    t.top("hostile_takeover");
+    t.own = pool(&[
+        ("hedge_fund", 8),
+        ("project_atlas", 1),
+        ("hostile_takeover", 1),
+        ("sansan_city_grid", 1),
+        ("ice_wall", 1),
+        ("fast_track", 1),
+        ("trick_of_light", 1),
+    ]);
+    t.game.piece_mut(donor).unwrap().advancement = 2;
+    t.game.corp.points = t.game.goal - 2;
+    t.game.corp.credits = 5;
+    assert_eq!(t.pick().card, t.handle(search));
+    turn(&mut t, 3);
+    assert!(t.scored(win));
+}
+
+#[test]
+fn retrieve_the_missing_transfer_when_cash_cannot_pay_both_advances() {
+    let mut t = Office::standard();
+    let donor = t.live("ice_wall", "hq");
+    t.game.piece_mut(donor).unwrap().advancement = 2;
+    let search = t.add("archived_memories");
+    let win = t.add("hostile_takeover");
+    discard(&mut t, "trick_of_light");
+    discard(&mut t, "hedge_fund");
+    t.game.corp.points = t.game.goal - 1;
+    t.game.corp.credits = 1;
+    assert_eq!(t.pick().card, t.handle(search));
+    turn(&mut t, 3);
+    assert!(t.scored(win));
+}
+
+#[test]
+fn bank_a_last_click_search_at_defended_hq_for_a_score_next_turn() {
+    let mut t = Office::standard();
+    let search = t.add("fast_track");
+    let win = t.top("hostile_takeover");
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 5;
+    t.game.corp.points = t.game.goal - 1;
+    t.own = pool(&[
+        ("hedge_fund", 8),
+        ("hostile_takeover", 1),
+        ("fast_track", 1),
+    ]);
+    assert_ne!(t.pick().card, t.handle(search));
+    t.live("lotus_field", "hq");
+    t.own.insert(trace7_rules::id("lotus_field").unwrap(), 1);
+    assert_eq!(t.act().card, t.handle(search));
+    assert!(t.in_hq(win));
+    t.next_turn();
+    turn(&mut t, 3);
+    assert!(t.scored(win));
+}
+
+#[test]
+fn a_counter_tutor_keeps_all_three_clicks_for_the_winning_score() {
+    let mut t = Office::standard();
+    let mut tutor = t.copy("project_atlas");
+    tutor.faceup = true;
+    tutor.agenda = 1;
+    let card = tutor.uid;
+    t.game.corp.scored.push(tutor);
+    let win = t.top("hostile_takeover");
+    t.own = pool(&[
+        ("hedge_fund", 8),
+        ("hostile_takeover", 1),
+        ("project_atlas", 1),
+    ]);
+    t.game.corp.points = t.game.goal - 1;
+    t.game.corp.credits = 2;
+    assert_eq!(t.pick().card, t.handle(card));
+    turn(&mut t, 3);
+    assert!(t.scored(win));
+    assert_eq!(t.piece(card).agenda, 0);
+}
+
+#[test]
+fn first_title_refund_unlocks_an_operation_but_a_second_copy_costs_an_action() {
+    let mut t = Office::new();
+    t.add("subliminal_messaging");
+    t.add("subliminal_messaging");
+    t.add("hedge_fund");
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 4;
+    assert_eq!(t.act().id.unwrap().name(), "subliminal_messaging");
+    assert_eq!(t.game.corp.clicks, 1);
+    assert_eq!(t.act().id.unwrap().name(), "hedge_fund");
+    assert_eq!(t.game.corp.credits, 9);
+}

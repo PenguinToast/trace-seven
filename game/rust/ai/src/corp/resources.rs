@@ -2,7 +2,171 @@
 use super::*;
 use trace7_rules::cards::{CorpEffect, Event, effects};
 
+/// Conditional credits collected when an operation resolves. Its printed
+/// play cost and any ordinary payout are accounted for separately.
+#[derive(Clone, Copy)]
+pub(super) enum Dividend {
+    Hand,
+    Rooms,
+    Rezzed,
+    Advanced(i16),
+    Ice(&'static Definition),
+}
+
+fn ice_payment(d: &Definition) -> Option<(&trace7_rules::cards::selection::Target, i16)> {
+    use trace7_rules::cards::selection::Destination;
+    let target = d.target()?;
+    let Destination::AdvancementCredits { per, trash: false } = target.destination else {
+        return None;
+    };
+    (!target.remote_root && target.owner == Some(trace7_rules::Side::Corp)).then_some((target, per))
+}
+
+pub(super) fn dividend(d: &'static Definition) -> Option<Dividend> {
+    use trace7_rules::cards::behavior::Count;
+    d.ai.iter()
+        .find_map(|h| match h {
+            Hint::IncomeCount(Count::Hq) => Some(Dividend::Hand),
+            Hint::IncomeCount(Count::RootedRemotes) => Some(Dividend::Rooms),
+            Hint::IncomeCount(Count::RezzedIce) => Some(Dividend::Rezzed),
+            Hint::AdvancedIncome(rate) => Some(Dividend::Advanced(*rate)),
+            _ => None,
+        })
+        .or_else(|| ice_payment(d).map(|_| Dividend::Ice(d)))
+}
+
 impl Seat<'_> {
+    /// The caller supplies the number of cards remaining in HQ at payout.
+    pub(super) fn dividend_value(&self, dividend: Dividend, hq: i64) -> i64 {
+        let servers = &self.view.servers;
+        match dividend {
+            Dividend::Hand => hq,
+            Dividend::Rooms => servers
+                .iter()
+                .filter(|s| !trace7_rules::run::central(&s.id) && !s.root.is_empty())
+                .count() as i64,
+            Dividend::Rezzed => servers
+                .iter()
+                .flat_map(|s| &s.ice)
+                .filter(|ice| ice.rezzed)
+                .count() as i64,
+            Dividend::Advanced(rate) => {
+                let installed = servers.iter().flat_map(|s| s.root.iter().chain(&s.ice));
+                let cards = installed
+                    .chain(&self.view.rig)
+                    .filter(|p| p.counters.advancement > 0)
+                    .count();
+                i64::from(rate) * cards as i64
+            }
+            Dividend::Ice(d) => self.ice_dividend(d, None).unwrap_or_default(),
+        }
+    }
+
+    pub(crate) fn ice_candidate<'a>(
+        &'a self,
+        p: &'a Seen,
+    ) -> Option<trace7_rules::cards::selection::Candidate<'a>> {
+        use trace7_rules::cards::selection::Candidate;
+        Some(Candidate {
+            card: printed(p)?,
+            rezzed: p.rezzed,
+            attacked: false,
+            source: false,
+            same_print: false,
+            advanceable: !p.suppressed && rules(p).is_some_and(|d| d.advanceable(p.rezzed)),
+            advancement: p.counters.advancement as i16,
+            can_score: false,
+            power: p.counters.power as i16,
+            faceup: p.rezzed,
+            runner_faction: &self.view.runner.identity?.card().faction,
+            margin: 0,
+            tags: card_tags(self.view.runner.effective_tags()),
+        })
+    }
+
+    /// A locked advancement grant on ice can secure a server now or
+    /// supply a held transfer next turn. The lock follows the original
+    /// target, not the agenda that later receives its counters.
+    pub(crate) fn ice_grant(&self, d: &Definition, copy: Option<&str>, fee: i64) -> Option<i64> {
+        use trace7_rules::cards::selection::Destination;
+        if self.level != ARCHITECT {
+            return None;
+        }
+        let target = d.target()?;
+        let Destination::AdvanceAndLock(n) = target.destination else {
+            return None;
+        };
+        if target.remote_root || target.owner.is_some_and(|side| !side.is_corp()) {
+            return None;
+        }
+        let n = i64::from(n);
+        let bank = self.credits - fee;
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| s.ice.iter().map(move |p| (s, p)))
+            .filter(|(_, p)| copy.is_none_or(|uid| p.uid == uid))
+            .filter_map(|(site, p)| {
+                if !(target.eligible)(self.ice_candidate(p)?) {
+                    return None;
+                }
+                let mut value = if self.preload_finish(p, n, bank, copy.is_none().then_some(d)) {
+                    88
+                } else {
+                    0
+                };
+                if p.rezzed
+                    && !p.suppressed
+                    && let Some(raised) = self.armored_after(p, site, n)
+                {
+                    let before = self.guard(site, bank);
+                    let after = self.coverage_with(
+                        site,
+                        bank,
+                        defense::Layer::Substitute {
+                            slot: p,
+                            alternative: &raised,
+                        },
+                    );
+                    if !before.stop && (after.stop || after.toll > before.toll) {
+                        value = value.max(42)
+                            + (after.toll - before.toll).clamp(0, 6)
+                            + 6 * i64::from(after.stop);
+                    }
+                }
+                Some(value)
+            })
+            .max()
+    }
+
+    /// Quote a payment on one physical ice, without selling the defense.
+    /// The operation chooses the best layer. Its picker quotes only the
+    /// nominated copy. Virtual advancement never increases this payment.
+    pub(crate) fn ice_dividend(&self, d: &Definition, copy: Option<&str>) -> Option<i64> {
+        self.ice_dividend_after(d, copy, |p| Some(p.counters.advancement))
+    }
+
+    pub(super) fn ice_dividend_after(
+        &self,
+        d: &Definition,
+        copy: Option<&str>,
+        balance: impl Fn(&Seen) -> Option<i64>,
+    ) -> Option<i64> {
+        let (target, per) = ice_payment(d)?;
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| &s.ice)
+            .filter(|p| copy.is_none_or(|uid| p.uid == uid))
+            .filter_map(|p| {
+                let mut candidate = self.ice_candidate(p)?;
+                let n = balance(p)?;
+                candidate.advancement = i16::try_from(n).ok()?;
+                (target.eligible)(candidate).then_some(n * i64::from(per))
+            })
+            .max()
+    }
+
     /// A net return of one credit is already available as a basic click.
     pub(super) fn net_income_priority(&self, net: i64) -> i64 {
         if net < 2 {

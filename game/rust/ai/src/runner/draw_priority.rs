@@ -3,6 +3,13 @@
 use super::*;
 use trace7_rules::cards::Target;
 
+pub(super) fn filters_draw(a: &trace7_rules::cards::Ability) -> bool {
+    matches!(a.cost, Cost::Click(1))
+        && a.extra.is_none()
+        && !a.once
+        && matches!(a.effects(), [Effect::DrawThenBottom(2)])
+}
+
 impl economy::Income {
     fn replaces_basic_click(self) -> bool {
         self.clicks == 1 && self.cost == 0 && self.credits == 1 && self.draw == 1
@@ -116,6 +123,36 @@ impl Seat<'_> {
         self.view.offers.iter().position(|a| {
             self.paid_draw(a)
                 .is_some_and(economy::Income::replaces_basic_click)
+        })
+    }
+
+    /// Drawing two and returning one keeps the same grip size while
+    /// letting us choose the better card. Don't consume a draw limit or
+    /// forfeit rewards from a basic draw.
+    pub(crate) fn filtered_draw(&self, basic: usize) -> Option<usize> {
+        let v = self.view;
+        let a = &v.offers[basic];
+        if a.kind != "draw"
+            || a.early_answer
+            || a.secondary
+            || self.corp()
+            || !self.practice
+            || self.level != ARCHITECT
+            || v.runner.deck < 2
+            || v.runner.draw_limit.is_some()
+            || v.runner.basic_draw_rewards != [0, 0]
+            || self.basic_cards(1) != 1
+        {
+            return None;
+        }
+        v.offers.iter().position(|a| {
+            a.kind == "ability"
+                && a.click_cost == 1
+                && cost(a) == 0
+                && !a.early_answer
+                && !a.secondary
+                && !a.play_warning
+                && a.direct_ability().is_some_and(filters_draw)
         })
     }
 

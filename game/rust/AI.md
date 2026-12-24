@@ -66,6 +66,15 @@ until that run ends. A successful-run reward can pay access costs but
 cannot fund the encounter before it. After each decision the planner
 rechecks the public defenses and remaining budget.
 
+A successful run can pay without any access. Price both possibilities
+when a breaker would forfeit the breach. A separate question is whether
+the Runner can live through the trip. [Pass triggers](ai/src/tolls.rs)
+can fire even after a full break or bypass. Both seats account for
+the damage. The forecast credits free prevention at most once on a
+route. Independent quotes for repeated visits may conservatively omit
+it. Recheck all available protection and a possible clean stop when
+the actual ice is revealed.
+
 The [Corp planner](ai/src/tactics/dig.rs) checks whether cards from R&D
 could complete an affordable score or damage sequence. It treats remembered
 cards at the top of R&D as fixed. For the remaining draws it samples
@@ -74,8 +83,28 @@ supports multiple plans. It rechecks the actual cards after each draw.
 The fast-score search and the live transfer prompt use the same supply
 of advancement counters. They protect agendas ready to score and prefer a
 non-agenda donor with equivalent supply. The recipient remains the goal
-until the operation resolves. A forecast includes at most one transfer
-from the current board, then replans from the remaining counters.
+until the operation resolves.
+
+To add a scoring tool, describe its effect, costs and legal targets on
+the card. The [score search](ai/src/corp/score.rs) composes those
+effects across different cards. Its [counter balances](ai/src/corp/score/balances.rs)
+track physical copies separately, including new grants, limited transfers
+and transfers of the entire supply. A payout based on counters uses the
+balances when that operation resolves. A grant can thus fund the fee for
+transferring those same counters if taking the payout leaves them in
+place. A second transfer needs counters left on a real donor. Cards spent
+from HQ reduce the hand available for subsequent fees and effects.
+
+[Searches and recovery](ai/src/corp/retrieval.rs), decisions to preload
+ice and decisions to keep an agenda in HQ use that same scoring query.
+Price the resulting hand, legal room, clicks and credits after the first
+action. Only a live first choice can be executed. Recheck the plan when
+the next menu arrives. Forecasts stop at nine steps or 384 expanded
+positions per target. They prefer one donor for a limited transfer and
+one eligible guard for a grant. They can miss lines involving a different
+order, unmodeled restrictions or a more complex target split. Test a
+new effect by playing through its prompts to the outcome and by removing
+one necessary resource or changing one target.
 
 For an advanced remote behind an access restriction, the
 [Runner](ai/src/runner/access_trace.rs) compares beating the trace now
@@ -546,6 +575,10 @@ one-based decision number to locate a finding.
   completed breach, redirect or changed lineup breaks the streak. The
   summary counts retries and streaks of three or more. Review the linked
   decisions for changed counters, resources and independent run payouts.
+* `lethal_on_run` records the launch and lethal decision numbers, grip
+  just after launch and final hit. It identifies the source only if the
+  same ice copy was already rezzed there. Look for usable draw clicks,
+  damage on passing and safe exits before assuming the loss was forced.
 * `optional` counts menus with an explicit decline, skip, unlabelled No
   or empty batch submission and at least one other choice. Each arm reports
   both counts and the first seed and step for each outcome. A key gives the

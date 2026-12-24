@@ -34,6 +34,9 @@ pub(crate) const fn patch<const STRENGTH: i16>() -> Definition {
 
 const PICK: Effect = selection(Selection::Installed { margin: 0 });
 
+const PORTFOLIO_INCOME: Count = Count::RootedRemotes;
+const EFFICIENCY_INCOME: Count = Count::RezzedIce;
+const ADVANCED_RATE: i16 = 2;
 const SHORTAGE_CLICKS: u8 = 2;
 
 pub(crate) const fn back_channels<const PER: i16>() -> Definition {
@@ -1399,8 +1402,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "diversified_portfolio",
         &Definition {
+            ai: &[Hint::IncomeCount(PORTFOLIO_INCOME)],
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.gain(Side::Corp, g.count(Count::RootedRemotes)))
+                Decision::Apply(|g| g.gain(Side::Corp, g.count(PORTFOLIO_INCOME)))
             })],
             ..Definition::EMPTY
         },
@@ -1540,8 +1544,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mass_commercialization",
         &Definition {
+            ai: &[Hint::NetIncome, Hint::AdvancedIncome(ADVANCED_RATE)],
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.gain(Side::Corp, 2 * g.count(Count::AdvancedCards)))
+                Decision::Apply(|g| {
+                    g.gain(Side::Corp, ADVANCED_RATE * g.count(Count::AdvancedCards))
+                })
             })],
             ..Definition::EMPTY
         },
@@ -1575,8 +1582,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "peak_efficiency",
         &Definition {
+            ai: &[Hint::IncomeCount(EFFICIENCY_INCOME)],
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.gain(Side::Corp, g.count(Count::RezzedIce)))
+                Decision::Apply(|g| g.gain(Side::Corp, g.count(EFFICIENCY_INCOME)))
             })],
             ..Definition::EMPTY
         },

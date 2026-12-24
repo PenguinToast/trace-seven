@@ -186,3 +186,24 @@ fn do_not_wait_behind_an_open_hq_or_a_rez_that_forfeits_winning_points() {
         );
     }
 }
+
+#[test]
+fn the_final_click_can_buy_a_first_scoring_room_for_a_known_agenda() {
+    let mut t = super::office::Office::standard();
+    t.game.corp.credits = 10;
+    t.game.runner.credits = 5;
+    t.game.corp.clicks = 1;
+    t.live("palisade", "hq");
+    let guard = t.add("palisade");
+    let agenda = t.add("send_a_message");
+    t.add("nico_campaign");
+    let chosen = t.act();
+    assert_eq!(chosen.server.as_deref(), Some("new"), "{chosen:?}");
+    let room = t.site(guard);
+    t.next_turn();
+    t.turn(3);
+    assert_eq!(t.site(agenda), room);
+    t.next_turn();
+    t.turn(3);
+    assert!(t.scored(agenda));
+}

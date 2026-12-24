@@ -35,6 +35,8 @@ pub struct Memory {
     bluff: corp::Bluff,
     last_purge: Option<u32>,
     arranged_top: Option<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    title_rewards: Vec<(u32, String)>,
     runs: runs::Runs,
     knowledge: knowledge::Knowledge,
     intent: intent::Intent,
@@ -151,6 +153,7 @@ struct Seat<'a> {
     roll: Option<f64>,
     hand: &'a [Seen],
     retired: Option<&'a Seen>,
+    projected_install: Option<&'a Seen>,
     credits: i64,
     clicks: i64,
     level: u8,
@@ -175,6 +178,7 @@ impl Seat<'_> {
         self.view
             .rig
             .iter()
+            .chain(self.projected_install)
             .chain(self.view.servers.iter().flat_map(|s| &s.ice))
             // Releasing a program also removes the cards it hosts.
             .filter(|p| self.retired.is_none_or(|gone| p.uid != gone.uid))
@@ -429,6 +433,7 @@ impl<'a> Seat<'a> {
                 .filter(|roll| practice && (0.0..1.0).contains(roll)),
             hand: &view.hand,
             retired: None,
+            projected_install: None,
             credits: actor.credits,
             clicks: actor.clicks,
             level: ctx.level,
@@ -604,7 +609,15 @@ fn observe_choice(
     // A repeatable ability with the same draw and extra cash also starts
     // that plan. A recorded basic click must still preserve its intention.
     let proposed = plan.as_ref().map_or(pilot, |p| p.index);
-    let better = planning.then(|| seat.better_income(proposed)).flatten();
+    let proposed = if planning {
+        seat.draw_against_rez(proposed).unwrap_or(proposed)
+    } else {
+        proposed
+    };
+    let better = planning
+        .then(|| seat.better_income(proposed))
+        .flatten()
+        .or_else(|| seat.filtered_draw(proposed));
     let preferred = replay.or(better).unwrap_or(proposed);
     // Scripted moves are authoritative. Unscripted copies, exchanges
     // and paid windows can cycle at every tier. Only practice uses
@@ -627,6 +640,21 @@ fn observe_choice(
             memory.arranged_top = Seat::new(view, &memory, ctx)
                 .arranged_for_operations(selected)
                 .then_some(view.turn);
+        }
+        memory.title_rewards.retain(|(turn, _)| *turn == view.turn);
+        if selected.kind == "play"
+            && let Some(id) = selected.id
+            && trace7_rules::cards::effects(id, trace7_rules::cards::Event::FirstPlayOfTitle)
+                .next()
+                .is_some()
+            && !memory
+                .title_rewards
+                .iter()
+                .any(|(_, title)| *title == id.card().title)
+        {
+            memory
+                .title_rewards
+                .push((view.turn, id.card().title.clone()));
         }
         memory.bluff.remember(selected, ctx.own);
         if practice && selected.kind == "purge" {

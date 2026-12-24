@@ -201,7 +201,7 @@ impl Seat<'_> {
         prep: Preparation,
         first_value: f64,
     ) -> Option<Line> {
-        if !matches!(trip.pile, Pile::Rd { seen: 0 })
+        if prep.extra > 0 || !matches!(trip.pile, Pile::Rd { seen: 0 })
             || trip.first != 1
             || self.view.corp.deck < 2
             // Keep ordinary setup for after the first access. Spend a

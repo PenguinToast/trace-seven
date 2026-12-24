@@ -331,6 +331,39 @@ fn empty_breach_reveals_which_of_two_paid_centrals_wins() {
 }
 
 #[test]
+fn an_unseen_mill_is_a_fresh_access_until_archives_is_breached() {
+    let mut p = position(
+        json!({"clicks":3,
+            "runner":{"identity":"reboot_noise_hacker_extraordinaire","credits":7,
+              "hand":["datasucker","surfer","surfer","surfer","surfer"]},
+            "corp":{"deck":["project_atlas","hedge_fund"],"hand":["hedge_fund"]},
+            "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+        }),
+        json!({"project_atlas":1,"ice_wall":2,"hedge_fund":2}),
+    );
+    let before = p.observe();
+    p.memory.knowledge.observe(&before, ARCHITECT, true);
+    let mut uncertain = p.memory.clone();
+    p.choose(|o| o.kind == "play" && o.id == id("datasucker").ok());
+    settle(&mut p);
+    let mut v = p.observe();
+    p.memory.knowledge.observe(&v, ARCHITECT, true);
+    assert_eq!(p.memory.knowledge.unseen_mills(), 1);
+    // A simultaneous HQ move makes the source ambiguous.
+    v.hq_changes.count += 1;
+    uncertain.knowledge.observe(&v, ARCHITECT, true);
+    assert_eq!(uncertain.knowledge.unseen_mills(), 0);
+    let v = p.observe();
+    let bid = |m: &crate::Memory| Seat::new(&v, m, p.context()).run("archives", 0);
+    assert!(bid(&p.memory) > bid(&uncertain));
+    p.choose(|o| o.server.as_deref() == Some("archives") && o.kind == "run");
+    settle(&mut p);
+    let after = p.observe();
+    p.memory.knowledge.observe(&after, ARCHITECT, true);
+    assert_eq!(p.memory.knowledge.unseen_mills(), 0);
+}
+
+#[test]
 fn a_blind_archives_miss_can_strengthen_a_breaker_or_scout_a_later_run() {
     for tool in ["aumakua", "find_the_truth"] {
         let mut p = position(

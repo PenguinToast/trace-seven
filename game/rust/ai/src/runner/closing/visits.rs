@@ -27,6 +27,8 @@ struct Preparation {
     cash: i64,
     grip: i64,
     extra: usize,
+    one_shot: bool,
+    repeat: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -107,35 +109,72 @@ impl Seat<'_> {
             cash: 0,
             grip: 0,
             extra: 0,
+            one_shot: false,
+            repeat: 0,
         }];
+        let site = self.view.offers[run].server.as_deref().unwrap_or_default();
         for (i, a) in self.view.offers.iter().enumerate() {
-            if a.secondary || a.early_answer || a.play_warning || a.click_cost > 1 {
+            if a.secondary || a.early_answer || a.play_warning {
                 continue;
             }
-            let extra = if a.kind == "play" {
-                rules(a)
-                    .into_iter()
-                    .flat_map(|d| d.modifiers)
-                    .map(|m| {
-                        usize::from(m.breach_bonus(
-                            "hq",
-                            !self.view.runner.passage.breached_hq,
-                            |_| false,
-                        ))
-                    })
-                    .sum::<usize>()
-            } else {
-                0
+            // The basic trip already buys the run click and passage. Add
+            // only the event and prerequisites; width lasts one breach.
+            let mut event = |id: PrintId, fee: i64, clicks: i64| {
+                if let Some((_, name, extra)) = self.widening_event(id)
+                    && name == site
+                {
+                    plans.push(Preparation {
+                        first: i,
+                        clicks: clicks - 1,
+                        cash: -fee,
+                        grip: -i64::from(a.kind == "play"),
+                        extra,
+                        repeat: 0,
+                        one_shot: true,
+                    });
+                }
             };
-            if extra > 0 && !a.id.is_some_and(|p| self.installed(p.name())) {
-                plans.push(Preparation {
-                    first: i,
-                    clicks: 1,
-                    cash: -cost(a),
-                    grip: -1,
-                    extra,
-                });
+            if let Some(clicks) = self.replay_clicks(a) {
+                for id in self.view.runner.discard.iter().filter_map(|p| p.id) {
+                    if !self.hand.iter().any(|p| p.id == Some(id))
+                        && let Some(price) = id.card().cost
+                    {
+                        event(id, cost(a) + i64::from(price), clicks);
+                    }
+                }
+            } else if a.kind == "play"
+                && a.click_cost <= 1
+                && let Some(id) = a.id
+                && a.run_targets.iter().any(|s| s == site)
+            {
+                event(id, cost(a), 1);
+            }
+            if a.click_cost > 1 {
                 continue;
+            }
+            if a.kind == "play"
+                && let Some(d) = rules(a)
+            {
+                let extra =
+                    crate::runs::breach_width(d, site, !self.view.runner.passage.breached_hq)
+                        as usize;
+                let repeat = crate::runs::breach_width(d, site, false) as usize;
+                if extra > 0
+                    && a.id.is_some_and(|id| {
+                        !self.installed(id.name()) || self.widens_access(id.card(), d)
+                    })
+                {
+                    plans.push(Preparation {
+                        first: i,
+                        clicks: 1,
+                        cash: -cost(a),
+                        grip: -1,
+                        extra,
+                        one_shot: false,
+                        repeat,
+                    });
+                    continue;
+                }
             }
             let Some(p) = self.step(a) else { continue };
             if p.income <= 0 || p.install.is_some() {
@@ -147,7 +186,34 @@ impl Seat<'_> {
                 cash: p.income,
                 grip: -i64::from(p.used.is_some()),
                 extra: 0,
+                one_shot: false,
+                repeat: 0,
             });
+        }
+        // Pay for the approach and any steal after the installation.
+        // Take an offered payout first, while its activation is funded.
+        // The actual next menu is always priced again.
+        if self.clicks >= 2 {
+            let count = plans.len();
+            for i in 0..count {
+                let install = plans[i];
+                if install.extra == 0 || install.clicks + 2 > self.clicks {
+                    continue;
+                }
+                for j in 0..count {
+                    let fund = plans[j];
+                    if fund.cash <= 0 || fund.extra != 0 {
+                        continue;
+                    }
+                    plans.push(Preparation {
+                        first: fund.first,
+                        clicks: fund.clicks + install.clicks,
+                        cash: fund.cash + install.cash,
+                        grip: fund.grip + install.grip,
+                        ..install
+                    });
+                }
+            }
         }
         if let Some(draw) = self
             .view
@@ -203,7 +269,9 @@ impl Seat<'_> {
         }
         let after = self.memory.runs.follow_steal(v);
         let offered = crate::runs::run_plan(selected);
-        if offered.is_some_and(|plan| plan.extra_access != Access::None) {
+        if offered.is_some_and(|plan| plan.extra_access != Access::None)
+            && selected.id.and_then(|id| self.widening_event(id)).is_none()
+        {
             return None;
         }
         let mut best: Option<(Central, Line)> = None;
@@ -326,7 +394,17 @@ impl Seat<'_> {
         if size <= known
             || rd
                 && self.memory.runs.repeated(v, name, self.level, true, false)
-                && (known == 0 || known >= first)
+                && (known == 0
+                    || known >= first
+                        && !v
+                            .offers
+                            .iter()
+                            .position(|a| a.kind == "run" && a.server.as_deref() == Some(name))
+                            .is_some_and(|run| {
+                                self.preparations(run)
+                                    .iter()
+                                    .any(|prep| first + prep.extra > known)
+                            }))
         {
             return None;
         }
@@ -381,12 +459,11 @@ impl Seat<'_> {
         // The two single-card branch model cannot price a newly drawn
         // multiaccess option. Compare every affordable width on that menu.
         let preparations = self.preparations(trip.run);
-        let wider = matches!(trip.pile, Pile::Hq { .. })
-            && preparations.iter().any(|p| {
-                p.extra > 0
-                    && p.clicks + trip.pass.clicks <= self.clicks
-                    && self.credits + p.cash >= trip.pass.credits
-            });
+        let wider = preparations.iter().any(|p| {
+            p.extra > 0
+                && p.clicks + trip.pass.clicks <= self.clicks
+                && self.credits + p.cash >= trip.pass.credits
+        });
         if !wider && let Some(quote) = self.progress_quote(trip, warm) {
             return self.progress_plan(quote, trip, pilot, warm, refill);
         }
@@ -399,14 +476,12 @@ impl Seat<'_> {
             VISITS
         };
         for prep in preparations {
-            if refill && prep.first != pilot
-                || prep.extra > 0 && matches!(trip.pile, Pile::Rd { .. })
-            {
+            if refill && prep.first != pilot {
                 continue;
             }
             let mut previous = None;
             for visits in 1..=max {
-                if prep.first == trip.run
+                if (prep.first == trip.run || prep.extra > 0)
                     && trip.alternative.is_none()
                     && !self.can_repeat_layers(trip.site, visits)
                 {
@@ -428,7 +503,7 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                if !warm && visits == 1 && !(same && prep.extra > 0) {
+                if !warm && visits == 1 && prep.extra == 0 {
                     continue;
                 }
                 if !warm && !same && value <= pilot_score + 0.25 {
@@ -469,7 +544,8 @@ impl Seat<'_> {
     /// a better income ability, and a winning steal saves the click. The
     /// first breach must already be safe with at least the final budget.
     fn can_defer_credit(&self, trip: &Trip<'_>, prep: Preparation, visits: usize) -> bool {
-        if visits < 2
+        if prep.extra > 0
+            || visits < 2
             || self.view.offers[prep.first].kind != "credit"
             || trip.pass.credits < prep.cash
             || self.credits < trip.pass.credits
@@ -506,7 +582,11 @@ impl Seat<'_> {
             cash += saved.min((trip.pass.credits - cost(&self.view.offers[trip.run])).max(0));
             grip -= damage;
         }
-        if actions > self.clicks || cash < 0 || grip < 0 {
+        if actions > self.clicks
+            || cash < 0
+            || grip < 0
+            || prep.extra > 0 && self.central_danger(&trip.site.id, grip).is_some()
+        {
             return None;
         }
         let pool = self.prize_pool(trip.site, cash, self.clicks - actions, grip)?;
@@ -514,10 +594,16 @@ impl Seat<'_> {
             return None;
         }
         let win = match trip.pile {
-            Pile::Hq { size, held } => {
-                pool.hq_chances(size, held, trip.first + prep.extra, trip.repeat)[visits - 1]
-            }
-            Pile::Rd { .. } => pool.win(trip.pile, trip.first),
+            Pile::Hq { size, held } => pool.hq_chances(
+                size,
+                held,
+                trip.first + prep.extra,
+                trip.repeat + prep.repeat,
+            )[visits - 1],
+            Pile::Rd { .. } => pool.win(
+                trip.pile,
+                (trip.first + prep.extra).min(self.view.corp.deck.max(0) as usize),
+            ),
         };
         // A projected draw above hand size can absorb a hit, but the
         // excess isn't a lasting rebate on a missed line.
@@ -527,7 +613,7 @@ impl Seat<'_> {
             credits: self.credits - cash,
             cards: self.hand.len() as i64 - kept,
         }
-        .sequence_cost(self, visits, prep.extra > 0);
+        .sequence_cost(self, visits, prep.extra > 0 && !prep.one_shot);
         Some(win * (WIN - 0.25 * n as f64) - (1. - win) * spent)
     }
 }

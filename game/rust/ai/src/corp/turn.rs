@@ -192,6 +192,7 @@ impl Seat<'_> {
         }
         let roots = || self.view.servers.iter().flat_map(|s| &s.root);
         let installed = roots().find(|p| Some(&p.uid) == a.card.as_ref())?;
+        let price = self.funded_root(a).map_or(a.rez_pool_cost(), |(n, _)| n);
         if d.triggers.iter().any(|t| {
             matches!(
                 t.preview_key(),
@@ -210,7 +211,7 @@ impl Seat<'_> {
                     true,
                     self.view.corp.deck - roots().map(committed_draws).sum::<i64>(),
                 ) && (b.draw == 0 || !self.spends_last_turns(b.draw))
-                    && !self.breaks_reserve(self.credits - a.rez_pool_cost() + b.credits, None)
+                    && !self.breaks_reserve(self.credits - price + b.credits, None)
             });
             return Some(if before && usable { 80 } else { 0 });
         }
@@ -220,7 +221,7 @@ impl Seat<'_> {
             return Some(
                 if before
                     && self.view.corp.deck >= 2
-                    && !self.breaks_reserve(self.credits - a.rez_pool_cost(), None)
+                    && !self.breaks_reserve(self.credits - price, None)
                 {
                     70
                 } else {
@@ -267,7 +268,7 @@ impl Seat<'_> {
         if active && self.view.window == Some("end-window") && triggered(Event::TurnEnded) {
             return Some(80);
         }
-        if before && let Some(useful) = self.use_damage_asset(installed, a.rez_pool_cost()) {
+        if before && let Some(useful) = self.use_damage_asset(installed, price) {
             return Some(if useful { 70 } else { 0 });
         }
         // Campaigns, direct income and conditional payouts share the same
@@ -287,13 +288,13 @@ impl Seat<'_> {
             if payout <= 0
                 || draws > 0
                     && self.view.corp.deck <= draws + roots().map(committed_draws).sum::<i64>()
-                || self.breaks_reserve(self.credits - a.rez_pool_cost() + payout, None)
+                || self.breaks_reserve(self.credits - price + payout, None)
             {
                 return Some(0);
             }
             // Spend scarce cash on the best immediate return first. Reprice
             // the rest on the next prompt, including their mandatory draws.
-            return Some(80 + 4 * payout - a.rez_pool_cost());
+            return Some(80 + 4 * payout - price);
         }
         None
     }

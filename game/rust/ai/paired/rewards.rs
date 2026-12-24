@@ -19,6 +19,9 @@ pub(super) struct Audit {
     better_income: Vec<serde_json::Value>,
     remote_returns: Vec<RemoteReturn>,
     repeated_stops: Vec<serde_json::Value>,
+    lethal_on_run: Option<serde_json::Value>,
+    #[serde(skip)]
+    launch: Option<(u32, usize, BTreeMap<u64, PrintId>)>,
     #[serde(skip)]
     attempt: Option<(String, Stops)>,
     #[serde(skip)]
@@ -169,9 +172,28 @@ struct Stops {
 }
 
 impl Audit {
-    pub(super) fn run_event(&mut self, g: &Game, fact: &Occurrence, step: u32) {
+    pub(super) fn run_event(
+        &mut self,
+        g: &Game,
+        fact: &Occurrence,
+        step: u32,
+        source: Option<u64>,
+    ) {
         match fact {
             Occurrence::RunStarted { server, .. } => {
+                // Identify the exact public layer even on a partly
+                // concealed server. Never serialize the physical handle.
+                self.launch = g.server(server).map(|s| {
+                    (
+                        step,
+                        g.runner.hand.len(),
+                        s.ice
+                            .iter()
+                            .filter(|p| p.rezzed)
+                            .map(|p| (p.handle, p.id))
+                            .collect(),
+                    )
+                });
                 self.attempt = revealed(g, server).map(|ice| {
                     (
                         server.clone(),
@@ -186,6 +208,18 @@ impl Audit {
                     self.stopped.remove(server);
                 }
             }
+            Occurrence::Damage {
+                lethal: true,
+                amount,
+                ..
+            } => {
+                if let Some((run, grip, visible)) = &self.launch {
+                    self.lethal_on_run = Some(serde_json::json!({
+                        "run":run, "end":step, "grip":grip, "amount":amount,
+                        "rezzed_ice":source.and_then(|h|visible.get(&h))
+                    }));
+                }
+            }
             Occurrence::Redirected { from, server, .. } => {
                 self.attempt = None;
                 self.stopped.remove(from);
@@ -197,6 +231,7 @@ impl Audit {
                 ice_ahead,
                 ..
             } => {
+                self.launch = None;
                 let Some((site, mut current)) = self.attempt.take() else {
                     return;
                 };

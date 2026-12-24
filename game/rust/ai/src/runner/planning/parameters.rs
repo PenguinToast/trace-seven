@@ -119,7 +119,7 @@ impl<'a> Line<'a> {
             )?;
             spend.cards += pass.cards;
             spend.clicks += pass.clicks;
-            spend.credits += pass.credits;
+            spend.credits += pass.credits + tolls::passing(self.site);
         }
         spend.credits = (spend.credits - seat.view.corp.bad_pub).max(0);
         let (program, choice) = if let Some(h) = &self.virus {

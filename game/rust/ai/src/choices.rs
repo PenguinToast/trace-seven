@@ -115,14 +115,33 @@ impl Seat<'_> {
             return -1;
         }
         let denial = installed.map_or(0., |(server, source)| self.remote_denial(server, source));
-        // The access face can be an alias with no live balances.
-        let known = root
-            .filter(|p| p.id.is_some() && p.id == accessed.id)
-            .unwrap_or(accessed);
         if a.access_source {
-            return self.tool_score(known, site, fee, a.trash_grip, a.trash_draw, denial);
+            let bid = self.tool_score(accessed, site, fee, a.trash_grip, a.trash_draw, denial);
+            // A charge can remove even a card without a printed trash
+            // price. A safe steal or a free ordinary trash still wins.
+            if self.level == ARCHITECT
+                && !site
+                && cost(a) == 0
+                && a.trash_grip == 0
+                && a.trash_draw == 0
+            {
+                let lane = self.view.access_server.as_deref();
+                let renewed = lane == Some("rd")
+                    && !self.view.run_bottom_access
+                    && self.view.corp.deck > 1
+                    && self.clicks > 0
+                    && self.server("rd").ice.is_empty();
+                let denied = matches!(lane, Some("hq" | "rd"))
+                    && (printed(accessed).is_some_and(|c| c.kind == Kind::Agenda)
+                        || lane == Some("hq")
+                            && printed(accessed).is_some_and(|c| c.kind == Kind::Operation));
+                if renewed || denied {
+                    return bid.max(80);
+                }
+            }
+            return bid;
         }
-        self.denial_score(self.trash_value(known, site), fee, self.credits, denial)
+        self.denial_score(self.trash_value(accessed, site), fee, self.credits, denial)
     }
 
     pub(super) fn trash_value(&self, accessed: &Seen, site: bool) -> i64 {
@@ -276,7 +295,7 @@ impl Seat<'_> {
         if let Some(score) = self.anti_retaliation(card, installed, grip) {
             return Some(score);
         }
-        if installed && self.protects_scoring_lock(card) {
+        if installed && (self.protects_scoring_lock(card) || self.lethal_score_source(card, grip)) {
             return Some(300);
         }
         let wins = rules(card).is_some_and(|d| {
@@ -372,12 +391,15 @@ impl Seat<'_> {
                     }
                     let grip =
                         self.hand.len() as i64 - i64::from(a.trash_grip) - i64::from(a.return_grip);
+                    // Use the stable installation for both tactical and economic
+                    // bids, including unrezzed cards revealed only to this seat.
                     let face = root.filter(|p| p.print() == card.print()).unwrap_or(card);
                     if let Some(value) = self.tactical_trash(face, installed, grip) {
                         return value;
                     }
+                    return self.access_trash_score(a, face);
                 }
-                accessed.map_or(0, |card| self.access_trash_score(a, card))
+                0
             }
             _ => 0,
         }

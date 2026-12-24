@@ -468,3 +468,18 @@ fn activate_only_the_unprotected_turn_bonus() {
     assert!(t.piece(bare).rezzed);
     assert!(!t.piece(protected).rezzed);
 }
+
+#[test]
+fn buy_an_account_when_it_funds_a_payout_without_losing_the_score() {
+    for (name, funded) in [("mumba_temple", true), ("dedicated_server", false)] {
+        let mut t = beginning();
+        let account = t.put(name, "new");
+        let payout = t.put("pad_campaign", "new");
+        t.put("off_the_books", "new");
+        t.game.corp.credits = 3;
+        through(&mut t, in_actions);
+        assert_eq!(t.piece(account).rezzed, funded);
+        assert_eq!(t.piece(payout).rezzed, funded);
+        assert_eq!(t.game.corp.credits, 3);
+    }
+}

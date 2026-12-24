@@ -337,3 +337,25 @@ fn avoid_a_last_click_tag_if_the_list_has_tag_damage() {
         assert_eq!(t.pick().id == id(resource).ok(), !damage)
     }
 }
+
+#[test]
+fn use_the_scored_counter_to_seed_an_ice_or_complete_a_held_transfer() {
+    for transfer in [false, true] {
+        let mut t = Office::standard();
+        let first = t.put("ice_wall", "hq");
+        let second = t.put("ice_wall", "rd");
+        t.game.piece_mut(second).unwrap().advancement = 1;
+        let source = super::forfeit::scored(&mut t, "firmware_updates");
+        t.game.piece_mut(source).unwrap().agenda = 3;
+        if transfer {
+            t.add("trick_of_light");
+        }
+        let before = (t.game.corp.clicks, t.game.corp.credits);
+        let expected = t.handle(source);
+        assert_eq!(t.step().card, expected);
+        let expected = t.handle(if transfer { second } else { first });
+        assert_eq!(t.step().card, expected);
+        assert_eq!((t.game.corp.clicks, t.game.corp.credits), before);
+        assert_eq!(t.game.piece(source).unwrap().agenda, 2);
+    }
+}

@@ -111,6 +111,7 @@ impl Seat<'_> {
                     pending_install: false,
                 }),
                 Some(w.held),
+                BreakGoal::Access,
             )?;
             if path.pending_install {
                 return None;
@@ -243,6 +244,7 @@ impl Seat<'_> {
         let w = self.encounter_wallet(site);
         let mut harm = Harm::default();
         for &i in unbroken {
+            harm.tags += Self::decoder_pass_tags(ice, i);
             let Some(row) = ice.subs.get(i) else {
                 return false;
             };
@@ -277,6 +279,19 @@ impl Seat<'_> {
         }
         let mut harm = Harm::default();
         for (n, i) in candidates.into_iter().enumerate() {
+            // Approach already charges the pass when no funded decoder
+            // exists. Count only the additional tags from declining it.
+            let tags = Self::decoder_pass_tags(ice, i);
+            if tags > 0
+                && self.rig().any(|p| {
+                    printed(p).is_some_and(|c| c.has_subtype("decoder"))
+                        && self
+                            .breaker_price(p, ice)
+                            .is_some_and(|n| n <= w.cash + w.temporary)
+                })
+            {
+                harm.tags += tags;
+            }
             harm.add(&ice.subs[i])?;
             let rows = needed - n - 1;
             let fee = if rows == 0 {

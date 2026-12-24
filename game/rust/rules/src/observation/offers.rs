@@ -351,7 +351,20 @@ impl Board<'_> {
                 o.empty_purge = !g.has_purge_effect();
             }
             Name(id) => o.id = Some(*id),
-            Answer(yes) => o.answer(g, *yes),
+            Answer(yes) => {
+                o.answer(g, *yes);
+                if self.seat.is_corp()
+                    && let Some(prompt) = g.prompt
+                    && let Effect::RezOrTrash(cost) = prompt.effect
+                    && let Some(p) = g.piece(prompt.source)
+                {
+                    o.question = Some(trace7_cards::TurnQuestion::Instruction(prompt.effect));
+                    if *yes {
+                        o.credit_cost = cost.into();
+                        o.rez = self.rez_terms(p, cost);
+                    }
+                }
+            }
             Both(gain) => o.mode(if *gain { "gain-draw" } else { "draw-gain" }),
             Encounter(c) => o.encounter(self, *c),
             Funding(amount) | Bid(amount) | Deposit(amount) => o.amount = Some(i64::from(*amount)),

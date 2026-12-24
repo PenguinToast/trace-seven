@@ -38,6 +38,32 @@ fn play(p: &mut Pilot) {
 }
 
 #[test]
+fn trash_an_unrezzed_draw_engine_only_where_its_bonus_is_live() {
+    for protected in [false, true] {
+        let mut p = probe(
+            json!({"clicks":3,"runner":{"credits":3},
+                "corp":{"credits":0},
+                "servers":[{"id":"remote1","root":[{"id":"sensie_actors_union","rezzed":false}],
+                    "ice":if protected {json!([{"id":"ice_wall","rezzed":false}])} else {json!([])}}]
+            }),
+            json!({"sensie_actors_union":3,"ice_wall":3,"hedge_fund":3}),
+        );
+        enter(&mut p, "remote1");
+        settle(&mut p);
+        assert_eq!(
+            p.game
+                .corp
+                .discard
+                .iter()
+                .any(|c| c.id == id("sensie_actors_union").unwrap()),
+            !protected
+        );
+        assert_eq!(p.game.runner.credits, if protected { 3 } else { 1 });
+        assert_ne!(p.pick().server.as_deref(), Some("remote1"));
+    }
+}
+
+#[test]
 fn do_not_revisit_a_trap_when_access_cannot_steal_or_trash() {
     let mut p = probe(
         json!({"clicks":1,"servers":[{"id":"remote1","root":["ganked","pad_campaign"],"ice":[{"id":"ansel_1_0","rezzed":true}]}]}),
@@ -416,17 +442,29 @@ fn attack_this_turn(p: &mut Pilot) {
 
 #[test]
 fn portable_bypass_opens_a_central_before_spending_clicks_on_more_cards() {
-    let mut p = probe(
-        json!({"clicks":4,"runner":{"credits":23,"hand":["malandragem","hermes","lie_low","hermes","malandragem"]},
+    for vulnerable in [false, true] {
+        let mut p = probe(
+            json!({"clicks":4,"rig":if vulnerable {vec!["datasucker"]}else{vec![]},"runner":{"credits":23,"hand":["malandragem","hermes","lie_low","hermes","malandragem"]},
             "corp":{"identity":"leo_construction_labor_solutions","hand":["hedge_fund"],"deck":["offworld_office","hedge_fund"]},
             "servers":[{"id":"rd","ice":[{"id":"bumi_1_0","rezzed":true}]},{"id":"hq","ice":[{"id":"bran_1_0","rezzed":true}]}]}),
-        json!({"offworld_office":1,"hedge_fund":2,"bumi_1_0":1,"bran_1_0":1}),
-    );
-    p.game.corp.points = 3;
-    assert_eq!(p.step().id, id("malandragem").ok());
-    play(&mut p);
-    attack_this_turn(&mut p);
-    assert_eq!(p.game.rig[0].power, 1);
+            json!({"offworld_office":1,"hedge_fund":2,"bumi_1_0":1,"bran_1_0":1}),
+        );
+        p.game.corp.points = 3;
+        let first = p.step();
+        // With no installed programs, one click buys off the core
+        // damage. With a valuable program at risk, buy the bypass.
+        if vulnerable {
+            assert_eq!(first.id, id("malandragem").ok());
+        } else {
+            assert_eq!(first.server.as_deref(), Some("rd"), "{first:?}");
+        }
+        play(&mut p);
+        attack_this_turn(&mut p);
+        assert_eq!(p.game.runner.core, 0);
+        if vulnerable {
+            assert_eq!(p.game.rig[1].power, 1);
+        }
+    }
 }
 
 #[test]
@@ -532,4 +570,65 @@ fn collect_the_success_bonus_at_full_memory() {
     play(&mut p);
     assert_eq!(p.game.runner.identity.face, 1);
     assert_eq!(p.game.runner.credits, before + 1);
+}
+
+#[test]
+fn inspect_before_the_last_run_and_spend_the_rebate_only_for_a_prize() {
+    for (head, known, attack) in [
+        ("napd_contract", false, true),
+        ("napd_contract", true, true),
+        ("hedge_fund", false, false),
+    ] {
+        let mut p = probe(
+            json!({
+                "clicks":1, "runner":{"credits":3,"hand":["corroder","corroder","corroder"]},
+                "rig":["spy_camera","tech_trader"],
+                "corp":{"hand":["hedge_fund"],"deck":[head]}
+            }),
+            json!({"hedge_fund":9,"napd_contract":1}),
+        );
+        p.game.runner.points = 4;
+        if known {
+            p.memory = p.memory.observed(&p.observe());
+            p.memory.knowledge.remember_public(&[head], &[]);
+        }
+        // A pure action phase has already closed the paid window.
+        p.game.phase = Phase::Response;
+        if !known {
+            p.game.combine().unwrap();
+        }
+        let first = p.step();
+        assert_eq!(first.id, id("spy_camera").ok(), "{first:?}");
+        assert_eq!(first.click_cost, 0);
+        settle(&mut p);
+        assert_eq!(p.game.runner.credits, 4);
+        let next = p.pick();
+        assert_eq!(
+            next.kind == "run" && next.server.as_deref() == Some("rd"),
+            attack,
+            "{next:?}"
+        );
+        if attack {
+            p.step();
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+        }
+    }
+}
+
+#[test]
+fn install_the_rebate_source_before_the_first_inspection() {
+    let mut p = probe(
+        json!({"clicks":3,"runner":{"credits":6,"hand":["tech_trader","spy_camera","spy_camera","spy_camera"]},
+        "corp":{"hand":["hedge_fund"],"deck":["napd_contract"]}}),
+        json!({"napd_contract":1,"hedge_fund":9}),
+    );
+    for id_str in ["tech_trader", "spy_camera"] {
+        let a = p.step();
+        assert_eq!(a.id, id(id_str).ok(), "{a:?}");
+        settle(&mut p);
+    }
+    assert_eq!(p.game.runner.clicks, 1);
+    assert_eq!(p.game.runner.credits, 6);
+    assert_eq!(p.pick().server.as_deref(), Some("rd"));
 }

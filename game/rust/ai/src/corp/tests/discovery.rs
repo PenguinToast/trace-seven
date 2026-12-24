@@ -278,3 +278,51 @@ fn a_replacement_during_a_run_develops_a_rezzed_layer_even_with_no_rez_reserve()
     assert!(t.piece(ice).rezzed);
     assert_eq!(t.game.corp.credits, 1);
 }
+
+#[test]
+fn a_counter_grant_funds_a_payment_before_moving_the_same_counters() {
+    // Spending the last credit makes the transfer unaffordable. The income leaves
+    // the counters on the guard so either recipient can use them.
+    for recipient in ["project_atlas", "nisei_mk_ii"] {
+        let mut t = Office::standard();
+        let ice = t.live("ice_wall", "rd");
+        let prize = t.put(recipient, "new");
+        if recipient == "nisei_mk_ii" {
+            t.game.piece_mut(prize).unwrap().advancement = 1;
+        }
+        let give = t.add("dedication_ceremony");
+        let gain = t.add("commercialization");
+        t.add("trick_of_light");
+        t.game.corp.points = t.game.goal - 1;
+        t.game.corp.clicks = 4;
+        t.game.corp.credits = 1;
+        assert!(plan(&t).is_some(), "{recipient}");
+        assert_eq!(t.act().card, t.handle(give));
+        assert_eq!(t.piece(ice).advancement, 3);
+        assert_eq!(t.act().card, t.handle(gain));
+        assert_eq!(t.piece(ice).advancement, 3);
+        t.turn(2);
+        assert!(t.scored(prize));
+        assert_eq!(t.piece(ice).advancement, 1);
+    }
+}
+
+#[test]
+fn repeated_transfers_need_a_second_actual_balance() {
+    let mut t = Office::standard();
+    let a = t.live("ice_wall", "hq");
+    let b = t.live("ice_wall", "rd");
+    let prize = t.add("nisei_mk_ii");
+    t.add("trick_of_light");
+    t.add("trick_of_light");
+    t.game.corp.points = t.game.goal - 2;
+    t.game.corp.credits = 2;
+    t.game.piece_mut(a).unwrap().advancement = 2;
+    t.game.piece_mut(b).unwrap().advancement = 1;
+    assert!(plan(&t).is_none());
+    t.game.piece_mut(b).unwrap().advancement = 2;
+    assert!(plan(&t).is_some());
+    t.turn(3);
+    assert!(t.scored(prize));
+    assert_eq!((t.piece(a).advancement, t.piece(b).advancement), (0, 0));
+}

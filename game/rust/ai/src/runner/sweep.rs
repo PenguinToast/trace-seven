@@ -30,6 +30,7 @@ impl Seat<'_> {
         temporary: i64,
         deny_outer: bool,
         stored: &mut bool,
+        grip: &mut i64,
     ) -> Option<i64> {
         if !self.arrival_succeeds(&site.id) {
             return None;
@@ -41,6 +42,10 @@ impl Seat<'_> {
                     total += 2;
                 }
                 continue;
+            }
+            *grip -= tolls::layer_damage(ice);
+            if *grip < 0 {
+                return None;
             }
             let cost = LayerCost::enter(ice);
             let cost = if self.breaks_needed(ice) == 0 {
@@ -135,6 +140,7 @@ impl Seat<'_> {
                 })
             })?;
         }
+        let mut grip = self.hand.len() as i64;
         let deny = (!v.runner.passage.outer_ice_block
             && self
                 .missing_centrals()
@@ -182,7 +188,7 @@ impl Seat<'_> {
                 return None;
             }
             let deny_outer = v.runner.passage.outer_ice_block || deny.is_some();
-            cash -= self.sweep_payment(site, v.corp.bad_pub, deny_outer, &mut false)?;
+            cash -= self.sweep_payment(site, v.corp.bad_pub, deny_outer, &mut false, &mut grip)?;
         }
         if cash < 0 || clicks < 0 {
             return None;

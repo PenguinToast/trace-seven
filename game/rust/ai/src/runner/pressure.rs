@@ -88,6 +88,91 @@ impl Seat<'_> {
                         > bank
                 })
     }
+    /// Force a decision away from an encounter. Trashing a lone guard
+    /// opens a repeatable attack. Rezzing it only reveals the guard and
+    /// spends Corp money. When both replies are affordable take the
+    /// smaller payoff, then average over the still-hidden prints.
+    pub(super) fn force_guard(&self, play: Option<&Offer>) -> Option<(&str, i64)> {
+        let spent = play.map_or(0, |a| a.click_cost.max(1));
+        let fee = play.map_or(0, cost);
+        if self.clicks <= spent || self.credits < fee {
+            return None;
+        }
+        let step = preparation::Step {
+            income: -fee,
+            used: play.and_then(|a| self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref())),
+            ..Default::default()
+        };
+        let bank = self.view.corp.credits;
+        let pool = self.available_guards();
+        self.view
+            .servers
+            .iter()
+            .filter_map(|site| {
+                // The clear-route quote removes all ice. Use it only when
+                // this exact target is the whole remaining defense.
+                let [p] = site.ice.as_slice() else {
+                    return None;
+                };
+                if p.rezzed
+                    || play.is_none()
+                        && !self
+                            .view
+                            .offers
+                            .iter()
+                            .any(|a| a.card.as_ref() == Some(&p.uid))
+                {
+                    return None;
+                }
+                let open = self.route(
+                    &site.id,
+                    None,
+                    0,
+                    spent + 1,
+                    None,
+                    Launch::Clear { bank, step },
+                );
+                if open <= 0 {
+                    return None;
+                }
+                let route = passage::Route::launch(self, site, None)?;
+                let known = p.print();
+                let mut weight = 0;
+                let mut total = 0;
+                for (id, n) in known.into_iter().map(|id| (id, 1)).chain(
+                    pool.iter()
+                        .filter(|_| known.is_none())
+                        .map(|(&id, &n)| (id, n)),
+                ) {
+                    let n = i64::from(n);
+                    weight += n;
+                    let guard = horizon::possible_layer(p, id, &site.id);
+                    if horizon::impact(&guard) == 0.
+                        || rules(&guard)
+                            .is_some_and(|d| d.modifiers.contains(&Modifier::ImmuneToTrash))
+                    {
+                        continue;
+                    }
+                    let Some(price) = route.estimate(p, id) else {
+                        continue;
+                    };
+                    let defense = self.row_price(&guard).map_or(30, |bill| (6 * bill).min(30));
+                    // An unaffordable guard could be passed for free today.
+                    // Prefer a decisive run to spending its click on removal.
+                    let removal = open.min(85) + defense;
+                    let reply = if price > bank {
+                        removal
+                    } else {
+                        let reveal = if known.is_none() { defense / 2 } else { 0 };
+                        removal.min(8 * price + reveal)
+                    };
+                    total += n * reply;
+                }
+                (weight > 0).then(|| (p.uid.as_str(), self.priced(total / weight, fee)))
+            })
+            .max_by_key(|(_, bid)| *bid)
+    }
+
     fn vulnerable<'a>(&'a self, site: &'a Server, pool: &List) -> Option<Destination<'a>> {
         let [layer] = site.ice.as_slice() else {
             return None;
