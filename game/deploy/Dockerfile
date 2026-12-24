@@ -264,10 +264,12 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
         native::matches::legacy::tests::links::sealed_links_preserve_guest_policy_and_only_the_published_seat \
         native::matches::legacy::tests::links::rotated_and_revoked_keys_cannot_be_resurrected_by_retries_or_the_original_document \
         native::matches::legacy::tests::links::an_archive_grant_cannot_outlive_its_branch_deadlines_or_native_replacement \
+        native::schema::tests::initialize::online_transition_requires_the_marker_checksum_and_both_enabled_triggers \
+        native::schema::tests::initialize::online_transition_keeps_guest_claims_and_heist_abandonment_in_sync \
         native::schema::tests::initialize::revoking_the_last_archive_link_preserves_the_original_and_survives_restart \
         > "$log" || { cat "$log"; exit 1; }; \
     cat "$log"; \
-    test "$(grep -c '^test .* \.\.\. ok$' "$log")" = 4
+    test "$(grep -c '^test .* \.\.\. ok$' "$log")" = 6
 
 FROM debian:bookworm-slim AS native-runtime
 WORKDIR /srv/netrunner/game

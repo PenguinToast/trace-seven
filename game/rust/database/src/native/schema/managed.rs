@@ -111,8 +111,26 @@ pub(super) async fn granted(db: &impl GenericClient, login: &str) -> Setup<bool>
         .try_get(0)?)
 }
 
+/// Only an owner-published, synchronized projection can be used during the
+/// rolling handoff. It never advances the ledger or authorizes a DROP.
+pub(super) async fn online_transition(db: &impl GenericClient) -> Setup<bool> {
+    if !super::exists(db, "trace7_archive_transition").await?
+        || history(db).await?.count != NATIVE_ARCHIVES
+    {
+        return Ok(false);
+    }
+    let digest = checksum(sql::MIGRATIONS[RETIRED - 1].parts);
+    Ok(db
+        .query_one(
+            include_str!("../../../sql/online_transition.sql"),
+            &[&digest],
+        )
+        .await?
+        .try_get(0)?)
+}
+
 async fn require_native_schema(db: &Client) -> Setup<()> {
-    if history(db).await?.count < RETIRED {
+    if history(db).await?.count < RETIRED && !online_transition(db).await? {
         return Err(Message(
             "Run trace7-init as the schema owner before starting the game.",
         ));
@@ -333,6 +351,21 @@ async fn migrate(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
         && !matches!(native, NativeStore::WithArchives | NativeStore::Ready)
     {
         return Err(Message("Restore the missing native archives."));
+    }
+    if state.count == NATIVE_ARCHIVES
+        && native == NativeStore::Ready
+        && online_transition(&tx).await?
+    {
+        // No owner DDL in a replica initializer during the handoff. Require
+        // the same complete projection and restricted grants as after it.
+        super::verify_storage(&tx).await?;
+        if let Some((login, _)) = serving
+            && !granted(&tx, login).await?
+        {
+            return Err(Message(super::PERMISSIONS));
+        }
+        tx.commit().await?;
+        return Ok(());
     }
     if state.count != 0 && (state.count >= RETIRED) != (native == NativeStore::Ready) {
         return Err(Message(

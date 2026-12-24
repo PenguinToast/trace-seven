@@ -139,6 +139,170 @@ fn a_missing_archive_proof_keeps_the_source_and_ledger_intact() {
     });
 }
 
+const ONLINE_ANNOTATIONS: &str = include_str!("../../../sql/online_annotations.sql");
+
+// The bridge publishes only the projection, with the old writer still
+// connected. Synthetic rows test the relational handoff, never replay proof.
+async fn online_fixture(config: &Config) -> Setup<Client> {
+    let old = v28(config).await?;
+    super::super::lease(&old, true).await?;
+    old.batch_execute(
+        r#"
+        INSERT INTO native_bootstrap VALUES ('rooms');
+        INSERT INTO rooms VALUES ('closed','{}');
+        INSERT INTO matches(id,c,r,data)
+          SELECT seat,'AI',seat,jsonb_build_object(
+            'id',seat,'at',1,'winner','runner','revision',1,'branch',0,
+            'guestExpiresAt',4102444800000,'heist','{}'::jsonb,
+            'seats',jsonb_build_object('corp',jsonb_build_object('owner','AI'),
+              'runner',jsonb_build_object('owner',seat,'name','Guest','account',false)))::text
+          FROM unnest(ARRAY['north','south']) seat;
+        INSERT INTO matches(id,c,r,data) VALUES ('puzzle','AI','solver',
+          '{"id":"puzzle","puzzle":"edition","at":1,"winner":"runner","revision":1,"solved":true}');
+        INSERT INTO puzzle_snapshots VALUES ('puzzle','{}','author');
+        INSERT INTO steps(id,rev,parent,frame,reported) VALUES ('north',0,-1,'opening',true);
+        INSERT INTO decisions(id,rev,label) VALUES ('north',0,'decision');
+        INSERT INTO native_archives(kind,id,metadata,payload)
+          SELECT 'room',id,jsonb_build_object('data',data),decode(repeat('ab',36),'hex') FROM rooms
+          UNION ALL
+          SELECT 'match',id,jsonb_build_object('data',data,'c',c,'r',r,
+            'puzzle',jsonb_build_object('author',author,'definition',definition::text)),
+            decode(repeat('cd',36),'hex') FROM matches LEFT JOIN puzzle_snapshots ON match_id=id;
+        "#,
+    )
+    .await?;
+    let (projection, _) = sql::RETIRE_RECORDINGS
+        .split_once("-- Never subtract")
+        .unwrap();
+    old.batch_execute(projection).await?;
+    old.batch_execute(ONLINE_ANNOTATIONS).await?;
+    old.batch_execute(
+        "CREATE TABLE trace7_archive_transition(ready boolean PRIMARY KEY CHECK(ready), checksum text NOT NULL)",
+    )
+    .await?;
+    old.execute(
+        "INSERT INTO trace7_archive_transition VALUES (true,encode(sha256(convert_to($1,'UTF8')),'hex'))",
+        &[&sql::RETIRE_RECORDINGS],
+    )
+    .await?;
+    Ok(old)
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn online_transition_requires_the_marker_checksum_and_both_enabled_triggers() {
+    isolated(|config| async move {
+        let old = online_fixture(&config).await?;
+        let reader = primary(&config, None).await?;
+        upgrade(&config).await?;
+        verify_fixture(&reader).await?;
+        for (break_it, restore) in [
+            (
+                "ALTER TABLE matches DISABLE TRIGGER online_match_annotations",
+                "ALTER TABLE matches ENABLE TRIGGER online_match_annotations",
+            ),
+            (
+                "DROP TRIGGER online_archive_annotations ON native_archives",
+                ONLINE_ANNOTATIONS,
+            ),
+            (
+                "UPDATE trace7_archive_transition SET checksum=repeat('0',64)",
+                "",
+            ),
+            ("DROP TABLE trace7_archive_transition", ""),
+        ] {
+            old.batch_execute(break_it).await?;
+            rejected(
+                upgrade(&config).await,
+                "Both retired and live recording stores",
+            );
+            rejected(verify_fixture(&reader).await, "Run trace7-init");
+            if !restore.is_empty() {
+                old.batch_execute(restore).await?;
+                upgrade(&config).await?;
+                verify_fixture(&reader).await?;
+            }
+        }
+        reader.query_one(
+            "SELECT 1 FROM netrunner_migrations WHERE version=28 AND minimum_runtime=27
+               AND NOT EXISTS(SELECT FROM netrunner_migrations WHERE version>28)
+               AND EXISTS(SELECT FROM rooms WHERE id='closed')
+               AND EXISTS(SELECT FROM matches JOIN steps USING(id) JOIN decisions USING(id,rev)
+                          WHERE id='north' AND frame='opening' AND label='decision')
+               AND EXISTS(SELECT FROM puzzle_snapshots WHERE match_id='puzzle' AND author='author')
+               AND EXISTS(SELECT FROM archived_matches WHERE id='north' AND retained='{0}' AND reported='{0}')",
+            &[],
+        ).await?;
+        assert!(old.query_one(
+            "SELECT pg_advisory_unlock_shared(hashtext('netrunner'),hashtext(current_schema()))",
+            &[],
+        ).await?.get::<_,bool>(0));
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn online_transition_keeps_guest_claims_and_heist_abandonment_in_sync() {
+    isolated(|config| async move {
+        let old = online_fixture(&config).await?;
+        upgrade(&config).await?;
+        let new = primary(&config, None).await?;
+        verify_fixture(&new).await?;
+        old.batch_execute(
+            "INSERT INTO accounts(owner,username,recovery,profile) VALUES
+               ('north','North','key','{}'), ('south','South','key','{}')",
+        )
+        .await?;
+        let wrong_name = new
+            .batch_execute("UPDATE native_archives SET claimed_name='North' WHERE id='south'")
+            .await
+            .unwrap_err();
+        assert_eq!(wrong_name.code().unwrap().code(), "P0001");
+        old.batch_execute(
+            r#"UPDATE matches SET data=jsonb_set(jsonb_set(data::jsonb-'guestExpiresAt',
+                 '{seats,runner,name}','"North"'),'{seats,runner,account}','true')::text
+               WHERE id='north'"#,
+        )
+        .await?;
+        new.batch_execute(
+            "UPDATE native_archives SET claimed_name='South' WHERE id='south';
+             UPDATE native_archives SET abandoned=true WHERE id='north'",
+        )
+        .await?;
+        old.batch_execute(
+            "UPDATE matches SET data=jsonb_set(data::jsonb,'{heistAbandoned}','true')::text WHERE id='south'",
+        ).await?;
+        new.batch_execute(
+            r#"UPDATE native_archives SET replay_links='{"branch":0}' WHERE id='north'"#,
+        )
+        .await?;
+        for invalid in [
+            "UPDATE native_archives SET claimed_name=NULL WHERE id='north'",
+            "UPDATE matches SET data=jsonb_set(data::jsonb,'{winner}','\"corp\"')::text WHERE id='south'",
+        ] {
+            let err = old.batch_execute(invalid).await.unwrap_err();
+            assert_eq!(err.code().unwrap().code(), "P0001");
+        }
+        upgrade(&config).await?;
+        verify_fixture(&new).await?;
+        for name in ["North", "South"] {
+            new.query_one(
+                "SELECT 1 FROM native_archives a JOIN archived_matches v USING(id) JOIN matches m USING(id)
+                 WHERE a.id=lower($1) AND a.claimed_name=$1 AND a.abandoned
+                   AND v.data=m.data AND v.summary IS NOT DISTINCT FROM m.summary
+                   AND m.data::json#>>'{seats,runner,name}'=$1 AND m.data::json#>>'{seats,runner,account}'='true'
+                   AND m.data::json->>'heistAbandoned'='true' AND NOT m.data::jsonb ? 'guestExpiresAt'
+                   AND NOT m.data::jsonb ? 'replayLinks' AND (v.replay_links->>'branch'='0' OR a.id='south')
+                   AND (a.metadata->>'data')::json->>'guestExpiresAt'='4102444800000'
+                   AND a.payload=decode(repeat('cd',36),'hex')",
+                &[&name],
+            ).await?;
+        }
+        Ok(())
+    });
+}
+
 #[test]
 #[ignore = "requires checkout-local PostgreSQL"]
 fn a_verified_digest_cannot_hide_extra_source_fields_or_a_missing_native_head() {

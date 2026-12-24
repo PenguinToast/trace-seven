@@ -237,11 +237,13 @@ for the waiting room, live game and each rematch.
   public schema and verifies the original 25 migrations. Migration 26
   creates native tables. Migration 27 handles the writer transition and
   records the one-time room import. Migration 28 adds [historical archives](database/sql/native_archives.sql)
-  while schema 27 writers can keep serving. Migration 29 requires a drained
-  writer lease and [verified conversion](#existing-live-games). It removes
+  while schema 27 writers can keep serving. For 29 use the
+  [hosted rolling handoff](../deploy/README.md#hosted-rolling-handoff) or
+  drain the writer lease for the offline initializer. Both require
+  [verified conversion](#existing-live-games). The owner removes
   the original five recording tables in one transaction and sets the
-  minimum runtime to 29. Runtime credentials allow reads and two separate
-  annotations on the archive. Only the owner can replace a signed payload.
+  minimum runtime to 29. Runtime credentials allow reads, guest claims,
+  Heist abandonment and replay grants. Only the owner can replace a signed payload.
   Never supply the owner's credentials to the game.
   Keep the signing key, match records, owner metadata and frames in the same
   backup. Standalone games and offline tools require a local socket or

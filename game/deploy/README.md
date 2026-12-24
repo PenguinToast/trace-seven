@@ -60,6 +60,31 @@ tests exercise pinned forks and replay cursors across pruned tails.
 
 ## Upgrade to schema 29
 
+### Hosted rolling handoff
+
+Keep the current writer serving. A database owner can prepare the archive
+projection separately while the ledger remains at 28. First complete the
+conversion, evidence and isolated restore checks below. Build and verify the
+indexed replacement separately. Publish the view, restricted grants, owner
+marker and [annotation triggers](../rust/database/sql/online_annotations.sql)
+in one transaction. Use NOWAIT for the name swap and defer it on contention.
+The published archive must reproduce every original summary, retained frame,
+report pin and sealed payload. Keep the original tables until the rollout
+finishes. Never take a write-blocking lock on native saves or account tables.
+
+With the [handoff checks](../rust/database/sql/online_transition.sql) satisfied,
+the initializer verifies the projection without applying the offline migration.
+The old and new writers use the same owner locks. Both see guest claims and
+Heist abandonment, while only the new reader handles archived replay links.
+After the final old process exits, confirm the new release receipt, all
+permissions, live saves and archive readbacks. Compare effective records and
+the original evidence again, then remove only the transition objects and
+superseded tables with restrictive drops. Record the exact 29 ledger entry
+in the same transaction. Keep the game serving and complete an independent
+encrypted backup and restore of 29.
+
+### Offline initializer
+
 [Migration 29](../rust/database/sql/retire_recordings.sql) is **offline**
 with minimum runtime **29**. It retires `rooms`, `matches`, `steps`,
 `decisions` and `puzzle_snapshots` using restrictive drops. A clean install
