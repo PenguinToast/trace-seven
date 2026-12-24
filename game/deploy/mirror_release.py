@@ -11,6 +11,7 @@ import subprocess
 import time
 
 from push_release import release_image
+from registry_usage import pending_cleanup
 
 
 SOURCE = "ghcr.io/penguintoast/netrunner"
@@ -19,6 +20,7 @@ SKOPEO_DIGEST = "sha256:1294fc7b5b9c1a051eca968be0d13cf50140b57af421dce9217585bd
 SKOPEO = f"{SOURCE}@{SKOPEO_DIGEST}"
 COPY_BUDGET_SECONDS = 300
 MAINTENANCE_RETRY_SECONDS = 30
+QUOTA_BUDGET_SECONDS = 60 * 60
 
 # Skopeo renders some OCI error codes as phrases and some registries return
 # provider-specific messages. Only these fixed labels may leave the process.
@@ -82,7 +84,7 @@ def registry_auth(actor, github_token, docker_config):
     # credentials for any other host that might be in the supplied Docker config.
     destination = {"registry.digitalocean.com": {"auth": auth}}
     both = {**ghcr_auth(actor, github_token), **destination}
-    return json.dumps({"auths": both}).encode(), json.dumps({"auths": destination}).encode()
+    return json.dumps({"auths": both}).encode(), json.dumps({"auths": destination}).encode(), password
 
 
 @contextmanager
@@ -107,11 +109,16 @@ class RegistryFailure(RuntimeError):
             status = next((code.value for code in HTTPStatus if code.value >= 400
                            and re.search(rf"\b{code.value} {re.escape(code.phrase.lower())}\b", text)), None)
         labels = [label for label, pattern in ERROR_CLASSES.items() if re.search(rf"\b(?:{pattern})\b", text)]
+        write = bool(DESTINATION_WRITE.search(text)) and not PERMANENT_WRITE_ERROR.search(text)
         self.temporary_write_lock = (
-            "REGISTRY_MAINTENANCE" in labels and bool(DESTINATION_WRITE.search(text))
+            write and "REGISTRY_MAINTENANCE" in labels
             and status in (None, 403, 405, 409, 423, 500, 502, 503, 504)
             and set(labels) <= {"REGISTRY_MAINTENANCE", "DENIED", "UNAVAILABLE"}
-            and not PERMANENT_WRITE_ERROR.search(text)
+        )
+        self.destination_quota = (
+            write and "QUOTA_EXCEEDED" in labels and status in (None, 403, 507)
+            and set(labels) <= {"QUOTA_EXCEEDED", "DENIED"}
+            and not re.search(r"\b(?:at source|reading (?:blob|manifest)|initializing source|ghcr\.io)\b", text)
         )
         details = ([f"HTTP {status}"] if status else []) + labels
         super().__init__(f"{message} ({', '.join(details) or 'unclassified registry error'}).")
@@ -126,9 +133,11 @@ def run_skopeo(args, auth, stdout, timeout=None, *, image=SKOPEO):
     ], input=auth, stdout=stdout, stderr=subprocess.PIPE, timeout=timeout)
 
 
-def copy_image(source, destination, auth):
-    deadline = time.monotonic() + COPY_BUDGET_SECONDS
+def copy_image(source, destination, auth, *, registry_password=None):
+    start = time.monotonic()
+    deadline = start + COPY_BUDGET_SECONDS
     remaining = COPY_BUDGET_SECONDS
+    quota_delay = 0
     while remaining >= 1:
         # Bound both the registry operation inside the disposable container and
         # the runner's wait for Docker. Skopeo's own retries share that budget.
@@ -142,19 +151,30 @@ def copy_image(source, destination, auth):
         if not result.returncode:
             return
         error = RegistryFailure("Unable to copy the tested image", result.stderr)
-        if not error.temporary_write_lock:
+        if error.destination_quota and registry_password and pending_cleanup(registry_password):
+            quota_delay = min(180, quota_delay * 2) if quota_delay else 60
+            delay = quota_delay
+            # Only quota sleeps get extra time. Keep the original shared budget
+            # for Skopeo, evidence lookup and ordinary maintenance retries.
+            deadline = min(start + QUOTA_BUDGET_SECONDS, deadline + delay)
+            reason = "DigitalOcean quota reached with storage still charged outside the inventory"
+        elif error.temporary_write_lock:
+            delay = MAINTENANCE_RETRY_SECONDS
+            reason = "Destination registry is in maintenance"
+        else:
             raise error
-        if deadline - time.monotonic() <= MAINTENANCE_RETRY_SECONDS:
-            raise RuntimeError("Registry maintenance outlasted the time available for another copy attempt.")
-        print(f"Destination registry is in maintenance. Retrying copy in {MAINTENANCE_RETRY_SECONDS}s.", flush=True)
-        time.sleep(MAINTENANCE_RETRY_SECONDS)
+        if deadline - time.monotonic() <= delay:
+            cause = "Registry quota" if error.destination_quota else "Registry maintenance"
+            raise RuntimeError(f"{cause} outlasted the time available for another copy attempt.")
+        print(f"{reason}. Retrying the same digest in {delay}s.", flush=True)
+        time.sleep(delay)
         remaining = deadline - time.monotonic()
     raise RuntimeError("The registry copy exceeded its time budget.")
 
 
 def mirror(repository, digest, actor, github_token, docker_config):
     image = release_image(repository, digest)
-    copy_auth, destination_auth = registry_auth(actor, github_token, docker_config)
+    copy_auth, destination_auth, password = registry_auth(actor, github_token, docker_config)
     tag = "sha256-" + digest.removeprefix("sha256:")
     source = "docker://" + SOURCE + "@" + digest
     destination = "docker://" + repository + ":" + tag
@@ -168,7 +188,7 @@ def mirror(repository, digest, actor, github_token, docker_config):
             if pulled.returncode:
                 raise RegistryFailure("Unable to pull the pinned Skopeo image from GHCR", pulled.stderr)
     with timed_phase("Copy tested image to DigitalOcean"):
-        copy_image(source, destination, copy_auth)
+        copy_image(source, destination, copy_auth, registry_password=password)
     with timed_phase("Read and verify destination manifest"):
         result = run_skopeo(["inspect", "--retry-times", "3", "--raw", destination],
                             destination_auth, subprocess.PIPE)
