@@ -21,7 +21,7 @@ from media_handoff import (BROWSER_LIMITS, STATIC_MIME, bounded_file, fingerprin
                            git_path, manifest, read_handoff, verify, verify_source)
 from media_limits import MAX_ASSETS, MAX_MANIFEST, MAX_PUBLIC_OBJECTS
 from media_store import PRIVATE, PUBLIC, Store
-from ready_record import _read as read_recovery
+from ready_record import read_record as read_recovery
 from release_sources import release_digests
 from push_release import release_client, run_number
 

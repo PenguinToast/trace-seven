@@ -26,7 +26,7 @@ def _check_release(release):
         raise ValueError("Invalid release identity in recovery record.")
 
 
-def _read(store):
+def read_record(store):
     raw, etag = store.read_ready()
     if raw is None and etag is None:
         return {"version": 1, "ready": None, "pending": None}, None
@@ -48,16 +48,21 @@ def _read(store):
     return record, etag
 
 
-def _record(store, candidate, *, finishing):
+def _record(store, candidate, *, finishing, protect=None):
     _check_release(candidate)
     for attempt in range(MAX_WRITES + 1):
-        record, etag = _read(store)
+        record, etag = read_record(store)
         ready, pending = record["ready"], record["pending"]
         known = [release for release in (ready, pending) if release is not None]
         if any(release["run"] == candidate["run"] and release != candidate for release in known):
             raise ValueError("This run has a conflicting commit or image digest.")
         if any(release["run"] > candidate["run"] for release in known):
             return False
+        # A failed conditional write can reveal a different predecessor.
+        # Recheck it before attempting another write, but avoid a second
+        # registry trip for the ordinary readback of our own candidate.
+        if protect is not None and (attempt == 0 or candidate not in known):
+            protect([release["digest"] for release in known])
         if finishing:
             if ready == candidate and pending is None:
                 return True
@@ -81,9 +86,9 @@ def _record(store, candidate, *, finishing):
         # Only the stored, validated identity can authorize the next deployment step.
 
 
-def prepare(store, candidate):
+def prepare(store, candidate, *, protect=None):
     """Persist the candidate before promotion. False means a newer run has priority."""
-    return _record(store, candidate, finishing=False)
+    return _record(store, candidate, finishing=False, protect=protect)
 
 
 def finish(store, candidate):

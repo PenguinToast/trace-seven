@@ -13,7 +13,7 @@ NAMESPACE = "/api/v1/namespaces/trace7"
 TOKEN = NAMESPACE + "/serviceaccounts/trace7-release/token"
 INTENT = NAMESPACE + "/configmaps/trace7-release-intent"
 DEPLOYMENT = "/apis/apps/v1/namespaces/trace7/deployments/trace7"
-IMAGE_REPOSITORY = "registry.digitalocean.com/trace-seven-production/netrunner"
+IMAGE_REPOSITORY = "registry.gitlab.com/penguintoast/trace-seven-registry"
 
 
 def release_image(repository, digest):
@@ -109,7 +109,7 @@ def record(request, token, run, digest, prepare_receipt):
             return False
         native_containers(workload)
         if prepare_receipt is not None:
-            if not prepare_receipt():
+            if not prepare_receipt(current["data"], workload):
                 return False
             prepare_receipt = None
         if previous == run:
@@ -164,21 +164,30 @@ def deploy(*, confirm_ready=False):
     # The dashboard checkout imports the Kubernetes helpers above without the release tools.
     from media_store import PRIVATE, Store
     from ready_record import finish, prepare
+    from release_pins import protect
+    from release_sources import protected_images
+    from gitlab_tags import Pins
 
     run = run_number(os.environ["GITHUB_RUN_NUMBER"])
     digest = os.environ["RELEASE_DIGEST"]
-    image = release_image(os.environ["TRACE7_IMAGE_REPOSITORY"], digest)
+    image = release_image(os.environ["TRACE7_GITLAB_IMAGE_REPOSITORY"], digest)
     if not run:
         raise ValueError("Expected a positive workflow run number.")
     candidate = {"run": run, "commit": os.environ["GITHUB_SHA"], "digest": digest}
+    pins = None if confirm_ready else Pins(os.environ.pop("TRACE7_GITLAB_PUSH_JSON"))
     controls = Store(PRIVATE)
+
+    def stage(intent, workload):
+        selected = protected_images(intent, workload, run, digest)
+        return prepare(controls, candidate, protect=lambda saved: protect(pins, [*selected, *saved], digest))
+
     # A drained upgrade can outlast the first token. Keep the issuer in
     # this process only. Never repeat an intent write or prepare a second
     # receipt when renewing access to observe the selected deployment.
     issuer = None if confirm_ready else os.environ["TRACE7_ISSUER_TOKEN"]
     renew_at = None if confirm_ready else time.monotonic() + 420
     request, token = release_client()
-    if not confirm_ready and not record(request, token, run, digest, lambda: prepare(controls, candidate)):
+    if not confirm_ready and not record(request, token, run, digest, stage):
         return "superseded"
     deadline = time.monotonic() + (480 if confirm_ready else 1800)
     while (now := time.monotonic()) < deadline:

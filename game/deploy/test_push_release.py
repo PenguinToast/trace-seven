@@ -6,7 +6,8 @@ from unittest.mock import Mock, patch
 from media_store import PRIVATE
 from push_release import (ApiError, DEPLOYMENT, IMAGE_REPOSITORY, INTENT, TOKEN, WorkloadError,
                           deploy, receipt, record)
-from ready_record import prepare
+from ready_record import finish, prepare
+from release_pins import confirm
 from test_ready_record import Store as MemoryStore
 
 
@@ -16,12 +17,13 @@ IMAGE = IMAGE_REPOSITORY + "@" + DIGEST
 CANDIDATE = {"run": 9, "commit": "c" * 40, "digest": DIGEST}
 
 
-def ready_deployment():
+def ready_deployment(run=9, digest=DIGEST):
+    selected = IMAGE_REPOSITORY + "@" + digest
     return {
-        "metadata": {"generation": 4, "annotations": {"trace7.net/release-run": "9"}},
+        "metadata": {"generation": 4, "annotations": {"trace7.net/release-run": str(run)}},
         "spec": {"replicas": 1, "template": {"spec": {
-            "initContainers": [{"name": "init-schema", "image": IMAGE, "command": ["/usr/local/bin/trace7-init"]}],
-            "containers": [{"name": "game", "image": IMAGE}],
+            "initContainers": [{"name": "init-schema", "image": selected, "command": ["/usr/local/bin/trace7-init"]}],
+            "containers": [{"name": "game", "image": selected}],
         }}},
         "status": {"observedGeneration": 4, "replicas": 1, "updatedReplicas": 1,
                    "readyReplicas": 1, "availableReplicas": 1},
@@ -34,10 +36,15 @@ class ReleaseTests(unittest.TestCase):
         store = patch("media_store.Store", return_value=self.store)
         self.get_store = store.start()
         self.addCleanup(store.stop)
+        registry = patch("gitlab_tags.Pins")
+        self.pins = registry.start().return_value
+        self.addCleanup(registry.stop)
+        self.pins.read.side_effect = lambda tag: DIGEST if tag == "pin-live" else OTHER
         env = patch.dict(os.environ, {
             "GITHUB_RUN_NUMBER": "9", "GITHUB_SHA": CANDIDATE["commit"], "RELEASE_DIGEST": DIGEST,
             "TRACE7_ISSUER_TOKEN": "issuer", "TRACE7_API_SERVER": "https://test.invalid",
-            "TRACE7_CA_PEM": "test-ca", "TRACE7_IMAGE_REPOSITORY": IMAGE_REPOSITORY,
+            "TRACE7_CA_PEM": "test-ca", "TRACE7_GITLAB_IMAGE_REPOSITORY": IMAGE_REPOSITORY,
+            "TRACE7_GITLAB_PUSH_JSON": "project-writer",
         })
         env.start()
         self.addCleanup(env.stop)
@@ -58,7 +65,7 @@ class ReleaseTests(unittest.TestCase):
                                             "data": {"run": "9", "digest": DIGEST}})
                 return intent
             if not any(call[0] == "PATCH" for call in calls):
-                return ready_deployment()
+                return ready_deployment(0, OTHER)
             return {"metadata": {"annotations": {"trace7.net/release-run": "10"}}}
 
         with patch('push_release.api_client', return_value=request):
@@ -85,7 +92,7 @@ class ReleaseTests(unittest.TestCase):
             intent["data"]["run"] = "10"
             raise ApiError(409)
 
-        def persist():
+        def persist(intent, workload):
             calls.append("pending")
             return True
         self.assertFalse(record(request, "test-token", 9, DIGEST, persist))
@@ -106,10 +113,10 @@ class ReleaseTests(unittest.TestCase):
             if len(patches) == 1:
                 raise ApiError(409)
             return {}
-        persist = Mock(side_effect=lambda: prepare(self.store, CANDIDATE))
+        persist = Mock(side_effect=lambda intent, workload: prepare(self.store, CANDIDATE))
         self.assertTrue(record(request, "release", 9, DIGEST, persist))
         self.assertEqual(patches, ["r1", "r2"])
-        persist.assert_called_once_with()
+        persist.assert_called_once_with({"run": "8", "digest": OTHER}, ready_deployment())
 
     def test_retry_cannot_change_a_published_run(self):
         def read(method, path, token):
@@ -122,7 +129,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(record(read, "test-token", 9, DIGEST, prepare_receipt))
         with self.assertRaises(ValueError):
             record(read, "test-token", 9, OTHER, prepare_receipt)
-        prepare_receipt.assert_called_once_with()
+        prepare_receipt.assert_called_once_with({"run": "9", "digest": DIGEST}, ready_deployment())
 
     def test_selected_newer_run_has_no_recovery_record_io(self):
         request = Mock(return_value={"data": {"run": "10", "digest": OTHER}})
@@ -130,7 +137,45 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(deploy(), "superseded")
         self.assertEqual(self.store.reads, 0)
         self.assertEqual(self.store.writes, 0)
+        self.pins.read.assert_not_called()
         request.assert_called_once_with("GET", INTENT, "release")
+
+    def test_pending_pin_is_verified_before_recovery_or_intent_writes(self):
+        prior = {"data": {"run": "8", "digest": OTHER}, "metadata": {"resourceVersion": "2"}}
+        request = Mock(side_effect=[prior, ready_deployment(8, OTHER)])
+        self.pins.read.side_effect = lambda tag: OTHER
+        self.pins.set.side_effect = RuntimeError("lost readback")
+        with patch("push_release.release_client", return_value=(request, "release")), self.assertRaises(RuntimeError):
+            deploy()
+        self.pins.set.assert_called_once_with("pin-pending", DIGEST)
+        self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
+        self.assertEqual(self.store.writes, 0)
+
+    def test_stale_pin_job_must_reprove_its_authority_after_a_retry(self):
+        selected = {"data": {"run": "9", "digest": DIGEST}}
+        newer = {"data": {"run": "10", "digest": OTHER}}
+        os.environ.update(MEDIA_LIVE_RUN="9", MEDIA_LIVE_DIGEST=DIGEST,
+                          MEDIA_ROLLBACK_RUN="7", MEDIA_ROLLBACK_DIGEST=OTHER)
+        prepare(self.store, CANDIDATE)
+        for case in ("pending", "newer", "changed", "ready"):
+            if case == "newer":
+                finish(self.store, CANDIDATE)
+            os.environ["TRACE7_GITLAB_PUSH_JSON"] = "project-writer"
+            request = Mock(side_effect=[newer if case == "newer" else selected, ready_deployment(),
+                                        newer if case == "changed" else selected])
+            with (self.subTest(case=case), patch("release_pins.release_client", return_value=(request, "observer")),
+                  patch("release_pins.Pins", return_value=self.pins),
+                  patch("release_pins.Store", return_value=self.store), patch("release_pins.settle") as settle):
+                if case == "ready":
+                    self.assertEqual(confirm(), "verified")
+                    settle.assert_called_once_with(self.pins, DIGEST, OTHER)
+                elif case == "newer":
+                    self.assertEqual(confirm(), "superseded")
+                else:
+                    with self.assertRaises(ValueError):
+                        confirm()
+                if case != "ready":
+                    settle.assert_not_called()
 
     def test_only_a_verified_pending_record_authorizes_the_intent_patch(self):
         current = {"data": {"run": "8", "digest": OTHER}, "metadata": {"resourceVersion": "1"}}
@@ -138,7 +183,7 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(result=result):
                 request = Mock(side_effect=[current, ready_deployment()])
                 if result is False:
-                    self.assertFalse(record(request, "release", 9, DIGEST, lambda: False))
+                    self.assertFalse(record(request, "release", 9, DIGEST, lambda intent, workload: False))
                 else:
                     with self.assertRaises(PermissionError):
                         record(request, "release", 9, DIGEST, Mock(side_effect=result))
@@ -147,12 +192,13 @@ class ReleaseTests(unittest.TestCase):
     def test_intent_patch_and_rollout_failures_leave_candidate_pending(self):
         before = {"data": {"run": "8", "digest": OTHER}, "metadata": {"resourceVersion": "1"}}
         for failing in ("PATCH", "GET deployment"):
+            os.environ["TRACE7_GITLAB_PUSH_JSON"] = "project-writer"
             with self.subTest(failing=failing):
                 def request(method, path, token, data=None):
                     if (method, path) == ("GET", INTENT):
                         return before
                     if path == DEPLOYMENT and self.store.raw is None:
-                        return ready_deployment()
+                        return ready_deployment(8, OTHER)
                     self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
                     if (method, path) == ("PATCH", INTENT) and failing != "PATCH":
                         return {}
@@ -181,7 +227,7 @@ class ReleaseTests(unittest.TestCase):
         drained = ready_deployment()
         drained["spec"]["replicas"] = 0
         request = Mock(side_effect=[
-            previous, ready_deployment(), {}, drained,
+            previous, ready_deployment(8, OTHER), {}, drained,
             {"status": {"token": "second"}}, selected, drained,
             {"status": {"token": "third"}}, selected, ready_deployment(),
         ])
@@ -201,6 +247,7 @@ class ReleaseTests(unittest.TestCase):
         stalled = ready_deployment()
         stalled["status"]["readyReplicas"] = 0
         for new in (True, False):
+            os.environ["TRACE7_GITLAB_PUSH_JSON"] = "project-writer"
             intent = {"data": {"run": "10", "digest": OTHER}} if new else selected
             request = Mock(side_effect=[selected, stalled, {"status": {"token": "second"}}, intent, stalled])
             with (patch("push_release.release_client", return_value=(request, "release")),
@@ -261,7 +308,8 @@ class ReleaseTests(unittest.TestCase):
             pending = copy.deepcopy(deployment)
             pending["status"][key] = value
             self.assertIsNone(receipt(pending, 9, IMAGE))
-        for image in (IMAGE_REPOSITORY + "@" + OTHER, "ghcr.io/penguintoast/netrunner@" + DIGEST):
+        for image in (IMAGE_REPOSITORY + "@" + OTHER, "ghcr.io/penguintoast/netrunner@" + DIGEST,
+                      "registry.digitalocean.com/trace-seven-production/netrunner@" + DIGEST):
             deployment["spec"]["template"]["spec"]["initContainers"][0]["image"] = image
             with self.assertRaises(ValueError):
                 receipt(deployment, 9, IMAGE)
@@ -276,6 +324,7 @@ class ReleaseTests(unittest.TestCase):
             ("containers", "args", ["server.ts"]),
         ):
             with self.subTest(group=group, field=field):
+                os.environ["TRACE7_GITLAB_PUSH_JSON"] = "project-writer"
                 bad = ready_deployment()
                 bad["spec"]["template"]["spec"][group][0][field] = value
                 request = Mock(side_effect=[intent, bad])
@@ -291,7 +340,7 @@ class ReleaseTests(unittest.TestCase):
         intent = {"metadata": {"resourceVersion": "2"}, "data": {"run": "8", "digest": OTHER}}
         bad = ready_deployment()
         bad["spec"]["template"]["spec"]["initContainers"][0].pop("command")
-        request = Mock(side_effect=[intent, ready_deployment(), ApiError(409), intent, bad])
+        request = Mock(side_effect=[intent, ready_deployment(8, OTHER), ApiError(409), intent, bad])
         with patch("push_release.release_client", return_value=(request, "release")), self.assertRaises(WorkloadError):
             deploy()
         self.assertEqual(sum(c.args[0] == "PATCH" for c in request.call_args_list), 1)

@@ -96,6 +96,27 @@ class ReadyRecordTests(unittest.TestCase):
         self.assertEqual(store.reads, 2)
         self.assertEqual(store.value["pending"], SECOND)
 
+    def test_an_intervening_older_release_must_also_be_protected_before_retry(self):
+        store = Store()
+        observed = []
+
+        def race(raw, etag):
+            body = json.dumps({"version": 1, "ready": FIRST, "pending": SECOND}).encode()
+            Store.put_ready(store, body, etag)
+            return False
+
+        def protect(digests):
+            observed.append(digests)
+            if SECOND["digest"] in digests:
+                raise ValueError("no spare pin")
+
+        store.put_ready = race
+        with self.assertRaisesRegex(ValueError, "no spare pin"):
+            prepare(store, THIRD, protect=protect)
+        self.assertEqual(observed, [[], [FIRST["digest"], SECOND["digest"]]])
+        self.assertEqual(store.writes, 1)
+        self.assertEqual(store.value["pending"], SECOND)
+
     def test_ambiguous_response_recovered_with_and_without_a_committed_write(self):
         for committed in (True, False):
             with self.subTest(committed=committed):

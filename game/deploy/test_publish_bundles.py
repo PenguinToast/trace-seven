@@ -15,6 +15,7 @@ from push_release import ApiError, IMAGE_REPOSITORY, INTENT
 
 A = "sha256:" + "a" * 64
 B = "sha256:" + "b" * 64
+DOCR = "registry.digitalocean.com/trace-seven-production/netrunner"
 
 
 def files(js=b"console.log(1)\r\n", css=b"body{}\n"):
@@ -53,7 +54,10 @@ def pack_archive(output, image, extra=None):
             archive.addfile(extra, io.BytesIO(b"x"))
 
 
-def control(intent=(7, A), deployed=(7, A), init=A):
+def control(intent=(7, A), deployed=(7, A), init=A, *, repository=IMAGE_REPOSITORY, init_repository=None):
+    if init_repository is None:
+        init_repository = repository
+
     def request(method, path, token):
         assert method == "GET"
         if path == INTENT:
@@ -61,8 +65,8 @@ def control(intent=(7, A), deployed=(7, A), init=A):
         return {
             "metadata": {"generation": 2, "annotations": {"trace7.net/release-run": str(deployed[0])}},
             "spec": {"replicas": 1, "template": {"spec": {
-                "initContainers": [{"name": "init-schema", "image": IMAGE_REPOSITORY + "@" + init}],
-                "containers": [{"name": "game", "image": IMAGE_REPOSITORY + "@" + deployed[1]}],
+                "initContainers": [{"name": "init-schema", "image": init_repository + "@" + init}],
+                "containers": [{"name": "game", "image": repository + "@" + deployed[1]}],
             }}},
             "status": {"observedGeneration": 2, "replicas": 1, "updatedReplicas": 1,
                        "readyReplicas": 1, "availableReplicas": 1},
@@ -157,6 +161,33 @@ class BundleTests(unittest.TestCase):
             release_digests(control(), "read", 7, B)
         with self.assertRaisesRegex(ValueError, "same approved digest"):
             release_digests(control(init=B), "read", 8, B)
+
+    def test_outgoing_registry_protects_only_an_older_deployment_during_handoff(self):
+        previous = control(repository=DOCR)
+        self.assertEqual(release_digests(previous, "read", 8, B), [A, B])
+        pending = control(intent=(8, B), repository=DOCR)
+        self.assertEqual(release_digests(pending, "read", 8, B), [A, B])
+        replacement = "sha256:" + "c" * 64
+        self.assertEqual(release_digests(pending, "read", 9, replacement), [A, B, replacement])
+        with self.assertRaisesRegex(BundleError, "same approved digest"):
+            release_digests(previous, "read", 7, A)
+        with self.assertRaisesRegex(BundleError, "same approved digest"):
+            release_digests(control(deployed=(0, A), repository=DOCR), "read", 8, B)
+        with self.assertRaisesRegex(BundleError, "same release number"):
+            release_digests(control(intent=(7, B), repository=DOCR), "read", 8, B)
+
+    def test_outgoing_images_require_identical_pins_in_one_approved_repository(self):
+        for game, init in ((DOCR, IMAGE_REPOSITORY), (IMAGE_REPOSITORY, DOCR)):
+            with self.subTest(game=game), self.assertRaisesRegex(BundleError, "same approved digest"):
+                release_digests(control(repository=game, init_repository=init), "read", 8, B)
+        for repo in (DOCR, IMAGE_REPOSITORY):
+            host, path = repo.split("/", 1)
+            for other in (repo + "/extra", repo + ":latest", repo + "@" + A,
+                          host + ".example.invalid/" + path, host + "/other/" + path):
+                with self.subTest(repository=other), self.assertRaisesRegex(BundleError, "same approved digest"):
+                    release_digests(control(repository=other), "read", 8, B)
+            with self.subTest(repository=repo), self.assertRaisesRegex(BundleError, "same approved digest"):
+                release_digests(control(deployed=(6, A.upper()), init=A.upper(), repository=repo), "read", 8, B)
 
     def test_bad_rollout_does_not_block_the_fix_and_pending_intent_is_refreshed(self):
         new = "sha256:" + "c" * 64
