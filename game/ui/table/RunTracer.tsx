@@ -3,6 +3,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { RunTraversal } from '../../types.ts'
 import { runRoute } from './runRoute.ts'
+import { observeLayout } from './observeLayout.ts'
 import './runTracer.css'
 
 type Props = { count: number; progress: RunTraversal; fromTop: boolean }
@@ -34,17 +35,16 @@ export function RunTracer({ count, progress, fromTop }: Props) {
     rail.querySelectorAll('b').forEach((mark, i) => { mark.style.top = stops[i] - top + 'px' })
   })
 
-  // The first resize delivery has the settled geometry before paint.
-  // Only an existing rail needs to follow a decision within a fixed bank.
+  // The initial fit runs before paint. Keep following each decision
+  // even when the bank stays the same size.
   useLayoutEffect(() => {
     if (ref.current!.hasAttribute('style')) layout()
   }, [progress, count, fromTop, step])
   useLayoutEffect(() => {
     const site = ref.current!.parentElement!
-    // The absolute, size-contained rail can't resize these three boxes.
-    const observer = new ResizeObserver(layout)
-    for (const el of [site, ...site.querySelectorAll(':scope > :is(.roots, .icebank)')]) observer.observe(el)
-    return () => observer.disconnect()
+    // A rotation can change the desk and the server in the same frame.
+    // Let WebKit finish delivering both sizes before moving the rail.
+    return observeLayout(layout, site, ...site.querySelectorAll(':scope > :is(.roots, .icebank)'))
   }, [])
 
   return (

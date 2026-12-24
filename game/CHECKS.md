@@ -84,6 +84,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Subroutines in the opponent’s move · December 24, 2026
+
+The production browser trace resolved to the sweep in [Cascade](ui/table/Cascade.tsx) on build 297. In a paced solo game, the task showed both the opponent’s move and the current decision. Counting all the rendered lights made one fired instruction appear to have two rows. The [board motion check](tests/audit/boardMotion.mjs) reproduced the crash with `CASE=^forced-stop$`. It now checks that only the live copy animates and that two rapid taps on **Next move** request one opponent move and send no player command.
+
+Resizing a WebKit page between cases also revealed an existing ResizeObserver loop. Ten changes between phone, tablet and square layouts raised eight warnings. Deferring [run marker](ui/table/RunTracer.tsx) updates until resize delivery finished brought this to zero while retaining the initial fit before paint. The marker finished within 0.02 CSS pixels of its target.
+
+Both forced encounters, ending the run and resuming it, passed at all 45 Chromium and 35 WebKit profiles in German with `CASE='^forced(-stop)?$'`. They include short landscape, every Duo size, hinges, safe areas and mixed input. Tested both hands with motion and the right hand with reduced motion. No physical devices were tested.
+
 ### Playing through updates · December 24, 2026
 
 The [rolling restart walkthrough](tests/audit/rollout.mjs) used real Rust commands, accounts and PostgreSQL receipts with controlled browser message timing. A move chosen before the replacement greeting waited for its board, a move crossing the restart finished on the old socket, and an interrupted receipt replayed exactly once. The lobby kept a draft through rotation and a restart. Both lobby and waiting-room spectator messages waited for authorization and appeared once. A passive profile read recovered from a 503. Public and administrator observers regained their own perspective and saw a move made in the gap.

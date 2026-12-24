@@ -7,7 +7,7 @@ import { privateBoard } from '../../server/model.ts'
 import { openScenario, scenarios } from './boardMotionCases.mjs'
 import { tablePage, walkTableGroups } from './browserTable.mjs'
 
-async function exercise({ hand, still, label }) {
+async function exercise({ hand, still, label, touch }) {
   const root = document.documentElement
   root.dataset.actionHand = hand
   const find = selector => document.querySelector(selector)
@@ -33,12 +33,33 @@ async function exercise({ hand, still, label }) {
     check(getComputedStyle(el).pointerEvents === (el.matches('.archivesOverflow') ? 'auto' : 'none'),
       'Unexpected input target ' + el.className)
   }
+  function pausedStop(show, cascade) {
+    // Watching the Runner pass Palisade shows the same fired instruction
+    // in the opponent's move receipt and in the live decision panel.
+    const requests = []
+    show(2, 0, { busy: false, next: () => requests.push('next'), set: () => requests.push('auto') })
+    const rows = all('.task [data-cascade="' + cascade.seq + '"] > [data-status=fired] > i')
+    const receipt = rows.find(row => row.closest('.opponentPlay'))
+    const live = rows.find(row => !row.closest('.opponentPlay'))
+    check(rows.length === 2 && live && receipt, 'Missing live or recorded subroutine')
+    const sweeps = row => row.getAnimations().filter(a => a.id === 'boardMotion').length
+    check(!sweeps(receipt) && sweeps(live) === Number(!still), 'Wrong subroutine sweep')
+    const next = find('[data-opponent-pace=next]:enabled')
+    check(next, 'Missing Next move')
+    const r = next.getBoundingClientRect()
+    const at = [r.x + r.width / 2, r.y + r.height / 2]
+    check(next.contains(document.elementFromPoint(...at)), 'Obscured Next move')
+    const time = window.tapAt(touch, performance.now(), at)
+    window.tapAt(touch, time, at)
+    check(requests.join() === 'next' && !window.moved.length, 'Repeated input advanced more than one move')
+  }
   for (const { id, frames } of window.cases) for (const side of ['corp', 'runner']) {
     context = [label, hand, still ? 'still' : 'motion', id, side].join(' ')
     const v = frames[1][side], prefix = hand + id + side + still
-    const show = (step, branch = 0) => {
+    const show = (step, branch = 0, pace) => {
       const view = frames[step][side], brief = { id: prefix, side, branch, level: 0, revision: step }
-      window.show(view, prefix, step, { view, step, brief, chat: [] })
+      const paused = pace && { opponentSteps: 'paused', opponentMoveFrom: step - 1, lastDecisionBy: 'runner' }
+      window.show(view, prefix, step, { view, step, brief, chat: [], ...paused }, pace)
     }
     show(0)
     if (id === 'transfer' || id === 'charge') find('.rig').scrollIntoView({ block: 'center' })
@@ -144,7 +165,8 @@ async function exercise({ hand, still, label }) {
     } else if (id.startsWith('forced')) {
       await expect('.runBranch[data-direction=out] .branchRing')
       check(find('.runMarker').closest('[data-site]').dataset.site === 'hq', 'Marker followed forced ice')
-      show(2)
+      if (id === 'forced-stop' && side === 'corp') pausedStop(show, frames[2].corp.cascades.at(-1))
+      else show(2)
       if (id === 'forced') await expect('.runBranch[data-direction=back] .branchRing')
       else check(!find('.runBranch, .runMarker'), 'Stopped run resumed')
     }
@@ -444,9 +466,10 @@ async function quickLast(page, verb, still = false) {
 
 async function walk(profile, page) {
   const { p, errors } = page
+  const touch = page.touch || profile.mixedPrimary === 'touch'
   let covered = 0
   for (const hand of ['right', 'left']) {
-    covered += await p.evaluate(exercise, { hand, still: false, label: profile.label })
+    covered += await p.evaluate(exercise, { hand, still: false, label: profile.label, touch })
     if (picks) await quickPicks(profile, page, hand)
     if (tools) await quickTools(page)
     if (last) await quickLast(page, hand === 'left' ? 'remove' : 'host')
@@ -454,7 +477,7 @@ async function walk(profile, page) {
   }
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await p.waitForFunction(() => document.documentElement.classList.contains('still'))
-  await p.evaluate(exercise, { hand: 'right', still: true, label: profile.label })
+  await p.evaluate(exercise, { hand: 'right', still: true, label: profile.label, touch })
   if (picks) {
     const id = await openArchives(p, 'archives-picks')
     await take(page, picks, agenda)

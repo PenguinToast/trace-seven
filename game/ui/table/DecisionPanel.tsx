@@ -13,7 +13,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { PsiPanel, PsiResult } from './PsiPanel.tsx'
 import type { Feedback } from './ChangeFeedback.tsx'
-import { memo, useCallback, useId, useLayoutEffect, useMemo } from 'react'
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallowStable, useTableEvents } from './useTableEvents.ts'
 import { IncomingDamage } from './DamageFeedback.tsx'
 import { MatchButton } from './TablePreferences.tsx'
@@ -161,7 +161,8 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
     pressed, select, cancel, open, planning, togglePlan, nextAction, turnPasses,
   } = controls.board
   const openLog = useCallback(() => open('log'), [open])
-  const desk = useIceCascade(v, controls.board.timeline)
+  const desk = useRef<HTMLElement>(null)
+  const sweep = useIceCascade(v, controls.board.timeline)
   const chat = useChatDock()
   const dockChat = chat.layout === 'chat' && !review && (snap.spectator ? snap.allowSpectatorChat : command && b.room)
   const keepLog = (chat.layout === 'log' || chat.layout === 'chat') && !review && !snap.spectator
@@ -538,7 +539,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   const puzzle = match.puzzle && !review && (
     <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={pendingRequest(!!waiting || busy || (!!opponentMove && !snap.botError))} />
   )
-  const resolution = cascade && <IceCascade key={cascade.seq} cascade={cascade}
+  const resolution = cascade && <IceCascade key={cascade.seq} cascade={cascade} sweep={sweep}
     read={face => readSource(controls.board, face)}
     runContinues={!!v.run?.preventedStop && !!v.run.traversal && v.run.phase !== 'run-end' && !v.winner}
     alsoFired={v.cascades?.filter(c => c !== cascade && c.standalone && c.complete)}

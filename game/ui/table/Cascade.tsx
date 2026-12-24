@@ -4,7 +4,7 @@ import { signedValue, english, joinMessages, msg, named } from '../../engine/mes
 import { useLanguage } from '../i18n/language.tsx'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
-import type { Cascade, CascadeEffect, Face, View } from '../../types.ts'
+import type { Cascade, CascadeEffect, CascadeRow, Face, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { SubroutineResult } from './SubroutineRow.tsx'
 import { displayKeywords } from './keywordText.tsx'
@@ -28,16 +28,19 @@ function outcome(effect: CascadeEffect) {
 
 const statuses = { broken: 'Broken', skipped: 'Skipped', fired: 'Fired', resolving: 'Resolving', live: 'Pending' } as const
 
-function CascadeRows({ cascade: c, named: showName, runContinues, id, read, folded }: {
+type Sweep = (row: CascadeRow) => (light: HTMLElement | null) => void
+
+function CascadeRows({ cascade: c, named: showName, runContinues, id, read, folded, sweep }: {
   cascade: Cascade; named?: boolean; runContinues?: boolean
-  id?: string; read?: (face: Face) => void; folded?: boolean
+  id?: string; read?: (face: Face) => void; folded?: boolean; sweep?: Sweep
 }) {
   const language = useLanguage()
   const { card: localize, t, locale, translate } = language
   const art = useCardArt()
   const card = localize(cards[c.ice.id])
   return <div data-cascade={c.seq} id={id}>
-    {c.rows.map(({ status, label, labelMessage, effects, prevented }, i) => {
+    {c.rows.map((row, i) => {
+      const { status, label, labelMessage, effects, prevented } = row
       const stop = prevented?.some(p => p.kind === 'endRun')
       const results = effects?.length && joinMessages(effects.map(outcome))
       const result = results ? displayKeywords(translate(results), undefined, language, english(results))
@@ -45,7 +48,7 @@ function CascadeRows({ cascade: c, named: showName, runContinues, id, read, fold
       // Keep each row's sweep anchor at its original instruction index.
       return <div key={i} data-status={status} data-prevented={prevented?.length || undefined}
         hidden={folded && !results && !prevented?.length}>
-        <i aria-hidden="true" />
+        <i aria-hidden="true" ref={sweep?.(row)} />
         <SubroutineResult index={c.standalone ? undefined : i} status={statuses[status]}
           sub={{ label, labelMessage }} stop={stop} folded={folded}
           prefix={showName && <b data-preview={art(card.art)}>{cardLabel(card.title)} · </b>} />
@@ -72,8 +75,8 @@ function CascadeRows({ cascade: c, named: showName, runContinues, id, read, fold
   </div>
 }
 
-export function IceCascade({ cascade: c, inspect, alsoFired, runContinues, hideHeading, read }: {
-  hideHeading?: boolean
+export function IceCascade({ cascade: c, inspect, alsoFired, runContinues, hideHeading, read, sweep }: {
+  hideHeading?: boolean; sweep?: Sweep
   cascade: Cascade; inspect?: () => void; alsoFired?: Cascade[]; runContinues?: boolean
   read?: (face: Face) => void
 }) {
@@ -116,8 +119,8 @@ export function IceCascade({ cascade: c, inspect, alsoFired, runContinues, hideH
         : <span data-preview={preview}>{cardLabel(card.title)}</span>}
       <small>{recap || t(c.complete ? 'Resolved' : 'Resolving')}</small>
     </header>}
-    {alsoFired?.map(other => <CascadeRows key={other.seq} cascade={other} named />)}
-    <CascadeRows cascade={c} id={id} runContinues={runContinues} folded={folded} read={collapsible ? read : undefined} />
+    {alsoFired?.map(other => <CascadeRows key={other.seq} cascade={other} named sweep={sweep} />)}
+    <CascadeRows cascade={c} id={id} runContinues={runContinues} folded={folded} read={collapsible ? read : undefined} sweep={sweep} />
   </section>
 }
 
@@ -132,8 +135,10 @@ function firingSource(table: Element, ice: Cascade['ice'], previous: View) {
 
 // Only newly resolved rows sweep. All outcomes and the next decision
 // are readable from the first frame, even if input interrupts the glow.
-export function useIceCascade(view: View, timeline: string) {
-  const desk = useRef<HTMLElement>(null)
+export function useIceCascade(view: View, timeline: string): Sweep {
+  // The opponent's move receipt can show the same instructions inside
+  // the task. Only the live panel registers lights, one per actual row.
+  const lights = useRef(new WeakMap<CascadeRow, HTMLElement>())
   const previous = useRef<{ timeline: string; view: View } | undefined>(undefined)
   useLayoutEffect(() => {
     const before = previous.current
@@ -143,9 +148,10 @@ export function useIceCascade(view: View, timeline: string) {
     const pulses: Animation[] = []
     for (const c of view.cascades ?? []) {
       const old = before.view.cascades?.find(x => x.seq === c.seq)
-      const rows = desk.current?.querySelectorAll('.task [data-cascade="' + c.seq + '"] [data-status] > i')
-      rows?.forEach((light, i) => {
-        const { status, effects, prevented } = c.rows[i]
+      c.rows.forEach((row, i) => {
+        const light = lights.current.get(row)
+        if (!light) return
+        const { status, effects, prevented } = row
         const previous = old?.rows[i]
         // Damage can be reduced by several cards across separate decisions.
         // A later click finishing the same instruction must not repeat it.
@@ -170,5 +176,8 @@ export function useIceCascade(view: View, timeline: string) {
     for (const pulse of pulses) pulse.id = 'boardMotion'
     return () => { for (const pulse of pulses) pulse.cancel() }
   }, [timeline, view])
-  return desk
+  return row => light => {
+    if (light) lights.current.set(row, light)
+    else lights.current.delete(row)
+  }
 }

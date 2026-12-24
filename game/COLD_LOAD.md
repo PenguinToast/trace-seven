@@ -47,6 +47,8 @@ Each round starts a fresh Chromium with the HTTP cache disabled, touch, 390 × 8
 
 ## Resolve a browser error
 
+For a production trace, use the LF sources from Git in a separate directory. A Windows checkout can add carriage returns to multiline artwork strings and change the script hash.
+
 For each browser frame, take the module hash prefix and one-based line and column from the trace. Use the browser release the player loaded. A tab can outlive a server release. Start in `game/` with that revision's locked dependencies, `media-manifest.json` and `public/rulings.json` from the matching [build](#reproduce).
 
 ```sh

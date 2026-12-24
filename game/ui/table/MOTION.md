@@ -25,6 +25,8 @@ A second tap there can advance only after another ordinary decision arrives for 
 
 Use [runIce](../../decisionLabels.ts) to find the active face. It can be installed on another server or visible only for a forced encounter during access. Use the public encounter handle for a temporary face. Never expose the hidden card’s identifier.
 
+When stepping through an opponent’s moves, the move receipt and the live decision can show the same subroutine at once. Only the decision registers [sweep targets](Cascade.tsx) for its rows, including nested instructions. Drive the animation from those rows. A transcript copy can share their sequence number and text, so counting rendered elements across the task can double the number of targets.
+
 [Encounter offers](encounterOffers.ts) combine the current commands with disabled explanations supplied by the engine. Preserve the order and keys from `arrangeEncounter` when strength, funds or eligibility change. Reuse [SubroutineRow](SubroutineRow.tsx) with the original subroutine index, including when labels repeat. Keep the physical row mounted where possible and supply the newly signed action on each decision. Disabled rows can explain a restriction but have no command or keyboard shortcut.
 
 [The picker](Subroutines.tsx) keeps the scroll position for the same ice. Use [retainPanelScroll](observeLayout.ts) around temporary changes that can clamp a scrolled task or desk. The [grid](AbilityGrid.tsx) measures offers at a common width and can reserve space for full prices while a user changes the selected count. Only reuse a measurement while its inputs hold, including the font and localized labels. Use `observeLayout` for an initial fit before paint and to coalesce resize notifications during rotation.
