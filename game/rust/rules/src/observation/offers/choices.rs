@@ -523,6 +523,9 @@ impl Offer {
                             self.run_targets.extend(g.runner_state.mark.iter().cloned());
                         }
                     }
+                    Some(Pending::AccessPower { .. }) => {
+                        self.interaction = Some(Interaction::AccessCount);
+                    }
                     Some(Pending::AccessCredits { amount, .. }) if *yes => {
                         self.interaction = Some(Interaction::GainCredits(*amount));
                     }

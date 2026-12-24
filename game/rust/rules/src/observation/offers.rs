@@ -282,7 +282,10 @@ impl Board<'_> {
                 if let Some(p) = g.piece(*uid)
                     && let Some(d) = definition(p.id)
                 {
-                    o.play_warning = lacks_target || g.play_warning(p, d).is_some();
+                    o.play_warning = lacks_target
+                        || g.play_warning(p, d).is_some()
+                        || self.seat.is_corp()
+                            && crate::corp_extra::selection::empty_trace(g, p, d);
                     o.secondary |= o.play_warning;
                 }
             }

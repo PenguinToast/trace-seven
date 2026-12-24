@@ -19,6 +19,21 @@ pub(super) fn grows_access(id: PrintId, when: Event) -> bool {
     effects(id, when).any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))
 }
 
+pub(crate) fn access_limit(id: PrintId, rd: bool) -> i64 {
+    effects(id, if rd { Event::RdBreach } else { Event::HqBreach })
+        .find_map(|e| match e {
+            Effect::Runner(RunnerEffect::ExtraAccessForPower(n)) => Some(i64::from(n)),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+pub(crate) fn charges_rd_on_hq(id: PrintId) -> bool {
+    access_limit(id, true) > 0
+        && effects(id, Event::SuccessfulHq)
+            .any(|e| matches!(e, Effect::Runner(RunnerEffect::Power(n)) if n > 0))
+}
+
 fn denies_ice(id: PrintId) -> bool {
     definition(id).is_some_and(|d| {
         d.requires_bad_publicity() && d.play_runs().any(|step| step.run.ice_rez_limit == Some(0))
@@ -35,6 +50,29 @@ fn returns_event(d: &Definition) -> bool {
 }
 
 impl Seat<'_> {
+    pub(super) fn stored_access(&self, rd: bool) -> i64 {
+        self.rig()
+            .filter(|p| !p.suppressed && p.counters.power > 0)
+            .filter_map(|p| Some(access_limit(p.id?, rd).min(p.counters.power)))
+            .sum()
+    }
+
+    // Taking HQ first can load the next R&D breach. Avoid valuing the
+    // charge when a rezzed layer prevents spending it or storage is full.
+    pub(super) fn loads_rd(&self) -> bool {
+        self.view.corp.deck > 1
+            && self.rig().filter(|p| !p.suppressed).any(|p| {
+                p.id.is_some_and(|id| {
+                    charges_rd_on_hq(id) && p.counters.power < access_limit(id, true)
+                })
+            })
+            && self
+                .server("rd")
+                .ice
+                .iter()
+                .all(|p| !p.rezzed || self.route_price(p).is_some())
+    }
+
     pub(super) fn width_from_viruses(&self, rd: bool) -> i64 {
         let when = if rd {
             Event::RdAccessCount

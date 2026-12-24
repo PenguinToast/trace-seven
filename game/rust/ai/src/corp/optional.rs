@@ -1,6 +1,6 @@
 //! Optional Corp decisions about keeping a server defended.
 use super::*;
-use trace7_rules::cards::{CorpEffect, Event, RunnerEffect, Target, TurnQuestion, effects};
+use trace7_rules::cards::{CorpEffect, Event, Target, TurnQuestion, effects};
 
 fn rewards_hq(card: &Seen) -> bool {
     let Some(id) = card.id else { return false };
@@ -21,15 +21,8 @@ fn rewards_hq(card: &Seen) -> bool {
     }
 
     // More power is only valuable up to this copy's printed access cap.
-    let gains_power = effects(id, Event::SuccessfulHq)
-        .any(|e| matches!(e, Effect::Runner(RunnerEffect::Power(1..))));
-    gains_power
-        && effects(id, Event::RdBreach).any(|step| match step {
-            Effect::Runner(RunnerEffect::ExtraAccessForPower(limit)) => {
-                card.counters.power < i64::from(limit)
-            }
-            _ => false,
-        })
+    crate::runner::charges_rd_on_hq(id)
+        && card.counters.power < crate::runner::access_limit(id, true)
 }
 
 impl Seat<'_> {

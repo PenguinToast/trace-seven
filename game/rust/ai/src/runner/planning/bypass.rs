@@ -8,19 +8,37 @@ impl Seat<'_> {
         if need.is_empty() {
             return true;
         }
-        let corp = &self.view.corp;
-        if corp.identity_used.first() != Some(&true)
-            && let Some(cost) = corp.stop_payment()
-            && site
-                .ice
-                .iter()
-                .chain(&site.root)
-                .any(|p| p.id.is_some_and(|id| cost.accepts(id.card(), p.rezzed)))
-        {
+        if self.can_stop_run(site) {
             return false;
         }
         let mut plan = self.bypass_plan(self.rig());
         need.iter().all(|ice| plan.pay(ice, site))
+    }
+
+    // A known guard with a payable bypass is a cheap route. If the
+    // Corp can stop it, leave time for another run after it pays.
+    pub(in crate::runner) fn covered_by_bypass(&self, site: &Server) -> bool {
+        if site.ice.is_empty() || site.ice.iter().any(|p| !p.rezzed) {
+            return false;
+        }
+        let mut plan = self.bypass_plan(self.rig());
+        plan.available()
+            && (self.clicks > 1 || !self.can_stop_run(site))
+            && site.ice.iter().rev().all(|ice| {
+                self.prefer_bypass(&site.id, ice, 1, self.credits, self.route_price(ice))
+                    && plan.pay(ice, site)
+            })
+    }
+
+    pub(crate) fn can_stop_run(&self, site: &Server) -> bool {
+        let corp = &self.view.corp;
+        corp.identity_used.first() != Some(&true)
+            && corp.stop_payment().is_some_and(|cost| {
+                site.ice
+                    .iter()
+                    .chain(&site.root)
+                    .any(|p| p.id.is_some_and(|id| cost.accepts(id.card(), p.rezzed)))
+            })
     }
 
     pub(crate) fn bypass_plan<'a>(&self, rig: impl Iterator<Item = &'a Seen>) -> BypassPlan {
@@ -64,6 +82,10 @@ pub(crate) struct BypassPlan {
 }
 
 impl BypassPlan {
+    pub(crate) fn available(&self) -> bool {
+        !self.states.is_empty()
+    }
+
     /// Only commit if a source can cover this layer. A declined or
     /// unaffordable bypass leaves the same options for the next layer.
     pub(crate) fn pay(&mut self, ice: &Seen, site: &Server) -> bool {

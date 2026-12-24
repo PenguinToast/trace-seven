@@ -311,7 +311,15 @@ impl Seat<'_> {
         if on_install > 0 && on_install >= self.hand.len() {
             return 0;
         }
-        if routes::rd_trash_width(d).is_some()
+        if central::charges_rd_on_hq(id)
+            && self.view.corp.deck > 1
+            && ["hq", "rd"].into_iter().all(|name| {
+                self.server(name)
+                    .ice
+                    .iter()
+                    .all(|p| !p.rezzed || self.route_price(p).is_some())
+            })
+            || routes::rd_trash_width(d).is_some()
             || routes::gain_on(Some(id), Event::SuccessfulRun) > 0
             || self.view.runner.deck > 0 && routes::draw_on_first_success(id) > 0
             || [Event::HqAccessCount, Event::RdAccessCount]

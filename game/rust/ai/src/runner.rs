@@ -9,7 +9,7 @@ mod boundary;
 mod central;
 mod closing;
 mod directives;
-pub(crate) use central::bypass_blocked;
+pub(crate) use central::{access_limit, bypass_blocked, charges_rd_on_hq};
 pub(crate) use hosting::hosted_bypass;
 mod contest;
 mod cross_access;
@@ -300,7 +300,7 @@ impl Seat<'_> {
             && self.view.heist.is_none()
         {
             let best = *self.menu_scores(menu).iter().max()?;
-            return self.prepare_remote(best);
+            return self.prepare_run(best);
         }
         if self.practice
             && (self.level != ARCHITECT || self.view.phase == "choice")
@@ -344,7 +344,7 @@ impl Seat<'_> {
             return Some(probe.action);
         }
         let prepared = self.prepare_breakers(menu);
-        self.contest_remote(prepared.as_ref().map(|p| p.score), menu)
+        self.contest_server(prepared.as_ref().map(|p| p.score), menu)
             .or_else(|| prepared.map(|p| p.action))
             .or_else(|| self.economy_search())
             .or_else(|| self.draw_before_play(menu))
@@ -875,11 +875,10 @@ impl Seat<'_> {
                 } else if listed && prefix().count() >= count {
                     0
                 } else if repeat
-                    && self.width_from_viruses(true) > 0
+                    && (self.width_from_viruses(true) > 0 || self.stored_access(true) > 0)
                     && count.min(corp.deck as usize) > prefix().count()
                 {
-                    // A successful breach loads another virus before access.
-                    // A previously inspected miss no longer exhausts this run.
+                    // Newly earned counters can reach past a known miss.
                     rd + 5 * self.width_from_viruses(true)
                 } else if !repeat || self.view.mission.is_some() || access != Access::None {
                     rd
@@ -927,7 +926,7 @@ impl Seat<'_> {
         // while comparing close central alternatives and planned setups.
         let central = 10 * (central_reward + multi)
             + bonus
-            + if self.first_run_charge(name) > 0 {
+            + if self.first_run_charge(name) > 0 || name == "hq" && !repeat && self.loads_rd() {
                 150
             } else {
                 0
@@ -961,6 +960,7 @@ impl Seat<'_> {
             || near_win(&self.view.corp, 2)
             || self.successful_run_income() > 0
             || self.designated_income(&site.id) > 0
+            || self.covered_by_bypass(site)
             || site.ice.iter().all(|p| !p.rezzed && p.print().is_none())
                 && self.opponent.is_some_and(|list| {
                     !list.keys().any(|&id| {
@@ -1012,7 +1012,7 @@ impl Seat<'_> {
         let closing = self.level == ARCHITECT
             && !self.memory.runs.successful()
             && self.hand.len() >= 3
-            && self.clicks <= 2
+            && self.clicks <= 2 + i64::from(self.can_stop_run(site))
             && self.view.heist.is_none()
             && timely;
         45 * (i64::from(runs_rd) + i64::from(site.marked)) + 135 * i64::from(closing)
@@ -1058,6 +1058,7 @@ impl Seat<'_> {
             && (self.memory.runs.bankhar.as_deref() == Some(site) || self.assigning_bankhar());
         let mut traces = None;
         let mut consumed_removals = Vec::new();
+        let mut bypasses = None;
         // A skipped encounter takes no charges from the shared tools.
         // Use the same encounter order for budgeting and for traversal.
         let bypass = approach.and_then(|a| self.automatic_bypass(a.event));
@@ -1192,6 +1193,25 @@ impl Seat<'_> {
                     return None;
                 }
                 budget -= price;
+                continue;
+            }
+            // A portable bypass can answer an otherwise expensive encounter.
+            // Spend each copy and its turn allowance in encounter order,
+            // including any tool installed by the preceding setup click.
+            if self.opponent.is_some()
+                && ice.rezzed
+                && bypasses
+                    .get_or_insert_with(|| self.bypass_plan(self.rig().chain(install)))
+                    .available()
+                && (approach.as_ref().is_some_and(|a| a.clicks > 0)
+                    || !self.can_stop_run(self.server(site)))
+                && self.prefer_bypass(site, ice, 1, budget, self.route_price_with_grip(ice, grip))
+                && bypasses
+                    .as_mut()
+                    .is_some_and(|plan| plan.pay(ice, self.server(site)))
+            {
+                penalty += 40;
+                projected_tags += i64::from(Self::pass_without_decoder(ice));
                 continue;
             }
             // Paying a hosted bypass skips the encounter, including

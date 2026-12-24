@@ -101,6 +101,10 @@ outweigh another layer on a closed server. Multiaccess, the points at
 risk and an imminent score can reverse that choice. The Corp can risk
 a short agenda in a new remote after an unprotected asset has survived a turn.
 Evidence that the Runner checks those servers lowers that incentive.
+When a trace has only one payoff, selecting an installed Runner card,
+the observation checks for an eligible faceup target with the resolver's
+selector. A trace with no such target remains legal but gets a play warning.
+Other stakes, including failure and margin effects, keep their own value.
 
 The [Runner](ai/src/runner.rs) weighs the cost of a guarded, single-card
 breach against developing repeatable income or wider access. Cheap runs,
@@ -112,6 +116,16 @@ An access-forfeiting breaker can still serve an objective that replaces
 the breach. A skipped encounter spends no breaker counters. On all
 difficulties, budget grip payments for manual boosts and breaks on
 the route and make those payments at the encounter.
+
+For a guarded HQ or R&D, [setup](ai/src/runner/preparation.rs) compares
+an attack after buying a tool with the same budget and clicks without
+the tool. [Bypass planning](ai/src/runner/planning/bypass.rs) prices
+visible layers in encounter order, spending power and turn allowances
+per copy. An unused Corp stop can deny a last-click bypass. Both seats
+use the card's breach effect to count stored accesses up to its cap.
+The Runner can load an R&D breach at HQ and preserve the clicks to
+spend the counters. A single-counter confirmation and a numbered choice
+both represent an access count.
 
 Face-down discards alone are weak evidence that the Corp is holding
 agendas in Archives. Price the [payoff of a miss](ai/src/runner/directives.rs)

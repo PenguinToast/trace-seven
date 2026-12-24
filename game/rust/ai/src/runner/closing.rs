@@ -100,7 +100,10 @@ impl Seat<'_> {
             }
             _ => 0,
         };
-        width + self.installed_multiaccess(rd, true) + self.width_from_viruses(rd)
+        width
+            + self.installed_multiaccess(rd, true)
+            + self.width_from_viruses(rd)
+            + self.stored_access(rd)
     }
 
     pub(super) fn installed_multiaccess(&self, rd: bool, first_hq: bool) -> i64 {

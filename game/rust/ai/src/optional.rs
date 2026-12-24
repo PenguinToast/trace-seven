@@ -9,14 +9,29 @@ impl Seat<'_> {
             return false;
         };
         let Some(ice) = &run.ice else { return false };
-        if self.ice_threat(ice) == 0 || self.needs_decoder(&run.server, ice) {
+        self.prefer_bypass(
+            &run.server,
+            ice,
+            a.credit_cost + a.click_cost,
+            self.credits + run.credits,
+            self.route_price(ice),
+        )
+    }
+
+    pub(crate) fn prefer_bypass(
+        &self,
+        site: &str,
+        ice: &Seen,
+        spend: i64,
+        budget: i64,
+        price: Option<i64>,
+    ) -> bool {
+        if self.ice_threat(ice) == 0 || self.needs_decoder(site, ice) {
             return false;
         }
         // Credits on this run can fund a conventional break. Losing a card
         // or a power counter has an opportunity cost even at zero credits.
-        let spend = (a.credit_cost + a.click_cost).max(1);
-        self.route_price(ice)
-            .is_none_or(|normal| normal > spend || normal > self.credits + run.credits)
+        price.is_none_or(|normal| normal > spend.max(1) || normal > budget)
     }
 
     fn extra_break(&self, a: &Offer, eligible: &[usize]) -> bool {
@@ -111,7 +126,9 @@ impl Seat<'_> {
                 }
                 // The tag-based fee is already paid. Choosing fewer accesses
                 // cannot get it back, and the game caps the eligible cards.
-                Interaction::AccessCount => self.choose_additional(a.amount?),
+                Interaction::AccessCount => {
+                    self.choose_additional(a.amount.or_else(|| a.answer.map(i64::from))?)
+                }
                 Interaction::AccessFee => take(a.answer == Some(true)),
                 Interaction::PaidAccess { extra } => {
                     if a.answer == Some(false) {

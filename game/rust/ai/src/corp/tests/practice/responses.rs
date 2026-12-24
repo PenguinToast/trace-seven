@@ -290,3 +290,24 @@ fn a_tag_can_remove_a_repeatable_route_to_an_agenda_in_rd() {
     t.own = pool(&[("hedge_fund", 9)]);
     assert_ne!(action(&t).card, t.handle(eru));
 }
+
+#[test]
+fn a_winning_trace_needs_a_legal_removal_target() {
+    for (tool, eligible) in [("corroder", false), ("simulchip", true)] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 1;
+        t.game.corp.clicks = 1;
+        t.game.runner.credits = 6;
+        t.game.successful_last_turn = true;
+        t.rig(tool);
+        t.add("scapenet");
+        let v = t.observe();
+        let index = v
+            .offers
+            .iter()
+            .position(|a| a.id == id("scapenet").ok())
+            .unwrap();
+        assert_eq!(v.offers[index].play_warning, !eligible);
+        assert_eq!(t.step().id == id("scapenet").ok(), eligible);
+    }
+}

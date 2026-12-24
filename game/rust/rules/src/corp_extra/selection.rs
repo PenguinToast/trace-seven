@@ -1082,6 +1082,18 @@ pub fn has_target(g: &Game, p: &Piece) -> bool {
     target(g, p.uid).is_some_and(|t| installed(g, Some(p.uid), t, 0).next().is_some())
 }
 
+/// A legal trace can succeed without doing anything. Use the same
+/// selector as resolution and count only targets visible to the Corp.
+pub(crate) fn empty_trace(g: &Game, p: &Piece, d: &trace7_cards::Definition) -> bool {
+    matches!(d.play, [Effect::Trace(_)])
+        && d.trace.is_some_and(|trace| {
+            trace.only_stake(Effect::Corp(SelectCards(Installed { margin: 0 })))
+        })
+        && d.target().is_some_and(|t| {
+            t.owner == Some(Runner) && !installed(g, Some(p.uid), t, 0).any(|p| p.faceup)
+        })
+}
+
 pub(crate) fn has_play_target(g: &Game, t: &Target) -> bool {
     installed(g, None, t, 0).next().is_some()
 }

@@ -611,7 +611,7 @@ impl Seat<'_> {
         let best = (0..scores.len()).rev().max_by_key(|&i| scores[i])?;
         // Hard has already compared multi-click preparations with the menu.
         if self.level != ARCHITECT
-            && let Some(step) = self.prepare_remote(scores[best])
+            && let Some(step) = self.prepare_run(scores[best])
         {
             return Some(step);
         }

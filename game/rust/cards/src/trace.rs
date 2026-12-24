@@ -45,7 +45,11 @@ impl Trace {
     /// Only a plain, preventable tag has the same stakes as a basic
     /// clear-tag action. Margin, threshold and failure effects add stakes.
     pub fn single_tag(&self) -> bool {
-        self.success == [Effect::Tag(1)]
+        self.only_stake(Effect::Tag(1))
+    }
+
+    pub fn only_stake(&self, effect: Effect) -> bool {
+        self.success == [effect]
             && self.ice_success.is_none()
             && self.on_success.is_none()
             && !self.margin_trash

@@ -142,6 +142,10 @@ impl Seat<'_> {
         let runner = &self.view.runner;
         let remote = !matches!(site, "rd" | "hq" | "archives");
         if score >= 70
+            // Drawing may consume two clicks if the new card is played.
+            // Preserve both legs of a charge-and-breach sequence.
+            || site == "hq" && self.loads_rd()
+            || matches!(site, "rd" | "hq") && self.stored_access(site == "rd") > 0
             || (remote && self.clicks < 3)
             || !self.memory.runs.successful()
                 && self
@@ -277,14 +281,10 @@ impl Seat<'_> {
 
     // Immediate scoring threats can beat a longer-term plan, but not
     // the winning run selected before this pass. Only compare real moves.
-    pub(super) fn contest_remote(&self, planned: Option<i64>, menu: &crate::Menu) -> Option<usize> {
+    pub(super) fn contest_server(&self, planned: Option<i64>, menu: &crate::Menu) -> Option<usize> {
         if self.opponent.is_none()
             || self.clicks < 2
-            || !self
-                .view
-                .servers
-                .iter()
-                .any(|s| !matches!(s.id.as_str(), "rd" | "hq" | "archives") && !s.root.is_empty())
+            || !self.view.servers.iter().any(|s| self.has_setup_target(s))
         {
             return None;
         }
@@ -296,7 +296,7 @@ impl Seat<'_> {
                 .unwrap_or_default()
                 * 10
         });
-        self.prepare_remote(score)
+        self.prepare_run(score)
     }
 
     pub(super) fn step(&self, a: &Offer) -> Option<Step<'_>> {
@@ -329,6 +329,12 @@ impl Seat<'_> {
                 }
                 step.income = -cost(a);
                 if d.breaker.is_some()
+                    || d.bypass.is_some_and(|b| {
+                        matches!(
+                            b.cost,
+                            trace7_rules::cards::ice::BypassCost::Alternatives(_)
+                        )
+                    })
                     || self.opponent.is_some() && d.program_search_fee().is_some()
                     || p.id.and_then(|id| self.declaration(id)).is_some()
                 {
@@ -354,7 +360,7 @@ impl Seat<'_> {
     // Price each setup once for every destination. Taking a credit and
     // drawing, for example, reach the same setup in either order. Preserve
     // the first move on ties and keep distinct physical cards separate.
-    fn remote_setups(&self) -> Vec<SetupLine<'_>> {
+    fn run_setups(&self) -> Vec<SetupLine<'_>> {
         let offers = &self.view.offers;
         let two = self.level == ARCHITECT && self.clicks > 2;
         let draw = offers
@@ -441,7 +447,27 @@ impl Seat<'_> {
         lines
     }
 
-    pub(super) fn prepare_remote(&self, mut score: i64) -> Option<usize> {
+    fn has_setup_target(&self, site: &Server) -> bool {
+        match site.id.as_str() {
+            "hq" | "rd" => {
+                self.opponent.is_some()
+                    && self
+                        .hand
+                        .iter()
+                        .filter_map(rules)
+                        .any(|d| d.breaker.is_some() || d.bypass.is_some())
+                    && site.ice.iter().any(|p| p.rezzed && self.ice_threat(p) > 0)
+            }
+            "archives" => false,
+            _ => site.root.iter().any(|p| {
+                p.print()
+                    .or_else(|| self.memory.knowledge.known_root(&p.uid))
+                    .is_none_or(|id| id.card().kind == Kind::Agenda)
+            }),
+        }
+    }
+
+    pub(super) fn prepare_run(&self, mut score: i64) -> Option<usize> {
         if self.level == APPRENTICE || self.clicks < 2 || self.view.phase != "action" {
             return None;
         }
@@ -457,26 +483,44 @@ impl Seat<'_> {
                 continue;
             };
             let site = self.server(name);
-            if matches!(name, "hq" | "rd" | "archives")
-                || !site.root.iter().any(|p| {
-                    p.print()
-                        .or_else(|| self.memory.knowledge.known_root(&p.uid))
-                        .is_none_or(|id| id.card().kind == Kind::Agenda)
-                })
-            {
+            let central = matches!(name, "hq" | "rd");
+            if !self.has_setup_target(site) {
                 continue;
             }
-            if self.clicks >= 3
+            if !central
+                && self.clicks >= 3
                 && self.opponent.is_some()
                 && self.remote_forecast(site).is_some_and(|f| f.urgent)
             {
                 threats.push((site, cost(a)));
             }
             let fee = cost(a);
-            let lines = setups.get_or_insert_with(|| self.remote_setups());
+            let lines = setups.get_or_insert_with(|| self.run_setups());
             for line in lines.iter() {
+                // Central development needs an actual tool to open the route.
+                // Avoid attributing last-click urgency to an unrelated setup.
+                if central
+                    && !line
+                        .step
+                        .install
+                        .and_then(rules)
+                        .is_some_and(|d| d.breaker.is_some() || d.bypass.is_some())
+                {
+                    continue;
+                }
                 let value = self.prepared_route(site, fee, line.clicks, line.step) - line.tax;
                 if value > score {
+                    if central {
+                        // Charge the same clicks and credits in both forecasts.
+                        // The purchase itself must improve this attack.
+                        let inert = Step {
+                            install: None,
+                            ..line.step
+                        };
+                        if value + line.tax <= self.prepared_route(site, fee, line.clicks, inert) {
+                            continue;
+                        }
+                    }
                     score = value;
                     best = Some(line.first);
                 }
@@ -530,7 +574,9 @@ impl Seat<'_> {
                 continue;
             }
             match plan.target {
-                Target::Any | Target::Remote => (),
+                Target::Any => (),
+                t if crate::runs::attacks(t, name) => (),
+                Target::Remote if !matches!(name.as_str(), "hq" | "rd") => (),
                 Target::Protected if !site.ice.is_empty() => (),
                 Target::WithUnrezzedIce if site.ice.iter().any(|p| !p.rezzed) => (),
                 _ => continue,

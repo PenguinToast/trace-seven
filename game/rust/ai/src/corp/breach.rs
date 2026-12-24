@@ -163,10 +163,11 @@ impl Seat<'_> {
                     best = best.max(source_bonus(step.run, viruses));
                 }
             }
-            for e in effects(id, breach) {
-                if let Effect::Runner(RunnerEffect::ExtraAccessForPower(n)) = e {
-                    draws += card.counters.power.min(i64::from(n));
-                }
+            if card.counters.power > 0 {
+                draws += card
+                    .counters
+                    .power
+                    .min(crate::runner::access_limit(id, name == "rd"));
             }
             if effects(id, count)
                 .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))

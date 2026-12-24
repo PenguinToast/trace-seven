@@ -55,12 +55,11 @@ impl Tools {
                     _ => {}
                 }
             }
-            for e in effects(id, Event::RdBreach) {
-                if let Effect::Runner(RunnerEffect::ExtraAccessForPower(n)) = e {
-                    t.limit += usize::from(n);
-                    t.power += p.counters.power as usize;
-                    t.charge |= d.modifiers.contains(&Modifier::InstalledSpendReward);
-                }
+            let limit = crate::runner::access_limit(id, true);
+            if limit > 0 {
+                t.limit += limit as usize;
+                t.power += p.counters.power as usize;
+                t.charge |= d.modifiers.contains(&Modifier::InstalledSpendReward);
             }
             for event in [Event::HqAccessCount, Event::RdAccessCount] {
                 if effects(id, event)

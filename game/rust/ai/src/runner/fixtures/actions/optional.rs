@@ -400,3 +400,60 @@ fn keep_the_income_and_decline_a_losing_mark_run() {
     assert_eq!(p.game.runner.credits, 5);
     assert!(p.game.run.is_none());
 }
+
+fn attack_this_turn(p: &mut Pilot) {
+    let mut actions = Vec::new();
+    for _ in 0..8 {
+        if p.game.runner.clicks == 0 || p.game.runner.points > 0 {
+            break;
+        }
+        let a = p.step();
+        actions.push((a.kind, a.id, a.server));
+        play(p);
+    }
+    assert_eq!(p.game.runner.points, 2, "{actions:?}");
+}
+
+#[test]
+fn portable_bypass_opens_a_central_before_spending_clicks_on_more_cards() {
+    let mut p = probe(
+        json!({"clicks":4,"runner":{"credits":23,"hand":["malandragem","hermes","lie_low","hermes","malandragem"]},
+            "corp":{"identity":"leo_construction_labor_solutions","hand":["hedge_fund"],"deck":["offworld_office","hedge_fund"]},
+            "servers":[{"id":"rd","ice":[{"id":"bumi_1_0","rezzed":true}]},{"id":"hq","ice":[{"id":"bran_1_0","rezzed":true}]}]}),
+        json!({"offworld_office":1,"hedge_fund":2,"bumi_1_0":1,"bran_1_0":1}),
+    );
+    p.game.corp.points = 3;
+    assert_eq!(p.step().id, id("malandragem").ok());
+    play(&mut p);
+    attack_this_turn(&mut p);
+    assert_eq!(p.game.rig[0].power, 1);
+}
+
+#[test]
+fn install_before_loading_a_wider_breach_from_another_central() {
+    let mut p = probe(
+        json!({"runner":{"credits":15,"hand":["wake_implant_v2a_jrj","hermes","hermes","hermes"]},
+            "corp":{"hand":["hedge_fund"],"deck":["hedge_fund","offworld_office"]}}),
+        json!({"offworld_office":1,"hedge_fund":10}),
+    );
+    assert_eq!(p.step().id, id("wake_implant_v2a_jrj").ok());
+    play(&mut p);
+    attack_this_turn(&mut p);
+    assert_eq!(p.game.rig[0].power, 0);
+}
+
+#[test]
+fn a_loaded_breach_spends_up_to_its_printed_cap() {
+    let mut p = probe(
+        json!({"rig":["wake_implant_v2a_jrj"],
+            "corp":{"deck":["hedge_fund","hedge_fund","hedge_fund","offworld_office"]}}),
+        json!({"offworld_office":1,"hedge_fund":11}),
+    );
+    p.game.rig[0].power = 4;
+    let v = p.observe();
+    assert_eq!(Seat::new(&v, &p.memory, p.context()).stored_access(true), 3);
+    enter(&mut p, "rd");
+    play(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+    assert_eq!(p.game.rig[0].power, 1);
+}
