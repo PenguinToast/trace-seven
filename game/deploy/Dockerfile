@@ -145,11 +145,16 @@ COPY --link game/data/*.json ./data/
 # Cargo checks file timestamps. Update the cached sources by content so a
 # branch switch or an older archive can't reuse an out-of-date executable.
 # Keep target/ outside the mirrored tree, including incremental release data.
+# The compiler omits test sources and fixtures. Preserve their timestamps
+# between builds so Cargo can reuse unchanged test binaries. The test stage
+# mirrors the full tree without these filters, including edits and deletions.
 ARG TARGETARCH
 ARG CARGO_BUILD_JOBS=2
 RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=trace7-native-${TARGETARCH},target=/build,sharing=locked \
-    rsync --recursive --checksum --delete ./ /build/game/ && \
+    rsync --recursive --checksum --delete \
+        --filter='protect /rust/archive/tests/***' --filter='protect /rust/live/tests/***' \
+        --filter='protect /tests/***' ./ /build/game/ && \
     cargo build --manifest-path /build/game/rust/Cargo.toml --target-dir /build/target \
         --locked --release -p trace7-server -p trace7-database --bin trace7-server --bin trace7-init \
         --features trace7-server/native-push,trace7-server/native-metrics && \
