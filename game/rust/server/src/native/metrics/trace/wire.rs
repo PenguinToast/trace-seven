@@ -35,7 +35,8 @@ struct Span {
 }
 impl Span {
     fn encode(self, trace: &str, id: &str, parent: Option<&str>) -> Value {
-        let kind = if parent.is_none() {
+        // A standalone frontend exception is not a failed server request.
+        let kind = if parent.is_none() && self.name != "browser.error" {
             2
         } else if self.name.starts_with("db.")
             && !matches!(self.name, "db.transaction" | "db.pool_wait")
@@ -102,8 +103,16 @@ impl Request {
         epoch: u64,
         stack_parts: usize,
     ) -> Option<()> {
-        let trace = id::<16>()?;
-        let root = id::<8>()?;
+        let generate = || Some((id::<16>()?, id::<8>()?));
+        let (trace, mut root) = match &self.link {
+            Some(link) => link.ids(generate)?,
+            None => generate()?,
+        };
+        let parent = if self.link.is_some() && matches!(self.root, Root::Browser(_)) {
+            Some(std::mem::replace(&mut root, id::<8>()?))
+        } else {
+            None
+        };
         let end = epoch.saturating_sub(ns(clock.saturating_duration_since(self.ended)));
         let start = end.saturating_sub(ns(self.duration));
         let (name, mut fields) = match &self.root {
@@ -170,6 +179,7 @@ impl Request {
                 }
                 ("ws.command", fields)
             }
+            Root::Browser(report) => ("browser.error", report.fields()),
             Root::Opponent => {
                 let mut fields = vec![attr("operation", "bot")];
                 if self.error {
@@ -230,7 +240,7 @@ impl Request {
                 error: self.error,
                 fields,
             }
-            .encode(&trace, &root, None),
+            .encode(&trace, &root, parent.as_deref()),
         );
         if let Root::Command {
             kind,

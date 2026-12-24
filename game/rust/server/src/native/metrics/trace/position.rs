@@ -18,6 +18,10 @@ fn shaped(id: &str) -> bool {
     id.len() == 24 && commands::valid_id(id)
 }
 
+pub(in crate::native) fn match_lookup(id: &str) -> String {
+    format!("{:x}", Sha256::digest(id.as_bytes()))[..20].to_owned()
+}
+
 impl Details {
     /// Take the first owned snapshot before mutation or rollback. Loading a
     /// different game as part of cleanup must not overwrite the evidence.
@@ -73,7 +77,7 @@ impl Command {
         }
         let lookup = requested
             .filter(|_| position.id.is_none())
-            .map(|id| format!("{:x}", Sha256::digest(id.as_bytes()))[..20].to_owned());
+            .map(match_lookup);
         // Guest owner keys can sign retry tokens. Use the report lookup
         // value instead, for both registered players and guests.
         let action = if self.path == "move" {

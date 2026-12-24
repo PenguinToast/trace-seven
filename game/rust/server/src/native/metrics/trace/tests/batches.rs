@@ -1,3 +1,4 @@
+mod browser;
 mod errors;
 mod hello;
 use super::*;

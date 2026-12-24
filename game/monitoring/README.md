@@ -15,6 +15,7 @@ Start with [Service health](https://grafana.home.penguintoast.net/d/trace7-overv
 | Players cannot connect | Check upgrades before looking at hello outcomes. A refusal at the origin, rate or capacity check never becomes a command. The guest probe contributes regular upgrades and closes. |
 | Frequent disconnects | Compare closes with upgrades and rollout times. Look for hello or heartbeat timeouts, frame limits and send backpressure. An abnormal close alone does not identify the cause. |
 | A saved board opens without controls | Open **Commands**, select the serving release and expand **Save recovery**. Failed verification can leave a recording readable even when play cannot resume. |
+| A player reports a crash or a broken replay | Find the [browser error](#browser-errors) in Tempo. Match the player and game, then resolve the JavaScript frames against the browser release. |
 | Slow or restarting pods | Compare CPU use with the fraction of time all runnable tasks were stalled. Check memory against the container limit and recent OOM events. These panels cover game, proxy and database containers and omit source samples 90 seconds old or older. |
 | Problems after rollout | Compare Public release with the releases serving requests and sockets. Open sockets count connections, including spectators and extra tabs. |
 | Database size grows | Open **PostgreSQL**. Compare **Allocation and live data** with **Storage change · 24h**. Sort **Table storage at range end** by **24h change** to find growing files. |
@@ -113,6 +114,54 @@ An unsuccessful restore counts as `error`. Inspect `game.restore`,
 
 ## Request traces in Grafana
 
+### Browser errors
+
+Open **Commands and recovery → Queue and failures → Failures and queue errors**
+for the report rate by selected release. In Grafana Explore, select Tempo and run
+
+```traceql
+{ resource.service.name = "trace7" && name = "browser.error" && status = error }
+```
+
+1. Check `route`, `source` and `error_type`. Filter by `span.user_id` or
+   `span.match_id` using the [same IDs as a bug report](#reproducing-a-failure).
+   A live socket supplies the coded user ID. A game and its replays share
+   one ID. The server verifies that it served that game to this socket.
+   Otherwise only the 20-digit hexadecimal `match_lookup` is available.
+2. For a retained game, an administrator can open
+   `/admin#replay=GAME_ID&step=N`. Use `replay_step` when present or omit
+   `&step=N`. This zero-based bookmark can lag playback. It is separate from
+   the board revision. Automatic reports do not pin a branch or extend
+   retention. Imported local replay files have no verified game ID.
+3. For a failure while handling a specific reply, inspect its parent
+   `ws.command`. A pushed board can instead link to its verified
+   `boardDecodeFailure` notification. An otherwise unsampled command
+   contributes a brief summary and queue wait marked with `truncated=1` on
+   the command. Its original outcome still describes the server operation.
+   The child timestamp is when the server received the report. A later
+   render, a promise rejection or an unrelated exception stands alone.
+4. [Resolve the browser frames](../COLD_LOAD.md#resolve-a-browser-error)
+   using `frame1.module`, `frame1.line`, `frame1.column` through frame 5.
+   A browser tab can outlive the release identified by the server.
+
+The game needs `native-metrics` and an OTLP trace endpoint. Both the cloud
+buffer and home puller must accept the browser identity fields. The client
+reports up to four distinct game-code failures per page. Disconnected and
+startup errors use a same-origin, credential-free POST to `/browser-error`
+without a player ID. The socket can match one of its last eight replies
+once, within 30 seconds. Neither transport accepts client trace or user IDs.
+The browser sends no free-form error text, URL, access key, board or chat.
+No click history, browser storage, session recording or third-party SDK is
+used for reporting. Errors before the main script runs and failures without
+recognized game frames are invisible.
+
+`sum(increase(trace7_browser_errors_total[1h]))` counts accepted reports,
+including those dropped at export. No user, match or code location becomes
+a metric label. The transports share a 1 KiB body limit and per-process
+budgets of four per address with one replenished every 30 seconds and eight
+overall with one replenished every 15 seconds. At most four browser errors
+enter each trace batch. These counts cannot estimate affected players.
+
 ### Native Rust server
 
 With `native-metrics`, inspect `operation`, `outcome`, `rejection`, `error_type`
@@ -122,7 +171,7 @@ PostgreSQL SQLSTATE can appear as `exception.code`. [Failed commands](#reproduci
 can identify the reporter, game, requested position and the board the server
 actually loaded. The exporter omits credentials, raw owner keys, request bodies,
 signed actions, SQL text, raw exceptions, card data and filesystem paths.
-Successful deliveries, child spans and metrics carry no reproduction keys.
+Successful server operations, backend child spans and metrics carry no reproduction keys.
 
 For failed WebSocket handshakes inspect `operation=hello`. The `rejection`
 field distinguishes `protocol`, `origin`, `session`, `missing_guest`,
@@ -562,8 +611,8 @@ max_over_time(scrape_samples_post_metric_relabeling{cluster="trace7-production",
 During the release 279 rollout, Prometheus counted 3,013 samples after filtering in steady state and 6,013 while the two releases overlapped. The previous limit of 6,000 dropped six complete scrapes. The 7,000 limit leaves room for 987 more samples at that peak.
 
 With 16 storage components plus the database total, the native exporter
-budget is **3,295 raw samples per replica**. Two replicas use 6,590 samples.
-Allow another 200 for collector overhead, leaving 210 below the limit.
+budget is **3,296 raw samples per replica**. Two replicas use 6,592 samples.
+Allow another 200 for collector overhead, leaving 208 below the limit.
 During rollout, verify actual series counts and response size with the
 collector, especially while an earlier release is present.
 

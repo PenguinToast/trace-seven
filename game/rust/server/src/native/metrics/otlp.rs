@@ -173,6 +173,11 @@ pub(super) fn encode(resource: &Resource, start: u64, end: u64, s: &Snapshot) ->
         b.counter("trace7_websocket_upgrades_total", ["outcome"], &s.upgrades),
         b.counter("trace7_websocket_closes_total", ["reason"], &s.closes),
         b.counter(
+            "trace7_browser_errors_total",
+            [],
+            &Series::from([([], s.browser_errors)]),
+        ),
+        b.counter(
             "trace7_websocket_write_rejections_total",
             ["path", "reason"],
             &s.rejections,

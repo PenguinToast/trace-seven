@@ -119,6 +119,7 @@ fn verify(
     let exported = String::from_utf8_lossy(metrics);
     for expected in [
         "trace7_http_request_duration_seconds",
+        "trace7_browser_errors_total",
         "api",
         "2xx",
         "trace7_websocket_connections",
@@ -153,7 +154,7 @@ fn verify(
     ] {
         assert!(exported.contains(expected), "missing {expected}");
     }
-    // Allow correlation only on failed command roots. Scan everything else,
+    // Allow correlation only on failed commands and browser errors. Scan everything else,
     // including resource attributes, child spans and metrics, for leaks.
     let mut redacted = traces.to_vec();
     for span in redacted
@@ -162,7 +163,16 @@ fn verify(
         .flat_map(|r| r["scopeSpans"].as_array_mut().unwrap())
         .flat_map(|s| s["spans"].as_array_mut().unwrap())
     {
-        if span["name"] == "ws.command"
+        if span["name"] == "browser.error" {
+            span["attributes"].as_array_mut().unwrap().retain(|a| {
+                match a["key"].as_str() {
+                    Some("match_id") => assert_eq!(a["value"]["stringValue"], game),
+                    Some("user_id") => assert_eq!(a["value"]["stringValue"], reporter),
+                    _ => return true,
+                }
+                false
+            });
+        } else if span["name"] == "ws.command"
             && span["parentSpanId"].is_null()
             && matches!(attrs(span)["outcome"].as_str(), Some("rejected" | "error"))
         {
@@ -219,6 +229,33 @@ fn verify(
         );
         spans.extend(group["scopeSpans"][0]["spans"].as_array().unwrap().iter());
     }
+    let browser: Vec<_> = spans
+        .iter()
+        .filter(|s| s["name"] == "browser.error")
+        .collect();
+    assert_eq!(browser.len(), 3);
+    let error = |source: &str| {
+        **browser
+            .iter()
+            .find(|s| attrs(s)["source"] == source)
+            .unwrap()
+    };
+    let startup = error("error");
+    assert!(startup["parentSpanId"].is_null());
+    assert!(attrs(startup)["user_id"].is_null());
+    let render = error("react");
+    assert!(render["parentSpanId"].is_null());
+    assert_eq!(attrs(render)["user_id"], reporter);
+    assert_eq!(attrs(render)["match_id"], game);
+    assert_eq!(attrs(render)["replay_step"], "7");
+    let reply = error("reply");
+    assert_eq!(attrs(reply)["user_id"], reporter);
+    assert_eq!(attrs(reply)["match_id"], game);
+    assert_eq!(attrs(reply)["frame1.module"], "00abcde12345");
+    assert!(spans.iter().any(|s| s["name"] == "ws.command"
+        && attrs(s)["operation"] == "history"
+        && s["traceId"] == reply["traceId"]
+        && s["spanId"] == reply["parentSpanId"]));
     let http = spans
         .iter()
         .filter(|s| s["name"] == "http.request" && attrs(s)["operation"] == "verification-details")
@@ -377,6 +414,15 @@ async fn command_stream(db: Client, mut left: Node) {
     state.telemetry = Some(m.clone());
     let worker = m.start();
     let api = Local::new(left, true);
+    let mut fault = json!({"source":"error","kind":"TypeError","route":"home",
+        "frames":[{"module":"00abcde12345","line":1,"column":20}]});
+    for (origin, expected) in [(proxy(HOST, IP), 400), (site(HOST), 204)] {
+        let post = format!(
+            "POST /browser-error HTTP/1.1\r\n{origin}content-type: application/json\r\ncontent-length: {}\r\n\r\n{fault}",
+            fault.to_string().len()
+        );
+        api.http(&post, expected).await;
+    }
     let (_, headers) = api
         .exchange(&format!("/api/account?probe={PRIVATE}"), &site(HOST), 200)
         .await;
@@ -393,7 +439,9 @@ async fn command_stream(db: Client, mut left: Node) {
     proof(&db, &api, &headers, &token).await;
     let mut player = api.ws(&headers).await;
     send(&mut player, json!({"op":"hello","protocol":1})).await;
-    assert!(recv(&mut player).await["connectionId"].is_string());
+    let hello = recv(&mut player).await;
+    assert!(hello["connectionId"].is_string());
+    assert_eq!(hello["browserErrors"], true);
     ok(&mut player, "playSpeed", "speed", json!({"speed":1})).await;
     rejected(
         &mut player,
@@ -523,12 +571,30 @@ async fn command_stream(db: Client, mut left: Node) {
         &["rewound"],
     )
     .await;
-    for id in [PRIVATE, "cold"] {
+    let browser_request = "a1".repeat(32);
+    for id in [PRIVATE, &browser_request] {
         ok(&mut player, "history", id, json!({"match":game})).await;
     }
+    fault["route"] = json!("replay");
+    fault["match"] = game.clone();
+    fault["step"] = json!(7);
+    fault["source"] = json!("react");
+    send(&mut player, json!({"browserError":fault})).await;
+    fault["source"] = json!("reply");
+    fault["request"] = json!(browser_request);
+    send(&mut player, json!({"browserError":fault})).await;
+    // Reports have no reply and must leave the next game command usable.
+    ok(&mut player, "playSpeed", "after", json!({"speed":1})).await;
     player.close(None).await.unwrap();
     worker.stop().await;
     stop.send(()).unwrap();
     let (metrics, traces) = collected.await.unwrap();
-    verify(&metrics, &traces, &owner, &stale, &board, &[&token, cookie]);
+    verify(
+        &metrics,
+        &traces,
+        &owner,
+        &stale,
+        &board,
+        &[&token, cookie, &browser_request],
+    );
 }

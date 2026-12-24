@@ -11,6 +11,7 @@ struct Name<'a>(#[serde(borrow)] Cow<'a, str>);
 #[derive(Debug, PartialEq)]
 pub(super) enum Route<'a> {
     Pointer,
+    BrowserError,
     Command(Option<Cow<'a, str>>),
     Unknown,
 }
@@ -36,7 +37,7 @@ impl<'de> serde::de::Visitor<'de> for Envelope {
     }
 
     fn visit_map<M: serde::de::MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
-        let (mut op, mut pointer, mut command) = (None, false, false);
+        let (mut op, mut pointer, mut command, mut report) = (None, false, false, false);
         while let Some(Name(key)) = map.next_key()? {
             let value: &RawValue = map.next_value()?;
             match key.as_ref() {
@@ -47,12 +48,15 @@ impl<'de> serde::de::Visitor<'de> for Envelope {
                     op = serde_json::from_str::<Name>(value.get()).ok().map(|s| s.0);
                 }
                 "id" => command = true,
+                "browserError" => report = true,
                 "pointer" | "pointerWatch" => pointer = true,
                 _ => {}
             }
         }
         Ok(if pointer && !command {
             Route::Pointer
+        } else if report && !command {
+            Route::BrowserError
         } else {
             Route::Command(op)
         })
@@ -128,6 +132,19 @@ impl Pending {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browser_errors_never_steal_game_commands() {
+        assert_eq!(Route::parse(r#"{"browserError":{}}"#), Route::BrowserError);
+        assert_eq!(
+            Route::parse(r#"{"id":"a","browserError":{}}"#),
+            Route::Command(None)
+        );
+        assert_eq!(
+            Route::parse(r#"{"browserError":{},"op":"log"}"#),
+            Route::Command(Some("log".into()))
+        );
+    }
 
     #[test]
     fn pointer_shortcut_never_steals_a_command() {

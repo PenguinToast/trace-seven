@@ -5,6 +5,7 @@ import { heistEdition } from '../heist/model.ts'
 import { useAnimationSpeed } from './animationSpeed.ts'
 import type { ChatActivity } from './ChatLog.tsx'
 import { passRoomRead } from './chatRead.ts'
+import { browserErrors, RequestError } from './browserErrors.ts'
 import { retryConnection } from './reconnect.ts'
 import { decodeLiveFrame, failedBoard } from './liveMessages.ts'
 import { receiveBoard, rememberPrintings } from './seatBoards.ts'
@@ -86,9 +87,12 @@ function useCurrentGames(games: Brief[]) {
 type Retry = 'manual' | undefined
 const pending = new Map<string, { op: string; raw: string; retry: Retry; resolve: (v: unknown) => void; reject: (e: Error) => void }>()
 export function rpc<T = unknown>(op: string, body: object = {}, retry?: Retry): Promise<T> {
-  if (!ready) return Promise.reject(Error('Reconnecting. Please try again in a moment.'))
+  return request(op, body, retry)
+}
+function request<T>(op: string, body: object, retry: Retry, requestId?: string): Promise<T> {
+  if (!ready) return Promise.reject(new RequestError('Reconnecting. Please try again in a moment.'))
   return new Promise((resolve, reject) => {
-    const id = uid(),
+    const id = requestId ?? uid(),
       raw = JSON.stringify({ op, ...body, id, connectionId })
     pending.set(id, { op, raw, retry, resolve: value => resolve(value as T), reject })
     socket.send(raw)
@@ -178,6 +182,7 @@ export function useConnection({ session, handshake }: SessionControl) {
       function rejectSession() {
         if (stopped || rejected || socket !== ws) return
         rejected = true
+        browserErrors.disconnected(ws)
         handshake('rejected')
       }
       ws.onopen = () => {
@@ -186,6 +191,7 @@ export function useConnection({ session, handshake }: SessionControl) {
         ws.send(JSON.stringify({ op: 'hello', protocol: 1, user, accountId, token, playSpeed: speed.current }))
       }
       ws.onclose = (e) => {
+        browserErrors.disconnected(ws)
         if (stopped) return
         pointerSocket = undefined
         setOnline((ready = false))
@@ -194,12 +200,12 @@ export function useConnection({ session, handshake }: SessionControl) {
         for (const [id, job] of pending) {
           if (job.op === 'spectatorLog' || job.retry === 'manual') {
             pending.delete(id)
-            job.reject(Error('Reconnecting. Please try again in a moment.'))
+            job.reject(new RequestError('Reconnecting. Please try again in a moment.'))
             continue
           }
           if (job.op === 'adminDirectory' || job.op === 'adminLog') {
             pending.delete(id)
-            job.reject(Error('Reconnect to refresh the dashboard.'))
+            job.reject(new RequestError('Reconnect to refresh the dashboard.'))
             continue
           }
           if (job.op !== 'roomActive' && job.op !== 'inspect' && job.op !== 'spectate' && job.op !== 'adminSpectate' && job.op !== 'unfollow') continue
@@ -208,7 +214,7 @@ export function useConnection({ session, handshake }: SessionControl) {
         }
         if (e.code === 4001) setTimeout(rejectSession, 350)
         else if (e.code === 1008 || e.code === 1009) {
-          for (const job of pending.values()) job.reject(Error('Connection refused. Check the board after reconnecting.'))
+          for (const job of pending.values()) job.reject(new RequestError('Connection refused. Check the board after reconnecting.'))
           pending.clear()
           report('Connection refused. Refresh the page to reconnect.')
         } else {
@@ -223,16 +229,23 @@ export function useConnection({ session, handshake }: SessionControl) {
       ws.onmessage = (e) => {
         if (stopped || rejected || socket !== ws) return
         const msg = JSON.parse(e.data)
+        const reply = msg?.id && pending.has(msg.id) ? msg.id : undefined
         try {
           decodeLiveFrame(msg)
-        } catch {
+        } catch (error) {
           // Never publish a partially decoded view or resubmit a move. A
           // watch must settle even if its reply contains an unreadable log.
           const notice = failedBoard(msg)
+          let related = reply
           if (notice && ready && !decodeReported) {
             decodeReported = true
-            void rpc('boardDecodeFailure', notice, 'manual').catch(() => {})
+            const id = uid()
+            void request('boardDecodeFailure', notice, 'manual', id).catch(() => {})
+            // A pushed board has no request ID. Its verified rejection is
+            // the only command that can be associated with this failure.
+            related ??= id
           }
+          browserErrors.report(error, 'decode', ws, related)
           const failure = new MessageError(unreadableBoard)
           const job = pending.get(msg?.id)
           if (job) {
@@ -243,6 +256,14 @@ export function useConnection({ session, handshake }: SessionControl) {
           report(failure.detail)
           return
         }
+        try {
+          receive(msg)
+        } catch (error) {
+          browserErrors.report(error, 'reply', ws, reply)
+          throw error
+        }
+      }
+      function receive(msg: any) {
         if (msg.pointer) {
           if (ws === pointerSocket) receivePointer?.(msg.pointer)
           return
@@ -258,6 +279,7 @@ export function useConnection({ session, handshake }: SessionControl) {
         if (feed && msg.adminBoard?.brief.id === feed.match) feed.receive(msg.adminBoard)
         if (feed && msg.adminClosed === feed.match) feed.receive()
         if (msg.hello) {
+          browserErrors.connected(ws, msg.browserErrors === true)
           handshake('accepted')
           pointerSocket = msg.livePointers ? ws : undefined
           connectionId = msg.connectionId
@@ -295,7 +317,7 @@ export function useConnection({ session, handshake }: SessionControl) {
         if (msg.rooms) setLobby((l) => ({ ...l, rooms: msg.rooms }))
         const job = pending.get(msg.id)
         const diagnostic = msg.error && readMessageData(msg.errorMessage)
-        const error = msg.error && (diagnostic ? new MessageError(diagnostic) : Error(msg.error))
+        const error = msg.error && (diagnostic ? new MessageError(diagnostic) : new RequestError(msg.error))
         if (job) {
           pending.delete(msg.id)
           // Local handlers still need the rejection to reset their buttons.
@@ -314,10 +336,11 @@ export function useConnection({ session, handshake }: SessionControl) {
       ready = false
       pointerSocket = undefined
       cancelRetry?.()
+      browserErrors.disconnected(socket)
       socket.close()
       window.removeEventListener('unhandledrejection', reject)
       for (const job of pending.values())
-        job.reject(Error('Player changed. Check the table before replaying.'))
+        job.reject(new RequestError('Player changed. Check the table before replaying.'))
       pending.clear()
     }
   }, [])

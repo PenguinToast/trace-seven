@@ -228,7 +228,7 @@ impl Router {
             .app
             .telemetry
             .as_ref()
-            .filter(|_| !upgrade)
+            .filter(|_| !upgrade && path != "/browser-error")
             .map(|metrics| {
                 crate::native::metrics::capture::Http::new(
                     metrics,
@@ -249,6 +249,15 @@ impl Router {
             }
             self.app.upgrade("origin");
             return reject(403, "");
+        } else if path == "/browser-error" {
+            #[cfg(feature = "native-metrics")]
+            if let Some(client) = client {
+                self.browser_error(req, &client).await
+            } else {
+                reject(403, "")
+            }
+            #[cfg(not(feature = "native-metrics"))]
+            reject(404, "")
         } else if let Some(client) = client {
             let bucket = if route == "api" {
                 &self.api_rate
@@ -294,6 +303,42 @@ impl Router {
             obs.finish(response.status().as_u16());
         }
         response
+    }
+
+    #[cfg(feature = "native-metrics")]
+    async fn browser_error(&self, req: Request<Incoming>, client: &Client) -> Response<Body> {
+        use crate::native::browser;
+        // Network::admit already checked the origin against this host.
+        let Some(metrics) = self
+            .app
+            .telemetry
+            .as_ref()
+            .filter(|m| m.browser_reports_enabled())
+        else {
+            return reject(404, "");
+        };
+        if req.method() != Method::POST
+            || req.uri().query().is_some()
+            || !req.headers().contains_key(ORIGIN)
+            || req
+                .headers()
+                .get(CONTENT_TYPE)
+                .is_none_or(|t| t != "application/json")
+        {
+            return reject(400, "");
+        }
+        if !self.sockets.admit_browser(&client.address) {
+            return reject(429, "");
+        }
+        let read = Limited::new(req.into_body(), browser::MAX_BYTES).collect();
+        let Ok(Ok(body)) = tokio::time::timeout(Duration::from_secs(2), read).await else {
+            return reject(400, "");
+        };
+        let Some(report) = browser::standalone(&body.to_bytes()) else {
+            return reject(400, "");
+        };
+        metrics.browser_error(report, None);
+        empty(204)
     }
 
     async fn account(&self, req: Request<Incoming>, client: &Client) -> Response<Body> {

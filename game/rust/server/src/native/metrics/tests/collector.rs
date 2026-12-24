@@ -123,6 +123,23 @@ fn idle_histograms_and_bounded_traffic_survive_protobuf_export() {
     }
     metrics.closed("capacity");
     metrics.closed("test-secret");
+    metrics.browser_error(
+        BrowserError {
+            kind: "TypeError",
+            source: "error",
+            route: "home",
+            step: None,
+            user_id: None,
+            match_id: None,
+            match_lookup: None,
+            frames: vec![BrowserFrame {
+                module: 1,
+                line: 3,
+                column: 42,
+            }],
+        },
+        None,
+    );
     let mut data = metrics.data.lock().unwrap().clone();
     data.storage = Some(storage::Usage::sizes(
         9000,
@@ -158,6 +175,10 @@ fn idle_histograms_and_bounded_traffic_survive_protobuf_export() {
         );
     }
     let final_batch = decode(&data);
+    let browser = counts(&final_batch, "trace7_browser_errors_total");
+    assert_eq!(browser.len(), 1);
+    assert_eq!(browser[0].value, Some(Value::AsInt(1)));
+    assert!(browser[0].attributes.is_empty());
     let finished = counts(&final_batch, "trace7_matches_finished_total");
     assert!(
         finished

@@ -13,7 +13,9 @@ mod storage;
 #[cfg(test)]
 mod tests;
 mod trace;
+pub(crate) use trace::browser::{BrowserError, BrowserFrame, BrowserParent};
 pub(crate) use trace::capture;
+pub(super) use trace::position::match_lookup;
 #[cfg(test)]
 pub(in crate::native) use trace::tests::sink;
 
@@ -200,6 +202,7 @@ struct Snapshot {
     contention: contention::Stats,
     games: game::Stats,
     exports: Series<1, i64>,
+    browser_errors: i64,
     sockets: i64,
     storage: Option<storage::Usage>,
     storage_attempt: Option<Instant>,
@@ -356,6 +359,7 @@ impl Metrics {
             outcome: "rejected",
             rejection: "other",
             details: Default::default(),
+            browser: None,
         }
     }
 }
@@ -375,6 +379,7 @@ pub(super) struct Command {
     outcome: Label,
     rejection: Label,
     details: trace::Details,
+    browser: Option<BrowserParent>,
 }
 
 impl Command {

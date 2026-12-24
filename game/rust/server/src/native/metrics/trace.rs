@@ -1,7 +1,8 @@
 //! Traces are independently opt-in. Failed commands can identify a verified
 //! game and reporter. Never export credential values, SQL or raw errors.
+pub(crate) mod browser;
 pub(crate) mod capture;
-mod position;
+pub(super) mod position;
 mod probe;
 #[cfg(test)]
 pub(in crate::native) mod tests;
@@ -31,6 +32,7 @@ pub(super) struct Traces {
 struct Pending {
     requests: Vec<Request>,
     spans: usize,
+    browser_reports: usize,
     dropped: i64,
 }
 
@@ -181,10 +183,12 @@ enum Root {
         wait: Duration,
     },
     Opponent,
+    Browser(browser::BrowserError),
 }
 
 struct Request {
     root: Root,
+    link: Option<browser::BrowserParent>,
     error: bool,
     ended: Instant,
     duration: Duration,
@@ -221,7 +225,7 @@ fn sample_command(
 }
 
 impl Pending {
-    fn offer(&mut self, request: Request, priority: bool) {
+    fn offer(&mut self, request: Request, priority: bool) -> bool {
         // Keep space for one important write, and for a server failure.
         // Never split a trace, even under sustained backpressure.
         // Keep an example even for a single failed handshake. Reconnect
@@ -241,7 +245,7 @@ impl Pending {
                     if reason == rejection)
             })
         {
-            return;
+            return false;
         }
         let reserve = if request.error || request.details.delivery_failure {
             0
@@ -255,9 +259,11 @@ impl Pending {
             + request.details.steps.len();
         if self.spans + count > BATCH - reserve {
             self.dropped += 1;
+            false
         } else {
             self.spans += count;
             self.requests.push(request);
+            true
         }
     }
 }
@@ -354,6 +360,7 @@ impl Traces {
                     status,
                     code: response.0,
                 },
+                link: None,
                 ended: Instant::now(),
                 duration,
                 error,
@@ -371,7 +378,26 @@ impl Traces {
             || details.delivery_failure
             || details.write == Write::Replayed
             || command.kind == "write" && command.outcome != "ok";
-        if !sample_command(command, duration, important, roll) {
+        let sampled = sample_command(command, duration, important, roll);
+        if !sampled && command.browser.is_none() {
+            return;
+        }
+        let root = Root::Command {
+            kind: command.kind,
+            operation: command.path,
+            outcome: command.outcome,
+            rejection: command.rejection,
+            lane,
+            queue_depth: command.queue_depth,
+            blocked_by: command.blocked_by,
+            blocked_by_operation: command.blocked_by_operation,
+            wait: command.wait,
+        };
+        let duration = duration + command.wait;
+        if !sampled {
+            if let Some(parent) = &command.browser {
+                parent.defer(root, ended, duration, details.write);
+            }
             return;
         }
         let fault = if details.database_failure {
@@ -380,26 +406,20 @@ impl Traces {
             Fault::Internal
         };
         let details = details.completed(error.then_some(fault));
-        self.pending.lock().unwrap().offer(
+        let accepted = self.pending.lock().unwrap().offer(
             Request {
-                root: Root::Command {
-                    kind: command.kind,
-                    operation: command.path,
-                    outcome: command.outcome,
-                    rejection: command.rejection,
-                    lane,
-                    queue_depth: command.queue_depth,
-                    blocked_by: command.blocked_by,
-                    blocked_by_operation: command.blocked_by_operation,
-                    wait: command.wait,
-                },
+                root,
+                link: command.browser.clone(),
                 ended,
-                duration: duration + command.wait,
+                duration,
                 error,
                 details,
             },
             important,
         );
+        if accepted && let Some(parent) = &command.browser {
+            parent.queued();
+        }
     }
     pub(super) fn background(&self, start: Instant, error: bool, details: Details) {
         if error || details.slow_commit {
@@ -413,6 +433,7 @@ impl Traces {
             self.pending.lock().unwrap().offer(
                 Request {
                     root: Root::Opponent,
+                    link: None,
                     ended,
                     duration: ended.duration_since(start),
                     error,

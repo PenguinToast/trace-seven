@@ -7,6 +7,8 @@ mod archive;
 mod recordings;
 pub(super) use recordings::archive_cli;
 mod audience;
+#[cfg(feature = "native-metrics")]
+pub(crate) mod browser;
 mod cluster;
 mod commands;
 mod delivery;

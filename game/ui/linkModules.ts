@@ -2,13 +2,15 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { build, type Metafile, type OutputFile } from 'esbuild-wasm'
+import type { BrowserMaps } from './browserMaps.ts'
 
 // esbuild splits shared dependencies into separate chunks. Rebundle the
 // shared exports with the entry so the opening table still takes a single
 // CDN request. Optional modules import those exact bindings (including
 // React, context objects and the catalog) from the already-verified entry.
 // Their hashes live in HTML to avoid a cycle in the SHA-256 references.
-export async function linkModules(files: OutputFile[], meta: Metafile) {
+export async function linkModules(files: OutputFile[], meta: Metafile, maps?: BrowserMaps) {
+  maps?.chunks(files)
   const sources = new Map(files.map(file => [basename(file.path), file.text]))
   const main = 'main.js'
   const features = new Map<string, string>()
@@ -33,7 +35,9 @@ export async function linkModules(files: OutputFile[], meta: Metafile) {
       const name = features.get(target)
       const expression = 'import("./' + target + '")'
       if (!name || !code.includes(expression)) throw Error('Unknown dynamic import: ' + target)
-      code = code.replaceAll(expression, '__loadFeature__(' + JSON.stringify(name) + ')')
+      const replacement = '__loadFeature__(' + JSON.stringify(name) + ')'
+      maps?.rewrite(basename(path), code, expression, replacement)
+      code = code.replaceAll(expression, replacement)
     }
     sources.set(basename(path), 'import { loadModule as __loadFeature__ } from "./loader.ts";\n' + code)
   }
@@ -50,6 +54,7 @@ export async function linkModules(files: OutputFile[], meta: Metafile) {
   async function bundle(entry: string) {
     const { outputFiles } = await build({
       entryPoints: [entry], bundle: true, write: false, minify: true, format: 'esm', target: 'es2022', charset: 'utf8',
+      ...(maps && { outfile: 'linked.js', sourcemap: 'external', sourcesContent: false }),
       plugins: [{
         name: 'browser-modules',
         setup(b) {
@@ -60,7 +65,7 @@ export async function linkModules(files: OutputFile[], meta: Metafile) {
         },
       }],
     })
-    return outputFiles[0].text
+    return maps ? maps.linked(outputFiles) : outputFiles[0].text
   }
   const js = await bundle(main)
   const digest = createHash('sha256').update(js).digest('hex')

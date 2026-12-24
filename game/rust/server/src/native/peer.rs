@@ -56,6 +56,8 @@ struct Peer {
     revision: i32,
     #[cfg(feature = "native-metrics")]
     deliveries: decoding::Deliveries,
+    #[cfg(feature = "native-metrics")]
+    replies: super::browser::Replies,
     expiry: tokio::time::Instant,
     disconnected: Arc<AtomicBool>,
 }
@@ -138,6 +140,14 @@ impl Peer {
         let connection =
             super::receipts::connection_id(&identity).map_err(|_| HelloFailure::Connection)?;
         greeting["connectionId"] = json!(connection);
+        #[cfg(feature = "native-metrics")]
+        if state
+            .telemetry
+            .as_ref()
+            .is_some_and(|m| m.browser_reports_enabled())
+        {
+            greeting["browserErrors"] = json!(true);
+        }
         state.send(id, &greeting);
         Ok(Self {
             state,
@@ -157,6 +167,8 @@ impl Peer {
             revision: 0,
             #[cfg(feature = "native-metrics")]
             deliveries: decoding::Deliveries::default(),
+            #[cfg(feature = "native-metrics")]
+            replies: Default::default(),
             expiry: tokio::time::Instant::now(),
             disconnected,
         })
@@ -556,6 +568,15 @@ impl Peer {
         #[cfg(feature = "native-metrics")]
         let mut timing = request.queued.map(super::metrics::Queued::dequeue);
         let data = request.payload;
+        // Admission only bypasses the game queue timer for one-way error
+        // envelopes on an instrumented socket.
+        #[cfg(feature = "native-metrics")]
+        if timing.is_none()
+            && let Some(metrics) = &self.state.telemetry
+        {
+            self.replies.report(metrics, &data, &self.identity.owner);
+            return true;
+        }
         let Ok(frame) = serde_json::from_slice::<Value>(&data) else {
             return false;
         };
@@ -590,6 +611,8 @@ impl Peer {
                     .and_then(|_| self.deliveries.rejected(&frame))
                 {
                     t.board_rejected(&self.identity.owner, game, &frame);
+                    self.replies.served(game);
+                    self.replies.remember(id, t);
                 } else {
                     t.dispatched("invalid", result.as_ref().err(), false);
                 }
@@ -600,6 +623,7 @@ impl Peer {
                     self.disconnected.load(Ordering::Acquire),
                 );
                 t.identify(&self.identity.owner, self.watching.as_deref(), &frame);
+                self.replies.remember(id, t);
             }
         }
         if op == "inspect" && result.is_err() {
@@ -747,6 +771,14 @@ impl Peer {
         #[cfg(feature = "native-metrics")]
         if op == "watch" || opening {
             self.deliveries.watch_reply(&value);
+            if let Some(game) = value["brief"]["id"].as_str() {
+                self.replies.served(game);
+            }
+        } else if matches!(op, "history" | "replay" | "linkedReplay" | "adminReplay")
+            && let Some(game) = frame["match"].as_str()
+        {
+            // Only successful reads that authorize the exact requested game.
+            self.replies.served(game);
         }
         self.state.send(self.id, &Response { id, value: &value });
         true

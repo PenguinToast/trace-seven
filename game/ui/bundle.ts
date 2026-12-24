@@ -4,6 +4,7 @@ import { build, type BuildOptions, type Metafile } from 'esbuild-wasm'
 import { browserPrintings, englishHistoricalRules, namedMediaUrls, printingData } from '../browserPrintings.ts'
 import { localeData, localeRows } from './localeData.ts'
 import { linkModules } from './linkModules.ts'
+import type { BrowserMaps } from './browserMaps.ts'
 import { hintData } from './hintData.ts'
 import type { Rulings } from './i18n/translator.ts'
 import { cards } from '../catalog.ts'
@@ -43,7 +44,8 @@ function checkOpeningScript(meta: Metafile) {
 
 // CSS Module names belong to one build. Each entry point must use its
 // own matching script and stylesheet, including the board walkthroughs.
-export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOptions, 'entryPoints' | 'stdin' | 'format'>, rulings?: Rulings) {
+export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOptions, 'entryPoints' | 'stdin' | 'format'>,
+  rulings?: Rulings, maps?: BrowserMaps) {
   const split = !!rulings
   const printings = JSON.parse(await readFile('../library/raw/netrunnerdb-cards.json', 'utf8')).data
   const named = namedMediaUrls(entries)
@@ -68,6 +70,7 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
     bundle: true,
     external: ['*.jpg', '*.webp', '*.ttf', '*.svg'],
     ...(split ? { outdir: 'browser', splitting: true, metafile: true } : { outfile: 'game.js' }),
+    ...(maps && { sourcemap: 'external', sourcesContent: false }),
     write: false,
     jsx: 'automatic',
     format: 'esm',
@@ -113,6 +116,6 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
   if (!js || !cssFile) throw Error('Expected a browser script and stylesheet')
   const css = styleUrls(cssFile.text, namedMedia)
   if (split) checkOpeningScript(metafile!)
-  const scripts = split ? await linkModules(outputFiles, metafile!) : { js: js.text, modules: new Map<string, string>() }
+  const scripts = split ? await linkModules(outputFiles, metafile!, maps) : { js: js.text, modules: new Map<string, string>() }
   return { ...scripts, css, namedMedia, packs }
 }

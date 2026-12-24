@@ -1388,7 +1388,7 @@
           "id": 28,
           "type": "timeseries",
           "title": "Failures and queue errors · 5m",
-          "description": "WebSocket outcomes other than success, plus job failures such as failed background maintenance. Handled command and bot failures stay in their own metrics.",
+          "description": "WebSocket outcomes other than success, job failures and accepted browser error reports per second. The same failure can affect more than one series. In Tempo, search { resource.service.name = \"trace7\" && name = \"browser.error\" }. Open the parent command when present.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -1411,6 +1411,13 @@
               "refId": "B",
               "expr": "sum by (work) (rate(trace7_queue_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m])) > 0",
               "legendFormat": "queue · {{work}}",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "C",
+              "expr": "sum(rate(trace7_browser_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) > 0",
+              "legendFormat": "browser errors",
               "instant": false,
               "range": true
             }

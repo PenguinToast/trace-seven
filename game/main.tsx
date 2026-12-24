@@ -12,6 +12,7 @@ import { library } from './lists.ts'
 import { CardPreview } from './ui/cards/cardPreview.tsx'
 import { ChatEvents } from './ui/ChatLog.tsx'
 import { useConnection } from './ui/client.ts'
+import { reportBrowserError, reportReactError } from './ui/browserErrors.ts'
 import { useAudioSettings } from './ui/audio.ts'
 import { Accounts } from './ui/account.tsx'
 import { useProfile, type SessionControl } from './ui/profile.ts'
@@ -198,6 +199,9 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   )
 }
 
+window.addEventListener('error', e => reportBrowserError(e.error, 'error'))
+window.addEventListener('unhandledrejection', e => reportBrowserError(e.reason, 'rejection'))
+
 // Fetch CSS alongside JS without blocking the HTML loading indicator.
 // Change the sheet's media list without refetching the link, then mount.
 const styles = document.querySelector<HTMLLinkElement>('link[rel=stylesheet][media=print]')
@@ -210,7 +214,9 @@ function start() {
   // prices would otherwise lay out with a system fallback and then again.
   void document.fonts.load('1em credit', '₡').catch(() => {})
 
-  createRoot(document.querySelector('#root')!).render(
+  createRoot(document.querySelector('#root')!, {
+    onUncaughtError: reportReactError, onRecoverableError: reportReactError,
+  }).render(
     <LanguageProvider>
       <MotionPreferences>
         <OpponentHandProvider>

@@ -45,6 +45,18 @@ Each round starts a fresh Chromium with the HTTP cache disabled, touch, 390 × 8
 - Sum the encoded sizes in `assets` for JS, CSS and JSON. Count HTML separately. Fonts and images compete for bandwidth but are outside those totals. Report the browser version, build revisions, compression and sample sizes. The proxy uses gzip. Report offline Brotli estimates separately.
 - A stock English opening uses one script, one stylesheet and no JSON packs. Other locales may add their own text and art. The benchmark checks requested paths against completed responses and rejects historical packs, unrelated art, extra scripts and page errors. Reserve `ALLOW_ENGLISH_ART=1` for comparisons against older builds that first painted English cards.
 
+## Resolve a browser error
+
+For each browser frame, take the module hash prefix and one-based line and column from the trace. Use the browser release the player loaded. A tab can outlive a server release. Start in `game/` with that revision's locked dependencies, `media-manifest.json` and `public/rulings.json` from the matching [build](#reproduce).
+
+```sh
+node --experimental-strip-types maintenance/symbolicate.mjs HASH:LINE:COLUMN
+```
+
+For the first frame, use the values of `frame1.module`, `frame1.line` and `frame1.column` separated by colons. Pass additional frames separated by spaces to resolve a whole stack together. The [offline tool](maintenance/symbolicate.mjs) rebuilds the scripts in memory and checks each hash prefix against the final JavaScript. It accepts 12 to 64 lowercase hexadecimal characters and requires a unique match. On a mismatch, check the release and generated inputs before using any source location.
+
+The [resolver](ui/browserMaps.ts) follows the linked script through the import rewrites to the original source token. The opening script and each optional module have their own hash. Normal builds generate no source maps. The tool writes nothing to the public site.
+
 ## Check interruptions
 
 Follow the [responsive matrix](CHECKS.md#responsive-ui-checks) for affected interactions. Use the production browser build. Standalone table walkthroughs embed the catalog and cannot detect a missing lazy pack.

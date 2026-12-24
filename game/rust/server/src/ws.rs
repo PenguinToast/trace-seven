@@ -85,6 +85,8 @@ struct State {
     upgrades: Budget,
     messages: Budget,
     pointers: Budget,
+    #[cfg(feature = "native-metrics")]
+    browser: crate::native::browser::Limits,
     next: u32,
     peers: HashMap<u32, Peer>,
     pending: Pending,
@@ -109,6 +111,8 @@ impl Sockets {
                     Budget::new(600, 200)
                 },
                 pointers: Budget::new(180, 90),
+                #[cfg(feature = "native-metrics")]
+                browser: Default::default(),
                 next: 0,
                 peers: HashMap::new(),
                 pending: Pending::default(),
@@ -215,11 +219,34 @@ impl Sockets {
         response
     }
 
+    #[cfg(feature = "native-metrics")]
+    pub(crate) fn admit_browser(&self, address: &str) -> bool {
+        self.state.lock().unwrap().browser.admit(address)
+    }
+
     fn input(&self, app: &App, id: u32, address: &str, text: Utf8Bytes) -> Result<(), End> {
         let route = Route::parse(&text);
         let mut state = self.state.lock().unwrap();
         let peer = &state.peers[&id];
         if state.stopping || peer.closing {
+            return Ok(());
+        }
+        if route == Route::BrowserError {
+            // Keep socket order without counting a diagnostic as a game
+            // operation. Saturated queues drop reports without disconnecting.
+            #[cfg(feature = "native-metrics")]
+            if peer.hello.is_none()
+                && text.len() <= crate::native::browser::MAX_BYTES
+                && app
+                    .telemetry
+                    .as_ref()
+                    .is_some_and(|m| m.browser_reports_enabled())
+                && state.browser.admit(address)
+            {
+                let _ = state
+                    .pending
+                    .submit(id, false, || app.command(id, Bytes::from(text), None));
+            }
             return Ok(());
         }
         if text.len() <= 512 && peer.hello.is_none() && route == Route::Pointer {
