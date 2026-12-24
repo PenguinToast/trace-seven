@@ -1,6 +1,7 @@
 """Sample a slow docker-container builder before Actions times out its foreground step."""
 
 from collections import Counter
+import json
 import os
 import re
 import shutil
@@ -40,6 +41,28 @@ def stacks(profile):
     return groups
 
 
+def cache_usage(builder):
+    # Cache mounts survive ordinary layer pruning. Keep descriptions, paths
+    # and instructions out of Actions logs, even for unexpected record types.
+    records = docker("cache usage", "buildx", "du", "--builder", builder, "--format=json")
+    sizes, counts = Counter(), Counter()
+    try:
+        for line in records.splitlines():
+            row = json.loads(line)
+            if row["Shared"]:
+                continue
+            kind = row["Type"]
+            if kind not in ("regular", "exec.cachemount", "source.local", "source.git.checkout"):
+                kind = "other"
+            sizes[kind] += int(row["Size"])
+            counts[kind] += 1
+    except (KeyError, TypeError, ValueError):
+        print("BuildKit cache usage unavailable (unexpected record).")
+        return
+    for kind in sorted(sizes):
+        print(f"Builder private cache {kind}: {counts[kind]} records, {sizes[kind] // 1024**2} MiB")
+
+
 def sample(container, minute):
     profile = docker("profile", "exec", container, "/bin/busybox", "wget",
                      "-Y", "off", "-T", "5", "-qO-", PROFILE)
@@ -66,6 +89,7 @@ def sample(container, minute):
 def monitor():
     container = f"buildx_buildkit_{os.environ['CI_BUILDER']}0"
     start = time.monotonic()
+    cache_usage(os.environ["CI_BUILDER"])
     for minute in (0, 12, 14):
         time.sleep(max(0, start + minute * 60 - time.monotonic()))
         sample(container, minute)

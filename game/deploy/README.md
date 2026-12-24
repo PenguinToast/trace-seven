@@ -41,6 +41,13 @@ Normalize timestamps on the files and every parent directory in the
 export so identical binaries share one registry layer across rebuilds.
 Keep the original Cargo and source timestamps in the builder cache.
 
+The [build monitor](buildkit_diagnostics.py) samples private cache records
+at the start of integration and again during publication. Compare the
+record counts and MiB for `regular` layers, `source.local` snapshots and
+`exec.cachemount` data with the previous run. Cargo can reuse its target
+directory even after BuildKit has evicted a verified browser test layer.
+The monitor omits build instructions, source paths and shared records.
+
 The `native-tests` target runs the Rust server, rules, AI, view, Heist,
 catalog, checkpoint, asset, database and archive suites. It starts PostgreSQL on
 a private socket to exercise account claims, session revocation, games,
