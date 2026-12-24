@@ -167,10 +167,21 @@ fn steal_shortfall(fee: i16, available: i16) -> Message {
 
 fn restriction(id: PrintId, rule: &run::Restriction) -> Message {
     use run::Restriction::*;
-    let prohibited = || nested("You can’t {0} this card on this access.", msg("steal"));
+    let prohibited = || {
+        let verb = if id.card().kind == Kind::Agenda {
+            "steal"
+        } else {
+            "trash"
+        };
+        nested("You can’t {0} this card on this access.", msg(verb))
+    };
     match rule {
         Run(source) => nested(
             "{0} prevents stealing and trashing this run.",
+            printed(*source),
+        ),
+        Access(source) => nested(
+            "{0} prevents stealing or trashing this agenda on this access.",
             printed(*source),
         ),
         Copies(source) => {
@@ -255,16 +266,18 @@ fn prior_view(prior: &run::PriorAccess) -> Value {
 impl Board<'_> {
     pub(super) fn access_hint(&self, p: &Piece, v: &mut DecisionView) {
         let g = self.g;
-        if self.seat != Side::Runner
-            || !g.access_decision()
-            || g.run.as_ref().is_some_and(|r| r.locked)
-        {
+        if self.seat != Side::Runner || !g.access_decision() || g.accessed_card() != Some(p.uid) {
             return;
         }
+        let explain = |v: &mut DecisionView| {
+            let reason = restriction(p.id, &g.access_restriction(p));
+            v.selection.hint =
+                Message::series_with(" ", std::iter::once(reason).chain(v.selection.hint.take()));
+        };
         if p.id.card().kind == Kind::Agenda {
             let q = g.steal_quote(p);
-            if g.cannot_steal(p, &q.taxes) {
-                return;
+            if g.runner_trash_blocked(p) || g.cannot_steal(p, &q.taxes) {
+                return explain(v);
             }
             let count = q.taxes.grip;
             let grip = grip_reason(
@@ -295,12 +308,15 @@ impl Board<'_> {
             {
                 v.selection.hint = Some(hint);
             }
-        } else if let Some(cost) = g.trash_cost(p)
-            && !g.runner_trash_blocked(p)
-            && !g.corp.discard.iter().any(|q| q.uid == p.uid)
-            && let Some(hint) = trash_terms(g, p, cost)
+        } else if !g.corp.discard.iter().any(|q| q.uid == p.uid)
+            && let Some(cost) = g.trash_cost(p)
         {
-            v.selection.hint = Some(hint);
+            if g.runner_trash_blocked(p) {
+                return explain(v);
+            }
+            if let Some(hint) = trash_terms(g, p, cost) {
+                v.selection.hint = Some(hint);
+            }
         }
     }
 
@@ -407,17 +423,6 @@ impl Board<'_> {
             && r.phase == Window::Access
         {
             self.access_hint(p, v);
-            if r.single_access
-                && p.id.card().kind == Kind::Agenda
-                && let Some(source) = r.source.and_then(|uid| g.piece(uid))
-            {
-                let hint = nested(
-                    "{0} prevents stealing or trashing this agenda on this access.",
-                    printed(source.id),
-                );
-                v.selection.hint = Some(hint);
-            }
-
             let mut focus = self.face(p, Zone::Revealed);
             if !p.rezzed && !p.faceup && g.installed().any(|q| q.uid == p.uid) {
                 focus["facedown"] = true.into();

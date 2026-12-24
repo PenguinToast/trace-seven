@@ -2106,5 +2106,12 @@
     "changes": [
       "Replay links for older completed games once again show the shared perspective. You can replace or revoke links you created."
     ]
+  },
+  {
+    "id": "access-restrictions",
+    "title": "Access restrictions",
+    "changes": [
+      "During access, the Runner can once again see which effect prevents them from stealing or trashing a card."
+    ]
   }
 ]

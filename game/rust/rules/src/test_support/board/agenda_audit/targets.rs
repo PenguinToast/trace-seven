@@ -144,7 +144,18 @@ fn perfect_recall_protects_only_matching_prints_and_expires_after_one_run() {
             passes(&mut b);
             let verb = if theft { "steal" } else { "trash" };
             assert_eq!(b.offers().iter().any(|a| a["access"] == verb), !protected);
-            if !protected {
+            if protected {
+                use crate::view::{printed_title, view};
+                let menu = view(&b.game, Runner, &b.game.actions());
+                let hint = &menu["pickHintMessage"];
+                assert_eq!(
+                    hint["key"],
+                    "{0} protects every copy of {1} for the rest of the run."
+                );
+                assert_eq!(hint["args"]["0"], printed_title(piece(&b, source).id));
+                assert_eq!(hint["args"]["1"], printed_title(piece(&b, copy).id));
+                assert!(view(&b.game, Corp, &[])["pickHintMessage"].is_null());
+            } else {
                 b.choose(|a| a["access"] == verb);
             }
             if b.game.run.is_some() {

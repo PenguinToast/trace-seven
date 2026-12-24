@@ -162,6 +162,8 @@ fn prevented_trash_does_not_restore_an_access_ability() {
     assert_eq!(g.runner.hand.len(), grip);
     assert_eq!(g.server("remote1").unwrap().root[0].uid, root);
     assert!(!g.trashed_corp_this_turn);
+    let menu = crate::view::view(&g, Runner, &g.actions());
+    assert_eq!(menu["pickHintMessage"]["args"]["0"]["key"], "trash");
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(g.run.is_none());
 }

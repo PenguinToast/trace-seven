@@ -82,6 +82,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Access restrictions · December 23, 2026
+
+Three regression cases reproduced a missing Runner hint for a run-wide lock, protection for copies of one title and a trash restriction without a named source. All 31 focused rules checks passed after the fix. A run-wide restriction takes precedence over an agenda-only restriction. The Corp sees no private hint. An unrestricted upgrade still offers its normal trash price. Two native server checks covered signed resume with a private shortfall and the distinct sources of an off-site access and a trap encounter.
+
+The built client passed 640 checks with synthetic Runner boards across all 80 profiles (45 Chromium and 35 WebKit), including short landscape phones and every Duo layout. Each profile exercised four restriction messages and both preferred hands. All 13 languages were represented. Another 128 checks rotated the screen with the card reader open. On 15 profiles, 60 switches between Catalan and Italian updated the steal and trash hints during the same decision. Opening and closing the reader sent no move. Leave sent the original choice exactly once.
+
+WebKit reported resize observer warnings during some viewport changes, including a control without the hint. The affected interactions passed, and the 1024×768 profile also passed on a fresh page. These checks used emulation. Physical devices and screen readers were not tested.
+
 ### Board updates and reconnects · December 23, 2026
 
 On the original client, 32 of 32 presses during a delayed board update sent a second Draw with the old revision. The updated controls sent none. A routed WebSocket harness exercised 128 message sequences, including board and receipt delivery in the same animation frame. A separate test dropped the connection after commit, replayed the same request ID and delayed the fresh board. Reconnecting recovered the original move, discarded queued repeats and let the next manual press use the new key.

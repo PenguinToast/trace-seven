@@ -42,23 +42,45 @@ pub enum Restriction {
         fee: i16,
         available: i16,
     },
+    // Standalone accesses have no retained prior step.
+    Access(PrintId),
 }
 
-fn leave(g: &Game, r: &Run, p: &Piece) -> AccessResult {
+impl Game {
+    /// Explain a prohibition already established for the accessed copy.
+    /// A run-wide lock takes precedence over an agenda-only restriction.
+    pub fn access_restriction(&self, p: &Piece) -> Restriction {
+        let Some(r) = &self.run else {
+            return Restriction::Prohibited;
+        };
+        if let Some(source) = r.lock_source {
+            return Restriction::Run(source);
+        }
+        if r.locked
+            && r.single_access
+            && r.access == Some(p.uid)
+            && p.id.card().kind == Kind::Agenda
+            && let Some(source) = r.active_source(self)
+            && definition(source.id)
+                .is_some_and(|d| d.modifiers.contains(&Modifier::OtherRootAccess))
+        {
+            return Restriction::Access(source.id);
+        }
+        if let Some((_, source)) = r.protected_prints.iter().find(|(id, _)| *id == p.id) {
+            return Restriction::Copies(source.print);
+        }
+        Restriction::Prohibited
+    }
+}
+
+fn leave(g: &Game, p: &Piece) -> AccessResult {
     let left = || AccessResult::Left(g.location_before_move(p.uid));
     if p.id.card().kind != Kind::Agenda {
         return left();
     }
     let q = g.steal_quote(p);
     if g.runner_trash_blocked(p) || g.cannot_steal(p, &q.taxes) {
-        let rule = if let Some(source) = r.lock_source {
-            Restriction::Run(source)
-        } else if let Some(&(_, source)) = r.protected_prints.iter().find(|(id, _)| *id == p.id) {
-            Restriction::Copies(source.print)
-        } else {
-            Restriction::Prohibited
-        };
-        return AccessResult::Blocked(vec![rule]);
+        return AccessResult::Blocked(vec![g.access_restriction(p)]);
     }
     if q.payable(g) {
         return left();
@@ -107,7 +129,7 @@ pub(super) fn remember(g: &mut Game, uid: Uid, choice: Choice, waived: bool) -> 
     let p = g.piece(uid).ok_or("Missing access target")?;
     let tool = |uid| g.piece(uid).map(|p| p.id).ok_or("Missing access tool");
     let (result, paid) = match choice {
-        Choice::Leave => (leave(g, r, p), 0),
+        Choice::Leave => (leave(g, p), 0),
         Choice::Steal => (Stolen, if waived { 0 } else { g.steal_quote(p).fee }),
         Choice::HostAccess { uid, cost } => (Hosted(tool(uid)?), cost),
         Choice::Trash(cost) => (Trashed(None), cost),

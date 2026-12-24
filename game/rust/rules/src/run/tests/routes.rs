@@ -507,6 +507,16 @@ fn replacement_protects_the_agenda_and_cannot_access_the_attacked_root() {
     assert!(!g.piece(other).unwrap().runner_seen);
     g.apply(Action::Select(other)).unwrap();
     assert_eq!(g.actions(), [Encounter(Choice::Leave)]);
+    let menu = crate::view::view(&g, Runner, &g.actions());
+    let hint = &menu["pickHintMessage"];
+    assert_eq!(
+        hint["key"],
+        "{0} prevents stealing or trashing this agenda on this access."
+    );
+    assert_eq!(
+        hint["args"]["0"],
+        crate::view::printed_title(id("pinhole_threading").unwrap())
+    );
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(g.run.is_none());
     assert!(g.breached.is_empty());
@@ -877,4 +887,39 @@ fn a_recurring_credit_can_buy_the_hq_access_but_no_pool_can_buy_an_rd_access() {
     assert_eq!(g.piece(battery).unwrap().credits, 0);
     assert_eq!(g.runner.credits, credits);
     assert_eq!(active(&g).unwrap().total, 2);
+}
+
+#[test]
+fn single_access_explains_a_run_lock_only_to_the_runner_even_on_another_root() {
+    use crate::view::{printed_title, trash_shortfall, view};
+
+    for print in ["manegarm_skunkworks", "offworld_office"] {
+        let mut g = table();
+        let ice = install(&mut g, "ansel_1_0");
+        let target = roots::remote(&mut g, "remote1", &[(print, false)])[0];
+        play(&mut g, "pinhole_threading");
+        g.apply(Action::Runner(crate::runner::Choice::Run(
+            "archives".into(),
+        )))
+        .unwrap();
+        pass(&mut g, Window::OtherRoot);
+        if print == "manegarm_skunkworks" {
+            let mut open = restore(&g);
+            open.runner.credits = 6;
+            open.apply(Action::Select(target)).unwrap();
+            assert!(open.actions().contains(&Encounter(Choice::Trash(3))));
+            assert!(view(&open, Runner, &open.actions())["pickHintMessage"].is_null());
+        }
+        lock_access(&mut g, ice).unwrap();
+        g.runner.credits = 0;
+        g.apply(Action::Select(target)).unwrap();
+        let g = restore(&g);
+        assert_eq!(g.actions(), [Encounter(Choice::Leave)]);
+        assert!(trash_shortfall(&g, id(print).unwrap()).is_none());
+        let menu = view(&g, Runner, &g.actions());
+        let hint = &menu["pickHintMessage"];
+        assert_eq!(hint["key"], "{0} prevents stealing and trashing this run.");
+        assert_eq!(hint["args"]["0"], printed_title(id("ansel_1_0").unwrap()));
+        assert!(view(&g, Corp, &[])["pickHintMessage"].is_null());
+    }
 }
