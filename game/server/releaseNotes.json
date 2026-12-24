@@ -2141,5 +2141,12 @@
     "changes": [
       "The Corp and spectators can now watch a breach in a replay even if they couldn’t see the card the Runner paid to trash."
     ]
+  },
+  {
+    "id": "playing-through-updates",
+    "title": "Playing through updates",
+    "changes": [
+      "During server updates, your table now stays open and you can keep playing without repeating a move. The lobby chat also keeps your draft."
+    ]
   }
 ]

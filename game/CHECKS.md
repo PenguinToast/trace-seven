@@ -84,6 +84,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Playing through updates · December 24, 2026
+
+The [rolling restart walkthrough](tests/audit/rollout.mjs) used real Rust commands, accounts and PostgreSQL receipts with controlled browser message timing. A move chosen before the replacement greeting waited for its board, a move crossing the restart finished on the old socket, and an interrupted receipt replayed exactly once. The lobby kept a draft through rotation and a restart. Both lobby and waiting-room spectator messages waited for authorization and appeared once. A passive profile read recovered from a 503. Public and administrator observers regained their own perspective and saw a move made in the gap.
+
+These interactions passed across 45 Chromium and 35 WebKit emulated layouts, including short landscape, every Duo size, both fold directions, safe areas and mixed input. Both hand settings passed the player and chat cases. On a simulated 390 × 844 phone, automatic scrolling initially left **Watch room** behind the home indicator. Scrolling it to the center before tapping passed all four safe-area cases. The separate board-delivery and session-recovery checks also passed all 80 profiles. No physical devices were tested.
+
+A separate loopback check moved a live browser between two Rust processes on SIGTERM. WebKit reported 1006 and a socket error for a 1012 close even after replying to the restart notice. Chromium and WebKit both received 1001 cleanly after the change. A real input 33 ms and 50 ms after close, respectively, preceded the new greeting. Each browser showed the next revision without an error, with one move and one stored receipt. The [hosted drill](rust/checkHosted.mjs) also tested the HTTP upload and command crossing the restart.
+
 ### Access payments and unreadable boards · December 23, 2026
 
 A saved Runner payment during Pinhole Threading had a card title without a copy handle, but the game attached the run event's play reference. The browser rejected the update after the server saved it. The [receipt writer](rust/server/src/native/matches/receipts.rs) checks the disclosed cause separately on the log and event. A public play can still have its own action. An ability or subroutine with a hidden final cause omits the action on both records and their dependent details.

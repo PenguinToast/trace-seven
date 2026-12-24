@@ -308,17 +308,31 @@ function forwarded(overrides) {
   return headers
 }
 
-async function request(replica, path, { headers, payload, status = 200 } = {}) {
+async function request(replica, path, { headers, payload, status = 200, duringUpload } = {}) {
   const encoded = payload && JSON.stringify(payload)
   const method = encoded ? 'POST' : 'GET'
   const req = http.request({
     host: '127.0.0.1', port: replica.port, path, method, agent: false,
-    headers: forwarded({ ...headers, ...(encoded && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(encoded) }) }),
+    headers: forwarded({ ...headers, ...(duringUpload && { expect: '100-continue' }),
+      ...(encoded && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(encoded) }) }),
   })
   req.setTimeout(flags.has('--debug') ? 60_000 : 15_000, () => req.destroy(Error('Timeout on ' + path)))
   const receive = once(req, 'response')
-  req.end(encoded)
-  const [response] = await receive
+  async function send() {
+    if (!duringUpload) return req.end(encoded)
+    // Hyper sends Continue when the handler polls the body. Flush all but
+    // the final brace before signalling the process, so this POST is already
+    // admitted but cannot yet be queued with the account dispatcher.
+    await within(Promise.race([
+      once(req, 'continue'),
+      receive.then(([res]) => { throw Error('Expected 100 Continue, got ' + res.statusCode) }),
+    ]), 'account upload admission')
+    await new Promise((resolve, reject) =>
+      req.write(encoded.slice(0, -1), error => error ? reject(error) : resolve()))
+    await duringUpload()
+    req.end(encoded.slice(-1))
+  }
+  const [[response]] = await Promise.all([receive, send()])
   const bytes = []
   for await (const chunk of response) bytes.push(chunk)
   assert.equal(response.statusCode, status, method + ' ' + path + ' returned ' + response.statusCode)
@@ -384,7 +398,7 @@ async function session(replica, cookie, identity = {}, denied = false) {
       ws.on('message', message)
       ws.on('close', close)
     })
-    ws.send(JSON.stringify(frame))
+    if (frame) ws.send(JSON.stringify(frame))
     return within(reply, label)
   }
   async function revoked() {
@@ -398,6 +412,15 @@ async function session(replica, cookie, identity = {}, denied = false) {
   }
   assert.ok(hello.hello && hello.connectionId, 'No authenticated connection')
   return {
+    ws, connectionId: hello.connectionId,
+    async pauseForRestart() {
+      await expect(null, m => m.restart === true, 'restart notice')
+      ws.send(JSON.stringify({ restartAck: true }))
+    },
+    async restarted() {
+      const [code] = await within(closed, 'service restart', 8_000)
+      assert.equal(code, 1001)
+    },
     revoked,
     async watchRunner(match) {
       // The Corp may still be choosing its opening hand on the first watch.
@@ -410,13 +433,70 @@ async function session(replica, cookie, identity = {}, denied = false) {
       assert.ok(!reply.error, 'watch was rejected')
       return reply.snapshot ?? reply.value
     },
-    async command(op, fields) {
-      const id = randomUUID()
+    async command(op, fields, id = randomUUID()) {
       const reply = await expect({ op, id, ...fields }, m => m.id === id, op)
       assert.ok(!reply.error, op + ' was rejected')
       return reply.value
     },
   }
+}
+
+async function handoff(retiring, next, login, identity, match) {
+  const headers = { cookie: login }
+  const connect = replica => session(replica, login, { ...identity, handoff: true })
+  const player = await connect(retiring)
+  const marker = await connect(retiring)
+  const { brief, view } = await player.watchRunner(match)
+  const move = {
+    match, revision: brief.revision, branch: brief.branch,
+    key: view.actions.find(a => a.kind === 'keep').key, connectionId: player.connectionId,
+  }
+  const id = randomUUID()
+  const { version } = (await request(retiring, '/api/account?passive=1', { headers })).body
+
+  // A second tab observes shutdown while the player's inbound traffic is
+  // paused. Let the signed move cross the notice on the wire. Resume reads
+  // only after sending it, so restartAck follows the move in socket order.
+  player.ws.pause()
+  const uploading = Promise.withResolvers()
+  const notice = marker.pauseForRestart()
+  const closed = Promise.all([player.restarted(), marker.restarted()])
+  const [revision, save, probe] = await Promise.all([
+    notice.then(() => {
+      const reply = player.command('move', move, id)
+      player.ws.resume()
+      return reply
+    }),
+    request(retiring, '/api/profile', {
+      headers, payload: { ...identity, version, data: { cardBack: 'Koi' } },
+      duringUpload() {
+        uploading.resolve()
+        // Slow HTTP must not hold up acknowledged sockets. Finish the POST
+        // only once both have closed, with the dispatcher still live.
+        return closed
+      },
+    }),
+    notice.then(() => request(next, '/api/account?passive=1&refresh=1', { headers })),
+    player.pauseForRestart(), closed,
+    uploading.promise.then(() => retiring.stop()),
+  ])
+  assert.equal(probe.body.accountId, identity.accountId)
+  assert.equal(save.body.version, version + 1)
+  assert.equal(revision, brief.revision + 1)
+
+  // Model a lost reply by retrying the exact request on the new connection.
+  // A replay must return the original receipt even if the AI has moved on.
+  const resumed = await connect(next)
+  assert.notEqual(resumed.connectionId, move.connectionId)
+  assert.equal(await resumed.command('move', move, id), revision)
+  assert.equal(sql(`SELECT count(*) FROM receipts WHERE id='${id}'`), '1')
+  const board = await resumed.command('watch', { match })
+  assert.ok(!board.readOnly && board.brief.side === 'runner' && board.brief.revision >= revision)
+  const profile = (await request(next, '/api/account?passive=1', { headers })).body
+  assert.equal(profile.version, version + 1)
+  assert.equal(profile.data.cardBack, 'Koi')
+  console.log('SIGTERM preserved the active move, acknowledged restart, exact retry and in-flight profile save')
+  return resumed
 }
 
 async function resumeGuest(first, second) {
@@ -510,6 +590,7 @@ async function transfer(first, second) {
     assert.deepEqual(state.view.runner.hand.map(c => c.id), before.view.runner.hand.map(c => c.id))
     assert.ok(state.view.corp.hand.every(c => !c.id))
   }
+  tabs.push(await handoff(await start(false), second, login, identity, match))
   await request(first, '/api/logout', { headers: { cookie: login }, payload: identity })
   await Promise.all(tabs.map(tab => tab.revoked()))
   await first.stop()

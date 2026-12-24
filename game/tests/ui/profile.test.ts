@@ -7,10 +7,51 @@ import { editDeckLabel, labelColor, newLabelId, validDeckPrefs, type DeckLabelCo
 import { applyLabels } from '../../ui/workshop/labelChanges.ts'
 import { fresh } from '../../ui/campaign/save.ts'
 import type { Library } from '../../ui/deckPicker.tsx'
-import { reconcile } from '../../ui/profile.ts'
+import { reconcile, request } from '../../ui/profile.ts'
 
 const corp = library['spar-hb']
 const runner = library['spar-anarch']
+
+test('An interrupted profile save retries its original version once and reconciles a lost success', async t => {
+  const base = { user: 'Player', accountId: 'account', version: 2, data: {} }
+  const data = { custom: {}, soloSteps: true }
+  const save = { ...base, data }
+  const saved = { ...save, version: 3 }
+  const sent: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)))
+    if (sent.length === 1) throw Error('socket closed after commit')
+    return Response.json(saved, { status: 409 })
+  })
+  const result = request('profile', save)
+  save.data = { custom: {}, soloSteps: false }
+  await assert.rejects(result, (error: any) => {
+    assert.equal(error.status, 409)
+    const merge = reconcile({ base, data }, error.result)
+    assert.deepEqual(merge.conflicts, [])
+    assert.deepEqual(JSON.parse(JSON.stringify(merge.data)), data)
+    return true
+  })
+  assert.deepEqual(sent, [{ ...base, data }, { ...base, data }])
+})
+
+test('Only versioned saves and account reads retry a deployment interruption', async t => {
+  let requests = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    requests++
+    return Response.json({ error: 'busy' }, { status: 429, headers: { 'Retry-After': '1' } })
+  })
+  for (const [op, body, expected] of [
+    ['profile', { accountId: 'id', version: 3, data: {} }, 2],
+    ['profile', { accountId: 'id', claimTip: 'tip' }, 1],
+    ['profile', { version: 3, data: {} }, 1],
+    ['display-name', { accountId: 'id', version: 3 }, 1],
+  ] as const) {
+    requests = 0
+    await assert.rejects(request(op, body), { status: 429 })
+    assert.equal(requests, expected)
+  }
+})
 
 test('Returning a card to its pool art preserves independent printing edits from the other device', () => {
   const base = { user: 'player', version: 1, data: { printings: { sure_gamble: '01050' } } }

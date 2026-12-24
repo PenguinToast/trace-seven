@@ -154,12 +154,17 @@ async fn serve() -> io::Result<()> {
         }
     }
     drop(listener);
-    sockets.stop();
     let _ = stop.send(true);
     timeout(Duration::from_secs(6), async {
+        // An HTTP request can already be reading a profile upload without
+        // having queued its account job yet. Let those requests finish while
+        // the WebSockets establish their cutoffs. Upgraded streams have left
+        // the HTTP task set. Reserve time for queued work even on a slow upload.
+        let http = async { while clients.join_next().await.is_some() {} };
+        let _ = tokio::join!(sockets.drain(), timeout(Duration::from_secs(4), http));
         application.app.stop().await;
-        // Accepted commands complete before the game service closes the peers
-        // with 1012 and releases its PostgreSQL session locks.
+        // Complete accepted commands before closing any remaining peers
+        // and releasing PostgreSQL session locks.
         application.task.await??;
         sockets.shutdown().await;
         while clients.join_next().await.is_some() {}

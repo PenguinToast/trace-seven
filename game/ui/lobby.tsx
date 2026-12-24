@@ -166,7 +166,7 @@ function Directory({ conn, nav, error, report, showInactive, includeInactive }: 
   const [creating, create] = useState(false)
   const [watching, watch] = useState<RoomInfo>()
   const [filter, select] = useState<'all' | 'join' | 'watch'>('all')
-  useEffect(conn.followLobby, [conn.lobbySession])
+  useEffect(conn.followLobby, [conn.lobbyReady, conn.user])
   const { rooms } = conn.lobby
   const waiting = rooms.filter(r => r.side && !r.match)
   const playing = nav.games.filter(b => b.room && !b.winner)
@@ -210,7 +210,7 @@ function Directory({ conn, nav, error, report, showInactive, includeInactive }: 
           <button disabled={visibleLimit(!code.trim(), 'input') || pending(!conn.online)}>{t('Open')}</button>
         </form>
       </div>
-      <LobbyChat key={conn.lobbySession} conn={conn} />
+      <LobbyChat key={conn.accountId} conn={conn} />
       <div className="mpContent">
         {error && <p role="alert">{t(catalogKey(error))}</p>}
         {!conn.online && <p role="status">{t('Connecting to the lobby…')}</p>}

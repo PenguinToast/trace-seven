@@ -148,6 +148,9 @@ impl Peer {
         {
             greeting["browserErrors"] = json!(true);
         }
+        if frame["handoff"] == true {
+            state.sockets.enable_handoff(id);
+        }
         state.send(id, &greeting);
         Ok(Self {
             state,
@@ -834,8 +837,9 @@ impl Peer {
                 command = rx.recv() => {
                     let Some(data) = command else {return};
                     let keep = self.command(data, &mut notifications).await;
+                    if !keep { self.state.close(self.id,1008,"Invalid request"); }
                     self.state.sockets.complete(self.id,false);
-                    if !keep {self.state.close(self.id,1008,"Invalid request"); return;}
+                    if !keep { return; }
                 }
                 Some(event) = notifications.recv() => {
                     if !self.event(event,false).await || !self.subscriptions(false).await {return;}

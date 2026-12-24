@@ -134,24 +134,39 @@ export function sameAccount(session: Session, other: Session | SessionIdentity) 
 }
 
 export async function request<T>(op: string, body?: object): Promise<T> {
-  let response, result
-  try {
-    response = await fetch('/api/' + op, {
-      method: body ? 'POST' : 'GET',
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body && JSON.stringify(body),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(20000),
-    })
-    result = await response.json()
-  } catch {
-    // Browsers supply their own wording for timeouts, offline requests and
-    // non-JSON gateway responses. Keep API errors and conflict data intact.
-    throw Error('Could not reach the account service. Please try again.')
+  // A proxy can still be receiving an upload when its game process exits.
+  // Retry once only for reads and saves bound to both account and version.
+  // A lost success becomes a 409 and follows the normal three-way merge.
+  const payload = body && JSON.stringify(body)
+  const replayable = (!body && ['account', 'account?passive', 'account?refresh'].includes(op)) ||
+    (op === 'profile' && !!body && 'accountId' in body && !!body.accountId &&
+      'version' in body && Number.isSafeInteger(body.version) && !('claimTip' in body))
+  for (let attempt = 0; ; attempt++) {
+    const retry = replayable && attempt === 0
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 1000))
+    let response, result
+    try {
+      response = await fetch('/api/' + op, {
+        method: body ? 'POST' : 'GET',
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: payload,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(20000),
+      })
+      if (retry && ([502, 503, 504].includes(response.status) ||
+          (response.status === 429 && response.headers.get('Retry-After') === '1'))) {
+        await response.body?.cancel()
+        continue
+      }
+      result = await response.json()
+    } catch {
+      if (retry && (!response || response.ok)) continue
+      throw Error('Could not reach the account service. Please try again.')
+    }
+    if (!response.ok)
+      throw Object.assign(Error(result.error || 'Please try again.'), { status: response.status, result })
+    return result
   }
-  if (!response.ok)
-    throw Object.assign(Error(result.error || 'Please try again.'), { status: response.status, result })
-  return result
 }
 
 export function storyPlace(s: Save | undefined, t: Translate, other?: Save) {
@@ -495,7 +510,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
       recheck.current = true
       report('')
     }
-  }, [conn.online])
+  }, [conn.online, conn.handoffs])
   useEffect(() => {
     if (!base || !conn.online || dirty || sending || (!recheck.current && conn.version <= base.version))
       return
@@ -519,7 +534,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     return () => {
       alive = false
     }
-  }, [conn.online, conn.version, dirty, sending])
+  }, [conn.online, conn.handoffs, conn.version, dirty, sending])
   return {
     custom: data.custom ?? emptyLibrary,
     deckOrganization,

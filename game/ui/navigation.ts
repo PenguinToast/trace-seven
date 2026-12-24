@@ -316,10 +316,8 @@ export function useNavigation(conn: Connection, profile: SeatAppearance & Pick<P
   // the fresh board before their passive effects on this ordered socket.
   useLayoutEffect(() => {
     if (!seat || !conn.online) return
-    let active = true
     signIn(undefined)
-    conn.watch(seat).catch((e) => {
-      if (!active) return
+    return conn.followTable(seat, e => {
       // A guest can own a solo game. Try that seat first, then preserve
       // the bookmark for signing in on another browser.
       if (!conn.user && !Object.hasOwn(conn.snaps, seat) && e.message.startsWith('Table unavailable')) return signIn(seat)
@@ -327,20 +325,16 @@ export function useNavigation(conn: Connection, profile: SeatAppearance & Pick<P
       if (e.message === matchErrors.expired || e.message === 'Table unavailable') conn.showMatchIssue(e.message)
       else conn.report(e.message)
     })
-    return () => { active = false }
   }, [seat, conn.online, conn.user])
 
   const following = conn.user && route.page === 'table' && route.viewing ? route.match : undefined
   const viewing = route.page === 'table' ? route.viewing : undefined
   useEffect(() => {
     if (!following || !viewing || !conn.online) return
-    let active = true
-    conn.spectate({ match: following, ...viewing }).catch(e => {
-      if (!active) return
+    return conn.spectate({ match: following, ...viewing }, e => {
       conn.report(e.message)
       go('lobby', true)
     })
-    return () => { active = false }
   }, [following, viewing, conn.online, conn.user])
   useEffect(() => {
     if (following) return () => conn.unfollow(following)

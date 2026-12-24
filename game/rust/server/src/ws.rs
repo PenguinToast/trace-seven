@@ -16,6 +16,7 @@ use http::{Request, Response};
 use hyper::body::Incoming;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{Utf8Bytes, protocol::CloseFrame};
 use trace7_assets::Body;
@@ -29,11 +30,20 @@ const SHARED: usize = 72 * MIB;
 // A few small queued frames don't imply the network is backpressured.
 const POINTER_BURST: usize = 4096;
 
+#[derive(PartialEq)]
+enum Handoff {
+    Legacy,
+    Enabled,
+    Paused,
+}
+
 struct Peer {
     // Meaningful only while Pending still holds a ticket on this socket.
     #[cfg(feature = "native-metrics")]
     prior: Option<crate::native::metrics::Operation>,
     hello: Option<OwnedSemaphorePermit>,
+    handoff: Handoff,
+    restart: Option<oneshot::Sender<()>>,
     outgoing: mpsc::UnboundedSender<Outbound>,
     buffered: Arc<Semaphore>,
     abort: Option<oneshot::Sender<&'static str>>,
@@ -41,9 +51,30 @@ struct Peer {
 }
 
 impl Peer {
+    // While hello is in flight, wait until the greeting is queued. A
+    // legacy client never gets a new control frame or holds up a restart.
+    fn request_pause(&mut self, shared: &Arc<Semaphore>) {
+        if self.restart.is_some() && self.hello.is_none() {
+            if self.handoff == Handoff::Enabled {
+                self.send(shared, Bytes::from_static(br#"{"restart":true}"#), false);
+            } else {
+                self.restart = None;
+            }
+        }
+    }
+
+    fn restart_if_idle(&mut self, pending: bool) {
+        if !pending && self.handoff == Handoff::Paused {
+            // The acknowledged notice already identifies the restart. Use
+            // Going Away here because WebKit can turn 1012 into an error.
+            self.close(1001, Utf8Bytes::from_static("Server restarting"));
+        }
+    }
+
     fn close(&mut self, code: u16, reason: Utf8Bytes) {
         if !self.closing {
             self.closing = true;
+            self.restart = None;
             let _ = self.outgoing.send(Outbound::Close(CloseFrame {
                 code: code.into(),
                 reason,
@@ -53,6 +84,7 @@ impl Peer {
 
     fn abort(&mut self, reason: &'static str) {
         self.closing = true;
+        self.restart = None;
         if let Some(tx) = self.abort.take() {
             let _ = tx.send(reason);
         }
@@ -185,6 +217,8 @@ impl Sockets {
                     id,
                     Peer {
                         hello: Some(hello),
+                        handoff: Handoff::Legacy,
+                        restart: None,
                         #[cfg(feature = "native-metrics")]
                         prior: None,
                         outgoing,
@@ -201,14 +235,12 @@ impl Sockets {
             };
             // Even a saturated queue must see this disconnect. Retain the
             // id until its close has entered the same FIFO as its commands.
-            sockets
-                .state
-                .lock()
-                .unwrap()
-                .peers
-                .get_mut(&id)
-                .unwrap()
-                .closing = true;
+            {
+                let mut state = sockets.state.lock().unwrap();
+                let peer = state.peers.get_mut(&id).unwrap();
+                peer.closing = true;
+                peer.restart = None;
+            }
             app.closed(id, reason).await;
             let mut state = sockets.state.lock().unwrap();
             state.peers.remove(&id);
@@ -228,7 +260,20 @@ impl Sockets {
         let route = Route::parse(&text);
         let mut state = self.state.lock().unwrap();
         let peer = &state.peers[&id];
-        if state.stopping || peer.closing {
+        if peer.closing || (state.stopping && peer.restart.is_none()) {
+            return Ok(());
+        }
+        // This socket's reads are ordered. All commands before the ACK
+        // have entered the application FIFO, even if a write is blocked.
+        if peer.restart.is_some()
+            && peer.hello.is_none()
+            && text.as_str() == r#"{"restartAck":true}"#
+        {
+            let pending = state.pending.contains(id);
+            let peer = state.peers.get_mut(&id).unwrap();
+            peer.restart = None;
+            peer.handoff = Handoff::Paused;
+            peer.restart_if_idle(pending);
             return Ok(());
         }
         if route == Route::BrowserError {
@@ -317,17 +362,64 @@ impl Sockets {
         }
     }
 
-    pub fn complete(&self, id: u32, authenticated: bool) {
-        let mut state = self.state.lock().unwrap();
-        state.pending.complete(id);
-        if authenticated && let Some(peer) = state.peers.get_mut(&id) {
-            peer.hello = None;
+    pub fn enable_handoff(&self, id: u32) {
+        if let Some(peer) = self.state.lock().unwrap().peers.get_mut(&id) {
+            peer.handoff = Handoff::Enabled;
         }
     }
 
-    // Serialize with input() so all accepted frames precede the drain.
+    pub fn complete(&self, id: u32, authenticated: bool) {
+        let mut state = self.state.lock().unwrap();
+        state.pending.complete(id);
+        let pending = state.pending.contains(id);
+        if let Some(peer) = state.peers.get_mut(&id) {
+            if authenticated {
+                peer.hello = None;
+                peer.request_pause(&self.sending);
+            }
+            // Completion follows the private board and reply enqueues. The
+            // close shares their FIFO and needn't wait for another player.
+            peer.restart_if_idle(pending);
+        }
+    }
+
+    // Stop upgrades first. Give each negotiated client one ordered chance
+    // to pause its sends. Dropping the sender on ACK or disconnect seals
+    // that peer's input without closing its outgoing reply queue.
+    pub async fn drain(&self) {
+        let mut waiting = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            if state.stopping {
+                return;
+            }
+            state.stopping = true;
+            for peer in state.peers.values_mut() {
+                if peer.closing || (peer.hello.is_none() && peer.handoff == Handoff::Legacy) {
+                    continue;
+                }
+                let (tx, rx) = oneshot::channel();
+                peer.restart = Some(tx);
+                peer.request_pause(&self.sending);
+                waiting.push(rx);
+            }
+        }
+        let _ = tokio::time::timeout(Duration::from_secs(1), async {
+            for ack in waiting {
+                let _ = ack.await;
+            }
+        })
+        .await;
+        self.stop();
+    }
+
+    // Serialize with input() so all accepted frames precede application stop.
     pub fn stop(&self) {
-        self.state.lock().unwrap().stopping = true;
+        let mut state = self.state.lock().unwrap();
+        state.stopping = true;
+        for peer in state.peers.values_mut() {
+            peer.restart = None;
+        }
     }
 
     pub async fn shutdown(&self) {

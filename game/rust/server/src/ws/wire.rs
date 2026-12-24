@@ -190,7 +190,10 @@ pub(super) async fn run(
                     }
                 }
                 Some(Outbound::Close(frame)) => break End {
-                    reason: classify(frame.code.into()), frame: Some(frame),
+                    // Only the server uses Going Away for a planned handoff.
+                    // The same code from a departing browser is normal.
+                    reason: if u16::from(frame.code) == 1001 { "restart" } else { classify(frame.code.into()) },
+                    frame: Some(frame),
                 },
                 None => break End::abort("abnormal"),
             },
@@ -218,7 +221,19 @@ pub(super) async fn run(
         }
     };
     if let Some(frame) = end.frame {
-        let _ = timeout(Duration::from_secs(1), ws.send(Message::Close(Some(frame)))).await;
+        let restart = end.reason == "restart";
+        let _ = timeout(Duration::from_secs(1), async {
+            if ws.send(Message::Close(Some(frame))).await.is_ok() && restart {
+                // Finish the closing handshake before dropping TCP.
+                // No more application commands can enter this socket.
+                while let Some(Ok(message)) = ws.next().await {
+                    if message.is_close() {
+                        break;
+                    }
+                }
+            }
+        })
+        .await;
     }
     end.reason
 }

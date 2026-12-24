@@ -96,8 +96,11 @@ impl Pending {
         send: impl FnOnce() -> bool,
     ) -> Result<(), Full> {
         let prior = self.queues.get(&id);
-        if self.count >= 128 || prior.is_some_and(|q| q.len() >= 12) {
+        if prior.is_some_and(|q| q.len() >= 12) {
             return Err(Full::Queue);
+        }
+        if self.count >= 128 {
+            return Err(Full::Service);
         }
         let behind_archive = archive || prior.is_some_and(|q| q.iter().any(|t| t.archive));
         if behind_archive && self.behind >= 64 {
@@ -188,7 +191,7 @@ mod tests {
         for id in 36..87 {
             p.submit(id, false, || true).unwrap();
         }
-        assert_eq!(p.submit(87, false, || true), Err(Full::Queue));
+        assert_eq!(p.submit(87, false, || true), Err(Full::Service));
         p.complete(34);
         assert!(!p.contains(34));
         p.submit(87, false, || true).unwrap();
