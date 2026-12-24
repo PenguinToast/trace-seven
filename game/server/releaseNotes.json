@@ -2113,5 +2113,12 @@
     "changes": [
       "During access, the Runner can once again see which effect prevents them from stealing or trashing a card."
     ]
+  },
+  {
+    "id": "run-event-access-payments",
+    "title": "Accessing cards",
+    "changes": [
+      "Paying to trash or steal an accessed card during a run event no longer leaves the board stuck on the previous decision."
+    ]
   }
 ]

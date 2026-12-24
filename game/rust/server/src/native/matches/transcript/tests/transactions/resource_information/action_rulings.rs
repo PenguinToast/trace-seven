@@ -366,6 +366,56 @@ fn pinhole_access_and_the_trap_encounter_keep_the_attacked_server_and_separate_c
     }
 }
 
+#[test]
+fn pinhole_trash_payment_is_visible_to_both_players_and_replays() {
+    let mut t = fixture(
+        "runner",
+        json!(["pinhole_threading"]),
+        json!([]),
+        json!([]),
+        json!([{"id":"remote1","root":[{"id":"manegarm_skunkworks","rezzed":false}]}]),
+    );
+    let target = t.game.trusted_game().server("remote1").unwrap().root[0].uid;
+    launch(&mut t);
+    t.step(Action::Runner(Choice::Run("archives".into())));
+    settle_actions(&mut t, |_, menu| {
+        menu.iter()
+            .find(|a| {
+                matches!(a, Action::Select(uid) if *uid == target)
+                    || matches!(a, Action::Encounter(RunChoice::Trash(3)))
+            })
+            .cloned()
+    });
+    let g = t.game.trusted_game();
+    assert!(g.corp.discard.iter().any(|p| p.uid == target));
+    assert!(g.breached.is_empty());
+
+    // Table compares each live receipt to the one restored from that step.
+    for seat in ["runner", "corp"] {
+        let mut charges = 0;
+        for frame in &t.frames {
+            let v = frame.view(seat);
+            for row in v["resources"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|r| r["reason"] == "paid" && r["side"] == "runner" && r["amount"] == -3)
+            {
+                charges += 1;
+                assert_eq!(row["kind"], "credits");
+                assert_eq!(row["sourceId"], "manegarm_skunkworks");
+                let payment = super::super::ledger::owner(&v, row);
+                assert_eq!(payment["type"], "payment");
+                assert_eq!(
+                    payment["cause"],
+                    json!({"kind":"card","id":"manegarm_skunkworks"})
+                );
+            }
+        }
+        assert_eq!(charges, 1, "{seat}");
+    }
+}
+
 // Borealis:353
 #[test]
 fn terminal_resolution_offers_eligible_scoring_before_the_clicks_end() {

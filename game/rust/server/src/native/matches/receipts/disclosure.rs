@@ -71,6 +71,20 @@ pub(super) struct Activation<'a> {
 }
 
 impl Activation<'_> {
+    // A play can pay for or affect another card. Its action remains
+    // visible, but only its own disclosed copy can point to that play.
+    pub(super) fn link_play(self, cause: &mut Value, play: Link, game: &Game) {
+        if matches!(self.action.kind, Kind::Play(_))
+            && cause["kind"] == "card"
+            && cause["id"] == self.print.name()
+            && cause["uid"] == self.uid
+            && cause.get("playEvent").is_none()
+            && cause.get("playAt").is_none()
+        {
+            cause["playEvent"] = play.reference(game);
+        }
+    }
+
     pub(super) fn render(self, game: &Game) -> Value {
         let kind = match self.action.kind {
             Kind::Ability => "ability",

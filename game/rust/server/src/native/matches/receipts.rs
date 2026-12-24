@@ -557,8 +557,8 @@ impl<'a> Writer<'a> {
             if event["cause"].is_null() {
                 event["cause"] = row["cause"].clone();
             }
-            if let Some(action) = activation {
-                let action = action.render(self.g);
+            if let Some(active) = activation {
+                let action = active.render(self.g);
                 row["action"] = action.clone();
                 event["action"] = action;
                 if let Cause::Subroutine(_) = entry.origin.cause {
@@ -589,8 +589,8 @@ impl<'a> Writer<'a> {
                         // reverse was never played. Only the action carries
                         // that original invocation across the change of face.
                         if !matches!(entry.fact, Occurrence::Flipped(card) if card != source) {
-                            row["cause"]["playEvent"] = previous.reference(self.g);
-                            event["cause"]["playEvent"] = previous.reference(self.g);
+                            active.link_play(&mut row["cause"], *previous, self.g);
+                            active.link_play(&mut event["cause"], *previous, self.g);
                         }
                         if !caption && let Occurrence::Resolved { by, .. } = entry.fact {
                             let immediate = previous.ordinal > self.report.count;
