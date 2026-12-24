@@ -62,21 +62,20 @@ and elapsed time to compare reads. The [live head cache](../rust/server/src/nati
 serves a different purpose. A successful live restore from that cache
 does not imply a cached log page.
 
+The [reconstruction counters](../rust/server/src/native/metrics/observe.rs)
+`trace7_reconstruction_requests_total`, `trace7_reconstruction_steps_total`
+and `trace7_reconstruction_seconds_total` share the `path` and `outcome`
+labels. The [reader](../rust/server/src/native/matches/timeline.rs)
+counts the full authenticated path, including the opening and ancestors
+outside the requested page. A short page can require a long read. Compare
+steps per read with time per read at a similar depth. Reconstruction ends
+before reply delivery. Count a `replay` request in the operation histogram.
+
 #### TypeScript archive caches
 
-One reader shares a decision timeline across perspectives. It retains up to 64 matches and 32,768 links in total. An unchanged head or a rewind to a cached ancestor needs no timeline query. After an advance, `db.timeline` reports the number of new metadata rows returned, which can include a pinned fork. Authorization still runs inside every read transaction. A recording replacement invalidates the cached line and a rolled-back write clears the writer's caches.
-
-The archive reader keeps up to 16 recently used page cursors across matches and perspectives. A recent page can retain up to 64 projected steps and 1 MiB of serialized page data, plus the reconstruction base. Earlier pages have a separate cursor. Reopening or advancing the recent page on the same replica can reuse the checked prefix. Across these cursors and up to 64 full histories, only the four readers that most recently expanded positions retain their encoding buffers and projection caches. Eviction leaves their checked results and branch tips intact.
-
-The picker and full text log also retain up to 96 verified player positions in total across matches and seats, with a second limit of 4,194,304 characters of canonical position JSON. This bounds the recorded data represented by the cache. Actual heap use depends on shared objects. When a recent page advances or follows a rewind, it can reuse the same seat's positions on the surviving timeline, including the preceding board for context. Look for a cached `log_page` with zero expanded steps, or an incremental read for the missing suffix. A deeper rewind, recording replacement, different viewer or eviction can require a cold read.
-
-| Outcome | Archive work |
-| --- | --- |
-| Cached | No archived steps expanded. Authorization, a timeline cache miss and response formatting can still take time. |
-| Incremental | Expanded steps from an existing base. |
-| Cold | At least one batch expanded the opening revision. A short page can require the whole ancestry. |
-
-`trace7_reconstruction_requests_total`, `trace7_reconstruction_steps_total` and `trace7_reconstruction_seconds_total` share only `path` and `outcome` as game labels. Steps count rows actually expanded, including ancestors and extra parent reads for old saves. Duration includes database reads and projection, excludes queue wait and ends before sending the reply. These counters are independent of live engine restores. Compare steps per call with time per call to distinguish longer branches from slower work at a similar depth.
+For historical comparisons, the retired server could reuse a timeline,
+page cursor or verified position. Its `cached` and `incremental` reads
+appear in older windows. See the [original cache budgets](https://github.com/PenguinToast/trace-seven/blob/c000222a3400a4b81adbbe5a57e0e3623ea38587/game/monitoring/README.md#typescript-archive-caches).
 
 ### Queue and failures
 
@@ -84,43 +83,22 @@ Compare **Waits over 100 ms** with **Slow move commands** in the same five minut
 
 The Rust server runs archive reads in process. See [Rust queue occupancy](#rust-queue-occupancy) and [Rust request spans](#rust-request-spans) for its timing and failure fields.
 
-#### TypeScript archive worker
-
-Before listening or publishing a release, each TypeScript game process starts one persistent Bun worker in small-heap mode. The worker must open its read-only PostgreSQL connection and acknowledge startup within 15 seconds. A failed startup leaves the pod unready. No positions are loaded or player requests counted during startup. It owns the archive cache and connection, reconstructs the authorized view and encodes the reply. The main thread keeps socket ordering, delivery, backpressure and telemetry export. Once the pod is serving traffic, a lost worker fails only the outstanding read. A 60-second timeout also retires a stalled worker. The next read starts a fresh one. Set `GAME_ARCHIVE_WORKER=0` and restart to run the same reader on the main event loop with cooperative pauses. This fallback opens its connection on demand.
-
-On `ws.command`, `archive_executor` identifies `worker` or `inline`. `archive_cpu_us` measures CPU time on the worker thread during the job, excluding startup and delivery. A failed worker handoff sets `archive_failure`. `archive_yield_us` sums the pauses during recorded reconstruction spans. A truncated trace can undercount these pauses.
-
-For logs, history and both replay formats, `db.archive_read` reports fetched frame rows. Each subsequent `game.expand` batch folds the deltas, verifies and projects the requested positions, and assembles their output. Worker batches report `thread_cpu_us`. Inline batches can yield to gameplay, so their elapsed time includes pauses and they omit CPU time. The worker total already includes expansion and encoding.
-
-Use `{ resource.service.name = "trace7" && name = "game.expand" && span.verified_steps > 0 }` to find checksum work. Each batch reports three integers.
-
-| Field | Meaning |
-| --- | --- |
-| `verified_steps` | Successful position checksum comparisons. A cold seek can apply many earlier deltas without projecting those positions. |
-| `verify_us` | Wall time in microseconds spent building the canonical position and checking its SHA-256 digest. Excludes decompression, applying deltas, validating the projected board and assembling the reply. |
-| `digest_us` | The portion of `verify_us` spent hashing the JSON and comparing the result. Subtract it to estimate canonical encoding time. |
-
-For a complete, successful trace, sum `verify_us` across batches and divide by their combined elapsed time in microseconds to estimate the share of expansion spent verifying. Include batches with zero checks. The counters omit failed checks, and `truncated=1` means some batches may be absent. Older releases can lack the fields entirely.
+Compare `ws.queue_wait` with `ws.admission`. The first measures waiting
+behind earlier work on the socket. Each replica admits [two archive
+reads](../rust/server/src/native/archive.rs) before they compete for a
+game database connection. Check `trace7_admission_wait_seconds{component="archive"}`
+and `db.pool_wait` separately.
 
 #### Opening results
 
 1. On table entry the [client](../ui/table/Review.tsx) sends `watch` before starting new archive reads. Previously queued frames on that socket still run in order. The result dialog defers the board’s log until the player opens Final board.
-2. **Totals** can come directly from the finished match. If missing, [`matchTotals`](../server/archiveCommands.ts) checks the branch and returns the requesting seat’s saved totals or reconstructs them on the archive reader. Inspect `game.expand` for verification time. A recording already in flight can supply those counts too.
-3. **Economy** and playback can fetch a recording even when totals were available. On the seat’s `replay` span, `scorecard=1` means the client requested stats with the current recording format. Other requests, including exports, have `scorecard=0`. Older clients or servers can load the recording automatically.
-4. An archive wait with `blocked_by=maintenance` can indicate a background [scorecard rebuild](../server/scorecards.ts). It adds occupancy without a player command. A failed rebuild increments `trace7_queue_errors_total{work="archive"}`. Already saved or expired results are skipped.
-
-Keep [running totals](../REPLAY.md#saving-totals) in the live cache. Store only complete branch totals on a finish. A cold rebuild scans verified positions on the archive connection. The [writer](../server.ts) takes only a short lock and skips changed or busy rows. Keep scans out of the game queue and counters out of individual history frames. The separate [shared match metadata](../SECURITY.md#shared-match-metadata) supports lists and retention.
-
-#### Queue occupancy
-
-See [Rust queue occupancy](#rust-queue-occupancy) for concurrent workers.
-The following single-writer interpretation applies to the TypeScript deployment.
-
-To investigate stalls on the main thread, inspect `game.recover` inside `game.restore`, then `game.apply`, `game.project`, `game.encode` and `ws.reply`. Projection before a move builds the acting seat’s controls. Projection after the move builds the frame for all viewers. A shortcut can repeat these phases. For a local finish, `game.expand` inside `ws.publish` can verify the final step without an archive query. Synchronous spans report `thread_cpu_us` when the runtime supports it. Compare it with elapsed time and the separate database spans. The archive's `ws.encode` runs on the selected executor. Its CPU time is already included in the worker total.
-
-- Each replica serializes gameplay, bots, cluster updates, presence and maintenance on one connection. It uses one additional read-only PostgreSQL connection for logs, rewind pickers, replays and the admin directory. Directory reads check admin membership and presence on the read connection. They can delay other archive reads. The inline reader yields between slices of reconstruction. A later frame from the same socket waits for its predecessor before entering either queue. At most 64 of the 128 outstanding frames can be archive reads or frames queued behind them.
-- The rate of `trace7_queue_busy_seconds_total` includes in-flight work and database waits. Exclude `work="archive"` when totaling game occupancy. The archive queue can independently reach 100%. A bot's pacing timer runs outside the queue. `trace7_queue_waiting` and `trace7_websocket_queue_wait_seconds` split by `work="game"` or `"archive"` and include waiting for socket order. Service health pools both. Commands shows them separately and labels older data as shared. Sampled waiting counts can miss short bursts.
-- `trace7_queue_errors_total` counts exceptions reaching the shared error handler. Commands and bot moves that handle their own failures appear in command outcomes and AI pauses instead.
+2. **Totals** normally come from the finished game. For `totalsPending`,
+   [`matchTotals`](../rust/server/src/native/matches.rs) checks the current
+   branch. If its scorecard is missing, the [totals reader](../rust/server/src/native/matches/timeline/storage/totals.rs)
+   reconstructs it from the verified branch.
+3. **Economy** and playback can still request a recording. Compare `replay`
+   timing with `watch` and `matchTotals` before attributing a slow result to
+   a particular read.
 
 ### Save recovery
 
@@ -132,10 +110,6 @@ against the database. It still opens and verifies the saved game.
 `trace7_restore_duration_seconds`. Separate them with the `path` label.
 An unsuccessful restore counts as `error`. Inspect `game.restore`,
 `db.archive_read` and `game.recover` on the request trace.
-
-On TypeScript, a cached request reuses the exact head. Incremental recovery loads missing moves from a cached parent or verifies and reopens the direct parent on a rewind. Cold recovery starts at the opening. A successful cold retry after incremental verification fails counts once as fallback.
-
-Invalid covers failed verification and release incompatibility. Error covers unexpected exceptions. Neither outcome establishes data loss. `trace7_restore_duration_seconds` times only successful rebuilds, including the failed incremental work on a fallback. Exact cache hits stay out of the percentile.
 
 ## Request traces in Grafana
 
@@ -201,8 +175,6 @@ background maintenance, increment `trace7_queue_errors_total`.
 Open **Service health → Database contention** for all Rust replicas. Use
 **Commands and recovery → Database contention** to select a release and
 compare replicas. The Operation filter affects only the operation panels.
-TypeScript releases still supply queue, command and commit timings. Empty
-Rust-only panels on those releases are expected.
 
 The [permit metrics](../rust/server/src/native/metrics/contention.rs) expose
 `trace7_pool_waiting` and `trace7_pool_in_use` by `component`.
@@ -261,13 +233,16 @@ and (time() - timestamp(trace7_pool_waiting{job="trace7-game",cluster="trace7-pr
 
 #### Check contention metrics locally
 
-From `game/`, with PostgreSQL tools installed and database connection
-settings unset, build the release server with `native-metrics` and the
-release initializer as in the [Rust checks](../rust/README.md). Then run
+Run as an unprivileged user from `game/` with Node, Rust, PostgreSQL tools
+and `pg_config` on `PATH`. Unset `DATABASE_URL`, `TEST_DATABASE_URL`,
+`PGHOST`, `PGHOSTADDR`, `PGSERVICE` and `PGDATA`. Build the server, initializer
+and metrics reader in the same Cargo target directory.
 
 ```sh
+(cd rust && cargo build --locked --release -p trace7-server --features native-metrics --bin trace7-server)
+(cd rust && cargo build --locked --release -p trace7-database --bin trace7-init)
 (cd rust && cargo build --locked --release -p trace7-server --features native-metrics --example contention_metrics)
-./with-bun node --experimental-strip-types rust/checkContention.mjs rust --metrics
+node --experimental-strip-types rust/checkContention.mjs rust --metrics
 ```
 
 The fixture uses a disposable database and a loopback OTLP receiver.
@@ -275,8 +250,9 @@ Each case reports histogram counts, total milliseconds and observations
 over 10 and 100 ms since the preceding sample. The first sample excludes
 fixture startup. Counts cover the whole case, including additional socket
 connections, the unrelated game and stale retries. The diagnostic waits for
-the ten-second export outside timed requests. Omit `--metrics` for paired
-server timing comparisons. No trace records or raw exports are written.
+the ten-second export outside timed requests. Keep the explicit `rust`
+argument when omitting `--metrics` for a timing-only run. No trace records
+or raw exports are written.
 
 #### Rust collector health
 
@@ -303,8 +279,9 @@ ten minutes from measurement.
 Within a write's `db.transaction`, inspect `ws.authorize`, `db.receipt`,
 `ws.dispatch` and `db.commit`. During dispatch, compare `game.apply`,
 `game.project` and `game.encode` with database waits. After commit,
-`ws.publish` covers subscription updates and `ws.reply` covers encoding and
-enqueueing the reply. Network delivery continues independently. For HTTP
+`ws.publish` covers publishing the update. The [socket handler](../rust/server/src/native/peer.rs)
+processes queued boards and updates subscriptions before `ws.reply`
+measures encoding and enqueueing the reply. Network delivery continues independently. For HTTP
 account routes inspect `auth.queue_wait` (including connection acquisition),
 `auth.rate_limit`, authentication and session steps. Neither credentials nor
 addresses are included. History and log reads run in the server process.
@@ -312,26 +289,35 @@ Follow `db.transaction` → `ws.dispatch` →
 `game.reconstruct` and inspect `reader` and `steps`. Each read verifies
 the saved branch. The cache for active heads is separate from these reads.
 
-### TypeScript deployment
+### Finding a request in Tempo
 
 In [Grafana Explore](https://grafana.home.penguintoast.net/explore), select **Tempo** and run `{ resource.service.name = "trace7" }`. Narrow the time range to the spike and check the resource version. Exclude operator smoke tests with `{ resource.service.name = "trace7" && span.trace7.synthetic = nil }`. Count distinct trace IDs over a stated interval. A batch can include many traces, a trace can contain many spans, and a puller restart can replay an acknowledged batch.
 
 | Question | What to inspect |
 | --- | --- |
-| Was the queue responsible? | The `ws.command` root starts at enqueue and ends after handling. Subtract its `ws.queue_wait` child to compare with command handling metrics. `queue` names the destination and `queue_depth` counts jobs already waiting there. `blocked_by=socket` identifies an earlier frame on the same connection. Otherwise `blocked_by` describes the job running in that queue at arrival. `blocked_by_operation` identifies the command when known. Other jobs can contribute to the delay. |
-| Was the request rejected or did the server fail? | Check the root's `operation`, `kind`, `outcome` and optional `error_type`. Inspect `rejection` and the deepest failing step. [Rejection categories](../server/validation.ts) cover stale boards and logs, finished matches, unavailable actions or tables, sessions, missing and conflicting receipts, open table limits, rate limits, expiration and changed or ended Heists. Some checks omit the category. A rejection can abort a transaction without an internal server error. |
-| Did a write take effect? | `write_result` distinguishes committed work, a replayed receipt, rollback and an unknown result after a database failure. A committed command with `delivery_failure=1` failed to publish an update. Check `ws.publish` and the separate repair job. Activity-only lobby refreshes also run outside the command. `ws.reply` times serialization and handing the reply to the socket. It does not measure delivery to the browser. |
-| What made a history read expensive? | Expand `db.transaction` → `ws.dispatch` → `game.reconstruct`. Compare `reader`, cache `outcome` and `steps` with `db.timeline`, `db.archive_read` row counts and `game.expand` durations. Nested durations overlap. `game.restore` covers live engine recovery separately. |
-| What else can be slow? | On writes, `ws.authorize` includes the first `db.receipt` span. That lookup can wait for either the account or receipt lock. A later `db.receipt` spans the write. Check row lookup, game application, encoding, saves, commit, replay compression and broadcast separately. |
-| Which HTTP request was slow? | Inspect `http.request` for method, route group, operation, status class and numeric `status_code`. Aborted requests have no response code. The [account routes](../server/accounts/operations.ts) use fixed operation names such as `login`, `profile` and `google_callback`. Unknown method/path pairs use `other`. Non-API requests use their route group. |
-| Was an account request waiting on the database? | `auth.queue_wait` measures time waiting for the serialized account connection, separate from the gameplay queue. Its depth counts callers already waiting, excluding the running one. Compare it with `db.session`, `db.lock`, `db.email_proof` and commit or rollback inside `db.transaction`. Rate-limit transactions appear under `auth.rate_limit`. |
-| What took time outside PostgreSQL? | Check `http.read_body`, password verification or hashing, Google exchange and verification, email delivery, profile serialization and `http.encode`. Google callbacks redirect even on failure. Check `auth.google` for `ok`, `cancelled` or `error`. |
+| Was the queue responsible? | The `ws.command` root includes `ws.queue_wait`. A `blocked_by=socket` wait follows an earlier request on the same socket. Check `blocked_by_operation` when present. Other sockets can be busy even if this one was idle. |
+| Was the request rejected? | Check `operation`, `kind`, `outcome`, `error_type` and `rejection`. The [server](../rust/server/src/native/metrics.rs) distinguishes validation, database and internal failures. A rejected write can roll back without a server error. |
+| Did the write take effect? | Look for `write_result` of `committed`, `replayed`, `rolled_back` or `unconfirmed`. Inspect `ws.publish` and `ws.reply`. A committed write can have a delivery failure. A separate `boardDecodeFailure` can arrive after a successful command. |
+| Which history read was slow? | Expand `game.reconstruct` and compare `reader` and `steps` with time spent in `db.timeline`, `db.archive_read` and `game.expand`. Nested durations overlap. |
+| Which HTTP request was slow? | Check method, route group, [operation](../rust/server/src/http/account.rs), status class and `status_code`. An aborted request has no response code. |
+| Was account work waiting? | Compare `auth.queue_wait`, including pool acquisition, with `auth.rate_limit`, `db.session`, `db.lock` and transaction timings. Check password, Google exchange and email steps separately. |
 
 To find slow API calls in Tempo, use `{ resource.service.name = "trace7" && name = "http.request" && span.route = "api" && duration > 250ms }`. Add `&& span.operation = "login"` inside the braces to narrow the search. Account work can continue after a disconnect. A child marked `incomplete=1` ends at the disconnect and shows only the elapsed portion. Do not infer a rollback from a closed socket.
 
 The [infrastructure trace contract](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#traces) covers typed diagnostic fields and child spans. Use the matching release and time window in **Commands and recovery** when detailed spans are unavailable.
 
-The release build runs the [tracing tests](../tests/server/tracing.test.ts) directly in Bun. To repeat them from `game/`, run `./with-bun bun test --no-env-file --no-install --isolate tests/server/tracing.test.ts`. The Node server suite also runs these tests and [checks a real Bun server against a local OTLP receiver](../tests/server/gameTelemetry.test.ts).
+The [release build](../deploy/Dockerfile) runs the Rust [trace tests](../rust/server/src/native/metrics/trace/tests.rs)
+and the [server export test](../rust/server/src/native/testdb/hosting/telemetry.rs).
+The latter uses real requests, a private PostgreSQL schema and a loopback
+OTLP receiver. From `game/` with database settings unset, run
+
+```sh
+(cd rust && cargo test --locked -p trace7-server --features native-metrics --bin trace7-server native::metrics::trace::)
+RUST_MIN_STACK=8388608 ./postgres run cargo test --manifest-path rust/Cargo.toml --locked -p trace7-server --features native-metrics --bin trace7-server -- native::testdb::hosting::telemetry:: --ignored
+```
+
+The database fixture uses the checkout's `.postgres` socket. In a disposable
+checkout, stop the cluster you started with `./postgres stop` when finished.
 
 ### Rejected writes and reconnects
 
@@ -343,13 +329,13 @@ sum by (path, reason) (
 ) > 0
 ```
 
-The [counter](../server/telemetry.ts) separates `move`, `solo`, `rewind` and `abandonHeist`. Less frequent operations and reasons outside each operation's fixed list use `other`. For individual attempts, search Tempo for `{ resource.service.name = "trace7" && name = "ws.command" && span.kind = "write" && span.outcome = "rejected" }`. Inspect `operation`, `rejection` and `exception.message`. Checks without a specific rejection code use `validation`. A rejected solo start can have `solo_mode` even when no match exists.
+The [counter](../rust/server/src/native/metrics.rs) separates `move`, `solo`, `rewind` and `abandonHeist`. Less frequent operations and reasons outside each operation's fixed list use `other`. For individual attempts, search Tempo for `{ resource.service.name = "trace7" && name = "ws.command" && span.kind = "write" && span.outcome = "rejected" }`. Inspect `operation`, `rejection` and `error_type`. Checks without a specific rejection code use `validation`. A rejected solo start can have `solo_mode` even when no match exists. Browser decoding failures count under the read operation `boardDecodeFailure` and have their own [diagnostic](#reproducing-a-failure).
 
 To check recoveries, replace the outcome condition with `(span.reconnect = "retry" || span.write_result = "replayed")`. A retry with `write_result=committed` applied the request after reconnect. A replay returned a saved receipt. Successful recoveries omit player and match identifiers.
 
 ### Slow game commits
 
-In **Commands and recovery → Queue and failures**, compare **Slow database commits** with **Slow move commands**. The commit histogram measures each game write's wait for PostgreSQL to acknowledge `COMMIT`, including bot turns, maintenance and attempts ending in an error. Reads, account transactions and writes rolled back before commit stay out. The histogram has no per-operation labels. In Explore, subtract the 100 ms bucket from the total to count longer waits over a window.
+In **Commands and recovery → Queue and failures**, compare **Slow database commits** with **Slow move commands**. The commit histogram measures each game write's wait for PostgreSQL to acknowledge `COMMIT`, including bot turns and failed commit attempts. Reads, receipt replays, account transactions, maintenance and writes rolled back before commit stay out. The histogram has no per-operation labels. In Explore, subtract the 100 ms bucket from the total to count longer waits over a window.
 
 ```promql
 sum(increase(trace7_postgres_commit_duration_seconds_count{job="trace7-game",cluster="trace7-production"}[1h] anchored)
@@ -369,8 +355,6 @@ next slow commit. The first slow commit may finish while the connection is
 opening, leaving a `pending` sample. Only allowlisted built-in wait names
 can appear. An omitted wait name is inconclusive.
 
-On TypeScript each traced writer keeps one independent read-only connection for the observer. At startup it prepares a query on `pg_stat_get_activity` for that writer alone. This avoids opening a backend and reading system catalogs during a storage stall. After 100 ms the game requests one time-limited sample without waiting for it to finish. Every five seconds it checks the local pool and reconnects if empty. Expect one `trace7-commit-probe` session per traced writer in `pg_stat_activity`. A slow commit with an unavailable observer cannot establish a specific database wait.
-
 | `commit_probe` | Interpretation |
 | --- | --- |
 | `active` | PostgreSQL was still processing this commit. `server_us` gives its age at sampling. Check `wait_event_type` and `wait_event` for a built-in wait such as `IO` and `WALSync`. A single sample cannot establish how long that wait lasted. |
@@ -382,8 +366,6 @@ On TypeScript each traced writer keeps one independent read-only connection for 
 `probe_lag_us` measures how late the game ran the timer. `probe_elapsed_us` covers the sample query and any observer reconnection. The trace excludes SQL, backend IDs and observer errors. Check `write_result` separately for the transaction outcome.
 
 When the probe times out, match the timestamp and statement in the PostgreSQL log to the writer or observer before counting a failed write. Compare the interval with checkpoint start and end times, storage latency and other requests on the same replica. A game thread that accepts new requests while a commit waits was still scheduling work.
-
-In an isolated PostgreSQL 16 test of the TypeScript observer, delaying the WAL flush alone left both observers responsive. Delaying a catalog read on the same volume as well reproduced the old observer timeout. The prepared observer sampled `IO/WALSync` in 2 ms. This explains how a shared storage stall can hide its own wait event. It cannot identify a past wait that was never sampled.
 
 ### Reproducing a failure
 
@@ -452,32 +434,20 @@ To watch for reports separately from errors, follow
 by release. Verify new records in `bug_reports`. Attempts include retries
 and rejected submissions. Never use individual keys as Prometheus labels.
 
-#### TypeScript reproduction keys
-
-1. Record the release (`resource.service.version`) and trace time. On a failure root, `user_id` is the server's owner key. Join it to `accounts.owner` for a registered account or look for it in `matches.c` and `matches.r` for either kind of seat. A guest may have no account. Treat these stable identifiers and trace links as private.
-2. Use `match_id` to find `matches.id`. Compare `requested_revision` and `requested_branch` with `match_revision` and `match_branch` at load time. Use `steps.id` and `steps.rev = match_head` to locate the saved position when it still exists. A new match may have rolled back. A rewind can remove steps. Check `move_action` for a control or menu position and `rewind_to` for the requested target. Signed actions and card selections stay out of traces.
-3. If the request failed before loading the board, an ID already seen by the server can still appear without a revision. For an unfamiliar ID, the server sends only `match_lookup` because a client could put a capability in that field. In a read-only session, bind the owner and lookup as parameters to the query below. No match is expected for a nonexistent ID. A spectator may have no seat.
-
-```sql
-SELECT id FROM matches
-WHERE (c = $1 OR r = $1)
-  AND left(encode(sha256(convert_to(id, 'UTF8')), 'hex'), 20) = $2;
-```
-
-4. Inspect `exception.type` and `exception.code` (including PostgreSQL SQLSTATE). Unexpected errors carry the original message with detected secrets replaced by `[REDACTED]`. Concatenate `exception.message` and any continuations `exception.message.2` through `.4` directly, without a separator. Each part holds up to 2,048 UTF-8 bytes. `message_incomplete=1` marks a message cut short by an input, span or batch limit.
-5. Read `exception.stacktrace` followed by `exception.stacktrace.2` through `.8` in order, joining parts with a newline. Match file, line and column against the serving release. Bun captures up to 128 frames. Each part contains complete frames up to Tempo's 2,048-byte limit. `stack_incomplete=1` means the depth limit was reached or a frame or stack could not be kept. A disconnect without an exception has no stack.
-
 ### Sampling and delivery
 
 Decisions use completed timings. The game selects every command with a handler error, over 250 ms of handling or over 100 ms of queue wait, plus every validated `history`, `log` and `rewind` request. It selects every rejected or disconnected recognized game operation, failed post-commit delivery, reconnect retry and receipt replay. Background jobs such as bot moves appear as `game.job` on failure. A game commit of at least 100 ms also selects the enclosing command or job.
 
-The game selects all 5xx and aborted HTTP requests and non-health HTTP requests over 250 ms. Other health probes are skipped. Rust keeps one example of each quick hello rejection per batch while capacity allows. Other malformed command rejections, TypeScript handshake rejections and HTTP 4xx responses have a 1% sample rate. Other traffic has a 0.5% sample rate. Use Prometheus for traffic volume and percentiles because these traces deliberately favor slower requests.
+The game selects all 5xx and aborted HTTP requests and non-health HTTP requests over 250 ms. Other health probes are skipped. Rust keeps one example per quick hello rejection reason per batch while capacity allows. Malformed command rejections and HTTP 4xx responses have a 1% sample rate. Other traffic has a 0.5% sample rate. Use Prometheus for traffic volume and percentiles because these traces deliberately favor slower requests.
 
-Set the full `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, a lowercase UUID `POD_UID`, positive `GAME_RELEASE_NUMBER` and `deployment.environment.name=production` in `OTEL_RESOURCE_ATTRIBUTES`. The metrics endpoint is independent. Both deployments restrict reproduction keys to failed root spans. The TypeScript [exception filter](../server/errorDetails.ts) redacts messages before splitting them. The cloud collector and home puller independently check the reassembled text for credentials, cookies, private links and tokens. The stack keeps original application, library and runtime frames separately.
+Set the full `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, a lowercase UUID `POD_UID`,
+positive `GAME_RELEASE_NUMBER` and `deployment.environment.name=production`
+in `OTEL_RESOURCE_ATTRIBUTES`. The metrics endpoint is independent.
+Only failed root spans carry reproduction keys. The server sends fixed
+diagnostics. Keep credentials, headers, raw commands, SQL and private
+links out of traces. Inspect a trace before sharing it.
 
-Keep raw commands, SQL statements, PostgreSQL detail fields, headers and error objects out of telemetry. Exception messages can still mention player data or contain an unrecognized secret. Keep credentials out of error messages at the source and inspect the trace before sharing it.
-
-Each request can contribute up to 32 spans. A `truncated=1` root indicates omitted child spans. Every five seconds the exporter can send one batch of up to 256 spans (512 KiB). Ordinary samples leave 64 spans free. Rejected or disconnected writes, retries, replays and slow commits can use the first 32 of those. The last 32 are reserved for errors and failed deliveries. TypeScript messages and stacks share 192 KiB per batch. The TypeScript exporter prioritizes messages and sends earlier parts first. Rust uses fixed messages and allocates 192 KiB to the stack fields, prioritizing the first part of each stack. At most one batch can be in flight while the next fills. Full queues discard whole traces. Exports have a 1.8-second deadline and no retries. The shutdown flush runs in parallel with metrics, with up to 400 ms for Rust and 350 ms for TypeScript.
+Each request can contribute up to 32 spans. A `truncated=1` root indicates omitted child spans. Every five seconds the exporter can send one batch of up to 256 spans (512 KiB). Ordinary samples leave 64 spans free. Rejected or disconnected writes, retries, replays and slow commits can use the first 32 of those. The last 32 are reserved for errors and failed deliveries. At most one batch can be in flight while the next fills. Full queues discard whole traces. Exports have a 1.8-second deadline and no retries. The shutdown flush runs in parallel with metrics, with up to 400 ms to finish.
 
 ### Is Tempo caught up?
 
@@ -546,7 +516,7 @@ file sizes and individual estimates.
 
 [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) opens on the last day across all releases. **Release** filters by the build that emitted the event. A match can start on one build and finish on another. Use the table filters and sort by sample size before comparing results.
 
-The [gameplay counters](../server/gameplayTelemetry.ts) group starts by mode alone. First finishes use the difficulty at the finish. [Unfinished Adaptive games](../server/model.ts) resume at Medium, so their finishes can count toward Medium on a later build. Previously completed results retain their original difficulty.
+The [gameplay counters](../rust/server/src/native/metrics/game.rs) group starts by mode alone. First finishes use the difficulty at the finish. [Unfinished Adaptive games](../rust/server/src/native/matches/bot.rs) resume at Medium, so their finishes can count toward Medium on a later build. Previously completed results retain their original difficulty.
 
 | Measure | What counts |
 | --- | --- |
@@ -562,15 +532,26 @@ Production win rates reflect the people, decks and formats actually played. Play
 
 ## Missing data and estimates
 
-The game starts a best-effort OTLP export before serving requests, then exports every 10 seconds. Bounded histogram streams start with zero count, sum and buckets. Rust constructs [empty histogram series](../rust/server/src/native/metrics.rs) directly. The pinned OpenTelemetry JS aggregator initializes a stream and ignores a NaN measurement. The export test verifies that this creates no observation and that the first real timing is counted. Startup never waits for monitoring. Requests before Prometheus sees the baseline, work after the last export before a crash and old releases without a baseline can still be undercounted. There is no backfill.
+The game starts a best-effort OTLP export before serving requests, then exports every 10 seconds. Bounded histogram streams start with zero count, sum and buckets. Rust constructs [empty histogram series](../rust/server/src/native/metrics.rs) directly. Startup never waits for monitoring. Requests before Prometheus sees the baseline, work after the last export before a crash and old releases without a baseline can still be undercounted. There is no backfill.
 
 Histogram queries use [anchored range selectors](https://prometheus.io/docs/prometheus/latest/querying/basics/#anchored) on each series before combining replicas. They use observed endpoint differences with counter reset handling, so the bucket, sum and count changes share the same sampling convention. The endpoints are scrape observations, not exact request timestamps. Other counters using ordinary [increase](https://prometheus.io/docs/prometheus/latest/querying/functions/#increase) can still have fractional estimates because Prometheus extrapolates to the window edges. Displayed counts are rounded. Medians and p95 use bucket interpolation.
 
 ### Scrape budget
 
-The [Rust](../rust/server/src/native/metrics/otlp.rs) and [TypeScript](../server/telemetry.ts) exporters group HTTP latency by route and status class. Use `trace7_http_requests_total` for counts by method. Keep command outcomes on the coarse histogram. The operation histogram uses only [allowlisted command names](../server/commands.ts), `hello` and `invalid`. Keep raw URLs, player and match IDs, card names and error messages out of metric labels.
+The [exporter](../rust/server/src/native/metrics/otlp.rs) groups HTTP latency by route and status class. Use `trace7_http_requests_total` for counts by method. Keep command outcomes on the coarse histogram. The operation histogram uses only [allowlisted command names](../rust/server/src/native/metrics.rs), `hello` and `invalid`. Keep raw URLs, player and match IDs, card names and error messages out of metric labels.
 
-Before adding a command, label, bucket or replica, repeat the [TypeScript exporter check](../tests/server/telemetry.test.ts) with a value for every [storage component](../server/storageUsage.ts). From `game/rust`, run `cargo test --locked -p trace7-server --features native-metrics two_native_replicas_fit_the_prometheus_rollout_limit -- --nocapture` to print the sample count. The [Rust check](../rust/server/src/native/metrics/tests/collector.rs) models two complete sets of series with a 200-sample reserve. Count each counter or gauge series once. For each histogram series, count the finite buckets, the overflow bucket, the sum and the count. One more WebSocket operation currently costs 17 samples per replica.
+Before adding a command, label, bucket or replica, run the [collector
+test](../rust/server/src/native/metrics/tests/collector.rs) from `game/rust`.
+It populates every [storage component](../rust/server/src/native/metrics/storage.rs)
+and budgets for two replicas plus 200 samples of headroom.
+
+```sh
+cargo test --locked -p trace7-server --features native-metrics two_native_replicas_fit_the_prometheus_rollout_limit -- --nocapture
+```
+
+Count each counter or gauge series once. For each histogram series, count
+the finite buckets, the overflow bucket, the sum and the count. One more
+WebSocket operation currently costs 17 samples per replica.
 
 Check the live peak against the [raw Prometheus scrape limit](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/kubernetes/apps/prometheus/raw-prometheus.yml). In Grafana Explore, select the raw Prometheus data source and run this during or just after a rollout.
 
@@ -594,7 +575,7 @@ Dashboard publication and game deployment run independently. A dashboard receipt
 
 1. Confirm the serving release, fresh connection samples and green Gameplay feed and Storage sample in Service health. Check upgrades and closes around a reconnect.
 2. In Gameplay and AI, select that release. After a few scrapes, start a skirmish, play a few turns and finish it. Check for a start, choices, AI timing and a first finish. Conceding should only add to the concession column in the AI results table.
-3. In Commands and recovery, select the same release. Check queue occupancy during play. Reopen an active save and check Restore attempts. Open its rewind picker several times across scrapes and check for `history` in the table. A warm replica can report only cache hits. After the idle baseline is scraped, a first rebuild should register immediately on the next exported sample. Check **History and log reconstruction** for the first cold read and later cache reuse.
+3. In Commands and recovery, select the same release. Check queue occupancy during play. Reopen an active save and compare `cached` and `cold` in **Restore attempts**. Open its rewind picker across several scrapes. Look for `history` in the operations table and compare steps and duration in **History and log reconstruction**.
 4. If the release is visible but no gameplay data arrives, inspect `trace7_matches_started_total{job="trace7-game",cluster="trace7-production"}` in Explore. Check the collector’s shared label list, the `service_version` label and the scrape sample count.
 5. In **Traces**, check that recent polls succeeded, backlog clears and the accepted span count advances during sampled traffic. Inspect the loss totals for the rollout window and find a real request from the serving release in Tempo.
 

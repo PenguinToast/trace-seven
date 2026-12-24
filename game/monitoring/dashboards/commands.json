@@ -493,7 +493,7 @@
           "id": 53,
           "type": "timeseries",
           "title": "Mean read time · 5m",
-          "description": "Mean per successful history or log read, including database waits. In Explore, select Tempo and search { resource.service.name = \"trace7\" && name = \"game.expand\" }. Compare thread_cpu_us with db.timeline and db.archive_read elapsed time in the same trace.",
+          "description": "Mean elapsed time per completed history or log reconstruction, including database waits. In Tempo, compare reader and steps on game.reconstruct with db.timeline, db.archive_read and game.expand in the same trace.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -543,7 +543,7 @@
           "id": 54,
           "type": "timeseries",
           "title": "Steps rebuilt per read · 5m",
-          "description": "Average number of replay steps rebuilt per successful read. Cached reads can return many entries while rebuilding zero steps.",
+          "description": "Average length of the verified path for a history or log read. Counts the opening and ancestors outside the requested page. A short page can require a long read.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -593,7 +593,7 @@
           "id": 55,
           "type": "table",
           "title": "History and log reads over the selected range",
-          "description": "Successful calls to the shared readers across all operations and viewers. Cached reads reuse existing steps. Incremental reads extend a cached prefix. Cold reads start from scratch. One command can trigger multiple reads.",
+          "description": "Completed history and log reconstructions across viewers. Rust reports cold even when the live board came from cache. One command can trigger multiple reads.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -1601,7 +1601,7 @@
           "id": 43,
           "type": "bargauge",
           "title": "Restore attempts",
-          "description": "Counts attempts, including repeated reads of the same board. Cached reuses the current engine. Incremental applies missing moves. Cold rebuilds from the opening. Fallback retries a rejected incremental restore from the opening.",
+          "description": "Live restore attempts, including repeated reads of one board. Cached verifies the stored head and parent against PostgreSQL. Cold reads the checkpoint and required deltas. Both paths reopen the game.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -1651,7 +1651,7 @@
           "id": 45,
           "type": "timeseries",
           "title": "Rebuild p95 · 5m",
-          "description": "Time to rebuild a live engine, including loading missing rows and any failed incremental attempt. Excludes exact cache hits and failed restores.",
+          "description": "Time to reopen a saved position, grouped by restore path. Includes successful cached and cold restores. Failed attempts appear in Restore problems.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -1701,7 +1701,7 @@
           "id": 44,
           "type": "timeseries",
           "title": "Restore problems/min · 5m",
-          "description": "Invalid includes incompatible releases and failed verification. A recording may still open read-only. Error covers unexpected failures. Fallback counts successful cold retries only.",
+          "description": "Rust counts unsuccessful restores as error. Investigate game.restore and game.recover before concluding a save was lost. Invalid and fallback refer to older releases.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
