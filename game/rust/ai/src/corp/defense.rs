@@ -501,7 +501,9 @@ impl Seat<'_> {
     /// Estimate the cheapest way past the printed ice. Damage can be
     /// absorbed and a bioroid can be clicked even without a breaker.
     pub(super) fn install_threat(&self, p: &Seen, site: &Server) -> f64 {
-        let projected = self.forecast_stop_rows(p, site);
+        let projected = self
+            .forecast_stop_rows(p, site)
+            .or_else(|| self.project_hq_stop(p, None));
         let p = projected.as_ref().unwrap_or(p);
         let price = self
             .rig()
@@ -727,7 +729,16 @@ impl Seat<'_> {
         let profile = self.ice_profile();
         let fortress = self.fortress();
         let attrition = hard && profile.attrition;
-        if self.opponent.is_some() && self.can_remove_new_layer(ice, site) {
+        // A single-use answer to the proposed layer cannot also
+        // remove an inner stop. Buy the pair for a scoring window.
+        if self.opponent.is_some()
+            && self.removal_price(ice, site).is_some()
+            && (!hard
+                || !remote(site)
+                || count == 0
+                || guard.stop
+                || !self.coverage_after(site, bank - count, Some(ice)).stop)
+        {
             return 0.;
         }
         if hard
@@ -761,6 +772,27 @@ impl Seat<'_> {
                 return 0.1;
             }
             let priority = if site.root.is_empty() {
+                // Advancement from occupied remotes also needs a scoring
+                // lane. Set one aside before icing the next income asset.
+                let reserve = self.shared_policy()
+                    && self.own.is_some_and(|list| {
+                        !list
+                            .keys()
+                            .any(|&id| definition(id).is_some_and(remotes::remote_income))
+                    });
+                let vacant = self
+                    .view
+                    .servers
+                    .iter()
+                    .filter(|s| remote(s) && !s.ice.is_empty() && s.root.is_empty())
+                    .take(2)
+                    .count();
+                if reserve && vacant > 0 || self.opponent.is_some() && vacant >= 2 {
+                    return 0.;
+                }
+                if reserve && !deployed && agendas > 0 && coverage >= 1.3 && payable {
+                    return 10.3;
+                }
                 6.6
             } else if self.cash_out_after_install() {
                 9.7
@@ -1013,6 +1045,18 @@ impl Seat<'_> {
                         return 9.2;
                     }
                 }
+                // The exposed tool may compress a future install into a
+                // same-turn score, even when no agenda is in HQ yet.
+                if profile.scarce_ice
+                    && count == 0
+                    && payable
+                    && site
+                        .root
+                        .iter()
+                        .any(score::LocalPlacement::accelerates_install)
+                {
+                    return 10.;
+                }
                 // Consider the scoring line before ruling out a second
                 // remote. A better room may fit this turn's actual budget.
                 if self.opponent.is_some()
@@ -1036,19 +1080,28 @@ impl Seat<'_> {
                 {
                     return 0.;
                 }
-                if count == 0
-                    && self.view.servers.iter().any(|s| {
-                        remote(s)
-                            && !s.ice.is_empty()
-                            && !s.root.iter().any(|p| {
-                                !easy
-                                    && printed(p).is_some_and(|c| {
-                                        c.kind == Kind::Asset && !c.has_subtype("ambush")
-                                    })
+                // An asset occupies the agenda slot. If *all* the
+                // protected rooms are in use, develop a scoring lane
+                // without overwriting an engine or stacking a central.
+                let mut blocked = false;
+                if count == 0 {
+                    for s in self
+                        .view
+                        .servers
+                        .iter()
+                        .filter(|s| remote(s) && !s.ice.is_empty())
+                    {
+                        if easy
+                            || !s.root.iter().any(|p| {
+                                printed(p).is_some_and(|c| {
+                                    c.kind == Kind::Asset && !c.has_subtype("ambush")
+                                })
                             })
-                    })
-                {
-                    return 0.;
+                        {
+                            return 0.;
+                        }
+                        blocked = true;
+                    }
                 }
                 let enough = if hard {
                     (self.view.runner.credits + 5).min(13)
@@ -1057,7 +1110,17 @@ impl Seat<'_> {
                 } else {
                     6
                 };
-                let base = if agendas == 0 && !deployed {
+                let base = if blocked
+                    && self.shared_policy()
+                    && self.clicks > 1
+                    && agendas > 0
+                    && !deployed
+                    && install::vacant(site)
+                    && coverage >= 2.
+                    && payable
+                {
+                    10.3
+                } else if agendas == 0 && !deployed {
                     if hard { 4.5 } else { 3.3 }
                 } else if count == 0 {
                     if easy {
@@ -1501,7 +1564,7 @@ impl Seat<'_> {
                 .chain(extra)
         };
         let mut bypasses = None;
-        let mut removal_available = true;
+        let mut spent_removals = Vec::new();
         let mut purged = matches!(tools, Tools::Purged);
         let mut marked = match tools {
             Tools::Install(tool) | Tools::Swap { tool, .. } => tool.id.and_then(|id| {
@@ -1586,7 +1649,9 @@ impl Seat<'_> {
             let proposed = change
                 .proposed()
                 .is_some_and(|added| std::ptr::eq(added, ice));
-            let projected = self.forecast_stop_rows(ice, site);
+            let projected = self
+                .forecast_stop_rows(ice, site)
+                .or_else(|| self.project_hq_stop(ice, change.proposed()));
             let ice = projected.as_ref().unwrap_or(ice);
             let mut payment = attack_tools()
                 .filter(|tool| goal.allows(*tool))
@@ -1706,14 +1771,13 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                if removal_available
-                    && stop(ice)
+                if stop(ice)
                     && self.opponent.is_some()
-                    && let Some(n) = self.removal_price(ice, site)
+                    && let Some((n, uid)) = self.removal_tool(ice, site, &spent_removals)
                     && payment.is_none_or(|p| p > (n, 0))
                 {
                     discards = 0;
-                    removal_available = false;
+                    spent_removals.push(uid);
                     best = None;
                     route = Some(n);
                 }
@@ -1924,11 +1988,13 @@ impl Seat<'_> {
                 && !r.effect.trash
                 && !r.effect.core
         }) {
-            let access = site
-                .root
-                .iter()
-                .map(|p| self.access_damage(p, after))
-                .sum::<i64>();
+            let mut bank = after;
+            let access = self.root_hits(site, &mut bank, true).total()
+                + site
+                    .root
+                    .iter()
+                    .map(|p| self.access_damage(p, bank))
+                    .sum::<i64>();
             self.unbroken_damage(ice) + access.max(1) < self.view.runner.hand_size as i64
         } else {
             ice.subs.iter().all(|r| {

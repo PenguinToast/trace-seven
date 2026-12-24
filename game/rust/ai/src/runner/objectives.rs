@@ -252,6 +252,18 @@ impl Seat<'_> {
         let Some(rule) = via.and_then(definition) else {
             return payoff;
         };
+        // A successful run may grant two distinct rewards. Value the
+        // printed choices once, never as money for the approach.
+        if let Some(menu) = Self::success_menu(via)
+            && Self::mode_draw(via) > 0
+        {
+            let useful = menu
+                .choices
+                .iter()
+                .filter(|o| self.run_mode_value(o.reward) > 0)
+                .count();
+            return payoff + 175 * useful.min(menu.limit(0)) as i64;
+        }
         if rule
             .hosted_credits
             .is_some_and(|spend| spend(trace7_rules::cards::bonuses::Spend::OwnRun))

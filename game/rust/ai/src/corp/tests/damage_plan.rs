@@ -757,3 +757,17 @@ fn a_known_draw_completes_the_post_run_pair_only_while_its_window_is_live() {
         assert!(!seat.winning_damage_draw(&[None], 1, 2, 0));
     }
 }
+
+#[test]
+fn a_survivable_response_forces_a_costly_buyout_only_without_armor() {
+    for protected in [false, true] {
+        let mut t = setup(13, 0, 3, &["measured_response", "petty_cash"], 3);
+        t.game.runner.points = 4;
+        t.game.runner.credits = 13;
+        t.game.successful_last_turn = true;
+        if protected {
+            t.rig("paparazzi");
+        }
+        assert_eq!(t.pick().id == id("measured_response").ok(), !protected);
+    }
+}

@@ -113,8 +113,18 @@ impl Seat<'_> {
             .unwrap_or(Access::None)
             .on_arrival(succeeds);
         let width = self.access_width(site.id == "rd", added, via).max(1) as usize;
+        self.can_win_breach(site, width, funds, self.clicks)
+    }
+
+    pub(in crate::runner) fn can_win_breach(
+        &self,
+        site: &Server,
+        width: usize,
+        funds: Funding,
+        clicks: i64,
+    ) -> bool {
         if let Some(goal) = self.breach_goal(site, width) {
-            return goal.evaluate(self, funds, self.clicks, 0).win > 0.;
+            return goal.evaluate(self, funds, clicks, 0).win > 0.;
         }
 
         // A partial registration cannot give calibrated probabilities.
@@ -122,7 +132,7 @@ impl Seat<'_> {
         // count a copy already located elsewhere or past our last access.
         let knowledge = &self.memory.knowledge;
         let wins = |p: &Seen, installed| {
-            let mut b = Breach::start(self, funds, self.clicks);
+            let mut b = Breach::start(self, funds, clicks);
             b.visit(self, site, p, installed).is_some() && b.points >= self.view.runner.goal
         };
         let available = match site.id.as_str() {

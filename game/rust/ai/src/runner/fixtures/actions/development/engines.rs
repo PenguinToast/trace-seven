@@ -667,3 +667,22 @@ fn a_guarded_single_access_gains_urgency_if_the_rez_is_out_of_reach() {
     p.game.corp.credits = 1;
     assert!(urgency(&p, 1));
 }
+
+#[test]
+fn replace_surplus_income_with_a_heap_breaker_to_use_installed_multiaccess() {
+    let mut p = access_position(json!({
+        "runner":{"identity":"reboot_exile_streethawk","credits":24,
+            "hand":["scavenge","reboot_overmind","sure_gamble","sure_gamble"],
+            "discard":["reboot_ninja","corroder"]},
+        "rig":["magnum_opus","reboot_zu_13_key_master","r_d_interface"],
+        "servers":[{"id":"rd","ice":[{"id":"yagura","rezzed":true},{"id":"reboot_neural_katana","rezzed":true},{"id":"reboot_tsurugi","rezzed":true}]}]
+    }));
+    assert_eq!(step(&mut p).id, Some(print("scavenge")));
+    assert!(p.game.rig.iter().any(|c| c.id == print("reboot_ninja")));
+    assert!(
+        p.game
+            .rig
+            .iter()
+            .any(|c| c.id == print("reboot_zu_13_key_master"))
+    );
+}

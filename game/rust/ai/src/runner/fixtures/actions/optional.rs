@@ -457,3 +457,18 @@ fn a_loaded_breach_spends_up_to_its_printed_cap() {
     assert_eq!(p.game.runner.points, 2);
     assert_eq!(p.game.rig[0].power, 1);
 }
+
+#[test]
+fn bank_for_passage_before_buying_an_unfunded_central_combo() {
+    let mut p = probe(
+        json!({"clicks":2,"runner":{"credits":1,
+            "hand":["wake_implant_v2a_jrj","cupellation","hermes","sure_gamble","curupira"]},
+            "rig":["dreamnet","curupira"],
+            "corp":{"hand":["hedge_fund"],"deck":["hedge_fund","offworld_office"],"credits":7},
+            "servers":[{"id":"hq","ice":[{"id":"maskirovka","rezzed":true}]},
+                {"id":"rd","ice":[{"id":"lotus_field"}]}]}),
+        json!({"offworld_office":1,"hedge_fund":10,"maskirovka":1,"lotus_field":1}),
+    );
+    let first = p.step();
+    assert_eq!(first.kind, "credit", "{first:?}");
+}

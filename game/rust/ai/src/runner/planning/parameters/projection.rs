@@ -183,13 +183,15 @@ impl Seat<'_> {
         if !eligible(program, ice) || site.ice.iter().any(|i| !i.rezzed) {
             return false;
         }
-        let Some(a) = Attachment::project(self, program, ice, turn) else {
+        let modified = crate::runner::altered_host(ice, program, &site.id);
+        let host = modified.as_ref().unwrap_or(ice);
+        let Some(a) = Attachment::project(self, program, host, turn) else {
             return false;
         };
         let held = self
             .accounts_after(site, Some(&a.tool), None, false)
             .program;
-        let Some(price) = a.pass(self, ice, site, held) else {
+        let Some(price) = a.pass(self, host, site, held) else {
             return false;
         };
         if self.row_price(ice).is_some_and(|old| {
@@ -202,7 +204,7 @@ impl Seat<'_> {
         // Project only the changed layer. Use the ordinary traversal
         // so the rest of this server shares one grip and counter pool.
         let changed = (!a.removed).then(|| {
-            let mut layer = ice.clone();
+            let mut layer = host.clone();
             layer.strength = a.strength;
             layer.hosted.push(a.tool);
             layer
@@ -243,7 +245,8 @@ impl Seat<'_> {
             return 0.;
         }
         let reaches = |target: &Seen| {
-            Attachment::project(self, program, target, turn)
+            let modified = crate::runner::altered_host(target, program, &site.id);
+            Attachment::project(self, program, modified.as_ref().unwrap_or(target), turn)
                 .is_some_and(|a| a.funds(self, site, bank))
         };
         if ice.rezzed {

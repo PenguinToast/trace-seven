@@ -28,21 +28,72 @@ fn protects_prize(s: &Server) -> bool {
 }
 impl Seat<'_> {
     pub(super) fn before_score_rez(&self, score: &Offer) -> Option<usize> {
-        self.view
-            .servers
-            .iter()
-            .find(|s| s.root.iter().any(|p| Some(&p.uid) == score.card.as_ref()))
-            .and_then(|s| {
-                self.view.offers.iter().position(|a| {
-                    a.kind == "rez"
-                        && a.id.is_some_and(tutor)
-                        && s.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
-                        && self.score_search(score.id, cost(a)).is_some()
-                })
-            })
+        if near_win(&self.view.corp, i64::from(printed(score)?.points?)) {
+            return None;
+        }
+        self.local_score_rez(score)
             .or_else(|| self.magistrate_before_score(score))
             .or_else(|| self.install_before_score(score))
             .or_else(|| self.save_counter())
+    }
+
+    /// A local score trigger must already be active as the agenda
+    /// leaves the root. A search is valuable even without a lethal
+    /// follow-up, but preserve a win already funded by the score.
+    fn local_score_rez(&self, score: &Offer) -> Option<usize> {
+        let s = self
+            .view
+            .servers
+            .iter()
+            .find(|s| s.root.iter().any(|p| Some(&p.uid) == score.card.as_ref()))?;
+        let mut fallback = None;
+        for (index, a) in self.view.offers.iter().enumerate() {
+            if a.kind != "rez"
+                || !legal(a)
+                || !s.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+            {
+                continue;
+            }
+            let Some(id) = a.id else { continue };
+            let Some(d) = definition(id) else { continue };
+            if !d.triggers.iter().any(|t| t.on == Event::ScoredFromServer)
+                || id.card().unique
+                    && self
+                        .view
+                        .servers
+                        .iter()
+                        .flat_map(|s| &s.root)
+                        .any(|p| p.rezzed && p.id == Some(id))
+            {
+                continue;
+            }
+            let useful = if tutor(id) {
+                if self.score_search(score.id, a.rez_pool_cost()).is_some() {
+                    return Some(index);
+                }
+                self.view.corp.deck > 1
+                    && self
+                        .remaining_corp_deck()
+                        .is_none_or(|list| list.keys().any(|p| p.card().kind != Kind::Agenda))
+            } else if matches!(d.order_rule, Some(Rule::Install(i)) if matches!(i.filter, trace7_rules::cards::orders::Filter::Ice))
+            {
+                self.view.corp.deck > 1
+                    && self
+                        .remaining_corp_deck()
+                        .is_none_or(|list| list.keys().any(|p| p.card().kind == Kind::Ice))
+            } else {
+                effects(id, Event::ScoredFromServer).any(|effect| {
+                    matches!(
+                        effect,
+                        Effect::Damage(_, 1..) | Effect::Corp(CorpEffect::ChangePower(1..))
+                    )
+                })
+            };
+            if useful && !self.lethal_score(score) {
+                fallback.get_or_insert(index);
+            }
+        }
+        fallback
     }
 
     pub(super) fn scoring_window(&self) -> Option<usize> {
@@ -60,6 +111,22 @@ impl Seat<'_> {
         }
         let score = self.view.offers.iter().find(|a| a.kind == "score")?;
         self.before_score_rez(score)
+    }
+
+    pub(super) fn tutor_value(&self, id: PrintId) -> Option<i64> {
+        let copies = self.hq_copies(id);
+        let d = definition(id)?;
+        let tag_hit = |d: &Definition| d.tag_cost_damage().is_some_and(|n| n >= 3);
+        if tag_hit(d) && (copies == 0 || self.view.runner.tags >= 2)
+            || copies == 0
+                && d.play_tag_offer().is_some()
+                && self.hand.iter().filter_map(rules).any(tag_hit)
+        {
+            return Some(165);
+        }
+        // Use the same value as keeping the title in HQ.
+        let value = self.hq_preservation(id);
+        Some(if copies == 0 { value } else { value / 3 })
     }
 
     pub(super) fn tactical_answer(&self, a: &Offer) -> Option<i64> {
@@ -99,15 +166,6 @@ impl Seat<'_> {
             if let Some(yes) = a.answer {
                 return Some(if yes { 130 } else { 0 });
             }
-            if !self
-                .hand
-                .iter()
-                .filter_map(|p| p.id)
-                .any(|id| id.card().kind == Kind::Ice)
-                && a.id.is_some_and(|id| id.card().kind == Kind::Ice)
-            {
-                return Some(189);
-            }
         }
         if tutor(id) {
             if let Some(yes) = a.answer {
@@ -115,6 +173,9 @@ impl Seat<'_> {
             }
             if let Some(goal) = self.score_search(None, 0) {
                 return Some(if a.id == Some(goal) { 177 } else { 0 });
+            }
+            if let Some(id) = a.id {
+                return self.tutor_value(id);
             }
         }
         if relocates(id) {

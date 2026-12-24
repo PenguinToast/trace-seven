@@ -2122,3 +2122,41 @@ mod tag_ice;
 mod trash_choices;
 
 mod central_access;
+
+#[test]
+fn a_remote_and_the_next_central_can_lose_together() {
+    let mut v = position(Side::Corp, "action");
+    v.runner.points = v.runner.goal - 4;
+    v.runner.credits = 8;
+    v.corp.deck = 4;
+    v.hand = vec![card("project_atlas", "a")];
+    v.corp.hand_size = 1;
+    v.servers = ["hq", "rd", "remote1"]
+        .into_iter()
+        .map(|name| Server {
+            id: name.into(),
+            ..Default::default()
+        })
+        .collect();
+    v.servers[0].ice.push(rezzed_ice("ice_wall", "wall"));
+    let own = office::pool(&[("project_atlas", 2), ("ice_wall", 1), ("hedge_fund", 3)]);
+    let others = office::pool(&[("sure_gamble", 3)]);
+    let memory = Memory::default();
+    let grade = |view: &Observation| {
+        let seat = Seat::new(
+            view,
+            &memory,
+            Context {
+                level: ARCHITECT,
+                own: Some(&own),
+                opponent: Some(&others),
+                practice: true,
+                ..Default::default()
+            },
+        );
+        seat.staging_relief(&view.servers[2], &view.hand[0], 0, 8)
+    };
+    assert!(grade(&v) <= -0.2);
+    v.runner.points -= 1;
+    assert_eq!(grade(&v), 0.);
+}

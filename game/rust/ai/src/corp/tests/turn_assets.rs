@@ -457,3 +457,14 @@ fn deploy_an_optional_refill_in_an_empty_remote() {
     assert!(!t.in_hq(source));
     assert_eq!(t.site(source), "remote1");
 }
+
+#[test]
+fn activate_only_the_unprotected_turn_bonus() {
+    let mut t = Office::standard();
+    let bare = t.put("commercial_bankers_group", "new");
+    let protected = t.put("commercial_bankers_group", "new");
+    t.put("ice_wall", &t.site(protected));
+    start(&mut t);
+    assert!(t.piece(bare).rezzed);
+    assert!(!t.piece(protected).rezzed);
+}

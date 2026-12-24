@@ -107,6 +107,11 @@ impl Seat<'_> {
         let mut best = None;
         for (i, a) in actions.iter().enumerate().filter(|(_, a)| legal(a)) {
             let score = if let Some(Interaction::InstallSites(sites)) = &a.interaction {
+                // An unfunded agenda should not suppress the other
+                // quoted installs offered by the same ability.
+                if self.remote_choice(a).is_some_and(|rank| rank < 0) {
+                    continue;
+                }
                 // A search grants this print, without disclosing the order
                 // of any unseen cards. No deck lookup is needed.
                 let offered = Seen {
@@ -116,6 +121,7 @@ impl Seat<'_> {
                 let card = self
                     .hand
                     .iter()
+                    .chain(&self.view.corp.discard)
                     .find(|p| a.card.as_ref() == Some(&p.uid))
                     .unwrap_or(&offered);
                 ranked = true;
@@ -129,7 +135,11 @@ impl Seat<'_> {
             {
                 let source = self.view.focus.as_ref()?;
                 if printed(source)?.kind != Kind::Ice
-                    && !self.hand.iter().any(|card| card.uid == source.uid)
+                    && !self
+                        .hand
+                        .iter()
+                        .chain(self.view.corp.discard.iter().filter(|p| !agenda(*p)))
+                        .any(|card| card.uid == source.uid)
                 {
                     return None;
                 }
@@ -282,11 +292,16 @@ impl Seat<'_> {
     /// Project once-per-turn reductions into the next encounter. A new
     /// layer has no hosted viruses. Exclude a removal that the Runner
     /// cannot pay for even after clicking for credits before the run.
-    pub(super) fn can_remove_new_layer(&self, gate: &Seen, room: &Server) -> bool {
-        self.removal_price(gate, room).is_some()
+    pub(super) fn removal_price(&self, gate: &Seen, room: &Server) -> Option<i64> {
+        self.removal_tool(gate, room, &[]).map(|(price, _)| price)
     }
 
-    pub(super) fn removal_price(&self, gate: &Seen, room: &Server) -> Option<i64> {
+    pub(super) fn removal_tool(
+        &self,
+        gate: &Seen,
+        room: &Server,
+        spent: &[&str],
+    ) -> Option<(i64, &str)> {
         use trace7_rules::cards::eligibility::IceRemoval;
         let strength = gate
             .strength
@@ -294,7 +309,7 @@ impl Seat<'_> {
         let cash = self.contest_bank(3);
         let ready = || {
             self.rig()
-                .filter(|p| !p.suppressed)
+                .filter(|p| !p.suppressed && !spent.contains(&p.uid.as_str()))
                 .filter_map(|p| Some((p, rules(p)?)))
                 .flat_map(|(p, d)| d.timing.ice_removal.iter().map(move |&method| (p, method)))
         };
@@ -311,21 +326,23 @@ impl Seat<'_> {
             .sum();
         ready()
             .filter_map(|(p, method)| match method {
-                IceRemoval::DerezPerPower if p.counters.power + reduction >= strength => Some(0),
+                IceRemoval::DerezPerPower if p.counters.power + reduction >= strength => {
+                    Some((0, p.uid.as_str()))
+                }
                 IceRemoval::Trash { price, threshold }
                     if i64::from(price) <= cash && i64::from(threshold) + reduction >= strength =>
                 {
-                    Some(i64::from(price))
+                    Some((i64::from(price), p.uid.as_str()))
                 }
                 _ => None,
             })
-            .min()
+            .min_by_key(|(price, _)| *price)
     }
 
     fn covered_remote(&self, gate: &Seen, room: &Server, cash: i64, need: i64) -> bool {
         if need > 3
             || self.view.corp.deck == 0
-            || self.can_remove_new_layer(gate, room)
+            || self.removal_price(gate, room).is_some()
             || self.grip_answer_risk(gate, room) > 0.
         {
             return false;
@@ -564,7 +581,9 @@ impl Seat<'_> {
         // next operation. Keep both the card and site choices in the same
         // funded plan, including its comparison with declining the install.
         if self.view.offers.iter().any(|a| {
-            a.pick_purpose == Some("install") && legal(a) && self.remote_choice(a).is_some()
+            a.pick_purpose == Some("install")
+                && legal(a)
+                && self.remote_choice(a).is_some_and(|rank| rank > 0)
         }) {
             return None;
         }
@@ -660,7 +679,7 @@ fn decoy_fee(card: &Seen) -> Option<i64> {
     let hit = rules(card)?.ambush(AccessSite::Installed)?;
     hit.grows().then_some(i64::from(hit.cost))
 }
-fn vacant(s: &Server) -> bool {
+pub(super) fn vacant(s: &Server) -> bool {
     s.root
         .iter()
         .all(|p| printed(p).is_some_and(|f| f.kind == Kind::Upgrade))

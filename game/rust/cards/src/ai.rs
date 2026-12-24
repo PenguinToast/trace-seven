@@ -86,6 +86,13 @@ pub enum Hint {
     /// Reimburses each click spent during a run only after the run ends.
     ReimburseClicksOnSuccess,
     DeferredIncome,
+    /// A turn-start callback pays only in a server with no protecting ice.
+    UnprotectedStart {
+        credits: i16,
+        draw: u8,
+    },
+    /// Pays once at the next turn start and returns to HQ.
+    ReturnWithCredits(i16),
     /// Instructions offered by the optional turn-start refill.
     StartRefill(&'static [crate::Effect]),
     /// Each copy pays out independently, even with another copy installed.
@@ -94,6 +101,9 @@ pub enum Hint {
     ExtraAccess,
     ExtraDraw,
     RunFunding,
+    /// Reveal the top card to grip, then run any server with temporary
+    /// credits equal to its printed cost. Server choice follows the reveal.
+    StackFundedRun,
     /// Remove this installed tool on encounter to reduce ice strength.
     RemoveToWeaken(i16),
     /// Using this tool to break a subroutine forfeits access this run.

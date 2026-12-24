@@ -32,7 +32,7 @@ impl Seat<'_> {
             .sum::<i64>()
     }
 
-    fn discard_kinds(&self) -> Option<[Kind; 2]> {
+    pub(super) fn discard_kinds(&self) -> Option<[Kind; 2]> {
         definition(self.view.runner.active_identity?)?
             .modifiers
             .iter()
@@ -40,6 +40,29 @@ impl Seat<'_> {
                 Modifier::InstallDiscarded(kinds) => Some(kinds),
                 _ => None,
             })
+    }
+
+    /// At the grip limit a draw creates an installation opportunity.
+    /// This identity still pays the price and needs a legal program slot.
+    pub(super) fn draw_to_install(&self) -> Option<i64> {
+        let r = &self.view.runner;
+        if self.hand.len() as i64 != r.limit
+            || r.draw_limit == Some(0)
+            || self.discard_kinds().is_none()
+        {
+            return None;
+        }
+        if self.credits >= 3
+            && self.view.offers.iter().any(|a| {
+                a.kind == "play"
+                    && !a.secondary
+                    && !a.play_warning
+                    && self.end_turn_install(a).is_some_and(|score| score >= 190)
+            })
+        {
+            return Some(43);
+        }
+        (r.tags == 0 && r.deck > 3).then_some(41)
     }
 
     pub(crate) fn end_turn_install(&self, a: &Offer) -> Option<i64> {
@@ -236,6 +259,29 @@ impl Seat<'_> {
         )
     }
 
+    /// Grade the sale of one physical program, including the lost
+    /// coverage and remaining payouts. A spent battery is a good donor.
+    pub(crate) fn program_sale(&self, p: &Seen) -> Option<i64> {
+        if printed(p)?.kind != Kind::Program {
+            return None;
+        }
+        let d = rules(p)?;
+        if power_income(d).is_some() {
+            return Some(if p.counters.power == 0 { 105 } else { -1 });
+        }
+        if let Some(b) = d.breaker {
+            let spare = self.rig().any(|q| {
+                q.uid != p.uid
+                    && !q.suppressed
+                    && rules(q)
+                        .and_then(|d| d.breaker)
+                        .is_some_and(|alt| alt.class == b.class)
+            });
+            return Some(if spare { 55 } else { -1 });
+        }
+        Some(45)
+    }
+
     pub(crate) fn store_choice(&self, a: &Offer) -> Option<i64> {
         if let Some(amount) = a.amount
             && let Some(via) = self.view.run.as_ref().and_then(|r| r.source)
@@ -246,12 +292,15 @@ impl Seat<'_> {
         self.opponent?;
         let id = a.id?;
         let d = definition(id)?;
-        if (a.pick_purpose == Some("trash")
-            || self.view.focus.as_ref().and_then(rules).is_some_and(|d| {
-                d.pay_extra
-                    .iter()
-                    .any(|fx| matches!(fx, Effect::TrashAsCost(Kind::Program)))
-            }))
+        if self.view.focus.as_ref().and_then(rules).is_some_and(|d| {
+            d.pay_extra
+                .iter()
+                .any(|fx| matches!(fx, Effect::TrashAsCost(Kind::Program)))
+        }) && let Some(program) = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())
+        {
+            return self.program_sale(program).map(|sale| 100 + sale);
+        }
+        if a.pick_purpose == Some("trash")
             && power_income(d).is_some()
             && self
                 .rig()

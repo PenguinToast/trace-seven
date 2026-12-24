@@ -310,3 +310,15 @@ fn declining_a_rez_avoids_an_encounter_but_still_triggers_the_pass_payment() {
     assert_eq!(p.game.runner.credits, 0);
     assert_eq!(p.game.runner.points, 2);
 }
+
+#[test]
+fn a_denied_agenda_in_hq_is_a_known_miss_until_the_next_turn() {
+    let name = "reboot_plausible_deniability";
+    let mut p = setup(json!({"corp":{"hand":[name]}}));
+    p.opponent.insert(id(name).unwrap(), 1);
+    let _ = both(&mut p, "hq");
+    assert!(!can_take(&p, "hq", name));
+    let blocked = attack(&p, "hq");
+    p.game.serial += 2;
+    assert!(attack(&p, "hq") > blocked);
+}

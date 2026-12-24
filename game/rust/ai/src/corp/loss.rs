@@ -31,6 +31,32 @@ impl Seat<'_> {
         }
     }
 
+    /// The top-card question reveals just this print. Compare it with
+    /// the first own R&D trash reward using the same priorities as HQ.
+    pub(crate) fn sell_rd_top(&self, top: PrintId) -> bool {
+        let corp = &self.view.corp;
+        if !self.view.active.is_corp()
+            || corp.identity_used.first() == Some(&true)
+            || top.card().kind == Kind::Agenda
+            || corp.deck <= self.scoring_draws().max(1)
+            || self.exposes_top(1)
+        {
+            return false;
+        }
+        let gain: i64 = corp
+            .active_identity
+            .into_iter()
+            .flat_map(|id| trace7_rules::cards::effects(id, trace7_rules::Event::FirstOwnRdTrash))
+            .filter_map(|e| e.credit_gain().map(i64::from))
+            .sum();
+        let copies = 1 + self.hand.iter().filter(|p| p.id == Some(top)).count();
+        let card = Offer {
+            id: Some(top),
+            ..Default::default()
+        };
+        gain > 0 && self.hand_loss(&card, copies) <= 20 * gain
+    }
+
     pub(crate) fn discard_from_hq(&self, a: &Offer) -> i64 {
         // A selected copy may still be in hand until the group commits.
         let copies = self

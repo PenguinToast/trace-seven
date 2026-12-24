@@ -389,3 +389,50 @@ fn model_an_ambush_like_a_winning_score_even_at_the_extreme_policy_roll() {
         assert_eq!(t.pick().kind, "advance", "{title}");
     }
 }
+
+#[test]
+fn scarce_ice_guards_the_exposed_advance_tool_before_adding_a_central_layer() {
+    let mut t = Office::listed(&[("sure_gamble", 3)]);
+    t.game.corp.credits = 12;
+    t.game.corp.clicks = 1;
+    t.own = pool(&[
+        ("nico_campaign", 3),
+        ("spin_doctor", 3),
+        ("the_holo_man", 1),
+        (WALL, 3),
+        (FUND, 3),
+        (OFFICE, 3),
+    ]);
+    t.live(WALL, "hq");
+    t.live(WALL, "rd");
+    let support = t.live("the_holo_man", "new");
+    let guard = t.add(WALL);
+    let next = t.pick();
+    assert_eq!(next.card, t.handle(guard));
+    assert_eq!(next.server, Some(t.site(support)));
+}
+
+#[test]
+fn advancement_from_occupied_remotes_reserves_one_defended_scoring_lane() {
+    let mut t = Office::listed(&[("sure_gamble", 3)]);
+    t.game.corp.credits = 8;
+    t.game.corp.clicks = 1;
+    t.own = pool(&[
+        ("flood_the_market", 3),
+        ("nico_campaign", 3),
+        ("spin_doctor", 3),
+        (WALL, 3),
+        ("whitespace", 3),
+        (OFFICE, 2),
+    ]);
+    t.live("whitespace", "hq");
+    t.live("whitespace", "rd");
+    let campaign = t.live("nico_campaign", "new");
+    t.add(OFFICE);
+    let guard = t.add(WALL);
+    assert_eq!(t.pick().server.as_deref(), Some("new"));
+    t.live("whitespace", "new");
+    let next = t.pick();
+    assert_eq!(next.card, t.handle(guard));
+    assert_eq!(next.server, Some(t.site(campaign)));
+}

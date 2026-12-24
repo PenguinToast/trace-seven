@@ -183,6 +183,41 @@ pub(super) fn source_run(via: PrintId) -> Option<&'static Run> {
 }
 
 impl Seat<'_> {
+    /// A card that funds an early run can support an opening even
+    /// before the first specialist arrives. Value the actual transfer,
+    /// including the cost of clearing its tags.
+    pub(crate) fn opening_run_funding(&self, id: PrintId) -> bool {
+        let Some(d) = definition(id) else {
+            return false;
+        };
+        let fee = i64::from(id.card().cost.unwrap_or_default());
+        if fee > self.credits || d.has_play_restrictions() {
+            return false;
+        }
+        if d.ai.iter().any(|h| matches!(h, Hint::RunFunding))
+            && effects(id, Event::Installed)
+                .any(|e| matches!(e, Effect::Load(n) if i64::from(n) > fee))
+        {
+            return true;
+        }
+        if id.card().kind != Kind::Event {
+            return false;
+        }
+        let Some(step) = d.play_runs().next() else {
+            return false;
+        };
+        let p = step.run;
+        let net = d.success_transfer().map_or(0, |terms| {
+            terms.payout(self.view.corp.credits).1
+                - i64::from(terms.tags) * self.view.runner.basic_remove_tag_cost()
+        });
+        let payout = i64::from(p.gain_after)
+            + i64::from(p.gain_after_success)
+            + success_income(Some(id))
+            + net;
+        payout >= fee + 2
+    }
+
     /// A successful-run draw only covers damage at the destination.
     /// Earlier costs still need real cards, including the toll to pass ice.
     pub(crate) fn access_cover(&self, server: &str, setup_draws: i64) -> i64 {
@@ -208,29 +243,76 @@ impl Seat<'_> {
         }
     }
 
-    pub(super) fn success_budget(&self, grip: i64) -> Option<SuccessBudget> {
+    /// No server is quoted until the top card is revealed. Price only
+    /// destinations available now, without spending unknown credits.
+    pub(super) fn revealed_run(&self, a: &Offer) -> Option<i64> {
+        if a.kind != "play"
+            || !rules(a)?
+                .ai
+                .iter()
+                .any(|h| matches!(h, Hint::StackFundedRun))
+        {
+            return None;
+        }
+        if self.view.runner.deck == 0 {
+            return Some(0);
+        }
+        let top = self.view.stack.top.first();
+        let plan = Run {
+            credits: top.and_then(|p| p.card().cost).unwrap_or_default(),
+            ..Run::ANY
+        };
+        self.view
+            .offers
+            .iter()
+            .filter(|t| t.kind == "run" && !t.secondary && !t.early_answer && !t.play_warning)
+            .filter_map(|t| {
+                let score = self.route_cents(
+                    t.server.as_deref()?,
+                    a.id,
+                    cost(a),
+                    a.click_cost,
+                    Some(&plan),
+                    Launch::Prepared(preparation::Step {
+                        draw: 1,
+                        ..Default::default()
+                    }),
+                );
+                // It replaces itself and may fund the approach. A live
+                // destination prompt will use the actual credit amount.
+                Some(if score > 0 { score + 35 } else { score })
+            })
+            .max()
+    }
+
+    pub(super) fn mode_draw(id: Option<PrintId>) -> i64 {
         use trace7_rules::cards::modes::Reward;
+        Self::success_menu(id)
+            .and_then(|m| {
+                m.choices.iter().find_map(|o| match o.reward {
+                    Reward::Draw(n) => Some(i64::from(n)),
+                    _ => None,
+                })
+            })
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn success_menu(
+        id: Option<PrintId>,
+    ) -> Option<&'static trace7_rules::cards::modes::Menu> {
+        let id = id?;
+        let menu = definition(id)?.modes?;
+        effects(id, Event::SuccessfulRun)
+            .any(|e| matches!(e, Effect::Runner(RunnerEffect::ChooseModes)))
+            .then_some(menu)
+    }
+
+    pub(super) fn success_budget(&self, grip: i64) -> Option<SuccessBudget> {
         let run = self.view.run.as_ref()?;
         let plan = run.instruction.as_ref();
         let (cash, drawn, reward) = if let Some(server) = self.projected_success() {
             let first_success = self.first_success_draw();
-            let choice = run
-                .source
-                .filter(|id| {
-                    effects(*id, Event::SuccessfulRun)
-                        .any(|e| matches!(e, Effect::Runner(RunnerEffect::ChooseModes)))
-                })
-                .and_then(definition)
-                .and_then(|d| d.modes)
-                .map_or(&[][..], |m| m.choices);
-            let bonus = choice
-                .iter()
-                .filter_map(|o| match o.reward {
-                    Reward::Draw(n) => Some(i64::from(n)),
-                    _ => None,
-                })
-                .max()
-                .unwrap_or(0);
+            let bonus = Self::mode_draw(run.source);
             let drawn = (first_success + bonus + plan.map_or(0, |p| i64::from(p.draw_on_success)))
                 .min(self.view.runner.deck);
             let stored = run
@@ -506,7 +588,8 @@ impl Seat<'_> {
     /// current counters on the same opaque handle. Other roots still
     /// carry independent uncertainty.
     pub(crate) fn known_access_damage(&self, site: &Server) -> i64 {
-        self.faceup_damage(site)
+        let mut bank = self.view.corp.credits;
+        self.root_hits(site, &mut bank, true).total()
             + site
                 .root
                 .iter()
@@ -516,9 +599,9 @@ impl Seat<'_> {
                     if id.card().kind == Kind::Agenda {
                         return None;
                     }
-                    Some(self.single_access_damage(
-                        id,
+                    Some(definition(id)?.access_damage(
                         AccessSite::Installed,
+                        bank,
                         p.counters.advancement,
                     ))
                 })
@@ -675,6 +758,9 @@ impl Seat<'_> {
             // separate decision. Reuse its effect but not its entry cost.
             let plan = self.view.pending_run.as_ref();
             return Some(self.route_cents(name, via, cost(a), 0, plan, Launch::Now));
+        }
+        if let Some(score) = self.revealed_run(a) {
+            return Some(score);
         }
         let plan = runs::run_plan(a)?;
         runs::destinations(a, plan.target)

@@ -208,3 +208,99 @@ fn protect_three_remotes_unless_a_fourth_unlocks_an_advancement_operation() {
     t.game.corp.discard.push(mine);
     assert_eq!(t.pick().card, t.handle(asset));
 }
+
+#[test]
+fn store_a_spare_click_for_a_score_from_hand_next_turn() {
+    let mut t = Office::standard();
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 7;
+    let tool = t.add("bass_ch1r180g4");
+    assert_eq!(
+        t.act().id,
+        Some(trace7_rules::id("bass_ch1r180g4").unwrap())
+    );
+    let target = t.add("project_atlas");
+    t.turn(3);
+    assert!(t.scored(target));
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == tool));
+}
+
+#[test]
+fn develop_a_global_run_stop_when_tags_are_live() {
+    let mut t = Office::standard();
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 7;
+    t.game.runner.tags = 1;
+    t.add("b_1001");
+    assert_eq!(t.step().id, Some(trace7_rules::id("b_1001").unwrap()));
+}
+
+#[test]
+fn develop_score_rewards_and_selectable_turn_income_on_an_empty_remote() {
+    for id in [
+        "phat_gioan_baotixita",
+        "the_powers_that_be",
+        "wall_to_wall",
+        "federal_fundraising",
+        "magistrate_revontulet",
+        "sundew",
+        "reboot_jackson_howard",
+    ] {
+        let mut t = Office::standard();
+        t.game.corp.clicks = 1;
+        t.game.corp.credits = 7;
+        let goal = t.add(id);
+        assert_eq!(t.pick().card, t.handle(goal), "{id}");
+    }
+}
+
+#[test]
+fn buy_funded_tag_transfers_without_wasting_extra_tags() {
+    let mut t = Office::standard();
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 7;
+    t.game.runner.tags = 3;
+    let goal = t.add("bigger_picture");
+    t.game.runner.credits = 0;
+    assert_ne!(t.pick().card, t.handle(goal));
+    t.game.runner.credits = 6;
+    assert_eq!(t.pick().card, t.handle(goal));
+    t.step();
+    for _ in 0..12 {
+        if t.game.runner.credits == 0 {
+            break;
+        }
+        t.step();
+    }
+    assert_eq!((t.game.runner.tags, t.game.runner.credits), (1, 0));
+}
+
+#[test]
+fn a_multi_click_reveal_pays_only_for_cards_left_in_hq() {
+    let mut t = Office::standard();
+    t.game.corp.hand.clear();
+    t.game.corp.clicks = 2;
+    t.game.corp.credits = 5;
+    let gift = t.add("celebrity_gift");
+    t.add("psychographics");
+    t.add("psychographics");
+    assert_ne!(t.pick().card, t.handle(gift));
+    t.add("psychographics");
+    t.add("psychographics");
+    assert_eq!(t.pick().card, t.handle(gift));
+    t.act();
+    assert_eq!(t.game.corp.credits, 10);
+}
+
+#[test]
+fn fund_revealed_income_in_a_bare_room_and_keep_the_iced_room_for_scoring() {
+    let mut t = Office::standard();
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 7;
+    t.put("ice_wall", "new");
+    let income = t.add("commercial_bankers_group");
+    let prior = t.handle(income);
+    let action = t.act();
+    assert_eq!(action.card, prior);
+    assert_eq!(action.server.as_deref(), Some("new"));
+}

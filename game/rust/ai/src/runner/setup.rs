@@ -3,6 +3,11 @@
 use super::*;
 use trace7_rules::cards::ai::Setup;
 
+/// A single click can spend installed counters for a larger refill.
+pub(super) fn draw_charge(a: &trace7_rules::cards::Ability) -> bool {
+    matches!(a.cost, Cost::ClickPower(_)) && matches!(a.effects(), [Effect::Draw(2..)])
+}
+
 /// A sale leaves the outlet in play. Payments that also trash it cannot
 /// be valued as an ongoing source of income.
 pub(super) fn sells_rig(d: &Definition) -> bool {
@@ -80,6 +85,13 @@ impl Seat<'_> {
         if self.level == ARCHITECT { 14 } else { 7 }
     }
 
+    /// With repeatable income, taper the value of the next cash click
+    /// from two basic credits to one as the bank approaches its target.
+    pub(super) fn repeatable_income_bid(&self, bank: i64) -> i64 {
+        let goal = self.money_goal();
+        economy::BASIC_CREDIT * (goal + (2 * (goal - bank)).clamp(0, goal)) / goal
+    }
+
     pub(super) fn breaker_count(&self) -> usize {
         self.rig()
             .filter(|p| !p.suppressed && rules(*p).is_some_and(|d| d.breaker.is_some()))
@@ -120,6 +132,23 @@ impl Seat<'_> {
         })
     }
 
+    /// A search has value only while it can add a useful tool. An
+    /// incomplete list cannot prove that the stack has no such target.
+    fn searchable_coverage(&self) -> Option<bool> {
+        Some(self.remaining_stack()?.into_iter().any(|(id, count)| {
+            if count == 0 || self.hand.iter().any(|p| p.id == Some(id)) {
+                return false;
+            }
+            definition(id).and_then(|d| d.breaker).is_some_and(|b| {
+                let candidate = Offer {
+                    id: Some(id),
+                    ..Default::default()
+                };
+                self.breaker_install(&candidate, b) > 0
+            })
+        }))
+    }
+
     /// Retain the tool that solves the current or a known upcoming
     /// encounter. Ordinary grip value prices flexibility and duplicate
     /// installations, independently of the immediate play ranking.
@@ -140,6 +169,10 @@ impl Seat<'_> {
         if self.level > APPRENTICE
             && (card.unique
                 || card.has_subtype("console")
+                // One copy covers a future root. Further copies have
+                // no independent payoff on a board with no targets.
+                || self.replaces_with_remote_access(a.id)
+                    && self.view.servers.iter().all(|site|site.root.is_empty())
                 || d.breaker.is_some_and(|b| {
                     b.payment == BreakPayment::Credits && !b.trash_after_run && d.bypass.is_none()
                 }))
@@ -147,7 +180,9 @@ impl Seat<'_> {
                 o.id == a.id && o.card != a.card && o.pick_purpose == a.pick_purpose && !o.unselect
             })
         {
-            return 200;
+            // Unlike duplicate equipment, another consumable can
+            // serve a future target. Keep it over a live install.
+            return if card.kind == Kind::Event { 195 } else { 200 };
         }
         let has_hint = |check: fn(&Hint) -> bool| d.ai.iter().any(check);
         let keep = if self.opponent.is_some() && self.central_payoff(d) {
@@ -176,6 +211,13 @@ impl Seat<'_> {
                 .is_some_and(|ice| matches_class(ice, b.class))
             {
                 150
+            } else if self.opponent.is_some()
+                && d.bypass.is_none()
+                && self.breaker_install(a, b) == 0
+            {
+                // The tutor and installation quotes found no uncovered
+                // visible layer or remaining registered class.
+                10
             } else if self.layers().any(|ice| {
                 ice.id.is_some() && matches_class(ice, b.class) && self.row_price(ice).is_none()
             }) {
@@ -185,6 +227,10 @@ impl Seat<'_> {
             } else {
                 60
             }
+        } else if has_hint(|h| matches!(h, Hint::Setup(Setup::BreakerSearch)))
+            && let Some(useful) = self.searchable_coverage()
+        {
+            if useful { 70 } else { 0 }
         } else if has_hint(|h| matches!(h, Hint::Setup(Setup::GrowingAccess))) {
             75
         } else if d.income_abilities().next().is_some()
@@ -193,6 +239,9 @@ impl Seat<'_> {
             71
         } else {
             let multi = has_hint(|h| matches!(h, Hint::ExtraAccess))
+                || a.id.is_some_and(|id| {
+                    central::access_limit(id, true) > 0 || runs::adds_to_multiaccess(id)
+                })
                 || (d.storage.is_some() && a.id.and_then(cross_access::stored_hq_access).is_some())
                 || d.play_runs()
                     .any(|step| matches!(step.run.extra_access, Access::Extra(_)));
@@ -318,13 +367,18 @@ impl Seat<'_> {
             } else {
                 36
             }),
-            Hint::Setup(Setup::BreakerSearch) => Some(if self.breaker_count() >= 3 {
-                0
-            } else if self.memory.runs.successful() {
-                80
-            } else {
-                35
-            }),
+            Hint::Setup(Setup::BreakerSearch) => Some(
+                if !self
+                    .searchable_coverage()
+                    .unwrap_or_else(|| self.breaker_count() < 3)
+                {
+                    0
+                } else if self.memory.runs.successful() {
+                    80
+                } else {
+                    35
+                },
+            ),
             _ => None,
         })
     }
@@ -337,6 +391,92 @@ impl Seat<'_> {
         }
         let reserved = (price - (self.credits - 7).max(0)).max(0);
         (value - (22 * price + 95 * reserved + 5) / 10).max(0)
+    }
+
+    /// Ordinary setup value before any concrete run is available.
+    /// Printed cost measures long-term value. The actual offer and any
+    /// companion money determine how much of the reserve we spend now.
+    fn delayed_setup(&self, face: &Card, price: i64, value: i64) -> i64 {
+        let reserve = self.level == ARCHITECT
+            && self.credits - price < 3
+            && self.companion_bank(trace7_rules::cards::CompanionSpend::NonConnectionInstall) == 0;
+        let value = value - 14 * i64::from(face.cost.unwrap_or(0));
+        self.priced((value + 5) / 10 - 14 * i64::from(reserve), price)
+    }
+
+    /// Value finite draws and trash synergies before the generic estimate
+    /// for a rig ability. Use the same price when deciding what to keep.
+    fn support_value(&self, d: &Definition, price: i64) -> Option<i64> {
+        if d.abilities.iter().any(draw_charge) {
+            return Some(if self.view.runner.deck >= 2 { 71 } else { 0 });
+        }
+        let earns_removal = d.ai.iter().any(|h| matches!(h, Hint::ClearTagAtStart))
+            && d.ai.iter().any(|h| matches!(h, Hint::TrashPayoff));
+        let enables_removal =
+            d.ai.iter().any(|h| matches!(h, Hint::RemoveToWeaken(1..))) || disrupt::removes_ice(d);
+        if (earns_removal || enables_removal) && self.trash_payoff() {
+            return Some(self.priced(64, price));
+        }
+        None
+    }
+
+    /// Use the same effects as breach sizing and live run selection.
+    /// These are setup values. Actual redirects and paid accesses still
+    /// require the account and activation checks on the later run.
+    fn route_support(&self, id: PrintId, d: &Definition, price: i64) -> Option<i64> {
+        use trace7_rules::cards::{Event, Redirect, bonuses::Spend, effects};
+        if self.opponent.is_none() || self.view.heist.is_some() {
+            return None;
+        }
+        let charged =
+            central::access_limit(id, true) > 0 && d.install_power().is_some_and(|n| n > 0);
+        if charged || runs::adds_to_multiaccess(id) {
+            return Some(if self.view.corp.deck <= 1 {
+                0
+            } else {
+                self.delayed_setup(id.card(), price, 285 + 260)
+            });
+        }
+        let redirect = matches!(
+            d.run_notes.redirect,
+            Some(Redirect::Optional { stealth: 1.., .. })
+        );
+        let paid = d
+            .modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::PayForCentralAccess { .. }));
+        let grade = if redirect || paid {
+            let source = |p: PrintId| p.card().has_subtype("stealth");
+            let supplied = self.rig().chain(self.hand).filter_map(|p| p.id).any(source)
+                || self
+                    .own
+                    .is_some_and(|list| list.iter().any(|(&p, &n)| n > 0 && source(p)));
+            if !supplied {
+                return Some(0);
+            }
+            if redirect {
+                return Some(self.priced(80, price));
+            }
+            76
+        } else if d
+            .modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::ReplaceRevealTrash(_)))
+            && self.view.corp.deck > 0
+        {
+            75
+        } else if d.hosted_credits.is_some_and(|spend| spend(Spend::OwnRun))
+            && effects(id, Event::RunEventPlayed).any(|e| matches!(e, Effect::Load(1..)))
+        {
+            66
+        } else if d.modifiers.contains(&Modifier::RecycleTrashed) && self.trash_payoff() {
+            64
+        } else {
+            return None;
+        };
+        let short = self.credits - price < 3
+            && self.companion_bank(trace7_rules::cards::CompanionSpend::NonConnectionInstall) == 0;
+        Some(self.priced(grade - 14 * i64::from(short), price))
     }
 
     /// Install tools that widen or redirect a breach, or pay on successful
@@ -357,9 +497,91 @@ impl Seat<'_> {
         if on_install > 0 && on_install >= self.hand.len() {
             return 0;
         }
+        if let Some((value, _)) = self.break_mark(id) {
+            return self.priced(value, price);
+        }
+        if let Some(value) = self
+            .support_value(d, price)
+            .or_else(|| self.route_support(id, d, price))
+        {
+            return value;
+        }
+        // The ability may name only the approach. Look up where the
+        // installed card would actually breach, just as for a live run.
+        if d.modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::BreachInstead { .. }))
+            && let Some(route) = self.alternate(id)
+            && self.view.corp.deck > 0
+            && route.breach.id() == "rd"
+        {
+            let immediate = self.clicks > route.clicks
+                && self.server(route.entry.id()).ice.is_empty()
+                && !self.server(route.breach.id()).ice.is_empty();
+            let synergy = d.abilities.iter().any(|a| {
+                a.effects()
+                    .iter()
+                    .any(|e| matches!(e, Effect::Tag(1..) | Effect::UnpreventableTag(1..)))
+            }) && (self
+                .view
+                .runner
+                .active_identity
+                .is_some_and(|p| effects(p, Event::TaggedFromZero).next().is_some())
+                || self.own.is_some_and(|list| {
+                    list.iter().any(|(&p, &n)| {
+                        n > 0
+                            && definition(p)
+                                .is_some_and(|tool| tool.tagged_central_access().is_some())
+                    })
+                }));
+            if immediate || synergy {
+                return self.priced(72, price);
+            }
+        }
+        if routes::gain_on(Some(id), Event::PowerAdded) > price
+            && effects(id, Event::EquipmentInstalled)
+                .any(|e| matches!(e, Effect::Runner(RunnerEffect::Power(1..))))
+        {
+            return 71;
+        }
+        if self.level == ARCHITECT
+            && d.modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::CompanionCredits { .. }))
+        {
+            return 67;
+        }
+        if self.level == ARCHITECT
+            && self.view.runner.deck > 0
+            && routes::draw_on_first_success(id) > 0
+        {
+            return 85;
+        }
         if Self::trash_tool_draw(d) > 0 && self.view.runner.deck > 0 {
             // Removing a central miss can both renew access and refill grip.
-            return self.priced(76, price);
+            return self.priced(if self.opponent.is_some() { 64 } else { 76 }, price);
+        }
+        if self.opponent.is_some() && self.view.heist.is_none() {
+            if central::charges_rd_on_hq(id) {
+                // Installing, earning a counter and spending it require
+                // three separate actions. A possible answer to each ice
+                // doesn't mean both runs are affordable this turn.
+                if self.view.corp.deck <= 1 {
+                    return 0;
+                }
+                if self.clicks < 3
+                    || ["hq", "rd"]
+                        .iter()
+                        .any(|name| !self.server(name).ice.is_empty())
+                {
+                    return self.delayed_setup(id.card(), price, 285 + 260);
+                }
+            }
+            if d.modifiers.contains(&Modifier::HostIce)
+                && routes::gain_on(Some(id), Event::SuccessfulRun) > 0
+            {
+                return self.delayed_setup(id.card(), price, 285 + 130);
+            }
         }
         if central::charges_rd_on_hq(id)
             && self.view.corp.deck > 1
@@ -414,6 +636,9 @@ impl Seat<'_> {
                             && (r.accepts)(Spend::Install(t))
                     }))
         });
+        if self.level == ARCHITECT && !assignment && (filter || recurring || draws_pay) {
+            return 71;
+        }
         if assignment || draws_pay || filter || recurring {
             let reserve = (4 - self.credits + price).clamp(0, price.max(0));
             let base = if assignment { 90 } else { 76 };
@@ -469,6 +694,9 @@ impl Seat<'_> {
         if let Some(score) = self.synergy_priority(a) {
             return Some(score);
         }
+        if let Some(score) = self.support_value(d, cost(a)) {
+            return Some(score);
+        }
         if allocation::weakener(d) {
             return Some(38);
         }
@@ -491,14 +719,25 @@ impl Seat<'_> {
             } else {
                 285
             };
-            let value = base + 135 * i64::from(draw) + 130 * i64::from(credits)
-                - 14 * i64::from(face.cost.unwrap_or(0));
-            let reserve = hard && self.credits - cost(a) < 3;
-            let score = (value + 5) / 10 - 14 * i64::from(reserve);
-            return Some(self.priced(score, cost(a)));
+            let value = base + 135 * i64::from(draw) + 130 * i64::from(credits);
+            return Some(self.delayed_setup(face, cost(a), value));
         }
-        let access = (d.storage.is_some()
-            && a.id.and_then(cross_access::stored_hq_access).is_some())
+        let stored = d.storage.is_some() && a.id.and_then(cross_access::stored_hq_access).is_some();
+        if self.opponent.is_some() && self.view.heist.is_none() {
+            if stored {
+                return Some(self.delayed_setup(printed(a)?, cost(a), 285 + 260));
+            }
+            if d.prevention.is_some()
+                && trace7_rules::cards::effects(
+                    a.id?,
+                    trace7_rules::cards::Event::BeforeEncounterAbility,
+                )
+                .any(|e| matches!(e, Effect::PreventEncounter(_)))
+            {
+                return Some(self.delayed_setup(printed(a)?, cost(a), 285));
+            }
+        }
+        let access = stored
             || d.ai
                 .iter()
                 .any(|h| matches!(h, Hint::Setup(Setup::GrowingAccess) | Hint::ExtraAccess));
@@ -598,9 +837,15 @@ impl Seat<'_> {
                         && matches!(ability.cost, Cost::Click(1))
                         && matches!(ability.effects(), [Effect::Gain(2..)])
                     {
-                        // A pure installed payout still beats banking a
-                        // single credit after reaching the opening reserve.
-                        68
+                        // A repeatable payout can wait. Once funded,
+                        // compare the next activation with a productive
+                        // breach or install instead of banking up to the
+                        // whole target before playing.
+                        if self.level == ARCHITECT && p.id.is_some_and(development::repeatable) {
+                            self.repeatable_income_bid(self.credits)
+                        } else {
+                            68
+                        }
                     } else {
                         0
                     }
@@ -1171,6 +1416,46 @@ mod tests {
         p.game.phase = trace7_rules::Phase::Discard;
         for name in ["carmen", "tread_lightly"] {
             assert_eq!(p.step().id, Some(id(name).unwrap()));
+        }
+    }
+
+    #[test]
+    fn discard_and_search_agree_on_missing_coverage_and_remaining_targets() {
+        let list = List::from([(id("enigma").unwrap(), 3)]);
+        let mut v = position(Runner, "choice");
+        v.runner.deck = 1;
+        for name in ["mutual_favor", "cleaver"] {
+            v.hand.push(Seen {
+                id: id(name).ok(),
+                uid: name.into(),
+                ..Default::default()
+            });
+            v.offers.push(Offer {
+                kind: "select",
+                id: id(name).ok(),
+                card: Some(name.into()),
+                pick_purpose: Some("discard"),
+                card_pick: true,
+                ..Default::default()
+            });
+        }
+        for (in_stack, discard) in [("unity", 1), ("sure_gamble", 0)] {
+            let own = List::from([
+                (id("mutual_favor").unwrap(), 1),
+                (id("cleaver").unwrap(), 1),
+                (id(in_stack).unwrap(), 1),
+            ]);
+            let ctx = Context {
+                level: ARCHITECT,
+                practice: true,
+                opponent: Some(&list),
+                own: Some(&own),
+                ..Default::default()
+            };
+            let memory = Memory::default();
+            let s = Seat::new(&v, &memory, ctx);
+            assert_eq!(s.searchable_coverage(), Some(discard == 1));
+            assert_eq!(crate::decide(&v, &memory, ctx).unwrap().index, discard);
         }
     }
 

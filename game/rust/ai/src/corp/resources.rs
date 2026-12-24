@@ -54,7 +54,11 @@ impl Seat<'_> {
     }
 
     pub(super) fn shared_hard_policy(&self) -> bool {
-        self.level == ARCHITECT
+        self.level == ARCHITECT && self.shared_policy()
+    }
+
+    pub(super) fn shared_policy(&self) -> bool {
+        self.level != APPRENTICE
             && self.view.mission.is_none()
             && !self
                 .view
@@ -176,14 +180,31 @@ impl Seat<'_> {
         {
             return None;
         }
-        let d = rules(a)?;
-        if self.hand.iter().any(|p| p.id == a.id) {
-            return None;
-        }
-        if d.ai
-            .iter()
-            .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
+        let built = self.protected_rooms();
+        // Recover a missing guard while building. With enough rooms,
+        // use the board to fund the next scoring operation instead.
+        if printed(a)?.kind == Kind::Ice
+            && built < 3
+            && !self
+                .hand
+                .iter()
+                .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Ice))
         {
+            return Some(189);
+        }
+        let d = rules(a)?;
+        let place =
+            d.ai.iter()
+                .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement));
+        let cash = remotes::remote_income(d);
+        if self.hand.iter().any(|p| p.id == a.id) {
+            return (place || cash).then_some(88);
+        }
+        // A funded immediate score takes precedence in remote_choice.
+        if cash && built >= 2 && self.credits < 6 {
+            return Some(188);
+        }
+        if place {
             return Some(170);
         }
         if !self.shared_hard_policy() {

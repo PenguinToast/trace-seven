@@ -169,6 +169,10 @@ fn a_two_row_tool_leaves_the_unbroken_damage_in_the_price() {
     let stack = std::mem::take(&mut t.game.runner.deck);
     t.game.runner.discard.extend(stack);
     t.add("sure_gamble");
+    // Installing the only HQ card leaves neither discard-to-stop row
+    // payable. With a spare card, both rows must be broken instead.
+    t.risk(&[], 1.);
+    t.add("hedge_fund");
     t.risk(&[], 0.);
     t.add("sure_gamble");
     t.risk(&[], 1.);

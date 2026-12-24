@@ -3,6 +3,57 @@
 use super::*;
 use trace7_rules::observation::Interaction;
 
+pub(crate) fn alters_host(d: &Definition) -> bool {
+    d.modifiers.contains(&Modifier::HostIce)
+        && d.modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::HostGrantsSubtype(_) | Modifier::SuppressHost))
+}
+
+/// Both seats forecast the same public layer. Change only the chosen
+/// guard and keep its printed subroutines when its text is blanked.
+pub(crate) fn altered_host(ice: &Seen, program: PrintId, server: &str) -> Option<Seen> {
+    let d = definition(program)?;
+    if !alters_host(d) {
+        return None;
+    }
+    let face = ice.print()?;
+    let blank = d.modifiers.contains(&Modifier::SuppressHost);
+    let resists = |m| !ice.suppressed && rules(ice).is_some_and(|d| d.modifiers.contains(&m));
+    if resists(Modifier::CannotHost) || !blank && resists(Modifier::SuppressHosted) {
+        return None;
+    }
+    let mut layer = ice.clone();
+    if blank && !ice.suppressed {
+        layer.suppressed = true;
+        layer.subs = trace7_rules::observation::row::printed_rows(face, None);
+        // Remove the host's own protection bonus, preserving external
+        // strength changes that don't come from this ice's text.
+        if let (Some(old), Some(new)) = (
+            projected_strength(face, server, ice),
+            projected_strength(face, server, &layer),
+        ) {
+            layer.strength = Some(ice.strength.unwrap_or(old) + new - old);
+        }
+    }
+    for modifier in d.modifiers {
+        if let Modifier::HostGrantsSubtype(class) = modifier
+            && let Some(name) = class.subtype()
+            && !layer.ice_has_type(name)
+        {
+            let primary = layer.ice_types.get_or_insert_with(|| {
+                [Class::Barrier, Class::CodeGate, Class::Sentry]
+                    .into_iter()
+                    .filter(|&class| matches_class(ice, class))
+                    .filter_map(|class| class.subtype())
+                    .collect()
+            });
+            primary.push(name);
+        }
+    }
+    Some(layer)
+}
+
 impl Seat<'_> {
     fn ice_host_value(&self, program: PrintId, server: &Server, ice: &Seen) -> Option<i64> {
         let rule = definition(program)?;
@@ -106,6 +157,43 @@ impl Seat<'_> {
 }
 
 impl Seat<'_> {
+    /// Match a finite marked break to a live, otherwise uncovered
+    /// layer. Bind that same ice handle at the subsequent mark prompt.
+    pub(crate) fn break_mark(&self, id: PrintId) -> Option<(i64, &Seen)> {
+        use trace7_rules::cards::ability::{Encounter, Requirement};
+        let capacity = definition(id)?.abilities.iter().find_map(|a| {
+            match (a.requirement, a.cost, a.encounter()) {
+                (
+                    Some(Requirement::MarkedIce(_)),
+                    Cost::TrashAndPay(0),
+                    Some(Encounter::Break { count, .. }),
+                ) => Some(usize::from(count)),
+                _ => None,
+            }
+        })?;
+        self.view
+            .servers
+            .iter()
+            .filter(|s| matches!(s.id.as_str(), "rd" | "hq") || !s.root.is_empty())
+            .flat_map(|s| s.ice.iter().map(move |ice| (s, ice)))
+            .filter(|(_, ice)| {
+                !rules(*ice).is_some_and(|d| d.modifiers.contains(&Modifier::OnlyFracter))
+            })
+            .map(|(s, ice)| {
+                let blocked = ice.rezzed
+                    && (1..=capacity).contains(&self.breaks_needed(ice))
+                    && self.row_price(ice).is_none();
+                let score = if blocked { 75 } else { 32 };
+                let contest = s
+                    .root
+                    .iter()
+                    .any(|p| agenda(p) || p.counters.advancement > 0);
+                ((score, contest, self.ice_threat(ice), ice.strength), ice)
+            })
+            .max_by_key(|(rank, _)| *rank)
+            .map(|(rank, ice)| (rank.0, ice))
+    }
+
     /// Buy a way through a visible guard only if the rest of that route
     /// is payable too. Reuse this choice at the subsequent host prompt.
     pub(in crate::runner) fn host_investment(
@@ -122,6 +210,34 @@ impl Seat<'_> {
         {
             return None;
         }
+        // A click refund wants the cheapest repeatable route, not the
+        // hardest guard. Bind to the outermost layer so an inner stop
+        // cannot prevent the rebate. Value only usable central piles.
+        if let Some((gain, _)) = passage::click_refund(d) {
+            return self
+                .view
+                .servers
+                .iter()
+                .filter_map(|s| {
+                    let base = match s.id.as_str() {
+                        "rd" if self.view.corp.deck > 0 => 72,
+                        "hq" if self.view.corp.hand_size > 0 => 70,
+                        _ => return None,
+                    };
+                    let outer = s.ice.last()?;
+                    if s.ice
+                        .iter()
+                        .any(|ice| ice.hosted.iter().any(|p| p.id == Some(program)))
+                    {
+                        return None;
+                    }
+                    let grip = self.hand.len() as i64 - i64::from(self.view.phase == "action");
+                    let route = self.approach_cost(&s.id, s.ice.iter(), bank, grip, 0, None)?;
+                    let value = base * gain - route.risk / 30 - 3 * route.drained;
+                    (value > 0).then_some((value, outer))
+                })
+                .max_by_key(|(bid, _)| *bid);
+        }
         let breaks = self.host_break_capacity(program).is_some();
         let removes = d.modifiers.iter().any(|m| {
             matches!(
@@ -129,7 +245,7 @@ impl Seat<'_> {
                 Modifier::TrashHostAtStrength(_) | Modifier::TrashHostAtViruses(_)
             )
         });
-        if !breaks && !removes && d.bypass.is_none() {
+        if !breaks && !removes && d.bypass.is_none() && !alters_host(d) {
             return None;
         }
 

@@ -212,6 +212,7 @@ impl Offer {
                         let spec = orders::install::terms(g, p.source);
                         spec.quote
                             && (top
+                                || (origin == Origin::HandOrArchives && g.active.is_corp())
                                 || hand && matches!(spec.filter, trace7_cards::orders::Filter::Ice))
                     })
                 {
@@ -320,7 +321,7 @@ impl Offer {
             Look(_) | BottomProgram => Some("discard"),
             Trade => g.prompt.and_then(|p| g.trade(p.source)?.intent()),
             VirusOnCorp => Some("virus"),
-            RecoverOne | RecycleDifferent(_) => Some("recover"),
+            RecoverOne | RecycleDifferent(_) | ReserveRecycle { .. } => Some("recover"),
             TrashPrefix(_)
             | TrashConnection
             | TrashAsCost(_)

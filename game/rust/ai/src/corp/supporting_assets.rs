@@ -8,7 +8,7 @@ fn collect_loss(id: PrintId) -> bool {
         .any(|e| matches!(e, Effect::Corp(CorpEffect::LoseRunnerCredits(_))))
 }
 
-pub(super) fn end_with_tag(d: &Definition) -> bool {
+pub(crate) fn end_with_tag(d: &Definition) -> bool {
     d.abilities.iter().any(|a| {
         matches!(a.cost, Cost::RemoveTag) && a.effects().contains(&Effect::Corp(CorpEffect::EndRun))
     })
@@ -93,6 +93,19 @@ impl Seat<'_> {
             .filter(|r| r.phase == "approach-server")
             .map(|r| self.server(&r.server));
         let steal = || breach.is_some_and(|s| self.theft_risk(s));
+        if self.level == ARCHITECT && a.kind == "rez" && Self::observer_trash_hit(id) > 0 {
+            let imminent = breach.is_some_and(|s| !s.root.is_empty() || !remote(s));
+            let last = v.active.is_corp() && self.clicks == 0 && v.window == Some("response");
+            return Some(
+                if (imminent || last && self.credits >= 9)
+                    && !self.breaks_reserve(self.credits - a.rez_pool_cost(), None)
+                {
+                    80
+                } else {
+                    0
+                },
+            );
+        }
         if end_with_tag(d) {
             return Some(
                 if v.runner.tags > 0

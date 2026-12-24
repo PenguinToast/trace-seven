@@ -241,6 +241,9 @@ impl Seat<'_> {
                 if let Some(value) = self.draw_for_pressure() {
                     return value;
                 }
+                if let Some(value) = self.draw_to_install() {
+                    return value;
+                }
                 if grip < safe && runner.basic_draw_rewards[0] > 0 {
                     return 74;
                 }

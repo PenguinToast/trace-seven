@@ -15,6 +15,28 @@ pub(crate) fn closes_selection(a: &Offer) -> bool {
 }
 
 impl Seat<'_> {
+    pub(crate) fn run_mode_value(&self, reward: trace7_rules::cards::modes::Reward) -> i64 {
+        use trace7_rules::cards::modes::Reward;
+        let r = &self.view.runner;
+        match reward {
+            Reward::RemoveTags(1..) if r.tags > 0 => 120,
+            Reward::Draw(1..) if r.deck > 0 && r.draw_limit != Some(0) => 100,
+            Reward::Install { discount }
+                if self.hand.iter().filter_map(|p| p.id).any(|id| {
+                    let face = id.card();
+                    matches!(face.kind, Kind::Hardware | Kind::Program | Kind::Resource)
+                        && i64::from(face.cost.unwrap_or_default()) - i64::from(discount)
+                            <= r.credits
+                        && !self.installed(&face.id)
+                }) =>
+            {
+                70
+            }
+            Reward::TrashBudget(1..) => 30,
+            _ => 0,
+        }
+    }
+
     pub(super) fn trash_payoff(&self) -> bool {
         let payoff = |id| {
             definition(id).is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::TrashPayoff)))
@@ -116,6 +138,12 @@ impl Seat<'_> {
             // Trashing this card awards an agenda in addition to denial.
             500
         } else if site
+            && !accessed.suppressed
+            && rules(accessed).is_some_and(|d| self.archive_outlet(d))
+        {
+            // Can both advance and prepare a second scored agenda.
+            240
+        } else if site
             && self.opponent.is_some()
             && (runner::access_trace::restriction(accessed).is_some()
                 || accessed.print().is_some_and(|id| {
@@ -149,10 +177,17 @@ impl Seat<'_> {
         } else if site && hints.iter().any(|h| matches!(h, Hint::AccessOnly)) {
             0
         } else if hints.iter().any(|h| matches!(h, Hint::TrashPriority))
+            || (self.level == ARCHITECT
+                && site
+                && !accessed.suppressed
+                && rules(accessed).is_some_and(|d| {
+                    self.live_bonus(accessed).is_some()
+                        || self.tempo_asset(d)
+                        || self.scoring_asset(accessed.print(), d)
+                        || self.view.runner.tags > 0 && crate::corp::end_with_tag(d)
+                }))
             || (site && self.raid_threat(accessed).is_some())
-            || (site
-                && hints.iter().any(|h| matches!(h, Hint::GlobalThreat))
-                && rules(accessed).is_some_and(|d| d.timing.before_steal))
+            || (site && rules(accessed).is_some_and(crate::income::steal_threat))
         {
             if printed(accessed).is_some_and(|c| c.kind == Kind::Upgrade) {
                 140
@@ -433,7 +468,41 @@ impl Seat<'_> {
                 copies * (1 + 2 * i64::from(useful) + 3 * i64::from(agenda(a)))
             });
         }
+        // A marked tool may return one matching copy to the stack
+        // after use. This optional heap pick competes with declining.
+        if !self.corp()
+            && a.card_pick
+            && a.pick_purpose.is_none()
+            && let Some(id) = a.id
+            && self.view.focus.as_ref().and_then(|p| p.id) == Some(id)
+            && trace7_rules::cards::effects(id, trace7_rules::Event::SuccessfulRunAfterActivation)
+                .any(|e| {
+                    matches!(
+                        e,
+                        Effect::Runner(trace7_rules::cards::RunnerEffect::ShuffleCopy)
+                    )
+                })
+            && self
+                .view
+                .runner
+                .discard
+                .iter()
+                .any(|p| Some(&p.uid) == a.card.as_ref())
+        {
+            return Some(105);
+        }
         let mode = a.mode.as_deref().unwrap_or_default();
+        if !self.corp()
+            && !mode.is_empty()
+            && let Some(menu) = Self::success_menu(self.view.focus.as_ref().and_then(|p| p.id))
+            && let Some(entry) = menu.choices.iter().find(|entry| entry.id == mode)
+            && menu
+                .choices
+                .iter()
+                .any(|entry| matches!(entry.reward, trace7_rules::cards::modes::Reward::Draw(_)))
+        {
+            return Some(self.run_mode_value(entry.reward));
+        }
         if !self.corp()
             && a.pick_purpose == Some("trash")
             && a.card_pick

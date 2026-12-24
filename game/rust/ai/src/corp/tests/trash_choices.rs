@@ -61,3 +61,33 @@ fn a_score_spends_the_expendable_installed_copy_and_offers_the_search_once() {
     assert_eq!(t.step().answer, Some(true));
     assert_eq!(t.game.corp.identity.used, Some(t.game.serial));
 }
+
+#[test]
+fn take_the_first_rd_trash_reward_without_exposing_a_prize_or_emptying_the_pile() {
+    for (top, used, last, trashed) in [
+        ("pharos", false, false, true),
+        ("pharos", true, false, false),
+        ("pharos", false, true, false),
+        ("offworld_office", false, false, false),
+    ] {
+        let mut t = Office::standard();
+        t.identity("nuvem_sa_law_of_the_land");
+        if used {
+            t.game.corp.identity.used = Some(t.game.serial);
+        }
+        if last {
+            t.game.corp.deck.clear();
+        }
+        let uid = t.top(top);
+        t.game.corp.credits = 5;
+        t.add("hedge_fund");
+        t.choose(|a| a.kind == "play" && a.id == id("hedge_fund").ok());
+        t.settle();
+        assert_eq!(
+            t.game.corp.discard.iter().any(|p| p.uid == uid),
+            trashed,
+            "{top}"
+        );
+        assert_eq!(t.game.corp.credits, if trashed { 11 } else { 9 });
+    }
+}

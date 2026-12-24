@@ -2,7 +2,7 @@
 //! stack or after an installed breaker runs out of counters.
 use super::*;
 
-fn repeatable(id: PrintId) -> bool {
+pub(super) fn repeatable(id: PrintId) -> bool {
     definition(id).is_some_and(|d| {
         d.abilities.iter().any(|a| {
             matches!(a.cost, Cost::Click(1))
@@ -160,6 +160,95 @@ impl Seat<'_> {
         })
     }
 
+    /// Consider what the trade buys. Require an answer for every revealed
+    /// dangerous layer and a usable pile. The other installed programs
+    /// supply their existing coverage, so never retire a working breaker.
+    fn recovered_coverage(
+        &self,
+        id: PrintId,
+        retired: Option<&Seen>,
+        bank: i64,
+    ) -> Option<(i64, i64)> {
+        let card = id.card();
+        let b = definition(id)?.breaker?;
+        if !matches!(b.payment, BreakPayment::Credits)
+            || b.trash_after_run
+            || self.installed(id.name())
+        {
+            return None;
+        }
+        let r = &self.view.runner;
+        let old = retired.and_then(printed);
+        let released = old.and_then(|p| p.memory).map_or(0, i64::from);
+        if r.memory + i64::from(card.memory.unwrap_or_default()) > r.max_memory + released {
+            return None;
+        }
+        let rebate = old.and_then(|p| p.cost).map_or(0, i64::from);
+        let fee = (i64::from(card.cost.unwrap_or_default()) - rebate).max(0);
+        let cash = bank - fee;
+        let income = retired.is_some_and(|p| p.id.is_some_and(repeatable));
+        if cash < 0 || (income && cash < self.money_goal()) {
+            return None;
+        }
+        self.view
+            .servers
+            .iter()
+            .filter_map(|site| {
+                let rd = site.id == "rd";
+                if !(rd && self.view.corp.deck > 0
+                    || site.id == "hq" && self.view.corp.hand_size > 0)
+                {
+                    return None;
+                }
+                let mut uncovered = 0;
+                let mut passage = 0;
+                for ice in site
+                    .ice
+                    .iter()
+                    .filter(|ice| ice.rezzed && horizon::impact(ice) > 0.)
+                {
+                    if let Some(price) = self.row_price(ice) {
+                        passage += price;
+                    } else {
+                        passage += self.installed_passage(id, ice, site, retired)?;
+                        uncovered += 1;
+                    }
+                }
+                // Replacing recurring income should leave funds for another
+                // breach. Unrezzed layers can still add costs after launch.
+                if uncovered == 0 || cash < passage * (1 + i64::from(income)) {
+                    return None;
+                }
+                let width = self.access_width(rd, Access::None, None);
+                (width > 0).then_some((width * uncovered, -(fee + passage)))
+            })
+            .max()
+    }
+
+    fn trade_for_coverage(&self, bank: i64) -> Option<&Seen> {
+        self.rig()
+            .filter_map(|p| {
+                let id = p.id?;
+                if id.card().kind != Kind::Program
+                    || !p.hosted.is_empty()
+                    || p.stored_count > 0
+                    || !(repeatable(id) || self.replaceable_program(&p.uid))
+                {
+                    return None;
+                }
+                let value = self
+                    .view
+                    .runner
+                    .discard
+                    .iter()
+                    .filter_map(|target| self.recovered_coverage(target.id?, Some(p), bank))
+                    .max()?;
+                Some((p, (!repeatable(id), value)))
+            })
+            .max_by_key(|(_, value)| *value)
+            .map(|(p, _)| p)
+    }
+
     pub(super) fn rig_decision(&self) -> Option<usize> {
         let menu = &self.view.offers;
         let focus = self.view.focus.as_ref().and_then(rules);
@@ -302,6 +391,28 @@ impl Seat<'_> {
             }) {
                 return Some(i);
             }
+            if let Some(p) = self.trade_for_coverage(self.credits)
+                && let Some(i) = menu
+                    .iter()
+                    .position(|o| o.kind == "select" && o.card.as_ref() == Some(&p.uid))
+            {
+                return Some(i);
+            }
+            // The first selection paid the sacrifice. Re-evaluate the
+            // actual legal menu with the retired program gone.
+            if let Some((i, _)) = menu
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| o.kind == "select" && !o.play_warning)
+                .filter_map(|(i, o)| {
+                    let id = o.id?;
+                    let rebate = i64::from(id.card().cost.unwrap_or_default()) - cost(o);
+                    Some((i, self.recovered_coverage(id, None, self.credits + rebate)?))
+                })
+                .max_by_key(|(_, value)| *value)
+            {
+                return Some(i);
+            }
             if let Some(i) = menu.iter().position(|o| {
                 o.kind == "select"
                     && rules(o)
@@ -394,7 +505,12 @@ impl Seat<'_> {
         let keep = plays()
             .find(|(_, a)| rules(*a).is_some_and(reinstall))
             .map(|(i, _)| i);
-        if keep.is_some() && self.rig().any(recycle) {
+        if let Some(slot) = keep
+            && (self.rig().any(recycle)
+                || self
+                    .trade_for_coverage(self.credits - cost(&menu[slot]))
+                    .is_some())
+        {
             return keep;
         }
         if self.clicks >= 2
@@ -531,10 +647,218 @@ impl Seat<'_> {
     }
 }
 
+fn reserve(d: &Definition) -> Option<(u8, i16)> {
+    d.abilities
+        .iter()
+        .find_map(|a| match (a.cost, a.effects()) {
+            (
+                Cost::TrashAndPay(0),
+                [
+                    Effect::Runner(RunnerEffect::ReserveTop {
+                        count, discount, ..
+                    }),
+                ],
+            ) => Some((*count, *discount)),
+            _ => None,
+        })
+}
+
 impl Seat<'_> {
+    /// Only one overflow card is likely to find a use before discard.
+    /// The final click has no such outlet. Other scheduled draws use
+    /// both stack capacity and the turn limit.
+    pub(super) fn useful_draws(&self, n: i64, grip: i64, clicks: i64, scheduled: i64) -> i64 {
+        let r = &self.view.runner;
+        let room = r.limit - grip;
+        // If playing the event made the only slot, deploy another
+        // card first. Do not fill the grip merely to discard again.
+        n.min(r.deck.min(r.draw_limit.map_or(r.deck, |n| n as i64)) - scheduled)
+            .min(room + i64::from(room >= 2 && clicks > 0))
+            .max(0)
+    }
+
+    fn refill_mode(&self, d: &Definition, playing: bool) -> Option<(&'static str, i64)> {
+        let (tags, n) = d.clear_or_draw()?;
+        if self.event_clears_threat(tags) {
+            return Some(("remove-tags", 116));
+        }
+        let removed = self.view.runner.tags.min(tags);
+        let spent = i64::from(playing);
+        // The draw-only branch spends a card and a click. Wait until
+        // it fills more real slots than a basic draw, so an installed
+        // tool gets to attack before another round of setup.
+        let cards = self.useful_draws(n, self.hand.len() as i64 - spent, 0, 0);
+        let draw = match cards {
+            0..=2 => 0,
+            _ => 92 + 3 * cards,
+        };
+        let clear = if removed > 0 {
+            self.tag_priority() + 12 * removed
+        } else {
+            0
+        };
+        Some(if clear > draw {
+            ("remove-tags", clear)
+        } else {
+            ("draw", draw)
+        })
+    }
+
+    pub(super) fn refill_answer(&self) -> Option<usize> {
+        let v = self.view;
+        if v.phase != "choice" || v.heist.is_some() {
+            return None;
+        }
+        let d = rules(v.focus.as_ref()?)?;
+        let (mode, _) = self.refill_mode(d, false)?;
+        v.offers
+            .iter()
+            .position(|a| a.mode.as_deref() == Some(mode))
+            .or_else(|| {
+                v.offers
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, a)| Some((i, a.amount?)))
+                    .max_by_key(|&(_, n)| n)
+                    .map(|(i, _)| i)
+            })
+    }
+
+    pub(super) fn extend_turn(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        if let Some((_, value)) = self.refill_mode(d, true) {
+            return Some(value - 5 * cost(a));
+        }
+        use trace7_rules::cards::behavior::Damage;
+        let ([Effect::GainClicks(n)], [Effect::DamageCost(Damage::Core, damage)]) =
+            (d.play, d.pay_extra)
+        else {
+            return None;
+        };
+        let r = &self.view.runner;
+        let gain = i64::from(*n) - a.click_cost.max(1);
+        let limit = r.limit - i64::from(*damage);
+        let grip = self.hand.len() as i64 - 1 - i64::from(*damage);
+        if gain <= 0
+            || limit < 3
+            || grip < 0
+            || self.response_risk(limit, self.credits - cost(a), self.steal_threat())
+        {
+            return Some(0);
+        }
+        let trigger = self.first_core_reward();
+        if trigger > 0 {
+            return Some(88 + 6 * trigger);
+        }
+        // With no damage payoff, buy time only near the end of the
+        // turn, to replenish a depleted bank or open a second attack.
+        let need = self.credits < self.money_goal() || near_win(&self.view.corp, 2);
+        Some(
+            if gain >= 2 && need && self.clicks <= 2 && limit >= 4 && grip >= 2 {
+                84
+            } else {
+                0
+            },
+        )
+    }
+
+    /// Compare actual discounted equipment with installing it directly.
+    /// Use the same price on the ensuing installation menu.
+    fn discounted_install(
+        &self,
+        id: PrintId,
+        discount: i16,
+        fee: i64,
+        charge: bool,
+    ) -> Option<i64> {
+        let c = id.card();
+        let r = &self.view.runner;
+        if self.installed(&c.id)
+            || i64::from(c.memory.unwrap_or_default()) > (r.max_memory - r.memory).max(0)
+            || c.has_subtype("console")
+                && self
+                    .rig()
+                    .any(|p| printed(p).is_some_and(|p| p.has_subtype("console")))
+        {
+            return None;
+        }
+        let rebate = if c.kind == Kind::Program {
+            self.program_discount(true)
+        } else {
+            0
+        };
+        let full = (i64::from(c.cost?) - rebate).max(0);
+        let price = (full - i64::from(discount)).max(0) + fee;
+        if price > self.credits {
+            return None;
+        }
+        let play = Offer {
+            kind: "play",
+            id: Some(id),
+            credit_cost: price,
+            ..Default::default()
+        };
+        let tool = definition(id)?;
+        let score = self.runner_play(&play, c, tool);
+        let charged = charge && tool.install_power().is_some_and(|n| n > 0);
+        // An event consumes another grip card. Only buy a useful
+        // installation, and prefer the event when it saves real money.
+        Some(if score > 0 {
+            score + 6 * (full - price + i64::from(charged)) - 4
+        } else {
+            score
+        })
+    }
+
+    pub(crate) fn open_reserve(&self, action: &Offer) -> bool {
+        action.direct_ability().is_some_and(|a| {
+            matches!(a.cost, Cost::TrashAndPay(0))
+                && matches!(
+                    a.effects(),
+                    [Effect::Runner(RunnerEffect::ReserveTop { .. })]
+                )
+        }) && rules(action)
+            .and_then(|d| self.stack_install_value(d, 0))
+            .is_some_and(|s| s > 0)
+    }
+
     /// Estimate a discounted install from the remaining registration.
     /// Require at least one affordable fresh tool in expectation.
     pub(super) fn stack_install_value(&self, d: &Definition, cost: i64) -> Option<i64> {
+        if let [Effect::Runner(RunnerEffect::InstallEquipment { discount, charge })] = d.play {
+            return Some(
+                self.hand
+                    .iter()
+                    .filter_map(|p| p.id)
+                    .filter(|id| matches!(id.card().kind, Kind::Hardware | Kind::Program))
+                    .filter_map(|id| self.discounted_install(id, *discount, cost, *charge))
+                    .max()
+                    .unwrap_or(0),
+            );
+        }
+        if let Some((count, discount)) = reserve(d) {
+            let size = self.view.runner.deck;
+            if size <= 0 {
+                return Some(0);
+            }
+            let outs: i64 = self
+                .remaining_stack()?
+                .into_iter()
+                .filter(|(id, _)| {
+                    let c = id.card();
+                    (c.kind == Kind::Program
+                        || c.kind == Kind::Resource && c.has_subtype("virtual"))
+                        && self
+                            .discounted_install(*id, discount, cost, false)
+                            .is_some_and(|score| score >= 50)
+                })
+                .map(|(_, n)| i64::from(n))
+                .sum();
+            return Some(if outs * i64::from(count) >= size {
+                102
+            } else {
+                0
+            });
+        }
         self.opponent?;
         let [Effect::TrashStackAndInstall { count, discount }] = d.play else {
             return None;
@@ -573,12 +897,30 @@ impl Seat<'_> {
     /// Once the top cards have been revealed only the live installation
     /// offers compete. Use the same valuation at the discounted price.
     fn stack_install_choice(&self, d: &Definition) -> Option<usize> {
-        self.opponent?;
-
-        let [Effect::TrashStackAndInstall { discount, .. }] = d.play else {
-            return None;
-        };
         let menu = &self.view.offers;
+        let (discount, charge) = match d.play {
+            [Effect::TrashStackAndInstall { discount, .. }] => (*discount, false),
+            [Effect::Runner(RunnerEffect::InstallEquipment { discount, charge })] => {
+                (*discount, *charge)
+            }
+            _ => {
+                let (_, discount) = reserve(d)?;
+                // The second menu returns reserved cards to the stack.
+                // Protect the same tools we would keep on a grip discard.
+                if menu
+                    .iter()
+                    .all(|a| a.kind == "select" && a.pick_purpose == Some("recover"))
+                {
+                    return menu
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, a)| !a.unselect)
+                        .min_by_key(|(_, a)| self.discard_from_grip(a))
+                        .map(|(i, _)| i);
+                }
+                (discount, false)
+            }
+        };
         if !menu
             .iter()
             .any(|a| a.kind == "select" && a.pick_purpose == Some("install"))
@@ -596,15 +938,9 @@ impl Seat<'_> {
                     return None;
                 }
                 let id = a.id?;
-                let card = id.card();
-                let cost = (i64::from(card.cost?) - i64::from(*discount)).max(0);
-                let play = Offer {
-                    kind: "play",
-                    id: Some(id),
-                    credit_cost: cost,
-                    ..Default::default()
-                };
-                let score = self.runner_play(&play, card, definition(id)?);
+                let score = self
+                    .discounted_install(id, discount, 0, charge)
+                    .unwrap_or_default();
                 Some((i, score))
             })
             .max_by_key(|(_, score)| *score)

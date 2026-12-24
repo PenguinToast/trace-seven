@@ -169,3 +169,36 @@ fn dig_above_the_hand_limit_once_for_the_missing_agenda() {
     );
     assert!(t.scored(agenda));
 }
+
+#[test]
+fn a_score_trigger_develops_a_room_instead_of_exposing_an_unfunded_agenda() {
+    let mut t = network(0, &["wage_workers", "tiered_subscription", "spin_doctor"]);
+    t.live("the_powers_that_be", "remote4");
+    let first = t.put("project_ingatan", "remote5");
+    t.game.piece_mut(first).unwrap().advancement = 3;
+    let prize = t.add("send_a_message");
+    t.add("flood_the_market");
+    let development = t.add("humanoid_resources");
+    t.game.corp.clicks = 0;
+    t.apply(Action::Score(first));
+    turn(&mut t);
+    assert!(t.in_hq(prize));
+    assert_eq!(t.site(development), "remote5");
+}
+
+#[test]
+fn draw_the_missing_remote_setup_before_banking_idle_credits() {
+    let mut t = network(6, &["tiered_subscription", "tiered_subscription"]);
+    t.add("send_a_message");
+    t.add("melies_city_luxury_line");
+    t.add("flood_the_market");
+    t.game.corp.clicks = 1;
+    let rank = |t: &Office| {
+        let v = t.observe();
+        let seat = crate::Seat::new(&v, &t.memory, t.context());
+        seat.draw_priority(v.corp.hand_size as i64) > seat.credit_priority()
+    };
+    assert!(rank(&t));
+    t.game.corp.deck.truncate(3);
+    assert!(!rank(&t));
+}

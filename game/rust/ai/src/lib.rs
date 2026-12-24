@@ -246,23 +246,6 @@ impl Seat<'_> {
         let Some(d) = rules(action) else {
             return 0;
         };
-        // A mandatory trash may not leave us without the only answer to
-        // an ice class. The later program selection cannot decline the cost.
-        if d.pay_extra
-            .iter()
-            .any(|e| matches!(e, Effect::TrashAsCost(Kind::Program)))
-        {
-            let class = |p: &Seen| rules(p).and_then(|d| d.breaker.map(|b| b.class));
-            let spare = self.rig().any(|p| {
-                printed(p).is_some_and(|c| c.kind == Kind::Program)
-                    && class(p).is_none_or(|kind| {
-                        self.rig().any(|q| q.uid != p.uid && class(q) == Some(kind))
-                    })
-            });
-            if !spare {
-                return -1;
-            }
-        }
         let price = cost(action);
         // The menu already accounts for restricted funds. Never assume
         // that the credits used to install a card can also pay for a run.
@@ -291,8 +274,25 @@ impl Seat<'_> {
         if !corp && let Some(score) = self.event_priority(d) {
             return score;
         }
+        if !corp
+            && d.pay_extra
+                .iter()
+                .any(|e| matches!(e, Effect::TrashAsCost(Kind::Program)))
+        {
+            // The same sale will be mandatory on the ensuing pick.
+            return self
+                .rig()
+                .filter_map(|p| self.program_sale(p))
+                .max()
+                .unwrap_or(-1);
+        }
         let profit = terms.credits - price;
         if profit > 1 && (!terms.lose_click || self.clicks == 1 || self.credits < 3) {
+            if !corp && terms.cash_only() {
+                // A small free payout can wait when spending now would
+                // strand a larger transaction already payable from grip.
+                return (70 + 4 * profit).min(99);
+            }
             return 114 + profit.min(10);
         }
         if terms.draw >= 2 && self.hand.len() <= 3 && (!corp || deck > 7) {
@@ -312,23 +312,12 @@ impl Seat<'_> {
     }
 
     fn rank_with_run(&self, action: &Offer, run: impl FnOnce() -> i64) -> i64 {
-        // An optional install has already been declined over this exact
-        // prefix. Reconsider once the known R&D order changes.
-        if action.kind == "ability"
-            && self.memory.knowledge.declined_install(self.view.turn)
-            && rules(action).is_some_and(|d| {
-                use trace7_rules::cards::{CorpEffect, Orders, Origin};
-                d.abilities.iter().any(|a| {
-                    matches!(
-                        a.effects(),
-                        [Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(
-                            Origin::Top(_)
-                        )))]
-                    )
-                })
-            })
+        if self.corp()
+            && action.kind == "ability"
+            && !action.early_answer
+            && let Some(rank) = self.top_install_priority(action)
         {
-            return -10;
+            return rank;
         }
         if !self.corp() && self.sacrifices_access(action) {
             return -1;
@@ -387,6 +376,7 @@ impl Seat<'_> {
             "ability" if !self.corp() && self.preserve_charge(action) => -10,
             "ability" if !self.corp() && self.local_virus_income(action) => 150,
             "ability" if !self.corp() && self.recover_income(action) => 65,
+            "ability" if !self.corp() && self.open_reserve(action) => 145,
             "ability" if !self.corp() && self.search_during_encounter(action) => 106,
             "ability" if self.view.phase == "action" && !self.corp() => self.runner_click(action),
             "ability"

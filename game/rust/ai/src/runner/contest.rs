@@ -48,7 +48,6 @@ impl Candidate {
 }
 
 impl Forecast {
-    #[cfg(test)]
     pub(super) fn candidates(&self) -> impl Iterator<Item = (PrintId, f64)> + '_ {
         self.prices.iter().map(|price| (price.id, price.chance))
     }

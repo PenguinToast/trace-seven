@@ -4,6 +4,13 @@
 use super::*;
 use trace7_rules::cards::{CorpEffect, Event, effects, orders::Rule};
 
+pub(super) fn click_refund(d: &Definition) -> Option<(i64, u8)> {
+    d.ai.iter().find_map(|h| match *h {
+        Hint::PassClicks { gain, keep_through } => Some((i64::from(gain), keep_through)),
+        _ => None,
+    })
+}
+
 mod arrival;
 mod costs;
 pub(super) mod encounters;
@@ -258,14 +265,12 @@ impl<'a> Route<'a> {
                 continue;
             }
             self.left.cash += routes::gain_on(p.id, Event::HostPassed);
-            for hint in rules(p).into_iter().flat_map(|d| d.ai) {
-                if let Hint::PassClicks { gain, keep_through } = *hint {
-                    self.left.clicks += i64::from(gain);
-                    self.gains = self.gains.saturating_add(1);
-                    if self.gains > keep_through {
-                        self.disappeared.push(&p.uid);
-                        self.left.hand += 1;
-                    }
+            if let Some((gain, keep_through)) = rules(p).and_then(click_refund) {
+                self.left.clicks += gain;
+                self.gains = self.gains.saturating_add(1);
+                if self.gains > keep_through {
+                    self.disappeared.push(&p.uid);
+                    self.left.hand += 1;
                 }
             }
         }

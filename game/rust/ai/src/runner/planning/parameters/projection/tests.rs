@@ -147,3 +147,37 @@ fn hosted_counters_cover_the_stop_but_not_entry() {
     assert_eq!(actor.hosted_odds(virus, site, guard, 1, 2), 0.);
     assert_eq!(actor.hosted_odds(virus, site, guard, 1, 3), 1.);
 }
+
+#[test]
+fn buy_coverage_for_a_closed_lane_and_a_click_refund_on_a_payable_lane() {
+    let mut p = position(
+        json!([
+            {"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]},
+            {"id":"rd","ice":[{"id":"lotus_field","rezzed":true}]}
+        ]),
+        &["gordian_blade"],
+        &[("ice_wall", 1), ("lotus_field", 1), ("project_atlas", 1)],
+    );
+    for name in ["chromatophores", "hush", "pichacao"] {
+        let mut card = p.game.runner.deck.pop().unwrap();
+        card.id = id(name).unwrap();
+        p.game.runner.hand.push(card);
+    }
+    let card = p.game.corp.deck.pop().unwrap();
+    p.game.corp.hand.push(card);
+    let v = p.observe();
+    let actor = Seat::new(&v, &p.memory, p.context());
+    let chosen = |name: &str| {
+        actor
+            .host_investment(id(name).unwrap(), 20)
+            .map(|(_, host)| host.uid.clone())
+    };
+    let wall = &actor.server("hq").ice[0];
+    assert_eq!(chosen("chromatophores"), Some(wall.uid.clone()));
+    // Blanking text leaves the wall's printed end-the-run row intact.
+    assert_eq!(chosen("hush"), None);
+    assert_eq!(
+        chosen("pichacao"),
+        Some(actor.server("rd").ice[0].uid.clone())
+    );
+}

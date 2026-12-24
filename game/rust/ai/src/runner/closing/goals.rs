@@ -48,7 +48,8 @@ pub(super) fn settle(
     // Reserve the compulsory hits in later roots before considering an
     // optional grip cost. A winning steal need not pay a subsequent hit.
     let mut bank = c.credits;
-    let reserve = seat.access_hits(site, &mut bank);
+    let hits = seat.root_hits(site, &mut bank, true);
+    let reserve = hits.later;
     let mut resolve = |face: &super::access::Face, slot: Option<&Seen>| -> Option<bool> {
         let mut possible = Seen {
             id: Some(face.print),
@@ -75,7 +76,12 @@ pub(super) fn settle(
         };
         let damage = definition
             .filter(|_| active)
-            .map_or(0, |rule| rule.access_damage(place, bank, face.advances));
+            .map_or(0, |rule| rule.access_damage(place, bank, face.advances))
+            + if slot.is_some() && agenda(card) {
+                hits.before
+            } else {
+                0
+            };
         if damage > b.funds.cards {
             return None;
         }

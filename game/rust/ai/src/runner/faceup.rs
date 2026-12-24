@@ -4,13 +4,35 @@ use super::economy::Income;
 use super::*;
 use trace7_rules::{
     Event,
-    cards::{effects, preventable_damage},
+    cards::{behavior::Damage, effects, preventable_damage},
+    observation::Orientation,
 };
 
 #[derive(Default)]
 struct Penalty {
-    damage: i64,
+    hits: [i64; 3],
     tags: i64,
+}
+
+#[derive(Default)]
+pub(crate) struct AccessHits {
+    /// Applied when the Runner accesses the faceup agenda, before victory.
+    pub before: i64,
+    /// Funded hits from the remaining roots. An immediate win skips these.
+    pub later: i64,
+}
+impl AccessHits {
+    pub fn total(&self) -> i64 {
+        self.before + self.later
+    }
+}
+
+fn open_agenda(site: &Server) -> Option<PrintId> {
+    site.root.iter().find_map(|p| {
+        p.id.filter(|id| {
+            id.card().kind == Kind::Agenda && p.orientation != Some(Orientation::Facedown)
+        })
+    })
 }
 
 impl Seat<'_> {
@@ -18,26 +40,106 @@ impl Seat<'_> {
         let mut cost = Penalty::default();
         for effect in effects(self.view.corp.active_identity?, Event::FaceupAgendaAccessed) {
             match effect {
-                Effect::Damage(_, n) => cost.damage += i64::from(n),
+                Effect::Damage(kind, n) => cost.hits[kind as usize] += i64::from(n),
                 Effect::Tag(n) => cost.tags += i64::from(n),
                 _ => (),
             }
         }
-        (cost.tags > 0 || cost.damage > 0).then_some(cost)
+        (cost.tags > 0 || cost.hits != [0; 3]).then_some(cost)
     }
 
     /// A previously exposed facedown agenda is remembered separately in
     /// seen_id or memory. Only the faceup root can trigger this penalty.
     pub(super) fn faceup_damage(&self, site: &Server) -> i64 {
-        if site
-            .root
-            .iter()
-            .any(|p| p.id.is_some_and(|id| id.card().kind == Kind::Agenda))
-        {
-            self.faceup_cost().map_or(0, |cost| cost.damage)
-        } else {
-            0
+        if open_agenda(site).is_none() {
+            return 0;
         }
+        self.root_hits(site, &mut 0, true).before
+    }
+
+    /// Spend the Corp's bank and the Runner's visible damage counters
+    /// once. At a live steal the agenda's own access effects have resolved.
+    pub(crate) fn root_hits(
+        &self,
+        site: &Server,
+        bank: &mut i64,
+        before_agenda: bool,
+    ) -> AccessHits {
+        let mut first = [0; 3];
+        if before_agenda
+            && open_agenda(site).is_some()
+            && let Some(p) = self.faceup_cost()
+        {
+            first = p.hits;
+        }
+        let mut all = first;
+        for p in site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
+            if let Some(hit) = rules(p).and_then(Definition::rezzed_damage)
+                && *bank >= i64::from(hit.credits)
+            {
+                all[hit.kind as usize] += i64::from(hit.amount);
+                *bank -= i64::from(hit.credits);
+            }
+        }
+        let mut damage = AccessHits::default();
+        for kind in [Damage::Net, Damage::Core, Damage::Meat] {
+            let i = kind as usize;
+            if all[i] > 0 {
+                let cover = self.access_shield(kind, all[i]);
+                let before = (first[i] - cover).max(0);
+                damage.before += before;
+                damage.later += all[i] - cover - before;
+            }
+        }
+        damage
+    }
+
+    /// The Runner can take the agenda first. Only a payable winning
+    /// steal avoids the rest of the breach. A hidden agenda remains a guess.
+    pub(super) fn fatal_open_access(
+        &self,
+        site: &Server,
+        mut bank: i64,
+        grip: i64,
+        funds: i64,
+        clicks: i64,
+        steal: bool,
+    ) -> bool {
+        if open_agenda(site).is_none()
+            || self.flatline_blocked()
+            || self.breach_reward(&site.id).is_some()
+        {
+            return false;
+        }
+        let damage = self.root_hits(site, &mut bank, true);
+        if grip < damage.before {
+            return true;
+        }
+        grip < damage.total()
+            && !(steal
+                && self.visible_win(site)
+                && self.known_steal_cost(site).is_some_and(|price| {
+                    price.cards <= grip && price.clicks <= clicks && price.credits <= funds
+                }))
+    }
+
+    pub(crate) fn fatal_open_arrival(&self, site: &Server, grip: i64) -> bool {
+        let Some(run) = &self.view.run else {
+            return false;
+        };
+        if run.no_access || open_agenda(site).is_none() {
+            return false;
+        }
+        self.success_budget(grip).is_some_and(|b| {
+            self.fatal_open_access(
+                site,
+                self.view.corp.credits,
+                b.funds.cards,
+                b.funds.cash + b.funds.temporary,
+                self.clicks,
+                !run.no_steal,
+            )
+        })
     }
 
     // If the opposing registration is private, leave room for one
@@ -86,19 +188,17 @@ impl Seat<'_> {
             if !site.ice.is_empty() {
                 continue;
             }
-            let Some(root) = site
-                .root
-                .iter()
-                .filter_map(|p| p.id)
-                .find(|p| p.card().kind == Kind::Agenda)
-            else {
+            let Some(root) = open_agenda(site) else {
                 continue;
             };
             let prize = crate::prizes::prize(root, true)? as i64;
             let wins = near_win(&v.runner, prize);
             let must_contest = wins || near_win(&v.corp, prize);
             let fee = cost(a);
-            if hand < penalty.damage {
+            let mut bank = v.corp.credits;
+            let hits = self.root_hits(site, &mut bank, true);
+            let required = if wins { hits.before } else { hits.total() };
+            if hand < required {
                 return basic("draw");
             }
             if definition(root).is_some_and(|d| d.steal_trash.is_some())
@@ -116,7 +216,7 @@ impl Seat<'_> {
                     .filter(|(_, a)| {
                         a.id.is_some_and(|id| {
                             id.card().kind == Kind::Program
-                                && hand - 1 - self.install_core(id) >= penalty.damage
+                                && hand - 1 - self.install_core(id) >= required
                         })
                     })
                     .filter(|(_, a)| a.click_cost < self.clicks && cost(a) + fee <= self.credits)
@@ -135,7 +235,7 @@ impl Seat<'_> {
                 return basic("draw").or_else(|| basic("credit"));
             }
             if spare > 0 && self.level == ARCHITECT {
-                let reserve = clear + self.post_steal_reserve(prize, hand - penalty.damage);
+                let reserve = clear + self.post_steal_reserve(prize, hand - required);
                 if self.credits < reserve {
                     let payout = options
                         .iter()
@@ -144,7 +244,7 @@ impl Seat<'_> {
                         .filter(|(_, p)| {
                             p.clicks <= spare
                                 && p.credits - p.cost > p.clicks
-                                && hand - 1 + p.draw >= penalty.damage
+                                && hand - 1 + p.draw >= required
                         })
                         .max_by_key(|(_, p)| p.credits - p.cost);
                     if let Some((slot, p)) = payout

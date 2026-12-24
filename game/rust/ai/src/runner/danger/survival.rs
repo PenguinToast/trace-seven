@@ -53,28 +53,13 @@ impl Seat<'_> {
             self.central_danger("hq", grip).is_some() || self.central_danger("rd", grip).is_some()
         } else {
             let mut bank = self.view.corp.credits;
-            let hit = self.access_hits(site, &mut bank);
+            let hit = self.root_hits(site, &mut bank, true).total();
             let need = hit + SiteTax::active(site).grip;
             hit > 0 && grip < need && need < grip + self.clicks
         };
         (danger && self.clicks >= 2 && r.deck > 0 && grip < r.limit)
             .then(|| self.view.offers.iter().position(|a| a.kind == "draw"))
             .flatten()
-    }
-
-    /// Reserve the cost of visible access abilities in order. An opponent
-    /// with only enough credits for one hit cannot afford a second one.
-    pub(crate) fn access_hits(&self, site: &Server, bank: &mut i64) -> i64 {
-        let mut hits = 0;
-        for p in site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
-            if let Some(hit) = rules(p).and_then(Definition::rezzed_damage)
-                && *bank >= i64::from(hit.credits)
-            {
-                hits += i64::from(hit.amount);
-                *bank -= i64::from(hit.credits);
-            }
-        }
-        hits
     }
 
     pub(crate) fn last_access_risk(&self, site: &Server, grip: i64) -> bool {
@@ -97,9 +82,12 @@ impl Seat<'_> {
         let grip = funds.cards;
         let trap = self.central_danger(&site.id, grip);
         let mut bank = self.view.corp.credits;
-        let installed = self.access_hits(site, &mut bank);
+        let installed = self.root_hits(site, &mut bank, true).total();
         let reserve = SiteTax::active(site).grip;
         if trap.is_none() && (installed == 0 || installed + reserve <= grip) {
+            return false;
+        }
+        if !run.no_steal && self.visible_win(site) && self.win_on_this_breach(site, funds) {
             return false;
         }
         if self.clicks > 1 && (grip < r.limit || grip < installed + reserve) {
@@ -124,17 +112,23 @@ impl Seat<'_> {
     }
 
     pub(crate) fn protect_next_attack(&self, a: &Offer) -> Option<i64> {
-        if self.corp()
-            || self.opponent.is_none()
-            || self.view.active != trace7_rules::Side::Corp
-            || self.view.corp.clicks != 0
-        {
+        if self.corp() || self.view.active != trace7_rules::Side::Corp {
             return None;
         }
         let answer = a.answer?;
         let d = rules(self.view.focus.as_ref()?)?;
         let terms = d.timing.preventable_damage?;
         let grip = self.hand.len() as i64;
+        let (hit, armor) = self.damage_offer_hit(terms);
+        // An immediate flatline is public even with no registered
+        // deck and before the Corp's last click. A printed yes/no
+        // can lack the generic prevention purpose.
+        if grip + armor < hit && !self.flatline_blocked() {
+            return Some(if answer { 135 } else { 5 });
+        }
+        if self.opponent.is_none() || self.view.corp.clicks != 0 {
+            return None;
+        }
         let wins = |cash: i64, cards: i64, clicks: i64| {
             self.view.servers.iter().any(|site| {
                 if site.ice.iter().any(|ice| !ice.rezzed) || !self.visible_win(site) {
@@ -156,7 +150,6 @@ impl Seat<'_> {
         // The Corp's damage increase applies before interrupts on its turn.
         // First-hit armor may already be spent by the final click. Only
         // decline a guaranteed buyout if the full hit leaves a winning line.
-        let (hit, _) = self.damage_offer_hit(terms);
         let pay = grip < hit
             || !wins(self.credits, grip - hit, 4)
             || (0..=3).any(|bank| {
