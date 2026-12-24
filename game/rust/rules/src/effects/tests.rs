@@ -733,6 +733,41 @@ fn wagers_do_not_debit_the_pool_or_change_the_opponents_view_before_the_guess() 
 }
 
 #[test]
+fn wager_funding_waits_for_the_guess_and_settles_before_the_payout() {
+    let mut g = table();
+    let bank = install(&mut g, "net_mercur");
+    g.piece_mut(bank).unwrap().credits = 1;
+    let card = printed(&mut g, "push_your_luck");
+    g.apply(card).unwrap();
+    // Keep the Stealth credit when paying to play the event.
+    g.apply(Action::Funding(0)).unwrap();
+    let pool = g.runner.credits;
+    g.apply(Action::Bid(1)).unwrap();
+    assert_eq!(g.side, Corp);
+    assert!(g.funding.is_none());
+    assert_eq!(g.piece(bank).unwrap().credits, 1);
+    assert_eq!(g.runner.credits, pool);
+
+    for odd in [true, false] {
+        let mut guessed = restore(&g);
+        guessed.apply(Action::Answer(odd)).unwrap();
+        assert_eq!(guessed.side, Runner);
+        assert_eq!(guessed.runner.credits, pool);
+        for used in [0, 1] {
+            assert!(guessed.actions().contains(&Action::Funding(used)));
+            let mut paid = restore(&guessed);
+            paid.apply(Action::Funding(used)).unwrap();
+            assert_eq!(paid.piece(bank).unwrap().credits, 1 - used);
+            assert_eq!(
+                paid.runner.credits,
+                pool + used - 1 + if odd { 0 } else { 2 }
+            );
+            assert!(paid.funding.is_none());
+        }
+    }
+}
+
+#[test]
 fn an_offered_run_can_be_refused_but_an_accepted_run_cannot_be_abandoned() {
     let mut g = table();
     let uid = g.corp.hand[0].uid;

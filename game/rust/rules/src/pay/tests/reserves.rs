@@ -69,6 +69,53 @@ fn a_current_owns_its_run_only_reserve_and_refills_on_later_runner_turns() {
     }
 }
 
+fn current_and_program(print: &str, bank: &str) -> (Game, Uid, Uid) {
+    let mut g = table();
+    let id = crate::id(print).unwrap();
+    g.runner.hand[0].id = id;
+    g.apply(Action::Play {
+        uid: g.runner.hand[0].uid,
+        cost: id.card().cost.unwrap(),
+    })
+    .unwrap();
+    if g.phase == Phase::Response {
+        g.apply(Action::Continue).unwrap();
+        g.apply(Action::Continue).unwrap();
+    }
+    let program = loaded(&mut g, bank, 2);
+    let breaker = put(&mut g, "carmen");
+    g.runner.credits = 0;
+    g.apply(Action::Run("hq".into())).unwrap();
+    (g, program, breaker)
+}
+
+#[test]
+fn central_only_credits_are_spent_before_a_recurring_current() {
+    for print in ["net_celebrity", "reboot_net_celebrity"] {
+        let (mut g, cezve, breaker) = current_and_program(print, "cezve");
+        ability_balance(&mut g, breaker, 1).unwrap();
+        assert!(g.funding.is_none());
+        assert_eq!(g.piece(cezve).unwrap().credits, 1, "{print}");
+        assert_eq!(g.current(Runner).unwrap().credits, 1);
+    }
+}
+
+#[test]
+fn choosing_between_program_and_run_credits_waits_for_the_runner() {
+    for print in ["net_celebrity", "reboot_net_celebrity"] {
+        let (mut g, multithreader, breaker) = current_and_program(print, "multithreader");
+        ability_balance(&mut g, breaker, 1).unwrap();
+        assert!(g.funding.is_some(), "{print}");
+        for from_program in [0, 1] {
+            let mut split = restore(&g);
+            resume(&mut split, from_program).unwrap();
+            let remaining = split.piece(multithreader).unwrap().credits;
+            assert_eq!(remaining, 2 - from_program);
+            assert_eq!(split.current(Runner).unwrap().credits, from_program);
+        }
+    }
+}
+
 #[test]
 fn an_endorsement_can_decline_then_pay_exactly_three_installments() {
     let mut g = table();

@@ -3750,10 +3750,14 @@ impl Game {
             }
             (Effect::Wager(Some(n)), Action::Answer(odd)) => {
                 let won = self.reveal_wager(n, crate::WagerGuess::Parity { odd });
-                crate::pay::ability_pay(self, source, n)?;
+                // Only the amount is sealed. As with an exact guess, settle
+                // the mandatory bill after reveal. A funding choice can pause
+                // the queue, so the prize cannot pay for its own wager.
                 if won {
-                    self.card_gain(source, Runner, n.checked_mul(2).ok_or("Credit limit")?)?;
+                    let prize = n.checked_mul(2).ok_or("Credit limit")?;
+                    self.effects(Runner, source, &[Effect::Gain(prize)])?;
                 }
+                crate::pay::ability_balance(self, source, n)?;
             }
             (Effect::Psi(bid), Action::Bid(n)) => {
                 crate::psi::commit(self, source, bid, respondent, n, event)?

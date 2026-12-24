@@ -562,18 +562,19 @@ pub(super) fn suggest(
     const UPKEEP: u8 = 2;
     let accounts = &sources[assigned.len()..];
     let running = g.active_run().is_some();
-    // A resource that starts a run keeps its unspent hosted credits.
-    // Only credits on an event expire with the resolving event.
-    let event = |uid| {
-        g.piece(uid)
-            .is_some_and(|p| p.id.card().kind == crate::Kind::Event)
-    };
     let stealth = accounts.iter().any(|a| a.stealth) && needs_stealth(g, purpose);
     let pool = accounts.last().is_some_and(|p| p.source == Source::Pool);
     let tradeoff = install_tradeoff(g, purpose, sources, assigned, owed);
     let mut ask = tradeoff || stealth && accounts.iter().any(|a| !a.stealth);
     let mut parts = Vec::new();
     for (i, a) in accounts.iter().enumerate() {
+        // A Current stays in the resolving zone, but its recurring credits
+        // survive the run and compete with other restricted sources.
+        let expiring_event = |uid| {
+            !a.recurring
+                && g.piece(uid)
+                    .is_some_and(|p| p.id.card().kind == Kind::Event)
+        };
         let rank = match a.source {
             Source::Run => 0,
             Source::Pool => 5,
@@ -588,13 +589,13 @@ pub(super) fn suggest(
                                 .next()
                                 .is_some())) =>
             {
-                if event(uid) {
+                if expiring_event(uid) {
                     6
                 } else {
                     RESERVED_STEALTH + u8::from(!a.recurring)
                 }
             }
-            Source::Card(uid) if event(uid) => 1,
+            Source::Card(uid) if expiring_event(uid) => 1,
             Source::Card(_) => ORDINARY + u8::from(!a.recurring),
         };
         let excess = a.excess(g);

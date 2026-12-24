@@ -401,6 +401,14 @@ price and progress. The reader rejects an incompatible unfinished contract
 before another debit. Smart timing chooses from the same rules and keeps
 its preferences private. A change of settings never replays a prior pass.
 
+The [payment planner](rules/src/pay/accounts.rs) first checks which sources
+can cover the bill. It compares their [spending restrictions](cards/src/bonuses.rs)
+to spend narrower credits first. A recurring Current stays available across
+runs, so it competes with other recurring sources. If spending one credit
+instead of another would give up different uses, the player chooses the
+split. For a secret wager the amount stays hidden until the guess. The
+Runner settles the bill before receiving any winnings.
+
 Collect simultaneous reactions before applying timing policy. Each eligible
 copy in a server root contributes a separate [instruction](rules/src/triggers.rs).
 Keep the event and its subject attached through ordering and restore. A
