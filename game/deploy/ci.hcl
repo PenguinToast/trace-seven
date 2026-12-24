@@ -9,6 +9,12 @@ target "integration-ci" {
   output     = ["type=docker"]
 }
 
+target "native-tests" {
+  dockerfile = "game/deploy/Dockerfile"
+  target     = "native-tests"
+  output     = ["type=cacheonly"]
+}
+
 target "native" {
   dockerfile = "game/deploy/Dockerfile"
   target     = "runtime"

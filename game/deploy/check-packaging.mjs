@@ -141,6 +141,11 @@ check('Native compiler', compiler, ['rust/assets/browser.json',
 ])
 if ([...compiler.files].some(file => script.test(file)) || /\b(?:bun|node)\b/.test(compiler.command))
   throw Error('The native compiler must build independently of JavaScript and TypeScript')
+check('Native tests', at('native-tests', 'cargo test'), [
+  ...files.filter(file => /^rust\/live\/tests\/recovery\/(?:play_line\.rs|prior\.json)$/.test(file) ||
+    /^rust\/archive\/tests\/recovery(?:\.rs|\/(?:.*\.rs|owner_forks\.json))$/.test(file)),
+  'tests/recovery/positions.br', 'tests/recovery/cases.json',
+])
 check('Native version stamp', stages.get('native-site'), ['version.ts'])
 const runtime = stages.get('runtime')
 check('Production', runtime, ['server/releaseNotes.json', ...files.filter(f => f.startsWith('data/languages/'))])

@@ -221,7 +221,7 @@ WORKDIR /srv/netrunner/game
 RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev pkg-config rsync \
     && rm -rf /var/lib/apt/lists/*
 # The compiler consumes the reviewed browser allowlist and SQL directly.
-COPY --link --exclude=asset-config.ts game/rust/ ./rust/
+COPY --link --exclude=asset-config.ts --exclude=archive/tests --exclude=live/tests game/rust/ ./rust/
 COPY --link game/engine/cardPool2026.json ./engine/
 COPY --link game/heist/corpLists.json game/heist/runners.json ./heist/
 COPY --link game/puzzles/catalog.json game/puzzles/expansion.json ./puzzles/
@@ -238,6 +238,22 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
         --locked --release -p trace7-server -p trace7-database --bin trace7-server --bin trace7-init \
         --features trace7-server/native-push,trace7-server/native-metrics && \
     install -D -t /export /build/target/release/trace7-server /build/target/release/trace7-init
+
+# Exercise the same feature set on every release, including the migration
+# ledger and frozen replay corpus. Reuse optimized dependencies and skip
+# optimizing the server test harness. The shipped binary is already built.
+FROM native-compiler AS native-tests
+COPY --link game/rust/archive/tests/ ./rust/archive/tests/
+COPY --link game/rust/live/tests/recovery/ ./rust/live/tests/recovery/
+COPY --link game/tests/recovery/positions.br game/tests/recovery/cases.json ./tests/recovery/
+RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=trace7-native-${TARGETARCH},target=/build,sharing=locked \
+    rsync --recursive --checksum --delete ./ /build/game/ && \
+    cargo test --manifest-path /build/game/rust/Cargo.toml --target-dir /build/target \
+        --locked --release -p trace7-server -p trace7-database -p trace7-archive \
+        --config profile.release.package.trace7-server.opt-level=0 \
+        --features trace7-server/native-push,trace7-server/native-metrics \
+        --lib --bin trace7-server --test recovery -- --quiet
 
 FROM debian:bookworm-slim AS native-runtime
 WORKDIR /srv/netrunner/game

@@ -18,10 +18,6 @@ on:
         description: Build, test and seed the public registry without deploying
         type: boolean
         default: false
-      first_cutover:
-        description: Wait for the operator to drain TypeScript and stage the Rust commands before deployment
-        type: boolean
-        default: false
 
 permissions: {}
 
@@ -162,12 +158,29 @@ jobs:
       - name: Stop the integration build monitor
         cancel: watch-build
 
-      - name: Test reference and release servers with disposable PostgreSQL
+      - name: Test Rust recovery and both servers with disposable PostgreSQL
+        timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
           docker network create game-tests >/dev/null
-          trap 'docker rm -fv game-db >/dev/null; docker network rm game-tests >/dev/null' EXIT
+          # Reuse the release compiler cache while PostgreSQL runs. Stream
+          # BuildKit logs and require both checks before publishing anything.
+          cleanup() {
+            if [[ -n ${native_pid:-} ]]; then
+              kill "$native_pid" 2>/dev/null || :
+              wait "$native_pid" || :
+            fi
+            docker rm -fv game-smoke-a game-smoke-b >/dev/null 2>&1 || :
+            docker rm -fv game-db >/dev/null
+            docker network rm game-tests >/dev/null
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          timeout --kill-after=15s 14m docker buildx bake --builder "$CI_BUILDER" \
+            -f game/deploy/ci.hcl --progress=plain native-tests &
+          native_pid=$!
           docker run -d --name game-db --network game-tests \
             -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16-alpine >/dev/null
           for attempt in {1..60}; do
@@ -190,7 +203,6 @@ jobs:
           docker run --rm --network game-tests --read-only --cap-drop=ALL \
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
             netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
-          trap 'docker rm -fv game-smoke-a game-smoke-b >/dev/null 2>&1 || :; docker rm -fv game-db >/dev/null; docker network rm game-tests >/dev/null' EXIT
           for name in game-smoke-a game-smoke-b; do
             mode=packed
             if [ "$name" = game-smoke-b ]; then mode=r2; fi
@@ -253,6 +265,7 @@ jobs:
               netrunner-integration:ci ./tests/server/node ./deploy/check-native.mjs "$2"
           }
           legacy=$(probe game-smoke-b legacy)
+          pending=$(probe game-smoke-b legacy)
 
           # Exercise both a clean installation and an upgrade of the actual
           # reference database before admitting either release replica.
@@ -300,6 +313,22 @@ jobs:
           printf '%s' "$legacy" | probe game-smoke-a transferred
           unset legacy
           test "$(native_count)" = 1
+          # The second guest has never reconnected. Run the hosted tools as
+          # the restricted login while both serving replicas retain leases.
+          online() {
+            docker run --rm "${runtime[@]}" /usr/local/bin/trace7-server "$1"
+          }
+          online --backfill-active
+          test "$(native_count)" = 2
+          online --backfill-archives
+          online --check-archives
+          test "$(docker exec game-db psql -U postgres -d game -Atc \
+            "SELECT count(*) FROM native_archives WHERE kind='match'")" = 2
+          online --backfill-active
+          online --backfill-archives
+          check_leases
+          printf '%s' "$pending" | probe game-smoke-b transferred
+          unset pending
           probe game-smoke-a start | probe game-smoke-b resume
           check_leases
           init_native game
@@ -308,6 +337,10 @@ jobs:
           offline --check-saves
           offline --check-legacy
           offline --import-active
+          status=0
+          wait "$native_pid" || status=$?
+          unset native_pid
+          exit "$status"
 
       - name: Pass media checksums and generated files to the deployment runner
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
@@ -429,13 +462,6 @@ jobs:
       - name: Check candidate assets on both public CDNs
         if: steps.static-publish.outputs.active == 'true'
         run: python3 -B game/deploy/check_public_media.py --pre-cutover "$RUNNER_TEMP/trace7-static-manifest.json"
-      - name: Wait for the TypeScript writer handoff
-        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only && inputs.first_cutover
-        env:
-          TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
-          TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
-          TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
-        run: python3 -B game/deploy/push_release.py --wait-for-handoff
       - name: Deploy tested image to Trace Seven
         id: deploy
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only

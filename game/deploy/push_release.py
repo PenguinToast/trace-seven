@@ -53,7 +53,7 @@ def native_containers(deployment):
         if (command != [executable] and not default_game) or container.get("args", []) != []:
             raise WorkloadError(
                 f"Configure {name} to run {executable} with no arguments before promoting the Rust image. "
-                "Follow the first-cutover procedure in game/deploy/README.md."
+                "See deployment prerequisites in game/deploy/README.md."
             )
         result.append(container)
     return result
@@ -156,26 +156,6 @@ def release_client():
     return request, reply["status"]["token"]
 
 
-def wait_for_handoff():
-    """Read only. The separate deployment step gets its own short-lived token."""
-    request, token = release_client()
-    deadline = time.monotonic() + 480
-    while time.monotonic() < deadline:
-        deployment = request("GET", DEPLOYMENT, token)
-        status = deployment.get("status", {})
-        if (deployment["spec"]["replicas"] == 0
-                and status.get("observedGeneration", 0) >= deployment["metadata"]["generation"]
-                and not status.get("replicas") and not status.get("terminatingReplicas")):
-            try:
-                native_containers(deployment)
-            except WorkloadError:
-                pass  # The operator stages the commands only after the old pod exits.
-            else:
-                return
-        time.sleep(3)
-    raise TimeoutError("Timed out waiting for zero replicas and the Rust commands. Release intent unchanged.")
-
-
 def deploy(*, confirm_ready=False):
     # The dashboard checkout imports the Kubernetes helpers above without the release tools.
     from media_store import PRIVATE, Store
@@ -215,16 +195,10 @@ if __name__ == "__main__":
     from bundle_image import BundleError
 
     parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--confirm-ready", action="store_true",
-                      help="Verify the live rollout and finalize its private recovery record.")
-    mode.add_argument("--wait-for-handoff", action="store_true",
-                      help="Wait for the operator to drain TypeScript and stage Rust at zero replicas.")
+    parser.add_argument("--confirm-ready", action="store_true",
+                        help="Verify the live rollout and finalize its private recovery record.")
     args = parser.parse_args()
     try:
-        if args.wait_for_handoff:
-            wait_for_handoff()
-            raise SystemExit(0)
         outcome = deploy(confirm_ready=args.confirm_ready)
         print("Recovery record:" if args.confirm_ready else "Trace Seven release:", outcome)
         if output := os.environ.get("GITHUB_OUTPUT"):

@@ -8,6 +8,11 @@
 !game/rust/*/Cargo.toml
 !game/rust/*/build.rs
 !game/rust/live/examples/coverage.rs
+!game/rust/live/tests/recovery/play_line.rs
+!game/rust/live/tests/recovery/prior.json
+!game/rust/archive/tests/recovery.rs
+!game/rust/archive/tests/recovery/*.rs
+!game/rust/archive/tests/recovery/owner_forks.json
 !game/rust/*/src/**/*.rs
 !game/rust/*/src/**/*.sql
 !game/rust/*/src/**/*.json

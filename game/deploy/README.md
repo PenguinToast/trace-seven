@@ -3,7 +3,7 @@
 Build from the repository root with the release media available.
 
 ```sh
-docker buildx bake -f game/deploy/ci.hcl integration-ci native
+docker buildx bake -f game/deploy/ci.hcl integration-ci native native-tests
 ```
 
 The `native` Bake target builds the Dockerfile’s default `runtime` as
@@ -15,85 +15,77 @@ The release contains neither a JavaScript runtime nor the offline media catalog.
 
 The separate `netrunner-integration:ci` image retains the TypeScript reference
 suite and the external Node test client. The [release workflow](../../.github/workflows/production.yml)
-runs the suite against disposable PostgreSQL and leaves a guest's Corp hand
-at a pending decision on the reference server. It checks that a running
+runs the suite against disposable PostgreSQL and leaves two guests at
+pending Corp decisions on the reference server. It checks that a running
 writer blocks the upgrade, stops both reference servers, then exercises
 the initializer on empty and existing databases. After a dry run, two
-Rust replicas start with the guest's game still in TypeScript storage.
-The first authenticated reconnect transfers it. The workflow checks the
-resulting saves and reruns the optional importer.
-The [probe](check-native.mjs) verifies the hand and submits the guest's
-first move using a fresh Rust offer. It also checks proxy admission, served
+Rust replicas start with both games still in TypeScript storage.
+The first guest's reconnect transfers one game. The online backfill
+transfers the other and archives both. CI repeats the jobs and verifies
+the recordings. The [probe](check-native.mjs) verifies each hand and
+submits a move using a fresh Rust offer. It also checks proxy admission, served
 CSP hashes, media redirects, WebSocket login and a new game reopened on
 a second replica. The synthetic credentials stay in the test shell and
 stdin pipes. The workflow reruns the initializer with both restricted
 replicas holding their shared leases.
 
-## First cutover from TypeScript
+The `native-tests` target also runs the Rust server, database and archive
+unit tests and frozen recording checks. The deployment controller accepts
+only Rust command overrides. Run `/usr/local/bin/trace7-init` with the
+owner's database URL and `GAME_RUNTIME_ROLE` in the initializer. Leave
+`PUBLIC_ORIGIN` unset there. The application uses the restricted login.
+Keep normal rolling updates enabled for additive migrations.
 
-Rust [converts solo games on first resume](../rust/README.md#existing-live-games).
-The first release needs one short writer handoff. **No bulk save import is
-required.** Even at one desired replica, a rolling replacement can route
-new connections to Rust while an old TypeScript socket still submits moves.
+Schema 27 fenced earlier writers. Keep the original signing key and
+preserve new writes when planning a rollback. Older TypeScript images
+cannot serve the current database.
 
-### Before publishing main
+## Online upgrade from schema 27
 
-* Keep `TRACE7_DEPLOY_ENABLED` disabled until the operator is ready. A
-  manual `mirror_only` run builds and tests the rehearsal image. Record
-  the commit and digest. Check the actual release digest separately,
-  since each run embeds its own release number.
-* Run `trace7-server --check-legacy` with read-only access while TypeScript
-  is serving. Investigate blocked games. Rehearse the switch on a restored
-  copy and [resume a pending guest decision](check-native.mjs). Verify a
-  fresh move and reconnect. Keep the database and signing key together.
-* In infrastructure, include `native_matches`, `native_steps`, `native_rooms`
-  and `native_bootstrap` in restore and monitoring checks. Allow for their
-  heaps and TOAST relations in the tuple sampler and `trace7-probes`.
-  Accept both pre-switch and current backups. Verify the restored key
-  without printing it. Check dashboards and scrape health.
-* Arrange a one-time stop-before-start deployment of the game. Pre-pull
-  the image if possible. Keep PostgreSQL, the release controller and
-  admission guard running. The default surge rollout cannot complete
-  this first switch because the initializer must acquire the old writer's
-  lease before Rust can become ready.
+Before applying [migration 28](../rust/database/sql/native_archives.sql),
+verify a schema 27 restore including the signing key. Check disk headroom
+for both copies and WAL. Include `native_archives` in backup verification
+and [storage sampling](../monitoring/README.md#storage-checks-during-the-rust-rollout)
+for schema 28 and later. Earlier backups lack this table.
 
-### Transfer and activation
+Use an ordinary rolling update. The owner initializer adds the archive
+table and grants the game login `SELECT` and `INSERT` while the previous
+Rust runtime can still serve. Verify version 28 with minimum runtime 27
+and a fresh storage sample. The migration leaves the source records in
+place. An empty archive table immediately after installation is expected.
 
-Once rehearsal passes, enable the deploy gate for a manual production run
-on the same main commit with `first_cutover=true` and `mirror_only=false`.
-Keep main stable. Wait for **Wait for the TypeScript writer handoff** after
-the mirror and CDN checks. This read-only step gives the operator 480 seconds
-to complete steps 1 and 2. A timeout leaves release intent unchanged.
-Check the actual mirror digest before draining. Stage the new commands
-only after verifying that the old pod has exited. This releases the hold.
-The next step uses a fresh token and checks the commands again.
+Run these jobs serially using the **same digest** and restricted database
+login as the ready game. Supply only `DATABASE_URL`, `PUBLIC_ORIGIN` and
+`GAME_MULTI_ACTIVE=1`. The online commands take the shared writer lease
+and require a completed room bootstrap. Rehearse on an isolated restore
+first. Track database space, WAL, job memory, latency and errors.
 
-1. Confirm a recoverable backup and pause automatic restarts of the old
-   game. Drain the game and wait for the TypeScript pod to terminate.
-   Keep the game at zero replicas while changing commands and image
-   selection if the infrastructure controller applies them separately.
-2. Set the `init-schema` command to `["/usr/local/bin/trace7-init"]`. Give
-   only this container the owner's `DATABASE_URL` and `GAME_RUNTIME_ROLE`.
-   Keep `PUBLIC_ORIGIN` unset there. Use the default command for `game`
-   or set `["/usr/local/bin/trace7-server"]`. Clear both argument lists.
-   Keep the unprivileged game login and `GAME_MULTI_ACTIVE=1`.
-3. Activate the tested release through the controller. Confirm the same
-   selected digest for both containers and start one replica. The
-   [release client](push_release.py) allows 480 seconds for readiness.
-   The initializer applies additive migration 26 and takes an exclusive
-   writer lease for migration 27. A live old writer blocks the upgrade.
-   Wait for it to exit and retry. Never bypass this check.
-4. Verify health, guest resume, a saved move after reconnect, private
-   replay access and lobby discovery. The first boot transfers waiting
-   and active multiplayer tables. Solo games still awaiting first resume
-   are expected in the inventory. Restore ordinary rolling updates for
-   subsequent Rust releases.
+```sh
+trace7-server --check-legacy
+trace7-server --backfill-active
+trace7-server --check-legacy
+trace7-server --check-saves
+trace7-server --backfill-archives
+trace7-server --check-archives
+```
 
-Before migration 27 commits, the managed TypeScript runtime can still
-start. After commit the schema rejects it, even if nobody has opened a
-game. Prefer fixing the Rust service in place. Returning to TypeScript
-would require restoring a consistent pre-switch backup, losing any newer
-activity. There is no reverse replication.
+Retry contested games and require zero eligible, blocked or missing
+records. The active job uses the same locks and validation as resume.
+The [archive job](../rust/server/src/native/recordings/backfill.rs)
+retains raw match and room documents, seats, puzzle editions, decision
+memory and every branch, including tombstones. It verifies the converted
+Postcard frames, authenticates each recording and compares it with a
+database readback. A duplicate must match exactly. Closed rooms remain
+historical. Playback-only games never acquire invented playable states.
+
+Each comparison has a per-record snapshot. A later signup, Heist change
+or report pin can make an earlier comparison stale. The server checks
+access against the current seats and grants before opening an archive.
+It uses the original frames for games awaiting conversion or with changed
+metadata. An invalid signature stops playback. Retain the originals until
+a final synchronized comparison, permission checks and a verified restore
+of both copies. Stop on any discrepancy. Never use the offline importer
+with live writers.
 
 ## Deployment prerequisites
 
