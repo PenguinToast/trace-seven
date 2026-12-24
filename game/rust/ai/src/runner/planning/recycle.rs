@@ -434,22 +434,65 @@ impl Seat<'_> {
         if self.hand.iter().any(|q| q.id == Some(id)) {
             return None;
         }
-        let (run, name, _) = self.widening_event(id)?;
-        let site = self.server(name);
-        let v = self.view;
-        let (fee, tax) = runs::entry_fees(v, site, true, false);
-        let fee = fee + setup + i64::from(id.card().cost?);
-        if fee > self.credits || tax + clicks > self.clicks {
+        use trace7_rules::cards::{Target, selection::Instead};
+        let d = definition(id)?;
+        let [Effect::StartRun(run)] = d.play else {
+            return None;
+        };
+        let widening = self.widening_event(id);
+        // A profitable run remains useful even when no central breach
+        // can widen. Reuse the approach and optional transfer prices.
+        let income = run.gain_after_success > 0
+            || run.take_on_success > 0
+            || matches!(d.run_notes.instead, Some(Instead::Transfer { .. }))
+                && self.view.corp.credits > 0;
+        if widening.is_none()
+            && (!income
+                || id.card().kind != Kind::Event
+                || d.has_play_restrictions()
+                || !d.pay_extra.is_empty()
+                || id.card().has_subtype("priority")
+                || d.extra_play_clicks > 0)
+        {
             return None;
         }
-        // Installing the tool spends one grip card, as a normal event would.
-        let launch = if install {
-            Launch::Now
-        } else {
-            Launch::FromHeap
+        let price = i64::from(id.card().cost?);
+        let event_cost = (price - self.event_accounts(id.card().has_subtype("run"), false)).max(0);
+        let v = self.view;
+        let quote = |name: &str| {
+            let site = self.server(name);
+            let (entry, tax) = runs::entry_fees(v, site, true, false);
+            let fee = entry + setup + event_cost;
+            if fee > self.credits || tax + clicks > self.clicks {
+                return None;
+            }
+            // Installing the tool spends one grip card, as an event would.
+            let launch = if install {
+                Launch::Now
+            } else {
+                Launch::FromHeap
+            };
+            let bid = self.route(name, Some(id), fee, tax + clicks, Some(run), launch);
+            (bid > 0).then_some(bid)
         };
-        let bid = self.route(name, Some(id), fee, tax + clicks, Some(run), launch);
-        (bid > 0).then_some(bid)
+        if let Some((_, name, _)) = widening {
+            return quote(name);
+        }
+        v.servers
+            .iter()
+            .filter(|site| {
+                (matches!(run.target, Target::Any) || runs::attacks(run.target, &site.id))
+                    && self.arrival_succeeds(&site.id)
+                    && site.ice.iter().all(|ice| ice.rezzed)
+                    && (v.phase != "action"
+                        || v.offers.iter().any(|a| {
+                            a.kind == "run"
+                                && a.server.as_deref() == Some(&site.id)
+                                && !a.play_warning
+                        }))
+            })
+            .filter_map(|site| quote(&site.id))
+            .max()
     }
 
     pub(in crate::runner) fn replay_clicks(&self, a: &Offer) -> Option<i64> {
@@ -506,13 +549,15 @@ impl Seat<'_> {
                 use trace7_rules::cards::Central;
                 let id = a.id?;
                 let bid = self.replay_access(id, 0, 0, false)?;
-                let (_, name, _) = self.widening_event(id)?;
-                let goal = if name == "hq" {
-                    Central::Hq
-                } else {
-                    Central::Rd
-                };
-                Some((self.memory.runs.following(goal), bid, i))
+                let following = self.widening_event(id).is_some_and(|(_, name, _)| {
+                    let goal = if name == "hq" {
+                        Central::Hq
+                    } else {
+                        Central::Rd
+                    };
+                    self.memory.runs.following(goal)
+                });
+                Some((following, bid, i))
             })
             .max()
             .map(|(_, _, i)| i)

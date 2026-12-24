@@ -80,7 +80,9 @@ impl Seat<'_> {
             && pick.click_cost > 1
             && printed(pick).is_some_and(|p| p.has_subtype("double"));
         let times = pick.prior_actions + 1;
-        if !ice && !double && times == 1 && pick.click_cost <= 1 {
+        let creates =
+            self.level == ARCHITECT && pick.kind == "play" && pick.server.as_deref() == Some("new");
+        if !ice && !double && !creates && times == 1 && pick.click_cost <= 1 {
             return None;
         }
         v.offers.iter().position(|a| {
@@ -92,6 +94,16 @@ impl Seat<'_> {
             };
             if id.card().kind != Kind::Asset {
                 return false;
+            }
+            if creates {
+                let gain = assets::expansion_income(id);
+                let net = gain - a.rez_pool_cost();
+                if gain > 0
+                    && (net >= 0 || self.asset_engine(id))
+                    && !self.breaks_reserve(self.credits + net - cost(pick), None)
+                {
+                    return true;
+                }
             }
             if ice && effects(id, Event::IceRezzed).any(|e| matches!(e, Effect::Load(_))) {
                 return true;
@@ -207,6 +219,21 @@ impl Seat<'_> {
             .filter(|r| r.phase == "approach-server")
             .map(|r| self.server(&r.server));
         let steal = || breach.is_some_and(|s| self.theft_risk(s));
+        if self.level == ARCHITECT
+            && a.kind == "rez"
+            && v.active.is_corp()
+            && self.clicks == 0
+            && v.window == Some("response")
+            && self.draw_denial(d)
+            && !v
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .any(|p| p.rezzed && !p.suppressed && p.id == Some(id))
+            && !self.breaks_reserve(self.credits - a.rez_pool_cost(), None)
+        {
+            return Some(80);
+        }
         if self.level == ARCHITECT && a.kind == "rez" && Self::observer_trash_hit(id) > 0 {
             let imminent = breach.is_some_and(|s| !s.root.is_empty() || !remote(s));
             let last = v.active.is_corp() && self.clicks == 0 && v.window == Some("response");

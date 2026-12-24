@@ -903,3 +903,28 @@ fn first_title_refund_unlocks_an_operation_but_a_second_copy_costs_an_action() {
     assert_eq!(t.act().id.unwrap().name(), "hedge_fund");
     assert_eq!(t.game.corp.credits, 9);
 }
+
+#[test]
+fn retrieve_a_second_transfer_only_if_it_completes_the_installed_prize() {
+    let mut t = Office::standard();
+    let guard = t.live("ice_wall", "hq");
+    let prize = t.put("nisei_mk_ii", "new");
+    t.add("trick_of_light");
+    let recovery = t.add("archived_memories");
+    discard(&mut t, "trick_of_light");
+    t.game.corp.points = t.game.goal - 2;
+    t.game.corp.credits = 2;
+    t.game.piece_mut(guard).unwrap().advancement = 3;
+    let v = t.observe();
+    assert!(
+        crate::Seat::new(&v, &t.memory, t.context())
+            .retrieved_finish()
+            .is_none()
+    );
+    t.game.piece_mut(guard).unwrap().advancement = 4;
+    assert_eq!(t.act().card, t.handle(recovery));
+    assert_eq!(t.game.corp.clicks, 2);
+    t.turn(2);
+    assert!(t.scored(prize));
+    assert_eq!(t.piece(guard).advancement, 0);
+}

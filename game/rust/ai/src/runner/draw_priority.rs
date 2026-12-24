@@ -156,8 +156,8 @@ impl Seat<'_> {
         })
     }
 
-    /// Preserve the draw count of a prepared attack. Spending a counter,
-    /// a once-per-turn allowance or a basic draw reward changes the plan.
+    /// Preserve the draw count of a prepared attack. Avoid spending a
+    /// once-per-turn allowance or giving up a basic draw reward.
     pub(crate) fn better_income(&self, basic: usize) -> Option<usize> {
         let v = self.view;
         let action = &v.offers[basic];
@@ -206,6 +206,55 @@ impl Seat<'_> {
                 && self.credits + income.credits <= i64::from(i16::MAX)
         });
         paid.or_else(|| (draw == 0).then(|| self.open_assignment()).flatten())
+    }
+
+    /// A basic credit can become a larger draw from an installed account.
+    /// Keep the last installment when emptying the account removes it:
+    /// a plan may still depend on the card being installed.
+    pub(crate) fn withdraw_instead(&self, basic: usize) -> Option<usize> {
+        let action = &self.view.offers[basic];
+        if action.kind != "credit" || action.early_answer || action.secondary {
+            return None;
+        }
+
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                if a.kind != "ability"
+                    || a.click_cost != 1
+                    || cost(a) != 0
+                    || a.early_answer
+                    || a.secondary
+                    || a.play_warning
+                {
+                    return None;
+                }
+                let ability = a.direct_ability()?;
+                if !matches!(ability.cost, Cost::Click(1))
+                    || ability.extra.is_some()
+                    || ability.once
+                    || !matches!(ability.effects(), [Effect::Take(2..)])
+                {
+                    return None;
+                }
+                let payout @ Payout::FromCounters(_) = ability.payout? else {
+                    return None;
+                };
+                let p = self.rig().find(|p| a.card.as_deref() == Some(&p.uid))?;
+                let gain = payout.amount(p.counters.credit);
+                // Leave shared credit pools to the plan that budgets them.
+                let d = rules(p)?;
+                (d.abilities.len() == 1
+                    && d.storage.is_none()
+                    && gain > 1
+                    && gain < p.counters.credit
+                    && self.credits + gain <= i64::from(i16::MAX))
+                .then_some((gain, std::cmp::Reverse(i)))
+            })
+            .max()
+            .map(|(_, i)| i.0)
     }
 
     /// Extra accesses pay only if a remaining agenda is affordable. This

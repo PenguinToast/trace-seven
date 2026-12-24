@@ -1227,7 +1227,7 @@ impl Seat<'_> {
         matches
             && (self.replaces_access(via)
                 || instruction.is_some_and(|p| p.gain_after_success > 0 || p.take_on_success > 0)
-                || routes::success_income(via) > 0)
+                || routes::success_income_at(via, self.server(site).ice.len()) > 0)
             || self.success_payoff(site)
             || self.breach_reward(site).is_some()
             || self.designated_income(site) > 0
@@ -1478,7 +1478,7 @@ impl Seat<'_> {
                 ice,
                 self.server(site),
                 ice.subs.len(),
-                self.rig(),
+                self.rig().chain(install),
                 self.opponent.is_some(),
             ) && self.ice_threat(ice) > 0
                 && fee <= budget
@@ -1923,10 +1923,18 @@ impl Seat<'_> {
         {
             return 0;
         }
+        let mut fee = cost(selected);
+        if selected.kind == "play"
+            && fee > 0
+            && let Some(event) = printed(selected).filter(|c| c.kind == Kind::Event)
+        {
+            let restricted = self.event_accounts(event.has_subtype("run"), false);
+            fee = (fee - restricted).max(0);
+        }
         self.route_cents(
             name,
             selected.id,
-            cost(selected),
+            fee,
             runs::entry_clicks(selected),
             opening.map(|step| step.run),
             Launch::Now,
@@ -2166,7 +2174,7 @@ impl Seat<'_> {
                 + identity
                 + self.designated_income(success_site)
                 + raid.income
-                + routes::success_income(via)
+                + routes::success_income_at(via, target.ice.len())
                 + plan.map_or(0, |p| i64::from(p.take_on_success))
         } else {
             0
@@ -2768,7 +2776,7 @@ impl Seat<'_> {
         let later = self.level == APPRENTICE && self.memory.runs.attempts() > 0;
         let revenue = plan.map_or(0, |p| {
             i64::from(p.take_on_success + p.gain_after_success)
-                + routes::success_income(success_source)
+                + routes::success_income_at(success_source, target.ice.len())
         });
         let investment = (fee + after.drained.max(cash - after.credits) - revenue).max(0);
         let fresh = if sabotage.is_some() {
@@ -2928,6 +2936,18 @@ impl Seat<'_> {
             )
         {
             return self.force_guard(Some(action)).map_or(0, |(_, score)| score);
+        }
+        if self.practice
+            && self.level == ARCHITECT
+            && matches!(
+                d.play,
+                [Effect::ToGrip(
+                    trace7_rules::cards::selection::ToGrip::Heap { .. }
+                )]
+            )
+            && let Some(bid) = self.recover_virus_bid(cost(action))
+        {
+            return bid;
         }
         if let Some(score) = self.hand_penalty_value(d) {
             return score;

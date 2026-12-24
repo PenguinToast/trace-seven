@@ -17,12 +17,7 @@ fn defense(p: &Seen) -> Option<Defense> {
     if d.psi.is_some_and(|q| q.stakes == Stakes::EndRun) {
         return Some(Defense::Bid);
     }
-    let trace = d.trace?;
-    trace
-        .success
-        .iter()
-        .any(|e| matches!(e, Effect::AccessOnlySource))
-        .then_some(Defense::Trace(trace.base.into()))
+    crate::runner::access_trace::restriction(p).map(Defense::Trace)
 }
 
 // First-click income discourages running another server, and is
@@ -125,7 +120,7 @@ impl Seat<'_> {
         let wall = self.coverage_after(site, bank, ice);
         let spare = 4 - i64::from(self.central_first()) - attempts;
         let cash = self.contest_bank(spare.max(0)) + self.run_funding(site);
-        let steal = rules(target).map_or(0, |d| i64::from(d.steal_fee));
+        let steal = self.lock_fee(site, target);
         let blocked = wall.stop
             || spare < attempts * if wall.click_required { wall.bioroid } else { 0 }
             || wall.toll * attempts + steal > cash;
@@ -143,15 +138,16 @@ impl Seat<'_> {
         // Evaluate in timing order. A psi defense may spend two credits
         // before a successful-run trace.
         for bid in [true, false] {
-            let Some((def, price)) = site
+            let Some((def, source)) = site
                 .root
                 .iter()
                 .chain(prep)
-                .filter_map(|p| Some((defense(p)?, defense::fee(p))))
+                .filter_map(|p| Some((defense(p)?, p)))
                 .find(|(d, _)| matches!(d, Defense::Bid) == bid)
             else {
                 continue;
             };
+            let price = defense::fee(source);
             if budget < price {
                 continue;
             }
@@ -162,13 +158,38 @@ impl Seat<'_> {
                     budget = (budget - 2).max(0);
                 }
                 Defense::Trace(base)
-                    if budget
-                        >= self.trace_boost_needed(base) + cash
-                            - self.view.runner.credits
-                            - wall.toll
-                            - steal =>
+                    if !blocked
+                        && budget
+                            >= crate::trace::lock_bid(
+                                cash - wall.toll,
+                                self.trace_floor(base),
+                                steal,
+                            ) =>
                 {
-                    value += 3.
+                    // Losing leaves the source accessible. Only count a
+                    // full stop when removing it and returning also fails.
+                    let passes = attempts + 1;
+                    let clicks =
+                        spare - 1 - passes * if wall.click_required { wall.bioroid } else { 0 };
+                    let removal = if self.rig().any(|p| p.access_tool_grip.is_some()) {
+                        0
+                    } else {
+                        source
+                            .print()
+                            .and_then(|id| {
+                                self.trash_price(source, id, true)
+                                    .map(|fee| (fee - self.trash_credits(id)).max(0))
+                            })
+                            .unwrap_or_default()
+                    };
+                    let available = self.contest_bank(clicks.max(0))
+                        + self.run_funding(site)
+                        + (passes - 1) * self.view.corp.bad_pub;
+                    if clicks < 0 || passes * wall.toll + removal + steal > available {
+                        value = value.max(7.);
+                    } else {
+                        value += 2.;
+                    }
                 }
                 _ => (),
             }
@@ -233,6 +254,7 @@ impl Seat<'_> {
                 .iter()
                 .flat_map(|s| &s.root)
                 .any(|p| defense(p).is_some())
+            && !(self.level == ARCHITECT && self.hand.iter().any(|p| defense(p).is_some()))
             && self.view.turn < 30
         {
             return None;
@@ -321,7 +343,12 @@ impl Seat<'_> {
             let prep = match face.kind {
                 Kind::Agenda if !site.ice.is_empty() => None,
                 Kind::Ice if central && site.ice.is_empty() => Some(card),
-                Kind::Upgrade if central && !site.ice.is_empty() && defense(card).is_some() => {
+                Kind::Upgrade
+                    if (central || self.level == ARCHITECT)
+                        && !site.ice.is_empty()
+                        && defense(card).is_some()
+                        && !site.root.iter().any(|p| p.id == card.id) =>
+                {
                     Some(card)
                 }
                 _ => continue,

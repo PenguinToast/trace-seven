@@ -191,7 +191,24 @@ impl Seat<'_> {
         let held = self
             .accounts_after(site, Some(&a.tool), None, false)
             .program;
-        let Some(price) = a.pass(self, host, site, held) else {
+        // Admit removal during encounter as a candidate. The traversal
+        // below must still pay from one counter pool across all layers.
+        let removal = !a.removed
+            && a.strength
+                .and_then(|n| {
+                    crate::runner::allocation::weaken_to_remove(
+                        host,
+                        n + host.encounter_delta,
+                        &a.tool,
+                    )
+                })
+                .is_some_and(|n| n > 0 && n <= self.weaken_pool());
+        let price = if removal {
+            Some(LayerCost::enter(host))
+        } else {
+            a.pass(self, host, site, held)
+        };
+        let Some(price) = price else {
             return false;
         };
         if self.row_price(ice).is_some_and(|old| {

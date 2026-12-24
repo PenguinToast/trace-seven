@@ -193,6 +193,19 @@ impl Seat<'_> {
         let roots = || self.view.servers.iter().flat_map(|s| &s.root);
         let installed = roots().find(|p| Some(&p.uid) == a.card.as_ref())?;
         let price = self.funded_root(a).map_or(a.rez_pool_cost(), |(n, _)| n);
+        if self.level == ARCHITECT && assets::recycler(id) {
+            let live = before && !self.view.corp.discard.is_empty();
+            return Some(
+                if live
+                    && (self.view.corp.deck == 0
+                        || !self.breaks_reserve(self.credits - price, None))
+                {
+                    70
+                } else {
+                    0
+                },
+            );
+        }
         if d.triggers.iter().any(|t| {
             matches!(
                 t.preview_key(),

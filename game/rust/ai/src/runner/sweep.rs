@@ -20,6 +20,17 @@ fn install_host(d: &Definition, id: PrintId) -> bool {
 }
 
 impl Seat<'_> {
+    /// Allocate limited payments once across all unfinished visits. Keep
+    /// one card for the payoff and spend no extra clicks on subroutines.
+    pub(super) fn sweep_allocation(&self) -> Option<allocation::Plan<'_>> {
+        self.allocate_route(
+            self.missing_centrals().flat_map(|s| s.ice.iter().rev()),
+            (self.hand.len() as i64 - 1).max(0),
+            None,
+            0,
+        )
+    }
+
     /// Both the payoff search and the grade of an individual setup
     /// run must reach the same central successes. Keep allowance for
     /// one stored break across the whole plan, and spend a site's
@@ -31,6 +42,7 @@ impl Seat<'_> {
         deny_outer: bool,
         stored: &mut bool,
         grip: &mut i64,
+        plan: Option<&allocation::Plan<'_>>,
     ) -> Option<i64> {
         if !self.arrival_succeeds(&site.id) {
             return None;
@@ -44,14 +56,21 @@ impl Seat<'_> {
                 continue;
             }
             *grip -= tolls::layer_damage(ice);
-            if *grip < 0 {
+            if *grip < 1 {
                 return None;
             }
             let cost = LayerCost::enter(ice);
             let cost = if self.breaks_needed(ice) == 0 {
                 cost
-            } else if let Some(route) = self.layer_cost(ice) {
-                route
+            } else if let Some(payment) = plan.and_then(|p| p.layer(ice)) {
+                let payment = payment?;
+                *grip -= payment.grip;
+                if *grip < 1 || payment.clicks > 0 {
+                    return None;
+                }
+                cost.with_break(payment.credits)
+            } else if let Some(rows) = self.row_price_with_grip(ice, 0, BreakGoal::Pass) {
+                cost.with_break(rows)
             } else if *stored {
                 let (_, price) = self.stored_break(ice)?;
                 *stored = false;
@@ -168,6 +187,7 @@ impl Seat<'_> {
         let mut clicks = self.clicks - 1;
         let mut selected = None;
         let mut best = i64::MIN;
+        let plan = self.sweep_allocation();
         for site in self.missing_centrals() {
             let offered = v.offers.iter().enumerate().find(|(_, a)| {
                 a.kind == "run" && !a.early_answer && a.server.as_ref() == Some(&site.id)
@@ -188,7 +208,7 @@ impl Seat<'_> {
                 return None;
             }
             let deny_outer = v.runner.passage.outer_ice_block || deny.is_some();
-            cash -= self.sweep_payment(site, v.corp.bad_pub, deny_outer, &mut false, &mut grip)?;
+            cash -= self.sweep_payment(site, v.corp.bad_pub, deny_outer, &mut false, &mut grip, plan.as_ref())?;
         }
         if cash < 0 || clicks < 0 {
             return None;
@@ -214,6 +234,9 @@ impl Seat<'_> {
 
     pub(super) fn facedown_offer(&self) -> Option<usize> {
         let v = self.view;
+        if v.phase == "action" {
+            return self.refill_sacrifices();
+        }
         if v.phase != "choice"
             || !effects(v.focus.as_ref()?.id?, Event::TurnStarted)
                 .any(|e| matches!(e, Effect::RunnerPile(RunnerPile::InstallFacedown)))
@@ -225,7 +248,9 @@ impl Seat<'_> {
                 .iter()
                 .position(|a| a.answer == Some(false) || a.mode.as_deref() == Some("decline"))
         };
-        if self.hand.len() <= 2 {
+        if self.hand.len() <= 2
+            || self.sacrifice_supply() >= 3 && self.hand.len() as i64 <= v.runner.limit
+        {
             return skip();
         }
         v.offers
@@ -249,6 +274,9 @@ impl Seat<'_> {
                     return -35;
                 }
                 if printed(*a).is_some_and(|p| p.kind == Kind::Program) {
+                    return -10;
+                }
+                if rules(*a).is_some_and(|d| income(d) || d.pays_after_run()) {
                     return -10;
                 }
                 -3

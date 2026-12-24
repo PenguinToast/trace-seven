@@ -35,7 +35,7 @@ impl Step<'_> {
 }
 
 fn passage_tool(d: &Definition) -> bool {
-    d.breaker.is_some() || d.bypass.is_some() || disrupt::removes_ice(d)
+    d.breaker.is_some() || d.bypass.is_some() || disrupt::removes_ice(d) || directives::sacrifice(d)
 }
 
 struct SetupLine<'a> {
@@ -382,6 +382,7 @@ impl Seat<'_> {
                 }
                 step.income = -cost(a);
                 if d.breaker.is_some()
+                    || directives::sacrifice(d)
                     || self.level == ARCHITECT && disrupt::removes_ice(d)
                     || d.bypass.is_some_and(|b| {
                         matches!(
@@ -657,6 +658,57 @@ impl Seat<'_> {
         best.map(|(rank, uid)| (rank.0, uid))
     }
 
+    /// Bind a repeatable bypass to one physical guard. Compare the entire
+    /// attack with and without the mark, after paying for the same install.
+    /// The install intent uses this same comparison at the chosen click.
+    pub(crate) fn bypass_mark(&self, id: PrintId, bank: i64, clicks: i64) -> Option<&Seen> {
+        use trace7_rules::cards::ice::BypassTarget;
+        if self.opponent.is_none()
+            || !matches!(definition(id)?.bypass?.target, BypassTarget::ChosenIce)
+            || bank < 0
+            || self.clicks < clicks
+        {
+            return None;
+        }
+        let mut best = None;
+        for site in &self.view.servers {
+            let Some(run) = self.view.offers.iter().find(|a| {
+                a.kind == "run" && !a.early_answer && a.server.as_ref() == Some(&site.id)
+            }) else {
+                continue;
+            };
+            let quote = |tool: &Seen| {
+                let setup = Step {
+                    income: bank - self.credits,
+                    install: Some(tool),
+                    ..Default::default()
+                };
+                self.route_cents(
+                    &site.id,
+                    None,
+                    cost(run),
+                    clicks,
+                    None,
+                    Launch::Prepared(setup),
+                )
+            };
+            let mut tool = self.charged_tool(id, site, self.retired);
+            let mut baseline = None;
+            for ice in site.ice.iter().filter(|p| p.rezzed) {
+                let plain = *baseline.get_or_insert_with(|| quote(&tool));
+                tool.marked_ice = Some(ice.uid.clone());
+                if paid_bypass(ice, site, ice.subs.len(), std::iter::once(&tool), false).is_none() {
+                    continue;
+                }
+                let value = quote(&tool);
+                if value > plain && best.is_none_or(|(prior, _)| value > prior) {
+                    best = Some((value, ice));
+                }
+            }
+        }
+        best.map(|(_, ice)| ice)
+    }
+
     fn prepared_route(&self, site: &Server, fee: i64, clicks: i64, step: Step<'_>) -> i64 {
         let name = &site.id;
         let mut step = step;
@@ -666,6 +718,9 @@ impl Seat<'_> {
                 let mut ready = self.charged_tool(id, site, self.retired);
                 ready.uid.clone_from(&p.uid);
                 ready.declared = self.declaration(id);
+                ready.marked_ice = self
+                    .bypass_mark(id, self.credits + step.income, clicks)
+                    .map(|ice| ice.uid.clone());
                 return Some(ready);
             }
             Some(Seen {

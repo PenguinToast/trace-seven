@@ -302,3 +302,16 @@ fn save_a_scored_stop_until_a_prize_is_at_risk_and_other_defenses_are_past() {
         }
     }
 }
+
+#[test]
+fn access_restriction_can_complete_a_scoring_remote_without_an_identity_tax() {
+    let mut t = board();
+    t.identity("the_syndicate_profit_over_principle");
+    let room = remote(&mut t, "eli_1_0");
+    t.add("ash_2x3zb9cy");
+    t.game.runner.credits = 4;
+    assert_eq!(site(&t), room);
+    assert_eq!(card(&t), Some("ash_2x3zb9cy"));
+    t.act();
+    assert_eq!(card(&t), Some("nisei_mk_ii"));
+}

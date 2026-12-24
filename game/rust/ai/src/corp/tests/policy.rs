@@ -736,3 +736,20 @@ fn protect_empty_hq_only_if_wake_can_still_charge() {
         assert_eq!(t.piece(wall).rezzed, power == 0);
     }
 }
+
+#[test]
+fn stage_a_funded_local_upgrade_before_exposing_the_agenda() {
+    let mut t = office(&[("the_holo_man", 1), ("off_the_books", 1), ("ice_wall", 1)]);
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 8;
+    let guard = t.put("ice_wall", "new");
+    let doc = t.add("off_the_books");
+    let tool = t.add("the_holo_man");
+    let expected = t.handle(tool);
+    assert_eq!(t.act().card, expected);
+    assert_eq!(t.site(tool), t.site(guard));
+    assert!(t.game.corp.hand.iter().any(|p| p.uid == doc));
+    t.next_turn();
+    t.turn(3);
+    assert!(t.scored(doc));
+}

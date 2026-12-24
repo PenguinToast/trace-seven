@@ -576,7 +576,7 @@ impl Seat<'_> {
             return Some(i);
         }
         if self.view.phase == "response"
-            && let Some(i) = self.cash_tutor()
+            && let Some(i) = self.funded_tutor()
         {
             return Some(i);
         }
@@ -631,9 +631,28 @@ impl Seat<'_> {
                 )]
             )
         }) {
-            return menu.iter().position(|o| {
-                o.kind == "select" && o.id.is_some_and(|id| id.card().has_subtype("virus"))
-            });
+            // Both cards stay in the heap until the pair is committed.
+            // On the second menu only the first physical pick is absent.
+            let first = self
+                .view
+                .runner
+                .discard
+                .iter()
+                .filter(|p| p.id.is_some_and(|id| id.card().has_subtype("virus")))
+                .find(|p| !menu.iter().any(|a| a.card.as_ref() == Some(&p.uid)))
+                .and_then(|p| p.id);
+            return menu
+                .iter()
+                .enumerate()
+                .rev()
+                .filter(|(_, a)| a.kind == "select")
+                .filter_map(|(i, a)| {
+                    let id = a.id.filter(|id| id.card().has_subtype("virus"))?;
+                    let bid = self.virus_recovery(id, self.credits).unwrap_or(0);
+                    Some((i, (Some(id) != first, bid)))
+                })
+                .max_by_key(|(_, score)| *score)
+                .map(|(i, _)| i);
         }
         if let Some(source) = self
             .view
@@ -809,17 +828,17 @@ impl Seat<'_> {
     /// A paid ability may be offered alongside basic actions without
     /// any separate response window. Commit the same funded purchase
     /// there, after considering immediate wins and urgent defense.
-    fn cash_tutor(&self) -> Option<usize> {
+    fn funded_tutor(&self) -> Option<usize> {
         self.view
             .offers
             .iter()
-            .position(|a| self.cash_tutor_target(a).is_some())
+            .position(|a| self.funded_tutor_target(a).is_some())
     }
 
     /// Keep the search bound to the funded target across its picker.
     /// An independent generic install rank can prefer an access tool
     /// over the income engine we spent the tutor to find.
-    pub(crate) fn cash_tutor_target(&self, a: &Offer) -> Option<PrintId> {
+    pub(crate) fn funded_tutor_target(&self, a: &Offer) -> Option<PrintId> {
         if self.clicks <= 0
             || self.view.active.is_corp()
             || self.view.run.is_some()
@@ -829,8 +848,96 @@ impl Seat<'_> {
             return None;
         }
         a.direct_ability()?.program_search_fee()?;
-        let (source, target, fee) = self.income_target()?;
-        (Some(source) == a.id && self.credits >= fee).then_some(target)
+        if let Some((source, target, fee)) = self.income_target()
+            && Some(source) == a.id
+            && self.credits >= fee
+        {
+            return Some(target);
+        }
+        self.pressure_tutor_target(a)
+    }
+
+    /// Find a missing program that grows accesses on a reachable pile.
+    /// Spending the flexible tutor makes sense if we can collect the
+    /// extra card before a purge and still afford an unseen agenda.
+    pub(super) fn pressure_tutor_target(&self, a: &Offer) -> Option<PrintId> {
+        use trace7_rules::cards::Event;
+        if self.level != ARCHITECT
+            || !self.practice
+            || self.view.run.is_some()
+            || self.view.mission.is_some()
+            || self.view.heist.is_some()
+        {
+            return None;
+        }
+        let install = a.kind == "play";
+        let setup = i64::from(install);
+        let fee = i64::from(rules(a)?.program_search_fee()?) + if install { cost(a) } else { 0 };
+        if self.clicks < setup + 2 || fee > self.credits {
+            return None;
+        }
+        let space = self.view.runner.max_memory - self.view.runner.memory
+            + if install {
+                0
+            } else {
+                printed(a)?.memory.map_or(0, i64::from)
+            };
+        let opponent = self.opponent?;
+        let cards = self.remaining_stack()?;
+        for (name, event, size) in [
+            ("rd", Event::RdAccessCount, self.view.corp.deck),
+            ("hq", Event::HqAccessCount, self.view.corp.hand_size as i64),
+        ] {
+            let grows = |id| {
+                central::grows_access(id, event)
+                    || name == "rd"
+                        && definition(id).is_some_and(|d| {
+                            d.ai.iter().any(|h| {
+                                matches!(
+                                    h,
+                                    Hint::Setup(trace7_rules::cards::ai::Setup::GrowingAccess)
+                                )
+                            })
+                        })
+            };
+            if size <= 1 + self.breach_bonus(name, false)
+                || self
+                    .rig()
+                    .chain(self.hand.iter())
+                    .filter_map(Seen::print)
+                    .any(grows)
+            {
+                continue;
+            }
+            let site = self.server(name);
+            for (&id, &count) in &cards {
+                if count == 0
+                    || id.card().kind != Kind::Program
+                    || !grows(id)
+                    || i64::from(id.card().memory.unwrap_or_default()) > space
+                {
+                    continue;
+                }
+                let retired = self.rig().find(|p| Some(&p.uid) == a.card.as_ref());
+                let previous =
+                    install.then(|| printed(a).and_then(|c| c.cost).map_or(0, i64::from));
+                let (price, _) = self.program_install_price(id, 0, retired, previous)?;
+                let Some((money, clicks, grip)) =
+                    self.repeated_access_bank(site, fee + price, setup)
+                else {
+                    continue;
+                };
+                if opponent.keys().any(|&p| {
+                    self.memory.knowledge.copies(Some(opponent), p) > 0
+                        && self
+                            .future_steal(site, p)
+                            .is_some_and(|(c, t, g)| c <= money && t <= clicks && g <= grip)
+                }) {
+                    return Some(id);
+                }
+            }
+        }
+        None
     }
 
     pub(super) fn develop_engine(&self) -> Option<usize> {
@@ -858,7 +965,7 @@ impl Seat<'_> {
                 return Some(i);
             }
         }
-        if let Some(i) = self.cash_tutor() {
+        if let Some(i) = self.funded_tutor() {
             return Some(i);
         }
         let keep = plays()
@@ -1363,6 +1470,42 @@ impl Seat<'_> {
             return None;
         }
         self.discounted_install(id, discount, 0, false)
+    }
+
+    fn virus_recovery(&self, id: PrintId, cash: i64) -> Option<i64> {
+        if !id.card().has_subtype("virus") || self.hand.iter().any(|p| p.id == Some(id)) {
+            return None;
+        }
+        self.recovery_bid(id, 0, cash).filter(|&bid| bid > 0)
+    }
+
+    /// A heap return costs an extra click, but a pair also adds a
+    /// grip card. Price only the better deployment: the two would
+    /// otherwise claim the same credits and memory.
+    pub(super) fn recover_virus_bid(&self, fee: i64) -> Option<i64> {
+        if self.clicks < 2 || self.heap_locked() {
+            return None;
+        }
+        let mut best = 0;
+        let mut useful = std::collections::BTreeSet::new();
+        for p in &self.view.runner.discard {
+            let Some(id) = p.id else { continue };
+            if !useful.contains(&id)
+                && let Some(bid) = self.virus_recovery(id, self.credits - fee)
+            {
+                best = best.max(bid);
+                useful.insert(id);
+            }
+        }
+        if useful.is_empty() {
+            return None;
+        }
+        // Returning, installing and running takes three clicks.
+        if self.clicks < 3 {
+            best = best.min(76);
+        }
+        let delay = if useful.len() > 1 { 0 } else { 10 };
+        Some(self.priced((best - delay).max(0), fee))
     }
 
     pub(super) fn tagged_recovery(

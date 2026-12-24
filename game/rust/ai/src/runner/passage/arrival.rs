@@ -140,7 +140,8 @@ impl<'a> Arrival<'a> {
             && !s.memory.runs.reached_server(server)
             && !s.view.central_runs.iter().any(|n| n == server);
         let central = |n: &str| matches!(n, "hq" | "rd" | "archives");
-        r.left.cash += s.successful_run_income(server) + routes::success_income(r.via);
+        r.left.cash += s.successful_run_income(server)
+            + routes::success_income_at(r.via, s.server(server).ice.len());
         if first && server == "hq" {
             r.left.cash += routes::gain_on(s.view.runner.active_identity, Event::FirstHqSuccess);
         }

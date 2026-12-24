@@ -213,10 +213,29 @@ impl Seat<'_> {
         }) || self.corp() && self.hand.iter().any(|p| p.print().is_some_and(purchase))
     }
 
+    /// Capping draws matters when rebuilding the grip competes with
+    /// recurring pressure. Use only active public roots. A turn-start
+    /// threat is a possibility, never guaranteed damage.
+    pub(crate) fn draw_denial(&self, d: &Definition) -> bool {
+        d.modifiers.iter().any(|m| {
+            matches!(m,Modifier::RunnerDrawLimit(n)
+            if i64::from(*n)<self.view.runner.limit)
+        }) && self.view.servers.iter().any(|s| {
+            s.root.iter().any(|p| {
+                p.rezzed
+                    && !p.suppressed
+                    && (p.id.is_some_and(|id| Self::observer_trash_hit(id) > 0)
+                        || s.ice.is_empty()
+                            && rules(p).is_some_and(|d| d.timing.threatens_start.is_some()))
+            })
+        })
+    }
+
     pub(crate) fn scoring_asset(&self, id: Option<PrintId>, d: &Definition) -> bool {
         let corp = if self.corp() { self.own } else { self.opponent };
         steal_threat(d)
-            || id.is_some_and(|id| self.rez_demand(id,d))
+            || self.draw_denial(d)
+            || id.is_some_and(|id| self.rez_demand(id, d) || self.asset_engine(id))
             || mode_income(d).unwrap_or_default() > 0
             // This contingent payment can be denied by running there
             // first. It is valuable, but not part of start_income.

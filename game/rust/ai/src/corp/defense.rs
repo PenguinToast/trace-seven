@@ -1304,18 +1304,29 @@ impl Seat<'_> {
         if !after.stop {
             return None;
         }
-        // The final click can also buy the first scoring room. Use
-        // only cash already held and preserve a central defense when
-        // losing the agenda out of HQ would be likely.
+        // Buying a room for next turn gives the Runner a whole turn
+        // against the current centrals and a hand with one fewer blank.
+        // Reserve the bonus for a first room. A vacant guarded room can
+        // be reinforced under the ordinary placement priorities.
         let tomorrow = self.clicks == 1;
         if tomorrow
             && (self.level != ARCHITECT
                 || !site.ice.is_empty()
+                || self
+                    .view
+                    .servers
+                    .iter()
+                    .any(|s| remote(s) && !s.ice.is_empty() && install::vacant(s))
                 || self.view.corp.deck < 3
                 || self.central_exposure_risk() >= 0.25
                 || (!self.guard(self.server("hq"), bank).stop && self.hq_after_install().0 >= 0.5))
         {
             return None;
+        }
+        if tomorrow && self.forgoes_central_cover(ice, bank) {
+            // The same ice has useful work now. Do not restore the
+            // speculative room through the generic empty-slot bonus.
+            return Some(0.);
         }
         let funds = self.credits - surcharge - after.paid;
         let with_refund = funds + self.bank().refund;
@@ -1368,6 +1379,40 @@ impl Seat<'_> {
             });
         }
         None
+    }
+
+    /// Would putting this same ice on a central save a likely steal?
+    /// Compare the Runner's funded turns after removing the ice from
+    /// HQ in either line. Developing a room and then staging a slow
+    /// agenda can leave a bare R&D open across the next mandatory draw.
+    fn forgoes_central_cover(&self, ice: &Seen, bank: i64) -> bool {
+        ["hq", "rd"].into_iter().any(|name| {
+            if !self
+                .view
+                .offers
+                .iter()
+                .any(|a| a.card.as_ref() == Some(&ice.uid) && a.server.as_deref() == Some(name))
+            {
+                return false;
+            }
+            let site = self.server(name);
+            let before = self.guard(site, bank);
+            let after = self.coverage_after(site, bank - site.ice.len() as i64, Some(ice));
+            let hit = |wall| self.central_odds(site, wall, Some(ice)).map(|p| p.0);
+            let (Some(mut exposed), Some(guarded)) = (hit(before), hit(after)) else {
+                return false;
+            };
+            if name == "rd"
+                && site.ice.is_empty()
+                && exposed > 0.
+                && guarded == 0.
+                && self.hand.iter().filter(agenda).all(|p| left(p) > 2)
+                && let Some((two_tops, _)) = self.rd_risk(2)
+            {
+                exposed = exposed.max(two_tops);
+            }
+            exposed - guarded >= 0.25
+        })
     }
 
     pub(super) fn payable_layer(&self, ice: &Seen, forfeits: usize) -> bool {

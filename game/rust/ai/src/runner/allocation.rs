@@ -20,6 +20,30 @@ fn uses_grip(d: &Definition) -> bool {
         || d.abilities.iter().any(grip_boost)
 }
 
+/// Counters needed to destroy the host, given its strength after
+/// applying the attachment. Working from that strength avoids counting
+/// the attachment's passive reduction twice on a live encounter.
+pub(super) fn host_threshold(d: &Definition) -> Option<i64> {
+    d.modifiers.iter().find_map(|m| match *m {
+        Modifier::TrashHostAtStrength(n) => Some(i64::from(n)),
+        _ => None,
+    })
+}
+
+pub(super) fn weaken_to_remove(ice: &Seen, strength: i64, tool: &Seen) -> Option<i64> {
+    if tool.suppressed
+        || !ice.suppressed
+            && rules(ice).is_some_and(|d| {
+                d.modifiers.contains(&Modifier::CannotLower)
+                    || d.modifiers.contains(&Modifier::ImmuneToTrash)
+                    || d.modifiers.contains(&Modifier::SuppressHosted)
+            })
+    {
+        return None;
+    }
+    Some((strength - host_threshold(rules(tool)?)?).max(0))
+}
+
 pub(super) fn weakener(d: &Definition) -> bool {
     d.abilities.iter().any(|a| {
         matches!(
@@ -112,6 +136,22 @@ impl<'a> Budget<'a> {
         } else {
             self.pool.weaken.min(strength.max(0))
         };
+        if n > 0
+            && let Some(weaken) = ice
+                .hosted
+                .iter()
+                .filter(|p| seat.retired.is_none_or(|gone| gone.uid != p.uid))
+                .filter_map(|p| weaken_to_remove(ice, strength, p))
+                .filter(|&cost| cost > 0 && cost <= n)
+                .min()
+        {
+            out.push(Purchase {
+                tool: None,
+                price: BreakCost::default(),
+                weaken,
+                assistance: Assist::default(),
+            });
+        }
         let rows = seat.breaks_needed(ice);
         let mut options = Assist::options(ice, rows, &self.aids, seat);
         // Clicks, cards from grip and a second source can cover disjoint
@@ -472,7 +512,8 @@ impl Seat<'_> {
         let mut menus = Vec::new();
         for ice in layers.filter(|p| p.rezzed && p.id.is_some() && self.breaks_needed(p) > 0) {
             if ordinary
-                && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip))
+                && (budget.pool.weaken > 0 && !ice.hosted.is_empty()
+                    || rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip)))
             {
                 ordinary = false;
             }

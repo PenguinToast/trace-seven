@@ -481,6 +481,29 @@ fn take_net_damage_only_when_saving_the_break_funds_a_surviving_payout() {
 }
 
 #[test]
+fn buy_and_mark_the_one_guard_that_unlocks_a_winning_breach() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":2,
+            "runner":{"credits":10, "hand":["femme_fatale"]},
+            "servers":[
+                {"id":"hq","ice":[{"id":"wraparound","rezzed":true}]},
+                {"id":"remote1","root":["offworld_office"],
+                    "ice":[{"id":"ice_wall","rezzed":true}]}
+            ]
+        }),
+        &[("ice_wall", 1), ("wraparound", 1), ("offworld_office", 1), ("hedge_fund", 8)],
+    );
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    p.game.runner.points = p.game.goal - 2;
+    assert_eq!(p.step().id, id("femme_fatale").ok());
+    settle(&mut p);
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
 fn a_paid_bypass_stays_on_the_marked_copy_after_a_steal() {
     let mut p = access_position(json!({
         "runner":{"credits":1,"hand":vec!["sure_gamble";5]},

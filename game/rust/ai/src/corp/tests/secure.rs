@@ -207,3 +207,25 @@ fn the_final_click_can_buy_a_first_scoring_room_for_a_known_agenda() {
     t.turn(3);
     assert!(t.scored(agenda));
 }
+
+#[test]
+fn defend_an_agenda_rich_rd_before_building_tomorrows_room() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 10;
+    t.game.runner.credits = 5;
+    t.game.corp.clicks = 1;
+    t.live("palisade", "hq");
+    t.add("palisade");
+    t.add("send_a_message");
+    t.add("nico_campaign");
+    t.top("send_a_message");
+    t.top("send_a_message");
+    t.own = pool(&[
+        ("palisade", 2),
+        ("nico_campaign", 1),
+        ("send_a_message", 3),
+        ("hedge_fund", 8),
+    ]);
+    let chosen = t.act();
+    assert_eq!(chosen.server.as_deref(), Some("rd"), "{chosen:?}");
+}

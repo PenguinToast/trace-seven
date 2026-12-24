@@ -306,3 +306,20 @@ fn both_seats_count_partial_withdrawals_against_the_best_remaining_income() {
     }
     assert_eq!(p.game.runner.credits, 8);
 }
+
+#[test]
+fn planned_credit_can_withdraw_without_removing_the_account() {
+    for (stored, expected) in [(5, Some(print("liberated_account"))), (1, None)] {
+        let p = access_position(json!({
+            "clicks": 1,
+            "rig": [{"id":"liberated_account","counters":{"credit":stored}}],
+            "runner": {"credits": 3, "hand": ["femme_fatale"]}
+        }));
+        inspect(&p, |s| {
+            let offers = &s.view.offers;
+            let basic = offers.iter().position(|a| a.kind == "credit").unwrap();
+            let chosen = s.withdraw_instead(basic).and_then(|i| offers[i].id);
+            assert_eq!(chosen, expected);
+        });
+    }
+}

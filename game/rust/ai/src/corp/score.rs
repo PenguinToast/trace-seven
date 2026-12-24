@@ -835,6 +835,7 @@ impl Seat<'_> {
         });
         if can_advance
             && (advance.is_some()
+                || self.view.phase != "action"
                 || installing
                 || self.credits == 0
                 || restricted.is_some_and(|h| h.advance))
@@ -1183,9 +1184,10 @@ impl Seat<'_> {
         origin: usize,
         install: bool,
     ) -> Option<bool> {
+        let staged = !install && site.root.iter().any(|card| card.uid == p.uid);
         self.completion(
             p,
-            None,
+            staged.then_some(site),
             None,
             Some((site, origin, install)),
             Balances::default(),
@@ -1257,20 +1259,20 @@ impl Seat<'_> {
         if source.is_some() && left(p) == 0 {
             return None;
         }
-        let (install, site, discount) = if let Some((site, _, _)) = projected {
+        let (install, site, discount) = if let Some(site) = source {
+            (None, site, 0)
+        } else if let Some((site, _, _)) = projected {
             (
                 None,
                 site,
                 site.root.iter().filter(|p| p.rezzed).map(discount).sum(),
             )
-        } else if let Some(site) = source {
-            (None, site, 0)
         } else {
             let (index, site, discount) = self.install_room(p)?;
             (Some(index), site, discount)
         };
         let installing = install.is_some() || projected.is_some_and(|(_, _, hq)| hq);
-        let mut steps = self.acceleration(p, site, installing || projected.is_some());
+        let mut steps = self.acceleration(p, site, source.is_none());
         if installing {
             // Retain enough legal clicks for the chosen tools. Installing
             // first also avoids paying for an action we cannot yet target.
@@ -1399,7 +1401,9 @@ impl Seat<'_> {
                 if face.kind != Kind::Operation
                     || face.has_subtype("terminal")
                     || d.has_play_restrictions()
-                    || price <= self.view.corp.credits && self.view.phase == "action"
+                    || price <= self.view.corp.credits
+                        && self.view.phase == "action"
+                        && self.view.hand.iter().any(|h| h.uid == p.uid)
                     || self.offer("play", p).is_some()
                 {
                     continue;
@@ -1613,10 +1617,10 @@ impl Seat<'_> {
         None
     }
 
-    /// Store advances now so a held agenda never spends a turn in the
-    /// remote. Include the upgrade's rez, the room's ice and the next
-    /// turn's install before deciding whether funding the transfer helps.
-    fn prepare_local_transfer(&self) -> Option<usize> {
+    /// Stage a local upgrade so the agenda need not spend a turn in
+    /// the remote. Include the upgrade's rez, any counters to be
+    /// transferred, the room's ice and next turn's install from HQ.
+    fn prepare_local_score(&self) -> Option<usize> {
         if self.level != ARCHITECT
             || self.view.corp.deck == 0
             || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
@@ -1631,11 +1635,7 @@ impl Seat<'_> {
                 if !matches!(a.kind, "play" | "advance") || !legal(a) {
                     return None;
                 }
-                let Rule::AdvanceLocal {
-                    counters: LocalAdvancement::Transfer(n),
-                    ..
-                } = rules(a)?.order_rule?
-                else {
+                let Rule::AdvanceLocal { counters, .. } = rules(a)?.order_rule? else {
                     return None;
                 };
                 let held = a.kind == "play";
@@ -1658,9 +1658,23 @@ impl Seat<'_> {
                 {
                     return None;
                 }
-                let advances = i64::from(*n) - source.counters.advancement;
+                let advances = match counters {
+                    LocalAdvancement::Transfer(n) => i64::from(*n) - source.counters.advancement,
+                    LocalAdvancement::Place(_)
+                        if held
+                            && !self
+                                .view
+                                .servers
+                                .iter()
+                                .flat_map(|s| &s.root)
+                                .any(|p| p.id == source.id) =>
+                    {
+                        0
+                    }
+                    _ => return None,
+                };
                 let spare = self.clicks - i64::from(held) - advances;
-                if advances <= 0 || spare < 0 {
+                if advances < 0 || !held && advances == 0 || spare < 0 {
                     return None;
                 }
                 let funds = self.credits + spare - cost(a) - advances + i64::from(!held);
@@ -1684,43 +1698,103 @@ impl Seat<'_> {
     }
 
     pub(super) fn stage_grid(&self) -> Option<usize> {
-        if let Some(index) = self.prepare_local_transfer() {
+        if let Some(index) = self.prepare_local_score() {
             return Some(index);
         }
-        if !self.hand.iter().any(|p| agenda(p) && left(p) == 3)
+        if !self.hand.iter().any(|p| discount(p) > 0)
             || self
                 .view
                 .servers
                 .iter()
+                .filter(|s| remote(s) && install::vacant(s))
                 .any(|s| s.root.iter().any(|p| discount(p) > 0))
         {
             return None;
         }
-        let (i, offer) = self.view.offers.iter().enumerate().find(|(_, a)| {
-            legal(a)
-                && a.kind == "play"
-                && a.server.as_deref() == Some("new")
-                && self
-                    .hand
-                    .iter()
-                    .any(|p| a.card.as_deref() == Some(&p.uid) && discount(p) > 0)
-        })?;
-        let bank = self.credits - cost(offer);
-        let threshold = printed(offer)?.cost.map(i64::from)? + 2;
-        if bank >= threshold {
-            return Some(i);
-        }
-        if self.clicks < 2 {
-            return None;
-        }
-        self.view
+        // Buy a local reduction only if it unlocks a funded score next
+        // turn. A saved placement can turn a four-counter agenda into a
+        // candidate too. Prefer a room that protects the investment.
+        let mut best = None;
+        for (i, a) in self
+            .view
             .offers
             .iter()
             .enumerate()
-            .find(|(_, a)| {
-                let gain = self.cash_gain(a);
-                gain >= 3 && bank + gain + self.clicks - 2 >= threshold
-            })
-            .map(|(j, _)| j)
+            .filter(|(_, a)| legal(a) && a.kind == "play")
+        {
+            let Some(grid) = self
+                .hand
+                .iter()
+                .find(|p| Some(&p.uid) == a.card.as_ref() && discount(p) > 0)
+            else {
+                continue;
+            };
+            let Some(name) = a.server.as_deref() else {
+                continue;
+            };
+            let site = self.server(name);
+            if !remote(site) || !install::vacant(site) {
+                continue;
+            }
+            let mut room = Server {
+                id: site.id.clone(),
+                root: site.root.clone(),
+                ..Default::default()
+            };
+            let mut paid = grid.clone();
+            paid.rezzed = true;
+            room.root.push(paid);
+            let bank = self.credits - cost(a) - defense::fee(grid) + self.start_income();
+            let bonus = if self.clicks > 1 {
+                self.view
+                    .offers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, o)| legal(o) && o.click_cost == 1)
+                    .map(|(j, o)| (self.cash_gain(o), j))
+                    .filter(|(gain, _)| *gain > 1)
+                    .max()
+            } else {
+                None
+            };
+            for (extra, first) in [(0, i)].into_iter().chain(bonus) {
+                let cash = bank + extra + self.clicks - 1 - i64::from(extra > 0);
+                if cash < 0 {
+                    continue;
+                }
+                let held: Vec<_> = self
+                    .hand
+                    .iter()
+                    .filter(|p| {
+                        p.uid != grid.uid
+                            && (extra == 0 || self.view.offers[first].card.as_ref() != Some(&p.uid))
+                    })
+                    .cloned()
+                    .collect();
+                for prize in held.iter().filter(agenda) {
+                    let future = Seat {
+                        credits: cash,
+                        clicks: 3,
+                        hand: &held,
+                        estimates: Default::default(),
+                        new_server: Server::default(),
+                        ..*self
+                    };
+                    let Some(wins) = future.score_after(prize, &room, i, true) else {
+                        continue;
+                    };
+                    if future.score_after(prize, site, i, true).is_some() {
+                        continue;
+                    }
+                    let guard =
+                        self.guard(site, (cash - (left(prize) - discount(grid)).max(0)).max(0));
+                    let priority = (wins, guard.stop, guard.toll, extra == 0, -cost(a));
+                    if best.is_none_or(|(prev, _)| priority > prev) {
+                        best = Some((priority, first));
+                    }
+                }
+            }
+        }
+        best.map(|(_, action)| action)
     }
 }

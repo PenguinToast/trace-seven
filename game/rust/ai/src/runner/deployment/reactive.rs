@@ -79,7 +79,7 @@ impl Seat<'_> {
             .filter(|n| *n > 0)
     }
 
-    fn weaken_pool(&self) -> i64 {
+    pub(in crate::runner) fn weaken_pool(&self) -> i64 {
         self.rig()
             .filter(|p| !p.suppressed && rules(*p).is_some_and(allocation::weakener))
             .map(|p| p.counters.virus)
@@ -88,13 +88,6 @@ impl Seat<'_> {
 
     fn host_kill(&self, tool: &Seen, ice: &Seen) -> Option<i64> {
         let d = rules(tool)?;
-        let threshold = d.modifiers.iter().find_map(|m| {
-            if let Modifier::TrashHostAtStrength(n) = *m {
-                Some(i64::from(n))
-            } else {
-                None
-            }
-        })?;
         let change = d.modify_strength?(StrengthTarget {
             encountered: true,
             card: printed(ice)?,
@@ -103,7 +96,7 @@ impl Seat<'_> {
             protects_host_server: false,
             viruses: tool.counters.virus.try_into().ok()?,
         });
-        Some((self.encounter_strength(ice) + i64::from(change) - threshold).max(0))
+        allocation::weaken_to_remove(ice, self.encounter_strength(ice) + i64::from(change), tool)
     }
 
     /// Any hosted modifier is already reflected in the visible strength.
@@ -113,7 +106,21 @@ impl Seat<'_> {
             return None;
         }
         let ice = v.run.as_ref()?.ice.as_ref()?;
-        if !ice.hosted.iter().any(|p| !p.suppressed&&rules(p).is_some_and(|d|d.modifiers.iter().any(|m|matches!(m,Modifier::TrashHostAtStrength(n) if self.encounter_strength(ice)-i64::from(*n)<=self.weaken_pool())))){return None}
+        let needed = ice
+            .hosted
+            .iter()
+            .filter_map(|p| allocation::weaken_to_remove(ice, self.encounter_strength(ice), p))
+            .min()?;
+        // When the allocation priced several stops, keep any counters
+        // it reserved for the inside layers.
+        if needed <= 0
+            || needed > self.weaken_pool()
+            || self
+                .encounter_payment(ice, crate::encounter::BreakGoal::Pass)
+                .is_some_and(|plan| plan.weaken < needed)
+        {
+            return None;
+        }
         v.offers
             .iter()
             .position(|a| a.kind == "ability" && rules(a).is_some_and(allocation::weakener))

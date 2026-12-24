@@ -78,15 +78,7 @@ impl<'a> Aid<'a> {
                 && interface.end_run_only
                 && interface.cost == InterfaceCost::TrashInstalled
             {
-                // Opponents know the number of facedown cards, never their prints.
-                let uses = seat
-                    .view
-                    .rig
-                    .iter()
-                    .filter(|p| {
-                        p.orientation == Some(trace7_rules::observation::Orientation::Facedown)
-                    })
-                    .count();
+                let uses = seat.sacrifice_supply();
                 return (uses > 0).then_some(Self {
                     uid: &source.uid,
                     mark: None,

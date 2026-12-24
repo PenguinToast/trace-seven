@@ -615,7 +615,10 @@ fn observe_choice(
         proposed
     };
     let better = planning
-        .then(|| seat.better_income(proposed))
+        .then(|| {
+            seat.better_income(proposed)
+                .or_else(|| seat.withdraw_instead(proposed))
+        })
         .flatten()
         .or_else(|| seat.filtered_draw(proposed));
     let preferred = replay.or(better).unwrap_or(proposed);

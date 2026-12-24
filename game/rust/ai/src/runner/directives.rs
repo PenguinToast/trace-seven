@@ -11,14 +11,75 @@ fn click_break(d: &Definition) -> bool {
             && matches!(a.encounter(), Some(Encounter::Break { .. }))
     })
 }
-fn sacrifice(d: &Definition) -> bool {
+pub(super) fn sacrifice(d: &Definition) -> bool {
     d.modifiers.iter().any(|m| {
         matches!(m,Modifier::ManualBreak(interface)
         if interface.cost==InterfaceCost::TrashInstalled)
     })
 }
 
+/// A visible replacement leaves the same card facedown for a later
+/// payment. Never consult the print of a facedown card.
+fn sacrifice_uses(p: &Seen) -> usize {
+    if p.orientation == Some(Orientation::Facedown) {
+        1
+    } else if !p.suppressed && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::TurnDownOnTrash)) {
+        2
+    } else {
+        0
+    }
+}
+
 impl Seat<'_> {
+    fn supplies_sacrifices(&self, a: &trace7_rules::cards::Ability) -> bool {
+        matches!(a.cost, Cost::TrashAndPay(0))
+            && matches!(a.effects(), [Effect::InstallStackFacedown(n)]
+                if *n > 1 && i64::from(*n) <= self.view.runner.deck)
+    }
+
+    pub(super) fn sacrifice_install(&self, d: &Definition) -> Option<i64> {
+        let supplier = |d: &Definition| {
+            d.abilities.iter().any(|a| self.supplies_sacrifices(a))
+        };
+        if sacrifice(d) {
+            // Grip and installed-card payments can cover disjoint rows.
+            return (self.sacrifice_supply() > 0
+                || self.rig().filter(|p| !p.suppressed).filter_map(rules).any(supplier))
+                .then_some(90);
+        }
+        let refill = supplier(d);
+        if !refill && !d.modifiers.contains(&Modifier::TurnDownOnTrash) {
+            return None;
+        }
+        let live = self.rig().filter(|p| !p.suppressed).filter_map(rules).any(sacrifice);
+        (self.sacrifice_supply() < 2
+            && (live || self.hand.iter().filter_map(rules).any(sacrifice)))
+            .then_some(if live { 80 } else { 66 })
+    }
+
+    /// Keep the supplier's passive effects while two or more fuel
+    /// cards remain. Reassess before spending the next click.
+    pub(super) fn refill_sacrifices(&self) -> Option<usize> {
+        let v = self.view;
+        if v.phase != "action" || v.run.is_some() || v.active.is_corp() {
+            return None;
+        }
+        let offer = v.offers.iter().position(|a| {
+            a.kind == "ability"
+                && !a.early_answer
+                && a.click_cost == 0
+                && a.credit_cost == 0
+                && a.direct_ability().is_some_and(|b| self.supplies_sacrifices(b))
+        })?;
+        (self.sacrifice_supply() < 2
+            && self.rig().filter(|p| !p.suppressed).filter_map(rules).any(sacrifice))
+            .then_some(offer)
+    }
+
+    pub(in crate::runner) fn sacrifice_supply(&self) -> usize {
+        self.view.rig.iter().map(sacrifice_uses).sum()
+    }
+
     /// An open Archives has no installed card to trash. A missed steal
     /// can charge a breaker or show the next R&D card. Count that option
     /// once, and only while there is a fresh discard to check.
@@ -118,8 +179,7 @@ impl Seat<'_> {
             return v.offers.iter().position(|a| {
                 a.kind == "select"
                     && v.rig.iter().any(|p| {
-                        p.orientation == Some(Orientation::Facedown)
-                            && a.card.as_ref() == Some(&p.uid)
+                        sacrifice_uses(p) > 0 && a.card.as_ref() == Some(&p.uid)
                     })
             });
         }

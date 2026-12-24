@@ -16,6 +16,30 @@ pub(crate) struct RunnerAccounts {
 }
 
 impl Seat<'_> {
+    /// Only event-specific balances reduce the price before a run.
+    /// They cannot also pay for entry, breaking or stealing. Quote
+    /// the refreshed balance only when valuing another recurring source.
+    pub(crate) fn event_accounts(&self, run: bool, refreshed: bool) -> i64 {
+        use trace7_rules::cards::bonuses::CreditScope;
+        self.rig()
+            .filter(|p| !p.suppressed && (refreshed || p.counters.credit > 0))
+            .filter_map(|p| {
+                let d = rules(p)?;
+                if !matches!(d.credit_scope, CreditScope::Event | CreditScope::RunEvent) {
+                    return None;
+                }
+                let r = d.bonuses.recurring?;
+                if !(r.accepts)(Spend::PlayEvent) && !(run && (r.accepts)(Spend::PlayRunEvent)) {
+                    return None;
+                }
+                Some(match r.amount {
+                    Balance::Fixed(n) if refreshed => i64::from(n),
+                    _ => p.counters.credit,
+                })
+            })
+            .sum()
+    }
+
     /// Quote one immediate program installation. A previous installment
     /// consumes first-use rebates even if it was free. Carry the total
     /// restricted spend forward so two purchases cannot share a balance.

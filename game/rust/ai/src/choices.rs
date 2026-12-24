@@ -530,12 +530,20 @@ impl Seat<'_> {
             && !mode.is_empty()
             && let Some(menu) = Self::success_menu(self.view.focus.as_ref().and_then(|p| p.id))
             && let Some(entry) = menu.choices.iter().find(|entry| entry.id == mode)
-            && menu
+        {
+            use trace7_rules::cards::modes::{Count, Reward};
+            if matches!(menu.count, Count::IcePassed { .. })
+                && matches!(entry.reward, Reward::Gain(1..))
+            {
+                return Some(140);
+            }
+            if menu
                 .choices
                 .iter()
-                .any(|entry| matches!(entry.reward, trace7_rules::cards::modes::Reward::Draw(_)))
-        {
-            return Some(self.run_mode_value(entry.reward));
+                .any(|o| matches!(o.reward, Reward::Draw(_)))
+            {
+                return Some(self.run_mode_value(entry.reward));
+            }
         }
         if !self.corp()
             && a.pick_purpose == Some("trash")

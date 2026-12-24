@@ -308,24 +308,45 @@ impl Seat<'_> {
         let Some(mut route) = Route::launch(self, site, None) else {
             return true;
         };
+        Self::repeat_route(&mut route, visits).is_some()
+    }
+
+    /// Fund each launch separately and carry consumable breakers across
+    /// the runs. For a pre-run purchase, do not assume unrezzed ice or
+    /// an active access restriction will allow both passes.
+    pub(super) fn repeated_access_bank(
+        &self,
+        site: &Server,
+        cost: i64,
+        setup: i64,
+    ) -> Option<(i64, i64, i64)> {
+        if !self.arrival_succeeds(&site.id)
+            || site.ice.iter().any(|p| !p.rezzed)
+            || site.root.iter().any(|p| !p.suppressed)
+        {
+            return None;
+        }
+        let mut route = Route::launch(self, site, None)?;
+        route.left.cash -= cost;
+        route.left.clicks -= setup;
+        route.left.hand -= setup;
+        if route.left.cash < 0 || route.left.clicks < 1 {
+            return None;
+        }
+        Self::repeat_route(&mut route, 2)?;
+        Some((route.left.cash, route.left.clicks, route.left.hand))
+    }
+
+    fn repeat_route(route: &mut Route<'_>, visits: usize) -> Option<()> {
         for i in 0..visits {
             if i > 0 {
-                let Some(retry) = route.retry() else {
-                    return false;
-                };
-                route = retry;
+                *route = route.retry()?;
             }
             while route.ahead > 0 {
-                let Some(next) = route.step(None).into_iter().next() else {
-                    return false;
-                };
-                if next.stopped {
-                    return false;
-                }
-                route = next;
+                *route = route.step(None).into_iter().next().filter(|p| !p.stopped)?;
             }
         }
-        true
+        Some(())
     }
 
     /// Some run events spend an additional click only when a second
@@ -478,7 +499,7 @@ impl Seat<'_> {
             return None;
         }
         let grip = self.hand.len() as i64 - i64::from(event);
-        let covered = self.grip_after_draws(grip, 1);
+        let covered = grip + self.available_draws(1);
         if covered <= grip {
             return None;
         }

@@ -121,11 +121,14 @@ impl Seat<'_> {
     /// Maximum end-of-turn grip from remaining basic draws. All voluntary
     /// costs use the same draw limits both before and after payment.
     pub(super) fn grip_after_draws(&self, grip: i64, clicks: i64) -> i64 {
+        (grip + self.available_draws(clicks)).min(self.view.runner.limit)
+    }
+
+    /// Before discard, even an over-limit grip can absorb damage.
+    pub(super) fn available_draws(&self, clicks: i64) -> i64 {
         let r = &self.view.runner;
-        let draws = self
-            .basic_cards(clicks)
-            .min(r.draw_limit.map_or(r.deck, |n| n as i64));
-        (grip + draws).min(r.limit)
+        self.basic_cards(clicks)
+            .min(r.draw_limit.map_or(r.deck, |n| n as i64))
     }
 
     /// A survivable ambush can leave no time to recover from a known

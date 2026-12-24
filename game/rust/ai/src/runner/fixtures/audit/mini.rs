@@ -248,6 +248,64 @@ fn face_down(t: &mut Office) -> Uid {
     uid
 }
 #[test]
+fn use_the_stack_for_break_payments_without_spending_another_click() {
+    let mut t = rig(Some(APEX));
+    t.rig("endless_hunger");
+    t.rig("hunting_grounds");
+    t.game.runner.clicks = 1;
+    assert_eq!(t.step().id, id("hunting_grounds").ok());
+    finish(&mut t, Runner, 80);
+    assert_eq!(t.game.runner.clicks, 1);
+    assert_eq!(t.game.rig.iter().filter(|p| !p.faceup).count(), 3);
+
+    t.rig("hunting_grounds");
+    let view = t.observe();
+    assert!(Seat::new(&view, &t.memory, t.context()).refill_sacrifices().is_none());
+}
+
+#[test]
+fn buy_a_sacrifice_interface_and_use_its_fuel_to_win() {
+    let mut t = rig(Some(APEX));
+    t.put("offworld_office", "new");
+    t.live("ice_wall", "remote1");
+    t.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    t.add("endless_hunger");
+    face_down(&mut t);
+    t.own = pool(&[("endless_hunger", 1)]);
+    t.opponent = pool(&[("ice_wall", 1), ("offworld_office", 1), ("hedge_fund", 8)]);
+    t.game.runner.clicks = 2;
+    t.game.runner.points = t.game.goal - 2;
+    assert_eq!(t.step().id, id("endless_hunger").ok());
+    finish(&mut t, Runner, 80);
+    assert_eq!(t.step().server.as_deref(), Some("remote1"));
+    finish(&mut t, Runner, 80);
+    assert_eq!(t.game.winner, Some(Runner));
+}
+
+#[test]
+fn a_sweep_needs_distinct_sacrifices_and_preserves_the_payoff() {
+    let mut t = rig(Some(APEX));
+    t.live("ice_wall", "hq");
+    t.live("ice_wall", "rd");
+    t.live("ice_wall", "archives");
+    t.rig("endless_hunger");
+    t.rig("harbinger");
+    t.add("apocalypse");
+    t.own = pool(&[("apocalypse", 3)]);
+    t.opponent = pool(&[("ice_wall", 3), ("hedge_fund", 8)]);
+    t.game.runner.clicks = 4;
+    t.game.runner.credits = 3;
+    let view = t.observe();
+    assert!(Seat::new(&view, &t.memory, t.context()).sweep().is_none());
+    face_down(&mut t);
+    for _ in 0..3 {
+        assert_eq!(t.step().kind, "run");
+        finish(&mut t, Runner, 80);
+    }
+    assert_eq!(t.pick().id, id("apocalypse").ok());
+}
+
+#[test]
 fn a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print() {
     let mut t = rig(Some(APEX));
     let hunger = t.rig("endless_hunger");

@@ -1178,3 +1178,82 @@ fn fund_a_replay_instead_of_repeating_a_known_miss_or_missing_the_steal_fee() {
     assert!(p.game.winner.is_some());
     assert_eq!(p.game.runner.credits, 0);
 }
+
+#[test]
+fn passing_ice_grants_one_success_payout_before_the_steal() {
+    let id = print("into_the_depths");
+    assert_eq!(routes::success_income_at(Some(id), 0), 0);
+    assert_eq!(routes::success_income_at(Some(id), 2), 4);
+    let mut p = access_position(json!({
+        "clicks":1,
+        "runner":{"credits":i64::from(id.card().cost.unwrap())+1,"hand":["into_the_depths"]},
+        "rig":["corroder"],
+        "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}],
+        "corp":{"hand":["napd_contract"]}
+    }));
+    p.game.runner.points = p.game.goal - 2;
+    p.opponent = list(json!({"napd_contract":1,"ice_wall":1,"hedge_fund":8}));
+    assert_eq!(p.pick().id, Some(id));
+    p.step();
+    settle(&mut p);
+    assert!(p.game.winner.is_some());
+}
+
+#[test]
+fn buy_and_bind_a_program_search_to_expand_two_affordable_breaches() {
+    let mut p = access_position(json!({
+       "clicks":3,"runner":{"credits":12,"hand":["self_modifying_code","gauss","gauss","gauss"],"deck":["conduit","corroder"]},
+       "corp":{"deck":["hedge_fund","napd_contract","hedge_fund","napd_contract","hedge_fund"]},
+       "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    p.own =
+        list(json!({"self_modifying_code":1,"conduit":1,"corroder":1,"sure_gamble":8,"gauss":3}));
+    p.opponent = list(json!({"napd_contract":2,"hedge_fund":6,"ice_wall":1}));
+    inspect(&p, |s| {
+        let a = s
+            .view
+            .offers
+            .iter()
+            .find(|q| q.id == Some(print("self_modifying_code")))
+            .unwrap();
+        assert_eq!(s.pressure_tutor_target(a), Some(print("conduit")));
+    });
+    let buy = step(&mut p);
+    assert_eq!(buy.id, Some(print("self_modifying_code")), "{buy:?}");
+    if !piece(&p, "conduit") {
+        step(&mut p);
+    }
+    assert!(piece(&p, "conduit"));
+    for _ in 0..2 {
+        step(&mut p);
+    }
+    assert!(!p.game.runner.scored.is_empty());
+}
+
+#[test]
+fn replay_a_funded_run_for_its_success_payout_without_any_extra_access() {
+    let mut p = access_position(json!({
+        "clicks":3,
+        "runner":{"credits":2,"hand":["same_old_thing"],"discard":["diesel","dirty_laundry"]},
+        "corp":{"hand":["hedge_fund"],"deck":["hedge_fund"]}
+    }));
+    p.opponent = list(json!({"hedge_fund":2}));
+    let bid = |p: &Pilot| {
+        inspect(p, |s| {
+            let offer = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.id == Some(print("same_old_thing")))
+                .unwrap();
+            s.replay_bid(offer)
+        })
+    };
+    assert!(bid(&p).is_some_and(|n| n > 0));
+    p.choose(|a| a.kind == "play" && a.id == Some(print("same_old_thing")));
+    settle(&mut p);
+    assert!(bid(&p).is_some_and(|n| n > 0));
+    p.choose(|a| a.kind == "ability" && a.id == Some(print("same_old_thing")));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 5);
+}

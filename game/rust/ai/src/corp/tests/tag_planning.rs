@@ -498,3 +498,27 @@ fn preserve_a_single_attack_until_the_pair_can_flatline_this_turn() {
     t.turn(2);
     assert_eq!(t.game.winner, Some(Corp));
 }
+
+#[test]
+fn a_saved_counter_and_held_grid_complete_a_four_advance_score() {
+    let mut t = nbn();
+    t.game.corp.credits = 10;
+    t.game.corp.clicks = 1;
+    let source = scored(&mut t, "astroscript_pilot_program", 2);
+    t.game.piece_mut(source).unwrap().agenda = 1;
+    let gate = t.live("ice_wall", "new");
+    let room = t.site(gate);
+    let grid = t.add("sansan_city_grid");
+    let next = t.add("private_security_force");
+    let v = t.observe();
+    let action = crate::Seat::new(&v, &t.memory, t.context())
+        .stage_grid()
+        .unwrap();
+    assert_eq!(v.offers[action].card, t.handle(grid));
+    assert_eq!(v.offers[action].server.as_deref(), Some(room.as_str()));
+    t.turn(1);
+    assert!(t.in_hq(next));
+    t.next_turn();
+    t.turn(3);
+    assert!(t.scored(next));
+}

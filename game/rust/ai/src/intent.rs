@@ -356,6 +356,11 @@ fn prepare(s: &Seat<'_>, id: PrintId, credits: i64) -> Option<Parameter> {
     let current = v.run.as_ref().and_then(|r| r.ice.as_ref());
     let triggers = || effects(id, Event::Installed);
     if current.is_none()
+        && let Some(ice) = s.bypass_mark(id, credits, 2)
+    {
+        return Some(Parameter::Ice(ice.uid.clone()));
+    }
+    if current.is_none()
         && let Some((_, ice)) = s.break_mark(id)
     {
         return Some(Parameter::Ice(ice.uid.clone()));
@@ -607,7 +612,7 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
         });
     }
     if s.level == ARCHITECT && a.direct_ability()?.program_search_fee().is_some() {
-        if let Some(title) = s.cash_tutor_target(a) {
+        if let Some(title) = s.funded_tutor_target(a) {
             return Some(Install {
                 title: Some(title),
                 ..Default::default()

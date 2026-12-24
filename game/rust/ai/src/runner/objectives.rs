@@ -197,6 +197,7 @@ impl Seat<'_> {
         let mut grip = self.hand.len() as i64;
         let mut remaining = self.credits - fee - reserve;
         let mut stored = true;
+        let plan = self.sweep_allocation();
         for server in self.view.servers.iter().filter(|s| {
             matches!(s.id.as_str(), "hq" | "rd" | "archives")
                 && !self.view.central_runs.contains(&s.id)
@@ -208,6 +209,7 @@ impl Seat<'_> {
                 self.view.runner.passage.outer_ice_block,
                 &mut stored,
                 &mut grip,
+                plan.as_ref(),
             )?;
         }
         if remaining < 0 {

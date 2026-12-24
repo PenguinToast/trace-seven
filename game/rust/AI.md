@@ -191,7 +191,19 @@ rebates expire, persistent discounts remain, and a retired source
 cannot pay. A live lethal encounter can justify recovering a tutor
 from the heap before buying the breaker. Recheck after releasing memory.
 Check the Corp's ability to intercept a trashed program before relying
-on reinstalling it.
+on reinstalling it. A search for a growing central access program can
+use the repeated-run budget and bind the title through the install
+menu. Only quote this purchase when two visits to a known route leave
+a possible agenda affordable before a purge.
+
+[Corp retrieval](ai/src/corp/retrieval.rs) compares the score with and
+without the extra physical card. Ask the same completion search about
+both staged and held agendas. Extra copies can matter when there are
+enough transferable counters. A local discount can enable a score in
+combination with a saved placement. Recheck cost, target, timing and
+counters when each menu arrives. For an access restriction, estimate
+the bid needed to deny a **funded steal**. A restriction that leaves its
+source accessible may still permit removal followed by a second run.
 
 The [funding menu](rules/src/pay/accounts.rs) exposes a one-credit
 substitution when a hosted source earns an otherwise missed reward.

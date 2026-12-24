@@ -249,3 +249,71 @@ fn a_funded_access_hit_can_set_up_a_tag_attack_from_a_facedown_remote() {
     assert!(!t.in_hq(trap));
     assert!(!t.piece(trap).rezzed);
 }
+
+#[test]
+fn an_install_tutor_works_without_an_identity_tax_on_remotes() {
+    let mut t = Office::standard();
+    t.identity("jinteki_personal_evolution");
+    t.game.corp.deck.clear();
+    t.top("mumba_temple");
+    for _ in 0..12 {
+        t.top("ice_wall");
+    }
+    let source = t.add("mumbad_city_hall");
+    t.own = pool(&[
+        ("mumbad_city_hall", 1),
+        ("mumba_temple", 1),
+        ("ice_wall", 12),
+    ]);
+    t.game.corp.credits = 7;
+    t.turn(3);
+    assert!(!t.in_hq(source));
+    t.next_turn();
+    t.turn(3);
+    assert!(t.piece(source).rezzed);
+    assert!(
+        t.game
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .any(|p| p.id.name() == "mumba_temple")
+    );
+}
+
+#[test]
+fn activate_the_recycler_before_an_empty_deck_draw() {
+    let mut t = Office::new();
+    t.game.corp.deck.clear();
+    let target = archives(&mut t, "bio_ethics_association");
+    let source = t.put("museum_of_history", "new");
+    t.game.reopen_response(Runner).unwrap();
+    t.game.phase = Phase::Start;
+    let a = t.step();
+    assert_eq!(a.kind, "rez");
+    t.settle();
+    assert!(t.piece(source).rezzed);
+    assert!(t.in_hq(target));
+}
+
+#[test]
+fn activate_expansion_income_before_creating_two_rooms() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 6;
+    let source = t.put("turtlebacks", "new");
+    t.add("commercial_bankers_group");
+    t.add("commercial_bankers_group");
+    t.turn(1);
+    assert!(t.piece(source).rezzed);
+    assert_eq!(t.game.corp.credits, 5);
+}
+
+#[test]
+fn a_recycler_returns_a_fresh_income_engine_in_preference_to_passing() {
+    let mut t = Office::standard();
+    t.identity(GAGARIN);
+    let target = archives(&mut t, "commercial_bankers_group");
+    let source = t.put("museum_of_history", "new");
+    super::turn_assets::start(&mut t);
+    assert!(t.piece(source).rezzed);
+    assert!(!t.game.corp.discard.iter().any(|p| p.uid == target));
+}

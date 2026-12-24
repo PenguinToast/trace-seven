@@ -417,3 +417,25 @@ fn a_last_click_tag_bid_preserves_the_exact_winning_advance_price() {
     v.servers[0].root[0].counters.advancement = 1;
     assert_eq!(price(&v), 1);
 }
+
+#[test]
+fn defend_a_last_click_prize_by_bidding_against_the_funded_steal() {
+    for (card, bid) in [("project_atlas", 13), ("napd_contract", 9)] {
+        let mut p = Pilot::open(json!({
+            "side":"runner","clicks":1,
+            "corp":{"identity":BASE,"credits":16,"deck":vec!["hedge_fund";8]},
+            "runner":{"identity":RUNNER,"credits":16,"deck":vec!["sure_gamble";8]},
+            "servers":[{"id":"remote1","root":[card,{"id":"ash_2x3zb9cy","rezzed":true}]}]
+        }));
+        p.until_action();
+        p.apply(Action::Run("remote1".into()));
+        let mut bids = vec![];
+        settle(&mut p, |v, a| {
+            if v.trace.is_some() && v.side == Corp {
+                bids.push(a.amount.unwrap())
+            }
+        });
+        assert_eq!(bids, [bid]);
+        assert!(p.game.runner.scored.is_empty());
+    }
+}

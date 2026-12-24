@@ -345,3 +345,22 @@ fn recurring_event_credits_need_enough_costly_events_to_pay_back() {
     assert!(score("dirty_laundry") > 50);
     assert_eq!(score("diesel"), 0);
 }
+
+#[test]
+fn event_rebates_stack_only_while_the_next_copy_can_pay_for_events() {
+    for (held, affordable) in [("dirty_laundry", true), ("sure_gamble", false)] {
+        let p = listed(
+            json!({"runner":{"credits":9,"hand":["reboot_public_terminal",held,held,held,held]},
+            "rig":["prepaid_voicepad"]}),
+            &[("ice_wall", 3)],
+        );
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let a = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.id == id("reboot_public_terminal").ok())
+            .unwrap();
+        assert_eq!(seat.play(a) > 50, affordable);
+    }
+}

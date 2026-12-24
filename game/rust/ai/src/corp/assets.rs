@@ -29,9 +29,21 @@ fn searches_alliance(id: PrintId) -> bool {
     })
 }
 
-fn recycler(id: PrintId) -> bool {
+pub(super) fn recycler(id: PrintId) -> bool {
     effects(id, Event::TurnStarted)
         .any(|e| matches!(e, Effect::Corp(CorpEffect::RecycleIfChosen(_))))
+}
+
+pub(super) fn expansion_income(id: PrintId) -> i64 {
+    if !definition(id).is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::RemoteCreated)) {
+        return 0;
+    }
+    effects(id, Event::RemoteCreated)
+        .filter_map(|e| match e {
+            Effect::Gain(n) => Some(i64::from(n)),
+            _ => None,
+        })
+        .sum()
 }
 
 fn publicity_income(id: PrintId) -> bool {
@@ -88,6 +100,39 @@ impl Seat<'_> {
                     .any(|p| p.id == action.id))
     }
 
+    /// Recurring engines are worth protecting or denying when they
+    /// have a use. The Runner knows only the allowed list and public rooms.
+    pub(crate) fn asset_engine(&self, id: PrintId) -> bool {
+        let v = self.view;
+        if recycler(id) && !v.corp.discard.is_empty() {
+            return true;
+        }
+        if searches_alliance(id) && v.corp.deck > 1 {
+            let list = if self.corp() { self.own } else { self.opponent };
+            return list.is_some_and(|list| list.keys().any(|x| x.card().has_subtype("alliance")));
+        }
+        expansion_income(id) > 0
+            && if self.corp() {
+                self.ice_profile().swarm
+                    || self
+                        .hand
+                        .iter()
+                        .filter(|p| {
+                            p.id != Some(id) && printed(*p).is_some_and(|f| f.kind == Kind::Asset)
+                        })
+                        .take(2)
+                        .count()
+                        == 2
+            } else {
+                v.servers
+                    .iter()
+                    .filter(|s| remote(s) && !s.root.is_empty())
+                    .take(2)
+                    .count()
+                    == 2
+            }
+    }
+
     fn ice_free(&self) -> bool {
         self.own.is_some_and(|list| {
             !list.is_empty()
@@ -138,7 +183,38 @@ impl Seat<'_> {
     }
 
     pub(super) fn alliance_plan(&self, a: &Offer, id: PrintId) -> Option<i64> {
+        if id.card().kind != Kind::Asset {
+            return None;
+        }
         let d = definition(id)?;
+        if self.view.servers.iter().flat_map(|s| &s.root).any(agenda) {
+            return None;
+        }
+        if self.level == ARCHITECT && searches_alliance(id) {
+            // The tutor pays one click for an installation. Require a
+            // compatible target in our own remaining list and enough
+            // time to use it before revealing the source.
+            let active = self.view.active.is_corp()
+                && (self.view.phase == "action" || self.view.window == Some("response"));
+            if !active || self.view.corp.deck <= 1 || self.clicks == 0 {
+                return Some(0);
+            }
+            let pool = self.remaining_corp_deck()?;
+            let best = pool
+                .keys()
+                .map(|&print| self.alliance_value(id, print))
+                .max()
+                .unwrap_or_default()
+                .max(0);
+            return Some(match a.kind {
+                "ability" => best,
+                "rez" if !self.breaks_reserve(self.credits - a.rez_pool_cost(), None) => best,
+                "play" if a.server.as_deref() == Some("new") => {
+                    best.min(self.investment(id).unwrap_or_default())
+                }
+                _ => 0,
+            });
+        }
         let identity = definition(self.view.corp.active_identity?)?;
         if !identity
             .modifiers
@@ -146,22 +222,6 @@ impl Seat<'_> {
             .any(|m| matches!(m, Modifier::RemoteAccessCost(_)))
         {
             return None;
-        }
-        if self.view.servers.iter().flat_map(|s| &s.root).any(agenda) {
-            return None;
-        }
-        if a.kind == "ability" && searches_alliance(id) {
-            if self.view.corp.deck <= 1 || self.clicks == 0 {
-                return Some(0);
-            }
-            let pool = self.remaining_corp_deck()?;
-            return Some(
-                pool.keys()
-                    .map(|&print| self.alliance_value(id, print))
-                    .max()
-                    .unwrap_or(0)
-                    .max(0),
-            );
         }
         if a.kind == "rez" && funds_rez(id, d) {
             return Some(180);
@@ -341,7 +401,25 @@ impl Seat<'_> {
             return Some(if agenda(a) {
                 200
             } else {
-                self.investment(id).unwrap_or(20)
+                let investment = self.investment(id);
+                let value = investment.unwrap_or(20);
+                let engine = id.card().kind == Kind::Asset
+                    && definition(id).is_some_and(|d| {
+                        self.scoring_asset(Some(id), d)
+                            || crate::income::start_bonus(d).is_some_and(|b| {
+                                b.available(true, self.view.corp.deck) && b.credits > 0
+                            })
+                    });
+                // Declining scores 96. Replenish useful engines and
+                // otherwise avoid diluting R&D just to make a selection.
+                if self.view.corp.deck == 0
+                    || value > 0 && (engine || investment.is_some_and(|rank| rank > 20))
+                {
+                    // Leave the tactical hit (180) and agenda rescue (200) first.
+                    100 + value.clamp(0, 150) / 2
+                } else {
+                    value
+                }
             });
         }
         if definition(source).and_then(public_transfer).is_some() {

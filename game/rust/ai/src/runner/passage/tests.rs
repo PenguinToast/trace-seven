@@ -500,6 +500,26 @@ fn floating_damage_leaves_the_inner_break_funded_from_three_distinct_accounts() 
 }
 
 #[test]
+fn draw_over_the_discard_limit_to_survive_an_unrevealed_rez_and_damage_row() {
+    let mut p = anemone(true);
+    p.game.runner.hand.pop();
+    p.game.runner.core = 3;
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let run = v
+        .offers
+        .iter()
+        .position(|o| o.kind == "run" && o.server.as_deref() == Some("hq"))
+        .unwrap();
+    assert_eq!(s.hand.len(), 2);
+    assert_eq!(s.grip_after_draws(2, 1), 2);
+    assert_eq!(
+        s.draw_against_rez(run).map(|i| v.offers[i].kind),
+        Some("draw")
+    );
+}
+
+#[test]
 fn draw_before_a_possible_lethal_trace_only_if_the_reply_is_funded() {
     let mut p = table(
         json!([{"id":"assassin","rezzed":false}]),

@@ -532,6 +532,12 @@ impl Seat<'_> {
     pub(super) fn stacks_engine(&self, id: PrintId, d: &Definition) -> bool {
         let face = id.card();
         self.widens_access(face, d)
+            || !face.unique
+                && matches!(
+                    d.credit_scope,
+                    trace7_rules::cards::bonuses::CreditScope::Event
+                        | trace7_rules::cards::bonuses::CreditScope::RunEvent
+                )
             || !face.unique && !face.has_subtype("console") && self.link_install(id, d).is_some()
     }
 
@@ -638,6 +644,9 @@ impl Seat<'_> {
             .sum();
         if on_install > 0 && on_install >= self.hand.len() {
             return 0;
+        }
+        if let Some(base) = self.sacrifice_install(d) {
+            return self.priced(base, price);
         }
         if self.opponent.is_some() && investment::stages_install(id) {
             let short = self.level == ARCHITECT && self.credits - price < 3;
@@ -842,12 +851,21 @@ impl Seat<'_> {
         }
         let draws_pay = draws > lost && self.view.runner.deck >= 2 * draws;
         if self.level == ARCHITECT
-            && d.bonuses.recurring.is_some_and(|r| {
-                matches!(r.amount, Balance::Fixed(1..)) && (r.accepts)(Spend::PlayEvent)
+            && let Some(r) = d.bonuses.recurring.filter(|r| {
+                matches!(r.amount, Balance::Fixed(1..))
+                    && ((r.accepts)(Spend::PlayEvent) || (r.accepts)(Spend::PlayRunEvent))
             })
         {
-            let payable =
-                |t: PrintId| t.card().kind == Kind::Event && t.card().cost.unwrap_or_default() > 0;
+            let common = self.event_accounts(false, true);
+            let running = self.event_accounts(true, true);
+            let payable = |t: PrintId| {
+                let card = t.card();
+                let run = card.has_subtype("run");
+                let supplied = if run { running } else { common };
+                card.kind == Kind::Event
+                    && (run || (r.accepts)(Spend::PlayEvent))
+                    && i64::from(card.cost.unwrap_or_default()) > supplied
+            };
             let held = self
                 .hand
                 .iter()
@@ -1162,6 +1180,9 @@ impl Seat<'_> {
             });
         }
         if d.program_search_fee().is_some() {
+            if self.pressure_tutor_target(a).is_some() {
+                return Some(91);
+            }
             return Some(self.priced(60, cost(a)));
         }
         if d.abilities.iter().any(|ability| {
@@ -1191,7 +1212,37 @@ impl Seat<'_> {
             return Some(score);
         }
         if allocation::weakener(d) {
-            return Some(38);
+            // Each otherwise useful central run can also buy strength
+            // for a fixed-strength breaker or finish off a hosted ice.
+            use trace7_rules::cards::ice::Pump;
+            let paired = self
+                .rig()
+                .chain(self.hand)
+                .filter(|p| !p.suppressed)
+                .filter_map(rules)
+                .any(|partner| {
+                    allocation::host_threshold(partner).is_some()
+                        || partner
+                            .breaker
+                            .is_some_and(|b| matches!(b.pump, Pump::Fixed(0)))
+                });
+            let charges = a.id.is_some_and(|id| {
+                boundary::virus_on_central(&Seen {
+                    id: Some(id),
+                    ..Default::default()
+                }) > 0
+            });
+            let mills = a.id.is_some_and(|p| p.card().has_subtype("virus"))
+                && self.view.corp.deck > 0
+                && self.view.runner.active_identity.is_some_and(|p| {
+                    trace7_rules::cards::effects(p, trace7_rules::cards::Event::VirusInstalled)
+                        .any(|e| matches!(e, Effect::TrashTopRd))
+                });
+            return Some(if hard && (mills || paired && charges) {
+                self.priced(76, cost(a)).max(38)
+            } else {
+                38
+            });
         }
         // Passive income arrives later and may depend on an opponent
         // or a second card. Use printed cost for the long-term valuation,

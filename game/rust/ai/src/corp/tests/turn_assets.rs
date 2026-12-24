@@ -483,3 +483,17 @@ fn buy_an_account_when_it_funds_a_payout_without_losing_the_score() {
         assert_eq!(t.game.corp.credits, 3);
     }
 }
+
+#[test]
+fn cap_grip_recovery_before_runner_draws_under_active_pressure() {
+    for pressure in [false, true] {
+        let mut t = Office::new();
+        if pressure {
+            t.live("bio_ethics_association", "new");
+        }
+        let cap = t.put("genetics_pavilion", "new");
+        t.game.corp.clicks = 0;
+        t.step();
+        assert_eq!(t.piece(cap).rezzed, pressure);
+    }
+}

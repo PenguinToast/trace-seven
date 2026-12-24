@@ -178,7 +178,9 @@ impl Seat<'_> {
     /// same score both with and without that card. Equal follow-ups
     /// are no reason to spend the recovery.
     fn returned_accelerator(&self, id: PrintId, first: usize) -> i64 {
-        if !self.hand.iter().any(agenda) {
+        if !self.hand.iter().any(agenda)
+            && !self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+        {
             return 0;
         }
         let mut held = self.hand.to_vec();
@@ -193,17 +195,25 @@ impl Seat<'_> {
             ..*self
         };
         let mut best = 0;
-        for p in self.hand.iter().filter(agenda) {
-            for room in self.scoring_rooms() {
-                if let Some(wins) = ready.score_after(p, room, first, true)
-                    && self.score_after(p, room, first, true) < Some(wins)
-                {
-                    if wins {
-                        return WIN;
-                    }
-                    best =
-                        best.max(FINISH + printed(p).and_then(|c| c.points).map_or(0, i64::from));
+        let held_targets = self
+            .hand
+            .iter()
+            .filter(agenda)
+            .flat_map(|p| self.scoring_rooms().map(move |room| (p, room, true)));
+        let staged = self.view.servers.iter().flat_map(|room| {
+            room.root
+                .iter()
+                .filter(agenda)
+                .map(move |p| (p, room, false))
+        });
+        for (p, room, install) in held_targets.chain(staged) {
+            if let Some(wins) = ready.score_after(p, room, first, install)
+                && self.score_after(p, room, first, install) < Some(wins)
+            {
+                if wins {
+                    return WIN;
                 }
+                best = best.max(FINISH + printed(p).and_then(|c| c.points).map_or(0, i64::from));
             }
         }
         best
@@ -269,7 +279,6 @@ impl Seat<'_> {
             Kind::Operation if matches!(from, Fetch::Recover | Fetch::Deck) => {
                 let Some(d) = definition(id) else { return 0 };
                 if self.clicks < play_clicks(id)
-                    || self.hand.iter().any(|p| p.id == Some(id))
                     || d.has_play_restrictions()
                     || !d.pay_extra.is_empty()
                 {
@@ -287,7 +296,7 @@ impl Seat<'_> {
                 if score > 0 {
                     return score;
                 }
-                if self.credits < price {
+                if self.credits < price || self.hand.iter().any(|p| p.id == Some(id)) {
                     return 0;
                 }
                 let play = Offer {

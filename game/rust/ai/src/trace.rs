@@ -21,7 +21,18 @@ fn trace_only(p: &Seen) -> i64 {
     }
 }
 
+/// A tie evades, but does not waive the steal fee. In a first bid
+/// the Corp only has to beat a Runner who can also pay at access.
+pub(crate) fn lock_bid(resistance: i64, base: i64, fee: i64) -> i64 {
+    (resistance + 1 - fee - base).max(0)
+}
+
 impl Seat<'_> {
+    pub(crate) fn lock_fee(&self, site: &Server, target: &Seen) -> i64 {
+        rules(target).map_or(0, |d| i64::from(d.steal_fee))
+            + self.taxes_with_local(prizes::SiteTax::active(site)).pool
+    }
+
     pub(super) fn corp_trace_accounts(&self) -> i64 {
         let v = self.view;
         let identity = if v.corp.active_identity.is_some_and(accepts) {
@@ -153,6 +164,31 @@ impl Seat<'_> {
                 + t.runner
                     .unwrap_or(v.runner.credits + purse + shared + restricted);
             let need = (resistance + 1 - t.base).max(0);
+            if self.level == ARCHITECT
+                && t.restrict_access
+                && let Some(run) = &v.run
+                && let site = self.server(&run.server)
+                && let Some(target) = site
+                    .root
+                    .iter()
+                    .find(|p| printed(*p).is_some_and(|f| f.kind == Kind::Agenda))
+            {
+                let fee = if t.runner.is_none() {
+                    self.lock_fee(site, target)
+                } else {
+                    0
+                };
+                let deny = lock_bid(resistance, t.base, fee);
+                // The last click closes the removal-and-return line.
+                // Earlier, avoid an expensive lock that leaves no score.
+                if deny <= max
+                    && (deny <= corp_pool + stake
+                        || v.runner.clicks == 0
+                        || !self.spends_winning_score(self.credits - (deny - corp_pool).max(0)))
+                {
+                    return deny;
+                }
+            }
             // No stake ceiling is useful when a successful trace wins now.
             if need <= max
                 && (self.lethal_trace_hit(need)

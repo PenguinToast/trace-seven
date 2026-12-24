@@ -160,6 +160,21 @@ pub(super) fn success_income(via: Option<PrintId>) -> i64 {
     )
 }
 
+/// A successful event can grant a distinct income choice per passed
+/// layer. The menu permits each reward only once, even behind more ice.
+pub(super) fn success_income_at(via: Option<PrintId>, layers: usize) -> i64 {
+    use trace7_rules::cards::modes::{Count, Reward};
+    let choice = Seat::success_menu(via)
+        .filter(|m| matches!(m.count, Count::IcePassed { .. }) && m.limit(layers) > 0)
+        .and_then(|m| {
+            m.choices.iter().find_map(|o| match o.reward {
+                Reward::Gain(n) => Some(i64::from(n)),
+                _ => None,
+            })
+        });
+    success_income(via) + choice.unwrap_or_default()
+}
+
 /// The same success projection applies before agreeing to a final
 /// encounter toll and after passing the ice. End-of-run credits protect
 /// the Runner from responses but cannot fund a steal in this breach.
@@ -351,7 +366,7 @@ impl Seat<'_> {
                 + self.successful_run_income(server)
                 + self.identity_income(server)
                 + self.designated_income(server)
-                + success_income(run.source)
+                + success_income_at(run.source, self.server(&run.server).ice.len())
                 + stored;
             (
                 cash,
@@ -974,7 +989,7 @@ impl Seat<'_> {
             + if p.take_on_success > 0 {
                 290
             } else {
-                (i64::from(p.gain_after_success) + success_income(via))
+                (i64::from(p.gain_after_success) + success_income_at(via, site.ice.len()))
                     * if self.credits < 10 { 135 } else { 65 }
             };
         // An unguarded Archives can be an income click even when

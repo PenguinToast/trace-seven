@@ -176,6 +176,64 @@ fn a_new_virus_must_kill_the_current_wall_without_targeting_the_hq_decoy() {
     }
 }
 
+#[test]
+fn install_on_a_live_guard_and_budget_the_counters_for_its_removal() {
+    let mut p = remote(
+        json!({
+            "runner":{"credits":5,"hand":["parasite","surfer","surfer","surfer"]},
+            "rig":[{"id":"datasucker","counters":{"virus":3}}],
+            "servers":[{"id":"remote1","root":[{"id":"project_atlas","rezzed":false}],
+                "ice":[{"id":"wall_of_static","rezzed":true}]}]
+        }),
+        &[("project_atlas", 1)],
+    );
+    p.game.servers[3].root[0].faceup = true;
+    let wall = p.game.servers[3].ice[0].uid;
+    let a = p.step();
+    assert_eq!(a.id, id("parasite").ok(), "{a:?}");
+    settle(&mut p);
+    for n in [2, 3] {
+        p.game
+            .rig
+            .iter_mut()
+            .find(|f| Some(f.id) == id("datasucker").ok())
+            .unwrap()
+            .virus = n;
+        assert_eq!(prize(&p), (n == 3).then_some(2));
+    }
+    steal(&mut p);
+    assert!(p.game.corp.discard.iter().any(|q| q.uid == wall));
+}
+
+#[test]
+fn recover_a_funded_removal_and_a_different_virus_then_breach() {
+    let mut p = remote(
+        json!({
+            "runner":{"credits":8,"hand":["deja_vu","surfer","surfer"],
+                "discard":["imp","parasite","parasite"]},
+            "rig":[{"id":"datasucker","counters":{"virus":3}}],
+            "servers":[{"id":"remote1","root":[{"id":"project_atlas","rezzed":false}],
+                "ice":[{"id":"wall_of_static","rezzed":true}]}]
+        }),
+        &[("project_atlas", 1)],
+    );
+    p.game.servers[3].root[0].faceup = true;
+    for play in ["deja_vu", "parasite"] {
+        let a = p.step();
+        assert_eq!(a.id, id(play).ok(), "{a:?}");
+        settle(&mut p);
+    }
+    assert!(
+        p.game
+            .runner
+            .hand
+            .iter()
+            .any(|q| Some(q.id) == id("imp").ok())
+    );
+    assert_eq!(prize(&p), Some(2));
+    steal(&mut p);
+}
+
 // reactiveInstall:119
 #[test]
 fn two_approaches_need_two_activations_and_two_distinct_weakening_counters() {
