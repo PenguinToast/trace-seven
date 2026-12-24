@@ -1,3 +1,10 @@
 # Preserve the exact bytes of authored faces, including embedded SVG images.
 data/faceArchive/prints/*.br binary
 public/heist-art/*.svg binary
+
+# Recovery checks compare reviewed bytes on every host.
+engine/restore/progressContracts.json text eol=lf
+tests/recovery/coverage.json text eol=lf
+tests/recovery/menuOrder.json text eol=lf
+tests/recovery/cases.json text eol=lf
+tests/server/printIds.json text eol=lf

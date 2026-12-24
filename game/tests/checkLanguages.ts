@@ -1,6 +1,6 @@
 import { localizedCatalog } from '../data/localizedCatalog.ts'
 import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import ts from 'typescript'
 import { checkDisabled } from './checkDisabled.ts'
 import { checkGameplay } from './checkGameplay.ts'
@@ -48,7 +48,7 @@ const literals = new Set(['Trace Seven', 'Second', 'Shift', 'Enter', 'Esc'])
 const paths = readdirSync('.').filter(name => /\.tsx?$/.test(name) && !/^admin/i.test(name))
 for (const dir of ['ui', 'server', 'engine', 'heist', 'puzzles', 'ai', 'story']) {
   for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' }))
-    if (/\.tsx?$/.test(name) && !/^admin/i.test(name)) paths.push(join(dir, name))
+    if (/\.tsx?$/.test(name) && !/^admin/i.test(name)) paths.push(join(dir, name).split(sep).join('/'))
 }
 const config = ts.readConfigFile('tsconfig.json', ts.sys.readFile).config
 const options = ts.convertCompilerOptionsFromJson(config.compilerOptions, '.').options
