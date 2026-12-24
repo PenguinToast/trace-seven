@@ -231,17 +231,43 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
 # ledger and frozen replay corpus. Reuse optimized dependencies and skip
 # optimizing the server test harness. The shipped binary is already built.
 FROM native-compiler AS native-tests
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-15 \
+    && rm -rf /var/lib/apt/lists/*
 COPY --link game/rust/archive/tests/ ./rust/archive/tests/
 COPY --link game/rust/live/tests/recovery/ ./rust/live/tests/recovery/
 COPY --link game/tests/recovery/positions.br game/tests/recovery/cases.json ./tests/recovery/
+# These PostgreSQL fixtures ignore DATABASE_URL and use only the checkout's
+# private socket. Keep all data temporary and reuse the compiled test binaries.
 RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=trace7-native-${TARGETARCH},target=/build,sharing=locked \
-    rsync --recursive --checksum --delete ./ /build/game/ && \
-    cargo test --manifest-path /build/game/rust/Cargo.toml --target-dir /build/target \
+    --mount=type=tmpfs,target=/run/replay-tests \
+    set -eu; \
+    rsync --recursive --checksum --delete ./ /build/game/; \
+    set -- cargo test --manifest-path /build/game/rust/Cargo.toml --target-dir /build/target \
         --locked --release -p trace7-server -p trace7-database -p trace7-archive \
         --config profile.release.package.trace7-server.opt-level=0 \
         --features trace7-server/native-push,trace7-server/native-metrics \
-        --lib --bin trace7-server --test recovery -- --quiet
+        --lib --bin trace7-server --test recovery; \
+    "$@" -- --quiet; \
+    export PGHOST=/build/game/.postgres PGPORT=55431 PGDATA=/run/replay-tests/data; \
+    install -d -m 0700 -o postgres "$PGDATA" "$PGHOST"; \
+    pg=/usr/lib/postgresql/15/bin; \
+    runuser -u postgres -- "$pg/initdb" -D "$PGDATA" --no-sync --encoding=UTF8 --locale=C \
+        --auth-local=trust --auth-host=reject; \
+    runuser -u postgres -- "$pg/pg_ctl" -D "$PGDATA" -l "$PGDATA/server.log" \
+        -o "-c listen_addresses= -p $PGPORT -k $PGHOST" -w start; \
+    trap 'runuser -u postgres -- "$pg/pg_ctl" -D "$PGDATA" -m fast -w stop' EXIT; \
+    "$pg/createuser" -U postgres nr_game; \
+    "$pg/createdb" -U postgres --owner=nr_game netrunner; \
+    log=/run/replay-tests/results; \
+    "$@" -- --ignored --test-threads=1 --color=never --format=pretty --exact \
+        native::matches::legacy::tests::links::sealed_links_preserve_guest_policy_and_only_the_published_seat \
+        native::matches::legacy::tests::links::rotated_and_revoked_keys_cannot_be_resurrected_by_retries_or_the_original_document \
+        native::matches::legacy::tests::links::an_archive_grant_cannot_outlive_its_branch_deadlines_or_native_replacement \
+        native::schema::tests::initialize::revoking_the_last_archive_link_preserves_the_original_and_survives_restart \
+        > "$log" || { cat "$log"; exit 1; }; \
+    cat "$log"; \
+    test "$(grep -c '^test .* \.\.\. ok$' "$log")" = 4
 
 FROM debian:bookworm-slim AS native-runtime
 WORKDIR /srv/netrunner/game

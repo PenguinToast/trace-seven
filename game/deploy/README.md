@@ -15,7 +15,10 @@ The release contains neither a JavaScript runtime nor the offline media catalog.
 
 The separate `netrunner-integration:ci` image contains the TypeScript reference
 suite and the external Node client. The `native-tests` target runs Rust
-server, database and archive tests including frozen recordings. Run the
+server, database and archive tests including frozen recordings. A disposable
+PostgreSQL cluster on a private socket checks archived links with both guest
+policies, seat restrictions, expiry, key rotation and revocation after restart.
+Run the
 [release workflow](../../.github/workflows/production.yml) against disposable
 PostgreSQL to exercise the built images. Building alone skips these database
 and two-replica checks.
