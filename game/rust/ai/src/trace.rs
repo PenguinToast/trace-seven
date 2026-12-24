@@ -68,12 +68,9 @@ impl Seat<'_> {
         base + self.corp_trace_accounts() - self.view.runner.link - income - self.trace_accounts()
     }
 
-    fn can_access_after_bid(&self, borrowed: i64, bid: i64) -> bool {
+    fn can_access_after_bid(&self, borrowed: i64, bid: i64, within_budget: bool) -> bool {
         let Some(run) = &self.view.run else {
-            return true;
-        };
-        let Some(list) = self.opponent else {
-            return true;
+            return within_budget;
         };
         if run.no_access || run.no_steal {
             return false;
@@ -82,6 +79,12 @@ impl Seat<'_> {
         let cash = self.view.runner.credits + purse - bid + borrowed.min((bid - purse).max(0));
         let Some(site) = self.view.servers.iter().find(|s| s.id == run.server) else {
             return false;
+        };
+        if !within_budget {
+            return !run.no_spend && self.winning_trace_access(site, cash);
+        }
+        let Some(list) = self.opponent else {
+            return true;
         };
         if matches!(run.server.as_str(), "hq" | "rd" | "archives") {
             return true;
@@ -133,7 +136,7 @@ impl Seat<'_> {
             .run
             .as_ref()
             .and_then(|run| v.servers.iter().find(|s| s.id == run.server))
-            .map_or(0, |site| self.run_accounts(site, false));
+            .map_or(0, |site| self.runner_accounts(site).ordinary);
         let restricted = self.trace_accounts();
         let corp_pool = self.corp_trace_accounts();
         let stake = match self.level {
@@ -147,11 +150,7 @@ impl Seat<'_> {
                     .unwrap_or(v.runner.credits + purse + shared + restricted);
             let need = (resistance + 1 - t.base).max(0);
             // No stake ceiling is useful when a successful trace wins now.
-            if need <= max
-                && v.focus.as_ref().and_then(rules).is_some_and(|d| {
-                    self.lethal_defense_trace(d, resistance - t.link, v.runner.hand_size as i64)
-                })
-            {
+            if need <= max && self.lethal_trace_hit() {
                 return need;
             }
             if v.focus
@@ -212,6 +211,9 @@ impl Seat<'_> {
         else {
             return 0;
         };
+        if self.lethal_trace_hit() {
+            return bid;
+        }
         // A trace-only credit cannot pay to clear a tag. Compare just the
         // pool cost against the public price of removal plus one click.
         let stake = if t.single_tag {
@@ -225,13 +227,13 @@ impl Seat<'_> {
         } else {
             stake
         };
-        if bid > stake + restricted + shared + purse
-            || t.restrict_access && !self.can_access_after_bid(restricted, bid)
-        {
-            0
+        let within_budget = bid <= stake + restricted + shared + purse;
+        let contest = if t.restrict_access {
+            self.can_access_after_bid(restricted, bid, within_budget)
         } else {
-            bid
-        }
+            within_budget
+        };
+        if contest { bid } else { 0 }
     }
 }
 

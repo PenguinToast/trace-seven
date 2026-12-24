@@ -26,6 +26,27 @@ fn the_encounter_fee_counts_toward_a_protected_score_even_with_a_live_decoder() 
     assert_ne!(t.pick().card, t.handle(prize));
 }
 
+#[test]
+fn a_breaker_account_cannot_fund_the_steal_after_discounting_the_guard() {
+    let mut t = Office::listed(&[("gordian_blade", 1), ("mantle", 1)]);
+    let wall = t.live("tollbooth", "new");
+    let site = t.site(wall);
+    t.rig("gordian_blade");
+    let mantle = t.rig("mantle");
+    t.game.piece_mut(mantle).unwrap().credits = 1;
+    let v = t.observe();
+    let actor = Seat::new(&v, &t.memory, t.context());
+    let site = actor.server(&site);
+    let guard = actor.guard(site, actor.credits);
+    let agenda = trace7_rules::cards::definition(id("napd_contract").unwrap()).unwrap();
+    // Three for entry, four to break (one from the program), four to steal.
+    assert_eq!(guard.toll, 6);
+    assert_eq!(
+        guard.toll + i64::from(agenda.steal_fee) - actor.run_funding(site),
+        10
+    );
+}
+
 fn contest(ice: &str) -> (Office, String) {
     let mut t = Office::listed(&[
         ("marjanah", 1),

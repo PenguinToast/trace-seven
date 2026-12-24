@@ -51,32 +51,6 @@ pub(super) struct Route<'a> {
     transient: bool,
 }
 
-impl Seat<'_> {
-    pub(crate) fn breaker_funding(&self, d: &Definition) -> bool {
-        use trace7_rules::cards::bonuses::Spend;
-        d.bonuses
-            .recurring
-            .map(|b| b.accepts)
-            .or(d.hosted_credits)
-            .is_some_and(|accepts| {
-                self.rig()
-                    .filter(|p| !p.suppressed)
-                    .filter_map(|p| p.id)
-                    .any(|id| id.card().has_subtype("icebreaker") && accepts(Spend::Ability(id)))
-            })
-    }
-
-    pub(crate) fn ability_credits(&self) -> i64 {
-        self.rig()
-            .filter(|p| {
-                !p.suppressed
-                    && p.counters.credit > 0
-                    && rules(*p).is_some_and(|d| self.breaker_funding(d))
-            })
-            .map(|p| p.counters.credit)
-            .sum()
-    }
-}
 impl<'a> Route<'a> {
     pub(super) fn launch(
         actor: &'a Seat<'a>,
@@ -89,7 +63,8 @@ impl<'a> Route<'a> {
         if live.is_some_and(|r| r.server != site.id) {
             return None;
         }
-        let held = actor.ability_credits();
+        let accounts = actor.runner_accounts(site);
+        let held = accounts.program;
         let mut route = Self {
             moved: vec![],
             carry: arrival::Carry::with_ability_credits(held),
@@ -99,7 +74,9 @@ impl<'a> Route<'a> {
             source: live.and_then(|r| r.source_handle.as_deref()),
             left: Resources {
                 cash: actor.credits,
-                temporary: live.map_or(0, |r| r.credits),
+                // Count hosted money on this leg only. On another
+                // destination its restrictions may no longer be met.
+                temporary: live.map_or(0, |r| r.credits) + accounts.ordinary,
                 clicks: actor.clicks,
                 hand: actor.hand.len() as i64,
                 corp: view.corp.credits,
@@ -257,17 +234,24 @@ impl<'a> Route<'a> {
         true
     }
 
+    fn pay_layer(&mut self, cost: LayerCost) -> bool {
+        cost.pay_from(
+            &mut self.left.cash,
+            &mut self.left.temporary,
+            &mut self.carry.breaker_bank,
+        )
+        .is_some()
+    }
+
     fn pay(&mut self, price: i64) -> bool {
-        if price > self.left.cash + self.left.temporary {
-            return false;
-        }
-        let temporary = price.min(self.left.temporary);
-        self.left.temporary -= temporary;
-        self.left.cash -= price - temporary;
-        true
+        self.pay_layer(LayerCost::paid().with_pool(price))
     }
 
     fn pass(&mut self, ice: &'a Seen) {
+        if !self.pay(tolls::passing(self.site)) {
+            self.stopped = true;
+            return;
+        }
         self.ahead -= 1;
         for p in &ice.hosted {
             if p.suppressed || self.disappeared.contains(&p.uid.as_str()) {
@@ -377,6 +361,7 @@ impl Seat<'_> {
             credits: route.left.cash + route.left.temporary,
             corp_credits: route.left.corp,
             drained: 0,
+            program_spent: (self.runner_accounts(site).program - route.carry.breaker_bank).max(0),
             grip: route.left.hand,
             pending_install: false,
         })

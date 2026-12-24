@@ -277,24 +277,16 @@ impl Definition {
         })
     }
 
-    /// Bind the same copy-specific counters used before paying the trash cost.
+    /// The best return for a dedicated advancement bank. Leave counters
+    /// with a turn-start reward to that card's separate income plan.
     pub fn advancement_cash_out(&self, advancement: i16) -> Option<i16> {
-        use crate::ability::{Cost, Counters};
-        if !self.advanceable {
+        if !self.advanceable || self.timing.uses_advancement_at_start {
             return None;
         }
-        self.abilities.iter().find_map(|ability| {
-            if !matches!(ability.cost, Cost::TrashAndAdvance(0)) {
-                return None;
-            }
-            match ability.cash_out_effect(Counters {
-                advancement,
-                ..Counters::default()
-            })? {
-                Effect::Gain(amount) => Some(amount),
-                _ => None,
-            }
-        })
+        self.abilities
+            .iter()
+            .filter_map(|a| a.advancement_cash_out(advancement))
+            .max()
     }
 
     /// Strategic opt-in for using a play as a refill. Numerical terms
@@ -336,6 +328,29 @@ impl Definition {
 }
 
 impl Ability {
+    /// Bind the same copy-specific counters used before paying the trash cost.
+    pub fn advancement_cash_out(&self, advancement: i16) -> Option<i16> {
+        use crate::ability::{Cost, Counters};
+        let Cost::TrashAndAdvance(required) = self.cost else {
+            return None;
+        };
+        if i16::from(required) > advancement {
+            return None;
+        }
+        if required > 0
+            && let [Effect::Gain(amount)] = self.effects()
+        {
+            return Some(*amount);
+        }
+        match self.cash_out_effect(Counters {
+            advancement,
+            ..Counters::default()
+        })? {
+            Effect::Gain(amount) => Some(amount),
+            _ => None,
+        }
+    }
+
     pub fn economy(&self, power: i16) -> Economy {
         match self.per_power() {
             Some(sequence) => sequence.economy(power),

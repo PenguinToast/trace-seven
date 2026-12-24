@@ -318,3 +318,174 @@ fn a_central_payout_compares_the_decoder_route_and_the_unguarded_server_with_bli
         }
     }
 }
+
+#[test]
+fn wide_finish_overrides_immediate_tag_cleanup() {
+    for (event, pile) in [("jailbreak", "rd"), ("legwork", "hq")] {
+        let mut p = access_position(json!({
+            "runner":{"hand":[event],"credits":4,"tags":1},
+            "corp":{"deck":["ice_wall","offworld_office"],"hand":["ice_wall","offworld_office"]},
+            "clicks":1
+        }));
+        p.game.runner.points = p.game.goal - 2;
+        p.opponent = serde_json::from_value(
+            json!({"ice_wall":2,"offworld_office":2,"hedge_fund":9,"scorched_earth":2}),
+        )
+        .unwrap();
+        p.memory = p.memory.observed(&p.observe());
+        if pile == "rd" {
+            p.memory
+                .knowledge
+                .remember_public(&["ice_wall", "offworld_office"], &[])
+        } else {
+            p.memory
+                .knowledge
+                .remember_public(&[], &["offworld_office"])
+        }
+        assert_eq!(p.step().id, Some(id(event).unwrap()));
+        settle(&mut p);
+        assert_eq!(p.game.winner, Some(Runner));
+    }
+}
+
+#[test]
+fn a_wide_finish_needs_to_reach_and_pay_for_the_known_prize() {
+    // One unknown HQ card beyond our samples can be the winning copy.
+    let mut p = access_position(json!({
+        "runner":{"hand":["legwork"], "tags":1, "credits":4},
+        "corp":{"hand":["ice_wall","ice_wall","hedge_fund","offworld_office"]},
+        "clicks":1
+    }));
+    p.game.runner.points = p.game.goal - 2;
+    p.opponent = serde_json::from_value(
+        json!({"ice_wall":2,"offworld_office":2,"hedge_fund":9,"scorched_earth":2}),
+    )
+    .unwrap();
+    let v = read(&mut p);
+    p.memory
+        .knowledge
+        .remember_public(&[], &["offworld_office"]);
+    assert!(
+        Seat::new(&v, &p.memory, p.context())
+            .central_finish()
+            .is_none()
+    );
+
+    // The run and the steal draw from the same credit pool.
+    let mut p = access_position(json!({
+        "runner":{"hand":["the_makers_eye"], "tags":1, "credits":4},
+        "corp":{"deck":["ice_wall","reboot_napd_contract"]},
+        "clicks":1
+    }));
+    p.game.runner.points = p.game.goal - 2;
+    p.opponent = serde_json::from_value(
+        json!({"ice_wall":2,"reboot_napd_contract":2,"hedge_fund":9,"scorched_earth":2}),
+    )
+    .unwrap();
+    let mut v = read(&mut p);
+    p.memory
+        .knowledge
+        .remember_public(&["ice_wall", "reboot_napd_contract"], &[]);
+    assert!(
+        Seat::new(&v, &p.memory, p.context())
+            .central_finish()
+            .is_none()
+    );
+    v.runner.credits += 1;
+    assert!(
+        Seat::new(&v, &p.memory, p.context())
+            .central_finish()
+            .is_some()
+    );
+}
+
+#[test]
+fn fund_the_wide_finish_with_one_spare_click() {
+    let mut p = access_position(json!({
+        "runner":{"hand":["the_makers_eye"], "tags":1, "credits":4},
+        "corp":{"deck":["ice_wall","ice_wall","reboot_napd_contract"]},
+        "clicks":2
+    }));
+    p.game.runner.points = p.game.goal - 2;
+    p.opponent = serde_json::from_value(
+        json!({"ice_wall":2,"reboot_napd_contract":2,"hedge_fund":9,"scorched_earth":2}),
+    )
+    .unwrap();
+    read(&mut p);
+    p.memory
+        .knowledge
+        .remember_public(&["ice_wall", "ice_wall", "reboot_napd_contract"], &[]);
+    assert_eq!(p.step().kind, "credit");
+    p.until_action();
+    assert_eq!(p.step().id, id("the_makers_eye").ok());
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn spend_a_hosted_access_fee_and_keep_the_bank_for_the_known_steal() {
+    for stored in [1, 2] {
+        let mut p = access_position(json!({
+            "runner":{"credits":3, "tags":1, "hand":["unity"]},
+            "corp":{"deck":["ice_wall","reboot_napd_contract"]},
+            "rig":["mu_safecracker", {"id":"penumbral_toolkit","counters":{"credit":stored}}],
+            "clicks":1
+        }));
+        p.game.runner.points = p.game.goal - 2;
+        p.opponent = serde_json::from_value(
+            json!({"ice_wall":2,"reboot_napd_contract":2,"hedge_fund":9,"scorched_earth":2}),
+        )
+        .unwrap();
+        let v = read(&mut p);
+        p.memory
+            .knowledge
+            .remember_public(&["ice_wall", "reboot_napd_contract"], &[]);
+        let finish = Seat::new(&v, &p.memory, p.context()).central_finish();
+        assert_eq!(finish.is_some(), stored == 2);
+        if stored == 2 {
+            assert_eq!(p.step().server.as_deref(), Some("rd"));
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+        }
+    }
+}
+
+#[test]
+fn price_and_buy_the_added_rd_card_using_only_remembered_positions() {
+    let mut ranks = Vec::new();
+    for (second, known, paid) in [
+        ("hedge_fund", true, 0),
+        ("hedge_fund", false, 2),
+        ("offworld_office", true, 2),
+        ("regolith_mining_license", true, 2),
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"credits":5},
+            "corp":{"deck":["ice_wall",second]},
+            "rig":["mu_safecracker", {"id":"penumbral_toolkit","counters":{"credit":4}}]
+        }));
+        p.opponent = serde_json::from_value(json!({
+            "offworld_office":2,"hedge_fund":9,"ice_wall":1,"regolith_mining_license":1
+        }))
+        .unwrap();
+        let v = read(&mut p);
+        let cards = ["ice_wall", second];
+        p.memory
+            .knowledge
+            .remember_public(&cards[..if known { 2 } else { 1 }], &[]);
+        let seat = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(
+            seat.paid_access_bonus(seat.server("rd"), 1, None, 5, 0)
+                .is_some(),
+            paid > 0,
+            "{second}"
+        );
+        ranks.push(quote(&p, "rd", None));
+        let battery = p.game.rig[1].uid;
+        breach(&mut p);
+        if second != "regolith_mining_license" {
+            assert_eq!(p.game.piece(battery).unwrap().credits, 4 - paid, "{second}");
+        }
+    }
+    assert!(ranks[2] > ranks[1] && ranks[1] > ranks[0], "{ranks:?}");
+}

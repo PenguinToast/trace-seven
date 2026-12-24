@@ -48,7 +48,7 @@ fn passage(p: &Pilot, server: &str) -> Option<Approach> {
     s.approach_cost(
         server,
         s.server(server).ice.iter(),
-        s.credits + v.corp.bad_pub,
+        s.credits + v.corp.bad_pub + s.runner_accounts(s.server(server)).ordinary,
         s.hand.len() as i64,
         0,
         Some(entry),
@@ -74,13 +74,13 @@ fn little_engine_requires_the_stops_before_paying_for_the_next_layer() {
         );
         let v = p.observe();
         let s = Seat::new(&v, &p.memory, p.context());
-        let toll = s.route_price(&s.server("hq").ice[1]).unwrap();
+        let toll = s.row_price(&s.server("hq").ice[1]).unwrap();
         p.game.runner.credits = toll as i16 - i16::from(!enough);
         assert_eq!(reach(&p, "hq"), enough);
         let v = p.observe();
         let s = Seat::new(&v, &p.memory, p.context());
         let outer = &s.server("hq").ice[1];
-        let quote = passage(&p, "hq").and_then(|_| s.route_price(outer));
+        let quote = passage(&p, "hq").and_then(|_| s.row_price(outer));
         assert_eq!(quote, enough.then_some(toll));
         assert_eq!(play(&mut p, "hq"), enough);
     }
@@ -266,7 +266,7 @@ fn advanced_ice_restricts_printed_breaks_and_preserves_the_granted_row() {
         if !quoted && v.phase == "encounter-ice" {
             let s = Seat::new(&v, &p.memory, p.context());
             let layer = &s.server("hq").ice[0];
-            assert_eq!(s.route_price(layer), Some(6));
+            assert_eq!(s.row_price(layer), Some(6));
             assert_eq!(s.break_drain(layer), 0);
             quoted = true;
         }
@@ -299,7 +299,7 @@ fn satellite_grid_changes_break_prices_without_disclosing_hidden_ice() {
             assert_eq!(ice.counters.advancement, 2);
             assert_eq!(ice.ice_advancement(), 2 + i16::from(active));
             assert_eq!(
-                seat.route_price(ice),
+                seat.row_price(ice),
                 if active { advanced } else { Some(2) },
                 "{print} active={active}"
             );
@@ -319,7 +319,7 @@ fn satellite_grid_changes_break_prices_without_disclosing_hidden_ice() {
     // A projected print inherits only the visible layer and server facts.
     let seat = Seat::new(&first, &p.memory, p.context());
     let candidate = horizon::possible_layer(&hidden, id("hortum").unwrap(), "hq");
-    assert_eq!(seat.route_price(&candidate), None);
+    assert_eq!(seat.row_price(&candidate), None);
 }
 
 #[test]
@@ -538,6 +538,129 @@ fn paid_multiaccess_retains_the_steal_fee_including_run_accounts() {
         assert_eq!(p.game.rig.iter().any(|f| f.uid == tool), extra == 0);
         assert_eq!(p.game.runner.scored.len(), 1);
     }
+}
+
+#[test]
+fn buy_stealth_accesses_to_either_pile_but_stop_when_every_card_is_covered() {
+    for (site, size, paid) in [("hq", 2, 1), ("rd", 2, 2), ("hq", 1, 0), ("rd", 1, 0)] {
+        let mut p = access_position(json!({
+            "runner": {"credits":0},
+            "corp":{"hand":["offworld_office","hedge_fund"]},
+            "rig":["mu_safecracker", {"id":"penumbral_toolkit","counters":{"credit":4}}]
+        }));
+        if site == "rd" {
+            p.game.corp.deck.truncate(size);
+            p.game.corp.deck[size - 1].id = id("offworld_office").unwrap();
+            p.game.corp.hand.clear();
+        } else {
+            p.game.corp.hand.truncate(size);
+        }
+        let battery = p.game.rig[1].uid;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let price = s.paid_access_bonus(s.server(site), 1, None, 0, 0);
+        assert_eq!(price.map_or(0, |b| b.cost), i64::from(paid));
+        // The forecast bank already contains the installed balance.
+        let (_, left, _) = s.price_breach(s.server(site), Access::None, None, 4, 0, 0);
+        assert_eq!(left, 4 - i64::from(paid));
+        assert!(
+            s.paid_access_bonus(s.server(site), 1, None, 30, 4)
+                .is_none()
+        );
+        assert!(play(&mut p, site), "{site} size {size}");
+        assert_eq!(
+            p.game.piece(battery).unwrap().credits,
+            4 - paid,
+            "{site} size {size}"
+        );
+    }
+}
+
+#[test]
+fn both_seats_see_resolved_grants_and_spend_first_breach_allowances_once() {
+    let mut p = access_position(json!({
+        "corp":{"hand":vec!["hedge_fund";6],"deck":vec!["ice_wall";5]},
+        "rig":["climactic_showdown","docklands_pass"]
+    }));
+    // Black Hat and a resolved Climactic Showdown.
+    p.game.central_extra_access = 2;
+    p.game
+        .runner_state
+        .next_main_access
+        .push((p.game.rig[0].uid, p.game.serial, 2));
+    for (hq, rd) in [(6, 5), (3, 3)] {
+        for side in [Corp, Runner] {
+            super::allocation::inspect(&mut p, side, |seat| {
+                assert_eq!(seat.central_quota(false, false).width(0), hq);
+                assert_eq!(seat.central_quota(true, false).width(0), rd);
+            });
+        }
+        if hq == 6 {
+            super::allocation::attack(&mut p, "hq");
+        }
+    }
+}
+
+#[test]
+fn paid_depth_triggers_the_multiaccess_bonus_once_with_or_without_an_event() {
+    let p = access_position(json!({
+        "corp":{"deck":vec!["hedge_fund";5]},
+        "rig":["pretty_mary_da_silva","mu_safecracker",
+             {"id":"penumbral_toolkit","counters":{"credit":4}}]
+    }));
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let event = id("jailbreak").unwrap();
+    let instruction = definition(event).unwrap().play_runs().next().unwrap().run;
+    for (access, via, expected) in [
+        (Access::None, None, 3),
+        (instruction.extra_access, Some(event), 4),
+    ] {
+        let (quota, _, _) = seat.price_breach(seat.server("rd"), access, via, 5, 0, 0);
+        assert_eq!(seat.access_width(true, quota, via), expected);
+    }
+}
+
+#[test]
+fn an_active_grid_blocks_a_success_purchase_but_not_a_loaded_breach_bonus() {
+    let mut p = access_position(json!({
+        "corp":{"hand":vec!["offworld_office";3]},
+        "servers":[{"id":"hq","root":[{"id":"crisium_grid","rezzed":true}]}],
+        "rig":["mu_safecracker",{"id":"penumbral_toolkit","counters":{"credit":4}},"cupellation"]
+    }));
+    let quote = |p: &Pilot| {
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        s.paid_access_bonus(s.server("hq"), 1, None, 4, 0)
+    };
+    assert!(quote(&p).is_none());
+    let mut card = p.game.corp.deck.pop().unwrap();
+    card.host = Some(p.game.rig[2].uid);
+    p.game.hosted.push(card);
+    assert_eq!(quote(&p).unwrap().extra, 2);
+}
+
+#[test]
+fn install_ice_removal_to_reach_an_advanced_winning_remote() {
+    let mut p = access_position(json!({
+        "clicks":2,
+        "runner":{"credits":10,"hand":["arruaceiras_crew","tread_lightly","tread_lightly","surfer","surfer"]},
+        "servers":[{"id":"remote1","root":[{"id":"project_atlas","counters":{"advancement":2}}],
+                    "ice":[{"id":"afshar","rezzed":true}]}]
+    }));
+    p.game.turn = 12;
+    p.game.corp.points = 4;
+    p.game.runner.points = 4;
+    p.opponent = List::from([
+        (id("hedge_fund").unwrap(), 8),
+        (id("afshar").unwrap(), 1),
+        (id("project_atlas").unwrap(), 1),
+    ]);
+    assert_eq!(p.step().id, id("arruaceiras_crew").ok());
+    settle(&mut p);
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 6);
 }
 
 // runFunding:296

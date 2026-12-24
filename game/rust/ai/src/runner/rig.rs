@@ -264,7 +264,7 @@ impl Seat<'_> {
             }
             // This is the reference's class coverage term. Affordability
             // is checked separately when pricing a concrete route.
-            if self.route_price(&possible).is_none()
+            if self.row_price(&possible).is_none()
                 && installed
                     .and_then(|p| self.breaker_price(p, &possible))
                     .is_none()
@@ -296,7 +296,7 @@ impl Seat<'_> {
         }
         let missing = self.layers().any(|ice| {
             ice.print().is_some()
-                && self.route_price(ice).is_none()
+                && self.row_price(ice).is_none()
                 && self.breaker_price(&candidate, ice).is_some()
         });
         let duplicate = self
@@ -457,7 +457,7 @@ impl Seat<'_> {
                     .filter(|ice| {
                         ice.rezzed
                             && self.breaker_price(&candidate, ice).is_some()
-                            && self.route_price(ice).is_none()
+                            && self.row_price(ice).is_none()
                     })
                     .count();
                 known += opened;
@@ -719,8 +719,8 @@ mod tests {
             ..Default::default()
         };
         let seat = Seat::new(&v, &memory, ctx);
-        assert!(seat.route_price(&v.servers[0].ice[0]).is_some());
-        assert!(seat.route_price(&v.servers[1].ice[0]).is_none());
+        assert!(seat.row_price(&v.servers[0].ice[0]).is_some());
+        assert!(seat.row_price(&v.servers[1].ice[0]).is_none());
         assert!(seat.rank(&decoder) > seat.basic_priority(false));
 
         v.servers.pop();

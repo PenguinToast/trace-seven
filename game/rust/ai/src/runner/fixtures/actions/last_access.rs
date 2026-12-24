@@ -134,6 +134,7 @@ fn value(
             corp_credits: v.corp.credits,
             clicks: 0,
             credits: cash,
+            program_spent: 0,
             drained: 0,
             grip: 3,
             pending_install: false,

@@ -63,7 +63,7 @@ impl Seat<'_> {
             return None;
         }
         if self
-            .route_price(ice)
+            .row_price(ice)
             .is_some_and(|price| price <= self.credits + run.credits)
         {
             return None;
@@ -113,15 +113,26 @@ fn removal(d: &Definition, strength: i64, reduction: i64) -> Option<i64> {
             _ => None,
         })
 }
+
+pub(super) fn removes_ice(d: &Definition) -> bool {
+    use trace7_rules::cards::eligibility::IceRemoval;
+    d.timing
+        .ice_removal
+        .iter()
+        .any(|m| matches!(m, IceRemoval::Trash { .. }))
+}
+
 impl Seat<'_> {
     pub(super) fn forecast_removal<'a>(
         &'a self,
         ice: &Seen,
         bank: i64,
         spent: &[&str],
+        install: Option<&'a Seen>,
     ) -> Option<(&'a str, i64, i64)> {
         let strength = self.encounter_strength(ice);
         self.rig()
+            .chain(install)
             .filter(|p| !p.suppressed && !spent.contains(&p.uid.as_str()))
             .filter_map(|p| {
                 let d = rules(p)?;

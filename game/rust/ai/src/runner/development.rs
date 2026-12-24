@@ -61,7 +61,7 @@ fn reinstall(d: &Definition) -> bool {
 impl Seat<'_> {
     /// Reconsider physical copies at the replacement prompt. Never trade a
     /// powered source of income or the tool covering a visible defense.
-    fn replaceable_program(&self, uid: &str) -> bool {
+    pub(super) fn replaceable_program(&self, uid: &str) -> bool {
         let Some(p) = self.rig().find(|p| p.uid == uid) else {
             return false;
         };

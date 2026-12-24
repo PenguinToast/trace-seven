@@ -395,7 +395,7 @@ fn every_level_draws_before_a_lethal_faceup_access_and_clears_the_tag() {
 #[test]
 fn preserve_the_larger_agenda_through_the_draws_then_fast_score_both() {
     let mut t = deal("prime time", "adv-nbn", "adv-criminal");
-    let [holo, funds, king, small, ice] = hand(
+    let [holo, funds, king, small, ice, other] = hand(
         &mut t,
         Corp,
         [
@@ -404,8 +404,12 @@ fn preserve_the_larger_agenda_through_the_draws_then_fast_score_both() {
             "kingmaking",
             "oracle_thinktank",
             "ping",
+            "ping",
         ],
     );
+    // A protected room is tempting, but only the next room can pay
+    // for this score before the Runner gets a turn.
+    place(&mut t, other, "new", true);
     place(&mut t, holo, "new", false);
     place(&mut t, funds, "new", true);
     for uid in [ice, small, king] {

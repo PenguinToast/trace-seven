@@ -69,7 +69,7 @@ impl Seat<'_> {
         if site.ice[..i].iter().any(|guard| {
             guard.rezzed
                 && self.breaks_needed(guard) > 0
-                && self.route_price(guard).is_none()
+                && self.row_price(guard).is_none()
                 && printed_break(guard, &self.view.runner).is_none()
         }) {
             return false;
@@ -92,8 +92,8 @@ impl Seat<'_> {
         let Some(list) = self.opponent else {
             return true;
         };
-        let cash = self.current_break_budget().unwrap_or(0)
-            + self.successful_run_income()
+        let cash = self.runner_funds(site).ordinary
+            + self.successful_run_income("hq")
             + self.designated_income("hq");
         let mut payable = 0u32;
         let mut total = 0u32;
@@ -128,18 +128,19 @@ impl Seat<'_> {
             && v.offers.iter().any(|a| a.answer.is_some())
         {
             let floor = self.trace_floor(i64::from(trace.base));
-            let use_bypass = !bypass_blocked(ice, self.server(&run.server))
-                && floor + v.corp.credits <= self.current_break_budget()?
+            let site = self.server(&run.server);
+            let use_bypass = !bypass_blocked(ice, site)
+                && floor + v.corp.credits <= self.runner_funds(site).ordinary
                 && self
-                    .route_price(ice)
-                    .is_none_or(|price| price > floor.max(0));
+                    .row_price(ice)
+                    .is_none_or(|price| price - self.runner_accounts(site).program > floor.max(0));
             return v.offers.iter().position(|a| a.answer == Some(use_bypass));
         }
         let offer = v.offers.iter().find(|a| {
             a.kind == "ability" && a.click_cost > 0 && rules(a).is_some_and(click_break)
         })?;
         if !self.click_break_value(run, ice, offer.click_cost)
-            && self.route_price(ice).is_none()
+            && self.row_price(ice).is_none()
             && printed_break(ice, &self.view.runner).is_none()
         {
             return v.offers.iter().position(|a| a.kind == "continue");

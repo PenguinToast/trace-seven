@@ -8,12 +8,14 @@ fn sportsmetal(_: &crate::behavior::Context) -> Decision {
     Decision::Choose(Choice {
         side: Side::Corp,
         prompt: Prompt::Source,
-        yes: Branch::new(Label::Choice(Number("Gain {0} credits", 2)), |g| {
-            g.gain(Side::Corp, 2)
-        }),
-        no: Branch::new(Label::Choice(Number("Draw {0} cards", 2)), |g| {
-            g.queue(&[Effect::Draw(2)])
-        }),
+        yes: Branch::steps(
+            Label::Choice(Number("Gain {0} credits", 2)),
+            &[Effect::Gain(2)],
+        ),
+        no: Branch::steps(
+            Label::Choice(Number("Draw {0} cards", 2)),
+            &[Effect::Draw(2)],
+        ),
     })
 }
 

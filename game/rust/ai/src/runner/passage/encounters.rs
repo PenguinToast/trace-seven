@@ -66,8 +66,8 @@ impl Seat<'_> {
                 })
         })?;
         (self.ice_threat(inner) > 0
-            && self.route_price(outer).is_some()
-            && self.route_price(inner).is_none())
+            && self.row_price(outer).is_some()
+            && self.row_price(inner).is_none())
         .then_some(swap)
     }
 

@@ -1446,10 +1446,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Key("Shuffle into R&D")),
-                        yes: Branch::new(Label::Optional, |g| {
-                            g.queue(&[Effect::RecycleSelfFromArchives])
-                        }),
-                        no: Branch::new(Label::Optional, |_| Ok(())),
+                        yes: Branch::steps(Label::Optional, &[Effect::RecycleSelfFromArchives]),
+                        no: Branch::steps(Label::Optional, &[]),
                     })
                 }),
             ],

@@ -62,6 +62,47 @@ impl Seat<'_> {
         if self.view.turn == 0 {
             return None;
         }
+        // The private look and the destination menu both price the
+        // same scoring line, using only the offered rooms and fees.
+        if self.level == ARCHITECT
+            && let Some((i, _)) = actions
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| legal(a))
+                .filter_map(|(i, a)| {
+                    let funded = |id: PrintId, name: &str, fee: i64| {
+                        self.local_top_score(id, self.server(name), self.clicks, self.credits - fee)
+                            .then_some((id.card().points?, -fee))
+                    };
+                    let rank = match &a.interaction {
+                        Some(Interaction::InstallSites(sites)) if a.deck_position.is_some() => {
+                            let id = a.id?;
+                            sites
+                                .iter()
+                                .filter_map(|(name, fee)| funded(id, name, (*fee).into()))
+                                .max()
+                        }
+                        None if a.pick_purpose == Some("install") && a.server.is_some() => {
+                            let target = self.view.focus.as_ref()?;
+                            if !agenda(target)
+                                || self
+                                    .hand
+                                    .iter()
+                                    .chain(&self.view.corp.discard)
+                                    .any(|p| p.uid == target.uid)
+                            {
+                                return None;
+                            }
+                            funded(target.id?, a.server.as_deref()?, cost(a))
+                        }
+                        _ => None,
+                    }?;
+                    Some((i, rank))
+                })
+                .max_by_key(|&(i, rank)| (rank, std::cmp::Reverse(i)))
+        {
+            return Some(i);
+        }
         let mut ranked = false;
         let mut best = None;
         for (i, a) in actions.iter().enumerate().filter(|(_, a)| legal(a)) {

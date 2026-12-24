@@ -207,21 +207,28 @@ fn hold_the_purge_until_it_has_a_target_even_after_rezzing_the_upgrade() {
     let placed = t.put("cyberdex_virus_suite", "rd");
     let leech = virus(&mut t, "leech", 0);
     let mut rezzed = false;
+    let mut free = false;
     super::secure::run_with(&mut t, "rd", |t| {
         let can_rez = t
             .game
             .actions()
             .iter()
             .any(|a| matches!(a, trace7_rules::Action::Rez { uid, .. } if *uid == placed));
+        let counters = t.piece(leech).virus;
         let action = t.step();
+        if action.answer == Some(true) && counters == 1 {
+            free = true;
+        }
         if can_rez {
             assert_eq!(action.kind, "rez");
             rezzed = t.piece(placed).rezzed;
         }
         assert_ne!(action.kind, "ability");
     });
-    assert!(rezzed);
-    assert_eq!(t.piece(leech).virus, 1);
+    // The successful run now creates a target for the free access
+    // trigger. Keep the upgrade's paid ability for a future run.
+    assert!(rezzed && free);
+    assert_eq!(t.piece(leech).virus, 0);
 }
 
 #[test]

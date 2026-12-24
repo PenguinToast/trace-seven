@@ -210,13 +210,11 @@ impl Attack<'_, '_> {
         if !attacks(run.target, &self.target.id) {
             return None;
         }
-        let extra = match run.extra_access {
-            Access::Extra(n) => n as usize,
-            Access::UnusedMemory(n) => (self.seat.view.runner.max_memory
-                - self.seat.view.runner.memory)
-                .clamp(0, n as i64) as usize,
-            _ => 0,
-        };
+        let runner = &self.seat.view.runner;
+        let extra = run
+            .extra_access
+            .on_arrival(self.seat.arrival_succeeds(&self.target.id))
+            .count(runner.max_memory - runner.memory, 0) as usize;
         let once = d.run_notes.automatic.is_some() || !d.run_notes.bypasses.is_empty();
         if extra == 0 && run.credits == 0 && !once {
             return None;

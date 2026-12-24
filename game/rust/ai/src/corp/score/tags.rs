@@ -47,19 +47,11 @@ impl Seat<'_> {
             }
             let face = printed(p)?;
             let points = i64::from(face.points.unwrap_or_default());
-            let each = rules(p)
-                .and_then(|d| d.scoring)
-                .and_then(|s| s.overadvance)
-                .map(i64::from)
-                .unwrap_or_default();
-            let bonus = if each == 0 { 0 } else { (goal - points).max(0) };
-            for extra in 0..=bonus {
-                let bonus_floor = if extra == 0 {
-                    0
-                } else {
-                    i64::from(face.advancement.unwrap_or_default()) + each * extra
-                        - p.counters.advancement
-                };
+            let bonus = BonusPoints::new(self.view, p);
+            for extra in 0..=bonus.map_or(0, |b| b.needed) {
+                let bonus_floor = bonus
+                    .filter(|_| extra > 0)
+                    .map_or(0, |b| b.base + b.each * extra - p.counters.advancement);
                 let tokens = left(p).max(bonus_floor);
                 let full = ((tokens - runner.effective_tags()).max(1) - margin).max(0);
                 // With a tag-dependent requirement the same trace can

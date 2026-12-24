@@ -162,7 +162,7 @@ impl Seat<'_> {
             })?;
         }
         let mut required = Spend::default();
-        let success = self.successful_run_income();
+        let success = self.successful_run_income(&site.id);
         for reply in replies {
             let agenda = self.priced_steal(site, None, reply.tax);
             if agenda.points == 0 {

@@ -104,6 +104,7 @@ impl CreditSource {
 enum Window<'a> {
     Live,
     Approach { site: &'a str, initiator: Uid },
+    Breach { site: &'a str, successful: bool },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -205,6 +206,7 @@ impl Account {
                     .and_then(|r| r.ice),
             ),
             Window::Approach { site, initiator } => (Some(site), Some(initiator), false, None),
+            Window::Breach { site, successful } => (Some(site), None, successful, None),
         };
         let definition = definition(p.id)?;
         let on_empty = || {
@@ -323,6 +325,84 @@ fn runner_banks(g: &Game) -> impl Iterator<Item = &Piece> {
     std::iter::once(&g.runner.identity)
         .chain(&g.rig)
         .chain(g.current(Runner))
+}
+
+/// Installed accounts only. The route must separately price passage
+/// and supply any pool or temporary credits still available on arrival.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct AccessFunding {
+    pub site: trace7_cards::Central,
+    pub stealth: bool,
+    pub cost: i16,
+    pub count: u8,
+    pub available: i16,
+    pub ordinary_left: i16,
+}
+
+impl AccessFunding {
+    pub(crate) fn quotes(g: &Game, source: &Piece, d: &trace7_cards::Definition) -> Box<[Self]> {
+        use trace7_cards::{Central, Event};
+        let host = if d.storage.is_some() && g.hosted.iter().any(|p| p.host == Some(source.uid)) {
+            trace7_cards::effects(source.id, Event::HqBreach).find_map(|step| {
+                if let Effect::ExtraAccessForHost { cost, count } = step {
+                    Some((cost, count))
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
+        if host.is_none()
+            && !d
+                .modifiers
+                .iter()
+                .any(|m| matches!(m, PayForCentralAccess { .. }))
+        {
+            return Box::default();
+        }
+        [Central::Hq, Central::Rd]
+            .into_iter()
+            .filter_map(|site| {
+                let (cost, count, stealth) =
+                    if let Some(n) = d.modifiers.iter().find_map(|m| m.stealth_access(site.id())) {
+                        (n, 1, true)
+                    } else {
+                        let (fee, n) = host.filter(|_| site == Central::Hq)?;
+                        (fee, n, false)
+                    };
+                // A hosted-card purchase is legal even in a neutral breach.
+                // Conservatively exclude success-only accounts for that bill.
+                let window = Window::Breach {
+                    site: site.id(),
+                    successful: stealth,
+                };
+                let eligible = |purpose, target| {
+                    runner_banks(g)
+                        .filter(|p| p.credits > 0)
+                        .filter_map(move |p| Account::eligible(g, p, purpose, target, None, window))
+                };
+                let purpose = ability_funds(source.uid, stealth);
+                let sources = eligible(purpose, Some(source.id)).collect::<Vec<_>>();
+                let available = sources.iter().fold(0i16, |n, a| n.saturating_add(a.total));
+                let ordinary_left = after_suggested_payment(
+                    g,
+                    purpose,
+                    &sources,
+                    cost.min(available),
+                    eligible(Purpose::Ordinary, None),
+                );
+                Some(Self {
+                    site,
+                    stealth,
+                    cost,
+                    count,
+                    available,
+                    ordinary_left,
+                })
+            })
+            .collect()
+    }
 }
 
 impl RedirectFunding {

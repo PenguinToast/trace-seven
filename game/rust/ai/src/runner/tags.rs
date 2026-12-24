@@ -11,10 +11,14 @@ impl Seat<'_> {
         let corp = &self.view.corp;
         let knowledge = &self.memory.knowledge;
         let unknown = knowledge.copies(Some(list), id) > 0;
-        let required = i64::from(id.card().advancement.unwrap_or_default());
+        let required = self.estimated_requirement(id, 0);
         let ready =
             |advances: i64, clicks: i64| advances + (advances - corp.credits).max(0) <= clicks;
-        if unknown && (corp.hand_size > 0 || corp.deck > 0) && ready(required, 2) {
+        if unknown
+            && (corp.hand_size > 0 || corp.deck > 0)
+            && ready(required, 2)
+            && !self.blocks_same_turn_score(&id)
+        {
             return true;
         }
         self.view
@@ -31,11 +35,22 @@ impl Seat<'_> {
                     .any(|p| matches!(p.card().kind, Kind::Asset | Kind::Agenda));
                 s.root.iter().any(|p| {
                     let plausible = known(p).map_or(unknown && !occupied, |print| print == id);
-                    plausible
-                        && ready(
-                            p.advancement.unwrap_or(required) - p.counters.advancement,
-                            3,
-                        )
+                    if !plausible {
+                        return false;
+                    }
+                    let need = p.advancement.unwrap_or_else(|| {
+                        required
+                            - s.root
+                                .iter()
+                                .filter(|p| p.rezzed)
+                                .map(crate::corp::local_discount)
+                                .sum::<i64>()
+                    }) - p.counters.advancement;
+                    ready(need, 3)
+                        || s.root
+                            .iter()
+                            .filter_map(crate::corp::LocalPlacement::next_turn)
+                            .any(|q| q.finishes(need, 3, corp.credits + self.start_income()))
                 })
             })
     }
@@ -144,10 +159,46 @@ impl Seat<'_> {
     pub(super) fn clear_tags(&self) -> Option<usize> {
         let tags = self.view.runner.tags;
         let know = &self.memory.knowledge;
-        if tags <= 0 || (!know.tag_plan(self.opponent) && self.tagged_score_damage() == 0) {
+        if tags <= 0 {
             return None;
         }
         let choices = &self.view.offers;
+        // A live refund can clear a tag and still leave an extra action,
+        // even on the last click. With two clicks, an affordable install
+        // followed by that refund can preserve both clicks.
+        let refunds = |ability: &trace7_rules::cards::Ability| {
+            matches!(ability.cost, Cost::ClickAndTrash(1))
+                && ability.extra.is_none()
+                && ability.requirement.is_none()
+                && matches!(
+                    ability.effects(),
+                    [Effect::GainClicks(2..), Effect::RemoveTags(1..)]
+                )
+        };
+        let ready = |a: &Offer| !a.early_answer && !a.secondary && !a.play_warning;
+        if let Some(i) = choices.iter().position(|a| {
+            ready(a)
+                && a.kind == "ability"
+                && cost(a) == 0
+                && a.direct_ability().is_some_and(refunds)
+        }) {
+            return Some(i);
+        }
+        if self.clicks >= 2
+            && let Some(i) = choices.iter().position(|a| {
+                ready(a)
+                    && a.kind == "play"
+                    && a.click_cost <= 1
+                    && cost(a) <= self.view.runner.basic_remove_tag_cost()
+                    && printed(a).is_some_and(|c| c.kind == Kind::Resource)
+                    && rules(a).is_some_and(|d| d.abilities.iter().any(refunds))
+            })
+        {
+            return Some(i);
+        }
+        if !know.tag_plan(self.opponent) && self.tagged_score_damage() == 0 {
+            return None;
+        }
         let remove = choices
             .iter()
             .position(|a| a.kind == "remove-tag" && !a.early_answer);
@@ -262,6 +313,9 @@ impl Seat<'_> {
     /// Check the current breach only. A second trip or a draw on a
     /// later click cannot prevent damage at the end of this run.
     pub(crate) fn lethal_success(&self, site: &Server) -> bool {
+        if self.projected_success().is_none() {
+            return false;
+        }
         let hit = self.after_success_damage();
         if hit <= self.hand.len() as i64 {
             return false;
@@ -297,10 +351,10 @@ impl Seat<'_> {
         true
     }
 
-    pub(crate) fn prevents_retaliation(&self, source: &Seen) -> bool {
+    pub(crate) fn prevents_retaliation(&self, source: &Seen, grip: i64) -> bool {
         self.view.runner.tagged()
             && tagged_hit(source) > 0
-            && self.after_success_damage() > self.hand.len() as i64 + self.meat_shield()
+            && self.after_success_damage() > grip + self.meat_shield()
     }
 }
 

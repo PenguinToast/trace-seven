@@ -155,6 +155,56 @@ fn a_remembered_asset_quotes_the_live_fee_before_another_run() {
 }
 
 #[test]
+fn install_a_draw_tool_then_remove_a_central_miss_and_reveal_a_fresh_card() {
+    let mut p = access_position(json!({
+        "runner":{"credits":10,"hand":["gourmand","surfer","surfer","tread_lightly","tread_lightly"]},
+        "corp":{"hand":["hedge_fund"],"deck":["ice_wall","project_atlas"]}
+    }));
+    p.opponent = List::from([
+        (id("hedge_fund").unwrap(), 9),
+        (id("ice_wall").unwrap(), 1),
+        (id("project_atlas").unwrap(), 1),
+    ]);
+    assert_eq!(p.step().id, Some(id("gourmand").unwrap()));
+    settle(&mut p);
+    p.apply(Action::Run("rd".into()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.hand.len(), 5);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|p| p.id == id("ice_wall").unwrap())
+    );
+    p.apply(Action::Run("rd".into()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+}
+
+#[test]
+fn the_draw_tool_removes_a_score_discount_without_paying_money_or_discarding_grip() {
+    let mut p = access_position(json!({
+        "runner":{"credits":10,"hand":["surfer","tread_lightly","tread_lightly"]},
+        "rig":["carnivore","gourmand"],
+        "servers":[{"id":"remote1","root":[{"id":"sansan_city_grid","rezzed":true}]}]
+    }));
+    p.opponent.insert(id("sansan_city_grid").unwrap(), 1);
+    p.apply(Action::Run("remote1".into()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 10);
+    assert_eq!(p.game.runner.hand.len(), 4);
+    assert_eq!(p.game.rig.len(), 1);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|p| p.id == id("sansan_city_grid").unwrap())
+    );
+}
+
+#[test]
 fn an_unspent_trash_tool_makes_a_taxed_asset_playable_again() {
     let mut p = access_position(json!({
         "runner":{"credits":15,"hand":["indexing","career_fair"]}, "rig":["imp"],
@@ -185,4 +235,41 @@ fn an_unspent_trash_tool_makes_a_taxed_asset_playable_again() {
             .iter()
             .any(|c| c.id == id("pad_campaign").unwrap())
     );
+}
+
+#[test]
+fn removing_an_executive_can_win_with_a_tool_even_without_trash_money() {
+    let mut p = access_position(json!({
+        "runner":{"credits":0},"rig":[{"id":"imp","counters":{"virus":1}}],
+        "servers":[{"id":"remote1","root":[{"id":"director_haas","rezzed":true}]}]
+    }));
+    p.opponent = List::from([(id("director_haas").unwrap(), 1)]);
+    p.game.runner.points = p.game.goal - 2;
+    assert!(Seat::new(&p.observe(), &p.memory, p.context()).run("remote1", 0) > 0);
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(trace7_rules::Side::Runner));
+}
+
+#[test]
+fn an_ignored_upgrade_is_no_reason_to_run_but_its_new_neighbor_is() {
+    let mut p = access_position(json!({
+        "runner":{"credits":14},
+        "servers":[{"id":"remote1","root":[{"id":"crisium_grid","rezzed":true}]}]
+    }));
+    p.opponent = List::from([
+        (id("crisium_grid").unwrap(), 1),
+        (id("project_atlas").unwrap(), 3),
+    ]);
+    let score = |p: &Pilot| Seat::new(&p.observe(), &p.memory, p.context()).run("remote1", 0);
+    assert!(score(&p) <= 0);
+    let mut next = p.game.corp.deck.pop().unwrap();
+    next.id = id("project_atlas").unwrap();
+    next.faceup = false;
+    next.runner_seen = true;
+    p.game.server_mut("remote1").unwrap().root.push(next);
+    assert!(score(&p) > 0);
+    p.apply(Action::Run("remote1".into()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
 }

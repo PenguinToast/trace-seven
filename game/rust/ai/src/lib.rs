@@ -1,6 +1,7 @@
 //! The opponent receives only an acting seat's projection. All tactical
 //! estimates derive from this menu, public board facts and visible prints.
 //! A missing id never gets resolved against a deck, a private slot or a log.
+mod accounts;
 mod choices;
 mod draw;
 mod income;
@@ -78,6 +79,11 @@ const ARCHITECT: u8 = 2;
 trait Visible {
     fn print(&self) -> Option<PrintId>;
 }
+impl Visible for PrintId {
+    fn print(&self) -> Option<PrintId> {
+        Some(*self)
+    }
+}
 impl Visible for Offer {
     fn print(&self) -> Option<PrintId> {
         self.id
@@ -144,6 +150,7 @@ struct Seat<'a> {
     practice: bool,
     roll: Option<f64>,
     hand: &'a [Seen],
+    retired: Option<&'a Seen>,
     credits: i64,
     clicks: i64,
     level: u8,
@@ -169,7 +176,10 @@ impl Seat<'_> {
             .rig
             .iter()
             .chain(self.view.servers.iter().flat_map(|s| &s.ice))
+            // Releasing a program also removes the cards it hosts.
+            .filter(|p| self.retired.is_none_or(|gone| p.uid != gone.uid))
             .flat_map(|p| std::iter::once(p).chain(&p.hosted))
+            .filter(|p| self.retired.is_none_or(|gone| p.uid != gone.uid))
             .filter(|p| {
                 p.orientation != Some(trace7_rules::observation::Orientation::Facedown)
                     && printed(p).is_some_and(|c| !c.side.is_corp())
@@ -433,6 +443,7 @@ impl<'a> Seat<'a> {
                 .roll
                 .filter(|roll| practice && (0.0..1.0).contains(roll)),
             hand: &view.hand,
+            retired: None,
             credits: actor.credits,
             clicks: actor.clicks,
             level: ctx.level,
@@ -592,6 +603,7 @@ fn observe_choice(
         .ok_or("Missing acting menu")?,
     };
     let pilot = if replay.is_none() && seat.corp() {
+        let pilot = seat.fund_corp_action(pilot).unwrap_or(pilot);
         seat.asset_setup(pilot).unwrap_or(pilot)
     } else {
         pilot

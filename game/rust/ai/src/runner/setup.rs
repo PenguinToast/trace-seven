@@ -135,6 +135,20 @@ impl Seat<'_> {
         {
             return score;
         }
+        // A spare repeatable tool supplies no new coverage. Use the live
+        // discard menu: cards already selected may still appear in the grip.
+        if self.level > APPRENTICE
+            && (card.unique
+                || card.has_subtype("console")
+                || d.breaker.is_some_and(|b| {
+                    b.payment == BreakPayment::Credits && !b.trash_after_run && d.bypass.is_none()
+                }))
+            && self.view.offers.iter().any(|o| {
+                o.id == a.id && o.card != a.card && o.pick_purpose == a.pick_purpose && !o.unselect
+            })
+        {
+            return 200;
+        }
         let has_hint = |check: fn(&Hint) -> bool| d.ai.iter().any(check);
         let keep = if self.opponent.is_some() && self.central_payoff(d) {
             100
@@ -142,6 +156,15 @@ impl Seat<'_> {
             70
         } else if self.worth_discount(card, d) {
             86
+        } else if d.modifiers.contains(&Modifier::HostIce)
+            && a.id.is_some_and(|id| {
+                let bank = self.credits - i64::from(card.cost.unwrap_or_default());
+                bank >= 0 && self.host_investment(id, bank).is_some()
+            })
+        {
+            // A copy on another ice cannot cover this host. Retain it
+            // like a breaker for a known defense until the gap closes.
+            100
         } else if self.installed(&card.id) {
             0
         } else if let Some(b) = d.breaker {
@@ -154,7 +177,7 @@ impl Seat<'_> {
             {
                 150
             } else if self.layers().any(|ice| {
-                ice.id.is_some() && matches_class(ice, b.class) && self.route_price(ice).is_none()
+                ice.id.is_some() && matches_class(ice, b.class) && self.row_price(ice).is_none()
             }) {
                 100
             } else if b.trash_after_run {
@@ -194,7 +217,30 @@ impl Seat<'_> {
                             }),
                     )
                 - 14 * i64::from(card.cost.unwrap_or(0));
-            (value + 5) / 10
+            let flexible = (value + 5) / 10;
+            // Use the same public payoff test as deployment. Retain a
+            // feasible reusable engine up to the value of general coverage.
+            let price = i64::from(card.cost.unwrap_or_default());
+            let r = &self.view.runner;
+            if self.practice
+                && self.level > APPRENTICE
+                && matches!(card.kind, Kind::Hardware | Kind::Program | Kind::Resource)
+                && price <= self.credits
+                && r.memory + i64::from(card.memory.unwrap_or_default()) <= r.max_memory
+            {
+                let deployment = if d
+                    .modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::ExtraBreach(_, 1..)))
+                {
+                    self.setup_priority(a, d).unwrap_or_default()
+                } else {
+                    a.id.map_or(0, |id| self.engine_install(id, d, price))
+                };
+                flexible.max(deployment.min(60))
+            } else {
+                flexible
+            }
         };
         200 - keep
     }
@@ -311,13 +357,17 @@ impl Seat<'_> {
         if on_install > 0 && on_install >= self.hand.len() {
             return 0;
         }
+        if Self::trash_tool_draw(d) > 0 && self.view.runner.deck > 0 {
+            // Removing a central miss can both renew access and refill grip.
+            return self.priced(76, price);
+        }
         if central::charges_rd_on_hq(id)
             && self.view.corp.deck > 1
             && ["hq", "rd"].into_iter().all(|name| {
                 self.server(name)
                     .ice
                     .iter()
-                    .all(|p| !p.rezzed || self.route_price(p).is_some())
+                    .all(|p| !p.rezzed || self.row_price(p).is_some())
             })
             || routes::rd_trash_width(d).is_some()
             || routes::gain_on(Some(id), Event::SuccessfulRun) > 0
@@ -1113,6 +1163,18 @@ mod tests {
     }
 
     #[test]
+    fn discard_spare_coverage_and_protect_the_last_copy_on_the_next_pick() {
+        let mut p = super::super::fixtures::actions::access_position(serde_json::json!({
+            "runner":{"hand":["buzzsaw","carmen","carmen","tread_lightly",
+                              "sure_gamble","sure_gamble","sure_gamble"]}
+        }));
+        p.game.phase = trace7_rules::Phase::Discard;
+        for name in ["carmen", "tread_lightly"] {
+            assert_eq!(p.step().id, Some(id(name).unwrap()));
+        }
+    }
+
+    #[test]
     fn discard_a_single_run_before_losing_reusable_coverage() {
         let mut v = position(Runner, "choice");
         for name in ["carmen", "tread_lightly"] {
@@ -1140,6 +1202,28 @@ mod tests {
     }
 
     #[test]
+    fn a_second_hosted_program_is_useful_only_with_another_live_target() {
+        use serde_json::json;
+        for target in [false, true] {
+            let mut p = super::super::fixtures::actions::access_position(json!({
+                "runner":{"credits":11,"hand":["botulus","tread_lightly","tread_lightly",
+                                               "sure_gamble","sure_gamble","sure_gamble"]},
+                "corp":{"hand":["project_atlas"]},
+                "servers":[
+                    {"id":"hq","ice":if target {json!(["ice_wall"])}else{json!([])}},
+                    {"id":"rd","ice":[{"id":"ice_wall",
+                        "hosted":[{"id":"botulus","counters":{"virus":1}}]}]}
+                ]
+            }));
+            p.opponent.insert(id("project_atlas").unwrap(), 3);
+            p.game.phase = trace7_rules::Phase::Discard;
+            p.game.runner.clicks = 0;
+            let discard = if target { "tread_lightly" } else { "botulus" };
+            assert_eq!(p.step().id, Some(id(discard).unwrap()));
+        }
+    }
+
+    #[test]
     fn save_the_extra_click_cost_until_the_last_click() {
         let mut v = opening(vec![play("creative_commission"), play("telework_contract")]);
         let ctx = Context {
@@ -1151,6 +1235,18 @@ mod tests {
         assert_eq!(pick(&v), 1);
         v.runner.clicks = 1;
         assert_eq!(pick(&v), 0);
+    }
+
+    #[test]
+    fn retain_the_first_reusable_access_or_draw_engine_over_a_single_run() {
+        for engine in ["keyhole", "hq_interface", "dreamnet", "the_class_act"] {
+            let mut p = super::super::fixtures::actions::access_position(serde_json::json!({
+                "runner":{"credits":11,"hand":[engine,"tread_lightly","tread_lightly",
+                                               "sure_gamble","sure_gamble","sure_gamble"]}
+            }));
+            p.game.phase = trace7_rules::Phase::Discard;
+            assert_eq!(p.step().id, Some(id("tread_lightly").unwrap()), "{engine}");
+        }
     }
 
     #[test]

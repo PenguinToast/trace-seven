@@ -3,19 +3,23 @@ use super::*;
 use trace7_rules::cards::{CorpEffect, Event, Selection, effects};
 use trace7_rules::observation::row::Sequence;
 
-/// Charged on encounter, before any subroutine can be broken. A forecast
-/// can price unrezzed ice only when this seat knows its print.
-pub(super) fn encounter_fee(ice: &Seen) -> i64 {
-    let Some(id) = ice.id.filter(|_| !ice.suppressed) else {
-        return 0;
-    };
-    effects(id, Event::Encountered)
-        .filter_map(|effect| match effect {
-            Effect::PayIfAbleOrEndRun(n) => Some(i64::from(n)),
-            _ => None,
-        })
-        .sum()
+/// Passing ice and accessing a card behind it require different tools.
+#[derive(Clone, Copy)]
+pub(crate) enum BreakGoal {
+    Pass,
+    Access,
 }
+
+impl BreakGoal {
+    pub(crate) fn allows(self, tool: &impl Visible) -> bool {
+        matches!(self, Self::Pass)
+            || !rules(tool)
+                .is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::BreakPreventsAccess)))
+    }
+}
+
+mod cost;
+pub(crate) use cost::LayerCost;
 
 impl Seat<'_> {
     pub(super) fn ice(&self) -> Option<&Seen> {
@@ -55,7 +59,7 @@ impl Seat<'_> {
                     && (after < i64::from(run.position > 1)
                         || after < self.known_access_damage(site)
                         || self.dangerous_steal(site, after)
-                        || self.ambush_shortfall(site, after + self.access_cover(0)));
+                        || self.ambush_shortfall(site, after + self.access_cover(&site.id, 0)));
             }
             hit > 0
                 && (hit >= self.hand.len() as i64
@@ -196,21 +200,34 @@ impl Seat<'_> {
         if !self.possible_inward_ice() {
             return Some(false);
         }
-        let mut spare = self.credits + run.credits - cost;
-        for p in self
-            .server(&run.server)
+        let site = self.server(&run.server);
+        let accounts = self.runner_accounts(site);
+        let mut bank = self.credits + run.credits + accounts.ordinary;
+        let mut held = accounts.program;
+        // The present encounter is already paid. Traverse the remaining
+        // layers outside in, preserving the distinction between accounts.
+        if LayerCost::paid()
+            .with_break(cost)
+            .pay(&mut bank, &mut held)
+            .is_none()
+        {
+            return Some(false);
+        }
+        let index = site
             .ice
             .iter()
-            .take_while(|p| p.uid != ice.uid)
-        {
-            if p.rezzed {
-                let Some(price) = self.route_price(p) else {
-                    return Some(false);
-                };
-                spare -= price;
-            }
-        }
-        Some(spare >= 0)
+            .position(|p| p.uid == ice.uid)
+            .unwrap_or(site.ice.len());
+        Some(
+            site.ice[..index]
+                .iter()
+                .rev()
+                .filter(|p| p.rezzed)
+                .all(|p| {
+                    self.layer_cost(p)
+                        .is_some_and(|bill| bill.pay(&mut bank, &mut held).is_some())
+                }),
+        )
     }
 
     // A printed harmless row can still be bundled into a whole-ice
@@ -354,7 +371,7 @@ impl Seat<'_> {
             }
             // Keep temporary credits for the next encounter when
             // breaking the whole ice strands the inner passage.
-            let price = self.route_price(ice);
+            let price = self.row_price(ice);
             if self.level != APPRENTICE
                 && price.is_none_or(|p| p > 5 && self.inward_install(p) == Some(false))
             {
@@ -438,7 +455,8 @@ impl Seat<'_> {
             return Some(0);
         }
         let site = self.view.servers.iter().find(|s| s.id == run.server)?;
-        Some(self.view.runner.credits + run.credits + self.run_accounts(site, true))
+        let funds = self.runner_funds(site);
+        Some(funds.ordinary + funds.program)
     }
 
     pub(super) fn pump_to_survive(&self, action: &Offer) -> bool {
@@ -474,12 +492,19 @@ impl Seat<'_> {
         if !ice.rezzed {
             return false;
         }
-        let toll = encounter_fee(ice);
-        if toll == 0 {
-            return false;
-        }
-        if toll > cash {
-            return true;
+        let entry = LayerCost::enter(ice);
+        let accounts = self
+            .view
+            .run
+            .as_ref()
+            .map(|r| self.runner_accounts(self.server(&r.server)))
+            .unwrap_or_default();
+        let mut left = cash + accounts.ordinary;
+        let mut held = accounts.program;
+        match entry.pay(&mut left, &mut held) {
+            Some(0) => return false,
+            None => return true,
+            _ => (),
         }
         let stops = ice
             .subs
@@ -488,7 +513,7 @@ impl Seat<'_> {
             .count();
         // A limited aid can still break the stop after the encounter
         // toll consumes our entire credit pool.
-        let left = cash - toll;
+        let left = left + held;
         stops > 0
             && !rules(ice).and_then(|d| d.ice).is_some_and(|b| {
                 b.break_clicks > 0
@@ -496,7 +521,7 @@ impl Seat<'_> {
                         * stops.div_ceil(usize::from(b.break_count.max(1))) as i64
                         <= self.clicks
             })
-            && self.route_price(ice).is_none_or(|price| price > left)
+            && self.row_price(ice).is_none_or(|price| price > left)
             && self
                 .allocation(std::iter::once(ice), self.hand.len() as i64, Some(left))
                 .and_then(|plan| plan.layer(ice).flatten())
@@ -536,9 +561,7 @@ impl Seat<'_> {
     /// different tool or let the ice resolve without risking the rig,
     /// grip or tags. Otherwise the break can still protect us.
     pub(super) fn sacrifices_access(&self, a: &Offer) -> bool {
-        let locks = |o: &Offer| {
-            rules(o).is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::BreakPreventsAccess)))
-        };
+        let locks = |o: &Offer| !BreakGoal::Access.allows(o);
         if self.view.phase != "encounter-ice"
             || !(a.auto_break || a.direct_break().is_some() || a.pump_strength > 0)
             || !locks(a)
@@ -618,7 +641,10 @@ impl Seat<'_> {
         let ice = &site.ice;
         if self.opponent.is_none()
             && self.practice
-            && self.ambush_shortfall(site, self.hand.len() as i64 + self.access_cover(0))
+            && self.ambush_shortfall(
+                site,
+                self.hand.len() as i64 + self.access_cover(&site.id, 0),
+            )
         {
             return 150;
         }
@@ -651,7 +677,7 @@ impl Seat<'_> {
                     });
                 forced && ice.iter().any(|p| self.lethal_encounter(p, budget, grip))
             };
-            return if escape || self.ambush_shortfall(site, grip + self.access_cover(0)) {
+            return if escape || self.ambush_shortfall(site, grip + self.access_cover(&site.id, 0)) {
                 150
             } else {
                 0

@@ -26,6 +26,9 @@ impl Seat<'_> {
             Target::Rd => Central::Rd,
             _ => return None,
         };
+        if self.success_blocked(entry.id()) {
+            return None;
+        }
         let success = run.success_server.unwrap_or(entry);
         let (breach, mut bonus) = d
             .modifiers

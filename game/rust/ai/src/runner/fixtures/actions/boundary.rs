@@ -123,9 +123,14 @@ fn security_testing_keeps_success_income_and_central_charges_without_access() {
         .clear();
     let bare = Seat::new(&baseline, &p.memory, p.context());
     // The hidden upgrade can affect passage but isn't itself a prize.
+    let estimate = crate::runner::BreachEstimate {
+        grip: 3,
+        timely: true,
+        ..Default::default()
+    };
     assert_eq!(
-        s.reward(rd, Access::None, None, None, 3, true),
-        bare.reward(bare.server("rd"), Access::None, None, None, 3, true),
+        s.reward(rd, Access::None, None, estimate),
+        bare.reward(bare.server("rd"), Access::None, None, estimate),
     );
     let scores: Vec<_> = v
         .offers
@@ -264,4 +269,20 @@ fn preparation_and_route_comparisons_keep_their_prices_in_either_order() {
         }
     }
     assert!(rd_prices[1] > rd_prices[0]);
+}
+
+#[test]
+fn a_known_installation_can_pay_for_one_run_without_being_trashed() {
+    let mut p = access_position(json!({
+        "rig":["security_testing"],"runner":{"credits":1},
+        "servers":[{"id":"remote1","root":[{"id":"pad_campaign","rezzed":true}]}]
+    }));
+    p.opponent = List::from([(id("pad_campaign").unwrap(), 3)]);
+    mark(&mut p, "remote1");
+    assert!(route_value(&p, "remote1") > 0);
+    register(&mut p, "remote1");
+    settle(&mut p);
+    record(&mut p);
+    assert_eq!(p.game.runner.credits, 3);
+    assert!(route_value(&p, "remote1") <= 0);
 }

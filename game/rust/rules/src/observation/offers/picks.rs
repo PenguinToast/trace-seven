@@ -197,13 +197,23 @@ impl Offer {
             CorpEffect::Orders(
                 Orders::InstallFrom(origin) | Orders::InstallSeveral { origin, .. },
             ) => {
-                if matches!(origin, Origin::Top(_)) {
+                let top = matches!(origin, Origin::Top(_));
+                if top {
                     self.position(&g.corp.deck, uid);
                 }
-                if origin == Origin::Hand
-                    && matches!(action, CorpEffect::Orders(Orders::InstallSeveral { .. }))
-                    && g.side.is_corp()
+                // Use the same prices as the site picker for an offered
+                // look, ice or install sequence. Never quote unseen cards.
+                let hand = origin == Origin::Hand;
+                let sequence =
+                    hand && matches!(action, CorpEffect::Orders(Orders::InstallSeveral { .. }));
+                if g.side.is_corp()
                     && let Some(p) = g.prompt
+                    && (sequence || {
+                        let spec = orders::install::terms(g, p.source);
+                        spec.quote
+                            && (top
+                                || hand && matches!(spec.filter, trace7_cards::orders::Filter::Ice))
+                    })
                 {
                     self.interaction = Some(Interaction::InstallSites(
                         orders::install::quoted_sites(g, p.source, uid, None).collect(),

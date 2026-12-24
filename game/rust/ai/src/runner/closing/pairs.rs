@@ -48,7 +48,8 @@ impl Seat<'_> {
             points >= b.need
                 && b.cards >= fee.cards
                 && b.clicks > fee.clicks
-                && b.cash + self.successful_run_income() + self.view.corp.bad_pub >= fee.credits
+                && b.cash + self.successful_run_income(&site.id) + self.view.corp.bad_pub
+                    >= fee.credits
         })
     }
 
@@ -97,7 +98,8 @@ impl Seat<'_> {
 
     pub(in crate::runner) fn win_on_this_breach(&self, site: &Server, funds: Funding) -> bool {
         let via = self.view.run.as_ref().and_then(|r| r.source);
-        let alternate = via.and_then(|id| self.alternate(id));
+        let succeeds = self.projected_success().is_some();
+        let alternate = via.filter(|_| succeeds).and_then(|id| self.alternate(id));
         let site = alternate.map_or(site, |a| self.server(a.breach.id()));
         let added = alternate
             .map(|a| Access::Extra(a.bonus))
@@ -108,7 +110,8 @@ impl Seat<'_> {
                     .instruction
                     .map(|plan| plan.extra_access)
             })
-            .unwrap_or(Access::None);
+            .unwrap_or(Access::None)
+            .on_arrival(succeeds);
         let width = self.access_width(site.id == "rd", added, via).max(1) as usize;
         if let Some(goal) = self.breach_goal(site, width) {
             return goal.evaluate(self, funds, self.clicks, 0).win > 0.;
@@ -291,7 +294,7 @@ impl Seat<'_> {
                     continue;
                 };
                 let before = Budget {
-                    cash: b.cash + extra + self.successful_run_income() - fee.credits,
+                    cash: b.cash + extra + self.successful_run_income(server) - fee.credits,
                     clicks: b.clicks - extra - fee.clicks,
                     cards: b.cards - fee.cards,
                     ..b
@@ -317,6 +320,152 @@ impl Seat<'_> {
         best
     }
 
+    /// Cleanup and preparation only matter after the trip. If the legal
+    /// offer reaches known points now, price the whole breach instead.
+    /// Recheck at the destination prompt after the event has been paid.
+    pub(in crate::runner) fn central_finish(&self) -> Option<usize> {
+        let v = self.view;
+        if v.active.is_corp()
+            || v.run.is_some()
+            || v.mission.is_some()
+            || v.heist.is_some()
+            || !(v.phase == "action" || v.pending_run.is_some())
+        {
+            return None;
+        }
+        let m = &self.memory.knowledge;
+        let need = v.runner.goal - v.runner.points;
+        let points = |id| prize(id, false).unwrap_or(0) as i64;
+        let mut preparation = None;
+        for (name, known) in [
+            ("rd", m.prefix().map(points).sum::<i64>()),
+            ("hq", m.known_hq().map(points).sum::<i64>()),
+        ] {
+            if known < need || need <= 0 || self.breach_reward(name).is_some() {
+                continue;
+            }
+            let site = self.server(name);
+            if !site.root.is_empty() || site.ice.iter().any(|p| !p.rezzed) {
+                continue;
+            }
+            for (i, a) in v.offers.iter().enumerate() {
+                let Some(first) = self.finish_via(site, i, a, preparation.is_none()) else {
+                    continue;
+                };
+                if first == i {
+                    return Some(i);
+                }
+                preparation = Some(first);
+            }
+        }
+        preparation
+    }
+
+    fn finish_via(&self, site: &Server, i: usize, a: &Offer, prepare: bool) -> Option<usize> {
+        use crate::runs;
+        let name = site.id.as_str();
+        let v = self.view;
+        let need = v.runner.goal - v.runner.points;
+        if a.early_answer || a.secondary || a.play_warning {
+            return None;
+        }
+        let pending = a.pick_purpose == Some("run") && a.mode.as_deref() == Some(name);
+        let (plan, via) = if pending {
+            (v.pending_run.as_ref(), self.memory.runs.pending_source(v))
+        } else if a.kind == "run" && a.server.as_deref() == Some(name) {
+            (None, None)
+        } else {
+            let plan = runs::run_plan(a)?;
+            if !runs::destinations(a, plan.target).any(|s| s == name) {
+                return None;
+            }
+            (Some(plan), a.id)
+        };
+        let succeeds = self.arrival_succeeds(name);
+        let access = plan.map_or(Access::None, |p| p.extra_access.on_arrival(succeeds));
+        if plan.is_some_and(|p| p.success_server.is_some() || access == Access::None)
+            || access == Access::Bottom
+            || via
+                .and_then(definition)
+                .is_some_and(|d| !d.pay_extra.is_empty() || d.run_notes.instead.is_some())
+        {
+            return None;
+        }
+        let rd = name == "rd";
+        let quota = self.central_quota(rd, false);
+        let source = if access == Access::Virus {
+            self.rig()
+                .find(|p| Some(&p.uid) == a.card.as_ref())
+                .map_or(0, |p| p.counters.virus)
+        } else {
+            self.source_access(access, via)
+        };
+        let width = quota.width(source);
+        if (width < 2 || !rd && width < v.corp.hand_size as i64)
+            && !v.rig.iter().any(|p| !p.access_funding.is_empty())
+        {
+            return None;
+        }
+        let mut fee = self.repeat_cost(site, i)?;
+        fee.cards += i64::from(a.kind == "play");
+        fee.clicks -= i64::from(pending);
+        let rows = if rd {
+            Vec::new()
+        } else {
+            self.access_samples(name, v.corp.hand_size)?
+        };
+        let income = self.successful_run_income(name);
+        let approach = if site.ice.is_empty() {
+            0
+        } else {
+            fee.credits - cost(a) + v.corp.bad_pub
+        };
+        let draw = plan
+            .filter(|_| succeeds)
+            .map_or(0, |p| i64::from(p.draw_on_success));
+        self.prepare_access(i, fee, !pending && prepare, |mut funds, clicks| {
+            if clicks == self.clicks - fee.clicks {
+                funds.cards += draw.min(v.runner.deck);
+            }
+            funds.cash += income;
+            // An optional purchase uses the same bank as the steal.
+            // Re-price it after real setup receipts and reserve balances
+            // the approach could have spent on breaks.
+            let wins = |width: i64, cost: i64| {
+                if width < 2 || funds.cash < cost {
+                    return false;
+                }
+                let funds = Funding {
+                    cash: funds.cash - cost,
+                    ..funds
+                };
+                if rd {
+                    let width = width.min(v.corp.deck).max(0) as usize;
+                    let prefix = self.memory.knowledge.prefix().take(width);
+                    self.rd_line(prefix, funds, clicks, width) >= need
+                } else {
+                    // A known HQ winner may be accessed last.
+                    let b = Budget {
+                        cash: funds.cash,
+                        cards: funds.cards,
+                        clicks,
+                        need,
+                    };
+                    width >= v.corp.hand_size as i64
+                        && !rows.is_empty()
+                        && rows.iter().all(|row| {
+                            self.resolve_access(site, row, b)
+                                .is_some_and(|left| left.need <= 0)
+                        })
+                }
+            };
+            wins(width, 0)
+                || self
+                    .paid_access_bonus(site, width, via, funds.cash, approach)
+                    .is_some_and(|bonus| wins(quota.width(source + bonus.extra), bonus.pool))
+        })
+    }
+
     /// When the strategic pilot already wants an open central on the
     /// last click, compare its paid outcomes to a wider breach. Do not
     /// substitute a speculative run for a draw, install or remote contest.
@@ -337,7 +486,7 @@ impl Seat<'_> {
                 return None;
             }
             let budget = Budget {
-                cash: self.credits + self.successful_run_income(),
+                cash: self.credits + self.successful_run_income(server),
                 clicks: 0,
                 ..self.finish_budget()
             };
@@ -374,7 +523,7 @@ impl Seat<'_> {
         }
         let leave = self.finish_budget();
         let enter = Budget {
-            cash: leave.cash + self.successful_run_income(),
+            cash: leave.cash + self.successful_run_income(&site.id),
             ..leave
         };
         if self.can_finish_remote(leave) {
@@ -404,7 +553,7 @@ impl Seat<'_> {
                         hq,
                         r,
                         Budget {
-                            cash: cash + self.successful_run_income(),
+                            cash: cash + self.successful_run_income("hq"),
                             ..enter
                         },
                     );

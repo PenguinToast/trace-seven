@@ -952,33 +952,31 @@ fn run_bonus(g: &Game, run: &Run, successful: bool) -> u8 {
     if !run.success_target(g) {
         return 0;
     }
-    match run.spec.extra_access {
-        // Fixed bonuses are granted by successful-run triggers. Memory
-        // bonuses use access count, which also fires on a neutral breach.
-        Access::Extra(n) => {
-            if successful {
-                n
-            } else {
-                0
-            }
-        }
-        Access::UnusedMemory(limit) => {
-            crate::runner::unused_memory(g).clamp(0, i16::from(limit)) as u8
-        }
-        Access::None | Access::Bottom | Access::Virus => 0,
+    // Virus counters on the actual initiator are counted in additional.
+    let access = run.spec.extra_access.on_arrival(successful);
+    let memory = if matches!(access, Access::UnusedMemory(_)) {
+        i64::from(crate::runner::unused_memory(g))
+    } else {
+        0
+    };
+    access.count(memory, 0) as u8
+}
+
+impl Game {
+    pub(crate) fn next_pile_access(&self) -> usize {
+        self.runner_state
+            .next_main_access
+            .iter()
+            .filter(|(_, turn, _)| *turn == self.serial)
+            .map(|(_, _, n)| usize::from(*n))
+            .sum()
     }
 }
 
 fn additional(g: &Game, run: &Run, server: &str, mut bonus: impl FnMut(&Piece, usize)) -> usize {
     let mut quota = 0;
     if matches!(server, "hq" | "rd") {
-        quota += g
-            .runner_state
-            .next_main_access
-            .iter()
-            .filter(|(_, turn, _)| *turn == g.serial)
-            .map(|(_, _, n)| usize::from(*n))
-            .sum::<usize>();
+        quota += g.next_pile_access();
         quota += usize::from(g.central_extra_access);
         quota += usize::from(run.central_access[usize::from(server == "rd")]);
     }
@@ -1006,6 +1004,34 @@ fn additional(g: &Game, run: &Run, server: &str, mut bonus: impl FnMut(&Piece, u
         }),
     };
     quota
+}
+
+impl Run {
+    /// Quote the ordinary breach before buying pile accesses. At success
+    /// the quota is still pending. During a breach it has already been
+    /// added to remaining. Never inspect HQ or R&D identities here.
+    pub(crate) fn useful_accesses(&self, g: &Game, extra: u8) -> (usize, u8) {
+        let site = self.breach_server();
+        let size = match site {
+            "hq" => g.corp.hand.len(),
+            "rd" => g.corp.deck.len(),
+            _ => return (0, 0),
+        };
+        if self.access_blocked() || !self.access_only.is_empty() {
+            return (0, 0);
+        }
+        let mut covered = self.remaining;
+        if self.active_breach.is_none() {
+            covered += 1
+                + additional(g, self, site, |_, _| {})
+                + usize::from(run_bonus(g, self, self.successful));
+        }
+        let limit = self.access_limit.map_or(size, |n| n.min(size));
+        (
+            covered,
+            limit.saturating_sub(covered).min(usize::from(extra)) as u8,
+        )
+    }
 }
 
 /// Worst-case price of a breach, from the Runner's public information.

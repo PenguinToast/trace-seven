@@ -229,18 +229,12 @@ impl Seat<'_> {
         additional_program: bool,
     ) -> Prize {
         let mut prize = Prize::default();
-        let limits = &self.view.runner.steal_limits;
-        if limits.all || (site.id != "archives" && limits.outside_archives) {
-            return prize;
-        }
         let mut count = 0;
         let taxes = self.taxes_with_local(local);
-        let copy = local.copy;
         let mut add = |id: PrintId, advancement: i64, active: bool, place: AccessSite| {
             let card = id.card();
             if card.kind != Kind::Agenda
-                || limits.denied.contains(&id)
-                || (copy && !self.view.runner.scored.iter().any(|p| p.id == Some(id)))
+                || !local.permits(&self.view.runner, id, site.id == "archives")
             {
                 return;
             }
@@ -519,7 +513,7 @@ impl Seat<'_> {
                 .server
                 .ice
                 .iter()
-                .all(|layer| self.route_price(layer).is_none())
+                .all(|layer| self.row_price(layer).is_none())
         {
             let offer = &self.view.offers[run.action];
             let mut spend = run.prize.spend;
@@ -587,6 +581,7 @@ impl Seat<'_> {
         combined: bool,
         spend: &mut Spend,
     ) -> Option<()> {
+        spend.credits += tolls::passing(site) * site.ice.len() as i64;
         let mut uncovered = vec![];
         for ice in site.ice.iter().rev().filter(|p| p.rezzed) {
             let mut pass = self.cross_layer(ice, breaker, combined || site.ice.len() > 1);
@@ -621,9 +616,12 @@ impl Seat<'_> {
         repeatable: bool,
         strength: Option<i64>,
     ) -> Option<Spend> {
-        let mut spend = Spend::default();
+        let mut spend = Spend {
+            credits: crate::encounter::LayerCost::enter(ice).ordinary(0),
+            ..Default::default()
+        };
         if ice.subs.iter().all(|row| self.threat(row) == 0) {
-            return Some(Spend::default());
+            return Some(spend);
         }
         let price = self
             .rig()

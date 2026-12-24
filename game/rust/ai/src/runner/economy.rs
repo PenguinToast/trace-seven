@@ -3,6 +3,9 @@
 //! but cannot contribute income to a continuation.
 use super::*;
 
+pub(super) const BASIC_CREDIT: i64 = 35;
+pub(super) const SURPLUS_CREDIT: i64 = 8;
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Income {
     pub cost: i64,
@@ -282,9 +285,9 @@ impl Seat<'_> {
         } else if self.credits < 2 {
             50
         } else if self.credits >= self.money_goal() {
-            8
+            SURPLUS_CREDIT
         } else if self.credits < 5 || self.level == ARCHITECT {
-            35
+            BASIC_CREDIT
         } else {
             24
         };

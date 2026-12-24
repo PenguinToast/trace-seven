@@ -27,7 +27,7 @@ impl Seat<'_> {
             .sum()
     }
 
-    pub(crate) fn anti_retaliation(&self, card: &Seen, installed: bool) -> Option<i64> {
+    pub(crate) fn anti_retaliation(&self, card: &Seen, installed: bool, grip: i64) -> Option<i64> {
         if self.level != ARCHITECT || self.opponent.is_none() {
             return None;
         }
@@ -37,10 +37,10 @@ impl Seat<'_> {
             } else {
                 0
             };
-        if damage > self.hand.len() && !self.flatline_blocked() {
+        if damage as i64 > grip && !self.flatline_blocked() {
             return Some(-60);
         }
-        (Self::observer_trash_hit(card.id?) > 0).then_some(145)
+        (Self::observer_trash_hit(card.print()?) > 0).then_some(145)
     }
 
     /// The tag and damage defenses share the same remaining draws.
@@ -259,7 +259,8 @@ impl Seat<'_> {
                 .iter()
                 .filter(|p| p.rezzed && !p.suppressed)
                 .any(|p| {
-                    self.anti_retaliation(p, true).is_some_and(|n| n > 0)
+                    self.anti_retaliation(p, true, self.hand.len() as i64)
+                        .is_some_and(|n| n > 0)
                         && self.purchase(p, true, true, funds).is_some()
                 })
             {

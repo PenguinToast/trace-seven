@@ -1,6 +1,7 @@
 //! Project a specific installation on a public host. A hidden layer
 //! contributes only its weighted public candidates, never its live print.
 use super::*;
+use crate::encounter::LayerCost;
 use crate::runner::{horizon::possible_layer, objectives::hosted_breaks};
 use trace7_rules::cards::{Event, effects, ice::StrengthTarget};
 
@@ -101,27 +102,35 @@ impl<'a> Attachment<'a> {
         })
     }
 
-    fn pass(&self, s: &Seat<'_>, ice: &Seen, site: &Server) -> Option<i64> {
+    fn pass(&self, s: &Seat<'_>, ice: &Seen, site: &Server, held: i64) -> Option<LayerCost> {
         let host = ice.uid == self.host.uid;
         if host && self.removed {
-            return Some(0);
+            return Some(LayerCost::paid());
         }
         let strength = if host { self.strength } else { ice.strength }.unwrap_or(0);
+        let entry = LayerCost::enter(ice);
         let rows = s.breaks_needed(ice);
         let mut price = s
             .rig()
             .filter_map(|tool| s.breaker_price_at(tool, ice, strength, rows))
-            .min();
+            .min()
+            .map(|p| entry.with_break(p));
+        let mut consider = |quote: LayerCost| {
+            let key = |q: LayerCost| (q.ordinary(held), q.restricted(held));
+            if price.is_none_or(|prior| key(quote) < key(prior)) {
+                price = Some(quote);
+            }
+        };
         if !self.removed && !self.tool.suppressed {
             if host && hosted_breaks(rules(&self.tool)?, self.tool.counters.virus) >= rows {
-                return Some(0);
+                consider(entry);
             }
             if host
                 && rules(&self.tool)?.bypass.is_some()
                 && !bypass_blocked(ice, site)
                 && let Some(fee) = hosted_bypass(ice, ice.subs.len(), Some(&self.tool))
             {
-                price = Some(price.map_or(fee, |p| p.min(fee)));
+                consider(LayerCost::bypass(fee));
             }
             let prior = EarlierBreaks {
                 installation_host: Some(self.host.uid.as_str()),
@@ -132,14 +141,16 @@ impl<'a> Attachment<'a> {
                 && quote.power == 0
                 && quote.virus == 0
             {
-                price = Some(price.map_or(quote.credits, |n| n.min(quote.credits)));
+                consider(entry.with_break(quote.credits));
             }
         }
         price
     }
     fn funds(&self, s: &Seat<'_>, site: &Server, bank: i64) -> bool {
-        let mut left = bank;
-        for ice in &site.ice {
+        let accounts = s.accounts_after(site, Some(&self.tool), None, false);
+        let mut left = bank + accounts.ordinary;
+        let mut held = accounts.program;
+        for ice in site.ice.iter().rev() {
             let layer = if ice.uid == self.host.uid {
                 self.host
             } else if ice.rezzed {
@@ -147,10 +158,12 @@ impl<'a> Attachment<'a> {
             } else {
                 return false;
             };
-            let Some(cost) = self.pass(s, layer, site) else {
+            let Some(cost) = self.pass(s, layer, site, held) else {
                 return false;
             };
-            left -= cost;
+            if cost.pay(&mut left, &mut held).is_none() {
+                return false;
+            }
         }
         left >= 0
     }
@@ -173,10 +186,17 @@ impl Seat<'_> {
         let Some(a) = Attachment::project(self, program, ice, turn) else {
             return false;
         };
-        let Some(price) = a.pass(self, ice, site) else {
+        let held = self
+            .accounts_after(site, Some(&a.tool), None, false)
+            .program;
+        let Some(price) = a.pass(self, ice, site, held) else {
             return false;
         };
-        if self.route_price(ice).is_some_and(|old| old <= price) {
+        if self.row_price(ice).is_some_and(|old| {
+            let prior = LayerCost::enter(ice).with_break(old);
+            (prior.ordinary(held), prior.restricted(held))
+                <= (price.ordinary(held), price.restricted(held))
+        }) {
             return false;
         }
         // Project only the changed layer. Use the ordinary traversal
@@ -197,7 +217,7 @@ impl Seat<'_> {
         self.approach_cost(
             &site.id,
             layers,
-            bank,
+            bank + self.runner_accounts(site).ordinary,
             (self.hand.len() as i64 - 1).max(0),
             0,
             Some(crate::runner::routes::Entry {

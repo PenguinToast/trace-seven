@@ -150,3 +150,26 @@ fn decide_before_looking_using_printed_count_and_archives_risk() {
         }
     }
 }
+
+#[test]
+fn cash_out_the_largest_funded_tier_and_save_a_single_counter_until_threatened() {
+    let mut t = Office::standard();
+    let bank = t.put("ngo_front", "new");
+    t.game.piece_mut(bank).unwrap().advancement = 2;
+    t.game.corp.clicks = 0;
+    t.game.corp.credits = 0;
+    assert_eq!(t.step().kind, "rez");
+    assert_eq!(t.step().kind, "ability");
+    assert_eq!(t.game.corp.credits, 8);
+
+    let mut t = Office::standard();
+    let bank = t.put("ngo_front", "new");
+    t.game.piece_mut(bank).unwrap().advancement = 1;
+    t.game.corp.clicks = 0;
+    t.game.corp.credits = 2;
+    assert_ne!(t.pick().kind, "rez");
+    let site = t.site(bank);
+    super::super::rez_assets::window(&mut t, &site, "initiation");
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == bank));
+    assert_eq!(t.game.corp.credits, 7);
+}

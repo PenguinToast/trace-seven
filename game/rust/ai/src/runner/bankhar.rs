@@ -31,7 +31,7 @@ impl Seat<'_> {
                 let outer = self.server(name).ice.last()?;
                 let hits = if outer.rezzed { outer.subs.len() } else { 3 };
                 if self.hand.len() < hits
-                    || (outer.rezzed && self.route_price(outer).is_some_and(|n| n <= 1))
+                    || (outer.rezzed && self.row_price(outer).is_some_and(|n| n <= 1))
                 {
                     return None;
                 }

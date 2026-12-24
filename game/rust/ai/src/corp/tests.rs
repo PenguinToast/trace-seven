@@ -1376,6 +1376,63 @@ fn bonus_accesses_stack_but_a_run_event_cannot_borrow_a_programs_counter_pool() 
             ..Default::default()
         });
         assert_eq!(seat(&v, &m).installed_accesses("rd"), expected);
+        v.side = Side::Runner;
+        assert_eq!(
+            seat(&v, &m).access_width(true, step.run.extra_access, Some(id(via).unwrap())),
+            expected as i64
+        );
+        v.side = Side::Corp;
+    }
+}
+
+#[test]
+fn both_seats_distinguish_neutral_breach_from_success_and_apply_the_multiaccess_threshold_last() {
+    let mut v = position(Side::Corp, "run");
+    v.runner.active_identity = Some(id("mercury_chrome_libertador").unwrap());
+    v.runner.max_memory = 4;
+    v.runner.memory = 2;
+    v.rig = vec![
+        card("pretty_mary_da_silva", "mary"),
+        card("medium", "virus"),
+        card("manuel_lattes_de_moura", "tags"),
+    ];
+    v.rig[1].counters.virus = 1;
+    let mut grid = card("crisium_grid", "grid");
+    grid.rezzed = true;
+    v.servers = vec![Server {
+        id: "rd".into(),
+        root: vec![grid],
+        ..Default::default()
+    }];
+    let m = Memory::default();
+    for (event, blocked, broke, tagged, expected) in [
+        ("jailbreak", true, true, false, 1),
+        ("jailbreak", true, false, false, 3),
+        ("jailbreak", true, true, true, 3),
+        ("jailbreak", false, true, false, 4),
+        ("deep_data_mining", true, true, false, 4),
+    ] {
+        let via = id(event).unwrap();
+        let run = *definition(via).unwrap().play_runs().next().unwrap().run;
+        v.servers[0].root[0].suppressed = !blocked;
+        v.runner.tags = i64::from(tagged);
+        v.run = Some(Run {
+            server: "rd".into(),
+            instruction: Some(run),
+            source: Some(via),
+            broke_subroutine: broke,
+            ..Default::default()
+        });
+        v.side = Side::Corp;
+        assert_eq!(
+            seat(&v, &m).installed_accesses("rd"),
+            expected as f64,
+            "{event}"
+        );
+        v.side = Side::Runner;
+        let x = seat(&v, &m);
+        let access = run.extra_access.on_arrival(x.arrival_succeeds("rd"));
+        assert_eq!(x.access_width(true, access, Some(via)), expected, "{event}");
     }
 }
 
@@ -1815,24 +1872,29 @@ fn the_contest_budget_tracks_active_funding_for_each_destination() {
     }
     let memory = Memory::default();
     let funds = |v: &Observation, id: &str| {
-        seat(v, &memory).run_funding(&Server {
+        let actor = seat(v, &memory);
+        let site = Server {
             id: id.into(),
             ..Default::default()
-        })
+        };
+        (
+            actor.run_funding(&site),
+            actor.runner_accounts(&site).program,
+        )
     };
     // Mantle can fund a breaker ability only when there's an active
     // breaker to operate. Having credits on the card is insufficient.
-    assert_eq!(funds(&v, "hq"), 7);
+    assert_eq!(funds(&v, "hq"), (5, 2));
     v.rig.push(card("cleaver", "breaker"));
-    assert_eq!(funds(&v, "hq"), 9);
-    assert_eq!(funds(&v, "archives"), 9);
-    assert_eq!(funds(&v, "remote1"), 7);
+    assert_eq!(funds(&v, "hq"), (5, 4));
+    assert_eq!(funds(&v, "archives"), (5, 4));
+    assert_eq!(funds(&v, "remote1"), (3, 4));
     v.rig.last_mut().unwrap().suppressed = true;
-    assert_eq!(funds(&v, "remote1"), 5);
+    assert_eq!(funds(&v, "remote1"), (3, 2));
     v.rig.last_mut().unwrap().suppressed = false;
     v.rig[0].suppressed = true;
     v.rig[1].counters.credit = 0;
-    assert_eq!(funds(&v, "remote1"), 3);
+    assert_eq!(funds(&v, "remote1"), (1, 2));
 }
 
 #[test]

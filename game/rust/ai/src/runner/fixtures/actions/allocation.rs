@@ -139,7 +139,7 @@ fn one_counter_avoids_a_pump_and_recharges_on_the_successful_central_run() {
     assert_eq!(p.game.corp.points, 4);
     inspect(&mut p, Corp, |seat| {
         let site = seat.server("hq");
-        assert_eq!(seat.route_price(&site.ice[0]), Some(5));
+        assert_eq!(seat.row_price(&site.ice[0]), Some(5));
         assert_eq!(seat.defense_at("hq", 0).0, 2.);
     });
     p.level = 1;

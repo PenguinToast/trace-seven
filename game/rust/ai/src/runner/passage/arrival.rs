@@ -18,6 +18,7 @@ enum End {
 struct Arrival<'a> {
     route: Route<'a>,
     kind: End,
+    success: Option<&'a str>,
     at_end: i64,
     tags: i64,
     choices: Vec<(String, Payment)>,
@@ -28,7 +29,8 @@ impl<'a> Arrival<'a> {
         Self {
             route: route.clone(),
             kind,
-            at_end: 0,
+            success: None,
+            at_end: route.instruction().map_or(0, |p| i64::from(p.gain_after)),
             tags: 0,
             choices: Vec::new(),
         }
@@ -46,13 +48,13 @@ impl<'a> Arrival<'a> {
         if r.left.hand < 0 {
             return None;
         }
-        r.carry.visits.push((&r.site.id, self.kind));
-        if matches!(self.kind, End::Reward | End::Access) {
-            let central = matches!(r.site.id.as_str(), "hq" | "rd" | "archives");
+        if let Some(server) = self.success {
+            r.carry.visits.push((server, self.kind));
+            let central = matches!(server, "hq" | "rd" | "archives");
             for tool in &mut r.tools {
                 tool.virus += boundary::virus_on_success(tool.face, central);
             }
-            if r.site.id == "hq" {
+            if server == "hq" {
                 for p in s
                     .view
                     .servers
@@ -67,10 +69,14 @@ impl<'a> Arrival<'a> {
                     }
                 }
             }
+        } else if matches!(self.kind, End::Jack | End::Stop) {
+            r.carry.visits.push((&r.site.id, self.kind));
+        }
+        if matches!(self.kind, End::Reward | End::Access) {
             if let Some(rule) = r.via.and_then(definition) {
                 let run = RunFacts {
                     via: r.via,
-                    successful: true,
+                    successful: self.success.is_some(),
                 };
                 for step in rule.run_effects(Event::OwnRunEnded, run, 0) {
                     if let Effect::InstallReverse(reverse) = step {
@@ -96,7 +102,7 @@ impl<'a> Arrival<'a> {
         matches!(self.kind, End::Access | End::Reward)
             && jack.kind == End::Jack
             && self.tags == 0
-            && through.cash + self.at_end > jack.route.left.cash + gain
+            && through.cash + self.at_end > jack.route.left.cash + gain + jack.at_end
             && through.hand >= jack.route.left.hand
             && through.clicks >= jack.route.left.clicks
             && jack.route.left.temporary - through.temporary
@@ -118,11 +124,18 @@ impl<'a> Arrival<'a> {
             .and_then(|id| s.alternate(id))
             .filter(|path| path.entry.id() == r.site.id);
         let server = alternate.map_or(r.site.id.as_str(), |path| path.success.id());
+        if s.success_blocked(server) || (r.transient && s.projected_success().is_none()) {
+            // The approach was paid. Access survives, but neither side
+            // fires success effects and first-success rewards remain live.
+            out.push(self);
+            return;
+        }
+        self.success = Some(server);
         let first = !r.carry.successes().any(|name| name == server)
             && !s.memory.runs.reached_server(server)
             && !s.view.central_runs.iter().any(|n| n == server);
         let central = |n: &str| matches!(n, "hq" | "rd" | "archives");
-        r.left.cash += s.successful_run_income() + routes::success_income(r.via);
+        r.left.cash += s.successful_run_income(server) + routes::success_income(r.via);
         if first && server == "hq" {
             r.left.cash += routes::gain_on(s.view.runner.active_identity, Event::FirstHqSuccess);
         }

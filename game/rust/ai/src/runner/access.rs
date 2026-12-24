@@ -48,33 +48,61 @@ impl Seat<'_> {
     /// The access menu spends a tool for income or protection. A card
     /// already spent this turn (or out of charges) is no alternative.
     pub(super) fn tool_trash(&self, target: &Seen, grip: i64) -> bool {
-        if target.trash_blocked || !Self::trash_tool_target(target) {
+        if target.trash_blocked {
             return false;
         }
-        let Some(cost) = self.rig().filter_map(|p| p.access_tool_grip).min() else {
-            return false;
-        };
-        let extra = if target.rezzed && !target.suppressed {
-            rules(target)
-                .and_then(|d| {
-                    d.modifiers.iter().find_map(|m| match m {
-                        Modifier::TrashGrip(n) => Some(i64::from(*n)),
-                        _ => None,
-                    })
+        let extra = Self::trash_grip(target);
+        self.rig().any(|p| {
+            let Some(cost) = p.access_tool_grip else {
+                return false;
+            };
+            if !self.safe_trash_payment(grip, cost, extra, self.damage_on_own_trash(target), true) {
+                return false;
+            }
+            if let Some(score) = self.tactical_trash(target, true, grip - i64::from(cost) - extra) {
+                return score > 75;
+            }
+            let denial = self
+                .view
+                .servers
+                .iter()
+                .find(|s| s.root.iter().any(|root| root.uid == target.uid))
+                .map_or(0., |s| self.remote_denial(s, target));
+            let draw = rules(p).map_or(0, Self::trash_tool_draw);
+            self.tool_score(target, true, 0, cost, draw, denial) > 75
+        })
+    }
+
+    pub(super) fn trash_tool_draw(d: &Definition) -> u8 {
+        d.modifiers
+            .iter()
+            .find_map(|m| match m {
+                Modifier::TrashToAccessTrashDraw(n) => Some(*n),
+                _ => None,
+            })
+            .unwrap_or(0)
+    }
+
+    fn trash_grip(target: &Seen) -> i64 {
+        if !target.rezzed || target.suppressed {
+            return 0;
+        }
+        rules(target)
+            .and_then(|d| {
+                d.modifiers.iter().find_map(|m| match m {
+                    Modifier::TrashGrip(n) => Some(i64::from(*n)),
+                    _ => None,
                 })
-                .unwrap_or_default()
-        } else {
-            0
-        };
-        self.safe_trash_payment(grip, cost, extra, self.damage_on_own_trash(target), true)
+            })
+            .unwrap_or_default()
     }
 
     /// Use the same economic and score-denial test before and during access.
-    pub(crate) fn would_trash(&self, card: &Seen, fee: i64, cash: i64, installed: bool) -> bool {
-        let value = self.trash_value(card, installed);
-        if cash < fee || (installed && card.trash_blocked) {
-            return false;
+    fn would_trash(&self, card: &Seen, fee: i64, cash: i64, installed: bool, grip: i64) -> bool {
+        if let Some(priority) = self.tactical_trash(card, installed, grip) {
+            return priority > 75;
         }
+        let value = self.trash_value(card, installed);
         if self.trash_score(value, fee, cash) > 75 {
             return true;
         }
@@ -100,17 +128,13 @@ impl Seat<'_> {
         }
         let id = card.print()?;
         let price = self.trash_price(card, id, installed)?;
-        let mut cards = 0;
-        if installed {
-            cards += self.damage_on_own_trash(card);
-            if card.rezzed && !card.suppressed {
-                for m in rules(card)?.modifiers {
-                    if let Modifier::TrashGrip(n) = *m {
-                        cards += i64::from(n);
-                    }
-                }
-            }
-        }
+        let extra = if installed { Self::trash_grip(card) } else { 0 };
+        let cards = extra
+            + if installed {
+                self.damage_on_own_trash(card)
+            } else {
+                0
+            };
         let temporary = price.min(funds.temporary);
         let restricted =
             (price - temporary).min((self.trash_credits(id) - funds.restricted_spent).max(0));
@@ -118,7 +142,7 @@ impl Seat<'_> {
         if cash > funds.cash || cards > funds.cards {
             return None;
         }
-        if !forced && !self.would_trash(card, cash, funds.cash, installed) {
+        if !forced && !self.would_trash(card, cash, funds.cash, installed, funds.cards - extra) {
             return None;
         }
         Some(Funding {
@@ -372,6 +396,23 @@ impl Breach {
 }
 
 impl Seat<'_> {
+    /// Ignore an ordinary trace ceiling only for a disclosed, payable win.
+    pub(crate) fn winning_trace_access(&self, site: &Server, cash: i64) -> bool {
+        let Some(agenda) = self.known_root_agenda(site) else {
+            return false;
+        };
+        let local = SiteTax::active(site);
+        let points = prizes::prize(agenda.0, false).unwrap_or_default() as i64;
+        near_win(
+            &self.view.runner,
+            points - self.taxes_with_local(local).points,
+        ) && self.return_steal(site, agenda, local).is_some_and(|cost| {
+            cost.credits <= cash
+                && cost.clicks <= self.clicks
+                && cost.cards <= self.hand.len() as i64
+        })
+    }
+
     fn known_root_agenda(&self, site: &Server) -> Option<(PrintId, i64)> {
         site.root.iter().find_map(|p| {
             let id = p
@@ -586,9 +627,36 @@ impl Seat<'_> {
             .sum()
     }
 
+    pub(crate) fn winning_access_trigger(&self, card: &Seen) -> bool {
+        card.rezzed
+            && !card.suppressed
+            && rules(card)
+                .and_then(|d| d.points_on_agenda_access())
+                .is_some_and(|n| near_win(&self.view.corp, i64::from(n)))
+    }
+
+    fn scoring_lock(&self, site: &Server) -> bool {
+        site.root
+            .iter()
+            .any(|p| p.counters.advancement > 0 || agenda(p))
+            && site
+                .root
+                .iter()
+                .any(|p| p.rezzed && !p.suppressed && crate::tolls::locks_until_hq(p))
+    }
+
+    /// The first breach can remove the protection. Only a subsequent
+    /// successful HQ run unlocks the remote.
+    pub(crate) fn protects_scoring_lock(&self, card: &Seen) -> bool {
+        card.rezzed
+            && !card.suppressed
+            && crate::tolls::suppresses_success(card)
+            && self.server("hq").root.iter().any(|p| p.uid == card.uid)
+            && self.view.servers.iter().any(|s| self.scoring_lock(s))
+    }
+
     /// Price an immediate lock or loss before valuing the breach itself.
     pub(super) fn root_priority(&self, target: &Server, bank: i64, grip: i64) -> i64 {
-        use trace7_rules::cards::{Event, effects};
         let mut priority = 0;
         for site in &self.view.servers {
             for root in site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
@@ -600,26 +668,17 @@ impl Seat<'_> {
                     if site.id == target.id {
                         return -1;
                     }
-                    if target.id == "hq"
-                        && site.root.iter().any(|p| p.counters.advancement > 0)
-                        && root.id.is_some_and(|id| {
-                            effects(id, Event::SuccessfulHq).any(|e| matches!(e, Effect::TrashSelf))
-                        })
-                    {
+                    if target.id == "hq" && !self.success_blocked("hq") && self.scoring_lock(site) {
                         priority += 800;
                     }
                 }
-                if d.points_on_agenda_access()
-                    .is_some_and(|n| near_win(&self.view.corp, i64::from(n)))
-                {
-                    if site.id == target.id {
-                        priority += 800;
-                    } else if target.id == "rd"
+                if site.id != target.id
+                    && self.winning_access_trigger(root)
+                    && (target.id == "rd"
                         || target.id == "hq" && self.view.corp.hand_size > 0
-                        || target.root.iter().any(agenda)
-                    {
-                        return -1;
-                    }
+                        || target.root.iter().any(agenda))
+                {
+                    return -1;
                 }
             }
         }

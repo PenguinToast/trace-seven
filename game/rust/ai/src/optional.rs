@@ -19,6 +19,30 @@ impl Seat<'_> {
                     && (runner.hand_size as i64) < runner.limit.max(1)
             }
             TurnQuestion::Instruction(Effect::Take(n)) if self.corp() => n > 0,
+            TurnQuestion::Instruction(Effect::Damage(_, n)) if self.corp() => n > 0,
+            TurnQuestion::Instruction(Effect::Corp(trace7_rules::cards::CorpEffect::Purge))
+                if self.corp() =>
+            {
+                self.useful_free_purge()
+            }
+            TurnQuestion::Instruction(Effect::RecoverSelf) if self.corp() => true,
+            TurnQuestion::Instruction(Effect::RecycleSelfFromArchives) if self.corp() => {
+                // Keep a known order unless R&D is close to running out.
+                self.view.corp.deck <= 2 || self.memory.knowledge.prefix().next().is_none()
+            }
+            TurnQuestion::Instruction(Effect::GainOrDraw {
+                credits,
+                cards,
+                both_if_tagged: false,
+                ..
+            }) if self.corp() => {
+                // No draws cards. Take cash at low reserves, under hand
+                // pressure or when the draw risks a winning access.
+                let c = &self.view.corp;
+                !self.safe_optional_draw(cards, 0)
+                    || credits > 0
+                        && (self.credits < 5 || c.hand_size as i64 + i64::from(cards) > c.limit)
+            }
             TurnQuestion::Instruction(Effect::Trace(_)) if self.corp() => {
                 let t = self.view.focus.as_ref().and_then(rules)?.trace?;
                 if !t.single_tag() && !t.only_stake(Effect::UnpreventableTag(1)) {
@@ -36,12 +60,14 @@ impl Seat<'_> {
             return false;
         };
         let Some(ice) = &run.ice else { return false };
+        let accounts = self.runner_accounts(self.server(&run.server));
         self.prefer_bypass(
             &run.server,
             ice,
             a.credit_cost + a.click_cost,
-            self.credits + run.credits,
-            self.route_price(ice),
+            self.credits + run.credits + accounts.ordinary,
+            self.row_price(ice),
+            accounts.program,
         )
     }
 
@@ -52,13 +78,18 @@ impl Seat<'_> {
         spend: i64,
         budget: i64,
         price: Option<i64>,
+        held: i64,
     ) -> bool {
-        if self.ice_threat(ice) == 0 || self.needs_decoder(site, ice) {
+        let entry = crate::encounter::LayerCost::enter(ice);
+        if self.ice_threat(ice) == 0 && entry.ordinary(held) == 0 || self.needs_decoder(site, ice) {
             return false;
         }
         // Credits on this run can fund a conventional break. Losing a card
         // or a power counter has an opportunity cost even at zero credits.
-        price.is_none_or(|normal| normal > spend.max(1) || normal > budget)
+        price.is_none_or(|rows| {
+            let normal = entry.with_break(rows).ordinary(held);
+            normal > spend.max(1) || normal > budget
+        })
     }
 
     fn extra_break(&self, a: &Offer, eligible: &[usize]) -> bool {
@@ -157,24 +188,23 @@ impl Seat<'_> {
                     self.choose_additional(a.amount.or_else(|| a.answer.map(i64::from))?)
                 }
                 Interaction::AccessFee => take(a.answer == Some(true)),
-                Interaction::PaidAccess { extra } => {
-                    if a.answer == Some(false) {
-                        return Some(50);
+                Interaction::PaidAccess {
+                    server,
+                    covered,
+                    extra,
+                    funds,
+                } => {
+                    if self.useful_paid_access(
+                        self.server(server.id()),
+                        *covered,
+                        i64::from(*extra),
+                        i64::from(*funds),
+                        self.view.run.as_ref().and_then(|r| r.source),
+                    ) {
+                        121
+                    } else {
+                        -1
                     }
-                    let run = self.view.run.as_ref()?;
-                    let site = self.server(&run.server);
-                    let cash = self.credits + run.credits + self.run_accounts(site, false);
-                    let width = self.access_width(
-                        false,
-                        run.instruction
-                            .map_or(trace7_rules::cards::Access::None, |p| p.extra_access),
-                        run.source,
-                    );
-                    take(
-                        *extra > 0
-                            && self.view.corp.hand_size as i64 > width
-                            && self.steal_taxes(site).pool + a.credit_cost <= cash,
-                    )
                 }
                 Interaction::GainCredits(n) => take(*n > 0),
                 Interaction::AddCounters(n) => take(*n > 0),
@@ -474,6 +504,104 @@ mod tests {
                 .unwrap();
             assert_eq!(p.step().answer, Some(true));
             assert_eq!(p.game.corp.credits, before + 3);
+        }
+    }
+
+    #[test]
+    fn compare_free_draw_to_cash_without_emptying_rd_or_overfilling_hq() {
+        use trace7_rules::{Event, id};
+        for (cash, hand, left, gain) in [
+            (8, 0, 8, false),
+            (2, 0, 8, true),
+            (8, 0, 2, true),
+            (8, 4, 4, true),
+        ] {
+            let mut p = crate::tests::pilot::Pilot::rig(Side::Corp);
+            p.game.corp.identity.id = id("sportsmetal_go_big_or_go_home").unwrap();
+            p.game.corp.credits = cash;
+            p.game.draw(Side::Corp, hand).unwrap();
+            p.game.corp.deck.truncate(left);
+            p.game
+                .ask(
+                    Side::Corp,
+                    Side::Corp,
+                    p.game.corp.identity.uid,
+                    Effect::Resolve(Event::Stolen),
+                )
+                .unwrap();
+            assert_eq!(p.step().answer, Some(gain));
+            assert_eq!(p.game.corp.hand.len(), hand + if gain { 0 } else { 2 });
+            assert_eq!(p.game.corp.credits, cash + if gain { 2 } else { 0 });
+        }
+    }
+
+    #[test]
+    fn take_a_free_purge_only_if_it_has_a_safe_payoff() {
+        use trace7_rules::{Event, id};
+        for (name, virus, lose_hq, purge) in [
+            ("fermenter", 2, false, true),
+            ("fermenter", 0, false, false),
+            ("clot", 0, false, true),
+            ("fermenter", 2, true, false),
+        ] {
+            let mut p = crate::tests::pilot::Pilot::rig(Side::Corp);
+            let mut tool = p.game.runner.deck.pop().unwrap();
+            tool.id = id(name).unwrap();
+            tool.faceup = true;
+            tool.virus = virus;
+            p.game.rig.push(tool);
+            if lose_hq {
+                let mut plant = p.game.runner.deck.pop().unwrap();
+                plant.id = id("heliamphora").unwrap();
+                plant.faceup = true;
+                p.game.rig.push(plant);
+            }
+            p.game.corp.deck[0].id = id("cyberdex_virus_suite").unwrap();
+            p.game.draw(Side::Corp, 1).unwrap();
+            let uid = p.game.corp.hand[0].uid;
+            p.game
+                .ask(
+                    Side::Corp,
+                    Side::Corp,
+                    uid,
+                    Effect::Resolve(Event::Accessed),
+                )
+                .unwrap();
+            assert_eq!(p.step().answer, Some(purge), "{name}");
+            if virus > 0 {
+                assert_eq!(p.game.rig[0].virus, if purge { 0 } else { virus });
+            }
+        }
+    }
+
+    #[test]
+    fn collect_free_damage_and_recover_archived_cards() {
+        use trace7_rules::{Event, id};
+        for (name, event) in [
+            ("salvo_testing", Event::AgendaScored),
+            ("marilyn_campaign", Event::TrashedRezzed),
+            ("subliminal_messaging", Event::TurnStarted),
+        ] {
+            let mut p = crate::tests::pilot::Pilot::rig(Side::Corp);
+            p.game.draw(Side::Runner, 1).unwrap();
+            let mut card = p.game.corp.deck.pop().unwrap();
+            card.id = id(name).unwrap();
+            card.faceup = true;
+            let uid = card.uid;
+            if event == Event::AgendaScored {
+                p.game.corp.scored.push(card);
+            } else {
+                p.game.corp.discard.push(card);
+            }
+            p.game
+                .ask(Side::Corp, Side::Corp, uid, Effect::Resolve(event))
+                .unwrap();
+            assert_eq!(p.step().answer, Some(true), "{name}");
+            match event {
+                Event::AgendaScored => assert_eq!(p.game.runner.core, 1),
+                Event::TrashedRezzed => assert_eq!(p.game.corp.deck.len(), 8),
+                _ => assert_eq!(p.game.corp.hand.len(), 1),
+            }
         }
     }
 

@@ -6,6 +6,21 @@ use trace7_cards::{
 };
 
 impl Offer {
+    fn paid_access(&mut self, g: &Game, uid: Uid, cost: i16, count: u8, stealth: bool) {
+        let Some(r) = &g.run else { return };
+        let Ok(server) = run::Run::access_central(r.breach_server()) else {
+            return;
+        };
+        self.credit_cost = cost.into();
+        let (covered, extra) = r.useful_accesses(g, count);
+        self.interaction = Some(Interaction::PaidAccess {
+            server,
+            covered,
+            extra,
+            funds: crate::pay::after_access_payment(g, uid, cost, stealth),
+        });
+    }
+
     pub(super) fn answer(&mut self, g: &Game, yes: bool) {
         if let Some(pending) = &g.prevention {
             self.pick_purpose = Some(
@@ -174,8 +189,9 @@ impl Offer {
             }
             Some(Effect::ExtraAccessForHost { cost, count }) => {
                 self.answer = Some(yes);
-                self.credit_cost = i64::from(cost) * i64::from(yes);
-                self.interaction = Some(Interaction::PaidAccess { extra: count });
+                if yes && let Some(prompt) = g.prompt {
+                    self.paid_access(g, prompt.source, cost, count, false);
+                }
             }
             Some(Effect::OfferExtraBreak(_)) => {
                 self.answer = Some(yes);
@@ -188,7 +204,14 @@ impl Offer {
             None if g.phase == Phase::Run => {
                 self.answer = Some(yes);
                 if let Some(r) = &g.run {
-                    if let run::Window::RootFee { price, .. } = r.phase {
+                    if r.phase == run::Window::AccessCost {
+                        if yes
+                            && let Some((uid, cost)) =
+                                run::stealth_cost(g, &crate::Action::Answer(true))
+                        {
+                            self.paid_access(g, uid, cost, 1, true);
+                        }
+                    } else if let run::Window::RootFee { price, .. } = r.phase {
                         self.interaction = Some(Interaction::AccessFee);
                         self.credit_cost = if yes { i64::from(price) } else { 0 };
                     } else if let Some(rule) = r.bypass(g) {
@@ -300,18 +323,40 @@ impl Offer {
             self.interaction = Some(Interaction::OptionalDraw(*n));
         }
         if self.question.is_none()
-            && matches!(choice.yes.payment, Payment::Ordinary)
-            && choice.yes.price.credits == 0
-            && choice.yes.price.clicks == 0
-            && matches!(choice.no.instructions(), Some([]))
+            && [&choice.yes, &choice.no].iter().all(|b| {
+                matches!(b.payment, Payment::Ordinary)
+                    && b.price.credits == 0
+                    && b.price.clicks == 0
+            })
         {
             use trace7_cards::{RunnerEffect, TurnQuestion};
-            self.question = match choice.yes.instructions() {
-                Some([Effect::Take(n)]) => g
+            self.question = match (choice.yes.instructions(), choice.no.instructions()) {
+                (Some([Effect::Gain(credits)]), Some([Effect::Draw(cards)])) => {
+                    Some(TurnQuestion::Instruction(Effect::GainOrDraw {
+                        chooser: choice.side,
+                        credits: *credits,
+                        cards: *cards,
+                        both_if_tagged: false,
+                    }))
+                }
+                (Some([Effect::Take(n)]), Some([])) => g
                     .piece(uid)
                     .map(|p| TurnQuestion::Instruction(Effect::Take(p.credits.min(*n)))),
-                Some([effect @ Effect::Trace(_)]) => Some(TurnQuestion::Instruction(*effect)),
-                Some([Effect::Runner(RunnerEffect::Power(n)), Effect::Draw(cards)]) if *n < 0 => {
+                (
+                    Some(
+                        [
+                            effect @ (Effect::Trace(_)
+                            | Effect::Damage(..)
+                            | Effect::Corp(CorpEffect::Purge)
+                            | Effect::RecoverSelf
+                            | Effect::RecycleSelfFromArchives),
+                        ],
+                    ),
+                    Some([]),
+                ) => Some(TurnQuestion::Instruction(*effect)),
+                (Some([Effect::Runner(RunnerEffect::Power(n)), Effect::Draw(cards)]), Some([]))
+                    if *n < 0 =>
+                {
                     u8::try_from(n.unsigned_abs())
                         .ok()
                         .map(|cost| TurnQuestion::SpendPowerForDraw(cost, *cards))

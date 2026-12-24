@@ -98,12 +98,9 @@ impl<'a> Route<'a> {
         }
         if let Some((i, price, used)) = best {
             self.consume_viruses(used, true);
-            // Run-only credits expire before the restricted breaker bank.
-            let held = (price.credits - self.left.temporary).clamp(0, self.carry.breaker_bank);
-            if !self.pay(price.credits - held) {
+            if !self.pay_layer(LayerCost::paid().with_break(price.credits)) {
                 return false;
             }
-            self.carry.breaker_bank -= held;
             self.left.hand -= price.grip;
             let mut_tool = &mut self.tools[i];
             mut_tool.prior = Some(self.ahead);

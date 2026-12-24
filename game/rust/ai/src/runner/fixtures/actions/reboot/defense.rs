@@ -231,6 +231,11 @@ fn disarm_a_winning_franchise_before_accessing_any_agenda() {
     p.game.corp.points = p.game.goal - 1;
     assert!(attack(&p, "remote1") > normal + 15);
     assert!(attack(&p, "rd") <= -100);
+    p.game.runner.credits = 0;
+    assert!(
+        attack(&p, "remote1") <= 0,
+        "fund the removal before returning"
+    );
 }
 
 // rebootDefense:285
@@ -240,6 +245,30 @@ fn raiding_even_an_empty_hq_first_unlocks_a_threatened_remote() {
         "servers":[{"id":"remote1","root":[{"id":"reboot_off_the_grid","rezzed":true},{"id":"project_vitruvius","counters":{"advancement":2}}]}]}));
     assert!(attack(&p, "remote1") <= -100);
     assert!(attack(&p, "hq") > attack(&p, "rd"));
+}
+
+#[test]
+fn pay_to_restore_hq_success_then_unlock_the_scoring_remote() {
+    let mut p = setup(json!({
+        "clicks":3, "runner":{"credits":5, "hand":vec!["sure_gamble";5]},
+        "servers":[
+            {"id":"hq","root":[{"id":"crisium_grid","rezzed":true}]},
+            {"id":"remote1","root":[{"id":"reboot_off_the_grid","rezzed":true},
+                {"id":"project_vitruvius","counters":{"advancement":2}}]}
+        ]
+    }));
+    for site in ["hq", "hq", "remote1"] {
+        let chosen = p.pick();
+        assert_eq!(
+            chosen.server.as_deref(),
+            Some(site),
+            "chose {} with {} credits",
+            chosen.kind,
+            p.game.runner.credits
+        );
+        both(&mut p, site);
+    }
+    assert_eq!(p.game.runner.points, 2);
 }
 
 // rebootDefense:312
@@ -262,4 +291,22 @@ fn a_paid_title_denial_outlasts_history_clipping_but_not_the_turn() {
     p.game.corp.credits = 0;
     launch(&mut p, "rd");
     assert!(scored(&p, uid));
+}
+
+#[test]
+fn declining_a_rez_avoids_an_encounter_but_still_triggers_the_pass_payment() {
+    let mut p = setup(json!({
+        "corp":{"credits":0, "deck":["project_vitruvius"]},
+        "runner":{"credits":0,"hand":vec!["sure_gamble";4]},
+        "servers":[{"id":"rd","ice":[{"id":"tollbooth","rezzed":false}],
+                    "root":[{"id":"reboot_rasmin_bridger","rezzed":true}]}]
+    }));
+    assert!(attack(&p, "rd") <= 0);
+    assert_eq!(inspect(&mut p, Corp, |s| s.run_defense("rd", 0, None).0), 1);
+    p.game.runner.credits = 1;
+    assert!(attack(&p, "rd") > 0);
+    launch(&mut p, "rd");
+    assert_eq!(successful(&p, "rd"), 1);
+    assert_eq!(p.game.runner.credits, 0);
+    assert_eq!(p.game.runner.points, 2);
 }

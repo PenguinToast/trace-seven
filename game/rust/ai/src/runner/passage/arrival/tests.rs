@@ -99,6 +99,83 @@ fn first_hq_success_retires_the_remote_lock_and_retains_only_permanent_income() 
     assert_eq!(virus(&route), 0);
 }
 
+#[test]
+fn a_neutral_hq_breach_preserves_first_success_and_earns_no_counters_or_cash() {
+    let mut p = Pilot::open(json!({
+        "side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":30,"deck":["hedge_fund"]},
+        "runner":{"identity":"gabriel_santiago_consummate_professional","credits":5,"deck":["diesel"]},
+        "rig":["desperado","datasucker","sneakdoor_beta"],
+        "servers":[{"id":"hq","root":[{"id":"crisium_grid","rezzed":true}]}]
+    }));
+    p.until_action();
+    let mut v = p.observe();
+    for (rezzed, suppressed) in [(true, false), (true, true), (false, false)] {
+        let grid = &mut v.servers.iter_mut().find(|s| s.id == "hq").unwrap().root[0];
+        grid.rezzed = rezzed;
+        grid.suppressed = suppressed;
+        let s = Seat::new(&v, &p.memory, p.context());
+        let success = !rezzed || suppressed;
+        for (entry, via) in [("hq", None), ("archives", Some("sneakdoor_beta"))] {
+            let outcome = pick(&attack(&s, entry, via), End::Access).close().unwrap();
+            assert_eq!(outcome.carry.successes().next(), success.then_some("hq"));
+            assert_eq!(
+                outcome.left.cash,
+                v.runner.credits + if success { 3 } else { 0 }
+            );
+            let virus = outcome
+                .tools
+                .iter()
+                .find(|t| t.face.id == id("datasucker").ok())
+                .unwrap();
+            assert_eq!(virus.virus, i64::from(success));
+        }
+    }
+}
+
+#[test]
+fn blocked_success_cannot_fund_a_steal_or_draw_cover_even_after_the_grid_leaves() {
+    let p = Pilot::rig(trace7_rules::Side::Runner);
+    let mut v = p.observe();
+    v.rig.extend([card("desperado"), card("john_masanori")]);
+    let mut grid = card("crisium_grid");
+    grid.rezzed = true;
+    v.servers
+        .iter_mut()
+        .find(|s| s.id == "hq")
+        .unwrap()
+        .root
+        .push(grid);
+    v.run = Some(trace7_rules::observation::Run {
+        server: "hq".into(),
+        credits: 1,
+        instruction: Some(trace7_rules::cards::Run {
+            gain_after: 6,
+            gain_after_success: 3,
+            ..trace7_rules::cards::Run::ANY
+        }),
+        ..Default::default()
+    });
+    for (removed, prevented) in [(false, false), (true, true), (true, false)] {
+        if removed {
+            v.servers
+                .iter_mut()
+                .find(|s| s.id == "hq")
+                .unwrap()
+                .root
+                .clear();
+        }
+        v.run.as_mut().unwrap().prevent_success = prevented;
+        let s = Seat::new(&v, &p.memory, p.context());
+        let success = i64::from(removed && !prevented);
+        let budget = s.success_budget(2).unwrap();
+        assert_eq!(budget.funds.cards, 2 + success);
+        assert_eq!(budget.funds.cash, s.credits + success);
+        assert_eq!(budget.funds.temporary, 1);
+        assert_eq!(budget.bank, s.credits + 6 + 4 * success);
+    }
+}
+
 // runBoundary:59
 #[test]
 fn an_affordable_optional_stop_never_guarantees_a_specific_result() {
@@ -356,4 +433,23 @@ fn a_run_end_hit_spends_a_card_before_the_retry_on_every_exit() {
     let mut run = attack(&s, "hq", Some("stimhack"));
     run.left.hand = 0;
     assert_eq!(pick(&run, End::Jack).close().unwrap().left.hand, 0);
+}
+
+#[test]
+fn an_ice_host_funds_only_runs_on_its_server() {
+    let p = Pilot::rig(trace7_rules::Side::Runner);
+    let mut v = p.observe();
+    let mut wall = card("ice_wall");
+    wall.hosted.push(card("stowaway"));
+    v.servers
+        .iter_mut()
+        .find(|s| s.id == "hq")
+        .unwrap()
+        .ice
+        .push(wall);
+    let s = Seat::new(&v, &p.memory, p.context());
+    assert_eq!(
+        s.successful_run_income("hq"),
+        s.successful_run_income("rd") + 2
+    );
 }

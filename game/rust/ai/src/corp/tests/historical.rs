@@ -96,6 +96,102 @@ fn sansan_applies_once_at_its_actual_server_and_only_needs_one_rez() {
 }
 
 #[test]
+fn paid_placement_keeps_the_score_target_and_the_quoted_bank() {
+    for swap in [false, true] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 7;
+        t.game.runner.tags = 7;
+        if swap {
+            t.put("government_takeover", "new");
+        }
+        let target = t.put("offworld_office", "new");
+        if !swap {
+            t.put("government_takeover", "new");
+        }
+        t.add("psychographics");
+        turn(&mut t, 1);
+        assert!(t.scored(target));
+        assert_eq!(t.game.corp.credits, 7 - 4 + 7);
+    }
+}
+#[test]
+fn a_distributed_shipment_keeps_enough_counters_on_the_agenda_to_score() {
+    for swap in [false, true] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 7;
+        t.game.runner.tags = 2;
+        if swap {
+            t.put("government_takeover", "new");
+        }
+        let target = t.put("offworld_office", "new");
+        if !swap {
+            t.put("government_takeover", "new");
+        }
+        t.add("shipment_from_vladisibirsk");
+        turn(&mut t, 1);
+        assert!(t.scored(target));
+    }
+}
+#[test]
+fn unrestricted_and_expend_placements_do_not_miss_a_winning_target() {
+    for tool in ["shipment_from_tennin", "slash_and_burn_agriculture"] {
+        for swap in [false, true] {
+            let mut t = Office::standard();
+            t.game.turn = 4;
+            t.game.corp.points = t.game.goal - 2;
+            if swap {
+                t.put("government_takeover", "new");
+            }
+            let target = t.put("offworld_office", "new");
+            t.game.piece_mut(target).unwrap().advancement = 2;
+            if !swap {
+                t.put("government_takeover", "new");
+            }
+            t.add(tool);
+            turn(&mut t, 1);
+            assert!(t.scored(target), "{tool}, {swap}");
+        }
+    }
+}
+#[test]
+fn overadvancing_for_points_checks_the_actual_counter_value() {
+    // Both agendas earn a counter per pair of extra advancements.
+    // Only one gets a point for it. The sixth token buys no point.
+    for (name, wins, bank) in [("braintrust", false, 3), ("project_beale", true, 1)] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 6;
+        t.game.runner.tags = 6;
+        t.game.corp.clicks = 1;
+        t.game.corp.points = t.game.goal - 3;
+        let target = t.put(name, "new");
+        t.add("psychographics");
+        let v = t.observe();
+        let ai = crate::Seat::new(&v, &t.memory, t.context());
+        let line = ai.fast_score().unwrap();
+        assert_eq!(line.wins, wins);
+        turn(&mut t, 1);
+        assert!(t.scored(target));
+        assert_eq!(t.game.corp.credits, bank);
+    }
+}
+
+#[test]
+fn transfer_prefers_ice_that_already_used_its_rez_discount() {
+    let mut t = Office::standard();
+    let hidden = t.put("asteroid_belt", "hq");
+    let live = t.live("asteroid_belt", "rd");
+    for uid in [hidden, live] {
+        t.game.piece_mut(uid).unwrap().advancement = 3;
+    }
+    t.add("trick_of_light");
+    let agenda = t.add("firmware_updates");
+    turn(&mut t, 3);
+    assert!(t.scored(agenda));
+    assert_eq!(t.piece(hidden).advancement, 3);
+    assert_eq!(t.piece(live).advancement, 1);
+}
+
+#[test]
 fn two_operations_cannot_transfer_the_same_counters_to_score_from_hq() {
     let mut t = Office::standard();
     t.game.corp.clicks = 3;
@@ -387,6 +483,47 @@ fn search_for_a_lethal_operation_only_when_its_condition_and_extra_click_are_met
         if payable {
             t.turn(clicks);
             assert_eq!(t.game.winner, Some(Corp));
+        }
+    }
+}
+
+#[test]
+fn an_access_forfeiting_breaker_alone_cannot_steal_through_a_wall() {
+    for other in [false, true] {
+        let mut t = Office::listed(&[("eater", 2), ("sure_gamble", 10)]);
+        t.identity("jinteki_personal_evolution");
+        t.game.turn = 14;
+        t.game.corp.credits = 33;
+        t.game.corp.clicks = 2;
+        t.game.runner.points = 5;
+        t.game.runner.credits = 4;
+        t.rig("eater");
+        if other {
+            t.rig("corroder");
+        }
+        t.add("sure_gamble");
+        t.live("wall_of_static", "hq");
+        t.live("wall_of_thorns", "hq");
+        t.live("neural_katana", "rd");
+        let wall = t.live("wall_of_static", "new");
+        for name in [
+            "priority_requisition",
+            "private_security_force",
+            "private_security_force",
+            "private_security_force",
+            "nisei_mk_ii",
+        ] {
+            t.add(name);
+        }
+        let room = t.site(wall);
+        let v = t.observe();
+        let seat = crate::Seat::new(&v, &t.memory, t.context());
+        assert_eq!(seat.guard(seat.server(&room), 33).stop, !other);
+        assert!(!seat.guard(seat.server("hq"), 33).stop);
+        if !other {
+            let play = t.act();
+            assert_eq!(play.server.as_deref(), Some(room.as_str()), "{}", play.kind);
+            assert_eq!(t.act().kind, "advance");
         }
     }
 }

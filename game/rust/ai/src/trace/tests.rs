@@ -99,6 +99,39 @@ fn spend_only_to_the_tie_against_lethal_punitive() {
 }
 
 #[test]
+fn exceed_the_ordinary_bid_limit_only_when_the_trace_can_flatline() {
+    for (stolen, override_bid, corp_bid, runner_bid, winner) in [
+        (3, false, 9, 0, Some(Corp)),
+        (3, true, 5, 9, None),
+        (1, true, 5, 0, None),
+    ] {
+        let mut p = Pilot::open(json!({
+            "side":"corp","clicks":3,
+            "corp":{"identity":BASE,"credits":15,
+                    "hand":["punitive_counterstrike"],"deck":vec!["hedge_fund";8]},
+            "runner":{"identity":KATE,"credits":12,
+                      "hand":["diesel"],"deck":vec!["sure_gamble";8]}
+        }));
+        p.until_action();
+        p.game.last_stolen_points = stolen;
+        p.choose(|a| a.id == Some(id("punitive_counterstrike").unwrap()) && a.kind == "play");
+        if override_bid {
+            p.apply(Action::Bid(corp_bid));
+        } else {
+            assert_eq!(p.step().amount, Some(i64::from(corp_bid)));
+        }
+        let mut bids = Vec::new();
+        settle(&mut p, |v, a| {
+            if v.side == Runner && v.trace.is_some() {
+                bids.push(a.amount.unwrap());
+            }
+        });
+        assert_eq!(bids, [runner_bid]);
+        assert_eq!(p.game.winner, winner);
+    }
+}
+
+#[test]
 fn access_bids_spend_the_temporary_purse_first_and_preserve_the_steal_fee() {
     for (bad, cash, want) in [(1, 5, 3), (4, 3, 3), (4, 2, 0)] {
         let mut p = Pilot::open(json!({
@@ -139,6 +172,33 @@ fn access_bids_spend_the_temporary_purse_first_and_preserve_the_steal_fee() {
                 .iter()
                 .any(|c| c.uid == ash)
         });
+    }
+}
+
+#[test]
+fn exceed_the_trace_ceiling_for_a_known_win_only_with_the_steal_fee_left() {
+    for (cash, bid, winner) in [(12, 0, None), (13, 9, Some(Runner))] {
+        let mut p = Pilot::open(json!({
+            "side":"runner","clicks":1,
+            "corp":{"identity":BASE,"credits":6,"deck":vec!["hedge_fund";8]},
+            "runner":{"identity":KATE,"credits":cash,"deck":vec!["sure_gamble";8]},
+            "servers":[{"id":"remote1","root":[{"id":"napd_contract","counters":{"advancement":2}},
+                                                {"id":"ash_2x3zb9cy","rezzed":true}]}]
+        }));
+        p.until_action();
+        p.game.runner.points = p.game.goal - 2;
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.apply(Action::Run("remote1".into()));
+        for _ in 0..16 {
+            if p.observe().trace.is_some() {
+                break;
+            }
+            p.pass();
+        }
+        p.apply(Action::Bid(6));
+        assert_eq!(p.step().amount, Some(bid));
+        settle(&mut p, |_, _| {});
+        assert_eq!(p.game.winner, winner);
     }
 }
 

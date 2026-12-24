@@ -62,16 +62,31 @@ impl Destination<'_> {
 impl Seat<'_> {
     /// Share the paid-event stop test with the probe. Do not treat a
     /// click-through bioroid as an impenetrable guard.
-    pub(super) fn closed_guard(&self, ice: &Seen, bank: i64, install: Option<&Seen>) -> bool {
+    pub(super) fn closed_guard(
+        &self,
+        site: &Server,
+        ice: &Seen,
+        bank: i64,
+        install: Option<&Seen>,
+    ) -> bool {
+        let entry = crate::encounter::LayerCost::enter(ice);
+        if entry.ordinary(0) > bank {
+            return true;
+        }
         rules(ice)
             .and_then(|d| d.ice)
             .is_some_and(|i| i.break_clicks == 0)
             && ice.subs.iter().any(|row| row.effect.end == Some("run"))
             && self
-                .route_price(ice)
+                .row_price(ice)
                 .into_iter()
                 .chain(install.and_then(|p| self.breaker_price(p, ice)))
-                .all(|price| price > bank)
+                .all(|price| {
+                    entry
+                        .with_break(price)
+                        .ordinary(self.accounts_after(site, install, None, false).program)
+                        > bank
+                })
     }
     fn vulnerable<'a>(&'a self, site: &'a Server, pool: &List) -> Option<Destination<'a>> {
         let [layer] = site.ice.as_slice() else {
@@ -92,8 +107,7 @@ impl Seat<'_> {
             }
             if a.kind == "play"
                 && let Some(p) = runs::run_plan(a)
-                && (a.run_targets.iter().any(|s| s == &site.id)
-                    || a.run_targets.is_empty() && runs::fixed(p.target) == Some(site.id.as_str()))
+                && runs::destinations(a, p.target).any(|s| s == site.id)
                 && p.ice_rez_limit != Some(0)
                 && p.rez_tax == 0
                 && !p.add_printed_rez
@@ -127,7 +141,12 @@ impl Seat<'_> {
                 continue;
             };
             let ice = horizon::possible_layer(layer, id, &site.id);
-            if !self.closed_guard(&ice, self.credits + self.view.corp.bad_pub, None) {
+            if !self.closed_guard(
+                site,
+                &ice,
+                self.credits + self.view.corp.bad_pub + self.runner_accounts(site).ordinary,
+                None,
+            ) {
                 continue;
             }
             let plain = ice.subs.iter().all(|r| {

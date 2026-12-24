@@ -185,9 +185,15 @@ pub(super) fn source_run(via: PrintId) -> Option<&'static Run> {
 impl Seat<'_> {
     /// A successful-run draw only covers damage at the destination.
     /// Earlier costs still need real cards, including the toll to pass ice.
-    pub(crate) fn access_cover(&self, setup_draws: i64) -> i64 {
+    pub(crate) fn access_cover(&self, server: &str, setup_draws: i64) -> i64 {
         let remaining = (self.view.runner.deck - setup_draws).max(0);
-        self.first_success_draw().min(remaining) + self.raid_access_cover()
+        let blocked = !self.arrival_succeeds(server);
+        let draw = if blocked {
+            0
+        } else {
+            self.first_success_draw().min(remaining)
+        };
+        draw + self.raid_access_cover()
     }
 
     fn first_success_draw(&self) -> i64 {
@@ -206,43 +212,50 @@ impl Seat<'_> {
         use trace7_rules::cards::modes::Reward;
         let run = self.view.run.as_ref()?;
         let plan = run.instruction.as_ref();
-        let first_success = self.first_success_draw();
-        let choice = run
-            .source
-            .filter(|id| {
-                effects(*id, Event::SuccessfulRun)
-                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::ChooseModes)))
-            })
-            .and_then(definition)
-            .and_then(|d| d.modes)
-            .map_or(&[][..], |m| m.choices);
-        let bonus = choice
-            .iter()
-            .filter_map(|o| match o.reward {
-                Reward::Draw(n) => Some(i64::from(n)),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0);
-        let drawn = (first_success + bonus + plan.map_or(0, |p| i64::from(p.draw_on_success)))
-            .min(self.view.runner.deck);
-        let stored = run
-            .source_handle
-            .as_ref()
-            .and_then(|uid| self.rig().find(|p| p.uid == *uid))
-            .map_or(0, |p| {
-                p.counters
-                    .credit
-                    .min(plan.map_or(0, |r| i64::from(r.take_on_success)))
-            });
-        let cash = self.credits
-            + self.successful_run_income()
-            + self.designated_income(&run.server)
-            + success_income(run.source)
-            + stored;
-        let after = plan.map_or(0, |p| {
-            i64::from(p.gain_after) + i64::from(p.gain_after_success)
-        });
+        let (cash, drawn, reward) = if let Some(server) = self.projected_success() {
+            let first_success = self.first_success_draw();
+            let choice = run
+                .source
+                .filter(|id| {
+                    effects(*id, Event::SuccessfulRun)
+                        .any(|e| matches!(e, Effect::Runner(RunnerEffect::ChooseModes)))
+                })
+                .and_then(definition)
+                .and_then(|d| d.modes)
+                .map_or(&[][..], |m| m.choices);
+            let bonus = choice
+                .iter()
+                .filter_map(|o| match o.reward {
+                    Reward::Draw(n) => Some(i64::from(n)),
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(0);
+            let drawn = (first_success + bonus + plan.map_or(0, |p| i64::from(p.draw_on_success)))
+                .min(self.view.runner.deck);
+            let stored = run
+                .source_handle
+                .as_ref()
+                .and_then(|uid| self.rig().find(|p| p.uid == *uid))
+                .map_or(0, |p| {
+                    p.counters
+                        .credit
+                        .min(plan.map_or(0, |r| i64::from(r.take_on_success)))
+                });
+            let cash = self.credits
+                + self.successful_run_income(server)
+                + self.designated_income(server)
+                + success_income(run.source)
+                + stored;
+            (
+                cash,
+                drawn,
+                plan.map_or(0, |p| i64::from(p.gain_after_success)),
+            )
+        } else {
+            (self.credits, 0, 0)
+        };
+        let after = plan.map_or(0, |p| i64::from(p.gain_after)) + reward;
         Some(SuccessBudget {
             drawn,
             bank: cash + after,
@@ -400,10 +413,30 @@ impl Seat<'_> {
 
     /// Only unconditional installed income arrives before the breach.
     /// Event income and run-specific rewards are priced by their caller.
-    pub(crate) fn successful_run_income(&self) -> i64 {
+    pub(crate) fn successful_run_income(&self, server: &str) -> i64 {
+        if !self.arrival_succeeds(server) {
+            return 0;
+        }
         self.rig()
             .filter(|p| !p.suppressed)
-            .map(|p| gain_on(p.id, Event::SuccessfulRun))
+            .map(|p| {
+                let gain = gain_on(p.id, Event::SuccessfulRun);
+                // Conservatively count a program hosted on ice only
+                // on the approach that contains this physical copy.
+                if gain > 0
+                    && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce))
+                    && !self
+                        .server(server)
+                        .ice
+                        .iter()
+                        .flat_map(|i| &i.hosted)
+                        .any(|q| q.uid == p.uid)
+                {
+                    0
+                } else {
+                    gain
+                }
+            })
             .sum()
     }
 
@@ -644,10 +677,7 @@ impl Seat<'_> {
             return Some(self.route_cents(name, via, cost(a), 0, plan, Launch::Now));
         }
         let plan = runs::run_plan(a)?;
-        a.run_targets
-            .iter()
-            .map(String::as_str)
-            .chain(runs::fixed(plan.target).filter(|_| a.run_targets.is_empty()))
+        runs::destinations(a, plan.target)
             .map(|site| self.offered_route_cents(a, site))
             .max()
     }
@@ -682,53 +712,35 @@ impl Seat<'_> {
             .sum()
     }
 
-    /// A known, isolated asset only pays for a basic run if the Runner
-    /// can afford to trash it. Value the purchase with the same reserve
-    /// as the actual access decision, after all approach payments.
-    pub(super) fn asset_investment(
-        &self,
-        site: &Server,
-        via: Option<PrintId>,
-        cash: i64,
-        remaining: i64,
-        grip: i64,
-    ) -> Option<i64> {
-        let [asset] = site.root.as_slice() else {
+    /// A blind card can reveal information. A known non-agenda
+    /// contributes only if access can change that installation. Spend
+    /// the *arrival* balances, with the same restrictions as a breach.
+    pub(super) fn root_investment(&self, card: &Seen, mut funds: access::Funding) -> Option<i64> {
+        let Some(id) = card.print() else {
             return Some(0);
         };
-        if matches!(site.id.as_str(), "hq" | "rd" | "archives")
-            || !printed(asset).is_some_and(|p| p.kind == Kind::Asset)
-            || self.tool_trash(asset, grip)
-        {
+        if !matches!(id.card().kind, Kind::Asset | Kind::Upgrade) {
             return Some(0);
         }
-        if via.is_none() && (asset.trash_blocked || self.damage_on_own_trash(asset) > grip) {
-            return None;
+        if !card.suppressed {
+            funds.cards -=
+                self.single_access_damage(id, AccessSite::Installed, card.counters.advancement);
         }
-        let value = self.trash_value(asset, true);
-        if value == 0 {
+        if self.tool_trash(card, funds.cards) {
             return Some(0);
         }
-        let price = self.trash_price(asset, asset.print()?, true)?;
-        let fee = (price - self.trash_credits(asset.print()?) - (remaining - cash).max(0)).max(0);
-        if fee > cash && via.is_none() {
-            return None;
-        }
-        // During a raid the whole purchase competes with the next run.
-        // In a normal match denial offsets most of the price (85%).
+        let mandatory = access::Breach::start(self, funds, 0).must_trash(self, card, true);
+        let special = self.view.heist.is_some() || self.view.mission.is_some();
+        let after = self.purchase(card, true, mandatory || special, funds)?;
+        let fee = funds.cash - after.cash;
+        // In an ordinary match denial partly offsets a trash payment.
+        // During a raid the full fee competes with the next run.
         let rate = if self.level == ARCHITECT { 58 } else { 36 };
-        let mut penalty = if self.view.heist.is_some() {
+        Some(if self.view.heist.is_some() {
             rate * fee
         } else {
             (rate * 15 * fee + 50) / 100
-        };
-        if self.opponent.is_some() && fee > 0 && !self.would_trash(asset, fee, cash, true) {
-            if via.is_none() && !self.trash_payoff() {
-                return None;
-            }
-            penalty += value * if self.trash_payoff() { 95 } else { 75 } / 20;
-        }
-        Some(penalty)
+        })
     }
 
     pub(super) fn route_access_value(
@@ -755,9 +767,16 @@ impl Seat<'_> {
             "hq" => self.view.corp.hand_size as i64,
             _ => 0,
         };
-        let width = if size > 1 {
+        // The first-HQ allowance is already priced in the opening.
+        let first = if site.id == "hq" {
+            self.breach_bonus("hq", true) - self.breach_bonus("hq", false)
+        } else {
+            0
+        };
+        let remaining = (size - 1 - first).max(0);
+        let width = if remaining > 0 {
             self.installed_multiaccess(site.id == "rd", false)
-                .min(size - 1)
+                .min(remaining)
         } else {
             0
         };
@@ -774,7 +793,7 @@ impl Seat<'_> {
                 .ice
                 .iter()
                 .rev()
-                .any(|p| p.rezzed && removable_match(p, class) && self.route_price(p).is_some())
+                .any(|p| p.rezzed && removable_match(p, class) && self.row_price(p).is_some())
         {
             reward += 580;
         }
@@ -789,22 +808,16 @@ impl Seat<'_> {
             };
             return reward + 2 * access_value * extra;
         }
-        let extra = width
-            + match p.extra_access {
-                Access::Extra(n) => i64::from(n),
-                Access::Virus => self
-                    .rig()
-                    .find(|t| t.id == via)
-                    .map_or(0, |t| t.counters.virus),
-                _ => 0,
-            };
-        reward += access_value * extra.min(3) + i64::from(p.extra_access == Access::Virus) * 80;
+        let grows = p.extra_access == Access::Virus && self.arrival_succeeds(&site.id);
+        let extra = width + self.source_access(p.extra_access, via);
+        let fresh = extra.min(remaining);
+        reward += access_value * fresh.min(3) + i64::from(grows) * 80;
         // When a wide run can choose either pile, seeing most of HQ
         // can remove a prize the Corp could score from hand next turn.
         // Scale the premium by the fraction sampled, up to one access.
         if hard
             && site.id == "hq"
-            && size > 1
+            && fresh > 0
             && matches!(p.target, trace7_rules::cards::Target::HqOrRd)
             && matches!(p.extra_access, Access::Extra(n) if n > 0)
         {
@@ -817,7 +830,7 @@ impl Seat<'_> {
         }
         // A cheap multiaccess engine can deepen the next breach before
         // the Corp gets to purge. A repeat is worth one fresh card only.
-        if hard && p.extra_access == Access::Virus && extra < self.view.corp.deck {
+        if hard && grows && extra < self.view.corp.deck {
             let threshold = if repeated { 6 } else { 3 };
             reward += 100 * (threshold - passage).clamp(0, 3);
         }

@@ -38,6 +38,20 @@ pub(crate) struct SiteTax {
 }
 
 impl SiteTax {
+    /// A bid can unlock a steal only if independent restrictions allow it.
+    pub(super) fn permits(
+        self,
+        runner: &trace7_rules::observation::Player,
+        id: PrintId,
+        archives: bool,
+    ) -> bool {
+        let limits = &runner.steal_limits;
+        !limits.all
+            && (!limits.outside_archives || archives)
+            && !limits.denied.contains(&id)
+            && (!self.copy || runner.scored.iter().any(|p| p.id == Some(id)))
+    }
+
     pub(super) fn from_print(id: PrintId) -> Self {
         let mut tax = Self::default();
         tax.add(id);

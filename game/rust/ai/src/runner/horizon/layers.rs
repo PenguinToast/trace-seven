@@ -450,7 +450,13 @@ impl Seat<'_> {
                     let mut projected = Passage::default();
                     let mut affordable_now = Passage::default();
                     let mut remaining = uninstalled as i64;
+                    let passed = tolls::passing(site) * site.ice.len() as i64;
+                    projected.spent += passed;
+                    affordable_now.spent += passed;
                     for &guard in reply {
+                        let entry = LayerCost::enter(guard).ordinary(0);
+                        projected.spent += entry;
+                        affordable_now.spent += entry;
                         if guard.suppressed || impact(guard) == 0. {
                             continue;
                         }

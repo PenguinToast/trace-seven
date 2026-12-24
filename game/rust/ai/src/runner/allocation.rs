@@ -367,16 +367,17 @@ impl Seat<'_> {
         available: Option<i64>,
         clicks: i64,
     ) -> Option<Plan<'a>> {
-        self.allocate_prepared(layers, grip, available, clicks, None)
+        self.allocate_prepared(layers, grip, available, clicks, None, BreakGoal::Pass)
     }
 
-    pub(super) fn allocate_prepared<'a>(
+    pub(crate) fn allocate_prepared<'a>(
         &'a self,
         layers: impl Iterator<Item = &'a Seen>,
         grip: i64,
         available: Option<i64>,
         clicks: i64,
         install: Option<&'a Seen>,
+        goal: BreakGoal,
     ) -> Option<Plan<'a>> {
         // A manually paid boost or break needs the same grip budget
         // before the run and at the encounter, even on the lower tiers.
@@ -430,6 +431,9 @@ impl Seat<'_> {
                 }
                 budget.pool.aids.push(aid.uses as i64);
                 budget.aids.push(aid);
+            }
+            if !goal.allows(piece) {
+                continue;
             }
             let shared = viruses::can_spend_shared(d);
             if !shared

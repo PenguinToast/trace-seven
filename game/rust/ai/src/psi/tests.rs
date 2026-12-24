@@ -88,6 +88,25 @@ fn protect_the_steal_price_and_use_run_credits_to_cover_more_bids() {
 }
 
 #[test]
+fn neither_seat_spends_on_a_steal_blocked_independently_of_the_psi_result() {
+    let memory = Memory::default();
+    for side in [Side::Runner, Side::Corp] {
+        let mut v = vault(side, 0);
+        v.servers.clear();
+        v.run.as_mut().unwrap().server = "hq".into();
+        v.access_server = Some("hq".into());
+        v.psi.as_mut().unwrap().id = id("the_future_perfect").unwrap();
+        v.runner.steal_limits.all = true;
+        assert_eq!(bid(&v, &memory, 0.99), 0);
+        v.runner.steal_limits.all = false;
+        v.runner.steal_limits.outside_archives = true;
+        assert_eq!(bid(&v, &memory, 0.99), 0);
+        v.access_server = Some("archives".into());
+        assert_eq!(bid(&v, &memory, 0.99), 2);
+    }
+}
+
+#[test]
 fn a_reveal_teaches_once_and_forced_zero_never_displaces_a_voluntary_bid() {
     let mut v = vault(Side::Runner, 1);
     let mut memory = Memory::default();

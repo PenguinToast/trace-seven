@@ -30,38 +30,26 @@ impl Seat<'_> {
         }
     }
 
-    // paidTrash in the reference policy, in twentieths. A leave has value
-    // 0.7. Apply the same offset to both answers to keep them comparable
-    // with special, non-credit access options.
-    fn paid_trash(&self, a: &Offer, accessed: &Seen) -> i64 {
+    fn accessed_installation(&self) -> Option<(&Server, &Seen)> {
         // The access reveals the print. Counters and stable handles
         // come from the seat's public root, never from the access alias.
-        let installed = self.view.focus.as_ref().and_then(|focus| {
+        self.view.focus.as_ref().and_then(|focus| {
             self.view.servers.iter().find_map(|site| {
                 site.root
                     .iter()
                     .find(|p| p.uid == focus.uid)
                     .map(|p| (site, p))
             })
-        });
+        })
+    }
+
+    // paidTrash in the reference policy, in twentieths. A leave has value
+    // 0.7. Apply the same offset to both answers to keep them comparable
+    // with special, non-credit access options.
+    fn access_trash_score(&self, a: &Offer, accessed: &Seen) -> i64 {
+        let installed = self.accessed_installation();
         let root = installed.map(|(_, p)| p);
-        if root.is_some_and(|p| self.prevents_retaliation(p)) {
-            return 400;
-        }
         let site = root.is_some();
-        if let Some(score) = self.anti_retaliation(accessed, site) {
-            return score;
-        }
-        // An affordable trash that ends the game outranks an economy
-        // reserve for a later run.
-        if rules(accessed).is_some_and(|d| {
-            d.ai.iter().any(|hint| {
-                matches!(hint, Hint::TrashPoints(n)
-                if *n > 0 && near_win(&self.view.runner, i64::from(*n)))
-            })
-        }) {
-            return 400;
-        }
         if let Some(h) = self.view.heist.as_ref() {
             use trace7_rules::{heist::Status, observation::HeistJob};
             let prize = h
@@ -104,6 +92,9 @@ impl Seat<'_> {
         let known = root
             .filter(|p| p.id.is_some() && p.id == accessed.id)
             .unwrap_or(accessed);
+        if a.access_source {
+            return self.tool_score(known, site, fee, a.trash_grip, a.trash_draw, denial);
+        }
         self.denial_score(self.trash_value(known, site), fee, self.credits, denial)
     }
 
@@ -210,8 +201,63 @@ impl Seat<'_> {
         Some(100 - (bid - suggested).abs())
     }
 
-    pub(super) fn trash_tool_target(card: &Seen) -> bool {
-        rules(card).is_some_and(income) || printed(card).is_some_and(|c| c.kind == Kind::Upgrade)
+    /// Immediate consequences belong to the target, independent of
+    /// whether the Runner buys it or pays with an installed tool.
+    pub(crate) fn tactical_trash(&self, card: &Seen, installed: bool, grip: i64) -> Option<i64> {
+        if installed && (self.prevents_retaliation(card, grip) || self.winning_access_trigger(card))
+        {
+            return Some(400);
+        }
+        if let Some(score) = self.anti_retaliation(card, installed, grip) {
+            return Some(score);
+        }
+        if installed && self.protects_scoring_lock(card) {
+            return Some(300);
+        }
+        let wins = rules(card).is_some_and(|d| {
+            d.ai.iter().any(|hint| match hint {
+                Hint::TrashPoints(n) if *n > 0 => near_win(&self.view.runner, i64::from(*n)),
+                _ => false,
+            })
+        });
+        (!card.suppressed && wins).then_some(400)
+    }
+
+    /// Deny the same threat by either payment. A tool with no pool fee
+    /// still spends a charge, a use or grip. A follow-up draw can replace
+    /// that spent card, but it cannot cover earlier trash costs or damage.
+    pub(super) fn tool_score(
+        &self,
+        card: &Seen,
+        installed: bool,
+        fee: i64,
+        discard: u8,
+        draw: u8,
+        denial: f64,
+    ) -> i64 {
+        let value = self.trash_value(card, installed);
+        let r = &self.view.runner;
+        let draw = i64::from(draw)
+            .min(r.deck)
+            .min(r.draw_limit.map_or(i64::MAX, |n| n as i64));
+        let threat = rules(card).is_some_and(income)
+            || printed(card).is_some_and(|c| c.kind == Kind::Upgrade)
+            || value >= 140
+            || denial > 0.;
+        if !threat && draw == 0 {
+            return 46;
+        }
+        let spent = i64::from(discard.max(1)) - draw;
+        // A free tool leaves the pool intact even when the Runner
+        // arrives broke. No cash reserve or free-cash bonus applies.
+        let cash = if fee == 0 {
+            self.credits.max(3)
+        } else {
+            self.credits
+        };
+        self.denial_score(value, fee, cash, denial)
+            - 60 * i64::from(fee == 0)
+            - TRASH_CREDIT * spent
     }
 
     pub(super) fn safe_trash_payment(
@@ -248,12 +294,8 @@ impl Seat<'_> {
             _ if a.trash_grip > 0 && a.access == Some("ability") => -10,
             "trash" => {
                 if let Some(card) = accessed {
-                    let installed = self.view.focus.as_ref().is_some_and(|p| {
-                        self.view
-                            .servers
-                            .iter()
-                            .any(|s| s.root.iter().any(|r| r.uid == p.uid))
-                    });
+                    let root = self.accessed_installation().map(|(_, p)| p);
+                    let installed = root.is_some();
                     if !self.safe_trash_payment(
                         self.hand.len() as i64,
                         a.trash_grip,
@@ -263,21 +305,14 @@ impl Seat<'_> {
                     ) {
                         return -100;
                     }
+                    let grip =
+                        self.hand.len() as i64 - i64::from(a.trash_grip) - i64::from(a.return_grip);
+                    let face = root.filter(|p| p.print() == card.print()).unwrap_or(card);
+                    if let Some(value) = self.tactical_trash(face, installed, grip) {
+                        return value;
+                    }
                 }
-                if !a.access_source
-                    && let Some(card) = accessed
-                {
-                    return self.paid_trash(a, card);
-                }
-                let price = cost(a);
-                let threat = accessed.is_some_and(Self::trash_tool_target);
-                if a.access_source && !threat {
-                    return 46;
-                }
-                if !threat && price >= self.credits && price > 0 {
-                    return 45;
-                }
-                if threat { 118 - price } else { 95 - price * 4 }
+                accessed.map_or(0, |card| self.access_trash_score(a, card))
             }
             _ => 0,
         }

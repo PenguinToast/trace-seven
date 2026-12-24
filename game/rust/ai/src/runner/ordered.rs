@@ -205,32 +205,46 @@ impl Seat<'_> {
                 cards: 0,
             }
         };
-        let wins = |cash: i64, grip: i64, clicks: i64| {
+        self.prepare_access(action, crossing, width >= 2, |funds, clicks| {
+            near_win(
+                &self.view.runner,
+                self.rd_line(known(), funds, clicks, width),
+            )
+        })
+    }
+
+    /// Account for the entry first. A winning later access may require
+    /// paying for one real economy or draw offer before launching.
+    pub(super) fn prepare_access(
+        &self,
+        action: usize,
+        crossing: planning::Spend,
+        prepare: bool,
+        wins: impl Fn(Funding, i64) -> bool,
+    ) -> Option<usize> {
+        let payable = |cash: i64, grip: i64, clicks: i64| {
             let funds = Funding {
                 cash: cash - crossing.credits,
                 cards: grip - crossing.cards,
                 ..Default::default()
             };
             let left = clicks - crossing.clicks;
-            funds.cash >= 0
-                && funds.cards >= 0
-                && left >= 0
-                && near_win(&self.view.runner, self.rd_line(known(), funds, left, width))
+            funds.cash >= 0 && funds.cards >= 0 && left >= 0 && wins(funds, left)
         };
-        if wins(self.credits, self.hand.len() as i64, self.clicks) {
+        if payable(self.credits, self.hand.len() as i64, self.clicks) {
             return Some(action);
         }
-        // A later known agenda can require preparation even when the first
-        // card is free. Reprice the ordered accesses after one real offer.
-        // The ordinary single-prize planner handles longer setup lines.
-        if width < 2 || self.clicks <= crossing.clicks {
+        if !prepare || self.clicks <= crossing.clicks {
             return None;
         }
         let (sources, bank) = self.setup_actions();
         sources.iter().enumerate().find_map(|(slot, source)| {
+            if source.action == action {
+                return None;
+            }
             let mut next = bank.clone();
             next.pay(self, source, slot)?;
-            wins(next.credits, next.grip, next.clicks).then_some(source.action)
+            payable(next.credits, next.grip, next.clicks).then_some(source.action)
         })
     }
 }

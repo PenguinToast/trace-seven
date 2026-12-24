@@ -72,7 +72,7 @@ fn price_both_stops_but_collect_the_last_row_payout() {
         let v = t.observe();
         let guard = &v.servers.iter().find(|s| s.id == "hq").unwrap().ice[0];
         let price = Seat::new(&v, &t.memory, t.context())
-            .route_price(guard)
+            .row_price(guard)
             .unwrap();
         t.game.runner.credits = (price + 1).try_into().unwrap();
         let (_, broken) = encounter(&mut t, wall, None);

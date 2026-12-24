@@ -195,27 +195,18 @@ impl Seat<'_> {
             .map(|p| i64::from(printed(p).and_then(|f| f.cost).unwrap_or(0)))
             .min()?;
         let mut remaining = self.credits - fee - reserve;
-        let mut allocated = false;
+        let mut stored = true;
         for server in self.view.servers.iter().filter(|s| {
             matches!(s.id.as_str(), "hq" | "rd" | "archives")
                 && !self.view.central_runs.contains(&s.id)
         }) {
-            let mut toll = 0;
-            for ice in server.ice.iter().rev() {
-                if !ice.rezzed {
-                    toll += 2;
-                } else if ice.subs.iter().any(|row| self.threat(row) > 0) {
-                    toll += self.route_price(ice).or_else(|| {
-                        if allocated {
-                            return None;
-                        }
-                        let (_, price) = self.stored_break(ice)?;
-                        allocated = true;
-                        Some(price)
-                    })?;
-                }
-            }
-            remaining -= (toll - if server.id == target.id { funding } else { 0 }).max(0);
+            let extra = if server.id == target.id { funding } else { 0 };
+            remaining -= self.sweep_payment(
+                server,
+                self.view.corp.bad_pub + extra,
+                self.view.runner.passage.outer_ice_block,
+                &mut stored,
+            )?;
         }
         if remaining < 0 {
             return None;

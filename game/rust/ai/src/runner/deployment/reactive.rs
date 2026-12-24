@@ -241,7 +241,7 @@ impl<'a> Route<'a> {
         s: &'a Seat<'_>,
         ice: &Seen,
         site: &str,
-    ) -> Option<i64> {
+    ) -> Option<LayerCost> {
         let pay = |tool: &mut Seen, p: Passage| {
             tool.counters.power -= p.price.power;
             tool.counters.virus -= p.price.virus;
@@ -259,7 +259,7 @@ impl<'a> Route<'a> {
             } else {
                 self.tools.remove(ix);
             }
-            return Some(p.price.credits);
+            return Some(LayerCost::paid().with_break(p.price.credits));
         }
         for source in s.rig().chain(self.install).filter(|p| !p.suppressed) {
             if self.spent.contains(&source.uid.as_str()) {
@@ -349,7 +349,11 @@ impl<'a> Route<'a> {
                 } else {
                     self.memory += i64::from(id.card().memory.unwrap_or(0));
                 }
-                return Some(cost);
+                return Some(
+                    LayerCost::paid()
+                        .with_pool(cost - p.price.credits)
+                        .with_break(p.price.credits),
+                );
             }
         }
         None

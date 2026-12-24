@@ -5,7 +5,7 @@ use super::*;
 use trace7_rules::cards::selection::GripInstall;
 
 impl Seat<'_> {
-    fn deployed_price(&self, ice: &Seen, id: PrintId, discount: i64) -> Option<i64> {
+    fn deployed_price(&self, ice: &Seen, id: PrintId, discount: i64) -> Option<LayerCost> {
         let site = self
             .view
             .run
@@ -18,10 +18,14 @@ impl Seat<'_> {
                     .find(|s| s.ice.iter().any(|p| p.uid == ice.uid))
             })?;
         let tool = self.project_install(id, site, None);
-        Some((i64::from(id.card().cost?) - discount).max(0) + self.breaker_price(&tool, ice)?)
+        Some(
+            LayerCost::paid()
+                .with_pool((i64::from(id.card().cost?) - discount).max(0))
+                .with_break(self.breaker_price(&tool, ice)?),
+        )
     }
 
-    pub(super) fn stored_break(&self, ice: &Seen) -> Option<(PrintId, i64)> {
+    pub(super) fn stored_break(&self, ice: &Seen) -> Option<(PrintId, LayerCost)> {
         self.rig()
             .filter(|p| !p.suppressed && !p.used.first().copied().unwrap_or(false))
             .flat_map(|p| &p.stored)
@@ -38,9 +42,14 @@ impl Seat<'_> {
                             .find(|s| s.ice.iter().any(|p| p.uid == ice.uid))
                     })?;
                 let tool = self.project_install(id, site, None);
-                Some((id, i64::from(cost) + self.breaker_price(&tool, ice)?))
+                Some((
+                    id,
+                    LayerCost::paid()
+                        .with_pool(i64::from(cost))
+                        .with_break(self.breaker_price(&tool, ice)?),
+                ))
             })
-            .min_by_key(|(_, price)| *price)
+            .min_by_key(|(_, price)| price.ordinary(0))
     }
 
     fn deploy_from_grip(&self, ice: &Seen, discount: i64, budget: i64) -> Option<PrintId> {
@@ -51,13 +60,15 @@ impl Seat<'_> {
             .filter_map(|id| {
                 let cash = (i64::from(id.card().cost?) - discount).max(0);
                 let price = if let Some(breaker) = self.deployed_price(ice, id, discount) {
-                    breaker
+                    breaker.ordinary(0)
                 } else {
                     let activation = definition(id)?.program_search_fee()?;
                     let answer = self
                         .remaining_stack()?
                         .keys()
-                        .filter_map(|&title| self.deployed_price(ice, title, 0))
+                        .filter_map(|&title| {
+                            self.deployed_price(ice, title, 0).map(|q| q.ordinary(0))
+                        })
                         .min()?;
                     cash + i64::from(activation) + answer
                 };
@@ -74,8 +85,13 @@ impl Seat<'_> {
         }
         let run = v.run.as_ref()?;
         let ice = run.ice.as_ref()?;
-        let available = self.credits + run.credits;
-        if self.ice_threat(ice) == 0 || self.route_price(ice).is_some_and(|p| p <= available) {
+        let accounts = self.runner_accounts(self.server(&run.server));
+        let available = self.credits + run.credits + accounts.ordinary;
+        if self.ice_threat(ice) == 0
+            || self
+                .row_price(ice)
+                .is_some_and(|p| p <= available + accounts.program)
+        {
             return None;
         }
         let pick = |id| {
@@ -89,12 +105,12 @@ impl Seat<'_> {
                 && let Some(index) = v
                     .offers
                     .iter()
-                    .position(|a| a.answer == Some(price <= available))
+                    .position(|a| a.answer == Some(price.ordinary(accounts.program) <= available))
             {
                 return Some(index);
             }
             if let Some((id, price)) = self.stored_break(ice)
-                && price <= available
+                && price.ordinary(accounts.program) <= available
                 && let Some(index) = pick(id)
             {
                 return Some(index);
@@ -126,12 +142,12 @@ impl Seat<'_> {
             {
                 return self
                     .stored_break(ice)
-                    .is_some_and(|(_, price)| price <= bank);
+                    .is_some_and(|(_, price)| price.ordinary(accounts.program) <= bank);
             }
             d.abilities.iter().any(|entry| match entry.effects() {
-                [Effect::Runner(RunnerEffect::InstallHeld)] => {
-                    self.stored_break(ice).is_some_and(|(_, p)| p <= bank)
-                }
+                [Effect::Runner(RunnerEffect::InstallHeld)] => self
+                    .stored_break(ice)
+                    .is_some_and(|(_, p)| p.ordinary(accounts.program) <= bank),
                 [
                     Effect::Runner(RunnerEffect::DiscountInstall {
                         cards: GripInstall::ProgramsDuringRun | GripInstall::Programs,
@@ -151,36 +167,14 @@ impl Seat<'_> {
 /// price and a complete break. Only public face-up copies count for the
 /// Corp, and a locked heap cannot supply a fallback to either player.
 impl Seat<'_> {
-    pub(crate) fn encounter_install(&self, ice: &Seen) -> Option<(PrintId, i64)> {
-        use trace7_rules::cards::{Event, effects};
-        let runner = &self.view.runner;
-        if self.level != ARCHITECT
-            || runner.discard.is_empty()
-            || self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-                p.rezzed
-                    && !p.suppressed
-                    && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::LockHeap))
-            })
-        {
-            return None;
-        }
-        runner
-            .discard
-            .iter()
-            .filter_map(|p| {
-                let id = p.id?;
-                if !effects(id, Event::EncounterFromHeap)
-                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::OfferHeapProgram)))
-                    || i64::from(id.card().memory.unwrap_or_default())
-                        > runner.max_memory - runner.memory
-                {
-                    return None;
-                }
+    pub(crate) fn encounter_install(&self, ice: &Seen) -> Option<(PrintId, LayerCost)> {
+        self.encounter_heap_breakers()
+            .filter_map(|id| {
                 Some((
                     id,
                     self.deployed_price(ice, id, self.program_discount(true))?,
                 ))
             })
-            .min_by_key(|(_, cost)| *cost)
+            .min_by_key(|(_, cost)| cost.ordinary(0))
     }
 }

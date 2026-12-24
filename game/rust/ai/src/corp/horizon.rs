@@ -249,6 +249,60 @@ impl Seat<'_> {
             return 1.;
         }
 
+        // An access lock expires when the run ends. Breaking and trashing
+        // the outside ice on a first run can open an ordinary second run.
+        // Count the event like a one-click setup card, pay its full break,
+        // and require the remaining layers to allow access on the follow-up.
+        if let Some(outer) = change.layers(room).next()
+            && let Some((fee, 0)) = self
+                .rig()
+                .filter(|p| !crate::encounter::BreakGoal::Access.allows(*p))
+                .filter_map(|p| self.attack_break(p, outer, launch.grip, true))
+                .min()
+        {
+            for &id in list.keys() {
+                if !definition(id)
+                    .and_then(|d| d.run_notes.first_matching_break)
+                    .is_some_and(|class| crate::runner::removable_match(outer, class))
+                {
+                    continue;
+                }
+                let held = self.memory.knowledge.held(id.name());
+                let copies = self.memory.knowledge.possible(self.opponent, id.name()) as usize;
+                if !held && copies == 0 {
+                    continue;
+                }
+                let remaining: Vec<_> = change.layers(room).skip(1).collect();
+                let follow_up = self.defense_for_attack(
+                    room,
+                    rez,
+                    Layer::DuringRun {
+                        approaches: &remaining,
+                        skipped: &[],
+                    },
+                    Tools::Current,
+                    saved,
+                    launch,
+                );
+                let price = i64::from(id.card().cost.unwrap_or_default())
+                    + (crate::encounter::LayerCost::enter(outer)
+                        .with_break(fee)
+                        .ordinary(0)
+                        - self.view.corp.bad_pub)
+                        .max(0);
+                if answers.consider_install(
+                    &attack,
+                    follow_up,
+                    None,
+                    price,
+                    if held { 0 } else { copies },
+                    false,
+                ) {
+                    return 1.;
+                }
+            }
+        }
+
         // Reserve a click for the run and a click for the install. Each
         // additional draw on the attack turn competes with a credit action.
         let discount = self.program_discount(true);

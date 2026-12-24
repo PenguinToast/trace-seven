@@ -129,3 +129,21 @@ fn attaching_a_virus_leaves_only_one_break_per_remaining_power_counter() {
         );
     }
 }
+
+#[test]
+fn hosted_counters_cover_the_stop_but_not_entry() {
+    let p = position(
+        json!([{"id":"remote1","ice":[{"id":"tollbooth","rezzed":true}]}]),
+        &["gordian_blade"],
+        &[("tollbooth", 1), ("project_atlas", 1)],
+    );
+    let v = p.observe();
+    let actor = Seat::new(&v, &p.memory, p.context());
+    let site = actor.server("remote1");
+    let guard = &site.ice[0];
+    assert!(actor.closed_guard(site, guard, 6, None));
+    assert!(!actor.closed_guard(site, guard, 7, None));
+    let virus = id("botulus").unwrap();
+    assert_eq!(actor.hosted_odds(virus, site, guard, 1, 2), 0.);
+    assert_eq!(actor.hosted_odds(virus, site, guard, 1, 3), 1.);
+}

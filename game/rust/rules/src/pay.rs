@@ -8,7 +8,7 @@ use super::{Action, Game, Result, Side::Runner, Uid, definition, run::Choice};
 use crate::runner::discount::EventPayment;
 use crate::{PaymentReason, terms::same_offers};
 pub(crate) use accounts::Account;
-pub use accounts::{CreditSource, Purpose, RedirectFunding, Source};
+pub use accounts::{AccessFunding, CreditSource, Purpose, RedirectFunding, Source};
 use accounts::{accounts, suggest};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -441,6 +441,31 @@ pub(crate) fn bypass(
 
 pub fn stealth_pay(g: &mut Game, uid: Uid, n: i16) -> Result<()> {
     ability_payment(g, uid, n, true).map(drop)
+}
+
+/// Restricted ability credits cannot necessarily pay for a steal. Quote
+/// only the ordinary balances consumed by the default access payment.
+pub(crate) fn after_access_payment(g: &Game, source: Uid, cost: i16, stealth: bool) -> i16 {
+    let purpose = ability_funds(source, stealth);
+    let sources = accounts(g, purpose).collect::<Vec<_>>();
+    after_suggested_payment(g, purpose, &sources, cost, accounts(g, Purpose::Ordinary))
+}
+
+fn after_suggested_payment(
+    g: &Game,
+    purpose: Purpose,
+    sources: &[Account],
+    cost: i16,
+    ordinary: impl Iterator<Item = Account>,
+) -> i16 {
+    let used = suggest(g, purpose, sources, &[], cost).0;
+    ordinary.fold(0i16, |left, a| {
+        let paid = sources
+            .iter()
+            .position(|s| s.source == a.source)
+            .map_or(0, |i| used[i]);
+        left.saturating_add(a.total - paid)
+    })
 }
 
 pub(crate) fn extra_access(

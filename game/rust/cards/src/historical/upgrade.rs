@@ -1008,10 +1008,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Purge virus counters?")),
-                    yes: Branch::new(Answer::Optional, |g| {
-                        g.queue(&[Effect::Corp(CorpEffect::Purge)])
-                    }),
-                    no: Branch::new(Answer::Optional, |_| Ok(())),
+                    yes: Branch::steps(Answer::Optional, &[Effect::Corp(CorpEffect::Purge)]),
+                    no: Branch::steps(Answer::Optional, &[]),
                 })
             })],
             abilities: &[action(

@@ -32,7 +32,7 @@ fn prize(p: &Pilot, event: Option<&str>) -> Option<i64> {
         let after = s.approach_cost(
             &site.id,
             site.ice.iter(),
-            s.credits,
+            s.credits + s.runner_accounts(site).ordinary,
             s.hand.len() as i64,
             0,
             Some(entry),
@@ -180,8 +180,8 @@ fn both_seats_price_a_first_infection_then_the_free_repeat() {
     for seat in [Corp, Runner] {
         inspect(&mut p, seat, |s| {
             let ice = &s.server("remote1").ice;
-            assert_eq!(s.route_price(&ice[0]), Some(3));
-            assert_eq!(s.route_price(&ice[1]), Some(2));
+            assert_eq!(s.row_price(&ice[0]), Some(3));
+            assert_eq!(s.row_price(&ice[1]), Some(2));
         })
     }
     attack(&mut p);
@@ -197,7 +197,7 @@ fn both_seats_price_a_first_infection_then_the_free_repeat() {
         [1, 1]
     );
     assert_eq!(
-        decide(&p, |s| s.route_price(&s.server("remote1").ice[1])),
+        decide(&p, |s| s.row_price(&s.server("remote1").ice[1])),
         Some(0)
     );
 }
@@ -213,8 +213,8 @@ fn a_spent_remote_breaker_still_works_at_hq_and_hides_its_history_facedown() {
     attack(&mut p);
     for seat in [Corp, Runner] {
         inspect(&mut p, seat, |s| {
-            assert_eq!(s.route_price(&s.server("remote1").ice[0]), None);
-            assert_eq!(s.route_price(&s.server("hq").ice[0]), Some(2));
+            assert_eq!(s.row_price(&s.server("remote1").ice[0]), None);
+            assert_eq!(s.row_price(&s.server("hq").ice[0]), Some(2));
         });
     }
     p.game.rig[0].faceup = false;
@@ -243,7 +243,7 @@ fn power_for_a_destroyer_leaves_the_credit_ability_intact() {
     });
     p.game.rig[0].power = 0;
     assert_eq!(
-        decide(&p, |s| s.route_price(&s.server("remote1").ice[1])),
+        decide(&p, |s| s.row_price(&s.server("remote1").ice[1])),
         None
     );
     p.game.rig[0].power = 2;
@@ -400,4 +400,42 @@ fn a_borrowed_stop_requires_an_eligible_rezzed_donor() {
     }
     assert!(p.game.run.is_none());
     assert_eq!(successful(&p, "remote1"), 0);
+}
+
+#[test]
+fn a_free_break_still_pays_the_encounter_before_the_steal() {
+    let mut p = setup(json!({
+        "runner":{"credits":4},
+        "clicks":1,
+        "rig":[{"id":"d4v1d","counters":{"power":2}}],
+        "servers":[{"id":"remote1","ice":[{"id":"tollbooth","rezzed":true}],
+            "root":[{"id":"napd_contract","faceup":true}]}]
+    }));
+    p.opponent.insert(id("napd_contract").unwrap(), 3);
+    assert_eq!(prize(&p, None), None);
+    // This helper starts with the balance after paying for a run event.
+    assert_eq!(prize(&p, Some("inside_job")), Some(2));
+    assert_ne!(p.pick().server.as_deref(), Some("remote1"));
+    p.game.runner.credits = 7;
+    assert_eq!(prize(&p, None), Some(2));
+    attack(&mut p);
+    assert_eq!(p.game.runner.credits, 0);
+}
+
+#[test]
+fn a_breaker_account_discounts_the_break_once_before_a_paid_steal() {
+    let mut p = setup(json!({
+        "runner":{"credits":9},
+        "clicks":1,
+        "rig":["gordian_blade",{"id":"mantle","counters":{"credit":1}}],
+        "servers":[{"id":"remote1","ice":[{"id":"tollbooth","rezzed":true}],
+            "root":[{"id":"napd_contract","faceup":true}]}]
+    }));
+    p.opponent.insert(id("napd_contract").unwrap(), 3);
+    assert_eq!(prize(&p, None), None);
+    assert_ne!(p.pick().server.as_deref(), Some("remote1"));
+    p.game.runner.credits = 10;
+    assert_eq!(prize(&p, None), Some(2));
+    attack(&mut p);
+    assert_eq!(p.game.runner.credits, 0);
 }

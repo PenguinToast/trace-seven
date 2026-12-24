@@ -35,7 +35,9 @@ mod rescue;
 mod research;
 mod schedule;
 mod score;
-pub(super) use score::{discount as local_discount, placement_count};
+pub(super) use score::{
+    LocalPlacement, discount as local_discount, placement_count, placement_payment,
+};
 mod resources;
 mod roots;
 mod support;
@@ -133,7 +135,16 @@ pub(super) fn transfer_donor<'a>(
             p.uid != target.uid && p.counters.advancement > 0 && (!agenda(*p) || left(p) > 0)
         })
         .map(|p| (p, p.counters.advancement.min(limit)))
-        .max_by_key(|&(p, n)| (n.min(need), !agenda(p), n))
+        // Keep the first equally useful donor. Preserve an unrezzed
+        // advanceable layer when its counters may reduce the rez cost.
+        .rev()
+        .max_by_key(|&(p, n)| {
+            let discount = !p.rezzed
+                && rules(p).is_some_and(|d| {
+                    d.advanceable && d.ice.is_some_and(|ice| ice.rez_adjustment.is_some())
+                });
+            (n.min(need), !agenda(p), !discount, n)
+        })
 }
 
 impl Seat<'_> {
@@ -174,6 +185,19 @@ impl Seat<'_> {
             && let Some(i) = self.paid_pressure()
         {
             return Some(i);
+        }
+        // A triggered search can grant an install during a run. Use the
+        // ordinary private card picker when the engine quotes legal sites.
+        if self.view.run.is_some()
+            && self.view.phase == "choice"
+            && self.view.offers.iter().any(|a| {
+                matches!(
+                    a.interaction,
+                    Some(trace7_rules::observation::Interaction::InstallSites(_))
+                )
+            })
+        {
+            return self.installation_pick();
         }
         if self.view.run.is_some()
             || self

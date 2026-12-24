@@ -15,7 +15,7 @@ pub(crate) fn bypass_blocked(ice: &Seen, site: &Server) -> bool {
         })
 }
 
-pub(super) fn grows_access(id: PrintId, when: Event) -> bool {
+pub(crate) fn grows_access(id: PrintId, when: Event) -> bool {
     effects(id, when).any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))
 }
 
@@ -50,7 +50,7 @@ fn returns_event(d: &Definition) -> bool {
 }
 
 impl Seat<'_> {
-    pub(super) fn stored_access(&self, rd: bool) -> i64 {
+    pub(crate) fn stored_access(&self, rd: bool) -> i64 {
         self.rig()
             .filter(|p| !p.suppressed && p.counters.power > 0)
             .filter_map(|p| Some(access_limit(p.id?, rd).min(p.counters.power)))
@@ -70,18 +70,21 @@ impl Seat<'_> {
                 .server("rd")
                 .ice
                 .iter()
-                .all(|p| !p.rezzed || self.route_price(p).is_some())
+                .all(|p| !p.rezzed || self.row_price(p).is_some())
     }
 
-    pub(super) fn width_from_viruses(&self, rd: bool) -> i64 {
+    pub(crate) fn width_from_viruses(&self, rd: bool) -> i64 {
         let when = if rd {
             Event::RdAccessCount
         } else {
             Event::HqAccessCount
         };
+        // Count all but the first counter. A successful approach earns
+        // one before the count, a neutral arrival earns none.
+        let neutral = i64::from(!self.arrival_succeeds(if rd { "rd" } else { "hq" }));
         self.rig()
             .filter(|p| !p.suppressed && p.counters.virus > 0)
-            .filter_map(|p| grows_access(p.id?, when).then_some(p.counters.virus))
+            .filter_map(|p| grows_access(p.id?, when).then_some(p.counters.virus - neutral))
             .sum()
     }
 
@@ -237,7 +240,7 @@ impl Seat<'_> {
                     let id = a.id?;
                     let answer = self
                         .layers()
-                        .filter(|ice| ice.rezzed && self.route_price(ice).is_none())
+                        .filter(|ice| ice.rezzed && self.row_price(ice).is_none())
                         .filter(|ice| {
                             self.breaker_price(
                                 &Seen {

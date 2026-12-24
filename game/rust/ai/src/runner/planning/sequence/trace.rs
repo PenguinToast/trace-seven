@@ -57,7 +57,7 @@ impl Seat<'_> {
                 continue;
             }
             let funds = Funding {
-                cash: bank + self.successful_run_income(),
+                cash: bank + self.successful_run_income(&first.server.id),
                 temporary: (self.view.corp.bad_pub - trip.credits).max(0),
                 cards,
                 ..Default::default()
@@ -90,7 +90,7 @@ impl Seat<'_> {
                     && after.cards >= spend.cards
                     && after.cash - cost_to_enter
                         + self.view.corp.bad_pub
-                        + self.successful_run_income()
+                        + self.successful_run_income(&next.server.id)
                         >= spend.credits
                     && self.open_after_bid(next.server, left, &pool)
                 {
@@ -111,13 +111,14 @@ impl Seat<'_> {
             return false;
         }
         let need = self.view.runner.goal - self.view.runner.points;
-        let cash = self.credits + self.view.corp.bad_pub + self.successful_run_income();
+        let bank = self.credits + self.view.corp.bad_pub;
         let pool = self.available_guards();
         self.view
             .servers
             .iter()
             .filter(|s| s.id != site.id)
             .any(|s| {
+                let cash = bank + self.successful_run_income(&s.id);
                 let prize = self.prize(s);
                 prize.points >= need
                     && prize.spend.clicks < self.clicks

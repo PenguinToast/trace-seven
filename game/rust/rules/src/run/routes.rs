@@ -620,14 +620,9 @@ fn complete_bypass(g: &mut Game, uid: Uid, payment: Option<super::BypassCharge>)
 }
 
 pub(super) fn offer_access(g: &Game, run: &Run, p: &Piece) -> Option<Trigger> {
-    let n = modifiers(g, p.uid).iter().find_map(|m| match m {
-        Modifier::PayForCentralAccess { hq, rd } => match run.server.as_str() {
-            "hq" => Some(*hq),
-            "rd" => Some(*rd),
-            _ => None,
-        },
-        _ => None,
-    })?;
+    let n = modifiers(g, p.uid)
+        .iter()
+        .find_map(|m| m.stealth_access(&run.server))?;
     // The server determines whether the ability triggers. Its cost is
     // checked when the Runner resolves it, after any earlier instructions.
     Some(Trigger::new(p.uid, RunEvent::BuyAccess(n)))

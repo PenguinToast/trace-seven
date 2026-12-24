@@ -382,6 +382,14 @@ impl Seat<'_> {
         Some(180)
     }
 
+    pub(crate) fn useful_free_purge(&self) -> bool {
+        self.purge_loss() == 0
+            && (self.purge_income() > 0
+                || self
+                    .rig()
+                    .any(|p| p.counters.virus > 0 || purgeable_lock(p)))
+    }
+
     pub(super) fn clear_one(&self, a: &Offer) -> Option<i64> {
         if self.level != ARCHITECT {
             return None;
@@ -395,8 +403,7 @@ impl Seat<'_> {
                 return Some(payout(card) * 10);
             }
             "choice" if a.pick_purpose == Some("purge") => {
-                let yes = self.purge_loss() == 0
-                    && (self.purge_income() > 0 || self.rig().any(|p| p.counters.virus > 0));
+                let yes = self.useful_free_purge();
                 return Some(if a.answer == Some(yes) { 120 } else { 0 });
             }
             _ => return None,

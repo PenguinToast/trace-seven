@@ -167,7 +167,10 @@ fn load_a_regular_access_and_spend_it_on_a_later_hq_breach() {
     let menu = [Action::Run("rd".into()), Action::Run("hq".into())];
     let view = p.game.observe(Runner, &menu).unwrap();
     let seat = Seat::new(&view, &p.memory, p.context());
-    let bonus = |via| seat.loaded_hq_value(seat.server("hq"), Access::None, via, 4);
+    let bonus = |via| {
+        seat.price_breach(seat.server("hq"), Access::None, via, 4, 0, 0)
+            .2
+    };
     // Revealing HQ replaces its breach. A voluntary transfer can
     // still be declined for the additional accesses.
     assert_eq!(bonus(Some(id("burner").unwrap())), 0);

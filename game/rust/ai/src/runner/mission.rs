@@ -18,7 +18,9 @@ impl Seat<'_> {
             .ice
             .iter()
             .filter(|p| p.rezzed && p.subs.iter().any(|row| row.effect.end.is_some()))
-            .try_fold(0, |n, p| Some(n + self.route_price(p)?))?;
+            .try_fold(0, |n, p| {
+                Some(n + self.layer_cost(p).map(|q| q.ordinary(0))?)
+            })?;
         if self.credits >= cost {
             return None;
         }
@@ -182,7 +184,7 @@ impl Seat<'_> {
                 .filter(|p| {
                     p.id.is_some()
                         && p.subs.iter().any(|row| row.effect.end.is_some())
-                        && self.route_price(p).is_none()
+                        && self.row_price(p).is_none()
                 })
         };
         walls().next()?;

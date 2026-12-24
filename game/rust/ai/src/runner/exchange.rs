@@ -107,7 +107,10 @@ impl Seat<'_> {
                             .any(|b| b.class.subtype().is_none_or(|s| id.card().has_subtype(s)));
                         i64::from(id.card().strength.unwrap_or(0)) + if covered { 0 } else { 6 }
                     } else {
-                        self.route_price(ice).unwrap_or(9).min(9)
+                        self.layer_cost(ice)
+                            .map(|q| q.ordinary(0))
+                            .unwrap_or(9)
+                            .min(9)
                     }
                 } else {
                     4

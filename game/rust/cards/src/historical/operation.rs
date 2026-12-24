@@ -128,11 +128,13 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             triggers: &[
                 when(Event::TurnStarted, |_| {
-                    crate::behavior::optional_trigger(
-                        trace7_catalog::Side::Corp,
-                        Source("Add {0} to HQ?"),
-                        |g| g.queue(&[Effect::RecoverSelf]),
-                    )
+                    use crate::behavior::{Branch, Choice, Label, Prompt};
+                    Decision::Choose(Choice {
+                        side: Side::Corp,
+                        prompt: Prompt::Message(Source("Add {0} to HQ?")),
+                        yes: Branch::steps(Label::Optional, &[Effect::RecoverSelf]),
+                        no: Branch::steps(Label::Optional, &[]),
+                    })
                 }),
                 on(Event::FirstPlayOfTitle, Effect::GainClicks(1)),
             ],

@@ -144,6 +144,44 @@ impl Seat<'_> {
 }
 
 impl Seat<'_> {
+    /// A possible install can be priced by print without identifying a
+    /// hidden copy. Prefer the engine's effective requirement when known.
+    pub(crate) fn estimated_requirement(&self, id: PrintId, discount: i64) -> i64 {
+        let card = id.card();
+        let text = definition(id)
+            .and_then(|d| d.requirement)
+            .map_or(0, |rule| {
+                rule(self.agenda_stats(self.view.runner.hand_size))
+            });
+        let identity = self
+            .view
+            .corp
+            .active_identity
+            .and_then(definition)
+            .and_then(|d| d.agenda_requirement)
+            .map_or(0, |rule| rule(card));
+        (i64::from(card.advancement.unwrap_or_default()) + i64::from(text) + i64::from(identity)
+            - discount)
+            .max(0)
+    }
+
+    /// The same printed and public restrictions apply to a held agenda
+    /// and to a hypothetical fresh install from the registered list.
+    pub(crate) fn blocks_same_turn_score(&self, p: &impl Visible) -> bool {
+        self.view
+            .corp
+            .active_identity
+            .and_then(definition)
+            .and_then(|d| d.block_fast_score)
+            .zip(printed(p))
+            .is_some_and(|(block, card)| block(card))
+            || rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::CannotScoreOnInstallTurn))
+            || self.rig().any(|c| {
+                !c.suppressed
+                    && rules(c).is_some_and(|r| r.modifiers.contains(&Modifier::BlockFastScore))
+            })
+    }
+
     /// Keep the public board adjustments to the base cost. The card's
     /// changing text is a signed contribution, not the whole requirement.
     pub(crate) fn projected_requirement(

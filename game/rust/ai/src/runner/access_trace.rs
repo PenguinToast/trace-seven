@@ -30,6 +30,9 @@ fn weight(prizes: &[Prize], bank: i64, clicks: i64, grip: i64) -> u32 {
 }
 
 pub(super) fn guard(site: &Server) -> Option<(&Seen, i64)> {
+    if boundary::denies_success(site) {
+        return None;
+    }
     let mut found = site
         .root
         .iter()
@@ -120,8 +123,8 @@ impl Seat<'_> {
         let Some(route) = self.return_crossing(site) else {
             return false;
         };
-        let cash =
-            retained.cash + self.successful_run_income() + self.view.corp.bad_pub - route.credits;
+        let cash = retained.cash + self.successful_run_income(&site.id) + self.view.corp.bad_pub
+            - route.credits;
         weight(
             &prizes,
             cash,
@@ -140,7 +143,7 @@ impl Seat<'_> {
         }
         let after = self.clicks - extra - trip.clicks;
         let grip = self.hand.len() as i64 - trip.cards;
-        let income = self.successful_run_income();
+        let income = self.successful_run_income(plan.server);
         let bank = self.credits + extra - trip.credits + income;
         let Some((guard, base)) = plan.restriction else {
             return weight(&plan.prizes, bank, after, grip);
@@ -221,6 +224,7 @@ impl Seat<'_> {
             };
             let count = prizes.iter().map(|p| u32::from(p.copies)).sum::<u32>();
             let trip = AccessPlan {
+                server: name,
                 restriction,
                 cross,
                 prizes,
@@ -269,6 +273,7 @@ impl Seat<'_> {
 }
 
 struct AccessPlan<'a> {
+    server: &'a str,
     restriction: Option<(&'a Seen, i64)>,
     cross: Spend,
     prizes: Vec<Prize>,
@@ -295,7 +300,8 @@ impl Seat<'_> {
         path: crate::runs::Alternate,
         attack: contest::Attack<'_>,
     ) -> Option<f64> {
-        let income = self.successful_run_income() + routes::success_income(Some(path.via));
+        let income =
+            self.successful_run_income(path.success.id()) + routes::success_income(Some(path.via));
         self.breach_forecast(self.server(path.entry.id()), attack, 8, |after| {
             f64::from(u8::from(
                 after.credits + income >= self.alternate_trace(path, after.corp_credits),

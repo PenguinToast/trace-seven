@@ -51,7 +51,7 @@ impl Seat<'_> {
         if let Some(breaker) = rule.breaker {
             if !ice.rezzed
                 || !matches_class(ice, breaker.class)
-                || self.route_price(ice).is_some()
+                || self.row_price(ice).is_some()
                 || self.ice_threat(ice) == 0
                 || ice.strength? > i64::from(program.card().strength?)
             {
@@ -144,7 +144,7 @@ impl Seat<'_> {
             for ice in site.ice.iter().filter(|ice| ice.rezzed) {
                 if ice.hosted.iter().any(|p| p.id == Some(program))
                     || self.breaks_needed(ice) == 0
-                    || self.route_price(ice).is_some_and(|price| price < 2)
+                    || self.row_price(ice).is_some_and(|price| price < 2)
                     || breaks
                         && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::OnlyFracter))
                 {

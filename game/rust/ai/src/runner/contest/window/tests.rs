@@ -31,6 +31,45 @@ fn root(v: &Observation, number: &str) -> usize {
 }
 
 #[test]
+fn a_public_grip_change_updates_both_hidden_agenda_deadlines() {
+    let t = board(
+        json!([{"id":"remote1","root":[{"id":"project_junebug","counters":{"advancement":1}}]}]),
+        5,
+        &[("project_junebug", 3), ("blood_in_the_water", 3)],
+    );
+    let mut v = t.observe();
+    let room = root(&v, "remote1");
+    assert!(v.servers[room].root[0].print().is_none());
+    for (grip, hq, remote) in [(5, false, false), (4, false, true), (2, true, true)] {
+        v.runner.hand_size = grip;
+        let seat = read(&t, &v);
+        assert_eq!(seat.fast_window().1.ready > 0., hq);
+        assert_eq!(seat.score_window(&v.servers[room]).ready > 0., remote);
+        assert_eq!(
+            seat.can_score_next_turn(id("blood_in_the_water").unwrap(), &t.opponent),
+            remote
+        );
+    }
+}
+
+#[test]
+fn a_fast_score_lock_keeps_the_prize_and_removes_only_the_install_threat() {
+    let t = board(json!([]), 5, &[("breaking_news", 2)]);
+    let mut v = t.observe();
+    let (mass, before) = read(&t, &v).fast_window();
+    assert!(before.ready > 0.);
+    v.rig.push(Seen {
+        id: id("clot").ok(),
+        ..Default::default()
+    });
+    let seat = read(&t, &v);
+    let (after, window) = seat.fast_window();
+    assert_eq!(mass, after);
+    assert_eq!(window.ready, 0.);
+    assert!(!seat.can_score_next_turn(id("breaking_news").unwrap(), &t.opponent));
+}
+
+#[test]
 fn a_blind_estimate_counts_only_private_agendas_and_the_winning_share() {
     let mut t = board(
         json!([{"id":"remote1","root":[{"id":"project_junebug","counters":{"advancement":1}}]}]),
@@ -88,6 +127,29 @@ fn campaign_credits_can_pay_for_an_advance_but_only_one_room_has_a_grid() {
     let seat = read(&t, &v);
     assert_eq!(seat.score_window(seat.server("remote1")).ready, 1.);
     assert_eq!(seat.score_window(seat.server("remote2")).ready, 0.);
+}
+
+#[test]
+fn paid_advancement_only_threatens_its_room_with_the_activation_budget() {
+    let t = board(
+        json!([
+            {"id":"remote1","root":["napd_contract",{"id":"the_holo_man","rezzed":true}]},
+            {"id":"remote2","root":["napd_contract"]}
+        ]),
+        4,
+        &[("napd_contract", 2), ("the_holo_man", 1)],
+    );
+    let mut v = t.observe();
+    for (cash, ready) in [(4, true), (3, false)] {
+        v.corp.credits = cash;
+        let seat = read(&t, &v);
+        assert_eq!(seat.score_window(seat.server("remote1")).ready > 0., ready);
+        assert_eq!(seat.score_window(seat.server("remote2")).ready, 0.);
+        assert_eq!(
+            seat.can_score_next_turn(id("napd_contract").unwrap(), &t.opponent),
+            ready
+        );
+    }
 }
 
 #[test]

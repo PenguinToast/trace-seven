@@ -3,7 +3,10 @@
 //! actual outcome, including the identity of any card drawn.
 mod discovery;
 use super::*;
-use trace7_rules::cards::{Target, ai::Setup};
+use trace7_rules::{
+    cards::{Target, ai::Setup},
+    observation::Interaction,
+};
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Step<'a> {
@@ -29,6 +32,10 @@ impl Step<'_> {
             && self.used.map(std::ptr::from_ref) == other.used.map(std::ptr::from_ref)
             && self.install.map(std::ptr::from_ref) == other.install.map(std::ptr::from_ref)
     }
+}
+
+fn passage_tool(d: &Definition) -> bool {
+    d.breaker.is_some() || d.bypass.is_some() || disrupt::removes_ice(d)
 }
 
 struct SetupLine<'a> {
@@ -61,7 +68,7 @@ impl Seat<'_> {
                 let spent: i64 = site
                     .ice
                     .iter()
-                    .filter(|guard| guard.rezzed && self.route_price(guard).is_none())
+                    .filter(|guard| guard.rezzed && self.row_price(guard).is_none())
                     .map(|guard| self.unbroken_damage(guard))
                     .sum();
                 spent > 0 && (self.hand.len() as i64) < need + spent
@@ -124,7 +131,7 @@ impl Seat<'_> {
             }
             || d.breaker.is_some_and(|b| {
                 self.layers()
-                    .any(|p| p.rezzed && matches_class(p, b.class) && self.route_price(p).is_none())
+                    .any(|p| p.rezzed && matches_class(p, b.class) && self.row_price(p).is_none())
             })
         {
             return None;
@@ -299,7 +306,22 @@ impl Seat<'_> {
         self.prepare_run(score)
     }
 
+    /// A grip install already quotes the exact memory requirement,
+    /// including waivers and restricted pools. A hypothetical program
+    /// has no such offer, so use printed memory as a conservative bound.
+    pub(super) fn needs_release(&self, a: &Offer, print: &Card) -> bool {
+        if a.kind == "play" && a.card.is_some() {
+            return matches!(a.interaction, Some(Interaction::ReleaseProgram(_)));
+        }
+        let r = &self.view.runner;
+        r.memory + i64::from(print.memory.unwrap_or_default()) > r.max_memory
+    }
+
     pub(super) fn step(&self, a: &Offer) -> Option<Step<'_>> {
+        self.setup_step(a, false)
+    }
+
+    fn setup_step(&self, a: &Offer, allow_swap: bool) -> Option<Step<'_>> {
         if a.early_answer || a.secondary || a.play_warning || a.click_cost > 1 {
             return None;
         }
@@ -329,6 +351,7 @@ impl Seat<'_> {
                 }
                 step.income = -cost(a);
                 if d.breaker.is_some()
+                    || self.level == ARCHITECT && disrupt::removes_ice(d)
                     || d.bypass.is_some_and(|b| {
                         matches!(
                             b.cost,
@@ -338,10 +361,7 @@ impl Seat<'_> {
                     || self.opponent.is_some() && d.program_search_fee().is_some()
                     || p.id.and_then(|id| self.declaration(id)).is_some()
                 {
-                    let r = &self.view.runner;
-                    if self.installed(&print.id)
-                        || r.memory + i64::from(print.memory.unwrap_or(0)) > r.max_memory
-                    {
+                    if self.installed(&print.id) || !allow_swap && self.needs_release(a, print) {
                         return None;
                     }
                     step.install = Some(p);
@@ -451,11 +471,7 @@ impl Seat<'_> {
         match site.id.as_str() {
             "hq" | "rd" => {
                 self.opponent.is_some()
-                    && self
-                        .hand
-                        .iter()
-                        .filter_map(rules)
-                        .any(|d| d.breaker.is_some() || d.bypass.is_some())
+                    && self.hand.iter().filter_map(rules).any(passage_tool)
                     && site.ice.iter().any(|p| p.rezzed && self.ice_threat(p) > 0)
             }
             "archives" => false,
@@ -499,13 +515,7 @@ impl Seat<'_> {
             for line in lines.iter() {
                 // Central development needs an actual tool to open the route.
                 // Avoid attributing last-click urgency to an unrelated setup.
-                if central
-                    && !line
-                        .step
-                        .install
-                        .and_then(rules)
-                        .is_some_and(|d| d.breaker.is_some() || d.bypass.is_some())
-                {
+                if central && !line.step.install.and_then(rules).is_some_and(passage_tool) {
                     continue;
                 }
                 let value = self.prepared_route(site, fee, line.clicks, line.step) - line.tax;
@@ -526,7 +536,94 @@ impl Seat<'_> {
                 }
             }
         }
+        for (i, a) in self.view.offers.iter().enumerate() {
+            if let Some((value, _)) = self.attack_replacement(a)
+                && value > score
+            {
+                best = Some(i);
+                score = value;
+            }
+        }
         self.discover_remote(&threats, score).or(best)
+    }
+
+    // Price the *remaining* rig on each legal single-program release. A
+    // winning steal or a possible winning score warrants spending a tool
+    // we might still need later. The costed path must improve on keeping it.
+    pub(crate) fn attack_replacement<'a>(&self, a: &'a Offer) -> Option<(i64, &'a str)> {
+        let Interaction::ReleaseProgram(choices) = a.interaction.as_ref()? else {
+            return None;
+        };
+        if a.kind != "play"
+            || self.clicks < 2
+            || self.level == APPRENTICE
+            || self.view.phase != "action"
+        {
+            return None;
+        }
+        let step = self.setup_step(a, true)?;
+        let incoming = rules(step.install?)?;
+        if incoming.breaker.is_none() && incoming.bypass.is_none() {
+            return None;
+        }
+        let inert = Step {
+            install: None,
+            ..step
+        };
+        let mut best = None;
+        for run in self
+            .view
+            .offers
+            .iter()
+            .filter(|o| o.kind == "run" && !o.early_answer)
+        {
+            let Some(name) = run.server.as_deref() else {
+                continue;
+            };
+            if matches!(name, "hq" | "rd" | "archives") {
+                continue;
+            }
+            let site = self.server(name);
+            if site.ice.is_empty() || !site.ice.iter().all(|p| p.rezzed) {
+                continue;
+            }
+            if !self.visible_win(site)
+                && self
+                    .remote_forecast(site)
+                    .is_none_or(|f| f.window.wins <= 0.)
+            {
+                continue;
+            }
+            let fee = cost(run);
+            let baseline = self.prepared_route(site, fee, 2, inert);
+            for uid in choices {
+                let Some(old) = self.rig().find(|p| p.uid == *uid) else {
+                    continue;
+                };
+                let retired = Seat {
+                    retired: Some(old),
+                    estimates: Default::default(),
+                    new_server: Server::default(),
+                    ..*self
+                };
+                let value = retired.prepared_route(site, fee, 2, step);
+                if value <= baseline || value <= 95 {
+                    continue;
+                }
+                // Prefer exhausted and duplicate programs on equal paths,
+                // then the cheaper tool. Leave equal physical copies stable.
+                let rank = (
+                    value - 95,
+                    self.replaceable_program(uid),
+                    retired.rig().any(|p| p.id == old.id),
+                    -i64::from(printed(old).and_then(|p| p.cost).unwrap_or_default()),
+                );
+                if best.is_none_or(|(prior, _)| rank > prior) {
+                    best = Some((rank, uid.as_str()));
+                }
+            }
+        }
+        best.map(|(rank, uid)| (rank.0, uid))
     }
 
     fn prepared_route(&self, site: &Server, fee: i64, clicks: i64, step: Step<'_>) -> i64 {
@@ -535,7 +632,7 @@ impl Seat<'_> {
         let projected = step.install.and_then(|p| {
             let id = p.id?;
             if self.opponent.is_some() {
-                let mut ready = self.charged_tool(id, site, None);
+                let mut ready = self.charged_tool(id, site, self.retired);
                 ready.uid.clone_from(&p.uid);
                 ready.declared = self.declaration(id);
                 return Some(ready);

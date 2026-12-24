@@ -51,8 +51,14 @@ impl Seat<'_> {
             let grip = runner.hand_size as i64 + (draws + bonus).min(runner.deck)
                 - i64::from(text.steal_net);
             let mut clicks_left = clicks - draws;
-            let Some(plan) = self.allocate_route(change.layers(site), grip, None, clicks_left)
-            else {
+            let Some(plan) = self.allocate_prepared(
+                change.layers(site),
+                grip,
+                None,
+                clicks_left,
+                None,
+                crate::encounter::BreakGoal::Access,
+            ) else {
                 return false;
             };
             let mut price = i64::from(text.steal_fee);

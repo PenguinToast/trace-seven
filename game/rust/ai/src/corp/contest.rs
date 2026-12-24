@@ -3,7 +3,7 @@
 //! and a bioroid can trade otherwise unused clicks for passage.
 use super::*;
 use defense::Guard;
-use trace7_rules::cards::{CompanionSpend, Cost, Event, RunnerEffect, bonuses::Spend, effects};
+use trace7_rules::cards::{Cost, Event, RunnerEffect, effects};
 
 /// Turn income and the ordered net returns from spending spare clicks.
 /// Independent of which site the Runner is considering.
@@ -20,58 +20,7 @@ impl Income {
 
 impl Seat<'_> {
     pub(super) fn run_funding(&self, site: &Server) -> i64 {
-        self.view.corp.bad_pub + self.run_accounts(site, true)
-    }
-
-    /// Credits actually available on the current run. Temporary credits
-    /// replace the starting bad publicity allowance, which can be spent
-    /// before the next layer. A spending prohibition also blocks accounts.
-    pub(super) fn runner_cash(&self, site: &Server, program: bool) -> i64 {
-        let run = self.view.run.as_ref().filter(|r| r.server == site.id);
-        if run.is_some_and(|r| r.no_spend) {
-            return 0;
-        }
-        self.view.runner.credits
-            + run.map_or(self.view.corp.bad_pub, |r| r.credits)
-            + self.run_accounts(site, program)
-    }
-
-    /// Spendable hosted balances for this route. A psi bid cannot
-    /// consume credits restricted to operating a program.
-    pub(crate) fn run_accounts(&self, site: &Server, program: bool) -> i64 {
-        let spend = Spend::Run {
-            central: !remote(site),
-            hq: site.id == "hq",
-        };
-        self.rig()
-            .filter(|p| !p.suppressed && p.counters.credit > 0)
-            .filter_map(|p| {
-                let d = rules(p)?;
-                // This is the budget available to operate breakers on
-                // the route. Count each physical balance at most once.
-                let issued = self.view.run.as_ref().is_some_and(|run| {
-                    run.server == site.id && run.source_handle.as_ref() == Some(&p.uid)
-                });
-                let accepts = d
-                    .hosted_credits
-                    .is_some_and(|f| f(spend) || issued && f(Spend::OwnRun))
-                    || program && self.breaker_funding(d)
-                    || d.bonuses.recurring.is_some_and(|r| (r.accepts)(spend))
-                    || d.modifiers.iter().any(|m| {
-                        matches!(m, Modifier::RunCredits)
-                            || program
-                                && matches!(
-                                    m,
-                                    Modifier::CompanionCredits {
-                                        spend: CompanionSpend::ProgramAbilityDuringRun,
-                                        ..
-                                    }
-                                )
-                    });
-                accepts.then_some(p)
-            })
-            .map(|p| p.counters.credit)
-            .sum::<i64>()
+        self.view.corp.bad_pub + self.runner_accounts(site).ordinary
     }
 
     pub(super) fn contest_bank(&self, spare: i64) -> i64 {

@@ -852,15 +852,6 @@ pub enum Detail {
     Count(&'static str, i16),
 }
 
-pub(crate) fn optional_trigger(side: Side, prompt: Text, effect: Handler) -> Decision {
-    Decision::Choose(Choice {
-        side,
-        prompt: Prompt::Message(prompt),
-        yes: Branch::new(Label::Optional, effect),
-        no: Branch::new(Label::Optional, |_| Ok(())),
-    })
-}
-
 pub fn paid_trigger(side: Side, credits: i16, effect: Handler) -> Decision {
     Decision::Choose(Choice {
         side,

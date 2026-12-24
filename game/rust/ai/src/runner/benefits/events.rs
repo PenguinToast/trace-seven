@@ -11,7 +11,7 @@ impl Seat<'_> {
                 && site
                     .ice
                     .iter()
-                    .all(|p| p.rezzed && self.route_price(p).is_some())
+                    .all(|p| p.rezzed && self.row_price(p).is_some())
                 && self.can_repeat_layers(site, visits as usize)
             {
                 480
@@ -44,7 +44,7 @@ impl Seat<'_> {
                     && site
                         .ice
                         .iter()
-                        .filter(|ice| ice.rezzed && self.route_price(ice).is_none())
+                        .filter(|ice| ice.rezzed && self.row_price(ice).is_none())
                         .count()
                         == 1
                     && self
@@ -85,7 +85,7 @@ impl Seat<'_> {
                             let missing = self.layers().any(|ice| {
                                 ice.rezzed
                                     && matches_class(ice, b.class)
-                                    && self.route_price(ice).is_none()
+                                    && self.row_price(ice).is_none()
                             });
                             missing.then_some((self.breaker_install(a, b), i))
                         })
@@ -106,7 +106,7 @@ impl Seat<'_> {
                         return true;
                     };
                     let covers = self.layers().any(|ice| {
-                        ice.rezzed && matches_class(ice, b.class) && self.route_price(ice).is_none()
+                        ice.rezzed && matches_class(ice, b.class) && self.row_price(ice).is_none()
                     });
                     !covers || menu.iter().filter(|p| p.id == a.id && !p.unselect).count() > 1
                 })

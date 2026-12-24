@@ -1,4 +1,5 @@
 use super::*;
+use crate::encounter::LayerCost;
 use trace7_rules::cards::combat::AccessSite;
 
 #[derive(Default)]
@@ -190,16 +191,40 @@ impl Seat<'_> {
 
     pub(super) fn obstacle(&self, ice: &[Seen], credits: i64, forced: bool) -> Obstacle {
         let mut cost = Obstacle::default();
+        let mut bank = credits;
+        let mut held = self
+            .view
+            .run
+            .as_ref()
+            .filter(|r| !r.no_spend)
+            .map_or(0, |r| {
+                let site = self.server(&r.server);
+                self.runner_accounts(site).program
+            });
+        let stopped = || Obstacle {
+            risk: f64::INFINITY,
+            paid: credits + 1,
+            lethal: false,
+        };
         let grip = self.view.runner.hand_size as i64;
         for f in ice.iter().rev() {
             if !f.rezzed || f.suppressed || f.id.and_then(stakes) == Some(Stakes::ForceEncounter) {
                 continue;
             }
-            let price = self.route_price(f);
+            // A forced or repeated encounter starts again at entry.
+            // Inability to pay ends the run before damage can fire.
+            let Some(fee) = LayerCost::enter(f).pay(&mut bank, &mut held) else {
+                return stopped();
+            };
+            cost.paid += fee;
+            cost.risk += fee as f64;
+            let price = self.row_price(f);
             let damage = self.unbroken_damage(f);
             if forced
                 && damage > grip
-                && self.survival_price(f, grip).is_none_or(|n| n > credits)
+                && self
+                    .survival_price(f, grip)
+                    .is_none_or(|n| LayerCost::paid().with_break(n).ordinary(held) > bank)
                 && !self.can_avoid()
             {
                 return Obstacle {
@@ -213,12 +238,10 @@ impl Seat<'_> {
                 .iter()
                 .any(|row| row.effect.end == Some("run") || row.effect.no_steal);
             if blocks {
-                let Some(n) = price.filter(|n| *n <= credits - cost.paid) else {
-                    return Obstacle {
-                        risk: f64::INFINITY,
-                        paid: credits + 1,
-                        lethal: false,
-                    };
+                let Some(n) =
+                    price.and_then(|p| LayerCost::paid().with_break(p).pay(&mut bank, &mut held))
+                else {
+                    return stopped();
                 };
                 cost.paid += n;
             }
@@ -247,13 +270,22 @@ impl Seat<'_> {
             .filter_map(definition)
             .any(|d| d.modifiers.contains(&Modifier::NoSecretTwo));
         let ceiling = self.view.corp.credits.min(if limited { 1 } else { 2 });
-        let mut bid = cash + self.run_accounts(site, false);
-        let mut breakers = cash + self.run_accounts(site, true);
+        let accounts = self.runner_accounts(site);
+        let mut bid = cash + accounts.ordinary;
+        let mut held = accounts.program;
         for layer in layers.iter().rev().filter(|p| p.rezzed && !p.suppressed) {
+            if LayerCost::enter(layer).pay(&mut bid, &mut held).is_none() {
+                return false;
+            }
             if forces(layer)
                 && bid < ceiling
                 && self.view.servers.iter().flat_map(|s| &s.ice).any(|p| {
-                    p.uid != layer.uid && self.survival_price(p, grip).is_none_or(|n| n > breakers)
+                    let entry = LayerCost::enter(p);
+                    p.uid != layer.uid
+                        && entry.ordinary(held) <= bid
+                        && self
+                            .survival_price(p, grip)
+                            .is_none_or(|n| entry.with_break(n).ordinary(held) > bid)
                 })
             {
                 return true;
@@ -277,11 +309,13 @@ impl Seat<'_> {
             else {
                 return false;
             };
-            if fee > breakers {
+            if LayerCost::paid()
+                .with_break(fee)
+                .pay(&mut bid, &mut held)
+                .is_none()
+            {
                 return false;
             }
-            breakers -= fee;
-            bid = bid.min(breakers);
         }
         false
     }

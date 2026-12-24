@@ -235,3 +235,14 @@ fn an_in_run_tutor_keeps_one_click_for_the_gate_and_needs_a_live_target() {
     t.discard("gauss");
     t.risk(&known, 0.);
 }
+
+#[test]
+fn removing_the_outer_wall_can_enable_a_second_run_for_access() {
+    let mut t = Contest::new("wall_of_static", &[("eater", 2), ("knifed", 1)]);
+    t.install("eater");
+    t.add("knifed");
+    t.game.runner.credits = 4;
+    t.risk(&["knifed"], 1.);
+    t.rez("wall_of_static");
+    t.risk(&["knifed"], 0.);
+}

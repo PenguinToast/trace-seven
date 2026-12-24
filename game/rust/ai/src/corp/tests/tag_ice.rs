@@ -113,7 +113,7 @@ fn a_prior_tag_or_an_outer_pass_tag_activates_the_knight_only_at_threat_four() {
         {
             assert_eq!(v.runner.tags, 1);
             assert_eq!(
-                Seat::new(&v, &t.memory, t.context()).route_price(ice),
+                Seat::new(&v, &t.memory, t.context()).row_price(ice),
                 Some(3)
             );
             return;

@@ -33,7 +33,9 @@ impl Seat<'_> {
                     return false;
                 }
                 let candidate = horizon::possible_layer(layer, id, &site.id);
-                self.route_price(&candidate).is_none_or(|n| n > cash)
+                self.layer_cost(&candidate)
+                    .map(|q| q.ordinary(0))
+                    .is_none_or(|n| n > cash)
             };
             if let Some(id) = layer.print() {
                 unchecked(id)

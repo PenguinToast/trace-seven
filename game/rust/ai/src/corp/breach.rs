@@ -104,39 +104,25 @@ impl Seat<'_> {
     }
 
     pub(super) fn central_access_width(&self, name: &str, purged: bool) -> i64 {
-        let (breach, count) = match name {
-            "rd" => (Event::RdBreach, Event::RdAccessCount),
-            "hq" => (Event::HqBreach, Event::HqAccessCount),
-            _ => return 1,
-        };
-        if self.level != ARCHITECT {
+        if !matches!(name, "hq" | "rd") || self.level != ARCHITECT {
             return 1;
         }
+        self.central_quota(name == "rd", purged)
+            .width(self.initiator_bonus(name, purged))
+    }
+
+    fn initiator_bonus(&self, name: &str, purged: bool) -> i64 {
         let live = self.view.run.as_ref().filter(|r| r.server == name);
         let runner = &self.view.runner;
-        let mut draws: i64 = 1 + self.breach_bonus(name, true);
         let mut best = 0;
-        let mut multi = false;
-        if let Some(bonus) = runner
-            .active_identity
-            .and_then(definition)
-            .and_then(|d| d.reaction(breach))
-            .and_then(|r| r.unbroken_access_count())
-        {
-            draws += i64::from(bonus);
-        }
+        let success = self.arrival_succeeds(name);
         let source_bonus = |spec: &trace7_rules::cards::Run, counters: i64| {
             if !attacks(spec.target, name) {
                 return 0;
             }
-            match spec.extra_access {
-                Access::Virus => counters,
-                Access::Extra(n) => i64::from(n),
-                Access::UnusedMemory(n) => {
-                    (runner.max_memory - runner.memory).clamp(0, i64::from(n))
-                }
-                _ => 0,
-            }
+            spec.extra_access
+                .on_arrival(success)
+                .count(runner.max_memory - runner.memory, counters)
         };
         if let Some(run) = live
             .and_then(|r| r.source)
@@ -149,9 +135,6 @@ impl Seat<'_> {
             let viruses = if purged { 0 } else { card.counters.virus };
             let Some(id) = card.id else { continue };
             let Some(def) = definition(id) else { continue };
-            if runner.tagged() && matches!(name, "hq" | "rd") {
-                draws += i64::from(def.tagged_central_access().unwrap_or_default());
-            }
             if let Some(current) = live {
                 if current.source_handle.as_ref() == Some(&card.uid)
                     && let Some(run) = current.instruction.as_ref()
@@ -163,23 +146,8 @@ impl Seat<'_> {
                     best = best.max(source_bonus(step.run, viruses));
                 }
             }
-            if card.counters.power > 0 {
-                draws += card
-                    .counters
-                    .power
-                    .min(crate::runner::access_limit(id, name == "rd"));
-            }
-            if effects(id, count)
-                .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))
-            {
-                draws += viruses;
-            }
-            multi |= name == "rd"
-                && effects(id, Event::RdMultiAccess)
-                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraMultiAccess)));
         }
-        let total = draws + best;
-        total + i64::from(total > 1 && multi)
+        best
     }
 
     /// Compare the breach before and after clearing viruses. Counters on
@@ -375,7 +343,9 @@ impl Seat<'_> {
         let fees = self.steal_taxes(site);
         let r = &self.view.runner;
         // The run funds the steal even when the breach was redirected.
-        let cash = self.runner_cash(self.server(&self.view.run.as_ref()?.server), false);
+        let cash = self
+            .runner_funds(self.server(&self.view.run.as_ref()?.server))
+            .ordinary;
         let payable = |id| {
             definition(id).is_none_or(|d| {
                 r.clicks >= fees.clicks + i64::from(d.steal_clicks)

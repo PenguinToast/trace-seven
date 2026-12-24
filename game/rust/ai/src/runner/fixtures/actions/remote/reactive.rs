@@ -281,3 +281,14 @@ fn a_virus_bonus_makes_the_host_fall_on_the_install() {
         }
     }
 }
+
+#[test]
+fn an_ordinary_remote_steal_needs_a_breaker_that_preserves_access() {
+    let mut p = rig(&["wall_of_static"], &["eater"], &[], &[]);
+    p.game.runner.credits = 8;
+    assert_eq!(prize(&p), None);
+    let mut p = rig(&["wall_of_static"], &["eater", "corroder"], &[], &[]);
+    p.game.runner.credits = 8;
+    assert_eq!(prize(&p), Some(2));
+    steal(&mut p);
+}

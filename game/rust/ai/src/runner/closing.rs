@@ -89,21 +89,31 @@ impl Seat<'_> {
 
     /// Resolution and opening estimates use the same public access count.
     pub(crate) fn access_width(&self, rd: bool, access: Access, via: Option<PrintId>) -> i64 {
-        let width = 1 + match access {
-            Access::Virus => self
-                .rig()
-                .find(|p| p.id == via)
-                .map_or(0, |p| p.counters.virus),
-            Access::Extra(n) => i64::from(n),
-            Access::UnusedMemory(n) => {
-                (self.view.runner.max_memory - self.view.runner.memory).clamp(0, i64::from(n))
-            }
-            _ => 0,
+        self.central_quota(rd, false)
+            .width(self.source_access(access, via))
+    }
+
+    /// Before launch use the best available copy. During play only the
+    /// actual public initiator can contribute its virus counters.
+    pub(super) fn source_access(&self, access: Access, via: Option<PrintId>) -> i64 {
+        let source = self
+            .view
+            .run
+            .as_ref()
+            .and_then(|r| r.source_handle.as_ref());
+        let viruses = if access == Access::Virus {
+            self.rig()
+                .filter(|p| !p.suppressed && p.id == via && source.is_none_or(|uid| uid == &p.uid))
+                .map(|p| p.counters.virus)
+                .max()
+                .unwrap_or_default()
+        } else {
+            0
         };
-        width
-            + self.installed_multiaccess(rd, true)
-            + self.width_from_viruses(rd)
-            + self.stored_access(rd)
+        access.count(
+            self.view.runner.max_memory - self.view.runner.memory,
+            viruses,
+        )
     }
 
     pub(super) fn installed_multiaccess(&self, rd: bool, first_hq: bool) -> i64 {
@@ -264,7 +274,7 @@ impl Seat<'_> {
         };
         let spent = after.drained.max(income.bank - after.credits);
         let permanent = income.bank - spent + income.success;
-        let mut width = self.access_width(rd, access, via);
+        let mut source = self.source_access(access, via);
         for p in self.rig().filter(|p| !p.suppressed) {
             if rules(p).is_some_and(|d| {
                 d.ai.iter().any(|h| {
@@ -275,9 +285,10 @@ impl Seat<'_> {
                 })
             }) && self.can_clear_tag_after(after.clicks, permanent - self.steal_taxes(site).pool)
             {
-                width += 1;
+                source += 1;
             }
         }
+        let width = self.central_quota(rd, false).width(source);
         let width = size.min(width.max(0) as usize);
         if width == 0 {
             return 0.;
@@ -503,6 +514,7 @@ mod tests {
             let after = Approach {
                 corp_credits: 0,
                 credits,
+                program_spent: 0,
                 drained: 5,
                 grip: 3,
                 risk: 0,
@@ -587,6 +599,7 @@ mod tests {
             let after = Approach {
                 corp_credits: 0,
                 credits,
+                program_spent: 0,
                 drained: 0,
                 grip: 4,
                 risk: 0,

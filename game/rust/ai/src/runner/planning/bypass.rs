@@ -22,11 +22,18 @@ impl Seat<'_> {
             return false;
         }
         let mut plan = self.bypass_plan(self.rig());
+        let accounts = self.runner_accounts(site);
         plan.available()
             && (self.clicks > 1 || !self.can_stop_run(site))
             && site.ice.iter().rev().all(|ice| {
-                self.prefer_bypass(&site.id, ice, 1, self.credits, self.route_price(ice))
-                    && plan.pay(ice, site)
+                self.prefer_bypass(
+                    &site.id,
+                    ice,
+                    1,
+                    self.credits + self.view.corp.bad_pub + accounts.ordinary,
+                    self.row_price(ice),
+                    accounts.program,
+                ) && plan.pay(ice, site)
             })
     }
 

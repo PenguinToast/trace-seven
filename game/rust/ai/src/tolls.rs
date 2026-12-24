@@ -4,6 +4,37 @@ use super::*;
 use trace7_rules::cards::{Event, behavior::Damage, effects};
 use trace7_rules::observation::Toll;
 
+pub(super) fn suppresses_success(card: &impl Visible) -> bool {
+    rules(card).is_some_and(|d| d.modifiers.contains(&Modifier::SuppressSuccess))
+}
+
+/// The same two installations together let the Corp protect a remote
+/// and require the Runner to dismantle that protection in order.
+pub(super) fn locks_until_hq(card: &impl Visible) -> bool {
+    rules(card).is_some_and(|d| d.modifiers.contains(&Modifier::NoRunHere))
+        && card.print().is_some_and(|id| {
+            effects(id, Event::SuccessfulHq).any(|e| matches!(e, Effect::TrashSelf))
+        })
+}
+
+/// PassedIceHere fires even when the Corp declined to rez the ice
+/// or the Runner bypassed it. Count approaches, not encounters.
+pub(crate) fn passing(site: &Server) -> i64 {
+    site.root
+        .iter()
+        .filter(|p| p.rezzed && !p.suppressed)
+        .filter_map(Visible::print)
+        .flat_map(|id| effects(id, Event::PassedIceHere))
+        .filter_map(|e| match e {
+            Effect::PayOr {
+                credits,
+                penalty: trace7_rules::cards::ice::Penalty::EndRun,
+            } => Some(i64::from(credits)),
+            _ => None,
+        })
+        .sum()
+}
+
 pub(super) fn approach_toll(id: PrintId) -> Option<(i64, i64)> {
     effects(id, Event::ApproachServer).find_map(|effect| match effect {
         Effect::EndUnlessPay { credits, clicks } => Some((i64::from(credits), i64::from(clicks))),
@@ -110,7 +141,7 @@ impl Seat<'_> {
             && let Some(run) = self.view.run.as_ref()
         {
             let site = self.server(&run.server);
-            let at_access = grip as i64 + self.access_cover(0);
+            let at_access = grip as i64 + self.access_cover(&site.id, 0);
             if (!more_ice && self.escape_success(site, grip as i64))
                 || self.dangerous_steal(site, at_access)
                 || self.ambush_shortfall(site, at_access)

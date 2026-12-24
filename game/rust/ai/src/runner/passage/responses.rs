@@ -195,6 +195,10 @@ impl<'a> Route<'a> {
             revealed.rezzed = true;
             &revealed
         };
+        if !next.pay_layer(LayerCost::enter(layer)) {
+            next.stopped = true;
+            return vec![next];
+        }
         if let Some(mut trace) = TraceBudget::new(self.actor, self.site)
             && trace.pay_with_bid(layer, 0).is_some()
         {

@@ -190,6 +190,9 @@ pub struct Passage {
     /// The first HQ breach is spent on access, independently of runs begun
     /// or declared successful. Used for newly installed bonuses as well.
     pub breached_hq: bool,
+    /// Resolved public grants on either HQ or R&D. No card identities.
+    pub next_pile_access: usize,
+    pub turn_pile_access: u16,
     pub ice_rezzed: bool,
     pub outer_ice_block: bool,
     pub ice_modifiers: Vec<IceModifier>,
@@ -437,6 +440,8 @@ pub struct Card {
     pub stealth: i64,
     /// Stealth available at the approach that this installation can initiate.
     pub redirect_funding: crate::pay::RedirectFunding,
+    /// Paid central bonuses and the installed accounts available on arrival.
+    pub access_funding: Box<[crate::pay::AccessFunding]>,
     pub suppressed: bool,
     /// Public assignment on a visible installed card, including when
     /// there was only one legal target and no decision was needed.
@@ -531,6 +536,10 @@ pub struct Run {
     pub ice: Option<Card>,
     pub no_access: bool,
     pub no_steal: bool,
+    /// Public run effect. A neutral arrival stays neutral after an upgrade leaves.
+    pub prevent_success: bool,
+    /// Includes earlier encounters in this attack.
+    pub broke_subroutine: bool,
     pub no_spend: bool,
     pub credits: i64,
 }
@@ -640,7 +649,13 @@ pub enum Interaction {
     AccessCount,
     AccessFee,
     PaidAccess {
+        server: trace7_cards::Central,
+        /// Number of pile cards included without this purchase.
+        covered: usize,
+        /// Additional pile cards beyond the current public quota.
         extra: u8,
+        /// Ordinary money left after the suggested payment.
+        funds: i16,
     },
     GainCredits(i16),
     Draw(u8),
@@ -764,6 +779,8 @@ pub struct Offer {
     pub access_source: bool,
     /// Optional tool activation versus the installed target's additional tax.
     pub trash_grip: u8,
+    /// Cards drawn if this particular access tool trashes the target.
+    pub trash_draw: u8,
     pub return_grip: u8,
     /// Minimum paid from the Runner's pool after eligible temporary credits.
     pub trash_pool_cost: Option<i64>,

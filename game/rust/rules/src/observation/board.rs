@@ -175,6 +175,11 @@ impl Board<'_> {
             }
             if self.seat == Runner && !card.suppressed {
                 use crate::runner::holding;
+                if p.faceup
+                    && let Some(d) = rule
+                {
+                    card.access_funding = crate::pay::AccessFunding::quotes(g, p, d);
+                }
                 if rule.is_some_and(|d| d.storage.is_some()) {
                     card.stored_count = g.stored_cards(p.uid).count();
                 }
@@ -195,7 +200,11 @@ impl Board<'_> {
             }
             card.marked_server = match rule.and_then(|d| d.alternative_breach) {
                 Some(trace7_cards::AlternativeBreach::GainFirstChosen(_)) => {
-                    g.chosen_breach_server(p).map(str::to_owned)
+                    // A forced success can finish without another Runner
+                    // prompt. Quote only a still-available first success.
+                    g.chosen_breach_server(p)
+                        .filter(|site| !g.successful.servers().iter().any(|s| s == *site))
+                        .map(str::to_owned)
                 }
                 _ => g.locked_server(p).map(|(id, _)| id.to_owned()),
             };
@@ -454,12 +463,16 @@ impl Board<'_> {
                 stats.successful_run = g.active == Runner && !g.successful.is_empty();
                 stats.event_adjustment = crate::runner::event_adjustment(g);
                 stats.trashable_access = g.trashable_access_visible_to(self.seat);
+                if g.active == Runner || g.run.is_some() {
+                    stats.passage.breached_hq = g.breached.iter().any(|s| s == "hq");
+                    stats.passage.next_pile_access = g.next_pile_access();
+                    stats.passage.turn_pile_access = g.central_extra_access;
+                }
                 if self.seat == Runner {
                     stats.remove_tag_price = Some(g.remove_tag_price().into());
                     stats.basic_draw_rewards = runner::basic_draw_rewards(g);
                     let limit = g.runner_draw_limit();
                     stats.draw_limit = (limit != usize::MAX).then_some(limit);
-                    stats.passage.breached_hq = g.breached.iter().any(|s| s == "hq");
                     stats.passage.ice_rezzed = g.runner_state.ice_rezzed;
                     stats.passage.outer_ice_block =
                         g.runner_state.outer_ice_block == Some(g.serial);
@@ -543,6 +556,8 @@ impl Board<'_> {
                 .map(|p| self.ice_slot(p, self.observed(p, Zone::Installed))),
             no_access: r.breaks.no_access || r.access_limit == Some(0),
             no_steal: r.locked && !r.single_access,
+            prevent_success: r.prevent_success,
+            broke_subroutine: r.broke_subroutine || r.subs.iter().any(|row| row.broken),
             no_spend: r.no_spend,
             credits: r.displayed_credits(g).into(),
         })

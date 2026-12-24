@@ -45,18 +45,10 @@ pub(super) fn placement(action: &Offer) -> bool {
                 d.order_rule,
                 Some(Rule::AdvanceLocal { .. } | Rule::Transfer { .. })
             )
-            || d.play
+            || placement_count(d.play, true).is_some()
+            || d.abilities
                 .iter()
-                .chain(d.abilities.iter().flat_map(|a| a.effects()))
-                .any(|e| {
-                    matches!(
-                        e,
-                        Effect::AdvancePrevious(_)
-                            | Effect::Corp(CorpEffect::Orders(
-                                Orders::PlaceOn { .. } | Orders::Distribute(_)
-                            ))
-                    )
-                })
+                .any(|a| placement_count(a.effects(), true).is_some())
     })
 }
 
@@ -138,6 +130,69 @@ struct Progress {
     reward: Option<Bonus>,
 }
 
+/// The printed threshold for each extra point can differ from
+/// the current requirement to score the agenda.
+#[derive(Clone, Copy)]
+struct BonusPoints {
+    base: i64,
+    each: i64,
+    needed: i64,
+}
+
+impl BonusPoints {
+    fn new(v: &Observation, p: &Seen) -> Option<Self> {
+        let scoring = rules(p)?.scoring?;
+        let each = scoring.overadvance.filter(|&n| n > 0)?;
+        let face = printed(p)?;
+        let printed = face.points?;
+        // Extra agenda counters can buy abilities without adding points.
+        // Only count steps the card itself values at one point each.
+        let goal = (v.corp.goal - v.corp.points - i64::from(printed)).max(0);
+        let needed = (1..=goal)
+            .take_while(|&n| {
+                i16::try_from(n).is_ok_and(|k| {
+                    i64::from(scoring.value(trace7_rules::Side::Corp, k, printed))
+                        == i64::from(printed) + n
+                })
+            })
+            .count() as i64;
+        if needed == 0 {
+            return None;
+        }
+        Some(Self {
+            base: i64::from(face.advancement?),
+            each: i64::from(each),
+            needed,
+        })
+    }
+
+    fn at(self, n: i64) -> i64 {
+        ((n - self.base).max(0) / self.each).min(self.needed)
+    }
+}
+
+/// Pay the smallest amount that delivers the reachable points. Keep
+/// excess credits for the next advance, a rez, or a further score.
+fn placement_size(need: i64, counters: i64, limit: i64, bonus: Option<BonusPoints>) -> i64 {
+    let mut n = need.min(limit);
+    if let Some(b) = bonus {
+        let extra = b.at(counters + limit);
+        if extra > 0 {
+            n = n.max(b.base + b.each * extra - counters);
+        }
+    }
+    n
+}
+
+pub(crate) fn placement_payment(v: &Observation, p: &Seen, limit: i64) -> i64 {
+    placement_size(
+        left(p),
+        p.counters.advancement,
+        limit,
+        BonusPoints::new(v, p),
+    )
+}
+
 struct Search<'a, 's> {
     seat: &'s Seat<'s>,
     target: &'a Seen,
@@ -146,7 +201,7 @@ struct Search<'a, 's> {
     goal: i64,
     refund: i64,
     lethal: bool,
-    batch: Option<i64>,
+    batch: Option<BonusPoints>,
     steps: Vec<Step>,
     best: Option<Line<'a>>,
     budget: u16,
@@ -155,17 +210,6 @@ struct Search<'a, 's> {
 }
 
 impl Search<'_, '_> {
-    fn bonus(&self, n: i64) -> i64 {
-        self.batch
-            .map(|size| {
-                let base = printed(self.target)
-                    .and_then(|p| p.advancement)
-                    .unwrap_or_default();
-                (n - i64::from(base)).max(0) / size
-            })
-            .unwrap_or(0)
-    }
-
     fn visit(&mut self, state: Progress, depth: u8) {
         if state.installed && state.need <= 0 {
             // A distinct-action click is restricted. Do not price it as
@@ -174,7 +218,7 @@ impl Search<'_, '_> {
                 return;
             }
             if let Some(index) = state.first {
-                let points = self.points + self.bonus(state.counters);
+                let points = self.points + self.batch.map_or(0, |b| b.at(state.counters));
                 let wins = points >= self.goal
                     || self.lethal && self.seat.lethal_score_after(self.target, state.credits);
                 let quality = (
@@ -308,20 +352,7 @@ impl Search<'_, '_> {
                     if limit <= 0 {
                         continue;
                     }
-                    let mut n = limit.min(state.need);
-                    if n >= state.need
-                        && let Some(k) = self.batch
-                    {
-                        let bonus = self
-                            .bonus(state.counters + limit)
-                            .min(self.goal - self.points);
-                        if bonus > 0 {
-                            let base = printed(self.target)
-                                .and_then(|p| p.advancement)
-                                .unwrap_or_default();
-                            n = n.max(i64::from(base) + k * bonus - state.counters);
-                        }
-                    }
+                    let n = placement_size(state.need, state.counters, limit, self.batch);
                     let Some(quote) = i16::try_from(n)
                         .ok()
                         .and_then(|x| rule.quote_for(budget, x))
@@ -373,40 +404,60 @@ impl Search<'_, '_> {
     }
 }
 
-pub(super) fn local_placement(p: &Seen, installed_hq: bool) -> Option<(i64, i64)> {
-    if p.suppressed || p.used.first() == Some(&true) {
-        return None;
-    }
-    match rules(p)?.order_rule? {
-        Rule::AdvanceLocal {
+/// One activation and, for a Corp forecast, any required rez.
+#[derive(Clone, Copy)]
+pub(crate) struct LocalPlacement {
+    price: i64,
+    clicks: i64,
+    amount: i64,
+}
+
+impl LocalPlacement {
+    fn quote(p: &Seen, installed_hq: bool) -> Option<Self> {
+        if p.suppressed {
+            return None;
+        }
+        let d = rules(p)?;
+        let Rule::AdvanceLocal {
             cost,
             targets: LocalCards::IceAndRoot | LocalCards::AdvanceableRoot,
             counters: LocalAdvancement::Place(count),
             ..
-        } => Some((i64::from(*cost), i64::from(count(installed_hq)))),
-        _ => None,
+        } = d.order_rule?
+        else {
+            return None;
+        };
+        Some(Self {
+            price: i64::from(*cost) + defense::fee(p),
+            clicks: i64::from(d.abilities.first()?.cost.clicks()?),
+            amount: i64::from(count(installed_hq)),
+        })
+    }
+
+    /// An already installed target needs no fresh HQ install. On the
+    /// next turn usage resets. Never guess at a hidden or unpaid layer.
+    pub(crate) fn next_turn(p: &Seen) -> Option<Self> {
+        if !p.rezzed {
+            return None;
+        }
+        Self::quote(p, false)
+    }
+
+    pub(crate) fn finishes(self, need: i64, clicks: i64, cash: i64) -> bool {
+        let advances = (need - self.amount).max(0);
+        let spare = clicks - self.clicks - advances;
+        spare >= 0 && cash + spare >= self.price + advances
     }
 }
 
-impl Seat<'_> {
-    /// Can the next regular scoring window start with this agenda still in
-    /// HQ? Only count acceleration already in hand that works on a fresh
-    /// install. The same physical copy cannot be expended and scored.
-    pub(crate) fn blocks_same_turn_score(&self, p: &Seen) -> bool {
-        self.view
-            .corp
-            .active_identity
-            .and_then(definition)
-            .and_then(|d| d.block_fast_score)
-            .zip(printed(p))
-            .is_some_and(|(block, card)| block(card))
-            || rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::CannotScoreOnInstallTurn))
-            || self.rig().any(|c| {
-                !c.suppressed
-                    && rules(c).is_some_and(|r| r.modifiers.contains(&Modifier::BlockFastScore))
-            })
+pub(super) fn local_placement(p: &Seen, installed_hq: bool) -> Option<LocalPlacement> {
+    if p.used.first() == Some(&true) {
+        return None;
     }
+    LocalPlacement::quote(p, installed_hq)
+}
 
+impl Seat<'_> {
     /// Expending an agenda gives Archives a live prize. Put points there
     /// for acceleration only if the score ends the game before a reply.
     fn can_expend_for_score(&self, tool: &Seen, target: &Seen) -> bool {
@@ -755,17 +806,15 @@ impl Seat<'_> {
             }
         }
         for p in &site.root {
-            if let Some((price, count)) =
-                local_placement(p, installing || self.view.corp.installed_hq)
-            {
+            if let Some(quote) = local_placement(p, installing || self.view.corp.installed_hq) {
                 let index = self.offer(if p.rezzed { "ability" } else { "rez" }, p);
                 if index.is_some() || installing {
                     steps.push(Step {
                         index,
-                        movement: Move::Place(count),
+                        movement: Move::Place(quote.amount),
                         category: ActionType::Ability,
-                        price: price + if p.rezzed { 0 } else { defense::fee(p) },
-                        clicks: 1,
+                        price: quote.price,
+                        clicks: quote.clicks,
                         copies: 1,
                     });
                 }
@@ -1127,11 +1176,7 @@ impl Seat<'_> {
             goal: me.goal - me.points,
             refund: self.bank().refund,
             lethal,
-            batch: d
-                .scoring
-                .and_then(|s| s.overadvance)
-                .filter(|&k| k > 0)
-                .map(i64::from),
+            batch: BonusPoints::new(self.view, p),
             steps,
             best: None,
             budget: 384,

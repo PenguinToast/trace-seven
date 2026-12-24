@@ -320,3 +320,30 @@ fn a_disclosed_transfer_identifies_one_grip_card_and_clipping_leaves_no_guess() 
         assert!(!memory.knowledge.held("swift"));
     }
 }
+
+#[test]
+fn the_top_install_quotes_and_develops_only_the_ice_in_the_private_look() {
+    use trace7_rules::observation::Interaction;
+    for unknown in ["spin_doctor", "offworld_office"] {
+        let mut t = prepare(&["hedge_fund", "ping", "hedge_fund", unknown]);
+        t.put("palisade", "hq");
+        t.game.corp.credits = 5;
+        t.choose(|a| {
+            a.kind == "ability" && a.id == id("epiphany_analytica_nations_undivided").ok()
+        });
+        let v = t.observe();
+        assert!(!v.offers.iter().any(|a| a.id == id(unknown).ok()));
+        let ice = t.pick();
+        assert_eq!(ice.id, id("ping").ok());
+        let Some(Interaction::InstallSites(sites)) = ice.interaction else {
+            panic!("missing quoted sites")
+        };
+        assert!(sites.iter().any(|(s, fee)| s == "hq" && *fee == 1));
+        assert!(sites.iter().any(|(s, fee)| s == "rd" && *fee == 0));
+        assert!(learn(&mut Memory::default(), &menu(&t, Runner)).is_empty());
+        t.step();
+        assert_eq!(t.step().server.as_deref(), Some("rd"));
+        assert_eq!(t.game.corp.credits, 5);
+        assert_eq!(t.game.corp.identity.power, 2);
+    }
+}

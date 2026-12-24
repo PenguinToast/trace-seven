@@ -271,8 +271,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Do 1 core damage?")),
-                    yes: Branch::new(Label::Answer, |game| game.damage(1, Damage::Core)),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(Label::Answer, &[Effect::Damage(Damage::Core, 1)]),
+                    no: Branch::steps(Label::Answer, &[]),
                 })
             })],
             ..Definition::EMPTY

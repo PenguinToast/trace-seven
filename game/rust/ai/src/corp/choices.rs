@@ -478,6 +478,11 @@ impl Seat<'_> {
         {
             return Some(160 - self.hq_preservation(target.id?));
         }
+        if let (Some(id), Some(mode)) = (source, mode)
+            && let Some(value) = self.funded_ice_mode(id, mode)
+        {
+            return Some(value);
+        }
         if source.map(PrintId::name) == Some("predictive_planogram") {
             let c = &self.view.corp;
             if self.level == ARCHITECT && c.deck < 5 {
@@ -574,6 +579,21 @@ impl Seat<'_> {
                     .iter()
                     .flat_map(|s| &s.root)
                     .find(|p| Some(&p.uid) == a.card.as_ref())?;
+                // An expended HQ card changes handles in Archives. Re-evaluate
+                // the legal recipients of its visible effect without binding
+                // an intention to a different physical handle.
+                if left(target) > 0
+                    && !target.cannot_score
+                    && !(target.installed_this_turn && self.blocks_same_turn_score(target))
+                    && let Some(n) = source
+                        .and_then(definition)
+                        .and_then(|d| d.abilities.iter().find(|a| a.is_expend()))
+                        .and_then(|a| placement_count(a.effects(), !target.installed_this_turn))
+                    && left(target) <= n + self.clicks.min(self.credits)
+                {
+                    let wins = near_win(&self.view.corp, i64::from(card.points?));
+                    return Some(if wins { 260 } else { 240 });
+                }
                 return Some(if left(target) > 0 { 220 } else { -10 });
             }
             return Some(if !card.side.is_corp() {

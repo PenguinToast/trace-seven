@@ -69,7 +69,7 @@ impl Seat<'_> {
             };
             // A lone exposed asset cannot end play on points. Pay the
             // same printed exit cost as the original route comparison.
-            let grip = self.hand.len() as i64 - spent.cards + self.access_cover(0);
+            let grip = self.hand.len() as i64 - spent.cards + self.access_cover(&site.id, 0);
             let hit = routes::exit_damage(offer.id).against(self, grip);
             (hit.cards <= grip)
                 .then_some(reward - spent.sequence_cost(1, false) - hit.price() as f64 / 100.)

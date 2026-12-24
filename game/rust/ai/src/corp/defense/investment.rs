@@ -73,7 +73,7 @@ impl Seat<'_> {
         let price = action.rez_pool_cost();
         let after = self.credits - price;
         let r = &self.view.runner;
-        let credits = self.runner_cash(site, false);
+        let credits = self.runner_funds(site).ordinary;
         let Approach { pay, pass, bypass } = self.approach_routes(run, site, pos);
         let stops = pay.denies_entry(credits, r.clicks);
         let held = pass.denies_entry(credits, r.clicks);
@@ -122,7 +122,7 @@ impl Seat<'_> {
                 || !site.root.is_empty()
                 || self.theft_risk(site) && !run.no_access && !run.no_steal
                 || run.source.is_some()
-                || self.successful_run_income() > 0
+                || self.successful_run_income(&site.id) > 0
                 || site.id == "hq" && self.hq_income();
             if !prize && (after < 3 || self.credits < 6 || remote(site)) {
                 return 0;
@@ -186,11 +186,13 @@ impl Seat<'_> {
             return false;
         };
         let reserve = self.view.offers[rez].rez_pool_cost();
-        let cash = self.runner_cash(site, true);
+        let funds = self.runner_funds(site);
         reserve > 0
             && reserve < price
             && self.credits - price < reserve
-            && self.route_price(ice).is_some_and(|p| p <= cash.min(toll))
+            && self
+                .layer_cost(ice)
+                .is_some_and(|q| q.ordinary(funds.program) <= funds.ordinary.min(toll))
     }
 
     fn lock_matters(
@@ -209,8 +211,9 @@ impl Seat<'_> {
         else {
             return false;
         };
-        if let Some(price) = self.route_price(ice) {
-            return current && price > self.runner_cash(site, true);
+        if let Some(price) = self.layer_cost(ice) {
+            let funds = self.runner_funds(site);
+            return current && price.ordinary(funds.program) > funds.ordinary;
         }
         let stops = ice
             .forecast_rows(None)

@@ -34,7 +34,15 @@ impl Seat<'_> {
         };
         let threatened = self.view.run.as_ref().is_some_and(|r| r.server == site.id);
         Some(match a.kind {
-            "ability" if n > 0 => 110,
+            "ability" if n > 0 => {
+                let counters = i16::try_from(n).ok()?;
+                let offered = a.direct_ability()?.advancement_cash_out(counters)?;
+                if offered == d.advancement_cash_out(counters)? {
+                    110
+                } else {
+                    0
+                }
+            }
             "rez" if n >= 2 || n > 0 && (threatened || self.credits == 0) => 90,
             "advance" if n < 2 && self.credits < 9 && rate - cost(a) > 1 => {
                 self.net_income_priority(rate - cost(a))
@@ -244,8 +252,11 @@ impl Seat<'_> {
                 .iter()
                 .take(run.position.saturating_sub(1))
                 .any(|p| p.rezzed)
-            && self.route_price(ice).is_some_and(|fee| {
-                fee < price && fee + i64::from(trash) <= self.runner_cash(site, false)
-            })
+            && self
+                .layer_cost(ice)
+                .map(|q| q.ordinary(0))
+                .is_some_and(|fee| {
+                    fee < price && fee + i64::from(trash) <= self.runner_funds(site).ordinary
+                })
     }
 }

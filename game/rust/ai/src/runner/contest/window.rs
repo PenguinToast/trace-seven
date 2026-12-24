@@ -26,6 +26,7 @@ pub(super) struct Budget<'a> {
     deck: bool,
     tools: Vec<Tool>,
     repeats: Vec<(i64, i64)>,
+    local: Option<crate::corp::LocalPlacement>,
 }
 
 impl<'a> Budget<'a> {
@@ -108,6 +109,14 @@ impl<'a> Budget<'a> {
             deck: c.deck > 0,
             tools: vec![Tool::default()],
             repeats: Vec::new(),
+            local: if install {
+                None
+            } else {
+                site.root
+                    .iter()
+                    .filter(|p| available(p))
+                    .find_map(crate::corp::LocalPlacement::next_turn)
+            },
         };
         for s in &v.servers {
             for p in s
@@ -192,6 +201,9 @@ impl<'a> Budget<'a> {
             return 0.;
         }
         let cash = bank + self.income;
+        if self.local.is_some_and(|q| q.finishes(need, 3, cash)) {
+            return 1.;
+        }
         let mut hits = 0;
         for tool in &self.tools {
             let left = (need - tool.amount).max(0);
@@ -223,7 +235,11 @@ impl Seat<'_> {
     /// pile. Duplicates remain available and a spent ambush itself has
     /// no denial value when every relevant line still works.
     pub(crate) fn scoring_denial(&self, source: &Seen) -> f64 {
-        if self.corp() || (source.counters.advancement == 0 && self.root_income(source) == 0) {
+        if self.corp()
+            || (source.counters.advancement == 0
+                && self.root_income(source) == 0
+                && crate::corp::LocalPlacement::next_turn(source).is_none())
+        {
             return 0.;
         }
         let Some(list) = self.opponent else {
@@ -240,6 +256,9 @@ impl Seat<'_> {
                 }
                 let budget = Budget::without_source(self, site, list, install, removed);
                 let grade = |id: PrintId, need: i64| {
+                    if install && self.blocks_same_turn_score(&id) {
+                        return 0.;
+                    }
                     let points = i64::from(id.card().points.unwrap_or_default());
                     let premium = if near_win(corp, points) { 8. } else { 0. };
                     budget.ready(need, corp.credits) * (points as f64 + premium)
@@ -247,11 +266,8 @@ impl Seat<'_> {
                 if install {
                     for id in knowledge.known_hq().chain(knowledge.top()) {
                         if id.card().kind == Kind::Agenda {
-                            high = high.max(grade(
-                                id,
-                                i64::from(id.card().advancement.unwrap_or_default())
-                                    - budget.discount,
-                            ));
+                            high = high
+                                .max(grade(id, self.estimated_requirement(id, budget.discount)));
                         }
                     }
                 }
@@ -260,9 +276,9 @@ impl Seat<'_> {
                     (id.card().kind == Kind::Agenda).then_some((p, id))
                 });
                 if let Some((p, id)) = shown {
-                    let need = p.advancement.unwrap_or(
-                        i64::from(id.card().advancement.unwrap_or_default()) - budget.discount,
-                    );
+                    let need = p
+                        .advancement
+                        .unwrap_or_else(|| self.estimated_requirement(id, budget.discount));
                     high = high.max(grade(id, need - p.counters.advancement));
                     continue;
                 }
@@ -283,9 +299,8 @@ impl Seat<'_> {
                         continue;
                     }
                     let copies = budget.remaining(id);
-                    let need = i64::from(id.card().advancement.unwrap_or_default())
-                        - budget.discount
-                        - blind.unwrap_or_default();
+                    let need =
+                        self.estimated_requirement(id, budget.discount) - blind.unwrap_or_default();
                     total += copies;
                     score += copies as f64 * grade(id, need);
                 }
@@ -329,7 +344,11 @@ impl Seat<'_> {
             }
             total += n;
             let card = id.card();
-            let need = i64::from(card.advancement.unwrap_or_default()) - budget.discount;
+            // Still an access prize, even if installation locks the score.
+            if self.blocks_same_turn_score(&id) {
+                continue;
+            }
+            let need = self.estimated_requirement(id, budget.discount);
             let ready = budget.ready(need, self.view.corp.credits) * n as f64 / slots as f64;
             window.ready += ready;
             window.points += ready * f64::from(card.points.unwrap_or_default());

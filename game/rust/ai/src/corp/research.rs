@@ -66,11 +66,15 @@ impl Seat<'_> {
             return None;
         };
         let mandatory = i64::from(matches!(offer.question, Some(TurnQuestion::Draw(_))));
+        Some(self.safe_optional_draw(n, mandatory))
+    }
+
+    pub(crate) fn safe_optional_draw(&self, n: u8, mandatory: i64) -> bool {
         let count = i64::from(n);
         let c = &self.view.corp;
         let room = c.limit - c.hand_size as i64 - mandatory;
         if c.deck <= count + mandatory || (mandatory > 0 && room < count) {
-            return Some(false);
+            return false;
         }
         // Leave a cover card above a known winning access. At turn start
         // compare after accounting for the mandatory draw as well.
@@ -82,7 +86,7 @@ impl Seat<'_> {
             .and_then(|id| crate::prizes::prize(id, false))
             .is_some_and(|n| self.view.runner.points + n as i64 >= self.view.runner.goal)
         {
-            return Some(false);
+            return false;
         }
         if (room < count || c.deck <= 5)
             && let Some(pool) = self.remaining_corp_deck()
@@ -97,10 +101,10 @@ impl Seat<'_> {
                     && (self.hand.iter().any(agenda) || self.clicks == 0)
                     && agendas * (3 + self.pressure_on_draw()) >= c.deck
             {
-                return Some(false);
+                return false;
             }
         }
-        Some(true)
+        true
     }
     fn pressure_on_draw(&self) -> i64 {
         let pressure = |name| {
@@ -311,7 +315,8 @@ impl Seat<'_> {
         if self.level != ARCHITECT || !self.placement_from_top() {
             return None;
         }
-        let prize = self.memory.knowledge.top()?.card();
+        let id = self.memory.knowledge.top()?;
+        let prize = id.card();
         if prize.kind != Kind::Agenda
             || prize.points?
                 <= self
@@ -326,20 +331,48 @@ impl Seat<'_> {
         let action = self.view.offers.iter().position(|a| {
             a.kind == "ability" && a.id == self.view.corp.active_identity && legal(a)
         })?;
+        let a = &self.view.offers[action];
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
-            .any(|p| {
-                let Some((cost, counters)) = score::local_placement(p, self.view.corp.installed_hq)
-                else {
-                    return false;
-                };
-                let left = (i64::from(prize.advancement.unwrap_or(0)) - counters).max(0);
-                let rez = if p.rezzed { 0 } else { defense::fee(p) };
-                left + 2 <= self.clicks && left + cost + rez <= self.credits
+            .any(|room| {
+                self.local_top_score(
+                    id,
+                    room,
+                    self.clicks - a.click_cost.max(1),
+                    self.credits - cost(a),
+                )
             })
             .then_some(action)
+    }
+
+    /// The identity grant and its subsequent look use the same budget.
+    /// Installing from R&D does not itself count as an install from HQ.
+    pub(super) fn local_top_score(
+        &self,
+        id: PrintId,
+        room: &Server,
+        clicks: i64,
+        cash: i64,
+    ) -> bool {
+        if id.card().kind != Kind::Agenda
+            || !remote(room)
+            || room.root.iter().any(agenda)
+            || self.blocks_same_turn_score(&id)
+        {
+            return false;
+        }
+        let discount = room
+            .root
+            .iter()
+            .filter(|p| p.rezzed)
+            .map(score::discount)
+            .sum();
+        let need = self.estimated_requirement(id, discount);
+        room.root.iter().any(|p| {
+            score::local_placement(p, self.view.corp.installed_hq)
+                .is_some_and(|quote| quote.finishes(need, clicks, cash))
+        })
     }
 
     pub(super) fn research_choice(&self, a: &Offer) -> Option<i64> {

@@ -1459,8 +1459,24 @@ impl Seat<'_> {
         let current_route = matches!(tools, Tools::Current)
             && change.proposed().is_none()
             && change.layers(site).all(|p| p.rezzed);
+        // A remote scoring window needs an access. Live runs and central
+        // pressure can still pay out by replacing the breach.
+        let goal = if remote(site) && self.view.run.is_none() {
+            crate::encounter::BreakGoal::Access
+        } else {
+            crate::encounter::BreakGoal::Pass
+        };
         let allocation = current_route
-            .then(|| self.allocation(change.layers(site), launch.grip, None))
+            .then(|| {
+                self.allocate_prepared(
+                    change.layers(site),
+                    launch.grip,
+                    None,
+                    self.clicks,
+                    None,
+                    goal,
+                )
+            })
             .flatten();
         // An allocated route has already spent finite break powers.
         let mut power = if allocation.is_none() {
@@ -1494,16 +1510,7 @@ impl Seat<'_> {
             _ => None,
         };
         let mut recurring = RezFunds::default();
-        let mut breaker_funds = if self
-            .view
-            .run
-            .as_ref()
-            .is_some_and(|r| r.server == site.id && r.no_spend)
-        {
-            0
-        } else {
-            self.ability_credits()
-        };
+        let mut breaker_funds = self.accounts_after(site, extra, removed, false).program;
         let mut slid = false;
         for (pos, ice) in change.approaches(site).enumerate() {
             if std::mem::take(&mut slid) {
@@ -1582,6 +1589,7 @@ impl Seat<'_> {
             let projected = self.forecast_stop_rows(ice, site);
             let ice = projected.as_ref().unwrap_or(ice);
             let mut payment = attack_tools()
+                .filter(|tool| goal.allows(*tool))
                 .filter(|p| {
                     !purged
                         || !rules(*p)
@@ -1599,21 +1607,39 @@ impl Seat<'_> {
             if !purged && let Some(step) = allocation.as_ref().and_then(|plan| plan.layer(ice)) {
                 payment = step.map(|price| (price.credits, price.grip));
             }
-            if let Some((_, price)) = self.encounter_install(ice) {
-                payment = Some(payment.map_or((price, 0), |held| held.min((price, 0))));
-            }
             let rows = ice
                 .forecast_rows(None)
                 .iter()
                 .filter(|r| r.unresolved())
                 .count();
-            if let Some((price, _)) = &mut payment {
-                let held = breaker_funds.min(*price);
-                *price -= held;
-                breaker_funds -= held;
+            use crate::encounter::LayerCost;
+            let entry = LayerCost::enter(ice);
+            // Compare complete alternatives before debiting a physical
+            // account. In particular, a bypass preserves breaker money
+            // for an inner layer and never pays this encounter's entry.
+            let temporary = (self
+                .view
+                .run
+                .as_ref()
+                .map_or(self.view.corp.bad_pub, |r| r.credits)
+                - guard.toll)
+                .max(0);
+            let mut best = None;
+            let mut consider = |cost: LayerCost, cards: i64, uses_mark: bool| {
+                let bill = cost.quote(temporary, breaker_funds);
+                let choice = (bill.pool + bill.temporary, cards, bill.breaker, uses_mark);
+                if best.is_none_or(|old| choice < old) {
+                    best = Some(choice);
+                }
+            };
+            if let Some((price, cards)) = payment {
+                consider(entry.with_break(price), cards, false);
+            }
+            if let Some((_, deployment)) = self.encounter_install(ice) {
+                consider(entry.plus(deployment), 0, false);
             }
             if let Some(price) = self.with_credit_break(ice, None) {
-                payment = Some(payment.map_or((price, 0), |held| held.min((price, 0))));
+                consider(entry.with_pool(price), 0, false);
             }
             if hosted_breaks(
                 ice,
@@ -1621,27 +1647,21 @@ impl Seat<'_> {
                 self.view.run.is_none() && self.view.active.is_corp(),
                 purged,
             ) {
-                payment = Some((0, 0));
+                consider(entry, 0, false);
             }
             if let Some((count, price)) = marked
                 && rows > 0
                 && rows <= count
-                && payment.is_none_or(|old| old > (price, 0))
                 && stop(ice)
             {
-                payment = Some((price, 0));
-                marked = None;
-            }
-            // A break still requires the encounter payment, even when the
-            // subroutines are free. Bypassing the layer avoids both costs.
-            if let Some((price, _)) = &mut payment {
-                *price += crate::encounter::encounter_fee(ice);
+                consider(entry.with_pool(price), 0, true);
             }
             if !matches!(tools, Tools::Purged)
                 && let Some(price) = hosted_bypass(ice, rows)
             {
-                payment = Some(payment.map_or((price, 0), |held| held.min((price, 0))));
+                consider(LayerCost::bypass(price), 0, false);
             }
+            payment = best.map(|(cost, cards, _, _)| (cost, cards));
             // A discard costs a future draw even when the break costs no
             // credits. Keep the cash toll separate for affordability.
             let mut route = payment.map(|(fee, _)| fee);
@@ -1666,6 +1686,7 @@ impl Seat<'_> {
                         .filter_map(|(n, cost)| (n >= needed).then_some(cost))
                         .min()
                 {
+                    let cost = entry.with_pool(cost).ordinary(0);
                     guard.grip += hits;
                     guard.toll += cost;
                     guard.tax += cost as f64;
@@ -1693,6 +1714,7 @@ impl Seat<'_> {
                 {
                     discards = 0;
                     removal_available = false;
+                    best = None;
                     route = Some(n);
                 }
             }
@@ -1731,6 +1753,12 @@ impl Seat<'_> {
                     tax
                 }
             };
+            if let Some((_, _, spent, uses_mark)) = best {
+                breaker_funds -= spent;
+                if uses_mark {
+                    marked = None;
+                }
+            }
             let flows = self.encounter_funds(ice, &site.id, route);
             let required = stop(ice)
                 || pass.is_some()
@@ -1803,8 +1831,12 @@ impl Seat<'_> {
         if matches!(change, Layer::Alone(_)) {
             return guard;
         }
-        let passed =
-            self.pass_ice_toll(site) * change.layers(site).filter(|p| p.rezzed).count() as i64;
+        let passed = tolls::passing(site)
+            * if matches!(change, Layer::Rezzed) {
+                site.ice.len()
+            } else {
+                change.approaches(site).count()
+            } as i64;
         guard.toll += passed;
         guard.tax += passed as f64;
         // Each funded end-the-run at approach buys a complete additional
@@ -1848,7 +1880,12 @@ impl Seat<'_> {
     }
 
     pub(super) fn strong_stop(&self, p: &Seen) -> bool {
-        stop(p) && self.payable_layer(p, 0) && self.route_price(p).is_none_or(|n| n >= 3)
+        stop(p)
+            && self.payable_layer(p, 0)
+            && self
+                .layer_cost(p)
+                .map(|q| q.ordinary(0))
+                .is_none_or(|n| n >= 3)
     }
 
     pub(super) fn loses_stop<'a>(

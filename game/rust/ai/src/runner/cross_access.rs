@@ -18,6 +18,15 @@ pub(super) fn stored_hq_access(id: PrintId) -> Option<(i64, i64)> {
     })
 }
 
+#[derive(Clone, Copy)]
+pub(in crate::runner) struct PaidBonus {
+    pub extra: i64,
+    pub cost: i64,
+    /// Portion of the fee charged to the route budget, after installed accounts.
+    pub pool: i64,
+    ordinary_left: i64,
+}
+
 impl Seat<'_> {
     pub(super) fn replaces_with_remote_access(&self, via: Option<PrintId>) -> bool {
         self.opponent.is_some()
@@ -65,7 +74,7 @@ impl Seat<'_> {
         let reserve = self.remaining_steal_fee(self.view.accessing.as_ref()?);
         let purse = self.credits
             + self.view.run.as_ref().map_or(0, |r| {
-                r.credits + self.run_accounts(self.server(&r.server), false)
+                r.credits + self.runner_accounts(self.server(&r.server)).ordinary
             });
         Some(if purse >= reserve && purse - cost(a) < reserve {
             -1
@@ -74,39 +83,188 @@ impl Seat<'_> {
         })
     }
 
-    /// Value one loaded tool only when the approach leaves its payment
-    /// and the steal tax. Existing accesses may already cover all of HQ.
-    pub(super) fn loaded_hq_value(
+    /// Only a contiguous, remembered prefix can rule out a useful new
+    /// card. Preserve independent access rewards and removal tools.
+    fn blank_rd_purchase(&self, covered: usize, extra: usize) -> bool {
+        let blank = self
+            .memory
+            .knowledge
+            .prefix()
+            .skip(covered)
+            .take(extra)
+            .filter(|id| {
+                matches!(id.card().kind, Kind::Ice | Kind::Operation)
+                    && id.card().trash.is_none()
+                    && definition(*id).is_none_or(|d| {
+                        !d.triggers
+                            .iter()
+                            .any(|t| AccessSite::Rd.events().contains(&t.on))
+                    })
+            })
+            .count();
+        if blank < extra || self.rig().any(|p| p.access_tool_grip.is_some()) {
+            return false;
+        }
+        !self
+            .view
+            .runner
+            .active_identity
+            .into_iter()
+            .chain(self.rig().filter(|p| !p.suppressed).filter_map(|p| p.id))
+            .filter_map(definition)
+            .any(|d| {
+                d.triggers.iter().any(|t| {
+                    matches!(
+                        t.on,
+                        Event::FirstOperationAccess
+                            | Event::RdMultiAccess
+                            | Event::PredictedAccess
+                            | Event::FirstSuccessfulHqOrRdEnded
+                    )
+                }) || d.modifiers.iter().any(|m| {
+                    matches!(
+                        m,
+                        Modifier::FreeAccessTrash { .. }
+                            | Modifier::HostAccess(_)
+                            | Modifier::AccessTrashForPrintedCostInViruses
+                    )
+                })
+            })
+    }
+
+    pub(crate) fn useful_paid_access(
+        &self,
+        site: &Server,
+        covered: usize,
+        extra: i64,
+        funds: i64,
+        via: Option<PrintId>,
+    ) -> bool {
+        if extra <= 0
+            || site.id == "rd" && via.is_none() && self.blank_rd_purchase(covered, extra as usize)
+        {
+            return false;
+        }
+        let top = (site.id == "rd")
+            .then(|| self.memory.knowledge.top())
+            .flatten();
+        let fee = top
+            .and_then(definition)
+            .map_or(0, |d| i64::from(d.steal_fee));
+        self.steal_taxes(site).pool + fee <= funds
+            && self.virus_access(AccessSite::pile(&site.id), top, extra) > 0
+    }
+
+    /// Compare one purchase per route so two tools cannot spend the same
+    /// installed credit. Bank excludes hosted accounts. Reserve the whole
+    /// approach bill against those accounts until the actual split is known.
+    pub(in crate::runner) fn paid_access_bonus(
+        &self,
+        site: &Server,
+        width: i64,
+        via: Option<PrintId>,
+        bank: i64,
+        spent: i64,
+    ) -> Option<PaidBonus> {
+        let size = match site.id.as_str() {
+            "hq" => self.view.corp.hand_size as i64,
+            "rd" => self.view.corp.deck,
+            _ => return None,
+        };
+        if size <= width || !self.view.rig.iter().any(|p| !p.access_funding.is_empty()) {
+            return None;
+        }
+        let success_site = via
+            .and_then(|id| self.alternate(id))
+            .map_or(site.id.as_str(), |a| a.success.id());
+        let succeeds = self.arrival_succeeds(success_site);
+        let source = via.and_then(definition);
+        if succeeds
+            && (self.breach_reward(success_site).is_some()
+                || self.replaces_with_remote_access(via)
+                || source.is_some_and(|d| d.run_notes.instead.is_some())
+                    && drain::Drain::from_source(via).is_none())
+        {
+            return None;
+        }
+        let spent = spent.max(0)
+            + source
+                .and_then(|d| d.run_notes.redirect)
+                .map_or(0, |r| i64::from(r.stealth()));
+        self.view
+            .rig
+            .iter()
+            .filter(|p| !p.suppressed)
+            .flat_map(|p| p.access_funding.iter())
+            .filter(|quote| quote.site.id() == site.id)
+            .filter_map(|quote| {
+                let cost = i64::from(quote.cost);
+                let accounts = (i64::from(quote.available) - spent).max(0);
+                let pool = (cost - accounts).max(0);
+                if pool > bank
+                    || quote.stealth && (pool > 0 || !succeeds || success_site != site.id)
+                {
+                    return None;
+                }
+                let extra = (size - width).min(i64::from(quote.count));
+                let ordinary_left = (i64::from(quote.ordinary_left) - spent).max(0);
+                let left = bank - pool + ordinary_left;
+                self.useful_paid_access(site, width as usize, extra, left, via)
+                    .then_some(PaidBonus {
+                        extra,
+                        cost,
+                        pool,
+                        ordinary_left,
+                    })
+            })
+            .max_by_key(|b| (b.extra, -b.pool, -b.cost))
+    }
+
+    /// Return the reachable quota, remaining budget and incremental value.
+    /// When the purchase reaches past a known miss, ordinary pile valuation
+    /// already awards the first useful access. Charge its fee only once.
+    pub(super) fn price_breach(
         &self,
         site: &Server,
         access: Access,
         via: Option<PrintId>,
-        cash: i64,
-    ) -> i64 {
-        let paid = self
-            .rig()
-            .filter(|p| !p.suppressed && !p.held.is_empty())
-            .find_map(|p| stored_hq_access(p.id?));
-        let Some((fee, count)) = paid else {
-            return 0;
+        bank: i64,
+        spent: i64,
+        program_spent: i64,
+    ) -> (Access, i64, i64) {
+        if !self.view.rig.iter().any(|p| !p.access_funding.is_empty()) {
+            return (access, bank, 0);
+        }
+        let width = self.access_width(site.id == "rd", access, via);
+        // The engine quote includes hosted accounts. Remove the
+        // portion already in the route before applying that quote.
+        let ordinary = (self.runner_accounts(site).ordinary - spent.max(0)).max(0);
+        let pool = bank - ordinary;
+        // A program or stealth balance spent on a break may also
+        // appear in the purchase quote. Reserve that outlay as well.
+        let Some(b) = self.paid_access_bonus(site, width, via, pool, spent + program_spent) else {
+            return (access, bank, 0);
         };
-        // Reserve the bonus for a direct breach or a transfer whose
-        // value the planner compares with breaching. A replacement
-        // such as an HQ reveal never spends the hosted card.
-        if via
-            .and_then(definition)
-            .is_some_and(|d| d.run_notes.instead.is_some())
-            && drain::Drain::from_source(via).is_none()
-        {
-            return 0;
+        let mut premium = (145 * b.extra - 58 * b.cost).max(0);
+        let mut quota = access;
+        if site.id == "rd" && access != Access::Bottom {
+            let added = self.source_access(access, via) + b.extra;
+            quota = Access::Extra(added.clamp(0, 255) as u8);
+            let misses = self
+                .memory
+                .knowledge
+                .prefix()
+                .take_while(|id| id.card().kind != Kind::Agenda)
+                .count() as i64;
+            let reach = self.access_width(true, quota, via).min(self.view.corp.deck);
+            let gain = reach - width;
+            premium = if self.opponent.is_some() && width <= misses && misses < reach {
+                145 * (gain - 1) - 58 * b.cost
+            } else {
+                (145 * gain - 58 * b.cost).max(0)
+            };
         }
-        if self.breach_reward("hq").is_some()
-            || cash + self.run_accounts(site, false) < fee + self.steal_taxes(site).pool
-        {
-            return 0;
-        }
-        let more = self.view.corp.hand_size as i64 - self.access_width(false, access, via);
-        (145 * count.min(more) - 58 * fee).max(0)
+        (quota, pool - b.pool + b.ordinary_left, premium)
     }
 
     fn removal_value(&self, site: &Server, target: &Seen, bank: i64, grip: i64) -> Option<i64> {
@@ -220,7 +378,10 @@ impl Seat<'_> {
         if !self.replaces_with_remote_access(run.source) {
             return None;
         }
-        let bank = self.credits + run.credits + self.companion_bank(CompanionSpend::AfterSuccess);
+        let bank = self.credits
+            + run.credits
+            + self.runner_accounts(self.server(&run.server)).ordinary
+            + self.companion_bank(CompanionSpend::AfterSuccess);
         if let Some(card) = &v.accessing {
             if let Some(index) = v
                 .offers

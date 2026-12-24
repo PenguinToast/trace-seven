@@ -3,6 +3,12 @@
 use super::*;
 use trace7_rules::cards::{AlternativeBreach, Event, effects};
 
+pub(super) fn denies_success(site: &Server) -> bool {
+    site.root
+        .iter()
+        .any(|p| p.rezzed && !p.suppressed && crate::tolls::suppresses_success(p))
+}
+
 pub(super) fn virus_on_success(piece: &Seen, central: bool) -> i64 {
     piece
         .id
@@ -23,6 +29,33 @@ pub(super) fn virus_on_central(piece: &Seen) -> i64 {
 }
 
 impl Seat<'_> {
+    pub(crate) fn success_blocked(&self, server: &str) -> bool {
+        denies_success(self.server(server))
+    }
+
+    /// A pending run can carry a neutral outcome after its original
+    /// blocker leaves. Forecasts of other approaches use the visible root.
+    pub(crate) fn arrival_succeeds(&self, site: &str) -> bool {
+        if self.view.run.as_ref().is_some_and(|r| r.server == site) {
+            self.projected_success().is_some()
+        } else {
+            !self.success_blocked(site)
+        }
+    }
+
+    /// The reached root can prevent a redirect. After a redirect, the
+    /// destination decides success. Both neutral outcomes still allow access.
+    pub(crate) fn projected_success(&self) -> Option<&str> {
+        let run = self.view.run.as_ref()?;
+        if run.prevent_success || self.success_blocked(&run.server) {
+            return None;
+        }
+        if let Some(target) = run.instruction.and_then(|r| r.success_server) {
+            return (!self.success_blocked(target.id())).then_some(target.id());
+        }
+        Some(&run.server)
+    }
+
     pub(super) fn mark_breach(&self) -> Option<usize> {
         let f = self.view.focus.as_ref()?;
         if self.view.phase != "choice" || self.view.run.is_some() {
@@ -45,7 +78,8 @@ impl Seat<'_> {
     /// Use the same route at install and assignment. A visible agenda
     /// needs a real breach and an uncertain layer can use up the payout.
     pub(super) fn profitable_assignment(&self, gain: i64) -> bool {
-        !self.view.corp.discard.iter().any(agenda)
+        !self.success_blocked("archives")
+            && !self.view.corp.discard.iter().any(agenda)
             && self
                 .server("archives")
                 .ice
@@ -53,7 +87,7 @@ impl Seat<'_> {
                 .try_fold(0i64, |fee, ice| {
                     Some(
                         fee + if ice.rezzed {
-                            self.route_price(ice)?
+                            self.layer_cost(ice).map(|q| q.ordinary(0))?
                         } else {
                             2
                         },
@@ -63,7 +97,8 @@ impl Seat<'_> {
     }
 
     pub(crate) fn breach_reward(&self, server: &str) -> Option<i64> {
-        if self.memory.runs.reached_server(server)
+        if !self.arrival_succeeds(server)
+            || self.memory.runs.reached_server(server)
             || self.view.central_runs.iter().any(|s| s == server)
         {
             return None;
@@ -81,7 +116,7 @@ impl Seat<'_> {
     /// benefits as a central with no prizes, including the value of adding
     /// virus counters and the higher value of income when short on cash.
     pub(super) fn replacement_value(&self, server: &str, gain: i64) -> i64 {
-        let income = self.successful_run_income() + self.designated_income(server);
+        let income = self.successful_run_income(server) + self.designated_income(server);
         let virus = matches!(server, "hq" | "rd" | "archives")
             && self.rig().any(|p| !p.suppressed && virus_on_central(p) > 0);
         240 * gain
@@ -91,6 +126,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn designated_income(&self, server: &str) -> i64 {
+        if !self.arrival_succeeds(server) {
+            return 0;
+        }
         self.rig()
             .filter(|p| !p.suppressed && self.memory.runs.marked(&p.uid) == Some(server))
             .filter_map(|p| {

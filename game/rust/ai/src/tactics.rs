@@ -222,6 +222,32 @@ impl Seat<'_> {
         if let Some(trace) = d.trace {
             hit.bid = (1 + r.link + r.credits - i64::from(trace.base)).max(0);
         }
+        self.amplify(hit)
+    }
+
+    /// An operation or installed source has already initiated this trace.
+    /// Only its success instructions remain, with both seats seeing the
+    /// same stolen points, damage modifiers and available protection.
+    pub(super) fn lethal_trace_hit(&self) -> bool {
+        let Some(d) = self.view.focus.as_ref().and_then(rules) else {
+            return false;
+        };
+        let Some(t) = d.trace else {
+            return false;
+        };
+        let mut hit = Strike::default();
+        for &effect in t.success {
+            hit.effect(d, effect, self.view.combat_facts(self.view.runner.tags));
+        }
+        if hit.damage == 0 || self.flatline_blocked() {
+            return false;
+        }
+        let mut race = self.race();
+        race.apply(self, self.amplify(hit));
+        race.grip < 0
+    }
+
+    fn amplify(&self, mut hit: Strike) -> Strike {
         if hit.meat > 0 {
             let extra = self.meat_bonus();
             hit.meat += extra;

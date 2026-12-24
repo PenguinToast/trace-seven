@@ -3,6 +3,45 @@ use trace7_live::manual::view::view;
 use trace7_rules::Side::Corp;
 
 #[test]
+fn spend_excess_savings_on_a_funded_central_when_the_stack_is_empty() {
+    let wall = json!({"id":"hadrians_wall","rezzed":true});
+    let mut p = access_position(json!({
+        "clicks":1,
+        "runner":{"credits":30},
+        "corp":{"deck":["project_atlas"]},
+        "rig":["corroder"],
+        "servers":[{"id":"rd","ice":[wall,wall]}]
+    }));
+    p.game.turn = 12;
+    p.game.runner.deck.clear();
+    p.opponent = List::from([
+        (id("project_atlas").unwrap(), 1),
+        (id("hedge_fund").unwrap(), 8),
+        (id("hadrians_wall").unwrap(), 2),
+    ]);
+    assert_eq!(p.step().server.as_deref(), Some("rd"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 16);
+    assert_eq!(p.game.runner.points, 2);
+}
+
+#[test]
+fn collect_a_run_events_end_income_instead_of_taking_the_same_basic_access() {
+    let mut p = access_position(json!({
+        "clicks":2,
+        "runner":{"credits":11,"hand":["raindrops_cut_stone","tread_lightly","tread_lightly",
+                                       "surfer","surfer"]},
+        "corp":{"credits":5,"hand":["hedge_fund"]}
+    }));
+    p.opponent.insert(id("hedge_fund").unwrap(), 8);
+    p.opponent.insert(id("project_atlas").unwrap(), 1);
+    assert_eq!(p.step().id, Some(id("raindrops_cut_stone").unwrap()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 13);
+    assert_eq!(p.game.runner.clicks, 1);
+}
+
+#[test]
 fn the_first_breach_bonus_survives_a_failed_attack_and_expires_without_bot_memory() {
     let mut p = access_position(json!({
         "corp":{"hand":vec!["hedge_fund";5]},
@@ -497,7 +536,7 @@ fn reserve_a_last_click_for_retaliation_after_a_successful_run() {
     let mut p = pilot(
         "spar-criminal",
         json!({
-            "corp":{"identity":"weyland_consortium_built_to_last","hand":["hedge_fund"]},
+            "corp":{"identity":"weyland_consortium_built_to_last","hand":["hedge_fund", "ice_wall"]},
             "runner":{"credits":4,"hand":vec!["unity";3]},
             "rig":["docklands_pass"]
         }),

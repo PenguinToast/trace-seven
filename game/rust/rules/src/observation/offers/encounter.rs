@@ -163,9 +163,11 @@ impl Offer {
                     run::viewed_access(g, b.seat).is_some_and(|p| g.runner_trash_blocked(p));
                 self.access_terms(b, if locked { "ability" } else { "trash" }, true);
             }
-            FreeTrash(_) | TrashWithVirus(_) | TrashToDraw { .. } => {
-                self.access_terms(b, "trash", true)
+            TrashToDraw { count, .. } => {
+                self.trash_draw = count;
+                self.access_terms(b, "trash", true);
             }
+            FreeTrash(_) | TrashWithVirus(_) => self.access_terms(b, "trash", true),
             HostAccess { uid, cost } => {
                 self.target(b, uid);
                 self.credit_cost = cost.into();

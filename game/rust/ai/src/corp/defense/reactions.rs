@@ -143,21 +143,3 @@ impl Seat<'_> {
         }
     }
 }
-
-impl Seat<'_> {
-    pub(crate) fn pass_ice_toll(&self, site: &Server) -> i64 {
-        site.root
-            .iter()
-            .filter(|p| p.rezzed && !p.suppressed)
-            .filter_map(Visible::print)
-            .flat_map(|id| effects(id, Event::PassedIceHere))
-            .filter_map(|e| match e {
-                Effect::PayOr {
-                    credits,
-                    penalty: trace7_rules::cards::ice::Penalty::EndRun,
-                } => Some(i64::from(credits)),
-                _ => None,
-            })
-            .sum()
-    }
-}

@@ -17,7 +17,7 @@ impl Seat<'_> {
         use crate::runner::access::{Breach, Funding, Outcome};
         let target = site.root.iter().find(|p| agenda(*p))?;
         let permanent = (cash - path.drained).min(path.credits).max(0);
-        let drawn = self.access_cover(setup_draws);
+        let drawn = self.access_cover(&site.id, setup_draws);
         let funds = Funding {
             cash: permanent + income,
             temporary: path.credits - permanent,
@@ -32,6 +32,7 @@ impl Seat<'_> {
         let left = breach.funds;
         Some(
             breach.points < self.view.runner.goal
+                && (!self.success_blocked(&site.id) || self.exposed_to_response())
                 && self.success_damage(left.cards, left.cash, level, false)
                 && self.score_window(site).wins < 0.5
                 && !self.can_recover(
@@ -55,6 +56,9 @@ impl Seat<'_> {
             return false;
         };
         let v = self.view;
+        if self.projected_success().is_none() && !self.exposed_to_response() {
+            return false;
+        }
         let current = v.corp.points.max(v.runner.points);
         let remote = !matches!(site.id.as_str(), "archives" | "rd" | "hq")
             && site

@@ -61,7 +61,7 @@ impl Seat<'_> {
     }
     fn guaranteed_gate(&self, s: &Server, p: &Seen) -> bool {
         let v = self.view;
-        let liquid = self.runner_cash(s, false);
+        let liquid = self.runner_funds(s).ordinary;
         if let Some((fee, clicks)) = p.id.and_then(crate::tolls::approach_toll) {
             return v.runner.clicks < clicks && liquid < fee;
         }
@@ -99,6 +99,35 @@ impl Seat<'_> {
     }
     pub(super) fn upgrade_before(&self, pick: &Offer) -> Option<usize> {
         let v = self.view;
+        // A discounted install at action-phase end saves a click only
+        // if the upgrade is active before ending the turn. Leave a rez
+        // reserve for at least one piece in HQ.
+        if self.practice && self.level == ARCHITECT && pick.kind == "end-turn" && self.clicks == 0 {
+            use trace7_rules::cards::{CorpEffect, Orders, Origin, orders::Filter};
+            return v.offers.iter().position(|a| {
+                a.kind == "rez"
+                    && legal(a)
+                    && a.id.is_some_and(|id| {
+                        definition(id)
+                            .and_then(|d| d.install_order(false))
+                            .is_some_and(|spec| spec.optional && matches!(spec.filter, Filter::Ice))
+                            && effects(id, Event::CorpActionPhaseEnded).any(|e| {
+                                matches!(
+                                    e,
+                                    Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(
+                                        Origin::Hand
+                                    )))
+                                )
+                            })
+                            && self.hand.iter().filter_map(printed).any(|ice| {
+                                ice.kind == Kind::Ice
+                                    && ice.cost.is_some_and(|fee| {
+                                        i64::from(fee) <= self.credits - a.rez_pool_cost()
+                                    })
+                            })
+                    })
+            });
+        }
         if pick.kind == "rez" && printed(pick).is_some_and(|p| p.kind == Kind::Ice) {
             // Buy the support only for the ice we actually intend to
             // rez, after comparing its price with the direct purchase.
@@ -251,7 +280,7 @@ impl Seat<'_> {
             }) {
                 let useful = self
                     .next_encounter(s)
-                    .is_some_and(|p| !p.subs.is_empty() && self.route_price(p).is_some());
+                    .is_some_and(|p| !p.subs.is_empty() && self.row_price(p).is_some());
                 return Some(if useful && !self.breaks_reserve(bank, Some(s)) {
                     99
                 } else {
@@ -332,7 +361,7 @@ impl Seat<'_> {
         if d.triggers.iter().any(|t| t.on == Event::EncounteredHere) {
             let useful = self.next_encounter(s).is_some_and(|i| {
                 i.subs.iter().any(|row| row.effect.end == Some("run"))
-                    && self.route_price(i).is_some()
+                    && self.row_price(i).is_some()
             });
             return Some(if useful { 124 } else { 0 });
         }
@@ -408,7 +437,7 @@ impl Seat<'_> {
                     .and_then(|r| r.ice.as_ref())
                     .is_some_and(|ice| {
                         ice.subs.iter().any(|s| s.effect.end == Some("run"))
-                            && self.route_price(ice).is_some()
+                            && self.row_price(ice).is_some()
                     })
             {
                 return Some(if yes { 128 } else { 0 });

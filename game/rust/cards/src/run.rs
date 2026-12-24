@@ -324,6 +324,14 @@ pub enum Target {
 }
 
 impl crate::Modifier {
+    pub fn stealth_access(self, server: &str) -> Option<i16> {
+        match (self, server) {
+            (Self::PayForCentralAccess { hq, .. }, "hq") => Some(hq),
+            (Self::PayForCentralAccess { rd, .. }, "rd") => Some(rd),
+            _ => None,
+        }
+    }
+
     /// A first-breach bonus survives a failed run or a replaced breach.
     /// The caller supplies site eligibility for effects with a target filter.
     pub fn breach_bonus(
@@ -438,6 +446,26 @@ pub enum Access {
     UnusedMemory(u8),
     Extra(u8),
     Virus,
+}
+
+impl Access {
+    /// A fixed bonus triggers on success. Free memory and virus
+    /// counters are counted during access, even on a neutral breach.
+    pub fn on_arrival(self, successful: bool) -> Self {
+        match self {
+            Self::Extra(_) if !successful => Self::None,
+            _ => self,
+        }
+    }
+
+    pub fn count(self, unused_memory: i64, viruses: i64) -> i64 {
+        match self {
+            Self::Extra(n) => i64::from(n),
+            Self::UnusedMemory(n) => unused_memory.clamp(0, i64::from(n)),
+            Self::Virus => viruses.max(0),
+            Self::None | Self::Bottom => 0,
+        }
+    }
 }
 
 /// One question at the attacked server. The Runner may always choose

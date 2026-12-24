@@ -110,13 +110,23 @@ pub(crate) enum Payment {
     Breach,
 }
 
-fn transfer_limit(v: &Observation) -> Option<i64> {
-    match rules(v.focus.as_ref()?)?.order_rule? {
-        trace7_rules::cards::orders::Rule::Transfer {
+enum Placement {
+    Transfer(i64),
+    Payment,
+    Distribution(i64),
+}
+
+fn placement(v: &Observation) -> Option<Placement> {
+    use trace7_rules::cards::orders::Rule;
+    let d = rules(v.focus.as_ref()?)?;
+    match d.order_rule? {
+        Rule::Transfer {
             ice_only: false,
             amount_limit: Some((n, _)),
             ..
-        } => Some(i64::from(*n)),
+        } => Some(Placement::Transfer(i64::from(*n))),
+        Rule::Distribution { total, .. } => Some(Placement::Distribution(i64::from(*total))),
+        _ if d.tag_placement().is_some() => Some(Placement::Payment),
         _ => None,
     }
 }
@@ -155,7 +165,12 @@ impl Want {
             Self::Run(site) if a.pick_purpose == Some("run") => server(v, a).map(|s| s == site),
             Self::Install(w) if !v.side.is_corp() => {
                 if let Some(uid) = &w.sacrifice
-                    && a.pick_purpose == Some("trash")
+                    && a.pick_purpose
+                        == Some(if w.target.is_none() && w.title.is_none() {
+                            "replace"
+                        } else {
+                            "trash"
+                        })
                 {
                     return Some(target(uid));
                 }
@@ -270,7 +285,7 @@ impl Seat<'_> {
                                     .filter(|p| p.uid != source)
                                     .all(|p| self.breaker_price(p, ice).is_none())
                             } else {
-                                self.route_price(ice).is_none()
+                                self.row_price(ice).is_none()
                             }
                     })
                     .count();
@@ -328,7 +343,7 @@ fn prepare(s: &Seat<'_>, id: PrintId, credits: i64) -> Option<Parameter> {
                 (
                     current.is_some_and(|p| p.uid == ice.uid),
                     ice.rezzed,
-                    s.route_price(ice).is_none(),
+                    s.row_price(ice).is_none(),
                     s.ice_threat(ice),
                     ice.strength,
                 )
@@ -410,13 +425,15 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
     let d = definition(id)?;
     let bank = s.credits + s.view.run.as_ref().map_or(0, |r| r.credits) - a.credit_cost;
     if a.kind == "play" {
-        return Some(Install {
-            finish: Some(
-                s.bound_install()
-                    .filter(|binding| std::ptr::eq(&s.view.offers[binding.action], a))
-                    .map(|binding| binding.choice)
-                    .or_else(|| prepare(s, id, bank))?,
-            ),
+        let sacrifice = s.attack_replacement(a).map(|(_, uid)| uid.to_owned());
+        let finish = s
+            .bound_install()
+            .filter(|binding| std::ptr::eq(&s.view.offers[binding.action], a))
+            .map(|binding| binding.choice)
+            .or_else(|| prepare(s, id, bank));
+        return (sacrifice.is_some() || finish.is_some()).then_some(Install {
+            sacrifice,
+            finish,
             ..Default::default()
         });
     }
@@ -501,10 +518,7 @@ impl Seat<'_> {
             return false;
         };
         let available = self.credits + run.credits;
-        if self.ice_threat(ice) == 0
-            || self
-                .route_price(ice)
-                .is_some_and(|price| price <= available)
+        if self.ice_threat(ice) == 0 || self.row_price(ice).is_some_and(|price| price <= available)
         {
             return false;
         }
@@ -636,18 +650,34 @@ impl Intent {
         }
         let g = self.goal.as_ref().filter(|g| g.source == source)?;
         if let Want::Advance(uid) = &g.want
-            && let Some(limit) = transfer_limit(v)
-            && v.offers.iter().any(|o| o.pick_purpose == Some("moveFrom"))
+            && let Some(plan) = placement(v)
         {
             let recipient = v
                 .servers
                 .iter()
                 .flat_map(|s| &s.root)
                 .find(|p| &p.uid == uid && crate::agenda(*p) && !p.cannot_score)?;
-            let (donor, _) = crate::corp::transfer_donor(v, recipient, limit)?;
-            return v.offers.iter().position(|o| {
-                o.pick_purpose == Some("moveFrom") && o.card.as_ref() == Some(&donor.uid)
-            });
+            if let Placement::Transfer(limit) = plan
+                && v.offers.iter().any(|o| o.pick_purpose == Some("moveFrom"))
+            {
+                let (donor, _) = crate::corp::transfer_donor(v, recipient, limit)?;
+                return v.offers.iter().position(|o| {
+                    o.pick_purpose == Some("moveFrom") && o.card.as_ref() == Some(&donor.uid)
+                });
+            }
+            if matches!(plan, Placement::Payment)
+                && let Some(limit) = v.offers.iter().filter_map(|o| o.amount).max()
+            {
+                let amount = crate::corp::placement_payment(v, recipient, limit);
+                return v.offers.iter().position(|o| o.amount == Some(amount));
+            }
+            // A split shipment can use its spare counters elsewhere once
+            // this agenda is ready and earns no additional points.
+            if let Placement::Distribution(total) = plan
+                && crate::corp::placement_payment(v, recipient, total) == 0
+            {
+                return None;
+            }
         }
         v.offers
             .iter()
@@ -727,11 +757,14 @@ impl Intent {
             }
             return;
         }
-        // The destination came first. Keep only a confirmed scoring
-        // target through the same operation's donor question.
+        // Keep the recipient through amount, donor and repeated counter
+        // decisions on this physical source. Drop a mismatched choice.
         if matches!(g.want, Want::Advance(_))
-            && transfer_limit(v).is_some()
-            && g.want.matches(v, a) == Some(true)
+            && match placement(v) {
+                Some(Placement::Payment) => a.amount.is_some(),
+                Some(_) => g.want.matches(v, a) == Some(true),
+                None => false,
+            }
         {
             self.goal = Some(g);
             return;
@@ -743,7 +776,10 @@ impl Intent {
             return;
         }
         if let Want::Install(w) = &mut g.want {
-            if a.pick_purpose == Some("trash") && w.sacrifice.is_some() && a.card == w.sacrifice {
+            if matches!(a.pick_purpose, Some("trash" | "replace"))
+                && w.sacrifice.is_some()
+                && a.card == w.sacrifice
+            {
                 w.sacrifice = None;
                 self.goal = Some(g);
             } else if matches!(a.pick_purpose, Some("install" | "search"))

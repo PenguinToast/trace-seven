@@ -264,7 +264,8 @@ impl Seat<'_> {
         remaining >= 0
             && left >= 0
             && grip >= 0
-            && !(can_draw && self.ambush_shortfall(goal.site, grip + self.access_cover(drawn)))
+            && !(can_draw
+                && self.ambush_shortfall(goal.site, grip + self.access_cover(&goal.site.id, drawn)))
     }
 
     /// Resolve a complete line in the current hand. The bypass pays for

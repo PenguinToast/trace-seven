@@ -20,6 +20,45 @@ fn install_host(d: &Definition, id: PrintId) -> bool {
 }
 
 impl Seat<'_> {
+    /// Both the payoff search and the grade of an individual setup
+    /// run must reach the same central successes. Keep allowance for
+    /// one stored break across the whole plan, and spend a site's
+    /// temporary balance only on that visit.
+    pub(super) fn sweep_payment(
+        &self,
+        site: &Server,
+        temporary: i64,
+        deny_outer: bool,
+        stored: &mut bool,
+    ) -> Option<i64> {
+        if !self.arrival_succeeds(&site.id) {
+            return None;
+        }
+        let mut total = tolls::passing(site) * site.ice.len() as i64;
+        for (i, ice) in site.ice.iter().rev().enumerate() {
+            if !ice.rezzed {
+                if !deny_outer || i != 0 {
+                    total += 2;
+                }
+                continue;
+            }
+            let cost = LayerCost::enter(ice);
+            let cost = if self.breaks_needed(ice) == 0 {
+                cost
+            } else if let Some(route) = self.layer_cost(ice) {
+                route
+            } else if *stored {
+                let (_, price) = self.stored_break(ice)?;
+                *stored = false;
+                cost.plus(price)
+            } else {
+                return None;
+            };
+            total += cost.ordinary(0);
+        }
+        Some((total - temporary).max(0))
+    }
+
     pub(crate) fn keep_sweep(&self, a: &Offer, d: &Definition) -> Option<i64> {
         let has_sweep = self
             .own
@@ -82,7 +121,8 @@ impl Seat<'_> {
         }
         let payoff = self.hand.iter().find(|p| rules(*p).is_some_and(reset))?;
         let needed = self.missing_centrals().count();
-        if self.clicks < needed as i64 + 1 {
+        if self.clicks < needed as i64 + 1 || self.missing_centrals().any(boundary::denies_success)
+        {
             return None;
         }
         if needed == 0 {
@@ -141,17 +181,8 @@ impl Seat<'_> {
             } else {
                 return None;
             }
-            let mut toll = 0;
-            for (i, ice) in site.ice.iter().rev().enumerate() {
-                if !ice.rezzed {
-                    if i != 0 || !(v.runner.passage.outer_ice_block || deny.is_some()) {
-                        toll += 2;
-                    }
-                } else if self.breaks_needed(ice) > 0 {
-                    toll += self.route_price(ice)?;
-                }
-            }
-            cash -= (toll - v.corp.bad_pub).max(0);
+            let deny_outer = v.runner.passage.outer_ice_block || deny.is_some();
+            cash -= self.sweep_payment(site, v.corp.bad_pub, deny_outer, &mut false)?;
         }
         if cash < 0 || clicks < 0 {
             return None;
@@ -164,6 +195,7 @@ impl Seat<'_> {
             || self.level == APPRENTICE
             || !matches!(server, "hq" | "rd" | "archives")
             || self.view.central_runs.iter().any(|s| s == server)
+            || self.missing_centrals().any(boundary::denies_success)
         {
             return false;
         }

@@ -133,6 +133,52 @@ The Runner can load an R&D breach at HQ and preserve the clicks to
 spend the counters. A single-counter confirmation and a numbered choice
 both represent an access count.
 
+### Shared tactical facts
+
+When adding a planner, start with the rules' typed effects and the
+current seat observation. Use the same public calculation for the
+opponent's reply and the acting seat's forecast. Hidden prints, inferred
+responses and each side's opportunity costs belong in the caller.
+
+| Question | Shared path |
+| --- | --- |
+| What can the Runner pay? | [Hosted accounts](ai/src/accounts.rs) classify each physical balance once. Preserve ordinary and program funds separately through the steal or bid. |
+| Can the Runner cross this ice? | [LayerCost](ai/src/encounter/cost.rs) distinguishes entry, an already paid encounter and bypass. Add an emergency install as an ordinary payment and the break as an activation. Use `layer_cost` to forecast a future break. `row_price` covers only the pump and rows. [Passing and approaching](ai/src/tolls.rs) can incur separate charges. |
+| What will a central run yield? | [Run terms](cards/src/run.rs) resolve arrival and the count. [Public allowances](ai/src/runs.rs) distinguish the pile, one-use grants and the bonus for accessing more than one card. |
+| Could this room score next turn? | [Requirements](ai/src/tactics/scoring.rs) use the effective known requirement or estimate from public facts. [Local placements](ai/src/corp/score.rs) include the cost in clicks and credits in that room. |
+
+Test a shared forecast against the actual rules menu and continuation
+from the same position. Include a nearby position where one resource,
+permission or target is missing. Two seats can agree on an incorrect
+forecast. In particular, passing unrezzed ice can trigger a payment
+without triggering an encounter.
+
+Aggregated forecasts pool a restricted balance only if it applies to
+every relevant breaker. This can undervalue mixed rigs. Repeated runs
+do not assume that spent accounts refill. For an unbroken approach the
+Corp covers a possible bypass while the Runner requires evidence it can
+retain the bonus. A live menu supersedes either estimate.
+
+For a decisive remote, price a replacement at full memory using the
+remaining rig. Remember the program to release only when the chosen
+install starts that plan. The search can replace one program and checks
+the actual release menu. Current strength and other projected statistics
+on surviving cards may change after the replacement. When discarding
+from grip, keep copies that add coverage on another physical host or
+enable repeatable access.
+
+Passing ice, making a successful run, breaching and stealing are separate
+outcomes. Both seats check whether breaking a row forfeits access when
+forecasting an ordinary remote breach. A public success blocker can
+suppress a payout without suppressing the breach. Forecast end-of-run
+money separately from the money available during access.
+[Paid accesses](ai/src/runner/cross_access.rs) use the rules' account
+eligibility, suggested payment and public pile size. The launch estimate
+prices one purchase. The actual menu rechecks remaining accesses and
+funds. A contiguous remembered R&D prefix or known HQ contents can
+justify a [winning run or a setup click](ai/src/runner/closing/pairs.rs)
+before clearing tags. Unknown responses can still defeat an estimate.
+
 The [Corp and Runner income forecasts](ai/src/income.rs) use the same
 turn-start payout for each active source, given the current balances and
 hand sizes. For a finite campaign, the Runner values only the remaining
@@ -151,10 +197,26 @@ The Runner can therefore recheck a known remote when the fee, funds,
 available tools or value of preventing a score changes. A forecast is
 conditional on the current board. The access menu remains authoritative
 after any intervening rez or change in funds.
+Compare the payoff of each installation separately. Leaving one known
+card does not remove another card's value or an independent run reward.
+An access tool and a pool payment share the same target valuation.
+Account separately for a charge, grip cost and draw after removal.
 
 When an attack plan needs cash or a card, [the setup click](ai/src/runner/draw_priority.rs)
 can use an unconditional repeatable payout with the same draw and more
 credits. Preserve first-draw rewards, finite resources and scripted clicks.
+
+For [Corp scoring](ai/src/corp/score.rs), price extra advancement with
+the card's actual point schedule. Keep the recipient through payment
+and repeated counter allocation while the same copy remains eligible.
+Price the foregone use of counters on a donor. A funding click can
+preserve an operation that would be unaffordable after installing ice,
+or fund a score from HQ next turn without exposing the agenda now.
+
+Use [trace](ai/src/trace.rs) and [psi](ai/src/psi.rs) consequences from
+both seats. The ordinary trace ceiling can yield to lethal damage or a
+known winning steal if the remaining balances cover its independent
+fees. Check steal restrictions before spending on a psi game.
 
 Face-down discards alone are weak evidence that the Corp is holding
 agendas in Archives. Price the [payoff of a miss](ai/src/runner/directives.rs)
@@ -403,6 +465,10 @@ whether consistently choosing a particular family of moves helps the seat.
 ### Compare win rates
 
 From `game/rust`, supply a baseline `ai` directory or extract one from Git.
+For old policies that read `Interaction::PaidAccess { extra }`, change
+the pattern to `Interaction::PaidAccess { extra, .. }` in the temporary
+copy. The current observation also quotes these terms for stealth
+purchases and caps the count at the number of additional cards available.
 For `BASELINE=b286787f1`, in the extracted `ai/src` tree replace
 `d.timing.preventable_damage` wherever it is unpacked as a tuple with
 `d.timing.preventable_damage.map(|t| (usize::from(t.amount), t.credits))`.

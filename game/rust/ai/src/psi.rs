@@ -209,8 +209,13 @@ impl Seat<'_> {
                 let Some(rule) = definition(bid.id) else {
                     return loss(0);
                 };
-                let fees = site.map(|s| self.steal_taxes(s)).unwrap_or_default();
-                if v.run.as_ref().is_some_and(|run| run.no_steal)
+                let origin = v.access_server.as_deref().or(site.map(|s| s.id.as_str()));
+                let local = origin
+                    .map(|s| prizes::SiteTax::active(self.server(s)))
+                    .unwrap_or_default();
+                let fees = self.taxes_with_local(local);
+                if !local.permits(r, bid.id, origin == Some("archives"))
+                    || v.run.as_ref().is_some_and(|run| run.no_steal)
                     || remaining < fees.pool + i64::from(rule.steal_fee)
                     || grip < fees.grip + i64::from(rule.steal_net)
                     || r.clicks < fees.clicks + i64::from(rule.steal_clicks)
@@ -243,6 +248,7 @@ impl Seat<'_> {
                         matches!(aim, EndRun | ForceEncounter | RepeatIce)
                             && !bid.pool_locked
                             && !r.no_spend
+                            && self.projected_success().is_some()
                             && matches!(
                                 r.phase,
                                 "movement" | "encounter" | "approach-server" | "approach-ice"
@@ -254,7 +260,7 @@ impl Seat<'_> {
                             .as_ref()
                             .and_then(|r| r.instruction)
                             .map_or(0, |p| i64::from(p.gain_after_success));
-                        self.successful_run_income() + event
+                        self.successful_run_income(&site.id) + event
                     });
                 let prize = self.contest_value(site, remaining + income, &bid.uid);
                 let differ = match aim {

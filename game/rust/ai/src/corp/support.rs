@@ -10,7 +10,157 @@ pub(super) fn mushin_target(p: &impl Visible) -> bool {
     )
 }
 
+/// A two-benefit operation can pay for itself while installing the
+/// same ice. The menu supplies both mode identities and the payout.
+fn ice_and_income(d: &Definition) -> Option<(&'static str, &'static str, i64)> {
+    use trace7_rules::cards::{
+        Orders,
+        orders::{
+            Filter, InstallPrice, Rule,
+            modes::{Benefit, Count},
+        },
+    };
+    let Rule::Modes(menu) = d.order_rule? else {
+        return None;
+    };
+    let spec = menu.install?;
+    if !matches!(menu.count, Count::TwoDifferent)
+        || !matches!(spec.price, InstallPrice::Free)
+        || !matches!(spec.filter, Filter::Ice)
+        || spec.remote
+        || spec.unprotected
+        || !d.triggers.is_empty()
+        || !matches!(d.play, [Effect::Corp(CorpEffect::Orders(Orders::Modes(_)))])
+    {
+        return None;
+    }
+    let (install, _) = menu
+        .rows
+        .iter()
+        .find(|(_, b)| matches!(b, Benefit::Install { .. }))?;
+    let (gain, cash) = menu.rows.iter().find_map(|(id, b)| match b {
+        Benefit::Credits(n) => Some((id, *n)),
+        _ => None,
+    })?;
+    Some((install.name(), gain.name(), i64::from(cash)))
+}
+
 impl Seat<'_> {
+    pub(super) fn funded_ice_mode(&self, id: PrintId, mode: &str) -> Option<i64> {
+        let (install, gain, _) = ice_and_income(definition(id)?)?;
+        if self.practice
+            && self.level == ARCHITECT
+            && self.view.servers.iter().all(|s| !s.root.iter().any(agenda))
+            && self
+                .hand
+                .iter()
+                .filter_map(printed)
+                .any(|p| p.kind == Kind::Ice)
+        {
+            // Take cash first so the installation sees the new reserve.
+            return Some(if mode == gain {
+                120
+            } else if mode == install {
+                115
+            } else {
+                0
+            });
+        }
+        None
+    }
+
+    /// Improve a basic credit, or fund a paid layer of ice before its
+    /// installation fee would put the transaction out of reach.
+    pub(crate) fn fund_corp_action(&self, index: usize) -> Option<usize> {
+        let v = self.view;
+        let pick = &v.offers[index];
+        if self.level != ARCHITECT
+            || !self.practice
+            || v.phase != "action"
+            || pick.prior_actions > 0
+        {
+            return None;
+        }
+        let ice = pick.kind == "play" && printed(pick).is_some_and(|p| p.kind == Kind::Ice);
+        if !ice && pick.kind != "credit" {
+            return None;
+        }
+        // Preserve the refund for a distinct basic action. A first
+        // operation followed by a first install still counts as two.
+        if !(ice && v.corp.distinct_actions.is_some())
+            && v.corp
+                .active_identity
+                .is_some_and(|id| effects(id, Event::CorpAction).next().is_some())
+        {
+            return None;
+        }
+        // Keeping a decoy in HQ can deny a winning access this turn.
+        let retain = self.hand.len() as i64 <= v.corp.limit
+            && self
+                .hand
+                .iter()
+                .filter_map(printed)
+                .any(|p| p.points.is_some_and(|n| near_win(&v.runner, i64::from(n))));
+        let reports = self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(rules)
+            .any(|d| d.triggers.iter().any(|t| t.on == Event::DiscardedOperation));
+        if ice {
+            // Keep a two-benefit operation for a live scoring plan.
+            if !retain
+                && !reports
+                && v.servers.iter().all(|s| !s.root.iter().any(agenda))
+                && let Some(play) = v.offers.iter().position(|a| {
+                    a.kind == "play"
+                        && a.server.is_none()
+                        && a.click_cost == 1
+                        && a.prior_actions == 0
+                        && legal(a)
+                        && printed(a).is_some_and(|p| {
+                            p.kind == Kind::Operation && !p.has_subtype("terminal")
+                        })
+                        && rules(a)
+                            .and_then(ice_and_income)
+                            .is_some_and(|(_, _, gain)| gain + cost(pick) > cost(a))
+                })
+            {
+                return Some(play);
+            }
+            if self.clicks <= pick.click_cost.max(1) || cost(pick) == 0 {
+                return None;
+            }
+        }
+        v.offers
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, a)| {
+                a.click_cost == 1
+                    && match a.kind {
+                        "play" => {
+                            !retain
+                                && !reports
+                                && (!ice
+                                    || a.prior_actions == 0 && self.credits - cost(pick) < cost(a))
+                                && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+                                && rules(*a).is_some_and(|d| {
+                                    d.triggers.is_empty() && matches!(d.play, [Effect::Gain(_)])
+                                })
+                        }
+                        "ability" if !ice => a.direct_ability().is_some_and(|b| {
+                            matches!(b.cost, Cost::Click(1))
+                                && matches!(b.effects(), [Effect::Gain(_)])
+                        }),
+                        _ => false,
+                    }
+            })
+            .map(|(i, a)| (i, self.cash_gain(a)))
+            .filter(|&(_, gain)| gain > 1)
+            .max_by_key(|&(_, gain)| gain)
+            .map(|(i, _)| i)
+    }
+
     pub(crate) fn support_action(&self, a: &Offer) -> Option<i64> {
         if let Some(rank) = self.salvage(a) {
             return Some(rank);

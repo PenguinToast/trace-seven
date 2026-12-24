@@ -55,6 +55,22 @@ fn empty_grip(hq: &str, top: &[&str], list: &[(&str, u16)]) -> Pilot {
 const RACE: &[(&str, u16)] = &[("byte", 1), ("empiricist", 1), ("send_a_message", 2)];
 
 #[test]
+fn deploy_and_cash_out_a_refunded_tag_clear_without_consuming_the_last_two_clicks() {
+    let mut p = access_position(json!({
+        "clicks":2, "runner":{"tags":1,"credits":2,
+        "hand":["hannah_wheels_pilintra","tread_lightly","tread_lightly"]},
+        "corp":{"credits":5,"hand":["scorched_earth"]}
+    }));
+    p.opponent.insert(id("scorched_earth").unwrap(), 1);
+    assert_eq!(p.step().id, Some(id("hannah_wheels_pilintra").unwrap()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.clicks, 1);
+    assert_eq!(p.step().kind, "ability");
+    settle(&mut p);
+    assert_eq!((p.game.runner.tags, p.game.runner.clicks), (0, 2));
+}
+
+#[test]
 fn byte_after_the_last_ice_requires_a_winning_steal_or_no_remaining_copies() {
     for copies in [0, 1] {
         let mut p = empty_grip(

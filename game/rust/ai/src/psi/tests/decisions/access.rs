@@ -320,3 +320,28 @@ fn a_known_forced_loss_is_rejected_before_the_run_and_again_before_the_inner_ice
         assert_eq!(movement, Some(if doomed { "jack-out" } else { "continue" }));
     }
 }
+
+#[test]
+fn an_outer_encounter_can_consume_the_last_safe_psi_bid() {
+    let mut p = Pilot::open(json!({
+        "side":"runner","clicks":1,
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":8,
+            "hand":["sure_gamble"],"deck":vec!["sure_gamble";8]},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":10,
+            "deck":vec!["hedge_fund";8]},
+        "rig":["gordian_blade"],
+        "servers":[{"id":"hq","ice":[{"id":"konjin","rezzed":true},{"id":"tollbooth","rezzed":true}]},
+            {"id":"remote1","ice":[{"id":"wall_of_thorns","rezzed":true}]}]
+    }));
+    p.until_action();
+    let v = p.observe();
+    let seat = crate::Seat::new(&v, &p.memory, p.context());
+    let site = seat.server("hq");
+    // Three credits to enter, four to pump and break. The Corp can
+    // bid two to force an encounter with an unbreakable lethal barrier.
+    assert_eq!(seat.obstacle(&site.ice, 8, false).paid, 7);
+    assert!(seat.forced_loss(site, 2, 8, 1));
+    assert!(!seat.forced_loss(site, 2, 9, 1));
+    // At movement the outer encounter has already been paid.
+    assert!(!seat.forced_loss(site, 1, 2, 1));
+}

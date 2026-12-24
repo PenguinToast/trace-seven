@@ -287,7 +287,7 @@ impl Seat<'_> {
                 let weight = probability * priority * impact(p);
                 if turn > 2
                     || weight <= 0.
-                    || self.route_price(p).is_some()
+                    || self.row_price(p).is_some()
                     || searchable.as_ref().is_some_and(|(source, stack)| {
                         stack
                             .keys()

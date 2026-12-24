@@ -50,7 +50,8 @@ fn installation_and_combined_pumps_share_the_same_bank() {
         );
         assert_eq!(
             inspect(&mut p, Runner, |s| s
-                .encounter_install(&s.server("hq").ice[0])),
+                .encounter_install(&s.server("hq").ice[0])
+                .map(|(id, q)| (id, q.ordinary(0)))),
             Some((id(program).unwrap(), price)),
             "{program}"
         );
@@ -89,13 +90,13 @@ fn declarations_are_public_and_restrict_the_actual_installed_breaker() {
         for side in [Corp, Runner] {
             inspect(&mut p, side, |seat| {
                 assert_eq!(
-                    seat.route_price(&seat.server("rd").ice[0]),
+                    seat.row_price(&seat.server("rd").ice[0]),
                     Some(2),
                     "{side:?} {name} {:?}",
                     seat.view.rig
                 );
                 assert_eq!(
-                    seat.route_price(&seat.server("hq").ice[0]),
+                    seat.row_price(&seat.server("hq").ice[0]),
                     None,
                     "{side:?} {name}"
                 );
@@ -175,11 +176,46 @@ fn untrashable_zero_strength_ice_stays_installed_after_the_breach() {
     inspect(&mut p, Runner, |s| {
         let target = &s.server("hq").ice[0];
         assert!(target.strength.is_some_and(|n| n <= 0));
-        assert_eq!(s.route_price(target), None);
+        assert_eq!(s.row_price(target), None);
     });
     p.game.rig.push(mimic);
     attack(&mut p, "hq");
     assert!(p.game.runner.scored.iter().any(|q| q.uid == prize));
     assert!(p.game.piece(ice).unwrap().rezzed);
     assert_eq!(p.game.rig[0].host, Some(ice));
+}
+
+#[test]
+fn heap_installation_uses_the_pool_before_restricted_breaker_accounts() {
+    // Same five-credit total. A discounted install needs two ordinary
+    // credits. The combined pump and break can use all three recurring.
+    for cash in [1, 2] {
+        let mut p = access_position(json!({
+            "corp":{"hand":["offworld_office"]},
+            "runner":{"discard":["black_orchestra"],"credits":cash},
+            "rig":["dzmz_optimizer",
+                {"id":"spinal_modem","counters":{"credit":2}},
+                {"id":"lockpick","counters":{"credit":1}},
+                {"id":"mantle","counters":{"credit":2-cash}}],
+            "servers":[{"id":"hq","ice":[{"id":"enigma","rezzed":true}]}]
+        }));
+        let prize = p.game.corp.hand[0].uid;
+        let copy = p.game.runner.discard[0].uid;
+        for side in [Corp, Runner] {
+            inspect(&mut p, side, |s| {
+                let site = s.server("hq");
+                let accounts = s.runner_accounts(site);
+                assert_eq!((accounts.ordinary, accounts.program), (0, 5 - cash));
+                let (_, fee) = s.encounter_install(&site.ice[0]).unwrap();
+                assert_eq!(fee.ordinary(accounts.program), 2);
+            });
+        }
+        assert_eq!(inspect(&mut p, Corp, |s| s.run_defense("hq", 0, None).0), 2);
+        attack(&mut p, "hq");
+        assert_eq!(p.game.rig.iter().any(|q| q.uid == copy), cash == 2);
+        assert_eq!(
+            p.game.runner.scored.iter().any(|q| q.uid == prize),
+            cash == 2
+        );
+    }
 }

@@ -115,7 +115,7 @@ impl Seat<'_> {
             }
             let ice = horizon::possible_layer(layer, id, &site.id);
             if !bypass.is_some_and(|id| self.skips_encounter(site, &ice, id, 1))
-                && self.closed_guard(&ice, bank, entry.setup.install)
+                && self.closed_guard(site, &ice, bank, entry.setup.install)
             {
                 closed += u32::from(copies);
             }
@@ -144,9 +144,11 @@ impl Seat<'_> {
             if id.card().kind != Kind::Agenda {
                 continue;
             }
-            let printed = i64::from(id.card().advancement.unwrap_or_default());
             let budget = Budget::new(self, site, list, false);
-            let need = p.advancement.unwrap_or(printed - budget.discount) - p.counters.advancement;
+            let need = p
+                .advancement
+                .unwrap_or_else(|| self.estimated_requirement(id, budget.discount))
+                - p.counters.advancement;
             let ready = budget.ready(need, cash);
             let win = near_win(
                 &self.view.corp,
@@ -244,10 +246,7 @@ impl Seat<'_> {
                 continue;
             }
             total += n;
-            let Some(requirement) = card.advancement else {
-                continue;
-            };
-            let need = i64::from(requirement) - placed - budget.discount;
+            let need = self.estimated_requirement(id, budget.discount) - placed;
             let before = n as f64 * budget.ready(need, balance);
             staged += before;
             if let Some(old) = past {

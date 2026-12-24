@@ -153,7 +153,7 @@ impl Seat<'_> {
             return false;
         };
         let cash = self.view.runner.credits + run.credits;
-        let Some(price) = self.route_price(ice).filter(|&p| p > 0 && p <= cash) else {
+        let Some(price) = self.row_price(ice).filter(|&p| p > 0 && p <= cash) else {
             return false;
         };
         let site = self.server(&run.server);

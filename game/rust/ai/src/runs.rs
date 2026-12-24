@@ -161,6 +161,16 @@ pub(super) fn fixed(target: Target) -> Option<&'static str> {
     }
 }
 
+/// Follow the engine's legal destinations, including a printed fixed
+/// target that needs no destination prompt.
+pub(super) fn destinations(offer: &Offer, target: Target) -> impl Iterator<Item = &str> {
+    offer
+        .run_targets
+        .iter()
+        .map(String::as_str)
+        .chain(fixed(target).filter(|_| offer.run_targets.is_empty()))
+}
+
 /// Central attacks that need no additional fact about the ice or run history.
 pub(crate) fn attacks(target: Target, name: &str) -> bool {
     matches!(
@@ -169,6 +179,79 @@ pub(crate) fn attacks(target: Target, name: &str) -> bool {
             | (Target::Rd, "rd")
             | (Target::Any | Target::Central | Target::HqOrRd, "hq" | "rd")
     )
+}
+
+/// Apply threshold bonuses after selecting exactly one run initiator
+/// and adding any purchased accesses.
+#[derive(Default)]
+pub(crate) struct CentralQuota {
+    pub cards: i64,
+    pub multi: i64,
+    pub once: i64,
+}
+
+impl CentralQuota {
+    pub(crate) fn width(&self, source: i64) -> i64 {
+        let n = self.cards + source;
+        n + if n > 1 { self.multi } else { 0 }
+    }
+}
+
+impl super::Seat<'_> {
+    /// Use public identity and faceup rig facts only. The Corp covers
+    /// potential bypasses. The Runner can rely on an unbroken approach
+    /// only when there is no ice left to cross.
+    pub(crate) fn central_quota(&self, rd: bool, purged: bool) -> CentralQuota {
+        use trace7_rules::cards::{Event, RunnerEffect, effects};
+        let (site, event) = if rd {
+            ("rd", Event::RdBreach)
+        } else {
+            ("hq", Event::HqBreach)
+        };
+        let r = &self.view.runner;
+        let live = self.view.run.as_ref();
+        let unused =
+            r.identity_used.first() != Some(&true) || self.view.active.is_corp() && live.is_none();
+        let unbroken = live.is_none_or(|run| !run.broke_subroutine)
+            && (self.corp()
+                || live.map_or_else(
+                    || self.server(site).ice.is_empty(),
+                    |run| run.ice_ahead == 0,
+                ));
+        let mut q = CentralQuota::default();
+        if unused && unbroken {
+            q.once = r
+                .active_identity
+                .and_then(super::definition)
+                .and_then(|d| d.reaction(event)?.unbroken_access_count())
+                .map_or(0, i64::from);
+        }
+        q.once += r.passage.next_pile_access as i64;
+        q.cards = 1
+            + self.breach_bonus(site, true)
+            + self.stored_access(rd)
+            + q.once
+            + i64::from(r.passage.turn_pile_access);
+        if !purged {
+            q.cards += self.width_from_viruses(rd);
+        }
+        for p in self.rig().filter(|p| !p.suppressed) {
+            if r.tagged() {
+                q.cards += rules(p)
+                    .and_then(|d| d.tagged_central_access())
+                    .map_or(0, i64::from);
+            }
+            if rd
+                && p.id.is_some_and(|id| {
+                    effects(id, Event::RdMultiAccess)
+                        .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraMultiAccess)))
+                })
+            {
+                q.multi += 1;
+            }
+        }
+        q
+    }
 }
 
 /// Count both the active identity and each visible installed source.
@@ -553,7 +636,7 @@ impl Runs {
             if r.phase == "encounter-ice" && self.replacement_server.as_ref() == Some(&r.server) {
                 self.replacement_server = None;
             }
-            if matches!(r.phase, "success" | "breach" | "access") {
+            if !r.prevent_success && matches!(r.phase, "success" | "breach" | "access") {
                 self.reached(&r.server);
             }
         }

@@ -363,3 +363,63 @@ fn two_bioroids_cannot_both_take_the_same_power_counter() {
     p.game.runner.clicks = 3;
     assert_eq!(reach(&p).1, 0.);
 }
+
+#[test]
+fn the_release_prompt_keeps_the_breaker_needed_for_this_attack() {
+    for barrier in [false, true] {
+        let mut ice = vec![json!({"id":"enigma","rezzed":true})];
+        if barrier {
+            ice.push(json!({"id":"ice_wall","rezzed":true}));
+        }
+        let mut p = remote(
+            json!({
+               "corp":{"identity":"weyland_consortium_building_a_better_world","credits":8},
+               "runner":{"credits":9,"hand":["gordian_blade","surfer","disrupter"]},
+               "rig":["corroder","mimic","magnum_opus"],
+               "clicks":2,
+               "servers":[{"id":"remote1","root":[{"id":"project_atlas","rezzed":false,"counters":{"advancement":2}}],"ice":ice}]
+            }),
+            &[("project_atlas", 3), ("ice_wall", 3), ("enigma", 3)],
+        );
+        p.game.runner.points = p.game.goal - 2;
+        p.game.corp.points = p.game.goal - 2;
+        p.game.manual_funding = [barrier; 2];
+        let decoder = id("gordian_blade").unwrap();
+        p.game.runner.credits = 4;
+        assert_ne!(p.pick().id, Some(decoder));
+        p.game.runner.credits = 9;
+        assert_eq!(p.step().id, Some(decoder));
+        settle(&mut p);
+        let kept = |name| p.game.rig.iter().any(|c| c.id == id(name).unwrap());
+        assert!(kept("magnum_opus"));
+        assert_eq!(kept("corroder"), barrier);
+        assert_eq!(kept("mimic"), !barrier);
+        assert_eq!(p.step().server.as_deref(), Some("remote1"));
+        settle(&mut p);
+        assert_eq!(p.game.winner, Some(trace7_rules::Side::Runner));
+    }
+}
+
+#[test]
+fn a_waived_memory_cost_does_not_require_a_sacrifice() {
+    let mut p = remote(
+        json!({
+            "corp":{"identity":"weyland_consortium_building_a_better_world","credits":8},
+            "runner":{"credits":9,"hand":["zu_13_key_master","surfer","disrupter"]},
+            "rig":["corroder","mimic","magnum_opus","rabbit_hole","rabbit_hole"],
+            "clicks":2,
+            "servers":[{"id":"remote1","root":[{"id":"project_atlas","rezzed":false,"counters":{"advancement":2}}],"ice":[{"id":"enigma","rezzed":true}]}]
+        }),
+        &[("project_atlas", 3), ("enigma", 3)],
+    );
+    p.game.runner.points = p.game.goal - 2;
+    p.game.corp.points = p.game.goal - 2;
+    let r = p.observe().runner;
+    assert_eq!(r.memory, r.max_memory);
+    assert_eq!(p.step().id, id("zu_13_key_master").ok());
+    settle(&mut p);
+    assert_eq!(p.game.rig.len(), 6);
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(trace7_rules::Side::Runner));
+}

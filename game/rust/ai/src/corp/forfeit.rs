@@ -30,12 +30,6 @@ fn reclaim(card: &Seen) -> i64 {
         0
     }
 }
-fn shield(card: &impl Visible) -> bool {
-    rules(card).is_some_and(|d| d.modifiers.contains(&Modifier::SuppressSuccess))
-}
-fn lock(card: &impl Visible) -> bool {
-    rules(card).is_some_and(|d| d.modifiers.contains(&Modifier::NoRunHere))
-}
 fn advance_bonus(card: &Seen) -> i64 {
     if card.used.iter().any(|u| *u) {
         return 0;
@@ -179,15 +173,18 @@ impl Seat<'_> {
             .server("hq")
             .root
             .iter()
-            .find(|p| !p.suppressed && shield(*p));
+            .find(|p| !p.suppressed && crate::tolls::suppresses_success(*p));
         let closed = v.servers.iter().filter(|s| remote(s)).find_map(|s| {
             s.root
                 .iter()
-                .find(|p| !p.suppressed && lock(*p))
+                .find(|p| !p.suppressed && crate::tolls::locks_until_hq(*p))
                 .map(|p| (s, p))
         });
-        let locked_hq = self.hand.iter().find(|p| shield(*p));
-        let remote_lock = self.hand.iter().find(|p| lock(*p));
+        let locked_hq = self
+            .hand
+            .iter()
+            .find(|p| crate::tolls::suppresses_success(*p));
+        let remote_lock = self.hand.iter().find(|p| crate::tolls::locks_until_hq(*p));
         if guarded.is_none()
             && (closed.is_some() || remote_lock.is_some())
             && let Some(upgrade) = locked_hq

@@ -246,3 +246,35 @@ fn bank_then_recheck_a_mixed_acceleration_line_on_the_new_turn() {
     t.turn(3);
     assert_eq!(t.game.corp.scored[0].id, id("nisei_mk_ii").unwrap());
 }
+
+#[test]
+fn a_replacement_during_a_run_develops_a_rezzed_layer_even_with_no_rez_reserve() {
+    use trace7_rules::{
+        Action, Phase,
+        Side::{Corp, Runner},
+        cards::{CorpEffect, Effect, orders::Build},
+    };
+    let mut t = Office::standard();
+    t.identity("ob_superheavy_logistics_extract_export_excel");
+    t.game.corp.credits = 1;
+    t.game.corp.clicks = 0;
+    let ice = t.top("flyswatter");
+    t.game.active = Runner;
+    t.game.side = Runner;
+    t.game.phase = Phase::Action;
+    t.apply(Action::Run("rd".to_owned()));
+    let source = t.game.corp.identity.uid;
+    t.game
+        .ask(
+            Corp,
+            Corp,
+            source,
+            Effect::Corp(CorpEffect::Build(Build::Search(2))),
+        )
+        .unwrap();
+    assert!(t.observe().run.is_some());
+    assert_eq!(t.step().id, id("flyswatter").ok());
+    assert!(t.step().server.is_some());
+    assert!(t.piece(ice).rezzed);
+    assert_eq!(t.game.corp.credits, 1);
+}

@@ -118,9 +118,14 @@ impl<'a> Plan<'a> {
         };
         for used in 0..=take {
             let depth = self.tools.width(first.target, first.via, runs[0], used);
-            let count = self
-                .tools
-                .width(last.target, last.via, runs[1], total - used);
+            let count = self.tools.pile_width(
+                last.target,
+                last.via,
+                runs[1],
+                total - used,
+                None,
+                matches!(first.target.id.as_str(), "hq" | "rd"),
+            );
             let samples = (runs[1] > 1 && last.target.id == "hq")
                 .then(|| self.tools.sample_hq(self.hq, count, runs[1], total - used));
             if let (Some(a), Some(b)) = (first.prizes, last.prizes) {

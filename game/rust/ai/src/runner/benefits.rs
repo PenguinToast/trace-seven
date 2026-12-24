@@ -133,8 +133,9 @@ impl Seat<'_> {
         let Some(id) = runner.active_identity else {
             return false;
         };
-        if !effects(id, Event::FirstHqOrRdSuccess)
-            .any(|e| matches!(e, Effect::Runner(RunnerEffect::ChooseModes)))
+        if !self.arrival_succeeds(server)
+            || !effects(id, Event::FirstHqOrRdSuccess)
+                .any(|e| matches!(e, Effect::Runner(RunnerEffect::ChooseModes)))
             || !Central::first_hq_or_rd_success(server, |site| {
                 self.view.central_runs.iter().any(|s| s == site)
                     || self.memory.runs.reached_server(site)

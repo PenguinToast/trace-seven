@@ -320,3 +320,151 @@ fn the_free_install_allows_a_two_click_score_using_a_commercial_operation() {
     assert!(t.piece(source).rezzed);
     assert!(t.scored(target));
 }
+
+#[test]
+fn a_free_install_and_credit_benefit_can_replace_an_ordinary_ice_click() {
+    let mut t = Office::standard();
+    let ice = t.add("palisade");
+    t.add("key_performance_indicators");
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 5;
+    let alternative = |t: &Office| {
+        let v = t.observe();
+        let i = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "play" && a.server.as_deref() == Some("rd"))
+            .unwrap();
+        crate::Seat::new(&v, &t.memory, t.context()).fund_corp_action(i)
+    };
+    let index = alternative(&t).unwrap();
+    let selected = t.game.actions()[index].clone();
+    t.apply(selected);
+    t.settle();
+    assert_eq!(t.game.corp.credits, 6);
+    assert_eq!(t.game.corp.clicks, 0);
+    assert!(
+        t.game
+            .servers
+            .iter()
+            .any(|s| s.ice.iter().any(|p| p.uid == ice))
+    );
+
+    let mut t = Office::standard();
+    t.add("palisade");
+    t.add("key_performance_indicators");
+    t.put("offworld_office", "new");
+    assert!(alternative(&t).is_none());
+}
+
+fn better_funding(t: &Office) -> Option<usize> {
+    let v = t.observe();
+    let credit = v.offers.iter().position(|a| a.kind == "credit").unwrap();
+    crate::Seat::new(&v, &t.memory, t.context()).fund_corp_action(credit)
+}
+
+#[test]
+fn fund_a_basic_credit_plan_with_an_affordable_transaction_but_never_a_forced_discard() {
+    let mut t = Office::standard();
+    t.identity("the_syndicate_profit_over_principle");
+    t.game.corp.credits = 4;
+    t.add("hedge_fund");
+    t.add("hansei_review");
+    assert!(better_funding(&t).is_none());
+    t.game.corp.credits = 5;
+    let better = better_funding(&t).unwrap();
+    let chosen = t.game.actions()[better].clone();
+    t.apply(chosen);
+    t.settle();
+    assert_eq!(t.game.corp.credits, 9);
+    assert!(better_funding(&t).is_none());
+}
+
+#[test]
+fn keep_the_basic_action_for_distinct_or_repeated_click_rewards() {
+    let mut t = Office::standard();
+    t.identity("mirrormorph_endless_iteration");
+    t.game.corp.credits = 5;
+    t.add("hedge_fund");
+    assert!(better_funding(&t).is_none());
+
+    let mut t = Office::prepared(crate::tests::pilot::Pilot::open(serde_json::json!({
+        "side":"corp","clicks":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":3,
+            "deck":vec!["hedge_fund";8],"hand":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+            "deck":vec!["sure_gamble";8]},
+        "servers":[{"id":"remote1","root":["wage_workers"]}]
+    })));
+    for _ in 0..2 {
+        t.apply(Action::Credit);
+        t.settle();
+    }
+    assert!(
+        t.observe()
+            .offers
+            .iter()
+            .any(|a| a.kind == "play" && a.id == trace7_rules::id("hedge_fund").ok())
+    );
+    assert!(better_funding(&t).is_none());
+}
+
+#[test]
+fn pay_for_a_transaction_before_an_ice_install_strands_it() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 10;
+    t.put("whitespace", "hq");
+    t.add("curtain_wall");
+    t.add("restructure");
+    let prepay = |t: &Office| {
+        let v = t.observe();
+        let i = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "play" && a.server.as_deref() == Some("hq"))
+            .unwrap();
+        crate::Seat::new(&v, &t.memory, t.context()).fund_corp_action(i)
+    };
+    t.game.corp.clicks = 1;
+    assert!(prepay(&t).is_none());
+    t.game.corp.clicks = 2;
+    t.game.corp.credits = 11;
+    assert!(prepay(&t).is_none());
+    t.game.corp.credits = 10;
+    let transaction = prepay(&t).unwrap();
+    let action = t.game.actions()[transaction].clone();
+    t.apply(action);
+    t.settle();
+    t.choose(|a| a.kind == "play" && a.server.as_deref() == Some("hq"));
+    assert_eq!(t.game.phase, Phase::Replace);
+    t.apply(Action::Answer(false));
+    assert_eq!(t.game.server("hq").unwrap().ice.len(), 2);
+    assert_eq!(t.game.corp.credits, 14);
+}
+
+#[test]
+fn prepare_the_end_of_actions_discount_only_with_an_ice_to_install() {
+    use trace7_rules::observation::Interaction;
+    let mut t = Office::standard();
+    t.put("palisade", "hq");
+    let upgrade = t.put("mercia_b4ll4rd", "new");
+    t.game.corp.credits = 9;
+    t.game.corp.clicks = 0;
+    assert_eq!(t.pick().kind, "end-turn");
+    let ice = t.add("whitespace");
+    assert_eq!(t.step().kind, "rez");
+    t.settle();
+    assert_eq!(t.step().kind, "end-turn");
+    let select = t.step();
+    assert_eq!(select.id, trace7_rules::id("whitespace").ok());
+    let Some(Interaction::InstallSites(sites)) = select.interaction else {
+        panic!("missing discounted sites")
+    };
+    assert!(sites.iter().any(|(name, fee)| name == "hq" && *fee == 0));
+    t.step();
+    if t.game.phase == Phase::Replace {
+        t.apply(Action::Answer(false));
+    }
+    assert_eq!(t.site(ice), t.site(upgrade));
+    assert_eq!(t.game.corp.credits, 7);
+}

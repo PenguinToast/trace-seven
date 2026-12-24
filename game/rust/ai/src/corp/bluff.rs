@@ -117,7 +117,6 @@ impl Seat<'_> {
             || text.scoring.is_some_and(|r| r.cost_restriction.is_some())
             || text.modifiers.contains(&Modifier::InstallFaceup)
             || near_win(&self.view.runner, prizes::prize(id, false)? as i64)
-            || (!self.blocks_same_turn_score(p) && self.fast_from_hand(p, cash))
         {
             return None;
         }
@@ -134,6 +133,21 @@ impl Seat<'_> {
                 .iter()
                 .any(|(id, n)| *n > 0 && id.card().kind == Kind::Asset)
         {
+            return None;
+        }
+        // Holding the scoring package leaves this click free. Count a
+        // legal credit or installed payout without spending either card
+        // or relying on an asset surviving another Runner turn.
+        let gain = self
+            .view
+            .offers
+            .iter()
+            .filter(|a| matches!(a.kind, "credit" | "ability"))
+            .map(|a| self.cash_gain(a))
+            .max()
+            .unwrap_or_default()
+            .max(0);
+        if !self.blocks_same_turn_score(p) && self.fast_from_hand(p, self.credits + gain) {
             return None;
         }
         Some(74)
@@ -298,6 +312,45 @@ mod tests {
         t.next_turn();
         t.turn(3);
         assert_eq!(t.game.corp.points, 2);
+    }
+
+    #[test]
+    fn bank_the_last_credit_instead_of_exposing_a_fast_score() {
+        let mut t = Office::standard();
+        t.identity("haas_bioroid_precision_design");
+        t.own = registered("spar-hb");
+        t.live("nico_campaign", "new");
+        t.put("ansel_1_0", "hq");
+        t.put("bran_1_0", "hq");
+        t.rig("abaasy");
+        t.rig("begemot");
+        t.game.runner.credits = 13;
+        t.game.corp.points = 1;
+        t.next_turn();
+        t.game.corp.clicks = 1;
+        t.game.corp.credits = 5;
+        let prize = t.add("project_ingatan");
+        t.add("nanomanagement");
+        t.add("send_a_message");
+        t.add("send_a_message");
+        let bluff = |t: &Office| {
+            let v = t.observe();
+            let seat = crate::Seat::new(&v, &t.memory, t.context());
+            let offer = v
+                .offers
+                .iter()
+                .find(|a| a.card == t.handle(prize) && a.server.as_deref() == Some("new"))
+                .unwrap();
+            seat.quiet_install(offer, seat.server("new"))
+        };
+        assert!(bluff(&t).is_some());
+        t.game.corp.credits = 6;
+        assert!(bluff(&t).is_none());
+        assert_eq!(t.act().kind, "credit");
+        assert!(t.in_hq(prize));
+        t.next_turn();
+        t.turn(3);
+        assert!(t.scored(prize));
     }
 
     #[test]
