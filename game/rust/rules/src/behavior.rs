@@ -1429,6 +1429,18 @@ impl Actions for Resolution<'_> {
     }
 
     fn remove_from_game(&mut self, reason: crate::cards::Removal) -> Result<()> {
+        // An earlier reaction can uninstall this very copy and replace
+        // its destination with removal. Its queued cleanup is then done.
+        if reason == crate::cards::Removal::Cleanup
+            && self
+                .game
+                .player(self.owner)
+                .removed
+                .iter()
+                .any(|p| p.uid == self.source && p.faceup)
+        {
+            return Ok(());
+        }
         self.game.remove_with_reason(self.source, reason)
     }
 }

@@ -382,6 +382,27 @@ fn adding_an_agenda_after_drawing_does_not_pay_its_score_income() {
 }
 
 #[test]
+fn scoring_trash_and_queued_removal_can_target_the_same_program() {
+    for target in ["nanuq", "corroder"] {
+        let mut position = setup("sds_drone_deployment");
+        position["rig"] = json!(["nanuq", "corroder"]);
+        let mut b = score_position(position);
+        let copy = installed(&b, "nanuq").unwrap().uid;
+        pick(&mut b, target);
+        assert!(installed(&b, "nanuq").is_none());
+        let [removed] = b.game.runner.removed.as_slice() else {
+            panic!("expected one removal");
+        };
+        assert_eq!(removed.uid, copy);
+        assert_eq!(installed(&b, "corroder").is_some(), target == "nanuq");
+        assert_eq!(
+            b.game.runner.discard.len(),
+            usize::from(target == "corroder")
+        );
+    }
+}
+
+#[test]
 fn mandatory_trashes_and_the_two_halves_of_an_optional_exchange() {
     let mut azef = score("azef_protocol");
     pick(&mut azef, "eli_1_0");
