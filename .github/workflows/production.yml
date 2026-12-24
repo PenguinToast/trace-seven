@@ -401,6 +401,9 @@ jobs:
       - name: Check candidate assets on both public CDNs
         if: steps.static-publish.outputs.active == 'true'
         run: python3 -B game/deploy/check_public_media.py --pre-cutover "$RUNNER_TEMP/trace7-static-manifest.json"
+      - name: Verify pinned browser routes before promotion
+        if: steps.static-publish.outputs.active == 'true'
+        run: python3 -B game/deploy/check_public_media.py --browser-routes "$RUNNER_TEMP/trace7-static-manifest.json"
       - name: Deploy tested image to Trace Seven
         id: deploy
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only

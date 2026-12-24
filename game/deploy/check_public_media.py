@@ -1,7 +1,8 @@
 """Verify sampled native CDN responses on both Trace Seven domains.
 
 Before deployment, pass --pre-cutover and a candidate's combined static manifest
-(including /game.js and /game.css). After deployment, pass the CI handoff media
+(including /game.js and /game.css), then --browser-routes on the same manifest
+to authorize promotion. After deployment, pass the CI handoff media
 manifest or combined manifest to also verify actual HTML, SRI and icons.
 No credentials, player data, historical URLs or Worker-specific headers are used.
 """
@@ -11,9 +12,12 @@ import http.client
 import json
 import re
 import sys
+import time
 from pathlib import Path, PurePosixPath
 
-from check_public_assets import BUNDLE_LIMITS, MAX_OBJECT, MIME, SITES, Site, check_bundles, check_object
+from browser_files import LAZY_LIMITS
+from check_public_assets import MAX_OBJECT, MIME, SITES, Site, check_bundles, check_object
+from media_handoff import BROWSER_LIMITS, PREVIOUS_ROUTES, manifest
 
 
 TYPES = {"jpg": {"image/jpeg"}, "jpeg": {"image/jpeg"}, "png": {"image/png"}, "webp": {"image/webp"},
@@ -27,8 +31,10 @@ def canonical(asset):
         raise ValueError("Invalid static manifest path")
     ext = PurePosixPath(path).suffix[1:]
     sha = asset["sha256"]
-    if ((ext not in TYPES and path[1:] not in MIME) or not re.fullmatch(r"[a-f0-9]{64}", sha)
-            or type(asset["size"]) is not int or not 0 < asset["size"] <= BUNDLE_LIMITS.get(path[1:], MAX_OBJECT)):
+    limit = BROWSER_LIMITS.get(path[1:].removeprefix("previous/"))
+    if ((limit is None and (ext not in TYPES or path.startswith(("/previous/", "/packs/"))))
+            or not re.fullmatch(r"[a-f0-9]{64}", sha)
+            or type(asset["size"]) is not int or not 0 < asset["size"] <= (limit or MAX_OBJECT)):
         raise ValueError("Invalid static manifest entry")
     return f"/static/{sha}.{ext}"
 
@@ -96,10 +102,47 @@ def require_cdn_hit(site, path, response, size):
     raise ValueError(f"{path} was not observed as a served CDN cache hit")
 
 
+def optional_url(name, asset):
+    key, ext = name.removeprefix("packs/").rsplit(".", 1)
+    directory = "modules" if ext == "js" else "packs"
+    return f"/{directory}/{key}/{asset['sha256']}.{ext}"
+
+
+def check_browser_file(site, name, asset, path):
+    types = MIME.get(name) or (MIME["game.js"] if name.endswith(".js") else {"application/json"})
+    return check_object(site, path, asset["size"], asset["sha256"], types,
+                        limit=BROWSER_LIMITS[name])
+
+
+def check_browser_routes(origin, assets):
+    # A lazy import is made by the tab's original script. Check its actual
+    # URL, including the cache-busting form used on module load failures.
+    checked = set()
+    with Site(origin) as site:
+        for asset in assets:
+            name = asset["path"][1:].removeprefix("previous/")
+            if name not in LAZY_LIMITS:
+                continue
+            path = optional_url(name, asset)
+            if path in checked:
+                continue
+            check_browser_file(site, name, asset, path)
+            if name.endswith(".js"):
+                check_browser_file(site, name, asset, path + "?retry=1")
+            checked.add(path)
+    return len(checked)
+
+
 def check_site(origin, assets, *, pre_cutover=False):
     routes = {canonical(a) for a in assets}
     bundles = {a["path"][1:]: (a["sha256"], a["size"]) for a in assets if a["path"][1:] in MIME}
-    media = [a for a in assets if a["path"][1:] not in MIME]
+    lazy = {a["path"][1:]: a for a in assets if a["path"][1:] in LAZY_LIMITS}
+    previous = {a["path"]: a for a in assets if a["path"] in PREVIOUS_ROUTES}
+    if (lazy or previous) and lazy.keys() != LAZY_LIMITS.keys():
+        raise ValueError("Incomplete browser module or language pack set")
+    if previous and previous.keys() != PREVIOUS_ROUTES:
+        raise ValueError("Incomplete outgoing browser generation")
+    media = [a for a in assets if a["path"][1:] not in BROWSER_LIMITS and a["path"] not in previous]
     selected = samples(media)
     if not {"jpg", "webp", "png", "svg", "ico", "ttf", "txt", "mp3"} <= {ext for _, ext in selected}:
         raise ValueError("The release manifest is missing an expected game media type")
@@ -107,6 +150,14 @@ def check_site(origin, assets, *, pre_cutover=False):
         raise ValueError("The release manifest is missing an expected game media family")
     with Site(origin) as site:
         check_bundles(site, bundles or None, pre_cutover=pre_cutover)
+        # These can be requested for the first time long after a tab opens.
+        # Check every candidate pin while the outgoing HTML is still live.
+        checked = set()
+        for asset in (*lazy.values(), *previous.values()):
+            path = canonical(asset)
+            if path not in checked:
+                check_browser_file(site, asset["path"][1:].removeprefix("previous/"), asset, path)
+                checked.add(path)
         checked_hit = False
         for (kind, ext), asset in selected.items():
             path = canonical(asset)
@@ -139,19 +190,58 @@ def check_site(origin, assets, *, pre_cutover=False):
     return len(selected)
 
 
+def wait_for_routes(origins, assets, *, seconds=1800):
+    # Only the initial two-generation seed needs an edge configuration
+    # change. Do not promote until *both* hosts can serve the new URLs.
+    if not set(LAZY_LIMITS) <= {a["path"][1:] for a in assets}:
+        raise ValueError("Missing pinned browser files")
+    probe = next(a for a in assets if a["path"] == "/packs/pages.js")
+    deadline = time.monotonic() + seconds
+    pending = set(origins)
+    while pending:
+        for origin in sorted(pending):
+            try:
+                # The outgoing game cannot yet serve the candidate's module.
+                # Poll just this URL while the edge rule is rolling out.
+                if seconds:
+                    with Site(origin) as site:
+                        check_browser_file(site, "packs/pages.js", probe, optional_url("packs/pages.js", probe))
+                count = check_browser_routes(origin, assets)
+            except (OSError, ValueError, http.client.HTTPException) as error:
+                if time.monotonic() >= deadline:
+                    raise
+                print(f"Waiting for {origin} browser routes: {error}", flush=True)
+            else:
+                print(f"{origin} verified {count} pinned browser routes.", flush=True)
+                pending.remove(origin)
+        if pending:
+            time.sleep(15)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
-    parser.add_argument("--pre-cutover", action="store_true", help="verify candidate files before the game serves its HTML")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--pre-cutover", action="store_true", help="verify flat objects before the game serves its HTML")
+    mode.add_argument("--browser-routes", action="store_true", help="verify all browser import URLs before promotion")
     parser.add_argument("--site", choices=SITES, help="optionally check just one of the two public origins")
     args = parser.parse_args()
-    data = json.loads(args.manifest.read_bytes())
+    raw = args.manifest.read_bytes()
+    data = json.loads(raw)
     if data["version"] != 1 or not isinstance(data["assets"], list):
         raise ValueError("Expected a version 1 static asset manifest")
-    for site in (args.site,) if args.site else SITES:
+    origins = (args.site,) if args.site else SITES
+    if args.browser_routes:
+        manifest(raw, bundles=True)
+        seed = any(a["path"] in PREVIOUS_ROUTES for a in data["assets"])
+        wait_for_routes(origins, data["assets"], seconds=1800 if seed else 0)
+        return
+    for site in origins:
         count = check_site(site, data["assets"], pre_cutover=args.pre_cutover)
         stage = "candidate URLs" if args.pre_cutover else "live game references"
-        print(f"{site} verified {stage}, both bundles and {count} media samples.")
+        print(f"{site} verified {stage}, both bundles and {count} media samples.", flush=True)
+    if not args.pre_cutover and any(a["path"].startswith("/packs/") for a in data["assets"]):
+        wait_for_routes(origins, data["assets"], seconds=0)
 
 
 if __name__ == "__main__":

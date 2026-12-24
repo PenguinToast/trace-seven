@@ -149,7 +149,12 @@ class Store:
                 path = entry.findtext("{*}Key")
                 if (not path or not path.startswith("static/") or path[7:] in result or not FINGERPRINT.fullmatch(path[7:])):
                     raise BundleError("Unexpected or duplicate R2 media key.")
-                result[path[7:]] = (int(entry.findtext("{*}Size")), entry.findtext("{*}ETag", "").strip('"'))
+                # Never turn a malformed quoted validator into a matching
+                # fingerprint. A mismatch requires a full object readback.
+                etag = entry.findtext("{*}ETag", "")
+                if STRONG_ETAG.fullmatch(etag):
+                    etag = etag[1:-1]
+                result[path[7:]] = (int(entry.findtext("{*}Size")), etag)
             if root.findtext("{*}IsTruncated") == "false":
                 return result
             token = root.findtext("{*}NextContinuationToken")

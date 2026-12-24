@@ -11,14 +11,17 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from bundle_image import Bundle, BundleError
+from browser_files import LAZY_LIMITS
+from bundle_image import Bundle, BundleError, manifest_proof
 from check_media_layers import check as check_layers
 from media_handoff import bounded_file, fingerprint, git_path, manifest, pack, read_handoff
 from media_store import PRIVATE, PUBLIC, PUBLIC_CACHE, Store
-from publish_media import checkout_missing, inspect, main, manifest_key, register, release_assets, update
+from publish_media import (ORIGIN_RELEASE, checkout_missing, inspect, main,
+                           manifest_key, register, release_assets, update)
 
 
 CANDIDATE = "sha256:" + "1" * 64
+ORIGIN = ORIGIN_RELEASE["digest"]
 
 
 def entry(path, body):
@@ -36,14 +39,16 @@ def encode(items):
 class Fake:
     def __init__(self):
         self.files, self.puts, self.gets = {}, [], []
+        self.types = {}
 
     def create(self, path, body, mime):
         self.puts.append(path)
         self.files.setdefault(path, body)
+        self.types.setdefault(path, mime)
 
-    def get(self, path, _, **kwargs):
+    def get(self, path, _, *, optional=False):
         self.gets.append(path)
-        return self.files[path]
+        return self.files.get(path) if optional else self.files[path]
 
     def catalog(self):
         return {k[7:]: (len(v), fingerprint(v)) for k, v in self.files.items() if k.startswith("static/")}
@@ -54,7 +59,7 @@ class MediaTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         base = Path(self.tmp.name)
-        self.repo, self.handoff = base/"repo", base/"handoff"
+        self.repo, self.handoff = base/"repo", base/"media-handoff"
         (self.repo/"game/public").mkdir(parents=True)
         self.voice, self.face = entry("/voice/r1-a.mp3", b"voice"), entry("/system/face.svg", b"<svg/>")
         path = self.repo/git_path(self.voice)
@@ -163,9 +168,12 @@ class MediaTest(unittest.TestCase):
     def test_incompatible_retention_worker_blocks_planning(self):
         env = {"RUNNER_TEMP": str(self.repo.parent), "GITHUB_WORKSPACE": str(self.repo),
                "GITHUB_RUN_NUMBER": "112", "GITHUB_RUN_ATTEMPT": "2", "RELEASE_DIGEST": CANDIDATE}
-        with patch.dict(os.environ, env), patch("publish_media.Store"), \
+        # Rebuilding the real process environment drops empty Git config
+        # values on Windows. Keep the simulated runner entirely in Python.
+        with patch.object(os, "environ", env), patch("publish_media.Store"), \
                 patch("publish_media.release_client", return_value=(None, None)), \
                 patch("publish_media.release_digests", return_value=[CANDIDATE]), \
+                patch("publish_media.bridge_selection", return_value=(False, None)), \
                 patch("publish_media.release_assets", return_value=(self.raw, self.assets, self.index, self.bundle_bytes)), \
                 patch("publish_media.subprocess.run", return_value=subprocess.CompletedProcess([], 1)) as worker:
             with self.assertRaisesRegex(BundleError, "retention worker"):
@@ -225,6 +233,159 @@ class MediaTest(unittest.TestCase):
         (self.handoff / "media-manifest.json").write_bytes(self.media_raw + b" ")
         with self.assertRaisesRegex(BundleError, "handoff differs"):
             release_assets(self.handoff, CANDIDATE, lambda _: (self.proof, self.bundles))
+
+    def test_upgrade_publishes_only_missing_lazy_files_as_flat_verified_objects(self):
+        store = Fake()
+        self.update(store, list(self.assets))
+        prior = self.raw
+        store.gets.clear()
+        store.puts.clear()
+        lazy = []
+        for name in LAZY_LIMITS:
+            body = json.dumps(name).encode()
+            lazy.append(Bundle(name, hashlib.sha256(body).hexdigest(), body))
+        candidate = "sha256:" + "2" * 64
+        raw, assets, index, bodies = release_assets(
+            self.handoff, candidate, lambda _: (self.proof, self.bundles + lazy))
+        missing = inspect(store, assets, index, [prior])
+        self.assertEqual(store.gets, [])
+        self.assertEqual(set(missing), {item.key for item in lazy})
+        update(store, self.controls, raw, assets, index, missing, self.handoff, self.repo,
+               113, 1, candidate, bodies)
+        paths = {"static/" + item.key for item in lazy}
+        self.assertCountEqual(store.puts, paths)
+        self.assertCountEqual(store.gets, paths)
+        for item in lazy:
+            path = "static/" + item.key
+            self.assertRegex(path, r"^static/[a-f0-9]{64}\.(js|json)$")
+            self.assertEqual(assets[item.key]["path"], "/" + item.name)
+            self.assertEqual(store.files[path], item.body)
+            mime = "text/javascript; charset=utf-8" if item.name.endswith(".js") else "application/json"
+            self.assertEqual(store.types[path], mime)
+        store.gets.clear()
+        self.assertEqual(inspect(store, assets, index, [raw]), [])
+        self.assertEqual(store.gets, [])
+        pack = next(item for item in lazy if item.name == "packs/locale-ca.json")
+        store.files["static/" + pack.key] = b"!" * len(pack.body)
+        with self.assertRaisesRegex(BundleError, "differ"):
+            inspect(store, assets, index, [raw])
+        self.assertEqual(store.gets, ["static/" + pack.key])
+
+    def bridge_fixture(self):
+        def image(version):
+            bundles = []
+            for name in ("game.js", "game.css", *LAZY_LIMITS):
+                body = name.encode() if name == "game.css" else (name + version).encode()
+                bundles.append(Bundle(name, hashlib.sha256(body).hexdigest(), body))
+            return bundles
+
+        old = image("296")
+        # The outgoing release had a different media catalog. Reconstruct
+        # its media-only proof from its own immutable manifest, not this build.
+        self.origin_raw = encode([entry("/game.css", old[1].body), entry("/game.js", old[0].body), self.voice])
+        self.controls.files[manifest_key(ORIGIN)] = self.origin_raw
+        self.images = {ORIGIN: (manifest_proof(encode([self.voice])), old),
+                       CANDIDATE: (self.proof, image("new"))}
+        self.public = Fake()
+        self.plan = self.repo.parent / "media-plan.json"
+
+    def phase(self, phase, run, ready, digests, *, pending=None, attempt=1, digest=CANDIDATE):
+        record = json.dumps({"version": 1, "ready": ready, "pending": pending}).encode()
+        self.controls.read_ready = lambda: (record, '"receipt"') if ready or pending else (None, None)
+        env = {"RUNNER_TEMP": str(self.repo.parent), "GITHUB_WORKSPACE": str(self.repo),
+               "GITHUB_RUN_NUMBER": str(run), "GITHUB_RUN_ATTEMPT": str(attempt), "RELEASE_DIGEST": digest,
+               "GITHUB_OUTPUT": str(self.repo.parent / "output")}
+        with patch.object(os, "environ", env), patch("publish_media.Store", side_effect=[self.public, self.controls]), \
+                patch("publish_media.release_client", return_value=(None, None)), \
+                patch("publish_media.release_digests", return_value=digests), \
+                patch("publish_media.read_static_files", side_effect=self.images.__getitem__) as read, \
+                patch("publish_media.check_retention"):
+            main(phase)
+        return [call.args[0] for call in read.call_args_list]
+
+    def test_unready_replacement_and_its_successful_rerun_keep_the_outgoing_browser(self):
+        self.bridge_fixture()
+        failed = {"run": 297, "commit": "a" * 40, "digest": "sha256:" + "a" * 64}
+        replacement = {"run": 298, "commit": "b" * 40, "digest": CANDIDATE}
+        # A failed rollout already replaced both the intent and Deployment.
+        digests = [failed["digest"], CANDIDATE]
+        self.assertEqual(self.phase("plan", 298, ORIGIN_RELEASE, digests, pending=failed), [CANDIDATE, ORIGIN])
+        self.assertEqual(json.loads(self.plan.read_bytes())["previous"], ORIGIN)
+        # Even a late Ready receipt between phases cannot change the plan.
+        self.assertEqual(self.phase("publish", 298, failed, digests), [CANDIDATE, ORIGIN])
+        combined = self.controls.files[manifest_key(CANDIDATE)]
+        records = json.loads(combined)["assets"]
+        self.assertEqual(len(records), 2 + 68 * 2)
+        previous = {i["path"]: i for i in records if i["path"].startswith("/previous/")}
+        self.assertEqual(len(previous), 68)
+        for bundle in self.images[ORIGIN][1]:
+            self.assertEqual(key(previous["/previous/" + bundle.name]), bundle.key)
+            self.assertEqual(self.public.files["static/" + bundle.key], bundle.body)
+        self.assertEqual(len(self.public.puts), len(records) - 1)  # shared CSS
+        self.public.puts.clear()
+        for phase in ("plan", "publish"):
+            self.assertEqual(self.phase(phase, 298, replacement, [CANDIDATE], attempt=2), [CANDIDATE, ORIGIN])
+        self.assertEqual(self.controls.files[manifest_key(CANDIDATE)], combined)
+        self.assertEqual(self.controls.files[manifest_key(ORIGIN)], self.origin_raw)
+        self.assertNotIn(manifest_key(ORIGIN), self.controls.puts)
+        self.assertEqual(self.public.puts, [])
+
+        # A later ordinary deployment has no dependency on the old image or manifest.
+        next_digest = "sha256:" + "c" * 64
+        self.images = {next_digest: self.images[CANDIDATE]}
+        self.controls.gets.clear()
+        for phase in ("plan", "publish"):
+            self.assertEqual(self.phase(phase, 299, replacement, [CANDIDATE, next_digest],
+                                        digest=next_digest), [next_digest])
+        self.assertNotIn(manifest_key(ORIGIN), self.controls.gets)
+        self.assertNotIn(b"/previous/", self.controls.files[manifest_key(next_digest)])
+
+    def test_bridge_refuses_missing_or_altered_original_static_manifest_before_upload(self):
+        self.bridge_fixture()
+        digests = [ORIGIN, CANDIDATE]
+        for path in ("/game.js", "/game.css", self.voice["path"]):
+            rows = json.loads(self.origin_raw)["assets"]
+            self.controls.files[manifest_key(ORIGIN)] = encode([
+                dict(row, sha256="0" * 64) if row["path"] == path else row for row in rows])
+            with self.subTest(path=path), self.assertRaisesRegex(BundleError, "differ"):
+                self.phase("plan", 297, ORIGIN_RELEASE, digests)
+        del self.controls.files[manifest_key(ORIGIN)]
+        with self.assertRaisesRegex(BundleError, "Missing immutable"):
+            self.phase("plan", 297, ORIGIN_RELEASE, digests)
+        self.assertFalse(self.plan.exists() or self.controls.puts or self.public.puts)
+
+    def test_initial_bridge_rechecks_the_pinned_image_before_registration(self):
+        self.bridge_fixture()
+        digests = [ORIGIN, CANDIDATE]
+        self.assertEqual(self.phase("plan", 297, ORIGIN_RELEASE, digests), [CANDIDATE, ORIGIN])
+        proof, files = self.images[ORIGIN]
+        for invalid in ((self.proof, files), (proof, files[:-1])):
+            self.images[ORIGIN] = invalid
+            with self.assertRaises(BundleError):
+                self.phase("publish", 297, ORIGIN_RELEASE, digests)
+        self.assertFalse(self.controls.puts or self.public.puts)
+        self.images[ORIGIN] = proof, files
+        self.assertEqual(self.phase("publish", 297, ORIGIN_RELEASE, digests), [CANDIDATE, ORIGIN])
+        self.assertIn(b'"/previous/game.js"', self.controls.files[manifest_key(CANDIDATE)])
+        self.controls.files[manifest_key(CANDIDATE)] = self.raw
+        with self.assertRaisesRegex(BundleError, "candidate differs"):
+            self.phase("plan", 297, ORIGIN_RELEASE, digests, attempt=2)
+
+    def test_bridge_supersession_and_changes_to_the_required_generation_fail_closed(self):
+        self.bridge_fixture()
+        newer = {"run": 297, "commit": "b" * 40, "digest": "sha256:" + "b" * 64}
+        self.assertEqual(self.phase("plan", 297, ORIGIN_RELEASE, []), [])
+        self.assertEqual(self.phase("plan", 297, ORIGIN_RELEASE, [ORIGIN, CANDIDATE],
+                                    pending=dict(newer, run=298)), [])
+        for invalid in (None, dict(ORIGIN_RELEASE, run=295), dict(ORIGIN_RELEASE, digest=newer["digest"])):
+            with self.subTest(ready=invalid), self.assertRaisesRegex(BundleError, "recovery record"):
+                self.phase("plan", 297, invalid, [ORIGIN, CANDIDATE])
+        self.assertFalse(self.plan.exists())
+        self.phase("plan", 298, newer, [newer["digest"], CANDIDATE])
+        self.assertIsNone(json.loads(self.plan.read_bytes())["previous"])
+        with self.assertRaisesRegex(BundleError, "Replan"):
+            self.phase("publish", 298, newer, [ORIGIN, CANDIDATE])
+        self.assertFalse(self.controls.puts or self.public.puts)
 
     def test_layer_audit_checks_image_binding_and_absence_of_media_bytes(self):
         def archive(items):
@@ -334,6 +495,23 @@ class MediaTest(unittest.TestCase):
         pages.extend([listing(k, True),listing(k2, True)])
         with self.assertRaisesRegex(BundleError, "pagination"):
             store.catalog()
+
+    def test_public_inventory_accepts_flat_json_but_never_repairs_a_malformed_etag(self):
+        name = key(entry("/packs/locale-ca.json", b"{}"))
+        tag = fingerprint(b"{}")
+        store = Store.__new__(Store)
+        def listing(path, etag):
+            xml = (f"<ListBucketResult><Prefix>static/</Prefix><IsTruncated>false</IsTruncated>"
+                   f"<Contents><Key>static/{path}</Key><Size>2</Size><ETag>{etag}</ETag></Contents>"
+                   "</ListBucketResult>")
+            with patch.object(store, "request", return_value=(200, xml.encode())):
+                return store.catalog()
+        self.assertEqual(listing(name, f'"{tag}"'), {name: (2, tag)})
+        for invalid in (f'"{tag}', f'""{tag}""', f'W/"{tag}"'):
+            self.assertNotEqual(listing(name, invalid)[name], (2, tag))
+        for unsafe in ("packs/" + name, name + ".js", name.upper(), name + "?v=1", name[:-4] + "html"):
+            with self.subTest(unsafe=unsafe), self.assertRaisesRegex(BundleError, "media key"):
+                listing(unsafe, f'"{tag}"')
 
     def test_sparse_checkout_checks_revision_and_fetches_only_declared_git_paths(self):
         def git(*args):

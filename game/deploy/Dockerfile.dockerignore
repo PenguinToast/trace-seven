@@ -140,4 +140,5 @@ game/league.ts
 !game/deploy/media_handoff.py
 !game/deploy/media_limits.py
 !game/deploy/bundle_image.py
+!game/deploy/browser_files.py
 !game/deploy/check_public_assets.py

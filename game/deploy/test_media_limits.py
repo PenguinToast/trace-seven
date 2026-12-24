@@ -4,6 +4,7 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
+from browser_files import LAZY_LIMITS
 from bundle_image import BundleError
 from media_handoff import fingerprint, manifest
 from media_limits import MAX_ASSETS, MAX_MANIFEST
@@ -11,22 +12,72 @@ from media_store import Store
 from publish_media import inspect
 
 
+def entry(name, size=1):
+    return {"path": "/" + name, "sha256": hashlib.sha256(name.encode()).hexdigest(), "size": size}
+
+
+def parse(rows, bundles=True):
+    raw = json.dumps({"version": 1, "assets": rows}, separators=(",", ":")).encode()
+    return manifest(raw, bundles=bundles)
+
+
 class MediaLimitTest(unittest.TestCase):
+    def test_only_combined_manifests_admit_complete_bounded_browser_files(self):
+        main = [entry("game.js"), entry("game.css")]
+        lazy = [entry(name, 8 * 1024**2) for name in LAZY_LIMITS]
+        self.assertEqual(len(parse(main)), 2)
+        self.assertEqual(len(parse(main + lazy)), 68)
+        for row in lazy:
+            with self.subTest(path=row["path"]), self.assertRaises(BundleError):
+                parse([row], bundles=False)
+        for missing in ("game.css", "packs/pages.js", "packs/locale-ca.json"):
+            with self.subTest(missing=missing), self.assertRaises(BundleError):
+                parse([row for row in main + lazy if row["path"] != "/" + missing])
+        for name in ("packs/pages.js", "packs/locale-ca.json"):
+            with self.subTest(oversized=name), self.assertRaises(BundleError):
+                parse([dict(row, size=row["size"] + 1) if row["path"] == "/" + name else row
+                       for row in main + lazy])
+        for name in ("packs/unknown.json", "packs/locale-en.json", "locale-ca.json", "packs/pages.js",
+                     "packs/pages.js.svg", "packs/pages.json", "packs/locale-ca.js", "packs/../pages.js"):
+            with self.subTest(unexpected=name), self.assertRaises(BundleError):
+                parse(main + lazy + [entry(name)])
+
+    def test_bridge_requires_both_generations_even_when_their_objects_overlap(self):
+        names = ["game.js", "game.css", *LAZY_LIMITS]
+        current = [entry(name) for name in names]
+        previous = [entry("previous/" + name, (12 if name == "game.js" else 8) * 1024**2)
+                    for name in names]
+        bridge = current + previous
+        self.assertEqual(len(parse(bridge)), 136)
+        # Unchanged packs must still have both names but only one stored key.
+        aliases = [dict(row, path="/previous" + row["path"]) for row in current]
+        self.assertEqual(parse(current + aliases), parse(current))
+        for invalid in (current[:2] + previous, current + previous[:2], current[1:] + previous,
+                        current + previous[1:], current[:-1] + previous, current + aliases[:-1]):
+            with self.assertRaises(BundleError):
+                parse(invalid)
+        for row in previous:
+            with self.subTest(path=row["path"]), self.assertRaises(BundleError):
+                parse([row], bundles=False)
+        for path in ("/previous/game.js", "/previous/game.css", "/previous/packs/pages.js",
+                     "/previous/packs/locale-ca.json"):
+            with self.subTest(oversized=path), self.assertRaises(BundleError):
+                parse([dict(row, size=row["size"] + 1) if row["path"] == path else row for row in bridge])
+        for name in ("previous/packs/unknown.json", "previous/previous/game.js", "previous/banner.svg"):
+            with self.subTest(unexpected=name), self.assertRaises(BundleError):
+                parse(bridge + [entry(name)])
+
     def test_combined_limit_counts_bundles_and_aliases(self):
-        def entry(path):
+        def alias(path):
             return {"path": path, "sha256": "a" * 64, "size": 1}
 
-        rows = [entry("/game.css"), entry("/game.js")]
-        rows.extend(entry(f"/historical/hd/en/{i:06}.svg") for i in range(MAX_ASSETS - 2))
+        rows = [alias("/game.css"), alias("/game.js")]
+        rows.extend(alias(f"/historical/hd/en/{i:06}.svg") for i in range(MAX_ASSETS - 2))
 
-        def parse():
-            raw = json.dumps({"version": 1, "assets": rows}, separators=(",", ":")).encode()
-            return manifest(raw, bundles=True)
-
-        self.assertEqual(len(parse()), 3)
-        rows.append(entry("/historical/hd/fr/000000.svg"))
+        self.assertEqual(len(parse(rows)), 3)
+        rows.append(alias("/historical/hd/fr/000000.svg"))
         with self.assertRaises(BundleError):
-            parse()
+            parse(rows)
         with self.assertRaisesRegex(BundleError, "manifest size"):
             manifest(b" " * (MAX_MANIFEST + 1))
 

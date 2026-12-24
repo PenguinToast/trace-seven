@@ -65,6 +65,24 @@ tests exercise pinned forks and replay cursors across pruned tails.
   --bin trace7-server native::admin::tests::directory::pinned:: -- --ignored
 ```
 
+## Routine rolling updates
+
+Start the new game and verify its readiness before retiring the previous pod. Preserve the proxy path for established WebSockets and HTTP requests throughout the [application drain](../SERVING.md#changing-replicas-during-play). Readiness alone cannot show that an accepted command reached its player.
+
+From `game/`, run `node rust/checkHosted.mjs` with the current release binaries and PostgreSQL tools. The isolated drill sends SIGTERM with a profile request still uploading and a player's decision crossing the restart notice. It checks the ordered replies, restart close, saved profile and exact receipt replay on the replacement. The [shutdown test](../rust/server/src/native/testdb/hosting/shutdown.rs) separately blocks a transaction while an idle peer reconnects.
+
+Run [the browser handoff audit](../tests/audit/rollout.mjs) with the [responsive checks](../CHECKS.md#responsive-ui-checks). It delays the new greeting and watch reply, loses an acknowledgement, interrupts a profile read, keeps an unsent draft and submits lobby and spectator chat during the switch. Check both domains, the public guest WebSocket release, the writer's Ready receipt, browser errors and write rejections after promotion.
+
+### Browser files during a rollout
+
+The [publisher](publish_media.py) reads each digest-pinned image without starting it. It verifies the shell's main script, stylesheet and three module hashes, each module's main import and the 63 JSON hashes embedded in the main script. Keep [the file list](browser_files.py), the edge rules and the runner's retention parser in sync. An incomplete generation stops promotion.
+
+Release 296 is the last image whose private manifest lacks optional downloads. The transition uses its verified Ready identity and checks its original media proof and bundle hashes. The new manifest also records that outgoing generation under `/previous/`. That prefix is private inventory metadata. Both generations use the normal public URLs. A retry reconstructs the same manifest even after Ready. Later releases use the 30-day public retention of browser files.
+
+1. Install the updated retention parser and enable flat `/static/<sha256>.json` objects on both domains. Keep module and pack requests on the game until the first seed passes **Check candidate assets on both public CDNs**.
+2. During **Verify pinned browser routes before promotion**, enable the edge rewrites for the supported module and pack names. This step allows 30 minutes for the initial switch. It verifies actual bytes, media types and caching through both domains, including numbered module retries and the outgoing generation. Leave the current game serving if the check fails.
+3. Subsequent releases check the same paths before promotion without the transition wait. After promotion, pass the combined manifest to `check_public_media.py` to verify the live HTML, browser imports and sampled media together.
+
 ## Upgrade to schema 29
 
 ### Hosted rolling handoff

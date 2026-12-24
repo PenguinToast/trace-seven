@@ -1,9 +1,15 @@
 import base64
 import hashlib
+import io
+import json
+from pathlib import Path
+import subprocess
+import tarfile
 import unittest
 from unittest.mock import patch
 
-from bundle_image import verify_files
+from browser_files import LAZY_LIMITS, MODULES, PACKS
+from bundle_image import BundleError, GAME, GHCR, MANIFEST_PROOF, read_packs, read_static_files, verify_files
 from release_sources import release_digests
 from push_release import ApiError, IMAGE_REPOSITORY, INTENT
 
@@ -18,6 +24,33 @@ def files(js=b"console.log(1)\r\n", css=b"body{}\n"):
         return "sha256-" + base64.b64encode(bytes.fromhex(digest)).decode()
     html = f'<link rel="stylesheet" href="/static/{style}.css" integrity="{sri(style)}"><script type="module" src="/static/{script}.js" integrity="{sri(script)}"></script>'
     return {"index.html": html.encode(), "game.js": js, "game.css": css}
+
+
+def browser_files(change_pins=lambda pins: pins, previous_main=None):
+    packs = {key: json.dumps([key]).encode() for key in PACKS}
+    pins = json.dumps({key: hashlib.sha256(body).hexdigest() for key, body in packs.items()}, separators=(",", ":"))
+    image = files(f"const packs={change_pins(pins)};".encode())
+    image.update({f"packs/{key}.json": body for key, body in packs.items()})
+    main = previous_main or hashlib.sha256(image["game.js"]).hexdigest()
+    for name in MODULES:
+        module = f'import{{{name}}}from"/static/{main}.js";'.encode()
+        image[f"packs/{name}.js"] = module
+        image["index.html"] += f'<meta name="module-{name}" content="{hashlib.sha256(module).hexdigest()}">'.encode()
+    return image
+
+
+def pack_archive(output, image, extra=None):
+    with tarfile.open(fileobj=output, mode="w") as archive:
+        root = tarfile.TarInfo("packs")
+        root.type = tarfile.DIRTYPE
+        archive.addfile(root)
+        for name in LAZY_LIMITS:
+            if name in image:
+                member = tarfile.TarInfo(name)
+                member.size = len(image[name])
+                archive.addfile(member, io.BytesIO(image[name]))
+        if extra:
+            archive.addfile(extra, io.BytesIO(b"x"))
 
 
 def control(intent=(7, A), deployed=(7, A), init=A):
@@ -38,6 +71,74 @@ def control(intent=(7, A), deployed=(7, A), init=A):
 
 
 class BundleTests(unittest.TestCase):
+    def test_inspection_reads_only_a_tested_image_and_batches_its_lazy_files(self):
+        image = browser_files()
+        proof = b"1" * 64 + b"\n"
+        container = "2" * 64
+        def docker(args, *, stdout, **kwargs):
+            if args[1] == "create":
+                self.assertIn("--network=none", args)
+                self.assertEqual(args[-1], GHCR + "@" + A)
+                return subprocess.CompletedProcess(args, 0, container.encode())
+            if args[1] == "cp":
+                source, target = args[2:]
+                self.assertTrue(source.startswith(f"{container}:{GAME}/"))
+                file = source.removeprefix(f"{container}:{GAME}/")
+                if file == "public/packs":
+                    self.assertEqual(target, "-")
+                    pack_archive(stdout, image)
+                else:
+                    Path(target).write_bytes(proof if file == MANIFEST_PROOF else image[file.removeprefix("public/")])
+            else:
+                self.assertEqual(args, ["docker", "rm", "-v", container])
+            return subprocess.CompletedProcess(args, 0)
+        with patch("bundle_image.subprocess.run", side_effect=docker) as run:
+            actual, bundles = read_static_files(A)
+            self.assertEqual(run.call_count, 7)
+            self.assertEqual(actual, proof)
+            self.assertEqual(len(bundles), 68)
+            self.assertEqual({b.name: b.body for b in bundles}, {k: v for k, v in image.items() if k != "index.html"})
+            self.assertTrue(all(b.digest == hashlib.sha256(b.body).hexdigest() for b in bundles))
+            image.pop("packs/pages.js")
+            with self.assertRaises(BundleError):
+                read_static_files(A)
+            self.assertEqual(run.call_args.args[0], ["docker", "rm", "-v", container])
+
+    def test_lazy_hashes_belong_to_one_game_and_their_own_language_and_module(self):
+        good = browser_files()
+        html = good["index.html"]
+        for edited in (
+            {"packs/locale-ca.json": good["packs/locale-es.json"]},
+            {"packs/ai.js": good["packs/pages.js"]},
+            {"packs/extra.js": b"unexpected"},
+            {"packs/pages.js": b"x" * (LAZY_LIMITS["packs/pages.js"] + 1)},
+            {"index.html": html + html[html.rindex(b"<meta"):]},
+            {"index.html": html.replace(b"module-pages", b"module-other")},
+            browser_files(lambda pins: pins.replace("locale-ca", "locale-es")),
+            browser_files(lambda pins: pins + ";const duplicate=" + pins),
+            browser_files(previous_main="0" * 64),
+        ):
+            with self.assertRaises(BundleError):
+                verify_files({**good, **edited}, lazy=True)
+
+    def test_pack_copy_rejects_duplicates_links_and_paths_outside_the_allowlist(self):
+        image = browser_files()
+        for name, kind in (("packs/other.js", tarfile.REGTYPE), ("packs/../game.js", tarfile.REGTYPE),
+                           ("packs/pages.js", tarfile.REGTYPE), ("packs/ai.js", tarfile.SYMTYPE),
+                           ("packs/ai.js", tarfile.LNKTYPE)):
+            member = tarfile.TarInfo(name)
+            member.type = kind
+            if kind == tarfile.REGTYPE:
+                member.size = 1
+            else:
+                member.linkname = "../game.js"
+                image.pop(name, None)
+            stream = io.BytesIO()
+            pack_archive(stream, image, member)
+            stream.seek(0)
+            with self.subTest(name=name, kind=kind), self.assertRaises(BundleError):
+                read_packs(stream)
+
     def test_html_must_reference_the_exact_image_bytes_on_the_same_host(self):
         good = files()
         self.assertEqual([b.body for b in verify_files(good)], [good["game.js"], good["game.css"]])

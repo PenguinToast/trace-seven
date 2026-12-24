@@ -1,6 +1,6 @@
 # How Trace Seven serves a game
 
-In the [production image](deploy/Dockerfile), the browser uses the game origin for assets and play. Cloudflare serves fingerprinted media and the main JavaScript and CSS from its cache or R2. The [Rust server](rust/README.md#native-server) `trace7-server` handles pages, optional code and data, accounts and live games. PostgreSQL holds player and match state. The workshop can also request [public decklists](SECURITY.md#netrunnerdb-and-retekidb-links) directly from their providers.
+In the [production image](deploy/Dockerfile), the browser uses the game origin for assets and play. Cloudflare serves fingerprinted media, scripts, CSS and data packs from its cache or R2. The [Rust server](rust/README.md#native-server) `trace7-server` handles pages, accounts and live games. PostgreSQL holds player and match state. The workshop can also request [public decklists](SECURITY.md#netrunnerdb-and-retekidb-links) directly from their providers.
 
 Node builds the TypeScript browser client and runs the [ruling checks](rulingChecks.mjs) that supply evidence for the inspector. The [release workflow](deploy/README.md) uses a separate [Node client](deploy/check-native.mjs) to check the published routes, security headers and guest reconnects against two Rust replicas. The production container needs neither Node nor Bun. The historical TypeScript server remains available for [local comparisons](README.md#development-checks) on disposable databases.
 
@@ -9,25 +9,25 @@ Node builds the TypeScript browser client and runs the [ruling checks](rulingChe
 ```mermaid
 flowchart TD
     Browser["Player's browser"] <--> Edge["Cloudflare on the game domain"]
-    Edge -->|"Canonical /static/ URL"| Cache["CDN cache"]
+    Edge -->|"/static/ and rewritten /modules/ and /packs/ URLs"| Cache["CDN cache"]
     Cache -->|"Cache miss"| R2["Public R2 bucket · immutable bytes"]
     Edge <-->|"Cloudflare Tunnel"| Tunnel["cloudflared in DigitalOcean Kubernetes"]
-    Tunnel <-->|"HTTP and WebSockets via the game Service"| Proxy["nginx in each game pod · 8080"]
+    Tunnel <-->|"HTTP and WebSockets via the game Service"| Proxy["Envoy in each game pod · 8080"]
     Proxy <-->|"loopback · 4310"| Rust["trace7-server in the same pod"]
-    Rust -->|"Pages, packs and modules"| Files["Files in the release image"]
+    Rust -->|"Pages and local fallback files"| Files["Files in the release image"]
     Rust -->|"Named media requests"| Index["Read-only SQLite redirect index in the image"]
     Rust <-->|"Accounts, commands and replays"| PG[("PostgreSQL")]
 ```
 
-The [infrastructure template](https://github.com/PenguinToast/penguintoast-infrastructure/blob/726f609b3f1e1af4af129eba45c9749681d4227c/infrastructure/trace7/kubernetes/game-nginx.conf.tftpl) has one upstream and one catch-all location for the game hostnames. nginx handles forwarding headers, request size limits and WebSocket upgrades. It has no per-card routing rules. The [self-hosted example](deploy/nginx.conf) also terminates TLS.
+The [production Envoy configuration](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/kubernetes/game-envoy.yaml.tftpl) handles forwarding headers, request size limits and WebSocket upgrades. It has no per-card routing rules. The [self-hosted nginx example](deploy/nginx.conf) also terminates TLS.
 
 ### Opening a game
 
 1. `GET /skirmish` returns the game HTML. `/` has its own opening page. A bookmark such as `/match/abc` opens the game shell and grants no access to the board by itself. The [public guides](routes.ts) have separate pages and need no game connection.
-2. The HTML loads `/static/<sha256>.js` and `/static/<sha256>.css` with subresource integrity checks. The browser loads optional modules and data as needed, for example `/modules/pages/<sha256>.js` and `/packs/historical-fr/<sha256>.json`. The Rust server checks the requested hash against the file before allowing immutable caching. The historical pack maps print codes to image URLs. It contains no SVG bodies.
+2. The HTML loads `/static/<sha256>.js` and `/static/<sha256>.css` with subresource integrity checks. The browser loads optional modules and data as needed, for example `/modules/pages/<sha256>.js` and `/packs/historical-fr/<sha256>.json`. The historical pack maps print codes to image URLs. It contains no SVG bodies.
 3. For a French card the board can use `/historical/fr/01001.svg` and the inspector `/historical/hd/fr/01001.svg`. While the pack loads or if it fails, the server redirects the named URL to `/static/<sha256>.svg` with `307` and `Cache-Control: no-store`. Once the URL map arrives, new lookups use the fingerprint directly. Cards already on screen can keep their named URLs without reloading. The [notification worker](public/join-alerts.js) also relies on a named URL for its `/trace-192.png` icon.
 
-Only canonical, query-free `/static/` URLs go to R2. Requests for those URLs that reach `trace7-server` in production receive `404`. Game pods have no R2 credentials.
+On both domains the edge rewrites supported module and pack URLs to canonical, query-free `/static/<sha256>.<ext>` keys before routing to R2. Direct requests to the production Rust server for `/static/` return `404`. Game pods have no R2 credentials.
 
 In the `runtime` image, `media-redirects.sqlite` maps each exact public path to a 32-byte SHA-256 digest. The [Rust media handler](rust/assets/src/media.rs) opens it read-only through `rusqlite` with a 256 KiB page cache. It needs no database service or startup scan. Lookups happen after protocol checks and request limits. The browser’s `/manifest.json` describes the game build, and player data stays in PostgreSQL.
 
@@ -40,7 +40,7 @@ Use the shared loaders. Both reuse pending and successful downloads, verify SHA-
 - The [browser build](ui/bundle.ts) pins JSON pack hashes in the main script. [`loadPack`](browserData.ts) fetches each pack with a 30-second timeout.
 - The [HTML build](build.mjs) pins the `pages`, `ai` and `importReplay` module hashes. [`loadModule`](ui/loadModule.ts) loads a module with subresource integrity before importing its exports. It adds a numbered `?retry=` on subsequent attempts to avoid reusing a failed module request.
 
-The [HTTP handler](rust/assets/src/routes.rs) accepts that query only for modules. When an old tab requests a hash the serving pod no longer has, the handler returns 404. Reloading the page gets a matching set of hashes. Keep the integrity check on retries.
+The [HTTP handler](rust/assets/src/routes.rs) accepts that query only for modules and checks hashes against the local files. In production the edge maps retries to the original bytes. An open tab can fetch an older module or translation for the first time after its game pod has retired. Browser files remain public for 30 days after their last release reference. Keep the integrity check on retries. Local servers have only the current build.
 
 ### What a translated game downloads
 
@@ -54,6 +54,18 @@ The [browser catalog](browserPrintings.ts) uses short, published historical path
 ### Playing a turn
 
 Account operations such as `/api/profile` use HTTP. The [game client](ui/client.ts) opens a same-origin WebSocket at `/` and sends `hello`. A player sends a `move` message on that connection. The server checks the session, seat, branch, board revision and legal action, then commits the decision and retry receipt in PostgreSQL. Each replica sends authorized views to its own connected players. PostgreSQL notifications tell other replicas which state to reload without sending private boards through the notification channel. [Replay reads](rust/server/src/native/archive.rs) share at most two of the eight game connections on a replica.
+
+### Changing replicas during play
+
+For a routine deployment, bring up the replacement before withdrawing the old endpoint. Keep its proxy available to existing streams while Rust drains. A tab opts in with `handoff: true` in its greeting. On `restart`, it pauses new sends, keeps the current table and drafts mounted and replies with `restartAck`. WebSocket ordering puts commands already on the wire ahead of the acknowledgement. The server finishes those commands and sends their replies before closing that socket. An idle player can reconnect while another player waits for a write.
+
+After acknowledgement, the server sends 1001 (Going Away) and allows up to a second for the closing handshake. The restart notice already told the tab to reconnect promptly. Some WebKit clients treat 1012 as an abnormal close. Older clients without the handshake still use 1012 to distinguish a restart. Server metrics count both planned paths as restarts.
+
+The new socket authenticates again and reopens the player's current view before releasing waiting commands. Input collected during the pause keeps the chosen action, revision, branch and request ID. Only its first transmission uses the new connection ID. For an interrupted write the tab resends the original bytes, including the old connection ID, under the [retry ledger](SECURITY.md#retry-ledger). A replayed receipt alone cannot refresh a board. An invalid choice, an expired session or lost permission still requires a real response from the server.
+
+The [server](rust/server/src/main.rs) waits up to a second for pause acknowledgements. In parallel it finishes active HTTP requests for up to four seconds before stopping the account dispatcher. The total shutdown budget is six seconds. An older tab uses ordinary reconnect and receipt recovery. After eight seconds without a successful handoff the new tab shows the ordinary offline state. The tab never persists waiting commands across a reload or a player change.
+
+The client renews active chat subscriptions before sending a queued message and rechecks the account for changes from another tab. An upload can still be buffered at the proxy when the old game exits. The [profile client](ui/profile.ts) retries an interrupted account read or versioned profile save once after one second. The save uses the same account ID, version and payload. A concurrent or already committed save returns the current profile for reconciliation. Credential changes and tip claims never take this retry path.
 
 When the socket rejects the session, the [account screen](ui/account.tsx) refreshes the identity once. A second rejection pauses at **Retry** so a browser that cannot send the session cookie will not loop. The client counts an authentication message and the corresponding 4001 close once. An accepted `hello`, a sign-in change or an explicit retry resets this limit. Refreshing a guest token in another tab does not.
 
@@ -92,4 +104,4 @@ In the [example build](#example-from-build-baa3a659c), the unique media bodies t
 
 The [handoff](deploy/media_handoff.py) uses a public inventory to select missing generated files. The digest-pinned production image omits `media-manifest.json`. Its `media-manifest.sha256` contains 64 hexadecimal digits followed by a newline. The [publisher](deploy/publish_media.py) compares that value with the SHA-256 of the raw handoff manifest, rechecks the bucket, verifies sources and SHA-256 readbacks, and checks the final inventory. A previously admitted object with matching size and ETag can be reused. A missing required body stops promotion.
 
-The [release limits](deploy/media_limits.py) allow 200,000 logical routes including JS and CSS, 32 MiB per JSON manifest or handoff index, and 600,000 public objects across releases. The [per-object limits](deploy/check_public_assets.py) are 8 MiB for media and CSS and 12 MiB for JavaScript. These are validation bounds. See the [release workflow](README.md#release-workflow) for deployment and recovery.
+The [release limits](deploy/media_limits.py) allow 200,000 logical routes including browser files, 32 MiB per JSON manifest or handoff index, and 600,000 public objects across releases. The per-object limits are 12 MiB for [game.js](deploy/check_public_assets.py) and 8 MiB for every other file, including [optional scripts and packs](deploy/browser_files.py). See the [release workflow](README.md#release-workflow) for deployment and recovery.

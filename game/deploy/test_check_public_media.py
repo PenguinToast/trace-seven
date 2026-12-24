@@ -29,7 +29,12 @@ class CDN:
         sha = hashlib.sha256(body).hexdigest()
         self.assets.append(dict(path="/"+name, size=len(body), sha256=sha))
         path = "/static/"+sha+"."+ext
-        self.objects[path] = (next(iter(checker.MIME.get(name) or checker.TYPES[ext])), body)
+        key = name.removeprefix("previous/")
+        if key in checker.LAZY_LIMITS:
+            mime = "text/javascript" if ext == "js" else "application/json"
+        else:
+            mime = next(iter(checker.MIME.get(key) or checker.TYPES[ext]))
+        self.objects[path] = (mime, body)
         return path
 
     def integrity(self, i):
@@ -93,11 +98,73 @@ class AdmissionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs from its SHA-256"):
             self.check(pre_cutover=True)
 
+    def test_cold_open_uses_all_pinned_modules_and_packs_across_generations(self):
+        paths = {name: self.cdn.add(name) for name in checker.LAZY_LIMITS}
+        self.check(pre_cutover=True)
+        old = self.cdn.assets
+        self.cdn.assets = old[:len(self.cdn.paths)]
+        for name in checker.LAZY_LIMITS:
+            record = old[len(self.cdn.assets)]
+            body = ("new-" + name).encode()
+            updated = dict(record, sha256=hashlib.sha256(body).hexdigest(), size=len(body))
+            self.cdn.assets.append(updated)
+            self.cdn.objects[checker.canonical(updated)] = (self.cdn.objects[paths[name]][0], body)
+        self.check(pre_cutover=True)
+        # The previous HTML still has to be able to open the last locale,
+        # even when none of its lazy bytes are in the new release.
+        self.cdn.assets = old
+        self.check()
+        key = paths["packs/rulings-zh-Hant.json"]
+        self.cdn.objects[key] = ("text/html", self.cdn.objects[key][1])
+        with self.assertRaisesRegex(ValueError, "unexpected Content-Type"):
+            self.check(pre_cutover=True)
+        self.cdn.objects[key] = ("application/json", b"{}")
+        with self.assertRaisesRegex(ValueError, "differs from its SHA-256"):
+            self.check(pre_cutover=True)
+        self.cdn.assets.pop()
+        with self.assertRaisesRegex(ValueError, "Incomplete browser"):
+            self.check(pre_cutover=True)
+        for name in ("packs/anything.js", "other/pages.js", "packs/locale-xx.json"):
+            with self.assertRaises(ValueError):
+                checker.canonical(dict(old[-1], path="/" + name))
+
     def test_live_shell_must_use_integrity_for_exact_native_content(self):
         self.assertGreaterEqual(self.check(), 8)
         self.cdn.html = self.cdn.html.replace(self.cdn.integrity(0).encode(), self.cdn.integrity(1).encode())
         with self.assertRaisesRegex(ValueError, "integrity"):
             self.check()
+
+    def test_promotion_requires_live_imports_for_both_the_outgoing_and_new_tabs(self):
+        urls = {}
+        for prefix, files in (("", checker.LAZY_LIMITS), ("previous/", checker.BROWSER_LIMITS)):
+            for name in files:
+                flat = self.cdn.add(prefix + name)
+                if name in checker.LAZY_LIMITS:
+                    stem, ext = name[6:].rsplit(".", 1)
+                    directory = "modules" if ext == "js" else "packs"
+                    path = f"/{directory}/{stem}/{flat.split('/')[-1]}"
+                    self.cdn.objects[path] = self.cdn.objects[flat]
+                    if ext == "js":
+                        self.cdn.objects[path + "?retry=1"] = self.cdn.objects[flat]
+                    urls[prefix + name] = path
+        self.check(pre_cutover=True)
+        self.assertEqual(len(urls), checker.check_browser_routes(checker.SITES[0], self.cdn.assets))
+        for url in (urls["packs/ai.js"] + "?retry=1", urls["previous/packs/pages.js"],
+                    urls["previous/packs/rulings-zh-Hant.json"]):
+            with self.subTest(url=url), patch.dict(self.cdn.objects, {url: ("text/html", b"missing")}):
+                with self.assertRaisesRegex(ValueError, "differs from its SHA-256"):
+                    checker.wait_for_routes(checker.SITES, self.cdn.assets, seconds=0)
+        # Both domains must converge. A pending edge change should not
+        # download every pack repeatedly or require a new deployment.
+        with patch.object(checker, "check_browser_routes", side_effect=[ValueError("not yet"), 132, 132]) as routes, \
+                patch.object(checker.time, "sleep") as wait:
+            checker.wait_for_routes(checker.SITES, self.cdn.assets)
+            self.assertEqual([args.args[0] for args in routes.call_args_list],
+                             [*sorted(checker.SITES), min(checker.SITES)])
+            wait.assert_called_once()
+        self.cdn.assets.pop()
+        with self.assertRaisesRegex(ValueError, "Incomplete outgoing"):
+            self.check(pre_cutover=True)
 
     def test_only_the_game_script_has_a_larger_publication_budget(self):
         def candidate(records):

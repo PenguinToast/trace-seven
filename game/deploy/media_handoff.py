@@ -11,13 +11,18 @@ import sys
 import tarfile
 import tempfile
 
+from browser_files import LAZY_LIMITS
 from bundle_image import BundleError
 from check_public_assets import BUNDLE_LIMITS, MAX_OBJECT
 from media_limits import MAX_ASSETS, MAX_MANIFEST, inventory_bytes
 
 MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "svg": "image/svg+xml",
         "ico": "image/vnd.microsoft.icon", "mp3": "audio/mpeg", "ttf": "font/ttf", "txt": "text/plain"}
-STATIC_MIME = {**MIME, "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
+STATIC_MIME = {**MIME, "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8",
+               "json": "application/json"}
+BROWSER_LIMITS = {**BUNDLE_LIMITS, **LAZY_LIMITS}
+LAZY_ROUTES = {"/" + name for name in LAZY_LIMITS}
+PREVIOUS_ROUTES = {"/previous/" + name for name in BROWSER_LIMITS}
 MAX_FILE = MAX_OBJECT
 HEX = re.compile("[0-9a-f]{64}")
 ROUTE = re.compile(r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
@@ -39,8 +44,10 @@ def manifest(raw, *, bundles=False):
             raise BundleError("Unsafe or duplicate media URL.")
         found.add(route)
         ext = route.rsplit(".", 1)[-1]
-        limit = BUNDLE_LIMITS.get(route[1:]) if bundles else None
-        if ((ext not in MIME and limit is None)
+        # Only pinned images supply browser code and data. Both reserved
+        # directories reject arbitrary files, even with media extensions.
+        limit = BROWSER_LIMITS.get(route[1:].removeprefix("previous/")) if bundles else None
+        if ((limit is None and (ext not in MIME or route.startswith(("/packs/", "/previous/"))))
                 or not isinstance(digest, str) or not HEX.fullmatch(digest)
                 or type(size) is not int or not 0 < size <= (limit or MAX_FILE)):
             raise BundleError("Invalid media file identity.")
@@ -50,6 +57,14 @@ def manifest(raw, *, bundles=False):
         assets.setdefault(key, item)
     if bundles and not {"/game.js", "/game.css"} <= found:
         raise BundleError("Static manifest must identify both browser bundles.")
+    # Earlier releases served lazy files from the game origin. Their combined
+    # manifests are still used to verify objects shared with a new release.
+    if bundles and not LAZY_ROUTES.isdisjoint(found) and not LAZY_ROUTES <= found:
+        raise BundleError("Incomplete set of lazy browser files.")
+    # A bridge release can also pin the outgoing browser for open tabs.
+    # Check logical routes even when both generations share stored bytes.
+    if bundles and not PREVIOUS_ROUTES.isdisjoint(found) and not (PREVIOUS_ROUTES | LAZY_ROUTES) <= found:
+        raise BundleError("Previous browser files require both complete generations.")
     return assets
 
 

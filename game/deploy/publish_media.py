@@ -17,12 +17,20 @@ import time
 from xml.etree.ElementTree import ParseError
 
 from bundle_image import BundleError, DIGEST, manifest_proof, read_static_files
-from media_handoff import (STATIC_MIME, bounded_file, fingerprint, generated_bodies,
+from media_handoff import (BROWSER_LIMITS, STATIC_MIME, bounded_file, fingerprint, generated_bodies,
                            git_path, manifest, read_handoff, verify, verify_source)
 from media_limits import MAX_ASSETS, MAX_MANIFEST, MAX_PUBLIC_OBJECTS
 from media_store import PRIVATE, PUBLIC, Store
+from ready_record import _read as read_recovery
 from release_sources import release_digests
 from push_release import release_client, run_number
+
+
+# Last release that served lazy browser files only from the game pods.
+ORIGIN_RELEASE = {
+    "run": 296, "commit": "22d813468d1d8adcc4f241b72c1f9fe6a3908422",
+    "digest": "sha256:8aa7bff15e44488e0b45fa8af477a5cfb2aa4571137cea4d8deab69340ae49e4",
+}
 
 
 def manifest_key(digest):
@@ -51,19 +59,66 @@ def warn_capacity(label, used, limit):
               "Review publisher and retention limits before expanding the catalog.", flush=True)
 
 
-def release_assets(handoff, candidate, read=read_static_files):
+def bridge_selection(controls, run, candidate, digests):
+    # The Deployment and intent can both name an unsuccessful replacement.
+    # Only a confirmed Ready receipt retires the need to seed the old browser.
+    record, _ = read_recovery(controls)
+    ready = record["ready"]
+    latest = record["pending"] or ready
+    if latest and latest["run"] > run:
+        return None
+    if (not ready or ready["run"] < ORIGIN_RELEASE["run"]
+            or ready["run"] == ORIGIN_RELEASE["run"] and ready != ORIGIN_RELEASE
+            or candidate == ORIGIN_RELEASE["digest"]
+            or latest["run"] == run and latest["digest"] != candidate):
+        raise BundleError("Cannot verify the browser transition against the release recovery record.")
+    registered = controls.get(manifest_key(candidate), MAX_MANIFEST, optional=True)
+    if latest["run"] == run and registered is None:
+        raise BundleError("Missing immutable static manifest for an already selected release.")
+    # A rerun must reproduce its original manifest even after becoming Ready.
+    # This is a selection hint only. Check the entire record byte for byte below.
+    seed = (ORIGIN_RELEASE["digest"] in digests or ready["digest"] == ORIGIN_RELEASE["digest"]
+            or registered is not None and b'"/previous/game.js"' in registered)
+    return seed, registered
+
+
+def encode_manifest(entries):
+    return (json.dumps({"version": 1, "assets": sorted(entries, key=lambda i: i["path"])},
+                       separators=(",", ":")) + "\n").encode()
+
+
+def previous_files(raw, read):
+    manifest(raw, bundles=True)
+    proof, files = read(ORIGIN_RELEASE["digest"])
+    if {b.name for b in files} != BROWSER_LIMITS.keys() or len(files) != len(BROWSER_LIMITS):
+        raise BundleError("Incomplete browser files in the outgoing image.")
+    # The original combined manifest added only these two entries to the
+    # sorted compact JSON from stage-media.mjs. Restore its exact trailing LF.
+    records = {item["path"]: item for item in json.loads(raw)["assets"]}
+    for name in ("game.js", "game.css"):
+        bundle = next(b for b in files if b.name == name)
+        verify(bundle.body, records.pop("/" + name))
+    if proof != manifest_proof(encode_manifest(records.values())):
+        raise BundleError("The outgoing media manifest differs from the pinned image.")
+    return files
+
+
+def release_assets(handoff, candidate, read=read_static_files, *, previous=None):
     media_raw, _, index = read_handoff(handoff)
     proof, bundles = read(candidate)
     if proof != manifest_proof(media_raw):
         raise BundleError("The media handoff differs from the pinned image.")
     entries = json.loads(media_raw)["assets"]
     bodies = {}
-    for bundle in bundles:
-        entries.append({"path": "/" + bundle.name, "sha256": bundle.digest, "size": len(bundle.body)})
-        index[bundle.key] = {"git": False, "etag": fingerprint(bundle.body)}
-        bodies[bundle.key] = bundle.body
-    raw = (json.dumps({"version": 1, "assets": sorted(entries, key=lambda i: i["path"])},
-                      separators=(",", ":")) + "\n").encode()
+    generations = [("/", bundles)]
+    if previous is not None:
+        generations.append(("/previous/", previous_files(previous, read)))
+    for prefix, files in generations:
+        for bundle in files:
+            entries.append({"path": prefix + bundle.name, "sha256": bundle.digest, "size": len(bundle.body)})
+            index[bundle.key] = {"git": False, "etag": fingerprint(bundle.body)}
+            bodies[bundle.key] = bundle.body
+    raw = encode_manifest(entries)
     warn_capacity("release routes", len(entries), MAX_ASSETS)
     warn_capacity("manifest bytes", len(raw), MAX_MANIFEST)
     return raw, manifest(raw, bundles=True), index, bodies
@@ -215,23 +270,38 @@ def main(phase):
     store, controls = Store(PUBLIC), Store(PRIVATE)
     request, token = release_client()
     digests = release_digests(request, token, run, candidate)
-    if not digests:
+    selection = bridge_selection(controls, run, candidate, digests) if digests else None
+    if selection is None:
         print("Media publication superseded by newer release intent.")
         output("active", "false")
         return
-    raw, assets, index, bundles = release_assets(handoff, candidate)
+    seed, registered = selection
+    pin = ORIGIN_RELEASE["digest"] if seed else None
+    if phase == "publish":
+        plan = json.loads(planfile.read_text(encoding="utf-8"))
+        # A newer Ready receipt can land between phases. Keep a planned seed,
+        # but never let the plan omit a now-required generation or name an image.
+        if plan["previous"] not in (None, ORIGIN_RELEASE["digest"]) or (seed and not plan["previous"]):
+            raise BundleError("The browser transition changed. Replan media publication.")
+        pin = plan["previous"]
+    previous = controls.get(manifest_key(pin), MAX_MANIFEST, optional=True) if pin else None
+    if pin and previous is None:
+        raise BundleError("Missing immutable static manifest for the outgoing browser.")
+    raw, assets, index, bundles = release_assets(handoff, candidate, read_static_files, previous=previous)
+    if registered is not None and raw != registered:
+        raise BundleError("The candidate differs from its immutable static manifest.")
     identity = [run, attempt, candidate, hashlib.sha256(raw).hexdigest()]
     if phase == "plan":
         check_retention(raw)
         # Only previous intents have already passed admission. In particular a
         # marker created by an interrupted preparation never certifies its bytes.
-        prior = [controls.get(manifest_key(d), MAX_MANIFEST, optional=True) for d in digests if d != candidate]
+        prior = [previous if d == pin else controls.get(manifest_key(d), MAX_MANIFEST, optional=True)
+                 for d in digests if d != candidate]
         missing = inspect(store, assets, index, [p for p in prior if p is not None])
-        planfile.write_text(json.dumps({"identity": identity, "missing": missing}), encoding="utf-8")
+        planfile.write_text(json.dumps({"identity": identity, "missing": missing, "previous": pin}), encoding="utf-8")
         output("checkout", "true" if any(index[k]["git"] for k in missing) else "false")
         output("active", "true")
     else:
-        plan = json.loads(planfile.read_text(encoding="utf-8"))
         if plan["identity"] != identity or not set(plan["missing"]).issubset(assets):
             raise BundleError("The media plan does not belong to this release.")
         update(store, controls, raw, assets, index, plan["missing"], handoff, repo, run, attempt, candidate, bundles)

@@ -111,7 +111,7 @@ FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1
 WORKDIR /srv/netrunner/game
 COPY --link --from=decoder /srv/netrunner/game/server/ ./server/
 COPY --link game/deploy/stream-media.mjs game/deploy/stage-media.mjs ./deploy/
-COPY --link game/deploy/media_handoff.py game/deploy/media_limits.py game/deploy/bundle_image.py game/deploy/check_public_assets.py ./deploy/
+COPY --link game/deploy/media_handoff.py game/deploy/media_limits.py game/deploy/bundle_image.py game/deploy/browser_files.py game/deploy/check_public_assets.py ./deploy/
 RUN --network=none --mount=from=media,source=/export,target=/export \
     --mount=from=media-inventory,target=/inventory \
     --mount=from=base,source=/usr/local/bin/node,target=/usr/local/bin/node \
