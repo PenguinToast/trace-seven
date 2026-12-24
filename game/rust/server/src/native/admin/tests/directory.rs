@@ -1,6 +1,7 @@
 //! Native game and account histories share a cutoff while expiry and the
 //! observer's authority are always evaluated at the current time.
 mod old_writer;
+mod pinned;
 
 use super::super::PAGE;
 use crate::native::{

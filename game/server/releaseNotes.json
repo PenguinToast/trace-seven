@@ -2078,5 +2078,19 @@
       "In Hard Skirmish, the Corp bot may leave ice unrezzed to save credits for scoring and wait to rez assets and upgrades until their abilities are about to trigger.",
       "During sabotage, the Corp bot weighs the risk of emptying R&D against losing cards from HQ and leaving agendas in Archives."
     ]
+  },
+  {
+    "id": "automatic-credit-payments",
+    "title": "Automatic credit payments",
+    "changes": [
+      "Automatic payments now spend the most restricted credits first, saving flexible credits for later. If it’s unclear which source is more restricted, the game asks how you want to split the cost."
+    ]
+  },
+  {
+    "id": "older-solo-rematches",
+    "title": "Solo rematches",
+    "changes": [
+      "You can now start a rematch from a solo game you finished before the server update."
+    ]
   }
 ]

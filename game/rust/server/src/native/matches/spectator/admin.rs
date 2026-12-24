@@ -23,6 +23,12 @@ struct Path {
     head: i32,
     side: Side,
     reported: Option<i32>,
+    pinned: Option<Pinned>,
+}
+
+struct Pinned {
+    version: String,
+    expires: Option<i64>,
 }
 
 impl Path {
@@ -55,16 +61,34 @@ impl Path {
             } else {
                 "SELECT FROM steps WHERE id=$1 AND rev=$2 AND octet_length(frame)>0"
             };
-            self.head = if tx
+            let retained = tx
                 .query_opt(sql, &[&id, &step])
                 .await
                 .map_err(database)?
-                .is_some()
-            {
-                step
-            } else {
-                revision
-            };
+                .is_some();
+            self.head = if retained { step } else { revision };
+            if native && !retained {
+                // Only the stored report can select an imported fork. Never
+                // retry a failed native decode against an older recording.
+                let sql = format!(
+                    "SELECT pin.* FROM native_matches n
+                     CROSS JOIN (SELECT $2::int AS step,$3::int AS rev,$4::int AS branch,
+                                        $5::bigint AS checked_at) d
+                     CROSS JOIN LATERAL ({}) pin WHERE n.id=$1",
+                    crate::native::reports::PINNED_FORK
+                );
+                if let Some(row) = tx
+                    .query_opt(&sql, &[&id, &step, &revision, &branch, &(now() as i64)])
+                    .await
+                    .map_err(database)?
+                {
+                    self.head = row.try_get("head").map_err(database)?;
+                    self.pinned = Some(Pinned {
+                        version: row.try_get("version").map_err(database)?,
+                        expires: row.try_get("expires").map_err(database)?,
+                    });
+                }
+            }
             self.branch = branch;
         }
         Ok(())
@@ -139,6 +163,7 @@ pub(in crate::native) async fn read(
                     Side::Runner
                 },
                 reported: None,
+                pinned: None,
             };
             if let Some(report) = p.get("report") {
                 path.at_report(tx, id, report, true).await?;
@@ -149,6 +174,18 @@ pub(in crate::native) async fn read(
                 brief["archivedBranch"] = true.into();
             }
             path.stamp(&mut brief);
+            if let Some(pin) = path.pinned {
+                let value = legacy::admin(role, tx, p, brief, path.head, op, &pin.version).await?;
+                // Either deadline can pass during reconstruction.
+                let at = now();
+                if pin.expires.is_some_and(|end| end <= at as i64)
+                    || !m.active(at)
+                    || m.recording_retired(at)
+                {
+                    return Err(EXPIRED.into());
+                }
+                return Ok(super::super::reply(value));
+            }
             watch
                 .read_report(
                     tx,
@@ -206,6 +243,7 @@ async fn legacy_board(
             Side::Runner
         },
         reported: None,
+        pinned: None,
     };
     let mut brief = json!({"id":id,"title":m["title"],"at":m["at"],"revision":m["revision"],"winner":m["winner"],"shared":false,"share":false,"rematch":false});
     for side in ["corp", "runner"] {

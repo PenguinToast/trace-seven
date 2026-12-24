@@ -2119,6 +2119,7 @@ dependencies = [
  "opentelemetry-proto",
  "p256",
  "percent-encoding",
+ "postcard",
  "prost",
  "reqwest",
  "ring",

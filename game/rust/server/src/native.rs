@@ -4,6 +4,8 @@ mod account;
 mod admin;
 mod admission;
 mod archive;
+mod recordings;
+pub(super) use recordings::archive_cli;
 mod audience;
 mod cluster;
 mod commands;

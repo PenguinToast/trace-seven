@@ -14,25 +14,28 @@ WITH candidates AS MATERIALIZED (
 ), {pagination}, details AS (
   SELECT p.id, p.at, p.username, p.user_key, b.description, b.resolved_at, b.context,
          b.context#>>'{position,match}' AS key,
+         (b.context#>>'{position,step}')::int AS step,
+         (b.context#>>'{position,branch}')::int AS branch, $6::bigint AS checked_at,
          coalesce(b.context#>>'{position,revision}',b.context#>>'{position,step}')::int AS rev
   FROM chosen p JOIN admin_reports b ON b.id=p.id
 ), linked AS (
   SELECT d.*, CASE
     WHEN n.id IS NOT NULL THEN CASE
-      WHEN (n.data->>'guestExpiresAt')::bigint<=$6 THEN 'expired'
-      WHEN n.data->>'winner' IS NULL THEN
-        CASE WHEN (n.data->>'openExpiresAt')::bigint<=$6 THEN 'expired' ELSE 'live' END
-      WHEN (n.data->>'replayExpiresAt')::bigint<=$6 OR n.data->>'replayExpired'='true' THEN 'expired'
+      WHEN (n.data->>'guestExpiresAt')::bigint<=$6 OR (n.data->>'openExpiresAt')::bigint<=$6
+        OR (n.data->>'replayExpiresAt')::bigint<=$6
+        OR n.data->>'replayExpired'='true' THEN 'expired'
+      WHEN n.data->>'winner' IS NULL THEN 'live'
       ELSE 'finished' END
     WHEN m.id IS NULL OR (m.summary).guest_expires<=$6 OR (m.summary).open_expires<=$6
       OR (m.summary).replay_expires<=$6 OR (m.summary).pruned THEN 'expired'
     WHEN (m.summary).finished THEN 'finished' ELSE 'live' END AS status,
-    coalesce(octet_length(ns.frame)>0,octet_length(s.frame)>0,false) AS retained
+    coalesce(octet_length(ns.frame)>0,octet_length(s.frame)>0,pin.head IS NOT NULL) AS retained
   FROM details d
   LEFT JOIN native_matches n ON n.id=d.key
   LEFT JOIN native_steps ns ON ns.id=n.id AND ns.rev=d.rev
   LEFT JOIN matches m ON n.id IS NULL AND m.id=d.key
   LEFT JOIN steps s ON s.id=m.id AND s.rev=d.rev
+  LEFT JOIN LATERAL ({pinned_fork}) pin ON ns.id IS NULL
 )
 SELECT bounds.*, status, (status<>'expired' AND retained) AS recorded,
   jsonb_strip_nulls(jsonb_build_object(

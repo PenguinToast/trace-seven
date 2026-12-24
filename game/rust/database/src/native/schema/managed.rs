@@ -9,6 +9,8 @@ const NATIVE_TABLES: usize = 26;
 // Tables alone cannot authorize native writes. The owner must have fenced
 // older writers under the exclusive schema lease and raised the runtime floor.
 const NATIVE_WRITERS: usize = 27;
+// Older native writers can continue serving while the owner adds archives.
+const NATIVE_ARCHIVES: usize = 28;
 
 // Standalone installs have already normalized release history. Verify the
 // complete ledger before adoption. Running migration 6 twice would erase
@@ -108,8 +110,8 @@ pub(super) async fn granted(db: &impl GenericClient, login: &str) -> Setup<bool>
         .try_get(0)?)
 }
 
-async fn require_native_writers(db: &Client) -> Setup<()> {
-    if history(db).await?.count < NATIVE_WRITERS {
+async fn require_native_schema(db: &Client) -> Setup<()> {
+    if history(db).await?.count < NATIVE_ARCHIVES {
         return Err(Message(
             "Run trace7-init as the schema owner before starting the game.",
         ));
@@ -118,7 +120,7 @@ async fn require_native_writers(db: &Client) -> Setup<()> {
 }
 
 pub(super) async fn verify_runtime(db: &Client) -> Setup<()> {
-    require_native_writers(db).await?;
+    require_native_schema(db).await?;
     let row = db
         .query_opt(
             "SELECT current_user::text WHERE current_user=session_user",
@@ -184,7 +186,7 @@ impl Identifiers {
             GRANT SELECT, UPDATE(resolved_at) ON admin_reports TO {role};
             GRANT SELECT ON admin_accounts TO {role};
             GRANT SELECT ON netrunner_migrations, puzzle_catalog, choice_signing TO {role};
-            GRANT SELECT, INSERT ON join_push_keys, player_rewards, native_bootstrap TO {role};
+            GRANT SELECT, INSERT ON join_push_keys, player_rewards, native_bootstrap, native_archives TO {role};
             GRANT SELECT, INSERT, UPDATE(privacy,revision,link_key) ON player_cards TO {role};
             GRANT SELECT, INSERT, UPDATE(solved,rewinds,restarts) ON puzzle_stats TO {role};
             GRANT EXECUTE ON FUNCTION puzzle_contribution(matches), record_puzzle_stats() TO {role};
@@ -273,7 +275,7 @@ pub(super) async fn initialize_fixture(db: Client, owner_check: bool) -> Setup<(
 
 #[cfg(all(test, unix))]
 pub(super) async fn verify_fixture(db: &Client) -> Setup<()> {
-    require_native_writers(db).await?;
+    require_native_schema(db).await?;
     if super::inspect(db, true).await? != NativeStore::Ready {
         return Err(Message(super::PERMISSIONS));
     }
@@ -304,8 +306,11 @@ async fn migrate(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
             "Restore missing native tables before upgrading the game.",
         ));
     }
-    if state.count >= NATIVE_WRITERS && native != NativeStore::Ready {
+    if state.count >= NATIVE_WRITERS && native == NativeStore::TablesOnly {
         return Err(Message("Restore the missing native bootstrap tasks."));
+    }
+    if state.count >= NATIVE_ARCHIVES && native != NativeStore::Ready {
+        return Err(Message("Restore the missing native archives."));
     }
     if state.count != 0 && !super::exists(&tx, "matches").await? {
         return Err(Message(
@@ -445,6 +450,10 @@ mod tests {
         let gate = checksum(sql::MIGRATIONS[NATIVE_WRITERS - 1].parts);
         assert!(history.accept(27, 1, &gate).is_err());
         history.accept(27, 27, &gate).unwrap();
+        let archives = checksum(sql::MIGRATIONS[NATIVE_ARCHIVES - 1].parts);
+        assert!(history.accept(28, 28, &archives).is_err());
+        assert!(history.accept(28, 27, "modified").is_err());
+        history.accept(28, 27, &archives).unwrap();
 
         // A later additive migration need not block the current runtime.
         let future = sql::MIGRATIONS.len() as i32 + 1;

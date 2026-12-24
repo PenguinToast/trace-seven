@@ -22,7 +22,7 @@
       WHERE (c.relkind IN ('r', 'p') OR (c.relkind = 'v' AND c.relname = 'admin_reports')) AND (
         has_table_privilege(m.oid, c.oid, 'TRUNCATE, TRIGGER')
         OR has_any_column_privilege(m.oid, c.oid, 'REFERENCES')
-        OR (c.relname IN ('release_bundles','choice_signing','puzzle_catalog','netrunner_migrations','game_releases','game_release_changes','bug_reports','admin_accounts','join_push_keys','player_rewards','native_bootstrap') AND (
+        OR (c.relname IN ('release_bundles','choice_signing','puzzle_catalog','netrunner_migrations','game_releases','game_release_changes','bug_reports','admin_accounts','join_push_keys','player_rewards','native_bootstrap','native_archives') AND (
           has_table_privilege(m.oid, c.oid, 'DELETE') OR has_any_column_privilege(m.oid, c.oid, 'UPDATE')
         ))
         OR (c.relname IN ('release_bundles','choice_signing','puzzle_catalog','netrunner_migrations','admin_accounts','admin_reports')

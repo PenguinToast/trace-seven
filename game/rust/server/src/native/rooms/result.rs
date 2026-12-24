@@ -14,6 +14,9 @@ use serde_json::{Value, json};
 use tokio_postgres::types::Json;
 use trace7_command::{Acceptance, Block, Board, Command, Effect, Operation, ResultAction};
 
+#[cfg(test)]
+mod tests;
+
 fn blocked(reason: Block) -> String {
     match reason {
         Block::Stale => "The board changed. Select the action again.",
@@ -33,13 +36,6 @@ fn blocked(reason: Block) -> String {
 }
 
 fn decision(saved: &Match, actor: Side, op: &str, p: &Value, reconnect: bool) -> Result<Effect> {
-    let op = match op {
-        "share" => Operation::Share,
-        "rematch" => Operation::Rematch,
-        "swapRematch" => Operation::SwapRematch,
-        "dismissOffer" => Operation::DismissOffer,
-        _ => return Err(blocked(Block::Invalid)),
-    };
     let board = Board {
         branch: saved.branch.try_into().map_err(|_| UNAVAILABLE)?,
         revision: saved.revision.try_into().map_err(|_| UNAVAILABLE)?,
@@ -49,10 +45,37 @@ fn decision(saved: &Match, actor: Side, op: &str, p: &Value, reconnect: bool) ->
         finished: saved.winner.is_some(),
         puzzle: !saved.option("puzzle").is_null(),
     };
+    decide(
+        board,
+        actor,
+        op,
+        p,
+        reconnect,
+        saved.rewind_pending(),
+        Some(saved),
+    )
+}
+
+fn decide(
+    board: Board,
+    actor: Side,
+    op: &str,
+    p: &Value,
+    reconnect: bool,
+    pending: bool,
+    saved: Option<&Match>,
+) -> Result<Effect> {
+    let op = match op {
+        "share" => Operation::Share,
+        "rematch" => Operation::Rematch,
+        "swapRematch" => Operation::SwapRematch,
+        "dismissOffer" => Operation::DismissOffer,
+        _ => return Err(blocked(Block::Invalid)),
+    };
     let result = ResultAction {
         actor,
         reconnect,
-        pending: saved.rewind_pending(),
+        pending,
         accept: p.get("accept").map(|v| match v.as_bool() {
             Some(true) => Acceptance::Yes,
             Some(false) => Acceptance::No,
@@ -61,10 +84,12 @@ fn decision(saved: &Match, actor: Side, op: &str, p: &Value, reconnect: bool) ->
         grant: p["grant"] == true,
         offer: Deserialize::deserialize(&p["offer"]).ok(),
         by: Deserialize::deserialize(&p["by"]).ok(),
-        shares: saved.shares.list(),
-        votes: saved.votes.list(),
-        swap: saved.swap_sides == Some(true),
-        granted: saved.granted(live_side(actor)).map(room_side),
+        shares: saved.map_or_else(Vec::new, |m| m.shares.list()),
+        votes: saved.map_or_else(Vec::new, |m| m.votes.list()),
+        swap: saved.is_some_and(|m| m.swap_sides == Some(true)),
+        granted: saved
+            .and_then(|m| m.granted(live_side(actor)))
+            .map(room_side),
     };
     Command {
         op,
@@ -168,17 +193,13 @@ async fn vote(tx: &Transaction<'_>, saved: &mut Match, accepted: bool, swap: boo
 
 /// Take the setup from the locked match, never from the rematch frame.
 /// Selecting a lesson again resets both its guide and its opening sequence.
-fn retry(saved: &Match, side: Side) -> Result<SoloDeal> {
-    if saved.owner(live_side(side.other())) != "AI" || !saved.option("room").is_null() {
-        return Err(UNAVAILABLE.into());
-    }
-    if saved.option("heistSeed").is_string() || !saved.option("heist").is_null() {
-        return Err("Continue from the heist briefing.".into());
-    }
-    if saved.option("runId") == "lessons" && !saved.retired_chapter() {
+fn retry(saved: &Value, side: Side, ours: &Value, theirs: &Value) -> Result<SoloDeal> {
+    if saved["runId"] == "lessons"
+        && (!saved["chapter"].is_number() || saved["campaign"] == "second-shift")
+    {
         let mut request = json!({});
         for key in ["chapter", "lesson"] {
-            if let Some(value) = saved.settings.get(key) {
+            if let Some(value) = saved.get(key) {
                 request[key] = value.clone();
             }
         }
@@ -188,16 +209,16 @@ fn retry(saved: &Match, side: Side) -> Result<SoloDeal> {
     let mut options = json!({});
     let mut title = None;
     let mut replacement = None;
-    if let Some(number) = saved.settings.get("chapter") {
+    if let Some(number) = saved.get("chapter") {
         options["runId"] = "practice".into();
-        options["storyFlags"] = saved.story_flags();
+        options["storyFlags"] = saved["storyFlags"].clone();
         for key in ["chapter", "campaign", "mission", "fullGame"] {
-            if let Some(value) = saved.settings.get(key) {
+            if let Some(value) = saved.get(key) {
                 options[key] = value.clone();
             }
         }
-        title = Some(saved.title.clone());
-        if saved.option("campaign") == "second-shift" {
+        title = Some(saved["title"].as_str().ok_or(UNAVAILABLE)?.into());
+        if saved["campaign"] == "second-shift" {
             let c = campaign::chapter(number.as_u64().ok_or(UNAVAILABLE)?, &options["storyFlags"])
                 .filter(|c| c.side == side)
                 .ok_or(UNAVAILABLE)?;
@@ -206,7 +227,7 @@ fn retry(saved: &Match, side: Side) -> Result<SoloDeal> {
             }
             // Old six-point openings used Starter. New chapter setups need
             // the current lists. Otherwise preserve the actual registrations.
-            if saved.deck(live_side(Side::Corp)).format == "starter" {
+            if saved["deckFormats"]["corp"] == "starter" {
                 replacement = Some((
                     deck::preset(c.deck, side)?,
                     deck::preset(c.enemy, side.other())?,
@@ -217,20 +238,64 @@ fn retry(saved: &Match, side: Side) -> Result<SoloDeal> {
     let (deck, enemy) = match replacement {
         Some(lists) => lists,
         None => (
-            deck::admit(&json!(saved.deck(live_side(side))), side, None)?,
-            deck::admit(
-                &json!(saved.deck(live_side(side.other()))),
-                side.other(),
-                None,
-            )?,
+            deck::admit(ours, side, None)?,
+            deck::admit(theirs, side.other(), None)?,
         ),
     };
     SoloDeal::registered(side, deck, enemy, title, options)
 }
 
-pub(super) async fn respond(
+async fn start_retry<D: deck::DeckSlot>(
     tx: &Transaction<'_>,
     mut player: Seat,
+    p: &Value,
+    saved: &Value,
+    us: &Seat<D>,
+    deal: SoloDeal,
+) -> Result<Update> {
+    if !player.account {
+        player.name.clone_from(&us.name);
+    }
+    let mut choices = json!(us.style);
+    for key in ["cardBack", "cardAnimations", "printings", "opponentSteps"] {
+        if let Some(value) = p.get(key) {
+            choices[key] = value.clone();
+        }
+    }
+    deal.start(tx, player, &saved["level"], &choices).await
+}
+
+async fn archived_retry(
+    tx: &Transaction<'_>,
+    player: Seat,
+    key: &str,
+    p: &Value,
+    reconnect: bool,
+) -> Result<Update> {
+    let previous = matches::solo_registration(tx, &player, key).await?;
+    let saved = &previous.brief;
+    let board = Board {
+        branch: saved["branch"].as_u64().ok_or(UNAVAILABLE)?,
+        revision: saved["revision"].as_u64().ok_or(UNAVAILABLE)?,
+        requested_branch: p["branch"].as_u64(),
+        requested_revision: p["revision"].as_u64(),
+        multiplayer: false,
+        finished: true,
+        puzzle: !saved["puzzle"].is_null(),
+    };
+    let side = previous.side;
+    if decide(board, side, "rematch", p, reconnect, previous.pending, None)? != Effect::Solo {
+        return Err(UNAVAILABLE.into());
+    }
+    let us = &previous.player;
+    let ours = us.deck.as_ref().ok_or(UNAVAILABLE)?;
+    let deal = retry(saved, side, ours, &previous.enemy)?;
+    start_retry(tx, player, p, saved, us, deal).await
+}
+
+pub(super) async fn respond(
+    tx: &Transaction<'_>,
+    player: Seat,
     op: &str,
     p: &Value,
     recovering: bool,
@@ -239,7 +304,7 @@ pub(super) async fn respond(
         .as_str()
         .filter(|s| s.len() <= 80)
         .ok_or(UNAVAILABLE)?;
-    let row = Span::LOCK
+    let Some(row) = Span::LOCK
         .run(tx.query_opt(
             "SELECT data FROM native_matches WHERE id=$1 AND owners @> ARRAY[$2::text]
           AND coalesce((data->>'guestExpiresAt')::bigint > $3,true)
@@ -248,7 +313,13 @@ pub(super) async fn respond(
         ))
         .await
         .map_err(database)?
-        .ok_or(UNAVAILABLE)?;
+    else {
+        return if op == "rematch" {
+            archived_retry(tx, player, key, p, recovering).await
+        } else {
+            Err(UNAVAILABLE.into())
+        };
+    };
     let Json(mut saved): Json<Match> = row.try_get(0).map_err(database)?;
     let actor = saved.player(&player.owner, player.account)?;
     if saved.id != key {
@@ -261,23 +332,20 @@ pub(super) async fn respond(
     saved.close_vote(crate::native::now());
     match decision(&saved, side, op, p, recovering)? {
         Effect::Solo => {
-            let deal = retry(&saved, side)?;
-            let us = &saved.seats[actor];
-            if !player.account {
-                player.name.clone_from(&us.name);
+            if saved.owner(actor.other()) != "AI" || !saved.option("room").is_null() {
+                return Err(UNAVAILABLE.into());
             }
-            let mut choices = json!(us.style);
-            for key in ["cardBack", "cardAnimations", "printings"] {
-                if let Some(value) = p.get(key) {
-                    choices[key] = value.clone();
-                }
+            if saved.option("heistSeed").is_string() || !saved.option("heist").is_null() {
+                return Err("Continue from the heist briefing.".into());
             }
-            if let Some(steps) = p.get("opponentSteps") {
-                choices["opponentSteps"] = steps.clone();
-            }
-            return deal
-                .start(tx, player, saved.option("level"), &choices)
-                .await;
+            let brief = saved.brief(actor);
+            let deal = retry(
+                &brief,
+                side,
+                &json!(saved.deck(actor)),
+                &json!(saved.deck(actor.other())),
+            )?;
+            return start_retry(tx, player, p, &brief, &saved.seats[actor], deal).await;
         }
         Effect::Share { shares, granted } => {
             saved.shares = Votes::try_from(shares)?;

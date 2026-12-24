@@ -1,9 +1,48 @@
-//! The online inventory only reads legacy data. All offline commands
-//! exercise the same inserts under the exclusive game writer lease.
+//! The inventory only reads legacy data. Managed backfills share the native
+//! writer lease. The offline commands still require exclusive ownership.
 use super::{COPIED, LIVE, blocked_reason, transfer, validate};
 use crate::native::{install_key, now};
 use std::{collections::BTreeMap, env, io};
 use tokio_postgres::{GenericClient, IsolationLevel};
+
+mod backfill;
+
+/// PUBLIC_ORIGIN selects the managed-only path of initialize(). The local
+/// replica path can install or upgrade a standalone schema and must never
+/// run as a side effect of an operator's backfill command.
+pub(in crate::native) async fn backfill_session(
+    public: bool,
+) -> io::Result<tokio_postgres::Client> {
+    if !public
+        || !env::var("PUBLIC_ORIGIN").is_ok_and(|s| !s.is_empty())
+        || env::var("GAME_MULTI_ACTIVE").as_deref() != Ok("1")
+    {
+        return Err(crate::diagnostic::configuration(
+            "Online backfill requires PUBLIC_ORIGIN and GAME_MULTI_ACTIVE=1",
+        ));
+    }
+    let db = trace7_database::native::initialize()
+        .await
+        .map_err(crate::diagnostic::database_setup)?;
+    db.batch_execute(
+        "SET lock_timeout='250ms'; SET statement_timeout='15s';
+         SET idle_in_transaction_session_timeout='30s'",
+    )
+    .await
+    .map_err(database)?;
+    if db
+        .query_opt("SELECT FROM native_bootstrap WHERE task='rooms'", &[])
+        .await
+        .map_err(database)?
+        .is_none()
+    {
+        return Err(crate::diagnostic::configuration(
+            "Wait for the first native room import to commit before backfilling.",
+        ));
+    }
+    install_key(&db).await?;
+    Ok(db)
+}
 
 fn database(_: tokio_postgres::Error) -> io::Error {
     crate::diagnostic::configuration(
@@ -51,7 +90,7 @@ impl Report {
         }
         result?;
         Err(crate::diagnostic::configuration(
-            "Resolve blocked recordings before cutover.",
+            "Retry busy games and resolve blocked recordings before completing migration.",
         ))
     }
 
@@ -217,12 +256,13 @@ pub(crate) async fn import_cli(public: bool) -> io::Result<bool> {
     let mode = match args.as_slice() {
         [] => return Ok(false),
         [flag] if flag == "--check-legacy" => return inventory().await,
+        [flag] if flag == "--backfill-active" => return backfill::run(public).await,
         [flag] if flag == "--check-active" => Offline::Preview,
         [flag] if flag == "--import-active" => Offline::Atomic,
         [flag] if flag == "--import-verified" => Offline::Verified,
         _ => {
             return Err(crate::diagnostic::configuration(
-                "Expected --check-legacy, --check-active, --import-active or --import-verified",
+                "Expected --check-legacy, --backfill-active, --check-active, --import-active or --import-verified",
             ));
         }
     };

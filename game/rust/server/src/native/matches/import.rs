@@ -18,6 +18,7 @@ mod recover;
 mod resume;
 mod rewards;
 mod timing;
+pub(in crate::native) use cli::backfill_session;
 pub(crate) use cli::import_cli;
 pub(super) use metadata::{restore_heist, retired_heist};
 pub(super) use resume::candidate;

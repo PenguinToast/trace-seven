@@ -13,7 +13,8 @@ mod state;
 pub mod timing;
 mod wire;
 
-pub use history::{MatchHistory, Position, Viewer};
+pub use history::{MatchHistory, Position, Viewer, verify_forest};
+pub use native::native_frame;
 pub use project::Recovery;
 #[cfg(feature = "replay-audit")]
 pub use project::verify_replay_expansion;
@@ -70,9 +71,121 @@ mod tests {
         frame["hash"] = hash.into();
         frame["delta"] = if rev == 0 { json!([state]) } else { json!([]) };
         change(&mut frame);
+        compressed(&frame)
+    }
+
+    fn compressed(frame: &Value) -> Vec<u8> {
         let mut encoder = ZlibEncoder::new(b"T7\x03".to_vec(), Compression::fast());
-        serde_json::to_writer(&mut encoder, &frame).unwrap();
+        serde_json::to_writer(&mut encoder, frame).unwrap();
         encoder.finish().unwrap()
+    }
+
+    #[test]
+    fn conversion_rejects_extensions_malformed_headers_and_damaged_bytes() {
+        for extra in ["extension", "requires"] {
+            let bytes = row(0, -1, |f| f[extra] = json!([]));
+            // Optional metadata is tolerated for reads, never erased by a rewrite.
+            MatchHistory::new().push(0, -1, &bytes).unwrap();
+            assert_eq!(native_frame(&bytes), Err(Error::Unsupported));
+        }
+        let mut trailing = row(0, -1, |_| {});
+        trailing.push(0);
+        for bytes in [
+            trailing,
+            row(0, -1, |f| f["requires"] = json!(["newer"])),
+            row(0, -1, |f| f["reversible"] = false.into()),
+            row(1, 0, |f| f["base"] = (-1).into()),
+            row(1, 0, |f| f["offer"] = "bad".into()),
+            row(1, 0, |f| f["hash"] = "A".repeat(42).into()),
+            row(1, 0, |f| f["delta"] = json!({"events":[-2,0]})),
+            row(1, 0, |f| f["delta"] = json!({"events":[0,-1]})),
+            row(1, 0, |f| f["playback"]["actor"] = "spectator".into()),
+            Vec::new(),
+        ] {
+            assert!(native_frame(&bytes).is_err());
+        }
+    }
+
+    #[test]
+    fn conversion_keeps_signed_headers_and_nested_data_across_splices() {
+        let mut rows = vec![(0, -1, row(0, -1, |_| {}))];
+        let mut step = |rev: i32, parent: i32, board: Value, delta: Value| {
+            let mut frame = json!({
+                "formatVersion":3,"rev":rev,"base":parent,"build":"old",
+                "playback":{"kind":"keep","actor":"corp"},
+                "caption":{"key":"Keep","args":{"0":"λ🍎"}},
+                "offer":"_____________________w","reversible":false,
+                "state":{"facts":{"audience":3,"board":board}},
+            });
+            frame.sort_all_objects();
+            let hash = digest(&serde_json::to_vec(&frame).unwrap());
+            let fields = frame.as_object_mut().unwrap();
+            fields.remove("state");
+            fields.remove("rev");
+            frame["hash"] = hash.into();
+            frame["delta"] = json!({"facts":{"board":delta}});
+            let bytes = compressed(&frame);
+            let converted = native_frame(&bytes).unwrap();
+            let mut reader = reader::Reader::new();
+            assert_eq!(
+                reader.inflate(&converted).unwrap().to_json(),
+                reader.inflate(&bytes).unwrap().to_json()
+            );
+            rows.push((rev, parent, converted));
+        };
+        step(
+            1,
+            0,
+            json!({"x":{"$v":[1,"secret",2,-3]},"futureKey":[null,false,0.125]}),
+            json!({"x":[],"futureKey":[[null,false,0.125]]}),
+        );
+        step(
+            3,
+            1,
+            json!({"futureKey":[false,0.125,true,{"custom":"abc"}]}),
+            json!({"x":null,"futureKey":[-1,1,true,{"custom":"abc"}]}),
+        );
+        verify_forest(&rows).unwrap();
+    }
+
+    #[test]
+    fn retained_forks_bind_each_revision_to_its_actual_parent() {
+        let mut rows = vec![
+            (0, -1, row(0, -1, |_| {})),
+            (1, 0, row(1, 0, |_| {})),
+            (2, 1, Vec::new()),
+            (4, 1, row(4, 1, |_| {})),
+            (5, 0, row(5, 0, |_| {})),
+            (6, 1, row(6, 1, |_| {})),
+            (8, 4, row(8, 4, |_| {})),
+        ];
+        verify_forest(&rows).unwrap();
+        for (_, _, bytes) in &mut rows {
+            if !bytes.is_empty() {
+                *bytes = native_frame(bytes).unwrap();
+            }
+        }
+        verify_forest(&rows).unwrap();
+        verify_forest(&[]).unwrap();
+        verify_forest(&rows[2..3]).unwrap();
+        for invalid in [
+            (4, 1, Vec::new()), // revision 8 requires this base
+            (4, 2, row(4, 2, |_| {})),
+            (4, 0, rows[3].2.clone()),
+            (4, 1, row(3, 1, |_| {})),
+            (2, 1, row(2, 1, |_| {})),
+        ] {
+            let mut broken = rows.clone();
+            broken[3] = invalid;
+            assert_eq!(verify_forest(&broken), Err(Error::Invalid));
+        }
+        rows.swap(4, 5);
+        assert_eq!(verify_forest(&rows), Err(Error::Invalid));
+        rows.swap(4, 5);
+        // A valid head cannot conceal changed digest metadata on a sibling.
+        let corrupt = row(5, 0, |f| f["reversible"] = false.into());
+        rows[4].2 = native_frame(&corrupt).unwrap();
+        assert_eq!(verify_forest(&rows), Err(Error::Invalid));
     }
 
     #[test]

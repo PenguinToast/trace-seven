@@ -69,7 +69,7 @@ async fn serve() -> io::Result<()> {
         Ok(network) => network,
         Err(hint) => return Err(diagnostic::configuration(hint)),
     };
-    if native::import_cli(network.public()).await? {
+    if native::archive_cli(network.public()).await? || native::import_cli(network.public()).await? {
         return Ok(());
     }
     let port = env::var("PORT")

@@ -7,11 +7,13 @@ use crate::{
     wire::{self, Budget, MAX_SAFE, NAMES},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::rc::Rc;
 
-#[derive(Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
+mod encode;
+pub use encode::native_frame;
+
+#[derive(Deserialize, Serialize)]
 struct Header<'a> {
     base: Option<u32>,
     #[serde(borrow)]
@@ -22,8 +24,7 @@ struct Header<'a> {
     has_caption: bool,
 }
 
-#[derive(Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
+#[derive(Deserialize, Serialize)]
 enum Value<'a> {
     Null,
     False,
@@ -35,8 +36,7 @@ enum Value<'a> {
     Object(u32),
 }
 
-#[derive(Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
+#[derive(Deserialize, Serialize)]
 enum Patch {
     Same,
     Delete,
@@ -277,15 +277,19 @@ mod tests {
         append(&mut row, &Value::Int(1));
         let mut compressed = ZlibEncoder::new(b"T7\x05\x01".to_vec(), Compression::fast());
         compressed.write_all(&row).unwrap();
-        MatchHistory::new()
-            .push(0, -1, &compressed.finish().unwrap())
-            .unwrap();
+        let compressed = compressed.finish().unwrap();
+        MatchHistory::new().push(0, -1, &compressed).unwrap();
         let mut raw = b"T7\x05\x00".to_vec();
         raw.extend_from_slice(&row);
         MatchHistory::new().push(0, -1, &raw).unwrap();
+        let converted = native_frame(&raw).unwrap();
+        assert!(converted.starts_with(b"T7\x05\x01"));
+        assert_eq!(native_frame(&compressed).unwrap(), converted);
+        assert_eq!(native_frame(&converted).unwrap(), converted);
         // A different turn is still valid postcard, but fails integrity.
         *raw.last_mut().unwrap() ^= 2;
         assert_eq!(MatchHistory::new().push(0, -1, &raw), Err(Error::Invalid));
+        assert_eq!(native_frame(&raw), Err(Error::Invalid));
     }
 
     #[test]

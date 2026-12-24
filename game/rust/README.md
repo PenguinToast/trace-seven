@@ -204,8 +204,8 @@ for the waiting room, live game and each rematch.
   room membership, table revisions, retries, reconnects and revocations.
   The [replica check](checkReplicas.mjs) exercises races over real sockets,
   including replay link rotation and revocation on another process.
-  The [hosted check](checkHosted.mjs) creates a temporary PostgreSQL cluster,
-  installs the schema twice and checks runtime grants, proxy admission,
+  The [hosted check](checkHosted.mjs) creates a temporary PostgreSQL cluster
+  and tests repeat initialization, online upgrades, runtime grants, proxy admission,
   account registration and session revocation across two local processes.
   The [release workflow](../../.github/workflows/production.yml) tests
   the reference server separately and checks a native resume across two
@@ -232,7 +232,10 @@ for the waiting room, live game and each rematch.
   an existing, unprivileged login in `GAME_RUNTIME_ROLE`. It targets the
   public schema and verifies the original 25 migrations. Migration 26
   creates native tables. Migration 27 handles the writer transition and
-  records the one-time room import. The game process uses its own runtime
+  records the one-time room import. Migration 28 adds [historical archives](database/sql/native_archives.sql)
+  while schema 27 writers can keep serving. The new runtime checks for
+  the archive table and its read and insert grants at startup. Installation
+  leaves historical rows in place. The game process uses its own runtime
   credentials. Never provide owner credentials to it.
   Keep the signing key, match records, owner metadata and frames in the same
   backup. Standalone games and offline tools require a local socket or
@@ -322,7 +325,7 @@ omitting query text, browser input and credentials.
 ### Existing live games
 
 Rust reads finished TypeScript recordings in place. Follow the
-[one-time writer handoff](../deploy/README.md#first-cutover-from-typescript).
+[online migration procedure](../deploy/README.md#online-upgrade-from-schema-27).
 The managed initializer excludes all old writers before raising the minimum
 runtime to 27. A subsequent Rust rollout can share the normal writer lease.
 
@@ -337,6 +340,11 @@ runtime to 27. A subsequent Rust rollout can share the normal writer lease.
   tab or replica waits for the same result. Recovery shares the bounded
   archive queue. A failed verification rolls back the copy. An intact
   original board can still be viewed with no playable actions.
+* A [solo rematch](server/src/native/rooms/result.rs) from a finished
+  TypeScript skirmish starts a fresh native game while the recording is
+  available. The server checks the player's seat and both saved decks
+  against current rules. The recording stays unchanged. Finished
+  multiplayer recordings cannot reopen their old tables.
 * Puzzle resume and Heist progression also consult unconverted attempts
   under their existing locks. A completed Heist preparation can supply a
   supported route for the next stage. A raid from a retired edition
@@ -438,6 +446,18 @@ pending occurrence, even if two share a source. If the ready subset splits
 indistinguishable occurrences on one copy, stop the transfer until their
 identities can be established. A payment confirmation
 identifies the copy asking for payment. Its funding can come from other cards.
+
+For automatic payments and suggested splits, [credit scopes](cards/src/bonuses.rs)
+describe which other costs each eligible card can cover. Declare the scope
+alongside its spending rule. The [allocator](rules/src/pay/accounts.rs) spends
+a narrower balance first within the ordinary or reserved Stealth group.
+If choosing between overlapping restrictions would leave different future
+uses, ask the payer to allocate the credits. The suggestion prefers recurring
+credits, then quote order. Equivalent sources or a cost that uses all the
+narrower balances need no extra decision.
+Run and event expiry, upkeep, warnings and a bank's last self-trashing credit
+retain their own priority. Scopes never change eligibility, source order or
+shares already selected by the player.
 
 For a payment, compare the ordered [debits](live/src/manual/import/funding/ledger.rs)
 in the recorded receipts with the native journal, including payer, account,

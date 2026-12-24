@@ -162,6 +162,42 @@ impl Reader {
         frame: &[u8],
     ) -> Result<Position, Error> {
         let saved = self.inflate(frame)?;
+        self.position(previous, rev, parent, &saved)
+    }
+
+    /// Conversion cannot preserve trailing bytes accepted by old JSON readers.
+    /// An opening is self-contained. Other checksums need the caller's actual
+    /// revision and verified parent, supplied when validating the forest.
+    pub(crate) fn for_conversion(&mut self, frame: &[u8]) -> Result<Node, Error> {
+        let saved = self.inflate(frame)?;
+        if frame[2] == 3 && self.inflater.total_in() != (frame.len() - 3) as u64 {
+            return Err(Error::Invalid);
+        }
+        if saved.get("base").is_none() {
+            self.position(None, 0, -1, &saved)?;
+        } else {
+            crate::history::validate_playback(&saved)?;
+            let delta = saved.get("delta").ok_or(Error::Invalid)?;
+            if saved
+                .get("playback")
+                .and_then(|p| p.get("kind"))
+                .and_then(Node::as_str)
+                == Some("opening")
+                || (delta.as_object().is_none() && !matches!(delta.as_array(), Some([])))
+            {
+                return Err(Error::Invalid);
+            }
+        }
+        Ok(saved)
+    }
+
+    fn position(
+        &mut self,
+        previous: Option<&Position>,
+        rev: i32,
+        parent: i32,
+        saved: &Node,
+    ) -> Result<Position, Error> {
         let delta = saved.get("delta").ok_or(Error::Invalid)?;
         let base = saved.get("base");
         let playback = saved.get("playback").ok_or(Error::Invalid)?;
@@ -211,7 +247,7 @@ impl Reader {
         }
         canonical_position(
             rev.into(),
-            &saved,
+            saved,
             &state,
             &mut self.canonical,
             &self.cache_budget,
@@ -219,7 +255,7 @@ impl Reader {
         if saved.get("hash").and_then(Node::as_str) != Some(&digest(&self.canonical)) {
             return Err(Error::Invalid);
         }
-        crate::history::validate(&saved, &state)?;
+        crate::history::validate(saved, &state)?;
         Ok(Position {
             rev,
             parent,

@@ -1,7 +1,8 @@
 //! Read-only compatibility for TypeScript matches without a native successor.
 //! Never deserialize an old save into the live interpreter or return its
 //! private document. Only a completed game can authorize a replay grant.
-//! The caller owns the authenticated, repeatable-read transaction.
+//! Reads use the caller's authenticated snapshot. Starting a fresh solo
+//! game holds a shared lock on its original registrations until commit.
 use super::{
     ARCHIVE, Result, Side, UNAVAILABLE,
     grants::{Access, View},
@@ -9,6 +10,8 @@ use super::{
     now, playback,
     store::database,
 };
+use crate::native::recordings;
+use crate::native::rooms::deck::Seat;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_postgres::{GenericClient, Row, Transaction};
@@ -193,22 +196,94 @@ pub(super) async fn for_player(
     read(tx, &identity.owner, op, p).await
 }
 
-async fn read(tx: &Transaction<'_>, owner: &str, op: &str, p: &Value) -> Result<Value> {
-    let id = p["match"].as_str().ok_or(UNAVAILABLE)?;
+async fn owned(
+    tx: &Transaction<'_>,
+    owner: &str,
+    id: &str,
+    lock: bool,
+) -> Result<(Row, Recording)> {
     let at = now() as i64;
-    let row = tx
-        .query_opt(
-            "SELECT id,c,r,data,(m.summary).finished AS finished,(m.summary).pruned AS pruned
+    let query = "SELECT id,c,r,data,(m.summary).finished AS finished,(m.summary).pruned AS pruned
           FROM matches m WHERE id=$1 AND (c=$2 OR r=$2)
           AND NOT EXISTS (SELECT 1 FROM native_matches n WHERE n.id=m.id)
           AND coalesce((m.summary).guest_expires > $3,true)
-          AND ((m.summary).kind='solo' OR EXISTS (SELECT 1 FROM accounts WHERE owner=$2))",
-            &[&id, &owner, &at],
-        )
+          AND ((m.summary).kind='solo' OR EXISTS (SELECT 1 FROM accounts WHERE owner=$2))";
+    let locked;
+    let sql = if lock {
+        locked = format!("{query} FOR SHARE OF m");
+        &locked[..]
+    } else {
+        query
+    };
+    let row = tx
+        .query_opt(sql, &[&id, &owner, &at])
         .await
         .map_err(database)?
         .ok_or(UNAVAILABLE)?;
-    let recording = recording(&row, owner, at)?.ok_or(UNAVAILABLE)?;
+    let recording = recording(&row, owner, now() as i64)?.ok_or(UNAVAILABLE)?;
+    Ok((row, recording))
+}
+
+/// A new solo deal may reuse the registrations, never the old board, seed,
+/// bot memory or permissions. The caller must admit both decks again.
+pub(in crate::native) struct SoloRegistration {
+    pub side: trace7_command::Side,
+    pub brief: Value,
+    pub player: Seat,
+    pub enemy: Value,
+    pub pending: bool,
+}
+
+pub(in crate::native) async fn solo_registration(
+    tx: &Transaction<'_>,
+    player: &Seat,
+    id: &str,
+) -> Result<SoloRegistration> {
+    let (row, recording) = owned(tx, &player.owner, id, true).await?;
+    let brief = recording.brief;
+    let side = recording.consent.actor();
+    let data: &str = row.try_get("data").map_err(database)?;
+    let saved: Value = serde_json::from_str(data).map_err(|_| ARCHIVE)?;
+    let mut us = Seat::deserialize(&saved["seats"][side.name()]).map_err(|_| UNAVAILABLE)?;
+    let other = &saved["seats"][side.other().name()];
+    if !brief["room"].is_null()
+        || brief["winner"].is_null()
+        || other["owner"] != "AI"
+        || other["account"] == true
+        || us.account != player.account
+        || us.account && !brief["guestExpiresAt"].is_null()
+        || brief["openExpiresAt"]
+            .as_i64()
+            .is_some_and(|end| end <= now() as i64)
+    {
+        return Err(UNAVAILABLE.into());
+    }
+    available(&brief)?;
+    let result = super::GameResult::deserialize(&brief["winner"]).map_err(|_| ARCHIVE)?;
+    if (result == super::GameResult::Draw) != (brief["winCondition"] == "simultaneousPoints") {
+        return Err(ARCHIVE.into());
+    }
+    if !saved["heistSeed"].is_null() || !saved["heist"].is_null() || saved["heistAbandoned"] == true
+    {
+        return Err("Continue from the heist briefing.".into());
+    }
+    // Original games kept the printing choices on the match. Style::select
+    // checks them against today's catalog and the player's admitted deck.
+    if let Some(pins) = saved.get("printings") {
+        us.style.printings = Some(pins.clone());
+    }
+    Ok(SoloRegistration {
+        side,
+        brief,
+        player: us,
+        enemy: other["deck"].clone(),
+        pending: !saved["rewind"].is_null(),
+    })
+}
+
+async fn read(tx: &Transaction<'_>, owner: &str, op: &str, p: &Value) -> Result<Value> {
+    let id = p["match"].as_str().ok_or(UNAVAILABLE)?;
+    let (row, recording) = owned(tx, owner, id, false).await?;
     let brief = &recording.brief;
     if brief["winner"].is_null() && !matches!(op, "watch" | "log") {
         return Err(UNAVAILABLE.into());
@@ -290,8 +365,11 @@ async fn read_branch(
 
     // Follow real parent pointers. Pinned positions from an abandoned fork
     // may still have bytes, and numeric revision order alone is insufficient.
-    let rows = tx
-        .query(
+    let retained = recordings::retained(tx, id).await.map_err(database)?;
+    let rows = if retained.is_some() {
+        Vec::new()
+    } else {
+        tx.query(
             "WITH RECURSIVE path(rev) AS (
            SELECT $2::int
            UNION ALL SELECT s.parent FROM steps s JOIN path p ON p.rev=s.rev
@@ -302,14 +380,34 @@ async fn read_branch(
             &[&id, &header.head],
         )
         .await
-        .map_err(database)?;
+        .map_err(database)?
+    };
     let op = op.to_owned();
     let request = p.clone();
     // The verified state tree shares immutable nodes via Rc. Construct it
     // after all awaits, and keep decompression off the socket executor.
-    tokio::task::spawn_blocking(move || respond(&op, &request, brief, header, projection, rows))
-        .await
-        .map_err(|_| ARCHIVE)?
+    tokio::task::spawn_blocking(move || {
+        let frames = match retained {
+            Some(row) => {
+                recordings::branch(row, request["match"].as_str().ok_or(ARCHIVE)?, header.head)
+                    .map_err(|_| ARCHIVE)?
+            }
+            None => rows
+                .into_iter()
+                .map(|row| {
+                    Ok(recordings::Frame {
+                        rev: row.try_get("rev").map_err(database)?,
+                        parent: row.try_get("parent").map_err(database)?,
+                        bytes: row.try_get("frame").map_err(database)?,
+                        actor: row.try_get("side").map_err(database)?,
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?,
+        };
+        respond(&op, &request, brief, header, projection, frames)
+    })
+    .await
+    .map_err(|_| ARCHIVE)?
 }
 
 fn respond(
@@ -318,17 +416,15 @@ fn respond(
     mut brief: Value,
     header: Header,
     projection: Projection,
-    rows: Vec<Row>,
+    rows: Vec<recordings::Frame>,
 ) -> Result<Value> {
     let mut history = MatchHistory::new();
     let mut actors = Vec::with_capacity(rows.len());
     for row in rows {
-        let rev: i32 = row.try_get("rev").map_err(database)?;
-        let parent: i32 = row.try_get("parent").map_err(database)?;
-        let bytes: &[u8] = row.try_get("frame").map_err(database)?;
-        let actor: Option<String> = row.try_get("side").map_err(database)?;
-        history.push(rev, parent, bytes).map_err(|_| ARCHIVE)?;
-        actors.push(actor);
+        history
+            .push(row.rev, row.parent, &row.bytes)
+            .map_err(|_| ARCHIVE)?;
+        actors.push(row.actor);
     }
     let head = history.head().map_err(|_| ARCHIVE)?;
     if head.revision() != header.head {
@@ -656,6 +752,15 @@ mod tests {
             assert_eq!(preflight::check(&mut db,0).await.unwrap(),preflight::Counts::default());
             let snapshot=player.send("watch",json!({"match":"old"})).await;
             assert_eq!(snapshot["view"]["winner"],"runner");
+            recordings::copy_test_match(&mut db,"old").await.unwrap();
+            recordings::copy_test_match(&mut db,"old").await.unwrap();
+            db.execute("UPDATE steps SET frame='corrupt' WHERE id='old' AND rev=2",&[]).await.unwrap();
+            assert!(recordings::copy_test_match(&mut db,"old").await.is_err());
+            assert_eq!(player.send("watch",json!({"match":"old"})).await, snapshot);
+            db.execute("UPDATE native_archives SET payload=set_byte(payload,0,0) WHERE id='old'",&[]).await.unwrap();
+            db.execute("UPDATE steps SET frame=$1 WHERE id='old' AND rev=2",&[&frame(false)]).await.unwrap();
+            assert!(recordings::copy_test_match(&mut db,"old").await.is_err());
+            assert!(player.request("watch",json!({"match":"old"}),"bad-seal").await.is_err());
             let args=json!({"match":"old","revision":2,"branch":1,"to":0});
             assert!(player.request("rewind",args,"legacy-undo").await.is_err());
             let after:Value=db.query_one("SELECT data::jsonb FROM matches WHERE id='old'",&[]).await.unwrap().get(0);
@@ -690,6 +795,7 @@ mod tests {
             CREATE TEMP TABLE admin_reports(id text, context jsonb);
             CREATE TEMP TABLE matches(id text,c text,r text,data text,summary summary,puzzle_id text);
             CREATE TEMP TABLE steps(id text,rev integer,parent integer,side text,frame bytea);
+            CREATE TEMP TABLE native_archives(kind text,id text,metadata jsonb,payload bytea);
             INSERT INTO accounts VALUES ('player')").await.unwrap();
         let mut m = json!({"id":"old","branch":1,"head":2,"revision":2,"winner":"runner","title":"Past game",
             "at":8,"lastActiveAt":now(),"version":"old-build","room":"table","votes":[],"shares":[],"seed":"private-seed",

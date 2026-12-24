@@ -466,6 +466,7 @@ fn two_native_replicas_fit_the_prometheus_rollout_limit() {
         "native_steps",
         "native_rooms",
         "native_bootstrap",
+        "native_archives",
     ] {
         assert_eq!(allocations.get(table), Some(&1), "{table}");
     }

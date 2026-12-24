@@ -2,6 +2,10 @@
 //! and report in one transaction. Queue any notification before commit.
 mod position;
 
+// Shared by the inbox and the role-checked board reader. Both supply a
+// stored report position (d) and its authoritative native match (n).
+pub(super) const PINNED_FORK: &str = include_str!("reports/pinned.sql");
+
 use super::{
     Identity, Update,
     commands::{Error, Result, identifier},

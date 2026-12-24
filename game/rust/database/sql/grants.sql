@@ -4,6 +4,8 @@
        AND has_table_privilege($1::name, 'netrunner_migrations', 'SELECT')
        AND coalesce(has_table_privilege($1::name, to_regclass('native_bootstrap'), 'SELECT'), false)
        AND coalesce(has_table_privilege($1::name, to_regclass('native_bootstrap'), 'INSERT'), false)
+       AND coalesce(has_table_privilege($1::name, to_regclass('native_archives'), 'SELECT'), false)
+       AND coalesce(has_table_privilege($1::name, to_regclass('native_archives'), 'INSERT'), false)
        AND has_table_privilege($1::name, 'player_rewards', 'SELECT')
        AND has_table_privilege($1::name, 'player_rewards', 'INSERT')
        AND has_table_privilege($1::name, 'choice_signing', 'SELECT')

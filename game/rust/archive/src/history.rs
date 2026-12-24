@@ -7,6 +7,39 @@ use crate::{
     reader::Reader,
 };
 use serde_json::Value;
+use std::collections::HashMap;
+
+/// Check every retained branch in revision order, including forks pinned by
+/// reports. An empty tombstone can neither supply a base nor reset history.
+/// Keep a reconstructed position only until its final retained child.
+pub fn verify_forest(rows: &[(i32, i32, Vec<u8>)]) -> Result<(), Error> {
+    let mut last_child = HashMap::new();
+    let mut previous = -1;
+    for (rev, parent, frame) in rows {
+        if *rev <= previous {
+            return Err(Error::Invalid);
+        }
+        previous = *rev;
+        if !frame.is_empty() && *parent >= 0 {
+            last_child.insert(*parent, *rev);
+        }
+    }
+    let mut reader = Reader::new();
+    let mut bases = HashMap::new();
+    for (rev, parent, frame) in rows {
+        if frame.is_empty() {
+            continue;
+        }
+        let position = reader.read(bases.get(parent), *rev, *parent, frame)?;
+        if last_child.get(parent) == Some(rev) {
+            bases.remove(parent);
+        }
+        if last_child.contains_key(rev) {
+            bases.insert(*rev, position);
+        }
+    }
+    Ok(())
+}
 
 /// The caller must authorize the requested seat for this match first.
 /// An omniscient projection requires a separate trusted API.
@@ -139,7 +172,7 @@ impl Position {
     }
 }
 
-pub(crate) fn validate(header: &Node, state: &Node) -> Result<(), Error> {
+pub(crate) fn validate_playback(header: &Node) -> Result<(), Error> {
     let playback = header.get("playback").ok_or(Error::Invalid)?;
     let kind = playback
         .get("kind")
@@ -153,6 +186,11 @@ pub(crate) fn validate(header: &Node, state: &Node) -> Result<(), Error> {
     } else if kind.is_empty() || !matches!(actor.and_then(Node::as_str), Some("corp" | "runner")) {
         return Err(Error::Invalid);
     }
+    Ok(())
+}
+
+pub(crate) fn validate(header: &Node, state: &Node) -> Result<(), Error> {
+    validate_playback(header)?;
     if let Some(engine) = state.get("engine") {
         if engine.get("schema").and_then(Node::as_i64) != Some(2) {
             return Err(Error::Unsupported);

@@ -67,11 +67,15 @@ const NATIVE_COLUMNS: &str = "
         ('native_steps','parent','integer',0), ('native_steps','frame','bytea',0),
         ('native_rooms','id','text',1), ('native_rooms','data','jsonb',0)";
 const BOOTSTRAP_COLUMNS: &str = "('native_bootstrap','task','text',1)";
+const ARCHIVE_COLUMNS: &str = "
+        ('native_archives','kind','text',1), ('native_archives','id','text',2),
+        ('native_archives','metadata','jsonb',0), ('native_archives','payload','bytea',0)";
 
 #[derive(PartialEq, Eq)]
 enum NativeStore {
     Absent,
     TablesOnly,
+    WithBootstrap,
     Ready,
 }
 
@@ -126,10 +130,10 @@ pub(super) async fn local_replica(db: &mut Client) -> Setup<()> {
         "SELECT pg_advisory_lock(hashtextextended('native-bootstrap:' || current_schema(), 0))",
     )
     .await?;
-    // A standalone v26 store needs one exclusive upgrade, just like a fresh
+    // A standalone v26 or v27 store needs one exclusive upgrade, just like a fresh
     // install. Managed stores always require trace7-init for schema changes.
     let installed =
-        exists(db, "netrunner_migrations").await? || exists(db, "native_bootstrap").await?;
+        exists(db, "netrunner_migrations").await? || exists(db, "native_archives").await?;
     bootstrap(db, false, installed).await?;
     if !installed {
         lease(db, true).await?;
@@ -172,7 +176,10 @@ pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> S
         if native == NativeStore::Absent {
             tx.batch_execute(sql::NATIVE).await?;
         }
-        tx.batch_execute(sql::NATIVE_BOOTSTRAP).await?;
+        if native != NativeStore::WithBootstrap {
+            tx.batch_execute(sql::NATIVE_BOOTSTRAP).await?;
+        }
+        tx.batch_execute(sql::NATIVE_ARCHIVES).await?;
         if inspect(&tx, true).await? != NativeStore::Ready {
             return Err(Message(PERMISSIONS));
         }
@@ -187,6 +194,10 @@ async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<NativeSto
     let legacy = store_exists(db, LEGACY_COLUMNS).await?;
     let matches = store_exists(db, NATIVE_COLUMNS).await?;
     let tasks = store_exists(db, BOOTSTRAP_COLUMNS).await?;
+    let archives = store_exists(db, ARCHIVE_COLUMNS).await?;
+    if archives && !tasks {
+        return Err(Message("Restore the missing native bootstrap tasks."));
+    }
     if tasks && !matches {
         return Err(Message(
             "Restore native games and bootstrap tasks together.",
@@ -200,6 +211,9 @@ async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<NativeSto
     if matches {
         verify_native(db).await?;
     }
+    if archives {
+        verify_archives(db).await?;
+    }
     if exists(db, "choice_signing").await? {
         verify_key(db).await?;
     } else if requires_key || matches || (legacy && column(db, "matches", "summary").await?) {
@@ -210,8 +224,10 @@ async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<NativeSto
     if legacy {
         summaries(db).await?;
     }
-    Ok(if tasks {
+    Ok(if archives {
         NativeStore::Ready
+    } else if tasks {
+        NativeStore::WithBootstrap
     } else if matches {
         NativeStore::TablesOnly
     } else {
@@ -428,6 +444,24 @@ async fn verify_native(db: &impl GenericClient) -> Setup<()> {
     }
     if !row.try_get::<_, bool>(1)? {
         return Err(Message("Invalid native game schema. Check step ownership."));
+    }
+    Ok(())
+}
+
+// An archive must survive deletion of its source. Check the validated
+// discriminator expression rather than trusting a constraint's name.
+async fn verify_archives(db: &impl GenericClient) -> Setup<()> {
+    let row = db
+        .query_one(
+            "SELECT NOT bool_or(contype='f') AND bool_or(
+               contype='c' AND convalidated AND pg_get_expr(conbin,conrelid)
+                 = $$(kind = ANY (ARRAY['match'::text, 'room'::text]))$$)
+             FROM pg_constraint WHERE conrelid='native_archives'::regclass",
+            &[],
+        )
+        .await?;
+    if !row.try_get::<_, bool>(0)? {
+        return Err(Message("Invalid native archive constraints."));
     }
     Ok(())
 }

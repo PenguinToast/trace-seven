@@ -164,6 +164,7 @@ pub(super) async fn directory(tx: &Transaction<'_>, p: &Value) -> Result<Value> 
     let recent = flag(p, "recent", section == "live")?.then_some(at - RECENT_MS);
     let sql = template
         .replace("{pagination}", PAGINATION)
+        .replace("{pinned_fork}", super::reports::PINNED_FORK)
         .replace("{size}", &PAGE.to_string())
         .replace("{order}", order);
     let rows = match section {

@@ -445,14 +445,14 @@ The [infrastructure sampler](https://github.com/PenguinToast/penguintoast-infras
 
 If the estimates disappear, check **Database and backup checks** for gaps or a stale storage sample. In Explore, check `up{job="trace7-probes",cluster="trace7-production"}` and `trace7_postgres_pgstattuple_sample_fresh`. A failed scrape or a sample older than 35 minutes leaves a gap. Daily growth requires fresh readings at both ends. For longer trends, use the long-term Prometheus data source in Explore. It receives the probe metrics every five minutes.
 
-Each instrumented game replica samples database and table file sizes after cleanup at most once every five minutes, including indexes. To inspect native storage in Explore, query `trace7_postgres_bytes{job="trace7-game",cluster="trace7-production",component=~"native_(steps|matches|rooms|bootstrap)"}`. Compare the latest value by component across replicas using `max`. Summing replicas would count the same files repeatedly. The exporter drops file sizes older than ten minutes. Panels take the maximum across replicas at each endpoint and exclude replica samples older than 90 seconds.
+Each instrumented game replica samples database and table file sizes after cleanup at most once every five minutes, including indexes. To inspect native storage in Explore, query `trace7_postgres_bytes{job="trace7-game",cluster="trace7-production",component=~"native_(steps|matches|rooms|bootstrap|archives)"}`. Compare the latest value by component across replicas using `max`. Summing replicas would count the same files repeatedly. The exporter drops file sizes older than ten minutes. Panels take the maximum across replicas at each endpoint and exclude replica samples older than 90 seconds.
 
 ### Storage checks during the Rust rollout
 
 The game publishes file sizes. A separate infrastructure probe publishes
 live, dead and reusable row estimates. The **Storage sample** check compares
-the two sources for `native_steps`, `native_matches`, `native_rooms` and
-the `native_bootstrap` marker. A recently reported file with no corresponding
+the two sources for `native_steps`, `native_matches`, `native_rooms`,
+`native_bootstrap` and `native_archives`. A recently reported file with no corresponding
 live estimate makes the sample **Stale or partial**. Aggregate estimates have gaps until
 the sampler covers the tables. The per-table view still shows the available
 file sizes and individual estimates. Older databases reporting only
@@ -460,7 +460,7 @@ TypeScript tables require no native series.
 
 1. Before switching traffic, check the infrastructure sampler's relation
    selection and grants with the backup identity. If it uses a fixed list,
-   add all four native tables when they exist. Resolve optional names with
+   add all five native tables when they exist. Resolve optional names with
    `to_regclass` and skip absent relations. Retain the legacy tables while
    their data exists. Use the same table labels for the heap and its TOAST
    data. The probe configuration lives in the infrastructure repository.
@@ -470,8 +470,11 @@ TypeScript tables require no native series.
    for empty tables. Byte values will differ because file sizes include
    indexes and free space.
 3. Check the **PostgreSQL** and **Service health** dashboards for a fresh
-   sample, then verify both replay tables under **Table storage at range
-   end** when both exist. **Storage change · 24h** checks coverage at each
+   sample, then verify both replay tables and `native_archives` under
+   **Table storage at range end** when present. Archives contain entire
+   games and rooms, so they count toward live data but stay outside the
+   replay steps series. Expect storage to grow while both copies exist.
+   **Storage change · 24h** checks coverage at each
    endpoint. A missing earlier observation can leave that panel blank
    after the current sample recovers.
 
@@ -513,7 +516,7 @@ max_over_time(scrape_samples_post_metric_relabeling{cluster="trace7-production",
 
 During the release 279 rollout, Prometheus counted 3,013 samples after filtering in steady state and 6,013 while the two releases overlapped. The previous limit of 6,000 dropped six complete scrapes. The 7,000 limit leaves room for 987 more samples at that peak.
 
-The native exporter test counted **3,281 raw samples per replica** with all storage components present, including `native_bootstrap`. Two such replicas use 6,562 samples. The test reserves another 200 for collector overhead, leaving 238 below the limit. This is an offline estimate. During cutover, verify the actual series and response size with the collector, especially if an earlier release is still present.
+The native exporter test counted **3,282 raw samples per replica** with all storage components present, including `native_archives`. Two such replicas use 6,564 samples. The test reserves another 200 for collector overhead, leaving 236 below the limit. This is an offline estimate. During rollout, verify the actual series and response size with the collector, especially if an earlier release is still present.
 
 Compare the peak with `up{cluster="trace7-production",job="trace7-game"}` over the same interval. Check the 2 MiB response limit separately. A third process identity during the collector’s 90-second expiry interval can exceed the sample budget.
 

@@ -15,6 +15,16 @@ changes and fields unknown to this build. Canonicalization preserves
 JavaScript key ordering and number formatting. The dictionary in
 [packedKeys.json](packedKeys.json) has fixed wire indices.
 
+For an offline rewrite, pass each nonempty frame to
+[`native_frame`](src/native/encode.rs). It writes compressed v5 and compares
+the decoded envelope to the source, including the original digest. A header
+extension that v5 cannot express stops the rewrite. Preserve empty tombstones
+and pass the complete match in strictly increasing revision order to
+[`verify_forest`](src/history.rs) before committing. This checks every retained
+position against its actual parent and revision, including reported forks.
+An empty forest is valid for expired recordings. The caller must separately
+check the expected head, row counts, ownership and retention metadata.
+
 Rows can contain up to 1 MiB of decoded input. Each state has an 8 MiB
 weight limit and each history has an 8 MiB canonical byte cache budget.
 Retained revisions share unchanged subtrees. Total history memory also

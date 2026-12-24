@@ -95,7 +95,7 @@ async fn exercise(config: Config) -> Setup<()> {
     // for the old hosted asset bundle store. Recreate only that table.
     peer.batch_execute(sql::LEGACY_BUNDLE).await?;
     for (i, migration) in sql::MIGRATIONS.iter().enumerate() {
-        if i == 25 || i == 26 {
+        if (25..=27).contains(&i) {
             assert!(matches!(
                 bootstrap(&mut session, true, true).await,
                 Err(super::Message(msg)) if msg.contains("trace7-init")
@@ -188,7 +188,7 @@ fn standalone_replicas_upgrade_the_native_store_once_under_the_writer_lease() {
         bootstrap(&mut first, false, false).await?;
         first
             .batch_execute(
-                "DROP TABLE native_bootstrap;
+                "DROP TABLE native_archives, native_bootstrap;
                  INSERT INTO native_rooms VALUES ('room', '{}');
                  SELECT pg_advisory_unlock_all()",
             )
@@ -205,12 +205,24 @@ fn standalone_replicas_upgrade_the_native_store_once_under_the_writer_lease() {
         first
             .execute("INSERT INTO native_bootstrap VALUES ('rooms')", &[])
             .await?;
+        // Standalone v27 replicas also need to upgrade once. Preserve the
+        // completed import marker and coexist with subsequent readers.
+        first
+            .batch_execute("DROP TABLE native_archives; SELECT pg_advisory_unlock_all()")
+            .await?;
+        super::local_replica(&mut first).await?;
+        first
+            .execute(
+                "INSERT INTO native_archives VALUES ('room','room','{}','saved')",
+                &[],
+            )
+            .await?;
         let mut second = primary(&config, None).await?;
         super::local_replica(&mut second).await?;
         second
             .query_one(
-                "SELECT 1 FROM native_bootstrap CROSS JOIN native_rooms
-                 WHERE task='rooms' AND id='room'",
+                "SELECT 1 FROM native_rooms JOIN native_archives USING(id)
+                 CROSS JOIN native_bootstrap WHERE task='rooms' AND id='room' AND payload='saved'",
                 &[],
             )
             .await?;
@@ -233,6 +245,12 @@ fn reject_non_durable_or_ambiguous_restores_before_migration() {
         for damage in [
             "ALTER TABLE native_rooms SET UNLOGGED",
             "ALTER TABLE native_bootstrap DROP CONSTRAINT native_bootstrap_pkey",
+            "ALTER TABLE native_archives ALTER COLUMN payload DROP NOT NULL",
+            "ALTER TABLE native_archives DROP CONSTRAINT native_archives_pkey,
+                 ADD PRIMARY KEY(id,kind)",
+            "ALTER TABLE native_archives DROP CONSTRAINT native_archives_kind_check,
+                 ADD CHECK (kind <> '')",
+            "ALTER TABLE native_archives ADD FOREIGN KEY(id) REFERENCES native_matches(id) ON DELETE CASCADE",
             "ALTER TABLE native_steps DROP CONSTRAINT native_steps_pkey,
                  ADD COLUMN extra integer, ADD PRIMARY KEY(id,rev,extra)",
             "ALTER TABLE receipts DROP CONSTRAINT receipts_pkey,

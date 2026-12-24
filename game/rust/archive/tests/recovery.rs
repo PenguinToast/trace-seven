@@ -2,7 +2,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use brotli_decompressor::Decompressor;
 use serde_json::Value;
 use std::fs::File;
-use trace7_archive::{Error, MatchHistory, Runtime, Viewer};
+use trace7_archive::{Error, MatchHistory, Runtime, Viewer, native_frame, verify_forest};
 
 mod recovery {
     pub mod pieces;
@@ -26,13 +26,20 @@ fn frozen_playable_positions() {
             continue;
         };
         let mut history = MatchHistory::new();
+        let mut converted = Vec::with_capacity(frames.len());
         counts[0] += 1;
         for (i, frame) in frames.iter().enumerate() {
             let frame = STANDARD.decode(frame.as_str().unwrap()).unwrap();
             history
                 .push(i as i32, i as i32 - 1, &frame)
                 .unwrap_or_else(|e| panic!("fixture {sample} step {i}: {e}"));
+            let native = native_frame(&frame)
+                .unwrap_or_else(|e| panic!("fixture {sample} step {i} conversion: {e}"));
+            assert!(native.starts_with(b"T7\x05\x01"));
+            converted.push((i as i32, i as i32 - 1, native));
         }
+        verify_forest(&converted)
+            .unwrap_or_else(|e| panic!("fixture {sample} after conversion: {e}"));
         for p in history.positions() {
             counts[1] += 1;
             let image = p.engine().unwrap();

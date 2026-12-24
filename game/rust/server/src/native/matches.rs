@@ -15,6 +15,7 @@ mod rewards;
 mod wire;
 use lifecycle::{Deck, FreeRewind, LastRewind, Players, Proposal, Score, Votes};
 mod legacy;
+pub(super) use legacy::solo_registration;
 pub(in crate::native) mod lessons;
 pub(super) mod links;
 pub(super) mod opponent;
@@ -267,7 +268,7 @@ impl Match {
             }
         }
     }
-    fn brief(&self, side: Side) -> Value {
+    pub(super) fn brief(&self, side: Side) -> Value {
         let access = self.replay_access(side, None, now());
         let expired = access.expired;
         let opponent = &self.seats[side.other()];

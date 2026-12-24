@@ -24,7 +24,7 @@ class StorageDashboardTests(unittest.TestCase):
         for tables, size in [
             ({"steps": 12, "matches": 4}, 12),
             ({"native_steps": 9, "native_matches": 2}, 9),
-            ({"steps": 12, "native_steps": 9, "native_rooms": 7, "native_bootstrap": 1}, 21),
+            ({"steps": 12, "native_steps": 9, "native_rooms": 7, "native_bootstrap": 1, "native_archives": 8}, 21),
         ]:
             self.assertEqual(sum(n for name, n in tables.items() if re.fullmatch(selector, name)), size)
 
@@ -39,7 +39,7 @@ class StorageDashboardTests(unittest.TestCase):
         self.assertIn('timestamp(trace7_postgres_bytes', check)
         self.assertIn('and on(job,instance,cluster) (up{', check)
         native = re.search(r'component=~"([^"]+)"', check).group(1)
-        for table in ["native_steps", "native_matches", "native_rooms", "native_bootstrap"]:
+        for table in ["native_steps", "native_matches", "native_rooms", "native_bootstrap", "native_archives"]:
             self.assertIsNotNone(re.fullmatch(native, table))
         for table in ["steps", "database", "native_secret"]:
             self.assertIsNone(re.fullmatch(native, table))

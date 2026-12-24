@@ -220,8 +220,12 @@ mod tests {
             let mut history = MatchHistory::new();
             frame.push(0);
             assert_eq!(history.push(0, -1, &frame), Err(Error::Invalid));
+            assert_eq!(crate::native_frame(&frame), Err(Error::Invalid));
             frame.pop();
             history.push(0, -1, &frame).unwrap();
+            let native = crate::native_frame(&frame).unwrap();
+            assert!(native.starts_with(b"T7\x05\x01"));
+            crate::verify_forest(&[(0, -1, native)]).unwrap();
         }
     }
 

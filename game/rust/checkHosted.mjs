@@ -98,7 +98,7 @@ async function writerTransition() {
   try {
     await admin.connect()
     // Restore the pre-native shape, preserving the published ledger and signing key.
-    sql(`DROP TABLE native_bootstrap, native_rooms, native_steps, native_matches;
+    sql(`DROP TABLE native_archives, native_bootstrap, native_rooms, native_steps, native_matches;
          DELETE FROM netrunner_migrations WHERE version > 25`)
     const oldInit = () => initializeDatabase(admin, runtime, { dedicatedRole: true })
     await oldInit()
@@ -116,7 +116,11 @@ async function writerTransition() {
     await legacy.query(lease)
     await assert.rejects(verifyRuntimeSchema(legacy), /newer game release/)
     await assert.rejects(oldInit(), /newer game release/)
-    // Later native init runs may overlap a serving replica.
+    // Model a v27 replica by keeping the shared writer lease during upgrade.
+    sql('DROP TABLE native_archives; DELETE FROM netrunner_migrations WHERE version=28')
+    if (!flags.has('--init-only')) rejected(dsn(runtime), /Run trace7-init/)
+    initialize()
+    assert.equal(sql('SELECT minimum_runtime FROM netrunner_migrations WHERE version=28'), '27')
     initialize()
     console.log('Legacy writer blocks the first switch, then legacy startup and rollback are rejected')
     return pending
@@ -150,7 +154,7 @@ async function prepare() {
   const fingerprint = () => sql("SELECT count(*), max(version), md5(string_agg(checksum, ',' ORDER BY version))," +
     " (SELECT xmin FROM choice_signing WHERE id AND octet_length(secret)=32) FROM netrunner_migrations")
   const first = fingerprint()
-  assert.match(first, /^27\|27\|[0-9a-f]{32}\|[0-9]+$/)
+  assert.match(first, /^28\|28\|[0-9a-f]{32}\|[0-9]+$/)
   initialize()
   assert.equal(fingerprint(), first, 'A second init changed the ledger or signing row')
   const pending = await writerTransition()
@@ -164,6 +168,10 @@ async function prepare() {
       AND has_table_privilege('native_bootstrap','SELECT')
       AND has_table_privilege('native_bootstrap','INSERT')
       AND NOT has_table_privilege('native_bootstrap','UPDATE,DELETE')
+      AND has_table_privilege('native_archives','SELECT')
+      AND has_table_privilege('native_archives','INSERT')
+      AND NOT has_any_column_privilege('native_archives','UPDATE')
+      AND NOT has_table_privilege('native_archives','DELETE,TRUNCATE')
       AND NOT has_table_privilege('native_steps','TRUNCATE')
       AND NOT has_column_privilege('bug_reports','description','SELECT')
       AND has_column_privilege('bug_reports','reporter','SELECT')
@@ -176,6 +184,9 @@ async function prepare() {
   sql('GRANT DELETE ON native_bootstrap TO unsafe_member')
   initialize(runtime, /excessive runtime database privileges/)
   sql('REVOKE DELETE ON native_bootstrap FROM unsafe_member')
+  sql('GRANT UPDATE(payload) ON native_archives TO unsafe_member')
+  initialize(runtime, /excessive runtime database privileges/)
+  sql('REVOKE UPDATE(payload) ON native_archives FROM unsafe_member')
   console.log('Managed bootstrap twice, stable key, role inheritance and minimum grants passed')
   return pending
 }
@@ -192,6 +203,9 @@ function startupChecks() {
   rejected(dsn(runtime), /runtime database grants are incomplete/)
   sql('GRANT UPDATE ON native_steps TO hosted_runtime')
   sql('REVOKE INSERT ON native_bootstrap FROM hosted_runtime')
+  rejected(dsn(runtime), /runtime database grants are incomplete/)
+  sql('GRANT INSERT ON native_bootstrap TO hosted_runtime')
+  sql('REVOKE INSERT ON native_archives FROM hosted_runtime')
   rejected(dsn(runtime), /runtime database grants are incomplete/)
   initialize()
   console.log('Server rejected owner login, empty schema and incomplete grants')

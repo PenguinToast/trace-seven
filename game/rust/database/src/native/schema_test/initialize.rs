@@ -87,8 +87,10 @@ fn a_missing_bootstrap_log_is_installed_on_v26_but_never_reset_on_restore() {
         );
         assert!(!exists(&db, "native_bootstrap").await?);
 
-        db.batch_execute("DELETE FROM netrunner_migrations WHERE version=27")
-            .await?;
+        db.batch_execute(
+            "DROP TABLE native_archives; DELETE FROM netrunner_migrations WHERE version>=27",
+        )
+        .await?;
         rejected(verify_fixture(&db).await, "trace7-init");
         upgrade(&config).await?;
         db.execute("INSERT INTO native_bootstrap VALUES ('rooms')", &[])
@@ -96,6 +98,60 @@ fn a_missing_bootstrap_log_is_installed_on_v26_but_never_reset_on_restore() {
         upgrade(&config).await?;
         db.query_one("SELECT 1 FROM native_bootstrap WHERE task='rooms'", &[])
             .await?;
+        verify_fixture(&db).await
+    });
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn native_archives_upgrade_online_and_are_never_reset_on_restore() {
+    isolated(|config| async move {
+        let db = installed(&config).await?;
+        db.batch_execute("DROP TABLE native_archives").await?;
+        rejected(
+            upgrade(&config).await,
+            "Restore the missing native archives",
+        );
+        assert!(!exists(&db, "native_archives").await?);
+
+        // Reproduce v27 with a serving writer holding the shared lease.
+        db.batch_execute(
+            "DELETE FROM netrunner_migrations WHERE version=28;
+             INSERT INTO native_bootstrap VALUES ('rooms');
+             SELECT pg_advisory_lock_shared(hashtext('netrunner'),hashtext(current_schema()))",
+        )
+        .await?;
+        rejected(verify_fixture(&db).await, "trace7-init");
+        upgrade(&config).await?;
+        db.query_one(
+            "SELECT 1 FROM netrunner_migrations WHERE version=28 AND minimum_runtime=27",
+            &[],
+        )
+        .await?;
+        db.query_one("SELECT 1 FROM native_bootstrap WHERE task='rooms'", &[])
+            .await?;
+        db.batch_execute(
+            "INSERT INTO native_archives VALUES
+               ('match','same','{}','saved'), ('room','same','{}','saved')",
+        )
+        .await?;
+        for (kind, code) in [("other", "23514"), ("match", "23505")] {
+            let err = db
+                .execute(
+                    "INSERT INTO native_archives VALUES ($1,'same','{}','replacement')",
+                    &[&kind],
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(err.code().unwrap().code(), code);
+        }
+        upgrade(&config).await?;
+        assert_eq!(
+            db.query("SELECT 1 FROM native_archives WHERE payload='saved'", &[])
+                .await?
+                .len(),
+            2
+        );
         verify_fixture(&db).await
     });
 }
