@@ -36,6 +36,33 @@ pub(in crate::native) async fn inspect(socket: &mut Socket, room: &Value) -> Val
     socket.send("inspect", json!({"room":room})).await
 }
 
+// Inspect replies and lobby broadcasts arrive independently. Consume the
+// broadcasts in order so an earlier one-seat frame cannot satisfy a later
+// departure. Check disclosure on intermediate frames as well.
+async fn spectator_listing(socket: &mut Socket, room: &Value, identities: Option<&Value>) -> Value {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let push = socket
+                .next(|v| v["rooms"].is_array() || v["lobby"]["rooms"].is_array())
+                .await;
+            let rows = push.get("rooms").unwrap_or(&push["lobby"]["rooms"]);
+            let Some(row) = rows.get(0) else { continue };
+            assert!(row["id"].is_string());
+            if row["private"] == true {
+                assert_eq!(row["seats"], json!({}));
+                assert_ne!(&row["id"], room);
+            }
+            assert!(row.get("deck").is_none());
+            assert!(!row.to_string().contains("\"cards\""));
+            if row.get("identities") == identities {
+                return row.clone();
+            }
+        }
+    })
+    .await
+    .expect("missing lobby identity update")
+}
+
 async fn defaults(socket: &mut Socket) -> Value {
     socket.send("roomDefaults", json!({})).await
 }
@@ -174,26 +201,29 @@ async fn lobby_tracks_identity_changes_and_departures_without_leaking_private_li
                 json!({"format":"standard","private":true,"side":"corp"}),
             )
             .await;
-        inspect(&mut viewer, &room).await;
-        assert!(last_rooms(&viewer)[0].get("identities").is_none());
+        assert!(
+            inspect(&mut viewer, &room)
+                .await
+                .get("identities")
+                .is_none()
+        );
+        spectator_listing(&mut viewer, &room, None).await;
         let switchyard = deck("switchyard", Corp);
         let undertow = deck("undertow", Corp);
         let nightshift = deck("nightshift", Runner);
         register(&mut corp, &room, &switchyard).await;
-        inspect(&mut viewer, &room).await;
-        assert_eq!(
-            last_rooms(&viewer)[0]["identities"],
-            json!({"corp":switchyard["identity"]})
-        );
+        let first = json!({"corp":switchyard["identity"]});
+        assert_eq!(inspect(&mut viewer, &room).await["identities"], first);
+        spectator_listing(&mut viewer, &room, Some(&first)).await;
         register(&mut corp, &room, &undertow).await;
         join(&mut runner, &room).await;
         register(&mut runner, &room, &nightshift).await;
         let identities = json!({"corp":undertow["identity"],"runner":nightshift["identity"]});
         let guest = inspect(&mut viewer, &room).await;
-        let listing = &last_rooms(&viewer)[0];
+        let listing = spectator_listing(&mut viewer, &room, Some(&identities)).await;
         assert_eq!(listing["seats"], json!({}));
         assert_ne!(listing["id"], room);
-        for info in [listing, &guest] {
+        for info in [&listing, &guest] {
             assert_eq!(info["identities"], identities);
             assert!(info.get("deck").is_none());
             let encoded = info.to_string();
@@ -204,14 +234,17 @@ async fn lobby_tracks_identity_changes_and_departures_without_leaking_private_li
         assert_eq!(own["identities"], identities);
         assert_eq!(own["deck"]["cards"], undertow["cards"]);
         runner.send("leave", json!({"room":room})).await;
-        inspect(&mut viewer, &room).await;
-        assert_eq!(
-            last_rooms(&viewer)[0]["identities"],
-            json!({"corp":undertow["identity"]})
-        );
+        let remaining = json!({"corp":undertow["identity"]});
+        assert_eq!(inspect(&mut viewer, &room).await["identities"], remaining);
+        spectator_listing(&mut viewer, &room, Some(&remaining)).await;
         corp.send("switch", json!({"room":room})).await;
-        inspect(&mut viewer, &room).await;
-        assert!(last_rooms(&viewer)[0].get("identities").is_none());
+        assert!(
+            inspect(&mut viewer, &room)
+                .await
+                .get("identities")
+                .is_none()
+        );
+        spectator_listing(&mut viewer, &room, None).await;
     })
     .await
 }
@@ -242,7 +275,9 @@ async fn open_list_consent_applies_to_starting_counts_and_must_be_renewed_for_ea
             let nightshift = deck("nightshift", Runner);
             register(&mut corp, &room, &switchyard).await;
             let invite = inspect(&mut runner, &room).await;
-            for info in [&invite, &last_rooms(&runner)[0]] {
+            let identity = json!({"corp":switchyard["identity"]});
+            let listing = spectator_listing(&mut runner, &room, Some(&identity)).await;
+            for info in [&invite, &listing] {
                 assert_eq!(info["openDecklists"], true);
                 assert!(!info.to_string().contains("\"cards\""));
             }
