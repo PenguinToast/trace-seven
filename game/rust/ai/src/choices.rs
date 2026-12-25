@@ -209,6 +209,11 @@ impl Seat<'_> {
             // Can both advance and prepare a second scored agenda.
             240
         } else if site
+            && runner::access_trace::restriction(accessed).is_some()
+            && let Some(saving) = self.access_guard_saving(accessed)
+        {
+            (saving * TRASH_CREDIT as f64).round() as i64
+        } else if site
             && self.opponent.is_some()
             && (runner::access_trace::restriction(accessed).is_some()
                 || (!accessed.suppressed && runner::access_trace::escape(accessed).is_some())

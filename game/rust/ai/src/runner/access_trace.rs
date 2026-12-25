@@ -156,6 +156,81 @@ impl Seat<'_> {
         Some(AccessChoice { restricted, open })
     }
 
+    /// If the only other installation is a known income source, removing
+    /// this guard cannot deny more money than a return breach would net.
+    /// A possible later scoring use competes with that payout. Both draw
+    /// on the same next visit, so never add the two valuations together.
+    pub(crate) fn access_guard_saving(&self, card: &Seen) -> Option<f64> {
+        if self.corp() || self.view.heist.is_some() || self.view.mission.is_some() {
+            return None;
+        }
+        let site = self
+            .view
+            .servers
+            .iter()
+            .find(|s| s.id.starts_with("remote") && s.root.iter().any(|p| p.uid == card.uid))?;
+        let (source, base) = guard(site)?;
+        if source.uid != card.uid
+            || !rules(source)?.trace?.only_stake(Effect::AccessOnlySource)
+            || self.trace_reactions(site)
+        {
+            return None;
+        }
+        // If the Runner waits, another copy of the same defense costs
+        // at most the cheaper of a tie and removing it before returning.
+        let fee = self.trash_price(source, source.print()?, true)?;
+        let net = self.trace_floor(base + local_bonus(site));
+        let tie = (net + self.view.corp.credits).max(0);
+        let trip = self
+            .return_crossing(site)
+            .map(|q| q.clicks + q.cards + (q.credits - self.view.corp.bad_pub).max(0));
+        let saved = tie.min(trip.map_or(tie, |cost| fee + cost));
+        let mut now = 0;
+        for p in site.root.iter().filter(|p| p.uid != source.uid) {
+            // Unknown cards and non-economic targets need the normal
+            // contest, including the chance of scoring immediately.
+            let income = self.remaining_bank_value(p)?;
+            let price = self.trash_price(p, p.print()?, true)?;
+            let remaining = income - price - self.root_entry_fee(site) - trip.unwrap_or(0);
+            now = now.max(remaining.min(saved));
+        }
+        let future = self.next_agenda_chance().map_or_else(
+            || trip.unwrap_or(0).min(saved) as f64,
+            |chance| chance * saved as f64,
+        );
+        Some(future.max(now as f64))
+    }
+
+    /// Upper bound on the chance of using the room for a new prize.
+    /// The Corp can choose a different room or hold the agenda instead.
+    fn next_agenda_chance(&self) -> Option<f64> {
+        let k = &self.memory.knowledge;
+        let c = &self.view.corp;
+        if c.deck <= 0 {
+            return Some(0.);
+        }
+        if k.known_after_draw()
+            .any(|id| id.card().kind == Kind::Agenda)
+        {
+            return Some(1.);
+        }
+        let draws =
+            c.hand_size.saturating_sub(k.known_hq().count()) + usize::from(k.top().is_none());
+        if draws == 0 {
+            return Some(0.);
+        }
+        let list = self.opponent?;
+        let (mut size, mut other) = (0, 0);
+        for &id in list.keys() {
+            let n = k.unlocated(list, id)?;
+            size += n;
+            if id.card().kind != Kind::Agenda {
+                other += n;
+            }
+        }
+        (size >= draws).then(|| 1. - prizes::all_miss(size, other, draws))
+    }
+
     pub(crate) fn additional_trace_access(&self, site: &Server, bid: i64) -> Option<bool> {
         let run = self.view.run.as_ref()?;
         let funds = Funding {

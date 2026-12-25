@@ -99,7 +99,7 @@ fn discarded(p: &Pilot) -> bool {
 }
 
 #[test]
-fn save_the_bid_when_only_the_restricting_upgrade_is_worth_accessing() {
+fn save_the_bid_when_the_only_affordable_card_is_already_accessible() {
     for (campaign, cash) in [
         (None, 4),
         (Some("adonis_campaign"), 5),
@@ -126,9 +126,36 @@ fn save_the_bid_when_only_the_restricting_upgrade_is_worth_accessing() {
         let a = attempt(&mut p, cash, 1, true);
         assert_eq!(a.bids, [0], "{campaign:?} {a:?}");
         assert_eq!(a.accessed, [GUARD], "{campaign:?} {a:?}");
-        if campaign.is_some() {
-            assert!(discarded(&p), "{campaign:?} {a:?}");
+        assert!(!discarded(&p), "{campaign:?} {a:?}");
+    }
+}
+
+#[test]
+fn a_revealed_empty_room_does_not_become_a_prize_when_deck_lists_are_visible() {
+    for listed in [false, true] {
+        let mut p = access_position(json!({
+            "corp": {"credits": 0},
+            "runner": {"identity": "noise_hacker_extraordinaire"},
+            "servers": [{"id": TARGET, "root": [{"id": GUARD, "rezzed": true}]},
+                {"id":"remote2", "root":[{"id":"encryption_protocol","rezzed":true}]}]
+        }));
+        p.opponent.clear();
+        if listed {
+            p.opponent = List::from([
+                (id(GUARD).unwrap(), 1),
+                (id("hedge_fund").unwrap(), 20),
+                (id("encryption_protocol").unwrap(), 1),
+                (id(FREE).unwrap(), 3),
+            ]);
         }
+        p.game.runner.credits = 4;
+        p.game.runner.clicks = 1;
+        assert_ne!(p.pick().server.as_deref(), Some(TARGET), "listed {listed}");
+        // Also test the access policy if the run has already started.
+        let a = attempt(&mut p, 4, 1, true);
+        assert_eq!(a.bids, [0], "{a:?}");
+        assert!(!discarded(&p), "{a:?}");
+        assert_eq!(p.game.runner.credits, 4);
     }
 }
 

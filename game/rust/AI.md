@@ -926,6 +926,14 @@ winning adds. Losing still gives access to the source. Compare that
 purchase with the best other removal after paying for the trace, entry
 and trash. Use an unboosted trace when planning and the actual bid at
 the prompt. Keep success and clean-breach rewards in both outcomes.
+In a remote with just that upgrade or known income behind it, value
+removal by the cheaper of a future tie and removal plus a return trip.
+Limit the current denial to the income left after entry and trash.
+For a future agenda, estimate the chance of one in HQ after the next
+mandatory draw using known locations and the remaining deck list.
+Without a reliable list or a known agenda, use only the visible cost of
+returning for this estimate. Choose the larger benefit because the
+same visit cannot both remove the campaign and steal its replacement.
 A separate reaction to trace success, such as damage or a tag, can
 give a reason to bid even when the cards available would be identical.
 Treat unknown cards, agendas and central accesses separately.
