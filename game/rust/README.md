@@ -80,6 +80,12 @@ The OS can reclaim it. The 4 GiB budget applies to the store only. Kache
 can evict cache entries below 18 GiB free and leaves worktree cleanup to
 the owner.
 
+Release CI pins the same compiler and verifies the Linux Kache download
+against the lockfile. Its [builder cache](../deploy/README.md) shares a
+locked volume with the existing Cargo target. CI targets a 512 MiB local
+store, leaves incremental files with Cargo and skips the wrapper when
+the volume has less than 16.5 GiB free.
+
 ## Building a native image
 
 From the repository root with the media inputs available, use BuildKit to
@@ -538,6 +544,20 @@ calculates strength, hand limits, modifiers and captions from those facts.
 A corrected calculation can change a displayed value without changing a
 recorded break, winner or disclosure. The one-time TypeScript converter and
 the puzzle solution validator do execute inputs.
+
+Native history, replay and detailed log reads select the requested branch
+from an ordered scan of revision and parent numbers. The reader follows
+parents from the requested head, skipping abandoned revisions, then
+authenticates the entire selected chain in forward order. A short page
+limits board construction. An invalid signature or broken parent link
+anywhere on the selected branch still fails the read.
+
+A seat replay builds just the authorized seat. Rewind history uses the
+journal for labels and receipts, requesting a seat board for the result
+when needed. Both carry that seat's event and log numbering between
+successive positions, using saved offsets on a cold seek. Public and full
+views still combine both seats. Detailed logs build deltas directly from
+the preceding compact board and retain only the page being sent.
 
 ### Auditing retained games
 

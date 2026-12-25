@@ -367,6 +367,7 @@ async fn seek(db: &mut Client, m: &Match, originals: &BTreeMap<i32, Original>) {
         .await
         .unwrap();
     assert_eq!(order.len(), originals.len());
+    let mut decisions = BTreeMap::new();
     let mut reads = Vec::new();
     for row in order {
         let rev: i32 = row.get(0);
@@ -374,8 +375,38 @@ async fn seek(db: &mut Client, m: &Match, originals: &BTreeMap<i32, Original>) {
         let (game, point) = m.cold_position(&tx, rev).await.unwrap();
         reads.push(start.elapsed());
         originals[&rev].check(rev, &game, &point);
+        if let Some(d) = &point.decision {
+            decisions.insert(
+                rev,
+                SIDES.map(|side| {
+                    let mut info = point.info(d, side);
+                    info.free = m.can_take_back(&point, side);
+                    info
+                }),
+            );
+        }
     }
     timings("random position seek", reads);
+    // Compare the lightweight reader to the full live-seat projections,
+    // including receipts, fork selection and the reversible suffix.
+    for side in SIDES {
+        let actual = m.history(&tx, side, "history", &json!({})).await.unwrap();
+        let mut free = true;
+        let mut expected = Vec::new();
+        for (rev, _) in branch.iter().skip(1).rev() {
+            let info = &mut decisions.get_mut(rev).unwrap()[side as usize];
+            free &= info.free;
+            info.free = free;
+            expected.push(json!(info));
+        }
+        expected.reverse();
+        assert_eq!(
+            actual["history"],
+            json!(expected),
+            "{} history",
+            side.name()
+        );
+    }
     tx.commit().await.unwrap();
 }
 

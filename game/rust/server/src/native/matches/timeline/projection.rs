@@ -24,6 +24,24 @@ impl Projected {
         self.board
     }
 
+    /// A recording owns its seat board. Reuse it after applying the same
+    /// disclosure checks as a seat selected from a pair of live boards.
+    pub(super) fn recorded_seat<T>(
+        seat: SeatBoard,
+        attach: impl FnOnce(&mut Value) -> T,
+    ) -> Result<(Self, T)> {
+        let grant = View::Seat(seat.seat());
+        let (mut board, _) = seat.into_parts();
+        let context = attach(&mut board);
+        Ok((
+            Self {
+                grant,
+                board: perspective::recorded_seat(board)?,
+            },
+            context,
+        ))
+    }
+
     /// Demonstrations get a seat issued by the engine. No caller can pass
     /// a JSON board and claim that it belongs to a particular audience.
     pub(in crate::native::matches) fn demonstration(

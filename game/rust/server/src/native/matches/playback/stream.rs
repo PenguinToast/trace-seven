@@ -1,18 +1,16 @@
 //! Verify each projected position while the database cursor still owns it.
 //! Retain the response and its immediate context, never a second full tape.
 use super::{
-    INCOMPLETE, INVALID, PAGE_SIZE, Position, RECENT, Side, Step, View, available, first_new_line,
-    integer, log, log_through, messages, playback_move, recorded, seat, tape::Tape,
+    INCOMPLETE, INVALID, Position, RECENT, Side, Step, View, available, detail_after,
+    first_new_line, log_through, messages, page::Page, playback_move, recorded, seat, tape::Tape,
 };
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 
 enum Output {
     Lines(Lines),
-    Page {
-        after: Option<i64>,
-        rows: VecDeque<Position>,
-    },
+    Recent(VecDeque<Position>),
+    Page(Box<Page>),
     Replay(Box<Tape>),
 }
 
@@ -113,9 +111,9 @@ impl<'a> Stream<'a> {
         let (through, output) = if op == "log" {
             let through = log_through(frame, brief)?;
             let output = if frame["details"] == true {
-                Output::Page {
-                    after: frame.get("after").map(integer).transpose()?,
-                    rows: VecDeque::new(),
+                match detail_after(frame, through)? {
+                    Some(after) => Output::Page(Box::new(Page::forward(after))),
+                    None => Output::Recent(VecDeque::new()),
                 }
             } else {
                 Output::Lines(Lines::default())
@@ -139,6 +137,24 @@ impl<'a> Stream<'a> {
             output,
             prints: Default::default(),
         })
+    }
+
+    /// Native reads know the selected suffix in advance. Archives can also
+    /// supply a whole branch, in which case we keep the rolling suffix.
+    pub(in super::super) fn start_page(&mut self, path: &[(i32, i32)]) {
+        if self.last.is_none()
+            && matches!(self.output, Output::Recent(_))
+            && let Some(&(first, _)) = path.first()
+            && ((first == 0 && path.len() <= RECENT) || path.len() == RECENT + 1)
+        {
+            self.output = Output::Page(Box::new(Page::recent(first, path.len())));
+        }
+    }
+
+    /// Stop projecting boards only. The caller still authenticates the
+    /// remainder of the branch and checks the recording deadline.
+    pub(in super::super) fn page_complete(&self) -> bool {
+        matches!(&self.output, Output::Page(page) if page.complete())
     }
 
     pub(in super::super) fn push(&mut self, step: Step) -> Result<(), String> {
@@ -177,7 +193,9 @@ impl<'a> Stream<'a> {
         }
         let disclose = self.grant == View::Full || self.grant == View::Seat(actor);
         let actor = actor.name();
-        let movement = if rev == 0 {
+        let movement = if !matches!(self.output, Output::Replay(_)) {
+            Value::Null
+        } else if rev == 0 {
             json!({"kind":"opening"})
         } else if kind == "preference" {
             json!({"kind":"preference","actor":actor})
@@ -246,14 +264,9 @@ impl<'a> Stream<'a> {
                 self.frame["structured"] == true,
                 window,
             ),
-            Output::Page { after, rows } => {
-                // Include one preceding board for the first patch. A cursor
-                // from an abandoned fork will fail the exact search in log().
-                if let Some(start) = after {
-                    if i64::from(rev) < *start || rows.len() > PAGE_SIZE {
-                        return Ok(());
-                    }
-                } else if rows.len() > RECENT {
+            Output::Page(page) => page.push(position, &mut self.prints),
+            Output::Recent(rows) => {
+                if rows.len() > RECENT {
                     rows.pop_front();
                 }
                 rows.push_back(position);
@@ -283,7 +296,15 @@ impl<'a> Stream<'a> {
                 self.prints,
             ),
             Output::Lines(lines) => Ok(Value::Array(lines.lines)),
-            Output::Page { rows, .. } => log(self.frame, rows.into(), self.prints),
+            Output::Page(page) => page.finish(self.prints),
+            Output::Recent(rows) => {
+                let mut page = Page::recent(rows.front().ok_or(INCOMPLETE)?.rev, rows.len());
+                let mut prints = self.prints;
+                for position in rows {
+                    page.push(position, &mut prints)?;
+                }
+                page.finish(prints)
+            }
         }
     }
 }

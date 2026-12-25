@@ -477,6 +477,14 @@ impl Decision {
             free: false,
         }
     }
+
+    fn with_event(&self, parent: i32, side: Side, view: &Value) -> DecisionPoint {
+        let mut info = self.info(parent, side);
+        if let Some(line) = view["logMessages"].as_array().and_then(|rows| rows.first()) {
+            info.event_message = Some(super::wire::history_event(line.clone()));
+        }
+        info
+    }
 }
 
 impl Point {
@@ -521,14 +529,7 @@ impl Point {
     }
 
     fn info(&self, d: &Decision, side: Side) -> DecisionPoint {
-        let mut info = d.info(self.parent, side);
-        if let Some(line) = self.views[side as usize]["logMessages"]
-            .as_array()
-            .and_then(|rows| rows.first())
-        {
-            info.event_message = Some(super::wire::history_event(line.clone()));
-        }
-        info
+        d.with_event(self.parent, side, &self.views[side as usize])
     }
 }
 
@@ -668,16 +669,21 @@ impl Match {
     }
 
     pub(super) fn can_take_back(&self, point: &Point, side: Side) -> bool {
+        point
+            .decision
+            .as_ref()
+            .is_some_and(|d| self.free_decision(point.parent, side, d))
+    }
+
+    fn free_decision(&self, parent: i32, side: Side, decision: &Decision) -> bool {
         self.winner.is_none()
             && (!self.is_heist() || side == Side::Runner && self.option("heistAbandoned") != true)
             && self
                 .free_rewind
                 .as_ref()
-                .is_some_and(|w| w.allows(side, point.parent))
-            && point
-                .decision
-                .as_ref()
-                .is_some_and(|d| d.by == side && d.reversible)
+                .is_some_and(|w| w.allows(side, parent))
+            && decision.by == side
+            && decision.reversible
     }
 
     fn check_rewind(&self) -> Result<()> {
@@ -823,7 +829,15 @@ impl Match {
                 SIDES.map(|s| self.seats[s].style.printings.as_ref()),
             );
         }
-        let mut puzzle_turn = None;
+        if op == "log"
+            && let Some(writer) = stream.as_mut()
+        {
+            writer.start_page(&path[page.clone()]);
+        }
+        let mut seat_reader = match view {
+            View::Seat(viewer) => Some(storage::SeatReader::new(viewer)),
+            View::Public | View::Full => None,
+        };
         let mut last = None;
         self.visit_branch(tx, &path, |index, frame, parent| {
             // Keep the opening, the preceding board and the requested
@@ -832,13 +846,25 @@ impl Match {
             if rev != 0 && !page.contains(&index) {
                 return Ok(());
             }
-            let (game, mut point) =
-                self.read(frame, parent, last.as_ref(), storage::Mode::Playback)?;
+            if stream.as_ref().is_some_and(playback::Stream::page_complete) {
+                // The byte limit only stops rendering. Keep validating the
+                // requested range, including the sealed result at its head.
+                return self.check_playback(&frame);
+            }
             if let Some(out) = &mut stream {
-                let view = point.projected_for(view)?.for_recording(&game, side);
-                let (label, kind) = point
-                    .decision
+                let (view, mut decision, at) = if let Some(reader) = &mut seat_reader {
+                    reader.board(self, &frame, parent)?
+                } else {
+                    let (game, mut point) =
+                        self.read(frame, parent, last.as_ref(), storage::Mode::Playback)?;
+                    let projected = point.projected_for(view)?.for_recording(&game, side);
+                    let result = (projected, point.decision.take(), point.at);
+                    last = Some((game, point));
+                    result
+                };
+                let (label, kind) = decision
                     .as_ref()
+                    .filter(|_| op != "log")
                     .map(|d| {
                         if perspective == "public" {
                             return (d.caption(d.by.other()), String::new());
@@ -858,9 +884,11 @@ impl Match {
                         (d.caption(viewer), kind)
                     })
                     .unwrap_or_default();
-                let by = point.decision.as_ref().map(|d| d.by);
-                let (group, message, detail) = match point.decision.take() {
-                    Some(d) if perspective == "omni" || perspective == d.by.name() => {
+                let by = decision.as_ref().map(|d| d.by);
+                let (group, message, detail) = match decision.take() {
+                    Some(d)
+                        if op != "log" && (perspective == "omni" || perspective == d.by.name()) =>
+                    {
                         match d.choice {
                             Chosen::Group(_, detail) => (detail, None, None),
                             Chosen::Move { message, .. } => (None, Some(message), None),
@@ -872,7 +900,7 @@ impl Match {
                 };
                 out.push(playback::Step {
                     rev,
-                    at: point.at,
+                    at,
                     label,
                     message,
                     view,
@@ -881,27 +909,17 @@ impl Match {
                     group,
                     detail,
                 })?;
-            } else {
-                if let Some(d) = &point.decision {
-                    let mut info = point.info(d, side);
-                    if let Some(turn) = puzzle_turn {
-                        info.turn = turn;
-                    }
-                    history.push(info);
-                    // The free suffix ends at an opposing decision or a
-                    // disclosure, even across revision gaps after a fork.
-                    if !self.can_take_back(&point, side) {
-                        first_free = history.len();
-                    }
+            } else if let Some(info) = seat_reader
+                .as_mut()
+                .ok_or(INVALID)?
+                .history(self, &frame, parent)?
+            {
+                // A non-reversible decision closes the entire earlier prefix.
+                if !info.free {
+                    first_free = history.len() + 1;
                 }
-                if self.option("puzzle").is_string() {
-                    puzzle_turn = Some(super::puzzle_turn(
-                        &point.views[side as usize],
-                        side.name(),
-                    )?);
-                }
+                history.push(info);
             }
-            last = Some((game, point));
             Ok(())
         })
         .await?;
@@ -915,8 +933,8 @@ impl Match {
         match stream {
             Some(out) => crate::native::archive::finish(|| out.finish()),
             None => {
-                for info in &mut history[first_free..] {
-                    info.free = true;
+                for info in &mut history[..first_free] {
+                    info.free = false;
                 }
                 Ok(json!({"history":history}))
             }

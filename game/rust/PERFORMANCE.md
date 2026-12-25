@@ -17,6 +17,43 @@ env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experi
 env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs 6 100 manual --board
 ```
 
+### Reading a long game · December 25, 2026
+
+Twelve pairs of runs alternated the order of release 311 and the updated
+reader after a warm-up pair. Fresh local Rust processes opened PostgreSQL
+14 clones of the same two-player Starter game. Both builds used the same
+compiler and release profile. Timings include WebSocket delivery and JSON
+decoding. The replay restoration row also includes the browser decoder.
+They exclude screen rendering.
+
+Both seats watched the saved opening. Each of the next 40 moves waited
+for both boards and the sender's receipt. A clone at decision 270 supplied
+the logs and rewind history. The seek requested revision 248 with 247 as
+context after loading the recent log. A rewind to step 11 required the
+other player's approval. Another clone added a concession for replay.
+
+| Local median (ms) | Release 311 | Updated reader |
+| --- | ---: | ---: |
+| First watch, both seats | 6.50 | 6.26 |
+| Live update, both seats and receipt | 7.37 | 7.65 |
+| Watch at decision 270 | 7.87 | 7.72 |
+| Recent log, 64 steps | 18.24 | 9.98 |
+| Earlier log, 207 steps | 46.07 | 25.36 |
+| Seek one log step | 4.01 | 2.85 |
+| All structured log captions | 51.66 | 26.12 |
+| Rewind history | 41.72 | 16.15 |
+| Propose rewind | 11.98 | 11.34 |
+| Approve rewind | 14.27 | 12.93 |
+| Seat replay, gzip v3 | 64.67 | 38.28 |
+| Seat replay including restoration | 92.31 | 64.68 |
+
+Both viewers' boards, log entries, history, decoded replays and rewind
+results matched. The history, replay and log reads improved in all 12
+pairs. Live update timings had a small mixed change. Across 480 moves per
+build the median rose 0.28 ms and p95 fell from 11.32 to 11.06 ms. First
+watch p95 fell from 7.48 to 6.69 ms. These measurements do not predict
+production network latency.
+
 ### Paired Starter games with parent deltas
 
 On December 23 the release server used a single opening, authenticated

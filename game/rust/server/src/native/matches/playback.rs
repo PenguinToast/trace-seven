@@ -7,6 +7,7 @@ use reference::Reference;
 mod detail;
 pub(super) use detail::Detail;
 pub(super) mod messages;
+mod page;
 mod stream;
 mod tape;
 pub(super) use stream::Stream;
@@ -481,23 +482,12 @@ pub(super) fn log_through(frame: &Value, brief: &Value) -> Result<i64, String> {
     Ok(through)
 }
 
-fn detail_start<T>(frame: &Value, steps: &[T], rev: impl Fn(&T) -> i32) -> Result<usize, String> {
+fn detail_after(frame: &Value, through: i64) -> Result<Option<i64>, String> {
     let after = frame.get("after").map(integer).transpose()?;
-    let start = match after {
-        None => steps.len().saturating_sub(RECENT),
-        Some(-1) => 0,
-        Some(n) if n >= 0 && n < integer(&frame["revision"])? => {
-            steps
-                .binary_search_by_key(&n, |s| i64::from(rev(s)))
-                .map_err(|_| INCOMPLETE)?
-                + 1
-        }
-        _ => return Err(INVALID.into()),
-    };
-    if start == steps.len() {
-        return Err(INCOMPLETE.into());
+    if after.is_some_and(|n| !(-1..through).contains(&n)) {
+        return Err(INVALID.into());
     }
-    Ok(start)
+    Ok(after)
 }
 
 /// Limit board construction to the requested log page. Include the previous
@@ -517,7 +507,19 @@ pub(super) fn projection_range(
     if frame["details"] != true {
         return Ok(0..end);
     }
-    let start = detail_start(frame, &path[..end], |s| s.0)?;
+    let start = match detail_after(frame, through)? {
+        None => end.saturating_sub(RECENT),
+        Some(-1) => 0,
+        Some(after) => {
+            path[..end]
+                .binary_search_by_key(&after, |&(rev, _)| i64::from(rev))
+                .map_err(|_| INCOMPLETE)?
+                + 1
+        }
+    };
+    if start == end {
+        return Err(INCOMPLETE.into());
+    }
     Ok(start.saturating_sub(1)..end.min(start + PAGE_SIZE))
 }
 
@@ -777,57 +779,6 @@ pub(super) fn first_new_line(
             .saturating_sub(after.saturating_sub(before) as usize),
         _ => overlap(previous, next, count, end),
     }
-}
-
-fn log(frame: &Value, steps: Vec<Position>, mut prints: RecordingPrints) -> Result<Value, String> {
-    let after = frame.get("after");
-    let start = detail_start(frame, &steps, |s| s.rev)?;
-    let context = start.saturating_sub(1);
-    let mut previous = None;
-    let mut entries = Vec::new();
-    let mut page = json!({});
-    let mut bytes = 0;
-    for (i, position) in steps
-        .into_iter()
-        .enumerate()
-        .skip(context)
-        .take(PAGE_SIZE + start - context)
-    {
-        let Position { rev, at, view, .. } = position;
-        let mut view = view.value;
-        let current = view.as_object_mut().ok_or(INCOMPLETE)?;
-        current.remove("choices");
-        current.remove("decklist");
-        for seat in ["corp", "runner"] {
-            current
-                .get_mut(seat)
-                .and_then(Value::as_object_mut)
-                .ok_or(INCOMPLETE)?
-                .remove("deckOrder");
-        }
-        // An omni log page omits the decks. Its artwork must not identify
-        // undealt cards through pins collected from the untrimmed tape.
-        prints.visit(&view);
-        let Value::Object(current) = view else {
-            return Err(INCOMPLETE.into());
-        };
-        if i < start {
-            page["previous"] = json!({"step":rev,"board":current});
-            previous = Some(current);
-            continue;
-        }
-        let entry = append(&mut previous, current, json!({"step":rev}), at, true);
-        if after.is_some() {
-            bytes += serde_json::to_vec(&entry).unwrap().len() + 1;
-        }
-        entries.push(entry);
-        if entries.len().is_multiple_of(RECENT) && bytes >= 1024 * 1024 {
-            break;
-        }
-    }
-    prints.attach(&mut page);
-    page["steps"] = Value::Array(entries);
-    Ok(page)
 }
 
 fn playback_move(

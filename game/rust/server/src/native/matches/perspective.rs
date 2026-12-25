@@ -335,6 +335,27 @@ fn private_question(actor: &Value, waiting: &Value) -> bool {
     }
 }
 
+fn check_decks(view: &Value) -> Result<(), String> {
+    for side in ["corp", "runner"] {
+        if !view[side]["deckOrder"].is_null() || view[side]["deck"].is_array() {
+            return Err(INVALID.into());
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn recorded_seat(mut seat: Value) -> Result<Value, String> {
+    check_decks(&seat)?;
+    seat["actions"] = json!([]);
+    // Following a seat, even with both players' permission, does
+    // not grant access to its uncommitted or interrupted answer.
+    let fields = seat.as_object_mut().ok_or(INVALID)?;
+    fields.remove("earlyChoice");
+    fields.remove("movementChoice");
+    fields.remove("interchangeable");
+    Ok(seat)
+}
+
 pub(super) fn with_history(
     views: &[Value; 2],
     history: &[Value; 2],
@@ -346,24 +367,11 @@ pub(super) fn with_history(
         return Err(INVALID.into());
     }
     for view in views {
-        for side in ["corp", "runner"] {
-            if !view[side]["deckOrder"].is_null() || view[side]["deck"].is_array() {
-                return Err(INVALID.into());
-            }
-        }
+        check_decks(view)?;
     }
     let full = match perspective {
-        "corp" | "runner" => {
-            let mut seat = if perspective == "corp" { corp } else { runner }.clone();
-            seat["actions"] = json!([]);
-            // Following a seat, even with both players' permission, does
-            // not grant access to its uncommitted or interrupted answer.
-            let fields = seat.as_object_mut().ok_or(INVALID)?;
-            fields.remove("earlyChoice");
-            fields.remove("movementChoice");
-            fields.remove("interchangeable");
-            return Ok(seat);
-        }
+        "corp" => return recorded_seat(corp.clone()),
+        "runner" => return recorded_seat(runner.clone()),
         "public" => false,
         "omni" => true,
         _ => return Err("Unknown replay perspective".into()),

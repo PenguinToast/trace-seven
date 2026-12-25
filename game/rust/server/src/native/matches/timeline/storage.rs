@@ -14,7 +14,10 @@ use crate::native::spans::Span;
 use futures_util::TryStreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio_postgres::{GenericClient, Row, Transaction, types::ToSql};
+use tokio_postgres::{
+    GenericClient, Row, Transaction,
+    types::{ToSql, Type},
+};
 use trace7_live::manual::{Activity, MAX_DELTAS};
 
 mod cache;
@@ -22,6 +25,8 @@ mod cache;
 mod payment_tests;
 pub(crate) mod preflight;
 mod reports;
+mod seat;
+pub(super) use seat::SeatReader;
 mod totals;
 pub(super) use totals::Progress;
 
@@ -334,6 +339,47 @@ impl Match {
         Ok((game, facts))
     }
 
+    pub(super) fn check_playback(&self, frame: &Frame) -> Result<()> {
+        self.decode(frame, Mode::Playback).map(|_| ())
+    }
+
+    /// Every reader binds a decision and its journal to the same authenticated
+    /// predecessor. A page can start in the middle of a branch, in which case
+    /// the first decision needs a cold read of its parent.
+    fn transition<'a>(
+        &self,
+        frame: &Frame,
+        base: Option<&Frame>,
+        cached: Option<(&ManualMatch, Option<&[Value; 2]>)>,
+        game: &ManualMatch,
+        played: Option<Played>,
+        activity: &'a Activity,
+    ) -> Result<(Option<Decision>, Events<'a>)> {
+        if base.map(Frame::step) != frame.parent() {
+            return Err(ARCHIVE.into());
+        }
+        let cold;
+        let mut events = Events::derive(game, activity);
+        let decision = match (played, base) {
+            (None, None) if frame.step() == 0 => None,
+            (Some(played), Some(base)) if frame.step() > 0 => {
+                let (before, views) = if let Some(prior) = cached {
+                    prior
+                } else {
+                    (cold, _) = self
+                        .binding(base.step() as i32)
+                        .read_step::<serde::de::IgnoredAny>(base)
+                        .map_err(|_| ARCHIVE)?;
+                    (&cold, None)
+                };
+                events.bind_previous(before);
+                Some(played.restore(before, views, game))
+            }
+            _ => return Err(ARCHIVE.into()),
+        };
+        Ok((decision, events))
+    }
+
     /// Reuse a just-projected predecessor for streaming reads. A cold seek
     /// only decodes two games. No historical command is ever executed.
     pub(super) fn read(
@@ -343,40 +389,13 @@ impl Match {
         cached: Option<&(ManualMatch, Point)>,
         mode: Mode,
     ) -> Result<(ManualMatch, Point)> {
-        let rev = frame.step() as i32;
-        if base.map(Frame::step) != frame.parent() {
-            return Err(ARCHIVE.into());
-        }
         let (game, facts) = self.decode(&frame, mode)?;
         let cached = cached.filter(|(_, point)| frame.parent() == Some(point.frame.step()));
-        let cold;
-        let prior = if let Some(base) = base {
-            if let Some((previous, point)) = cached {
-                Some((previous, Some(&point.views)))
-            } else {
-                let (previous, _): (_, serde::de::IgnoredAny) = self
-                    .binding(base.step() as i32)
-                    .read_step(base)
-                    .map_err(|_| ARCHIVE)?;
-                cold = previous;
-                Some((&cold, None))
-            }
-        } else {
-            None
-        };
-        let decision = match (facts.decision, prior) {
-            (None, None) if rev == 0 => None,
-            (Some(played), Some((before, views))) if rev > 0 => {
-                Some(played.restore(before, views, &game))
-            }
-            _ => return Err(ARCHIVE.into()),
-        };
-        let (views, aliases) = boards(&game);
+        let prior = cached.map(|(before, point)| (before, Some(&point.views)));
         let activity = facts.activity.unwrap_or_default();
-        let mut events = Events::derive(&game, &activity);
-        if let Some((before, _)) = prior {
-            events.bind_previous(before);
-        }
+        let (decision, mut events) =
+            self.transition(&frame, base, prior, &game, facts.decision, &activity)?;
+        let (views, aliases) = boards(&game);
         let seek = cached.map_or(facts.seek, |(_, parent)| Offsets::after(parent));
         seek.apply(&mut events);
         let mut point = Point {
@@ -412,24 +431,42 @@ impl Match {
         tx: &Transaction<'_>,
         head: i32,
     ) -> std::result::Result<Vec<(i32, i32)>, BranchError> {
-        let rows = Span::TIMELINE
-            .run(tx.query(
-                "WITH RECURSIVE path(rev,parent) AS (
-            SELECT rev,parent FROM native_steps WHERE id=$1 AND rev=$2
-            UNION ALL SELECT s.rev,s.parent FROM native_steps s JOIN path p ON s.rev=p.parent
-              WHERE s.id=$1 AND p.parent>=0 AND p.parent<p.rev)
-            SELECT rev,parent FROM path ORDER BY rev",
-                &[&self.id, &head],
-            ))
-            .await?;
-        let path: Vec<(i32, i32)> = rows
-            .into_iter()
-            .map(|row| (row.get(0), row.get(1)))
-            .collect();
-        if path.first() != Some(&(0, -1)) || path.last().map(|x| x.0) != Some(head) {
-            return Err(BranchError::Invalid(ARCHIVE.into()));
-        }
-        Ok(path)
+        // One ordered index range instead of a recursive lookup per step.
+        // Only read link metadata here. A fork may leave arbitrarily many
+        // unselected rows, so stream them and retain just the requested path.
+        Span::TIMELINE
+            .run(async {
+                let params: [(&(dyn ToSql + Sync), Type); 2] =
+                    [(&self.id, Type::TEXT), (&head, Type::INT4)];
+                let rows = tx
+                    .query_typed_raw(
+                        "SELECT rev,parent FROM native_steps
+                 WHERE id=$1 AND rev BETWEEN 0 AND $2 ORDER BY rev DESC",
+                        params,
+                    )
+                    .await?;
+                tokio::pin!(rows);
+                let mut path = Vec::new();
+                let mut expected = head;
+                while let Some(row) = rows.try_next().await? {
+                    let rev: i32 = row.get(0);
+                    if rev > expected {
+                        continue;
+                    }
+                    let parent = row.get(1);
+                    if rev != expected || !valid_link(rev, parent) {
+                        return Err(BranchError::Invalid(ARCHIVE.into()));
+                    }
+                    path.push((rev, parent));
+                    expected = parent;
+                }
+                if path.last() != Some(&(0, -1)) {
+                    return Err(BranchError::Invalid(ARCHIVE.into()));
+                }
+                path.reverse();
+                Ok(path)
+            })
+            .await
     }
 
     /// Verify every edge of this branch, including across independent
@@ -445,10 +482,13 @@ impl Match {
         let mut slice = crate::native::archive::Slice::start();
         for chunk in path.chunks(256) {
             let ids: Vec<i32> = chunk.iter().map(|p| p.0).collect();
-            let params: [&(dyn ToSql + Sync); 3] =
-                [&self.id, &ids, &(Frame::MAX_ENCODED_BYTES as i32)];
+            let params: [(&(dyn ToSql + Sync), Type); 3] = [
+                (&self.id, Type::TEXT),
+                (&ids, Type::INT4_ARRAY),
+                (&(Frame::MAX_ENCODED_BYTES as i32), Type::INT4),
+            ];
             let rows = Span::REPLAY
-                .run(tx.query_raw(
+                .run(tx.query_typed_raw(
                     "SELECT rev,parent,frame FROM native_steps
                  WHERE id=$1 AND rev=ANY($2) AND octet_length(frame)<=$3 ORDER BY rev",
                     params,

@@ -210,7 +210,7 @@ impl Tape {
 }
 
 // Count the exact escaped JSON size without allocating a second copy.
-fn byte_len(value: &impl Serialize) -> Result<usize, String> {
+pub(super) fn byte_len(value: &impl Serialize) -> Result<usize, String> {
     struct Size(usize);
     impl Write for Size {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
