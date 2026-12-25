@@ -510,24 +510,16 @@ impl Seat<'_> {
                     return false;
                 };
                 let site = self.server(dest);
-                site.ice.is_empty()
-                    && site.root.iter().any(|p| {
-                        p.rezzed
-                            && Self::first_agenda_hit(p).is_some()
-                            && self
-                                .purchase(
-                                    p,
-                                    true,
-                                    false,
-                                    access::Funding {
-                                        cash: self.credits - cost(a),
-                                        cards: self.hand.len() as i64,
-                                        temporary: self.view.corp.bad_pub,
-                                        ..Default::default()
-                                    },
-                                )
-                                .is_some()
-                    })
+                let Some(funds) = self.open_arrival(site, a) else {
+                    return false;
+                };
+                site.root.iter().any(|p| {
+                    p.rezzed
+                        && Self::first_agenda_hit(p).is_some()
+                        && self
+                            .purchase(p, true, false, funds)
+                            .is_some_and(|after| self.safe_removal(site, a, p, funds, after))
+                })
             })
             .or_else(|| {
                 self.view

@@ -398,7 +398,9 @@ impl Seat<'_> {
         } else {
             (self.credits, 0, 0)
         };
-        let after = plan.map_or(0, |p| i64::from(p.gain_after)) + reward;
+        let after = plan.map_or(0, |p| i64::from(p.gain_after))
+            + gain_on(run.source, trace7_rules::cards::Event::OwnRunEnded)
+            + reward;
         Some(SuccessBudget {
             corp,
             drawn,

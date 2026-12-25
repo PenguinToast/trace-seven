@@ -232,6 +232,47 @@ fn pay_to_bypass_a_legal_host_before_the_corp_can_score() {
 }
 
 #[test]
+fn after_losing_a_card_recheck_funded_hosted_answers_before_jacking_out() {
+    for (inner, tool, bank, grip, pass) in [
+        ("karuna", json!("physarum_entangler"), 2, 3, true),
+        ("karuna", json!("physarum_entangler"), 1, 3, false),
+        (
+            "anemone",
+            json!({"id":"botulus","counters":{"virus":1}}),
+            0,
+            1,
+            true,
+        ),
+        (
+            "anemone",
+            json!({"id":"botulus","counters":{"virus":0}}),
+            0,
+            1,
+            false,
+        ),
+    ] {
+        let mut p = pilot(
+            "spar-shaper",
+            json!({
+                "runner":{"credits":bank,"hand":vec!["sure_gamble";grip]},
+                "corp":{"deck":["offworld_office"]},
+                "servers":[{"id":"rd","ice":[
+                    {"id":inner,"rezzed":true,"hosted":[tool]},
+                    {"id":"anemone","rezzed":true}
+                ]}]
+            }),
+        );
+        p.own.clear();
+        p.opponent = List::from([(id("offworld_office").unwrap(), 1)]);
+        p.apply(Action::Run("rd".into()));
+        settle(&mut p);
+        assert_eq!(p.game.runner.points > 0, pass, "{inner} {bank}");
+        assert_eq!(p.game.runner.hand.len(), grip - 1);
+        assert!(p.game.winner.is_none());
+    }
+}
+
+#[test]
 fn use_the_directive_when_a_hosted_bypass_covers_the_other_stop() {
     let mut p = pilot(
         "spar-shaper",

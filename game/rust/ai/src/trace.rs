@@ -126,7 +126,8 @@ impl Seat<'_> {
                         + slot.counters.advancement * fees.advancement
                         + self.access_and_steal(site, d)
                     && self.clicks >= fees.clicks + i64::from(d.steal_clicks)
-                    && self.hand.len() as i64 >= fees.grip + i64::from(d.steal_net)
+                    && self.steal_rig_shortfall(d) == 0
+                    && self.hand.len() as i64 >= fees.grip + crate::prizes::steal_cards(d)
                 {
                     return true;
                 }

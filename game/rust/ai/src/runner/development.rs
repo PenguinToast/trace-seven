@@ -25,7 +25,7 @@ fn recycle(card: &Seen) -> bool {
 
 /// A sale must not discard working counters or the cards on their host.
 /// A recurring income card can still be sold on its last installment.
-fn expendable(card: &Seen) -> bool {
+pub(super) fn expendable(card: &Seen) -> bool {
     use trace7_rules::{
         cards::{Event, effects},
         observation::Orientation,
@@ -560,6 +560,7 @@ impl Seat<'_> {
                 .run_install()
                 .or_else(|| self.held_install())
                 .or_else(|| self.pick_recovered())
+                .or_else(|| focus.and_then(|d| self.choose_recovered_program(d)))
         {
             return Some(i);
         }
@@ -1580,6 +1581,88 @@ impl Seat<'_> {
         } else {
             cash
         }
+    }
+
+    /// A paid heap install restores a missing breaker without drawing or
+    /// spending another install click. Check the rig, memory and price now
+    /// and again from the legal menu after other costs have resolved.
+    fn recovered_program(&self, p: &Seen, discount: i16, fee: i64) -> Option<i64> {
+        let id = p.print()?;
+        definition(id)?.breaker?;
+        if self.hand.iter().any(|held| held.id == Some(id)) {
+            return None;
+        }
+        let (value, _) = self.discounted_quote(id, discount, fee, false)?;
+        (value > 0
+            && self
+                .view
+                .servers
+                .iter()
+                .any(|s| self.coverage_gain(s, p, None) > 0))
+        .then_some(value)
+    }
+
+    pub(super) fn recover_program_play(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        let terms = d.heap_install?;
+        if !self.practice
+            || self.level != ARCHITECT
+            || self.heap_locked()
+            || !d
+                .play
+                .contains(&Effect::Runner(RunnerEffect::InstallProgramFromHeap))
+        {
+            return None;
+        }
+        self.view
+            .runner
+            .discard
+            .iter()
+            .filter(|p| p.print().is_some_and(terms.accepts))
+            .filter_map(|p| self.recovered_program(p, terms.discount, cost(a)))
+            .max()
+            .map(|value| value - 10 * (a.click_cost - 1).max(0))
+    }
+
+    fn choose_recovered_program(&self, d: &Definition) -> Option<usize> {
+        use trace7_rules::cards::selection::RunnerPile;
+        let terms = d.heap_install?;
+        if !self.practice
+            || self.level != ARCHITECT
+            || !d
+                .play
+                .contains(&Effect::Runner(RunnerEffect::InstallProgramFromHeap))
+        {
+            return None;
+        }
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                if a.play_warning || a.unselect {
+                    return None;
+                }
+                let discount = match a.pick_purpose? {
+                    "install" => terms.discount,
+                    "discard"
+                        if self.view.runner.deck == 0
+                            && d.play
+                                .contains(&Effect::RunnerPile(RunnerPile::BottomProgram)) =>
+                    {
+                        0
+                    }
+                    _ => return None,
+                };
+                let p = self
+                    .view
+                    .runner
+                    .discard
+                    .iter()
+                    .find(|p| Some(&p.uid) == a.card.as_ref())?;
+                Some((self.recovered_program(p, discount, 0)?, i))
+            })
+            .max_by_key(|p| p.0)
+            .map(|p| p.1)
     }
 
     fn recovery_bid(&self, id: PrintId, discount: i16, cash: i64) -> Option<i64> {

@@ -81,7 +81,7 @@ impl Seat<'_> {
         let cost = list
             .keys()
             .filter_map(|p| definition(*p))
-            .any(|d| d.steal_net > 0 || d.steal_fee > 0 || d.steal_clicks > 0);
+            .any(|d| crate::prizes::steal_cards(d) > 0 || d.steal_fee > 0 || d.steal_clicks > 0);
         let server_tax = self
             .view
             .servers
@@ -111,7 +111,7 @@ impl Seat<'_> {
         let grip = self.hand.len() as i64;
         if let Some(id) = top.filter(|p| p.card().kind == Kind::Agenda) {
             let tax = SiteTax::active(self.server("rd"));
-            let fee = definition(id).map_or(0, |d| i64::from(d.steal_net)) + tax.net + tax.grip;
+            let fee = definition(id).map_or(0, crate::prizes::steal_cards) + tax.net + tax.grip;
             if fee > 0 && grip >= fee && grip < fee + hit && !self.empty_agenda_host() {
                 return -amount;
             }
@@ -242,13 +242,8 @@ impl Seat<'_> {
             let Some(i) = offered(&site.id) else {
                 continue;
             };
-            let arrival = Funding {
-                cash: self.credits - cost(&self.view.offers[i]),
-                temporary: c.bad_pub,
-                cards: self.hand.len() as i64,
-                ..Default::default()
-            };
-            let Some(funds) = self.enter_root(site, arrival) else {
+            let run = &self.view.offers[i];
+            let Some(funds) = self.open_arrival(site, run) else {
                 continue;
             };
             let cash = funds.cash;
@@ -263,8 +258,11 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                if self.purchase(p, true, true, funds).is_some() {
-                    return Some(i);
+                if let Some(after) = self.purchase(p, true, true, funds) {
+                    if self.safe_removal(site, run, p, funds, after) {
+                        return Some(i);
+                    }
+                    continue;
                 }
                 if !activated_only {
                     continue;

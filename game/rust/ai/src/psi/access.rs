@@ -148,9 +148,10 @@ impl Seat<'_> {
             }
             if card.kind == Kind::Agenda {
                 if no_steal
+                    || !p.suppressed && self.steal_rig_shortfall(rule) > 0
                     || credits < fees.pool + adv * fees.advancement + i64::from(rule.steal_fee)
                     || r.clicks < fees.clicks + i64::from(rule.steal_clicks)
-                    || (r.hand_size as i64) < damage + fees.grip + i64::from(rule.steal_net)
+                    || (r.hand_size as i64) < damage + fees.grip + crate::prizes::steal_cards(rule)
                 {
                     continue;
                 }

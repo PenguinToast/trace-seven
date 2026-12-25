@@ -314,3 +314,20 @@ fn pay_five_credits_at_the_gate_to_save_the_click_needed_for_a_winning_steal() {
     assert_eq!(played.first(), Some(&server));
     assert_eq!(t.game.winner, Some(Runner), "{played:?}");
 }
+
+#[test]
+fn draw_for_a_grip_sacrifice_with_no_program_installed() {
+    let name = "reboot_mindmap_optimization";
+    let mut t = rig(&[(name, 1), ("hedge_fund", 8)]);
+    let mut agenda = t.copy(name);
+    agenda.faceup = true;
+    t.game.corp.discard.push(agenda);
+    t.game.runner.hand.clear();
+    t.game.goal = 7;
+    t.game.runner.points = 6;
+    t.game.runner.clicks = 2;
+    t.top("sure_gamble");
+    t.own = pool(&[("sure_gamble", 8)]);
+    assert_eq!(play(&mut t, false), ["draw", "archives"]);
+    assert_eq!(t.game.winner, Some(Runner));
+}

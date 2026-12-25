@@ -248,10 +248,7 @@ impl Seat<'_> {
             return false;
         };
         if wall.stop
-            || (text.steal_trash.is_some()
-                && !self
-                    .rig()
-                    .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Program)))
+            || (crate::prizes::steal_target(text).is_some() && self.steal_rig_shortfall(text) > 0)
         {
             return false;
         }
@@ -275,14 +272,15 @@ impl Seat<'_> {
                 return false;
             }
             let cost = price + (cash - funds) as f64;
-            let forced = (wall.passage - r.hand_size as i64).max(0);
+            let grip = r.hand_size as i64 - crate::prizes::steal_cards(text);
+            let forced = (wall.passage - grip).max(0);
             if forced > n || forced > r.deck {
                 return false;
             }
             if self.contest_bank(n - forced) as f64 >= cost - wall.passage as f64 {
                 return true;
             }
-            let extra = (wall.damage - r.hand_size as i64).max(0);
+            let extra = (wall.damage - grip).max(0);
             let saving = wall.damage_tax.min(price - wall.toll as f64);
             saving > 0.
                 && extra <= r.deck

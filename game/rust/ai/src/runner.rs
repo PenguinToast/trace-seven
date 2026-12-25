@@ -37,7 +37,7 @@ mod horizon;
 /// Estimates depend on the whole approach, including any paid accesses.
 /// Only a payable removal contributes the installation's denial reward.
 #[derive(Default, Clone, Copy)]
-struct BreachEstimate {
+struct BreachEstimate<'a> {
     agenda: Option<f64>,
     grip: i64,
     timely: bool,
@@ -46,6 +46,8 @@ struct BreachEstimate {
     hq_denial: i64,
     arrival: Option<access::Funding>,
     operation: i64,
+    install: Option<&'a Seen>,
+    drawn: i64,
 }
 
 /// Quote one legal activation. A charged source can enter this turn's
@@ -347,6 +349,14 @@ impl Seat<'_> {
         }
         if let Some((binding, _)) = self.heap_preparation() {
             return Some(binding.action);
+        }
+        if let Some((i, _)) = self.reply_income() {
+            if self.view.phase == "action"
+                && let Some(win) = self.winning_run()
+            {
+                return Some(win);
+            }
+            return Some(i);
         }
         if let Some(i) = self.fund_objective() {
             return Some(i);
@@ -831,7 +841,7 @@ impl Seat<'_> {
         site: &Server,
         access: Access,
         via: Option<PrintId>,
-        breach: BreachEstimate,
+        breach: BreachEstimate<'_>,
     ) -> i64 {
         let BreachEstimate {
             agenda: mut estimate,
@@ -869,6 +879,22 @@ impl Seat<'_> {
                 .print()
                 .or_else(|| self.memory.knowledge.known_root(&p.uid));
             if let Some(id) = known.filter(|print| print.card().kind == Kind::Agenda) {
+                // A known agenda that would offer only Leave is not
+                // a prize. Keep other root and independent run rewards.
+                if !p.suppressed
+                    && let Some(d) = definition(id)
+                {
+                    let installed = breach
+                        .install
+                        .is_some_and(|payment| self.steal_accepts(d, payment));
+                    if self.steal_rig_shortfall(d) > i64::from(installed)
+                        || breach.arrival.is_some_and(|funds| {
+                            prizes::steal_cards(d) > funds.cards + breach.drawn
+                        })
+                    {
+                        return 0;
+                    }
+                }
                 return if may_steal && !self.view.runner.steal_limits.denied.contains(&id) {
                     self.known_agenda_reward()
                 } else {
@@ -2454,6 +2480,15 @@ impl Seat<'_> {
         } else {
             (None, 0)
         };
+        let drawn = if forecast_access {
+            (self.access_cover(success_site, setup.draw)
+                + plan.map_or(0, |p| i64::from(p.draw_on_success))
+                + Self::mode_draw(success_source))
+            .min((self.view.runner.deck - setup.draw).max(0))
+            .min(self.view.runner.draw_limit.map_or(i64::MAX, |n| n as i64))
+        } else {
+            0
+        };
         let mut value = self.job_reward(target, plan).unwrap_or_else(|| {
             self.reward(
                 breach,
@@ -2468,6 +2503,8 @@ impl Seat<'_> {
                     hq_denial,
                     arrival: (forecast_access && self.level != APPRENTICE).then_some(arrival),
                     operation: self.denied_operation_value(breach, budget, tax),
+                    install: setup.install,
+                    drawn,
                 },
             )
         });
@@ -2682,11 +2719,6 @@ impl Seat<'_> {
             {
                 return 0;
             }
-            let drawn = (self.access_cover(success_site, setup.draw)
-                + plan.map_or(0, |p| i64::from(p.draw_on_success))
-                + Self::mode_draw(success_source))
-            .min((self.view.runner.deck - setup.draw).max(0))
-            .min(self.view.runner.draw_limit.map_or(i64::MAX, |n| n as i64));
             if self.fatal_open_access(
                 breach,
                 after.corp_credits,
@@ -2710,6 +2742,31 @@ impl Seat<'_> {
                         ..arrival
                     },
                     after.clicks,
+                )
+            {
+                return -1000;
+            }
+            if self.level == ARCHITECT
+                && self.opponent.is_some()
+                && self.view.run.is_none()
+                && succeeds
+                && self.withdraw_for_reply(
+                    breach,
+                    after.grip + drawn,
+                    pool + end_income + plan.map_or(0, |p| i64::from(p.gain_after_success)),
+                    after.clicks,
+                    self.view.runner.deck - setup.draw - drawn,
+                    || {
+                        self.can_win_breach(
+                            breach,
+                            self.access_width(breach.id == "rd", quota, via).max(1) as usize,
+                            access::Funding {
+                                cards: after.grip + drawn,
+                                ..arrival
+                            },
+                            after.clicks,
+                        )
+                    },
                 )
             {
                 return -1000;
@@ -2825,7 +2882,7 @@ impl Seat<'_> {
                     && via.is_none()
                     && let Some(cost) = self.known_steal_cost(target)
                     && (cost.credits > after.credits + success
-                        || cost.cards > after.grip
+                        || cost.cards > after.grip + drawn
                         || cost.clicks > after.clicks)
                 {
                     return 0;
@@ -3229,6 +3286,9 @@ impl Seat<'_> {
             && let Some(bid) = self.recover_heap_bid(cost(action))
         {
             return bid;
+        }
+        if let Some(score) = self.recover_program_play(action, d) {
+            return score;
         }
         if let Some(score) = self.hand_penalty_value(d) {
             return score;

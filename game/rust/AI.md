@@ -85,6 +85,33 @@ creating a new instruction to draw.
 | What is worth spending? | [Runner follow-ups](ai/src/runner/tradeoffs.rs), [central samples](ai/src/runner/closing.rs), [Corp breach estimates](ai/src/corp/breach.rs), [contested scores](ai/src/runner/contest.rs) | Matchup, observed cards, time to recover, exposed resources, other attainable scores |
 | Does the plan survive its next menu? | [Intention](ai/src/intent.rs), [semantic ordering](ai/src/order.rs), [run memory](ai/src/runs.rs) | Recheck the current legal offer, then confirm the payout or stop before retrying |
 
+The [steal forecast](ai/src/prizes.rs) distinguishes cards from the
+grip, eligible installed targets and cards shuffled from the rig. It
+checks a proposed installation against the same printed predicate as
+an existing target. A known prize can justify buying a program even
+when it adds no ice coverage. The more conservative multi-server
+search avoids planning another contest with a rig it just spent.
+
+Check both directions when a Runner repeatedly starts and abandons a
+run. Before launch, including an urgent asset removal, check whether
+the bank and remaining clicks can cover a
+[reply to success](ai/src/runner/danger/response.rs). At movement,
+reprice the [known remaining ice](ai/src/runner/selective.rs) with
+the current counters and hosted tools before retreating from lethal
+damage. A change in information or a reward paid before access can
+justify a different live decision.
+
+The [damage plan](ai/src/tactics/response.rs) can replace a spare
+credit click with a withdrawal from a loaded Corp asset. The Runner
+checks the same public balance and can reserve a held income event
+when the approach leaves the grip intact. A [heap
+installation](ai/src/runner/planning/heap.rs) for immediate income
+requires a live paid ability, an eligible sacrifice if required and
+positive proceeds. Recheck the balance at each menu and again before
+an optional discard install. A credit spent then cannot buy out a hit
+on the Corp turn. This search omits longer chains of installation
+triggers and unknown cards.
+
 A pool debit illustrates which parts to share. The printed rule gives
 both seats the same loss and transfer at a balance and tag count. The
 Corp knows its operations and can compare the attacks funded before

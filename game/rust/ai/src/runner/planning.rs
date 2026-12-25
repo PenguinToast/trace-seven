@@ -263,17 +263,10 @@ impl Seat<'_> {
             }
             // Keep the hypothetical rig intact for follow-up contests.
             // A winning steal can spend every eligible installed card.
-            if active && (d.steal_shuffle.is_some() || d.steal_trash.is_some()) {
+            if active && (d.steal_shuffle.is_some() || prizes::steal_target(d).is_some()) {
                 let wins = prizes::prize(id, false)
                     .is_some_and(|points| near_win(&self.view.runner, points as i64));
-                if !wins
-                    || self.shuffle_shortfall(d) > i64::from(additional_program)
-                    || d.steal_trash.is_some()
-                        && !additional_program
-                        && !self
-                            .rig()
-                            .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Program))
-                {
+                if !wins || self.steal_rig_shortfall(d) > i64::from(additional_program) {
                     return;
                 }
             }
@@ -308,7 +301,7 @@ impl Seat<'_> {
                 }
                 prize.spend.credits += i64::from(d.steal_fee);
                 prize.spend.clicks += i64::from(d.steal_clicks);
-                prize.spend.cards += i64::from(d.steal_net);
+                prize.spend.cards += prizes::steal_cards(d);
                 prize.spend.cards += d.access_damage(place, self.view.corp.credits, advancement);
             }
         };

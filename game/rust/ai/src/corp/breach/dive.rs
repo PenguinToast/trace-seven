@@ -219,17 +219,15 @@ impl Seat<'_> {
                 let eligible = |id| {
                     let Some(d) = definition(id) else { return true };
                     let bill = i64::from(d.steal_clicks);
-                    if bill > spare as i64 || usize::from(d.steal_net) >= self.view.runner.hand_size
+                    if bill > spare as i64
+                        || crate::prizes::steal_cards(d) as usize >= self.view.runner.hand_size
                     {
                         return false;
                     }
                     if picks == 2 && (d.steal_fee > 0 || bill > 0 || d.steal_trash.is_some()) {
                         return false;
                     }
-                    (d.steal_trash.is_none()
-                        || self
-                            .rig()
-                            .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Program)))
+                    self.steal_rig_shortfall(d) == 0
                         && self.contest_bank(spare as i64 - bill) >= total + i64::from(d.steal_fee)
                 };
                 let rd = self.best_draws(usize::from(*limit), picks, eligible)?;

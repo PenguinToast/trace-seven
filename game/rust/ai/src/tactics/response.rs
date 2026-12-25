@@ -14,6 +14,32 @@ pub(crate) fn recovery(d: &Definition) -> bool {
 }
 
 impl Seat<'_> {
+    /// One spare action on an active source. The Corp must find that
+    /// exact ability on its legal menu. The Runner can quote only the
+    /// unconditional payment on the visible balance.
+    pub(crate) fn response_income(&self, offer: Option<&Offer>) -> i64 {
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| {
+                p.rezzed && !p.suppressed && offer.is_none_or(|a| a.card.as_ref() == Some(&p.uid))
+            })
+            .filter_map(|p| {
+                rules(p)?
+                    .income_abilities()
+                    .filter(|(a, _)| {
+                        matches!(a.cost, Cost::Click(1))
+                            && a.requirement.is_none()
+                            && offer.is_none_or(|o| o.id == p.id && o.ability_id == Some(a.id))
+                    })
+                    .map(|(_, payout)| payout.amount(p.counters.credit))
+                    .max()
+            })
+            .max()
+            .unwrap_or_default()
+    }
+
     /// Damage for an unpaid shot and the visible armor against it.
     pub(crate) fn damage_offer_hit(
         &self,
@@ -125,11 +151,23 @@ impl Seat<'_> {
             let spare = self.clicks - need * clicks - retrieve.map_or(0, |a| a.click_cost);
             if spare < 0
                 || need > 1 && id.card().has_subtype("terminal")
-                || price * need + retrieve.map_or(0, cost) > self.credits + spare
                 || held + i64::from(recovering || ability.is_some()) < need
                 || held == 0 && !v.corp.discard.iter().any(|p| p.id == Some(id))
             {
                 return None;
+            }
+            let short = price * need + retrieve.map_or(0, cost) - self.credits - spare;
+            if short > 0 {
+                if spare == 0 {
+                    return None;
+                }
+                return v.offers.iter().position(|a| {
+                    a.kind == "ability"
+                        && a.click_cost <= 1
+                        && !a.secondary
+                        && !a.early_answer
+                        && self.response_income(Some(a)) - cost(a) > short
+                });
             }
             if recovering {
                 return v.offers.iter().position(|a| {

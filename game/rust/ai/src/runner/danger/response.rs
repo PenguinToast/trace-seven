@@ -72,6 +72,28 @@ impl Seat<'_> {
         if self.projected_success().is_none() && !self.exposed_to_response() {
             return false;
         }
+        self.withdraw_for_reply(
+            site,
+            budget.funds.cards,
+            budget.bank,
+            self.clicks,
+            v.runner.deck - budget.drawn,
+            || !run.no_access && !run.no_steal && self.win_on_this_breach(site, budget.funds),
+        )
+    }
+
+    /// A success opens the same reply whether forecast at launch or
+    /// observed after passage. Temporary credits expire before defense.
+    pub(in crate::runner) fn withdraw_for_reply(
+        &self,
+        site: &Server,
+        cards: i64,
+        cash: i64,
+        clicks: i64,
+        deck: i64,
+        win: impl FnOnce() -> bool,
+    ) -> bool {
+        let v = self.view;
         let current = v.corp.points.max(v.runner.points);
         let remote = !matches!(site.id.as_str(), "archives" | "rd" | "hq")
             && site
@@ -93,19 +115,12 @@ impl Seat<'_> {
         if (self.exposed_to_response() && threat == current) || (remote && near_win(&v.corp, 3)) {
             return false;
         }
-        if !self.success_damage(budget.funds.cards, budget.bank, threat, false)
-            || self.can_recover(
-                budget.funds.cards,
-                budget.bank,
-                self.clicks,
-                v.runner.deck - budget.drawn,
-                threat,
-                false,
-            )
+        if !self.success_damage(cards, cash, threat, false)
+            || self.can_recover(cards, cash, clicks, deck, threat, false)
         {
             return false;
         }
-        run.no_access || run.no_steal || !self.win_on_this_breach(site, budget.funds)
+        !win()
     }
 
     pub(in crate::runner) fn exposed_to_response(&self) -> bool {
@@ -124,14 +139,66 @@ impl Seat<'_> {
         threat: i64,
         spare: bool,
     ) -> bool {
-        let limit = self.view.runner.limit;
-        let draws = left.min(deck).min(limit - grip).max(0);
-        (0..=draws).any(|draw| {
-            let hand = limit.min(grip + draw);
-            let money = cash + left - draw;
-            !self.response_risk(hand, money, threat)
-                && (!spare || !self.success_damage(hand, money, threat, true))
-        })
+        let basic = |grip: i64, cash: i64, left: i64, deck: i64| {
+            let limit = self.view.runner.limit;
+            let prior_draws = (self.view.runner.deck - deck).max(0);
+            let available = self
+                .view
+                .runner
+                .draw_limit
+                .map_or(deck, |n| deck.min((n as i64 - prior_draws).max(0)));
+            let draws = left.min(available).min(limit - grip).max(0);
+            (0..=draws).any(|draw| {
+                let hand = limit.min(grip + draw);
+                let money = cash + left - draw;
+                !self.response_risk(hand, money, threat)
+                    && (!spare || !self.success_damage(hand, money, threat, true))
+            })
+        };
+        if basic(grip, cash, left, deck) {
+            return true;
+        }
+
+        // One guaranteed event may cross a payment threshold that all
+        // remaining basic clicks miss. Never count a card spent on the
+        // route, randomly lost to damage, or yet to be drawn.
+        let drawn = (self.view.runner.deck - deck).max(0);
+        if left <= 0 || grip - drawn < self.hand.len() as i64 {
+            return false;
+        }
+        self.hand
+            .iter()
+            .filter_map(|p| {
+                let id = p.print()?;
+                let offer =
+                    self.view.offers.iter().find(|a| {
+                        a.kind == "play" && a.card.as_ref() == Some(&p.uid) && !a.secondary
+                    });
+                let terms = match offer {
+                    Some(a) => crate::runner::economy::Income::from_offer(self, a)?,
+                    None => crate::runner::economy::Income::from_print(id, None)?,
+                };
+                Some(terms)
+            })
+            .any(|e| {
+                let bank = (e.cost - cash).max(0);
+                let clicks = left - bank - e.clicks;
+                if clicks < 0 {
+                    return false;
+                }
+                let draw = e.draw.min(deck).min(
+                    self.view
+                        .runner
+                        .draw_limit
+                        .map_or(deck, |n| (n as i64 - drawn).max(0)),
+                );
+                basic(
+                    grip - 1 + draw,
+                    cash + bank - e.cost + e.credits,
+                    clicks,
+                    deck - draw,
+                )
+            })
     }
 
     pub(in crate::runner) fn defense_click(&self, draw: bool) -> Option<i64> {
@@ -186,23 +253,27 @@ impl Seat<'_> {
         if self.opponent.is_none() || !self.exposed_to_response() || left < 0 {
             return false;
         }
-        let (income, draws, lose) =
-            d.ai.iter()
-                .find_map(|h| match h {
-                    Hint::Refill => {
-                        let terms = d.play_economy();
-                        Some((terms.credits, terms.draw, i64::from(terms.lose_click)))
-                    }
-                    Hint::DrawBy(trace7_rules::cards::behavior::Count::RunnerClicks) => {
-                        Some((0, left, 0))
-                    }
-                    _ => None,
-                })
-                .or_else(|| {
-                    self.conditional_refill(d, a)
-                        .map(|e| (e.credits, e.draw, 0))
-                })
-                .unwrap_or_default();
+        let (income, draws, lose) = d
+            .ai
+            .iter()
+            .find_map(|h| match h {
+                Hint::Refill => {
+                    let terms = d.play_economy();
+                    Some((terms.credits, terms.draw, i64::from(terms.lose_click)))
+                }
+                Hint::DrawBy(trace7_rules::cards::behavior::Count::RunnerClicks) => {
+                    Some((0, left, 0))
+                }
+                _ => None,
+            })
+            .or_else(|| {
+                crate::runner::economy::Income::from_offer(self, a).map(|e| (e.credits, e.draw, 0))
+            })
+            .or_else(|| {
+                self.conditional_refill(d, a)
+                    .map(|e| (e.credits, e.draw, 0))
+            })
+            .unwrap_or_default();
         let draw = draws.min(r.deck);
         self.can_recover(grip, r.credits, self.clicks, r.deck, threat, false)
             && !self.can_recover(
@@ -482,6 +553,12 @@ impl Seat<'_> {
             let bank = c.credits + self.start_income();
             let price = i64::from(id.card().cost.unwrap_or_default());
             if bank + 2 - covered >= (covered + 1) * price {
+                return true;
+            }
+            // Replace one basic credit, never a click required by a hit.
+            if covered < 2
+                && bank + 1 - covered + self.response_income(None) >= (covered + 1) * price
+            {
                 return true;
             }
             // A single transaction can fund both operations. A recovery

@@ -224,7 +224,7 @@ impl Seat<'_> {
                 if !local.permits(r, bid.id, origin == Some("archives"))
                     || v.run.as_ref().is_some_and(|run| run.no_steal)
                     || remaining < fees.pool + i64::from(rule.steal_fee)
-                    || grip < fees.grip + i64::from(rule.steal_net)
+                    || grip < fees.grip + crate::prizes::steal_cards(rule)
                     || r.clicks < fees.clicks + i64::from(rule.steal_clicks)
                 {
                     return loss(0);

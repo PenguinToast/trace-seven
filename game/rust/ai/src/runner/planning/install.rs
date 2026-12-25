@@ -394,8 +394,9 @@ impl Seat<'_> {
         }
         let site = self.server("archives");
         let prize = v.corp.discard.iter().filter_map(|p| p.id).find(|&id| {
-            definition(id).is_some_and(|d| d.steal_trash.is_some())
-                && prizes::prize(id, true).is_some_and(|p| near_win(&v.runner, p as i64))
+            definition(id).is_some_and(|d| {
+                prizes::steal_target(d).is_some() && self.steal_rig_shortfall(d) > 0
+            }) && prizes::prize(id, true).is_some_and(|p| near_win(&v.runner, p as i64))
         })?;
         let launch = v.offers.iter().position(|a| {
             a.kind == "run" && a.server.as_deref() == Some("archives") && !a.early_answer

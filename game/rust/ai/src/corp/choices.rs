@@ -125,8 +125,7 @@ impl Seat<'_> {
         &self,
         target: &trace7_rules::cards::selection::Target,
     ) -> Option<i64> {
-        use trace7_rules::cards::selection::{Candidate, Destination};
-        let r = &self.view.runner;
+        use trace7_rules::cards::selection::Destination;
         self.rig()
             .filter_map(|p| {
                 if matches!(target.destination, Destination::Trash)
@@ -135,21 +134,7 @@ impl Seat<'_> {
                 {
                     return None;
                 }
-                let candidate = Candidate {
-                    card: printed(p)?,
-                    rezzed: p.rezzed,
-                    attacked: false,
-                    source: false,
-                    same_print: false,
-                    advanceable: false,
-                    advancement: p.counters.advancement as i16,
-                    can_score: false,
-                    power: p.counters.power as i16,
-                    faceup: true,
-                    runner_faction: &r.identity?.card().faction,
-                    margin: 0,
-                    tags: card_tags(r.effective_tags()),
-                };
+                let candidate = self.rig_candidate(p)?;
                 if !(target.eligible)(candidate) {
                     return None;
                 }

@@ -229,9 +229,9 @@ impl Seat<'_> {
             (stack - drawn).min(3)
         };
         let attack = Attack {
-            installs: if turns == 0 { text.map_or(0, |d| self.shuffle_shortfall(d)) } else { 0 },
+            installs: if turns == 0 { text.map_or(0, |d| self.steal_rig_shortfall(d)) } else { 0 },
             grip: (runner.hand_size+drawn) as i64,
-            reserve: buffer+text.map_or(0,|d|i64::from(d.steal_net)),
+            reserve: buffer+text.map_or(0, crate::prizes::steal_cards),
             draws,
             install_during_run:runner.active_identity.and_then(definition).is_some_and(|d|
                 d.abilities.iter().any(|a|matches!(a.effects(),[Effect::Runner(trace7_rules::cards::RunnerEffect::DiscountInstall{

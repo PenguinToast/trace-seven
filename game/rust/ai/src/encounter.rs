@@ -1085,7 +1085,9 @@ impl Seat<'_> {
             }
             let escape = if ahead > 0 {
                 ice.get(ahead - 1).is_some_and(|p| {
-                    self.stranded_after_toll(p, budget) || self.lethal_encounter(p, budget, grip)
+                    self.stranded_after_toll(p, budget)
+                        || self.lethal_encounter(p, budget, grip)
+                            && !self.covered_to_arrival(site, ahead)
                 })
             } else {
                 let forced = site

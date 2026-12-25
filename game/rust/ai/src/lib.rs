@@ -176,6 +176,27 @@ impl Seat<'_> {
             .find(|s| s.id == name)
             .unwrap_or(&self.new_server)
     }
+    /// Evaluate a printed installed-target predicate from the same public
+    /// facts for an operation, an on-score choice or a theft payment.
+    fn rig_candidate(&self, p: &Seen) -> Option<trace7_rules::cards::selection::Candidate<'_>> {
+        let r = &self.view.runner;
+        Some(trace7_rules::cards::selection::Candidate {
+            card: printed(p)?,
+            rezzed: p.rezzed,
+            attacked: false,
+            source: false,
+            same_print: false,
+            advanceable: false,
+            advancement: p.counters.advancement as i16,
+            can_score: false,
+            power: p.counters.power as i16,
+            faceup: true,
+            runner_faction: r.identity.map_or("", |id| &id.card().faction),
+            margin: 0,
+            tags: card_tags(r.effective_tags()),
+        })
+    }
+
     fn rig(&self) -> impl Iterator<Item = &Seen> {
         self.view
             .rig

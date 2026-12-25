@@ -122,3 +122,29 @@ fn score_denial_can_draw_a_solution_only_if_it_can_also_install_and_run() {
         );
     }
 }
+
+#[test]
+fn install_the_sacrifice_before_returning_to_a_known_agenda() {
+    let mut p = access_position(json!({
+        "corp":{"credits":0},
+        "runner":{"credits":2,"hand":["datasucker"]},
+        "servers":[{"id":REMOTE,"ice":[{"id":"ice_wall","rezzed":false}],
+                    "root":[{"id":"sds_drone_deployment","counters":{"advancement":1}}]}]
+    }));
+    p.opponent =
+        serde_json::from_value(json!({"sds_drone_deployment":1,"ice_wall":1,"hedge_fund":8}))
+            .unwrap();
+    p.apply(Action::Run(REMOTE.into()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 0);
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    assert!(s.run(REMOTE, 0) <= 0);
+    assert_ne!(p.pick().server.as_deref(), Some(REMOTE));
+    assert_eq!(p.step().id, id("datasucker").ok());
+    settle(&mut p);
+    assert_eq!(p.step().server.as_deref(), Some(REMOTE));
+    settle(&mut p);
+    assert!(p.game.runner.points > 0);
+    assert!(p.game.rig.is_empty());
+}

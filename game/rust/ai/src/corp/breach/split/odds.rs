@@ -143,10 +143,10 @@ pub(super) fn targets(x: &Seat<'_>, site: &Server, removed: Option<&Seen>) -> Ve
             if let Some(d) = title.and_then(definition) {
                 price.credits += i64::from(d.steal_fee);
                 price.clicks += usize::from(d.steal_clicks);
-                price.programs = usize::from(d.steal_trash.is_some());
+                price.programs = usize::from(crate::prizes::steal_target(d).is_some());
             }
             let value = |id| {
-                let damage = tax.grip + definition(id).map_or(0, |d| i64::from(d.steal_net));
+                let damage = tax.grip + definition(id).map_or(0, crate::prizes::steal_cards);
                 if (paid(id) && Some(id) != title) || damage > x.view.runner.hand_size as i64 {
                     return 0;
                 }

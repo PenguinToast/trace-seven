@@ -50,7 +50,7 @@ impl Seat<'_> {
             let scored = c.scored.iter().filter(|copy| copy.id == Some(id)).count();
             let damage = identity + crate::tolls::retaliation(Some(id), scored);
             let fee = if include_price {
-                i64::from(d.steal_net)
+                crate::prizes::steal_cards(d)
             } else {
                 0
             };

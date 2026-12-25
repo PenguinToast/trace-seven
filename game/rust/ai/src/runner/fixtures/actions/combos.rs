@@ -410,3 +410,38 @@ fn a_wide_retry_cannot_use_the_price_of_an_agenda_outside_the_known_prefix() {
         }
     }
 }
+
+fn drained_heap_recovery(credits: u8) -> Pilot {
+    let mut p = board(
+        json!({"scrounge":1,"cleaver":1,"unity":1,"cezve":1}),
+        json!({
+            "runner":{"credits":credits,"hand":["scrounge"],"discard":["cezve","cleaver","unity"]},
+            "servers": (["hq","rd","archives"].map(|id| json!({"id":id,"ice":[
+                {"id":"ice_wall","rezzed":true},{"id":"enigma","rezzed":true}]})))
+        }),
+    );
+    p.game.runner.deck.clear();
+    p
+}
+
+#[test]
+fn recover_access_from_the_heap_and_queue_the_other_missing_breaker() {
+    let mut p = drained_heap_recovery(20);
+    assert_eq!(p.pick().id, Some(id("scrounge").unwrap()));
+    p.step();
+    let first = p.pick().id.unwrap();
+    assert!([id("cleaver").unwrap(), id("unity").unwrap()].contains(&first));
+    p.step();
+    let next = p.pick().id.unwrap();
+    assert!([id("cleaver").unwrap(), id("unity").unwrap()].contains(&next));
+    assert_ne!(first, next);
+    p.step();
+    assert!(p.game.rig.iter().any(|p| p.id == first));
+    assert_eq!(p.game.runner.deck[0].id, next);
+}
+
+#[test]
+fn an_unpayable_heap_breaker_is_no_reason_to_burn_two_clicks() {
+    let p = drained_heap_recovery(1);
+    assert_ne!(p.pick().id, Some(id("scrounge").unwrap()));
+}

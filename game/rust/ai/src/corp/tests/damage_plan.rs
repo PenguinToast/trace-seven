@@ -771,3 +771,30 @@ fn a_survivable_response_forces_a_costly_buyout_only_without_armor() {
         assert_eq!(t.pick().id == id("measured_response").ok(), !protected);
     }
 }
+
+#[test]
+fn withdraw_the_missing_cash_before_playing_and_recovering_the_same_hit() {
+    let mut t = setup(7, 0, 3, &["measured_response"], 3);
+    t.game.runner.points = 4;
+    t.game.runner.credits = 14;
+    t.game.ran_last_turn = true;
+    t.game.successful_last_turn = true;
+    let mut score = t.copy("the_basalt_spire");
+    score.agenda = 1;
+    score.faceup = true;
+    t.game.corp.points = score.id.card().points.unwrap();
+    t.game.corp.scored.push(score);
+    let mine = t.live("regolith_mining_license", "new");
+    t.game.piece_mut(mine).unwrap().credits = 9;
+    let line = turn(&mut t);
+    assert_eq!(
+        line,
+        [
+            "regolith_mining_license",
+            "measured_response",
+            "the_basalt_spire",
+            "measured_response"
+        ]
+    );
+    assert_eq!(t.game.winner, Some(Corp));
+}

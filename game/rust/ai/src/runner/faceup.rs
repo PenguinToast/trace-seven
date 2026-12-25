@@ -306,16 +306,18 @@ impl Seat<'_> {
             let fee = cost(a);
             let mut bank = v.corp.credits;
             let hits = self.root_hits(site, &mut bank, true);
-            let required = if wins { hits.before } else { hits.total() };
+            let terms = site
+                .root
+                .iter()
+                .find(|p| p.id == Some(root) && !p.suppressed)
+                .and_then(rules);
+            let required = if wins { hits.before } else { hits.total() }
+                + terms.map_or(0, prizes::steal_cards);
             if hand < required {
                 return basic("draw");
             }
-            if definition(root).is_some_and(|d| d.steal_trash.is_some())
-                && !self
-                    .rig()
-                    .any(|p| p.id.is_some_and(|id| id.card().kind == Kind::Program))
-            {
-                if !wins || self.clicks < 2 {
+            if let Some(d) = terms.filter(|d| self.steal_rig_shortfall(d) > 0) {
+                if prizes::steal_target(d).is_none() || !wins || self.clicks < 2 {
                     continue;
                 }
                 return options

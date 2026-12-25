@@ -114,6 +114,22 @@ impl Seat<'_> {
         .filter(|path| !path.pending_install)
     }
 
+    /// A price for breaking just the damaging rows misses bypasses,
+    /// counters and pooled clicks. Recheck the whole known remainder
+    /// with the actual grip and funds before abandoning it in movement.
+    pub(crate) fn covered_to_arrival(&self, site: &Server, ahead: usize) -> bool {
+        self.view
+            .run
+            .as_ref()
+            .is_some_and(|r| !r.no_spend && !r.temporary)
+            && site.ice.get(..ahead).is_some_and(|inner| {
+                inner.iter().all(|p| p.rezzed)
+                    && self
+                        .finish_inner(site, inner, self.encounter_wallet(site))
+                        .is_some()
+            })
+    }
+
     pub(super) fn float_finish(
         &self,
         site: &Server,

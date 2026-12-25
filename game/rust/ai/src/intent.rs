@@ -467,11 +467,11 @@ fn program(s: &Seat<'_>, id: PrintId, bank: i64) -> Option<(i64, i64)> {
 }
 
 impl Install {
-    fn from_heap(install: crate::runner::HeapInstall<'_>, host: &Seen) -> Self {
+    fn from_heap(install: crate::runner::HeapInstall<'_>, host: Option<&Seen>) -> Self {
         Self {
             sacrifice: install.sacrifice.map(|p| p.uid.clone()),
             target: Some(install.target.uid.clone()),
-            finish: Some(Parameter::Ice(host.uid.clone())),
+            finish: host.map(|p| Parameter::Ice(p.uid.clone())),
             title: None,
         }
     }
@@ -586,7 +586,12 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
         if let Some((binding, host)) = s.heap_preparation()
             && std::ptr::eq(a, &s.view.offers[binding.action])
         {
-            return Some(Install::from_heap(binding, host));
+            return Some(Install::from_heap(binding, Some(host)));
+        }
+        if let Some((slot, Some(binding))) = s.reply_income()
+            && std::ptr::eq(&s.view.offers[slot], a)
+        {
+            return Some(Install::from_heap(binding, None));
         }
         let (target, print, _, credits) = s
             .view
@@ -865,7 +870,7 @@ impl Intent {
         self.turn = v.turn;
         self.goal = Some(Goal {
             source: v.offers[binding.action].card.clone().unwrap(),
-            want: Want::Install(Install::from_heap(binding, host)),
+            want: Want::Install(Install::from_heap(binding, Some(host))),
         });
     }
 

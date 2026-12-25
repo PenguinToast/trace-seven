@@ -359,6 +359,21 @@ impl Seat<'_> {
         self.setup_step(a, false)
     }
 
+    // A cheap installation can enable a known steal without helping
+    // against ice. Never infer the target from a hidden root.
+    fn pays_known_sacrifice(&self, payment: &Seen, kind: Kind) -> bool {
+        matches!(kind, Kind::Program | Kind::Hardware | Kind::Resource)
+            && self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
+                !p.suppressed
+                    && p.print()
+                        .or_else(|| self.memory.knowledge.known_root(&p.uid))
+                        .and_then(definition)
+                        .is_some_and(|d| {
+                            self.steal_accepts(d, payment) && self.steal_rig_shortfall(d) == 1
+                        })
+            })
+    }
+
     fn setup_step(&self, a: &Offer, allow_swap: bool) -> Option<Step<'_>> {
         if a.early_answer || a.secondary || a.play_warning || a.click_cost > 1 {
             return None;
@@ -399,6 +414,7 @@ impl Seat<'_> {
                     })
                     || self.opponent.is_some() && d.program_search_fee().is_some()
                     || p.id.and_then(|id| self.declaration(id)).is_some()
+                    || self.level == ARCHITECT && self.pays_known_sacrifice(p, print.kind)
                 {
                     if self.installed(&print.id) || !allow_swap && self.needs_release(a, print) {
                         return None;

@@ -19,6 +19,23 @@ impl super::Seat<'_> {
         self.root_entry_fee(site) + i64::from(d.steal_fee)
     }
 
+    /// A faceup program can pay a trash cost even when hosted. A
+    /// shuffle uses the rig itself. Both seats see these installations.
+    pub(crate) fn steal_rig_shortfall(&self, d: &super::Definition) -> i64 {
+        if steal_target(d).is_some() && !self.rig().any(|p| self.steal_accepts(d, p)) {
+            return 1;
+        }
+        self.shuffle_shortfall(d)
+    }
+
+    /// Check the actual predicate for an installed or proposed payment.
+    pub(crate) fn steal_accepts(&self, d: &super::Definition, p: &super::Seen) -> bool {
+        if let Some(target) = steal_target(d) {
+            return self.rig_candidate(p).is_some_and(target.eligible);
+        }
+        d.steal_shuffle.is_some()
+    }
+
     /// Shuffle-for-steal selects from the rig itself. Hosted cards are
     /// not extra choices, and a program already retired is unavailable.
     pub(crate) fn shuffle_shortfall(&self, d: &super::Definition) -> i64 {
@@ -54,6 +71,32 @@ pub(super) fn returnable(p: &super::Seen) -> Option<(usize, trace7_rules::cards:
         return None;
     }
     Some((prize(id, false).filter(|&n| n > 0)?, ability.cost))
+}
+
+/// The steal prompt's text is for display. As in the live steal quote,
+/// the target rule determines which zone pays. The installed target in
+/// the current pool is a faceup program.
+pub(crate) fn steal_target(
+    d: &super::Definition,
+) -> Option<&trace7_rules::cards::selection::Target> {
+    d.steal_trash?;
+    match d.order_rule? {
+        trace7_rules::cards::orders::Rule::Target(target) => Some(target),
+        _ => None,
+    }
+}
+
+/// Cards needed after entry damage, excluding taxes from other cards.
+/// Discard is a cost even when net damage cannot be suffered.
+pub(crate) fn steal_cards(d: &super::Definition) -> i64 {
+    i64::from(d.steal_net)
+        + i64::from(
+            d.steal_trash.is_some()
+                && matches!(
+                    d.order_rule,
+                    Some(trace7_rules::cards::orders::Rule::TrashFromGrip)
+                ),
+        )
 }
 
 pub(super) fn prize(id: PrintId, from_archives: bool) -> Option<usize> {

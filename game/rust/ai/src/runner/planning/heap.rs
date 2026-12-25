@@ -15,6 +15,72 @@ pub(crate) struct HeapInstall<'a> {
     pub hosts: &'a [String],
 }
 impl Seat<'_> {
+    /// Cash out a spent rig slot while a recovery ability is actually on
+    /// the menu. A run may consume the same hardware or close the paid
+    /// window. Never include a hypothetical recovery in its approach funds.
+    pub(crate) fn reply_income(&self) -> Option<(usize, Option<HeapInstall<'_>>)> {
+        let v = self.view;
+        if self.level != ARCHITECT || self.opponent.is_none() || v.active.is_corp() {
+            return None;
+        }
+        let last = match (&v.run, v.phase) {
+            (None, "response" | "action") => None,
+            (Some(run), "movement") if run.ice_ahead == 0 && !run.no_spend => {
+                Some(self.server(&run.server))
+            }
+            _ => return None,
+        };
+        let quick = |a: &Offer| {
+            a.kind == "ability"
+                && a.click_cost == 0
+                && !a.secondary
+                && !a.play_warning
+                && !a.early_answer
+        };
+        let liquid = v.offers.iter().position(|a| {
+            quick(a)
+                && (self.local_virus_income(a)
+                    || rules(a).is_some_and(|d| {
+                        d.abilities.len() == 1 && investment::power_income(d).is_some()
+                    }))
+        });
+        let offer = if let Some(i) = liquid {
+            (i, None)
+        } else {
+            let (_, binding) = self
+                .heap_installs()
+                .into_iter()
+                .filter_map(|b| {
+                    if !quick(&v.offers[b.action])
+                        || b.credits > self.credits
+                        || b.sacrifice
+                            .is_some_and(|card| !development::expendable(card))
+                    {
+                        return None;
+                    }
+                    let id = b.target.id?;
+                    let d = definition(id)?;
+                    if d.abilities.len() != 1 || !b.hosts.is_empty() {
+                        return None;
+                    }
+                    let payout = investment::power_income(d)
+                        .or_else(|| economy::loaded_payout(id, || self.fresh_virus_bonus(id)))?;
+                    (payout > b.credits).then_some((payout - b.credits, b))
+                })
+                .max_by_key(|(gain, _)| *gain)?;
+            (binding.action, Some(binding))
+        };
+        let grip = (self.hand.len() as i64).min(v.runner.limit);
+        let threat = v.corp.points.max(v.runner.points);
+        // Before launch, prepare only for a credible hit the grip cannot
+        // absorb if the approach spends our bank. Stop if cash alone
+        // covers it. At the final ice, defer to the live escape decision.
+        (self.success_damage(grip, 0, threat, false)
+            && self.success_damage(0, self.credits, threat, false)
+            && last.is_none_or(|site| self.escape_success(site, grip)))
+        .then_some(offer)
+    }
+
     pub(crate) fn heap_installs<'a>(&'a self) -> Vec<HeapInstall<'a>> {
         let mut offers = Vec::new();
         for (action, ability) in self.view.offers.iter().enumerate() {

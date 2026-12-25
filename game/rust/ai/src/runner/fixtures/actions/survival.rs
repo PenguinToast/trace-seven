@@ -290,7 +290,20 @@ fn scored_recovery_and_visible_income_can_fund_the_second_response() {
     p.memory.knowledge.observe(&v, ARCHITECT, true);
     let x = Seat::new(&v, &p.memory, p.context());
     assert!(x.response_risk(2, 12, x.steal_threat()));
+    // Without an income event, draw twice to absorb one hit and
+    // buy out the other. With it, both buyouts fit after one click.
+    let hand = p.game.runner.hand.clone();
+    for card in &mut p.game.runner.hand {
+        card.id = id("surfer").unwrap();
+    }
     assert_eq!(p.pick().kind, "draw");
+    p.game.runner.hand = hand;
+    assert_eq!(p.step().id, id("sure_gamble").ok());
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 16);
+    let v = p.observe();
+    let x = Seat::new(&v, &p.memory, p.context());
+    assert!(!x.response_risk(1, 16, x.steal_threat()));
 }
 
 #[test]
@@ -757,5 +770,114 @@ fn refill_to_pay_a_blind_damaging_steal_and_survive_a_post_run_reply() {
             .unwrap();
         let proposed = s.prepare_blind_steal(run).map(|i| v.offers[i].kind);
         assert_eq!(proposed, reserve.then_some("draw"), "{grip} {reply}");
+    }
+}
+
+#[test]
+fn removing_a_score_trigger_must_leave_cover_for_the_new_response() {
+    for (credits, response, remove) in [(3, true, false), (12, true, true), (3, false, true)] {
+        let mut p = listed_position(
+            json!({"clicks":4,
+                "runner":{"credits":credits,"hand":[]},
+                "corp":{"credits":12,"hand":["breaking_news"]},
+                "servers":[{"id":"remote1","root":[{"id":"phat_gioan_baotixita","rezzed":true,"counters":{"power":1}}]}]}),
+            &[
+                ("breaking_news", 2),
+                ("phat_gioan_baotixita", 1),
+                ("hedge_fund", 8),
+            ],
+        );
+        p.game.corp.points = 4;
+        if response {
+            p.opponent.insert(id("measured_response").unwrap(), 2);
+        }
+        let a = p.step();
+        if remove {
+            assert_eq!(a.server.as_deref(), Some("remote1"));
+            settle(&mut p);
+            assert!(
+                p.game
+                    .corp
+                    .discard
+                    .iter()
+                    .any(|c| c.id == id("phat_gioan_baotixita").unwrap())
+            );
+        } else {
+            assert_eq!(a.kind, "draw");
+            settle(&mut p);
+            assert_eq!(p.game.runner.hand.len(), 1);
+        }
+    }
+}
+
+#[test]
+fn decline_a_discard_install_that_spends_the_last_response_buyout() {
+    for (cash, successful, install) in [(10, true, false), (11, true, true), (10, false, true)] {
+        let mut p = listed_position(
+            json!({
+                "corp":{"credits":10,"hand":["measured_response"],
+                    "scored":[{"id":"the_basalt_spire","counters":{"agenda":1}}]},
+                "runner":{"identity":"magdalene_keino_chemutai_cryptarchitect", "credits":cash,
+                    "hand":["unity","sure_gamble","sure_gamble","sure_gamble","sure_gamble","sure_gamble"]}
+            }),
+            &[("measured_response", 1)],
+        );
+        p.game.runner.points = 4;
+        p.game.runner.clicks = 0;
+        if successful {
+            p.game.successful.push("rd".into());
+        }
+        p.apply(Action::EndTurn);
+        p.choose(|a| a.id == id("unity").ok());
+        assert!(
+            p.observe()
+                .offers
+                .iter()
+                .any(|a| a.pick_purpose == Some("install"))
+        );
+        let offer = p.step();
+        assert_eq!(offer.id == id("unity").ok(), install);
+    }
+}
+
+#[test]
+fn finish_a_breach_when_a_held_income_event_covers_the_reply() {
+    for cash in [4, 5] {
+        let mut p = listed_position(
+            json!({"runner":{"credits":cash, "hand":["sure_gamble","surfer"]},
+                   "corp":{"credits":7, "deck":["offworld_office","hedge_fund"],
+                           "hand":["measured_response"]}}),
+            &[
+                ("offworld_office", 1),
+                ("hedge_fund", 1),
+                ("measured_response", 1),
+            ],
+        );
+        p.game.corp.points = 4;
+        p.game.runner.clicks = 1;
+        attack(&mut p, "rd");
+        assert_eq!(p.game.runner.scored.len(), usize::from(cash == 5));
+        if cash == 5 {
+            assert_eq!(p.step().id, id("sure_gamble").ok());
+            settle(&mut p);
+            assert_eq!(p.game.runner.credits, 9);
+        }
+    }
+}
+
+#[test]
+fn one_spare_click_can_collect_only_the_visible_income_balance() {
+    for (loaded, lethal) in [(2, false), (9, true)] {
+        let mut p = listed_position(
+            json!({"runner":{"credits":14,"hand":vec!["surfer";3]},
+                "corp":{"credits":7,"hand":["measured_response","measured_response"]},
+                "servers":[{"id":"remote1","root":[{"id":"regolith_mining_license","rezzed":true,
+                    "counters":{"credit":loaded}}]}]}),
+            &[("measured_response", 2), ("regolith_mining_license", 1)],
+        );
+        p.game.runner.points = 4;
+        let v = p.observe();
+        let runner = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(runner.success_damage(3, 14, 4, true), lethal);
     }
 }

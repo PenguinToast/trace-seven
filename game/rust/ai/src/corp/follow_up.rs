@@ -69,7 +69,7 @@ impl Seat<'_> {
         let extra = (extra - self.successful_run_income(&site.id)).max(0);
         (1..=clicks).any(|draws| {
             let grip = runner.hand_size as i64 + (draws + bonus).min(runner.deck)
-                - i64::from(text.steal_net);
+                - crate::prizes::steal_cards(text);
             let mut clicks_left = clicks - draws;
             let Some(plan) = self.allocate_prepared(
                 change.layers(site),

@@ -299,6 +299,54 @@ impl Seat<'_> {
             + (20. * denial).round() as i64
     }
 
+    /// Reserve Stealth for another encounter or a live post-ice use.
+    /// On the last layer of the last click prefer a restricted recurring
+    /// credit to pool money still useful on access or on the Corp turn.
+    fn spend_expiring_break_funds(&self) -> Option<i64> {
+        use trace7_rules::cards::{Event, bonuses::CreditScope};
+        let run = self.view.run.as_ref()?;
+        if self.corp()
+            || self.clicks > 0
+            || run.position != 1
+            || run.phase != "encounter-ice"
+            || run.no_access
+            || run.prevent_success
+        {
+            return None;
+        }
+        let source = rules(self.view.focus.as_ref()?)?;
+        if source.bonuses.recurring.is_none()
+            || !matches!(
+                source.credit_scope,
+                CreditScope::ProgramOrHardware
+                    | CreditScope::Program
+                    | CreditScope::ProgramDuringRun
+                    | CreditScope::Icebreaker
+                    | CreditScope::EncounterBreaker
+                    | CreditScope::BreakerClass
+            )
+        {
+            return None;
+        }
+        let site = self.server(&run.server);
+        if site.root.iter().any(|p| {
+            p.rezzed
+                && rules(p).is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::OutsideSpent))
+        }) {
+            return None;
+        }
+        let ice = run.ice.as_ref()?;
+        if self.rig().any(|p| {
+            rules(p).is_some_and(|d| {
+                crate::style::stealth_cost(d)
+                    && d.breaker.is_none_or(|b| matches_class(ice, b.class))
+            })
+        }) {
+            return None;
+        }
+        self.view.offers.iter().filter_map(|a| a.amount).max()
+    }
+
     fn contest(&self, a: &Offer) -> Option<i64> {
         let bid = a.amount?;
         if let Some(trace) = &self.view.trace {
@@ -311,6 +359,12 @@ impl Seat<'_> {
             return Some(100 - bid);
         }
         let suggested = self.view.suggested_funding?;
+        if self.level == ARCHITECT
+            && bid > suggested
+            && self.spend_expiring_break_funds() == Some(bid)
+        {
+            return Some(102);
+        }
         if a.funding_bonus && self.level == ARCHITECT {
             return Some(101);
         }

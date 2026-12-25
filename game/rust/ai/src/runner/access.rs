@@ -12,6 +12,54 @@ pub(super) struct Funding {
 }
 
 impl Seat<'_> {
+    /// A basic attack that needs no passage. Success income can fund
+    /// removal; expiring credits cannot defend us on the Corp's turn.
+    pub(super) fn open_arrival(&self, site: &Server, a: &Offer) -> Option<Funding> {
+        if !site.ice.is_empty() {
+            return None;
+        }
+        let dest = &site.id;
+        let (draw, income) = if self.arrival_succeeds(dest) {
+            let (draw, cash) = self.first_success_bonus();
+            (
+                draw.min(self.view.runner.deck),
+                cash + self.successful_run_income(dest)
+                    + self.identity_income(dest)
+                    + self.designated_income(dest),
+            )
+        } else {
+            (0, 0)
+        };
+        let funds = Funding {
+            cash: self.credits - cost(a) + income,
+            cards: self.hand.len() as i64 + draw,
+            temporary: self.view.corp.bad_pub,
+            ..Default::default()
+        };
+        self.enter_root(site, funds)
+    }
+
+    pub(super) fn safe_removal(
+        &self,
+        site: &Server,
+        a: &Offer,
+        p: &Seen,
+        funds: Funding,
+        after: Funding,
+    ) -> bool {
+        let draw = funds.cards - self.hand.len() as i64;
+        !self.arrival_succeeds(&site.id)
+            || self.opponent.is_none()
+            || !self.withdraw_for_reply(
+                site,
+                after.cards,
+                after.cash,
+                self.clicks - a.click_cost.max(1),
+                self.view.runner.deck - draw,
+                || self.winning_access_trigger(p),
+            )
+    }
+
     /// Price one installation before considering its trash or steal.
     /// Bad publicity can pay either bill once, and restricted trash
     /// credits cannot pay the earlier fee.

@@ -3,7 +3,7 @@
 use super::*;
 use trace7_rules::{Event, cards::effects};
 
-fn stealth_cost(d: &Definition) -> bool {
+pub(super) fn stealth_cost(d: &Definition) -> bool {
     matches!(
         d.run_notes.redirect,
         Some(trace7_rules::cards::Redirect::Optional { stealth: 1.., .. })

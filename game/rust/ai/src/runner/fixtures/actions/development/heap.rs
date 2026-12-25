@@ -190,3 +190,37 @@ fn host_the_income_on_the_passable_layer_and_jack_out_with_enough_for_the_steal(
         assert_eq!(p.game.winner, Some(Runner));
     }
 }
+
+#[test]
+fn trade_an_exhausted_program_to_buy_the_defense_before_committing_the_run() {
+    for power in [0, 2] {
+        let mut p = access_position(json!({
+            "corp":{"hand":["measured_response"]},
+            "runner":{"credits":4,"hand":["cleaver"],"discard":["coalescence","buzzsaw"]},
+            "rig":["simulchip","revolver"]
+        }));
+        p.opponent = list(json!({"measured_response":1}));
+        p.game.corp.points = 5;
+        p.game.rig[1].power = power;
+        p.game.phase = Phase::Response;
+        p.game.combine().unwrap();
+        assert_eq!(inspect(&p, |s| s.reply_income().is_some()), power == 0);
+        if power == 0 {
+            let clicks = p.game.runner.clicks;
+            assert_eq!(p.step().id, id("simulchip").ok());
+            for _ in 0..16 {
+                if p.game.runner.credits >= 8 {
+                    break;
+                }
+                if p.game.side == Runner {
+                    p.step();
+                } else {
+                    p.pass();
+                }
+            }
+            assert_eq!(p.game.runner.credits, 8);
+            assert_eq!(p.game.runner.clicks, clicks);
+            assert!(inspect(&p, |s| s.reply_income().is_none()));
+        }
+    }
+}

@@ -170,12 +170,18 @@ impl Seat<'_> {
     }
 }
 
-fn power_income(d: &Definition) -> Option<i64> {
+pub(super) fn power_income(d: &Definition) -> Option<i64> {
+    use trace7_rules::cards::ability::Requirement;
     let initial = i64::from(d.install_power()?);
     d.abilities
         .iter()
+        .filter(|a| {
+            !a.once
+                && a.extra.is_none()
+                && matches!(a.requirement, None | Some(Requirement::OwnTurn))
+        })
         .find_map(|a| match (a.cost, a.effects()) {
-            (Cost::Power(n), [Effect::Gain(value)]) if n > 0 => {
+            (Cost::Power(n @ 1..), [Effect::Gain(value @ 1..)]) => {
                 Some((initial / i64::from(n)) * i64::from(*value))
             }
             _ => None,
@@ -297,6 +303,22 @@ impl Seat<'_> {
         }
         if price > r.credits {
             return None;
+        }
+        // A discard-triggered installation can spend the prevention
+        // money we deliberately kept on the final action. Count only
+        // the surviving grip and income collectible before turn end.
+        if r.successful_run {
+            let grip = (self.hand.len() as i64).min(r.limit);
+            let after = r.credits - price.max(0) + power_income(d).unwrap_or(0);
+            let threat = r.points.max(self.view.corp.points);
+            if after < r.credits
+                && self.response_risk(grip, after, threat)
+                && !self.response_risk(grip, r.credits, threat)
+            {
+                // Stop favoring this discard. If offered the install
+                // itself, explicitly rank it below the option to pass.
+                return (a.pick_purpose == Some("install")).then_some(0);
+            }
         }
         let rank = if discount {
             86
