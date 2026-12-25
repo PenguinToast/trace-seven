@@ -88,6 +88,45 @@ straight to rustc with their original Cargo arguments. Other units use
 a local Kache store with a 512 MiB target. Below 16.5 GiB free, every
 unit goes straight to rustc.
 
+### Disposable experiments
+
+Use the regular worktree target for repeated builds and `./play`. For a
+one-off experiment on macOS or Linux, run the foreground command with
+[scratch.py](../bench/scratch.py). Set `RESULTS_PARENT` to an existing,
+durable directory outside the checkout, such as this task's artifact folder.
+From `game/rust`, for example, compare identical policies on one deal.
+
+```sh
+python3 -B ../bench/scratch.py "${RESULTS_PARENT:?}" sh -ec '
+  git rev-parse HEAD > "$TRACE7_RESULTS/revision.txt"
+  python3 -B ai/paired/run.py ai --seed smoke --corp adv-hb --runner adv-anarch \
+    --output "$TRACE7_RESULTS/deals.jsonl" > "$TRACE7_RESULTS/summary.txt"
+'
+```
+
+Each invocation prints two new paths. Write reports directly to
+`$TRACE7_RESULTS`. Keep the baseline and candidate revisions, any local
+changes needed to reproduce the run, settings, seeds, outcomes and failures.
+Check that the reports are readable and complete. If a tool mixes results
+with progress logs, extract the results before the command exits. Keep the
+only copy of any unverified output outside scratch.
+
+Use `$TRACE7_SCRATCH` for temporary sources, binaries and verbose logs.
+The paired driver always builds in its own temporary target. For other
+one-off Cargo builds, put `--cargo` before `"$RESULTS_PARENT"` to direct
+Cargo output and intermediates into scratch and disable incremental builds
+for that command. Without that option Cargo keeps its usual target. Both
+modes preserve the configured compiler wrapper, cache location and `TMPDIR`.
+
+The helper removes only its new scratch directory when the command exits,
+including on failure. It leaves scratch and reports an error if workers
+remain in the command's process group. Detached workers and other sessions
+can escape that check. Never share scratch, detach jobs, start `./play` or
+put reusable baselines, checkpoints, saves or registered worktrees there.
+If interrupted before cleanup, verify that all consumers have finished and
+remove only the recorded disposable directory. On other platforms, create
+unique directories and apply the same ownership and retention rules manually.
+
 ## Building a native image
 
 From the repository root with the media inputs available, use BuildKit to

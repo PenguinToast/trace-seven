@@ -1054,6 +1054,14 @@ Add `--extended` for native comparisons that include the Eternal,
 Reboot and original deck registries. This pairs only matching formats,
 records the format on each deal and reports each format separately.
 
+Each invocation removes its private Cargo target after building and its
+executable after the games. Set `RESULTS_PARENT` to a durable directory outside
+the checkout. See [disposable experiments](README.md#disposable-experiments)
+for keeping per-deal output and summaries without build logs.
+`--output` writes deals in schedule order as batches return. An interrupted
+run can leave a partial report. Check the exit status, summary and deal count
+before treating it as complete.
+
 ### Review tactical decisions
 
 Add `--audit --output <new-file>` to retain reviewable decisions even in
@@ -1131,10 +1139,12 @@ failures caused by missing offer terms. From the exported `game/rust`,
 use `ai` as the baseline to keep both policies identical.
 
 ```sh
+results=$(mktemp -d "${RESULTS_PARENT:?}/review.XXXXXXXX")
 python3 -B ai/paired/run.py ai --audit --corp worlds26-07-corp --runner spar-criminal \
-  --seed target-24d-83ef07 --output /tmp/operation-review.jsonl
+  --seed target-24d-83ef07 --output "$results/operation-review.jsonl" > "$results/operation-summary.txt"
 python3 -B ai/paired/run.py ai --audit --corp worlds26-12-corp --runner worlds26-16-runner \
-  --seed tactical/resources/archive-and-threats-final --rounds 25 --output /tmp/run-review.jsonl
+  --seed tactical/resources/archive-and-threats-final --rounds 25 \
+  --output "$results/run-review.jsonl" > "$results/run-summary.txt"
 ```
 
 The first example found a targetless trace on decision 249. The second
@@ -1172,10 +1182,18 @@ Record these adaptations with the results. For the MirrorMorph sample use
 `--seed local --corp adv-hb --runner adv-anarch --rounds 128`.
 
 ```sh
-old=$(mktemp -d)
-git archive "$BASELINE" ai | tar -x -C "$old"
-python3 -B ai/paired/run.py "$old/ai" --seed challenge --jobs 2
-python3 -B ai/paired/run.py "$old/ai" --seed attrition --runner adv-anarch --runner snowmelt --rounds 5 --jobs 2
+python3 -B ../bench/scratch.py "${RESULTS_PARENT:?}" bash -euc '
+  set -o pipefail
+  old=$TRACE7_SCRATCH
+  git rev-parse "$1" HEAD > "$TRACE7_RESULTS/revisions.txt"
+  git archive "$1" ai | tar -x -C "$old"
+  # Apply any required baseline adaptations here and record them with the results.
+  python3 -B ai/paired/run.py "$old/ai" --seed challenge --jobs 2 \
+    --output "$TRACE7_RESULTS/challenge.jsonl" > "$TRACE7_RESULTS/challenge.txt"
+  python3 -B ai/paired/run.py "$old/ai" --seed attrition --runner adv-anarch \
+    --runner snowmelt --rounds 5 --jobs 2 \
+    --output "$TRACE7_RESULTS/attrition.jsonl" > "$TRACE7_RESULTS/attrition.txt"
+' _ "$BASELINE"
 ```
 
 The default schedule crosses all same-format pairs in the public sparring,
@@ -1205,10 +1223,12 @@ With `--typescript --print-coverage 8`, each game's optional `prints` records in
 ### Opening, access and damage comparison
 
 With the adapted `b286787f1` baseline, use the default deck set and
-Smart timing for both seats.
+Smart timing for both seats. Inside the scratch command above, replace
+the two comparisons with this run.
 
 ```sh
-python3 -B ai/paired/run.py "$old/ai" --seed access-and-damage --rounds 8 --jobs 1
+python3 -B ai/paired/run.py "$old/ai" --seed access-and-damage --rounds 8 --jobs 1 \
+  --output "$TRACE7_RESULTS/deals.jsonl" > "$TRACE7_RESULTS/summary.txt"
 ```
 
 Across 5,416 matched Hard deals, all three games per deal finished.

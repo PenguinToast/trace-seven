@@ -3,16 +3,17 @@ r"""Compare each native seat against the same fixed opponent and engine.
 From game/rust, give a trusted, API-compatible baseline ai/ source directory.
 The comparison uses the current card pool, decks, rules and priors in both arms.
 
-    old=$(mktemp -d)
-    git archive "$BASELINE" ai | tar -x -C "$old"
-    python3 -B ai/paired/run.py "$old/ai" --seed challenge --jobs 2
-    python3 -B ai/paired/run.py "$old/ai" --seed attrition --runner adv-anarch \
-        --runner snowmelt --rounds 5 --jobs 2
+    python3 -B ai/paired/run.py path/to/ai --seed challenge --jobs 2 \
+        --output path/to/results/deals.jsonl
+
+See AI.md for extracting a disposable baseline and keeping the summary.
 """
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import json
+import os
 from pathlib import Path
 import shutil
 import math
@@ -71,15 +72,19 @@ sha2 = "0.10"
 serde = {{ version = "1", features = ["derive"] }}
 serde_json = {{ version = "1", features = ["float_roundtrip"] }}
 [profile.release]
-incremental = true
 debug = "line-tables-only"
 [profile.release.package."*"]
 debug = false
 """)
-    target = ROOT / "target"
-    subprocess.run(["cargo", "build", "--offline", "--release", "--bin", "paired", *features,
-                    "--jobs", str(jobs), "--target-dir", target], cwd=project, check=True)
-    return shutil.copy2(target / "release" / "paired", tmp)
+    # The generated crate has a different source path on every invocation.
+    # Cargo's lock cannot protect a later copy of a shared release/paired.
+    # Retain only the private executable while the games run.
+    with TemporaryDirectory(prefix="target-", dir=tmp.resolve()) as target:
+        env = dict(os.environ, CARGO_TARGET_DIR=target, CARGO_BUILD_BUILD_DIR=target, CARGO_INCREMENTAL="0")
+        subprocess.run(["cargo", "build", "--offline", "--release", "--bin", "paired", *features,
+                        "--jobs", str(jobs)], cwd=project, env=env, check=True)
+        binary = "paired.exe" if os.name == "nt" else "paired"
+        return shutil.move(str(Path(target) / "release" / binary), str(tmp))
 
 
 def schedule(args):
@@ -295,6 +300,9 @@ if __name__ == "__main__":
     parser.add_argument("--print-coverage", type=int, metavar="MIN",
                         help="Count plays and installs. Flag unused cards with at least MIN TypeScript uses")
     args = parser.parse_args()
+    scratch = os.environ.get("TRACE7_SCRATCH") or None
+    if scratch and args.output and Path(scratch).resolve() in args.output.resolve().parents:
+        parser.error("Use a new --output file outside disposable scratch, e.g. in TRACE7_RESULTS")
     if args.print_coverage is not None and (not args.typescript or args.print_coverage < 1):
         parser.error("Print coverage requires --typescript and a positive minimum count")
     if args.typescript and (args.level != 2 or args.audit):
@@ -307,18 +315,19 @@ if __name__ == "__main__":
             deal["print_coverage"] = True
     if args.jobs < 1 or not deals:
         parser.error("Choose positive jobs and rounds and compatible deck formats")
-    with TemporaryDirectory() as tmp:
-        binary = build(args.baseline, Path(tmp), args.jobs, args.typescript)
-        games = list(run(binary, deals, args.jobs, args.typescript))
+    games = []
     groups = {}
-    if args.extended:
-        for game, deal in zip(games, deals):
-            game["format"] = deal["decks"][0]["format"]
-            groups.setdefault(game["format"], []).append(game)
-    if args.output:
-        with args.output.open("x") as out:
-            for game in games:
-                print(json.dumps(game), file=out)
+    with TemporaryDirectory(prefix="trace7-paired-", dir=scratch) as tmp:
+        binary = build(args.baseline, Path(tmp), args.jobs, args.typescript)
+        # Keep completed reports even if a later batch fails or is cancelled.
+        with args.output.open("x") if args.output else nullcontext() as out:
+            for i, game in enumerate(run(binary, deals, args.jobs, args.typescript)):
+                if args.extended:
+                    game["format"] = deals[i]["decks"][0]["format"]
+                    groups.setdefault(game["format"], []).append(game)
+                if out is not None:
+                    print(json.dumps(game), file=out, flush=True)
+                games.append(game)
     if groups:
         raise SystemExit(max(report(rows, deck_format=name) for name, rows in sorted(groups.items())))
     raise SystemExit(report(games, args.typescript, args.print_coverage))

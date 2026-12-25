@@ -2,6 +2,12 @@ Work on the game in `game/`. Keep the project documentation current, run the rel
 
 Use `cargo` and `./play` directly in a shell opened in the checkout. Keep Cargo targets separate per worktree. See [Rust builds across worktrees](game/rust/README.md#rust-builds-across-worktrees) for automatic mise trust on the Mac and how to check a stale shell.
 
+Use the normal worktree target for repeat builds. Leave reusable outputs and shared caches alone, including Kache under `$TMPDIR`, Cargo's caches, incremental files, the running server and any baselines other sessions use. Never run a blanket `cargo clean`, `git clean` or sweep of temporary directories.
+
+Each agent owns cleanup of its one-off builds and experiments, including failed or cancelled runs. Pass this rule to delegated agents. Use [private scratch](game/rust/README.md#disposable-experiments) or create a fresh directory with `mktemp -d` and record its exact path. Keep reusable files outside it. Save and verify compact benchmark results, per-deal data and reproduction details in a durable task-specific location outside scratch and Git. Extract any results or useful failure details from logs before discarding them.
+
+Before handing back work, wait for all consumers, including subagents, then remove only your disposable targets, binary copies, temporary exports and full logs. Never infer ownership from a path, age or lack of open files. If ownership, reuse or activity is uncertain, leave the files in place. Report where the results live and any deferred cleanup with the reason and owner.
+
 Choose tests by the behavior this task changes, even in a shared file or a dirty checkout. Start with the affected test files. Add a suite or integration check only for a specific risk those tests cannot cover. Explain the risk before expanding scope. Reserve full builds and test runs for release validation, broad changes that require them, or an explicit request. Leave CI and release checks intact.
 
 For AI decisions and card hints, run the relevant AI scenarios and the deck comparisons needed to evaluate the change. Add a focused replay or browser parity check only if the change affects saved data or browser-specific behavior. A local server refresh alone does not call for a full build, database tests, a ruling audit or UI checks.
