@@ -343,11 +343,11 @@ impl Seat<'_> {
             let breached = kept - total;
             let retreat = retreat.value();
             let mut value = retreat + p.through * (breached - retreat).min(0.);
-            let (runs, delta) = p.repeated;
+            let (runs, prior) = p.repeated;
             if payment.is_none() && runs > 1 && total > 0. && share > 0. && share < 1. {
                 // A solved layer can leave HQ open to repeated
                 // sampling just like a declined one. Deduct the
-                // tolls and give up this turn's attack on the room.
+                // tolls, wages and clicks before contesting the room.
                 let size = self.hand.len() - line.removed - usize::from(line.stage);
                 let key = (size, runs);
                 let multiple = match prices.visits.iter().find(|(k, _)| *k == key) {
@@ -365,8 +365,8 @@ impl Seat<'_> {
                         line,
                         p.price,
                         Commitment {
-                            delta: income + delta,
-                            ..Commitment::clicks(self.runner_turn_clicks())
+                            delta: income + prior.delta,
+                            ..prior
                         },
                         prices,
                     )?;

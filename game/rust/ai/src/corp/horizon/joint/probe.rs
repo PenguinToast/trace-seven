@@ -3,6 +3,69 @@
 use super::*;
 
 impl Seat<'_> {
+    /// One bill for the chosen passage, repeated only on a
+    /// reusable route. Bad publicity renews on each approach.
+    /// The same installed balance and earning clicks cannot.
+    fn funded_passage(
+        &self,
+        site: &Server,
+        wall: Guard,
+        count: i64,
+        setup: Commitment,
+    ) -> Option<Commitment> {
+        if wall.stop || wall.single_use || wall.grip > 0 || wall.damage > 0 || wall.gate.is_some() {
+            return None;
+        }
+        let clicks = self.runner_turn_clicks();
+        let income = self.runner_window_at(self.view.runner.credits, clicks, 1);
+        let accounts = self.runner_accounts(site).ordinary;
+        wall.passages()
+            .filter_map(|(spent, toll)| {
+                let path = Commitment::passage(
+                    count * toll.ceil() as i64,
+                    count * self.view.corp.bad_pub + setup.temporary,
+                    accounts,
+                );
+                let delta = path.delta + setup.delta;
+                let duration = count * (1 + spent) + setup.clicks;
+                let free = income.draw_limit(-delta, duration)? as i64;
+                let earned = clicks - duration - free;
+                Some(Commitment {
+                    clicks: duration + earned,
+                    delta,
+                    earned,
+                    event: setup.event,
+                    ..path
+                })
+            })
+            .min_by_key(|c| (c.clicks, -c.delta, c.hosted))
+    }
+
+    /// Estimate repeat sampling with the visible rig. Unpriced taxes
+    /// and one-use passages belong to the single visit calculation.
+    fn hq_sequence(&self, wall: Guard) -> (usize, Commitment) {
+        let hq = self.server("hq");
+        if !hq.root.is_empty()
+            || crate::runs::entry_fees(self.view, hq, true, true) != (0, 0)
+            || self.view.corp.active_current.is_some()
+        {
+            return Default::default();
+        }
+        (1..=self.runner_turn_clicks())
+            .rev()
+            .find_map(|n| {
+                Some((
+                    n as usize,
+                    self.funded_passage(hq, wall, n, Commitment::default())?,
+                ))
+            })
+            .unwrap_or_default()
+    }
+
+    pub(in crate::corp) fn hq_visits(&self, wall: Guard) -> usize {
+        self.hq_sequence(wall).0
+    }
+
     fn probe_commitment(
         &self,
         site: &Server,
@@ -10,37 +73,7 @@ impl Seat<'_> {
         rez: i64,
         wall: Guard,
     ) -> Option<Commitment> {
-        let clicks = self.runner_turn_clicks();
-        let income = self.runner_window_at(self.view.runner.credits, clicks, 1);
-        let quote = |g: Guard, event: Option<PrintId>, extra: i64, price: i64, grant: i64| {
-            if g.stop || g.single_use || g.grip > 0 || g.damage > 0 || g.gate.is_some() {
-                return None;
-            }
-            // Prefer the earlier arrival; if two methods take the
-            // same time keep the larger remaining bank. Never combine
-            // the smaller debit of one with the speed of the other.
-            g.passages()
-                .filter_map(|(spent, toll)| {
-                    let path = Commitment::passage(
-                        toll.ceil() as i64,
-                        self.view.corp.bad_pub + grant,
-                        self.runner_accounts(site).ordinary,
-                    );
-                    let debit = price - path.delta;
-                    let duration = 1 + extra + spent;
-                    let free = income.draw_limit(debit, duration)? as i64;
-                    let earned = clicks - duration - free;
-                    Some(Commitment {
-                        clicks: duration + earned,
-                        delta: -debit,
-                        earned,
-                        event,
-                        ..path
-                    })
-                })
-                .min_by_key(|c| (c.clicks, -c.delta, c.hosted))
-        };
-        if let Some(cost) = quote(wall, None, 0, 0, 0) {
+        if let Some(cost) = self.funded_passage(site, wall, 1, Commitment::default()) {
             return Some(cost);
         }
         // A disclosed bypass may be the only workable entry.
@@ -51,7 +84,20 @@ impl Seat<'_> {
         let replies = answers::Answers::new(self, self.opponent?, site, layer, rez, None);
         replies
             .known_entries()
-            .filter_map(|(id, g, n, price, gift)| quote(g, Some(id), n, price, gift))
+            .filter_map(|(id, g, n, price, gift)| {
+                self.funded_passage(
+                    site,
+                    g,
+                    1,
+                    Commitment {
+                        event: Some(id),
+                        clicks: n,
+                        delta: -price,
+                        temporary: gift,
+                        ..Default::default()
+                    },
+                )
+            })
             .min_by_key(|c| (c.clicks, -c.delta, c.event))
     }
     /// Wage clicks needed to enter with the full price are committed
@@ -108,9 +154,9 @@ impl Seat<'_> {
             through: 1.,
             crossing: Some(Commitment::clicks(1)),
             repeated: if live.is_none() && site.id == "hq" && site.ice.is_empty() {
-                self.cash_visits(self.guard(site, 0))
+                self.hq_sequence(self.guard(site, 0))
             } else {
-                (0, 0)
+                Default::default()
             },
         };
         let mut payments = [live, None];
@@ -128,13 +174,13 @@ impl Seat<'_> {
                     price,
                     through,
                     crossing: None,
-                    repeated: (0, 0),
+                    repeated: Default::default(),
                 };
                 if through == 1. {
                     let wall = self.coverage_with(site, price, layer);
                     probe.crossing = self.probe_commitment(site, layer, price, wall);
                     if site.id == "hq" {
-                        probe.repeated = self.cash_visits(wall);
+                        probe.repeated = self.hq_sequence(wall);
                     }
                 }
                 probes.push((key, probe));
@@ -163,6 +209,26 @@ impl Seat<'_> {
 mod tests {
     use super::*;
     use crate::corp::tests::office::Office;
+
+    #[test]
+    fn repeat_visits_share_the_income_clicks_with_the_next_contest() {
+        let mut t = Office::listed(&[("corroder", 1)]);
+        t.rig("corroder");
+        t.live("wall_of_static", "hq");
+        for (cash, visits, spent, wages) in [(0, 1, 3, 2), (2, 2, 4, 2), (5, 3, 4, 1), (8, 4, 4, 0)]
+        {
+            t.game.runner.credits = cash;
+            let v = t.observe();
+            let s = crate::Seat::new(&v, &t.memory, t.context());
+            let (n, prior) = s.hq_sequence(s.guard(s.server("hq"), 0));
+            assert_eq!(
+                (n, prior.clicks, prior.earned),
+                (visits, spent, wages),
+                "bank {cash}"
+            );
+            assert_eq!(prior.delta, -2 * n as i64);
+        }
+    }
 
     fn after_probe(t: &Office, room: &str) -> f64 {
         let v = t.observe();

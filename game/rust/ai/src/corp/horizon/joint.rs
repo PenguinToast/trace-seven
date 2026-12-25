@@ -52,7 +52,7 @@ struct Probe {
     price: i64,
     through: f64,
     crossing: Option<Commitment>,
-    repeated: (usize, i64),
+    repeated: (usize, Commitment),
 }
 
 #[derive(Clone, Copy, Default)]
@@ -183,7 +183,7 @@ impl Seat<'_> {
                 clicks: (self.runner_turn_clicks() - self.view.runner.clicks).max(0),
                 ..Commitment::passage(toll, run.credits, self.runner_accounts(site).ordinary)
             }),
-            repeated: (0, 0),
+            repeated: Default::default(),
         };
         let mut prices = Prices::default();
         let mut decision = self.joint_price(pair, line, Some(probe), &mut prices)?;
@@ -355,6 +355,7 @@ impl Seat<'_> {
         let mut base = None::<f64>;
         let mut best = None::<(f64, bool, Reverse<usize>)>;
         let mut viable = false;
+        let mut defended = None;
         for (stage, pair) in std::iter::once((stage, primary)).chain(reverse) {
             self.paired_steps(ranks, first, stage, pair, side, |index, line| {
                 let Some(choice) = self.joint_price(pair, line, None, &mut prices) else {
@@ -381,6 +382,19 @@ impl Seat<'_> {
                             [&choice, &next],
                             &mut prices,
                         );
+                        // The Runner may decline either visit. Measure
+                        // the improvement over declining both rezzes on
+                        // this same hand, so a change in HQ size alone
+                        // can never earn a defense premium.
+                        if !line.stage && line.wall.buy.is_none() {
+                            let saved = value - choice.pass.min(next.pass);
+                            if saved > 0. {
+                                let key = (value, index == first, Reverse(index), saved);
+                                if defended.is_none_or(|k| key > k) {
+                                    defended = Some(key);
+                                }
+                            }
+                        }
                     }
                 }
                 viable |= choice.quiet > 0.;
@@ -394,7 +408,12 @@ impl Seat<'_> {
             });
         }
         if !viable {
-            return None;
+            // No profitable remote yet. A central-only line must
+            // still beat every priced continuation of the incumbent.
+            // Limit its advantage to what the funded reply saves.
+            let (value, _, Reverse(index), saved) = defended?;
+            let gain = (value - base?).min(saved);
+            return (gain > 0.).then_some((index, gain));
         }
         let (value, _, Reverse(index)) = best?;
         // After a score the rollout may already have priced the

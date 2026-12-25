@@ -171,7 +171,7 @@ impl Seat<'_> {
     fn discard_to_shelter(&self, id: PrintId) -> bool {
         let hq = self.server("hq");
         let size = self.view.corp.limit;
-        let visits = self.cash_visits(self.guard(hq, self.credits)).0;
+        let visits = self.hq_visits(self.guard(hq, self.credits));
         if visits == 0
             || size <= 0
             || !matches!(self.attack_stake(hq, id), Some((0, _)))

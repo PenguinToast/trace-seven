@@ -729,36 +729,6 @@ impl Seat<'_> {
         Some(self.hq_odds(runs, removed, None))
     }
 
-    /// Ordinary visits the visible rig can pay for with its own
-    /// bank. Avoid assuming a spent removal or charge is renewable.
-    pub(super) fn cash_visits(&self, g: defense::Guard) -> (usize, i64) {
-        let hq = self.server("hq");
-        if g.stop
-            || g.single_use
-            || g.gate.is_some()
-            || g.grip > 0
-            || g.damage > 0
-            || !hq.root.is_empty()
-            || crate::runs::entry_fees(self.view, hq, true, true) != (0, 0)
-            || self.view.corp.active_current.is_some()
-        {
-            return (0, 0);
-        }
-        let actions = self.runner_turn_clicks();
-        let cash = self.view.runner.credits.max(0);
-        g.passages()
-            .map(|(extra, charge)| {
-                let cost = (charge.ceil() as i64 - self.view.corp.bad_pub).max(0);
-                let mut visits = actions / (1 + extra);
-                if cost > 0 {
-                    visits = visits.min(cash / cost);
-                }
-                (visits as usize, -cost * visits)
-            })
-            .max()
-            .unwrap_or_default()
-    }
-
     /// The Runner sees HQ after the Corp's mandatory discard. A spare
     /// non-agenda already leaving this hand cannot dilute that breach.
     /// Bank-based limits and imminent agenda discards require a different

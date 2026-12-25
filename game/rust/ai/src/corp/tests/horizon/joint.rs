@@ -718,3 +718,45 @@ fn defer_the_only_score_when_a_wage_secures_the_last_hq_prize_and_pays_for_the_f
         assert_eq!(t.game.runner.points, 5);
     }
 }
+
+#[test]
+fn protect_hq_from_repeat_visits_even_when_no_remote_score_survives() {
+    let mut t = Office::listed(&[("sure_gamble", 8), ("corroder", 1)]);
+    t.live("ice_wall", "new");
+    t.rig("corroder");
+    let wall = t.add("wall_of_static");
+    let campaign = t.add("nico_campaign");
+    t.add("project_atlas");
+    t.add("hedge_fund");
+    t.own = pool(&[
+        ("hedge_fund", 9),
+        ("ice_wall", 1),
+        ("wall_of_static", 1),
+        ("nico_campaign", 1),
+        ("project_atlas", 1),
+    ]);
+    t.game.corp.clicks = 2;
+    t.game.corp.credits = 2;
+    for cash in [0, 8] {
+        t.game.runner.credits = cash;
+        let v = t.observe();
+        let s = crate::Seat::new(&v, &t.memory, t.context());
+        let first = v
+            .offers
+            .iter()
+            .position(|a| a.card == t.handle(campaign) && a.server.as_deref() == Some("new"))
+            .unwrap();
+        // Either install leaves one prize in three cards. A wage
+        // after installing the ice funds its rez. At zero the Runner
+        // can earn two and break once. At eight all four visits fit.
+        let defense = s.compare_joint(&s.development_scores(), first);
+        if cash == 0 {
+            let (i, gain) = defense.unwrap();
+            assert!(gain > 0.);
+            assert_eq!(v.offers[i].card, t.handle(wall));
+            assert_eq!(v.offers[i].server.as_deref(), Some("hq"));
+        } else {
+            assert!(defense.is_none());
+        }
+    }
+}

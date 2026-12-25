@@ -359,10 +359,21 @@ payment only in the successful branch.
   preserves the bank but exposes the cards behind the ice. Date a
   possible theft from the first exposed turn even when the scoring
   payment arrives later. After installing a stop, count spare clicks
-  available to fund both its rez and the next score. The
-  simultaneous two-central case covers only simple stops. Use the
+  available to fund both its rez and the next score. Even without
+  a profitable score, compare a defense with declining both rezzes
+  while holding the same hand. It must improve on the incumbent's
+  best continuation, and the gain cannot exceed what paying saves.
+  The simultaneous two-central case covers only simple stops. Use the
   [tactical comparison](ai/src/corp/horizon/central.rs) when the
   joint forecast cannot price a reply.
+
+  For [repeated HQ visits](ai/src/corp/horizon/joint/probe.rs) and
+  discards, use the same passage cost, income actions and accounts
+  as for a single visit. Bad publicity renews each time. Spend the
+  current installed balance once. Carry the actual number of clicks,
+  wage actions and credits consumed into the next contest. This
+  estimate repeats one reusable passage and excludes consumable tools
+  and uncertain entry or steal costs from the repeated attack.
   Two passable layers can together protect a funded score. Before
   qualifying that room, consider the crossing if the Runner pays only
   for mandatory stops and the chance of drawing a cheaper answer.
