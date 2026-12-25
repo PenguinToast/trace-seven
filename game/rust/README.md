@@ -133,6 +133,12 @@ alias count once across replicas. Only seats receive watcher names in the
 directory or on the board. Spectator chat permissions are checked separately
 for the waiting room, live game and each rematch.
 
+The [presence tests](server/src/native/audience/tests/presence.rs) read
+directory snapshots in order. Replicas can combine rapid roster changes
+into one snapshot, so tests wait for each expected count before changing
+the roster again. They check individual seat and viewer events separately,
+including changes made while a replica is delayed.
+
 * A native match requires an executable
   [definition](cards/src/lib.rs) for every print in both decks. Knowing a title
   in the [catalog](catalog/src/lib.rs) lets players name it, independently

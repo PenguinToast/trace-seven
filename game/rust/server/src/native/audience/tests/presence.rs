@@ -18,15 +18,24 @@ async fn empty_lobby(peer: &mut Socket) {
 }
 
 async fn count(p: &mut Socket, n: usize, live: bool, seated: bool) -> Value {
-    p.next(|f| {
-        let listing = &f["rooms"][0];
-        listing["id"].is_string()
-            && listing["side"].is_string() == seated
-            && (listing["status"] == "playing") == live
-            && listing["spectatorCount"].as_u64().unwrap_or(0) == n as u64
+    // Directory pushes replace one another. Consume them in order so a later
+    // return to the same count cannot match a skipped, older roster. Leave
+    // individual seat and spectator events queued for their own assertions.
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let mut push = p.next(|f| f["rooms"].is_array()).await;
+            let listing = &push["rooms"][0];
+            if listing["id"].is_string()
+                && listing["side"].is_string() == seated
+                && (listing["status"] == "playing") == live
+                && listing["spectatorCount"].as_u64().unwrap_or(0) == n as u64
+            {
+                return push["rooms"][0].take();
+            }
+        }
     })
-    .await["rooms"][0]
-        .take()
+    .await
+    .unwrap_or_else(|_| panic!("missing roster: count={n}, live={live}, seated={seated}"))
 }
 fn names(list: &Value, expected: &[&str]) {
     let mut actual: Vec<_> = list["spectatorNames"]
@@ -241,13 +250,16 @@ async fn a_delayed_replica_observes_seat_changes_once_with_or_without_a_second_t
             let mut host = left.member("Host").await.socket().await;
             let user = right.member("Player").await;
             let mut player = user.socket().await;
+            empty_lobby(&mut host).await;
             let id = host
                 .send(
                     "room",
                     json!({"format":"starter","side":"corp","private":false}),
                 )
                 .await;
+            names(&count(&mut host, 0, false, true).await, &[]);
             follow(&mut player, &id, true).await;
+            names(&count(&mut host, 1, false, true).await, &["Player"]);
             event(&mut host, "Player", None, true, &id, false).await;
             let mut tab = if duplicate {
                 let mut tab = left.resume(&user).socket().await;
@@ -278,11 +290,11 @@ async fn a_delayed_replica_observes_seat_changes_once_with_or_without_a_second_t
             if let Some(tab) = tab.as_mut() {
                 tab.next(|f| f["spectatorRoom"]["closed"] == true).await;
             }
-            count(&mut host, 0, false, true).await;
+            names(&count(&mut host, 0, false, true).await, &[]);
             follow(&mut player, &id, true).await;
-            count(&mut host, 1, false, true).await;
+            names(&count(&mut host, 1, false, true).await, &["Player"]);
             follow(&mut player, &id, false).await;
-            count(&mut host, 0, false, true).await;
+            names(&count(&mut host, 0, false, true).await, &[]);
             for joined in [true, false] {
                 event(&mut host, "Player", None, joined, &id, false).await;
             }
