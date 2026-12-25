@@ -75,6 +75,14 @@ route. Independent quotes for repeated visits may conservatively omit
 it. Recheck all available protection and a possible clean stop when
 the actual ice is revealed.
 
+[First-success rewards](ai/src/runner/routes.rs) can pay at any server,
+including an empty Archives. Evaluate the installed or prospective card's
+draws and conditional income with the current link and identity. A chain
+of visits can collect that reward only once. A [mid-run program search](ai/src/runner/deployment/reactive.rs)
+returns a price and a separate projected rig. When taking the hit, paying
+the ice directly or using another breaker, discard that projection.
+Only the paid branch can reuse the purchased program on inner ice.
+
 The [Corp planner](ai/src/tactics/dig.rs) checks whether cards from R&D
 could complete an affordable score or damage sequence. It treats remembered
 cards at the top of R&D as fixed. For the remaining draws it samples
@@ -105,6 +113,15 @@ one eligible guard for a grant. They can miss lines involving a different
 order, unmodeled restrictions or a more complex target split. Test a
 new effect by playing through its prompts to the outcome and by removing
 one necessary resource or changing one target.
+
+A [development ability](ai/src/corp/supporting_assets.rs) can require
+every remaining click. The [shared payout](ai/src/income.rs) reads
+its activation cost, unconditional credits and draws. Before spending a
+click elsewhere, check whether the cash covers the forgone basic credits,
+HQ can hold the agendas even after an unlucky draw, and R&D can meet
+the next mandatory draws. Keep immediate wins and staged scores ahead
+of this opportunity. Recheck any optional installs and plays with the
+new hand and balances.
 
 For an advanced remote behind an access restriction, the
 [Runner](ai/src/runner/access_trace.rs) compares beating the trace now

@@ -341,6 +341,31 @@ fn satellite_grid_activates_an_encounter_hit_but_cannot_pay_to_drain_credits() {
     }
 }
 
+#[test]
+fn the_first_archives_success_earns_a_draw_and_conditional_credit_once() {
+    for (identity, income) in [
+        ("nova_initiumia_catalyst_impetus", 1),
+        ("esa_afontov_eco_insurrectionist", 0),
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"identity":identity, "hand":["sure_gamble"],"deck":["surfer","corroder"]},
+            "rig":["dreamnet"]
+        }));
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.first_success_bonus(), (1, income));
+        let first = s.run("archives", 0);
+        p.apply(Action::Run("archives".into()));
+        settle(&mut p);
+        let after = p.observe();
+        let next = Seat::new(&after, &p.memory, p.context());
+        assert_eq!(after.runner.credits, v.runner.credits + income);
+        assert_eq!(after.runner.hand_size, v.runner.hand_size + 1);
+        assert_eq!(next.first_success_bonus(), (0, 0));
+        assert!(first > next.run("archives", 0));
+    }
+}
+
 // runFunding:167
 #[test]
 fn draw_on_success_covers_the_access_after_the_approach_hit() {

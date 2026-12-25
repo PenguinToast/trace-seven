@@ -1215,13 +1215,7 @@ impl Seat<'_> {
             && self.clicks <= 2 + i64::from(self.can_stop_run(site))
             && self.view.heist.is_none()
             && timely;
-        let draw = self.level == ARCHITECT
-            && self.view.heist.is_none()
-            && self.view.runner.draw_limit != Some(0)
-            && self.access_cover(&site.id, 0) > 0;
-        45 * (i64::from(runs_rd) + i64::from(site.marked))
-            + 135 * i64::from(closing)
-            + 120 * i64::from(draw)
+        45 * (i64::from(runs_rd) + i64::from(site.marked)) + 135 * i64::from(closing)
     }
 
     fn replaces_access(&self, via: Option<PrintId>) -> bool {
@@ -1252,6 +1246,10 @@ impl Seat<'_> {
             || self.designated_income(site) > 0
             || self.successful_run_income(site) > 0
             || self.identity_income(site) > 0
+            || {
+                let (draw, cash) = self.first_success_bonus();
+                cash > 0 || self.useful_draws(draw, self.hand.len() as i64, self.clicks, 0) > 0
+            }
     }
 
     /// Layer costs share one bank. A sequence of survivable hits can
@@ -1677,8 +1675,12 @@ impl Seat<'_> {
                 .map(|bill| (bill, None))
                 .chain(installed.map(|bill| (bill, allocated.flatten())))
                 .min_by_key(|(bill, _)| expense(*bill))
-                .or_else(|| Some((emergency.as_mut()?.quote(self, ice, site)?, None)));
-            let price = breaker.map(|(bill, _)| bill.ordinary(0));
+                .map(|(bill, payment)| (bill, payment, None))
+                .or_else(|| {
+                    let (bill, route) = emergency.as_ref()?.quote(self, ice, site)?;
+                    Some((bill, None, Some(route)))
+                });
+            let price = breaker.as_ref().map(|(bill, _, _)| bill.ordinary(0));
             let funds = self.encounter_funds(ice, site, price);
             if let Some(entry) = &mut approach {
                 let lost = funds.entry.min(entry.cash.min(budget).max(0));
@@ -1695,10 +1697,10 @@ impl Seat<'_> {
                 .chain(
                     native
                         .filter(|(clicks, _)| *clicks == 0)
-                        .map(|(_, fee)| (LayerCost::paid().with_pool(fee), None)),
+                        .map(|(_, fee)| (LayerCost::paid().with_pool(fee), None, None)),
                 )
-                .filter(|(bill, _)| expense(*bill).0 <= budget)
-                .min_by_key(|(bill, _)| expense(*bill));
+                .filter(|(bill, _, _)| expense(*bill).0 <= budget)
+                .min_by_key(|(bill, _, _)| expense(*bill));
             if carried.is_none()
                 && self.level == ARCHITECT
                 && install.is_none()
@@ -1730,7 +1732,7 @@ impl Seat<'_> {
                 drained += result.loss;
                 continue;
             }
-            let quote = activation.map(|(bill, _)| expense(bill).0);
+            let quote = activation.as_ref().map(|(bill, _, _)| expense(*bill).0);
             if quote.is_none()
                 && risk >= 75
                 && native.is_none()
@@ -1746,7 +1748,8 @@ impl Seat<'_> {
             // Only pay a discard when that particular break is used.
             // Spare cards are still needed to survive damage on the way in.
             let cards = activation
-                .and_then(|(_, payment)| payment)
+                .as_ref()
+                .and_then(|(_, payment, _)| *payment)
                 .map_or(0, |p| p.grip);
             if self.level == ARCHITECT
                 && quote.is_none()
@@ -1786,12 +1789,27 @@ impl Seat<'_> {
                 }
                 let tag = routes::tag_passage(ice, &self.view.runner);
                 if tag.is_some() {
+                    if let Some(trace7_rules::observation::row::EncounterTag::Cost(n)) =
+                        ice.encounter_tag()
+                    {
+                        projected_tags += i64::from(n);
+                    }
                     if self.tag_stops_run(site) {
                         return None;
                     }
                     penalty += 100;
                 }
                 if let Some(clear) = tag.filter(|clear| quote.is_none_or(|p| p > *clear)) {
+                    // Recovery happens after the run. Inner ice still sees
+                    // the tags from both the encounter and unresolved rows.
+                    use trace7_rules::observation::row::Passage;
+                    for row in ice.subs.iter().filter(|r| r.unresolved()) {
+                        projected_tags += match row.passage {
+                            Passage::Tags(n) => i64::from(n),
+                            Passage::TagUnlessPay { tags, .. } => i64::from(tags),
+                            _ => 0,
+                        };
+                    }
                     if clear <= budget {
                         budget -= clear;
                     } else {
@@ -1808,7 +1826,7 @@ impl Seat<'_> {
                     entry.cash -= loss;
                     drained += loss;
                     budget -= loss;
-                } else if let Some((bill, payment)) = activation {
+                } else if let Some((bill, payment, bought)) = activation {
                     if let Some(payment) = payment {
                         entry.clicks -= payment.clicks;
                         if entry.clicks < 0 {
@@ -1823,6 +1841,9 @@ impl Seat<'_> {
                     let mut pool = entry.cash.min(budget).max(0);
                     let mut temporary = budget - pool;
                     bill.pay_from(&mut pool, &mut temporary, &mut held)?;
+                    if let Some(route) = bought {
+                        emergency = Some(route);
+                    }
                     budget = pool + temporary;
                     if budget < entry.cash && funds.between > pool {
                         return None;
@@ -1853,12 +1874,15 @@ impl Seat<'_> {
                 }
                 continue;
             }
-            if let Some((bill, _)) = activation {
+            if let Some((bill, _, bought)) = activation {
                 grip -= cards;
                 if grip < 0 {
                     return None;
                 }
                 let paid = bill.pay(&mut budget, &mut held)?;
+                if let Some(route) = bought {
+                    emergency = Some(route);
+                }
                 penalty += paid.min(12) * 40;
             } else {
                 let damage = self.unbroken_damage(ice);
@@ -2180,6 +2204,16 @@ impl Seat<'_> {
             }
             after.grip = (after.grip - hit).max(0);
         }
+        let (first_draw, first_cash) = if succeeds {
+            self.first_success_bonus()
+        } else {
+            (0, 0)
+        };
+        let draw_value = if self.level == ARCHITECT && self.view.heist.is_none() {
+            120 * self.useful_draws(first_draw, after.grip, after.clicks, setup.draw)
+        } else {
+            0
+        };
         let (ongoing, identity) = if succeeds {
             (
                 self.successful_run_income(success_site),
@@ -2190,6 +2224,7 @@ impl Seat<'_> {
         };
         let success = if succeeds {
             ongoing
+                + first_cash
                 + identity
                 + self.designated_income(success_site)
                 + raid.income
@@ -2227,7 +2262,7 @@ impl Seat<'_> {
                 + self.breach_reward(success_site).unwrap_or(0)
                 + plan.map_or(0, |p| i64::from(p.gain_after_success));
             let spent = fee + (cash - after.credits).max(0);
-            return objective + 100 * (payout - spent) - after.risk;
+            return objective + draw_value + 100 * (payout - spent) - after.risk;
         }
         // Redirects can change which hosted accounts pay for the breach.
         let spent = (budget - after.credits).max(0);
@@ -2251,7 +2286,9 @@ impl Seat<'_> {
             } else {
                 0
             };
-            return objective + 100 * (payout - spent - fee - toll.clicks - toll.credits)
+            return objective
+                + draw_value
+                + 100 * (payout - spent - fee - toll.clicks - toll.credits)
                 - after.risk;
         }
         let bank = after.credits + success;
@@ -2338,8 +2375,9 @@ impl Seat<'_> {
             value += self.first_hq_utility(success_site);
             value += self.hq_derez(success_site, after.clicks);
         }
-        if identity > 0 || ongoing > 0 {
-            let mut income = identity;
+        value += draw_value;
+        if first_cash > 0 || identity > 0 || ongoing > 0 {
+            let mut income = identity + first_cash;
             if self.breach_reward(&breach.id).is_none() {
                 // Replacement value already includes installed income.
                 income += ongoing;

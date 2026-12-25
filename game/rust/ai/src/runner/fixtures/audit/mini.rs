@@ -450,7 +450,7 @@ fn a_facedown_program_never_qualifies_as_a_program_sacrifice() {
         assert!(
             pilot
                 .reactive_route(None, None)
-                .and_then(|mut plan| plan.quote(&pilot, wall, "hq"))
+                .and_then(|plan| plan.quote(&pilot, wall, "hq"))
                 .is_none()
         );
         if seat == Corp {

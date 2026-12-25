@@ -65,6 +65,36 @@ impl Seat<'_> {
             .min()
     }
 
+    /// A spare click spent developing first can close this whole-turn
+    /// opportunity. Require cash alone to replace the basic credits and
+    /// enough room for the agendas even if none of the installs is safe.
+    pub(super) fn develop_before_spending(&self) -> Option<usize> {
+        if self.level != ARCHITECT {
+            return None;
+        }
+        self.view.offers.iter().position(|a| {
+            if !matches!(a.kind, "rez" | "ability") || !legal(a) {
+                return false;
+            }
+            let Some(crate::income::DevelopmentPayout { clicks, gain, draw }) =
+                rules(a).and_then(crate::income::development_payout)
+            else {
+                return false;
+            };
+            let fee = if a.kind == "rez" {
+                a.rez_pool_cost()
+            } else {
+                cost(a)
+            };
+            self.clicks == clicks
+                && gain - fee >= clicks
+                && self.view.corp.deck > draw
+                && !self.spends_last_turns(draw)
+                && self.hand.iter().filter(agenda).count() as i64 + draw <= self.view.corp.limit
+                && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda)
+        })
+    }
+
     pub(crate) fn asset_setup(&self, choice: usize) -> Option<usize> {
         let v = self.view;
         let pick = &v.offers[choice];
@@ -260,12 +290,15 @@ impl Seat<'_> {
                 },
             );
         }
-        if d.ai.iter().any(|h| matches!(h, Hint::RemoteDevelopment)) {
+        if let Some(crate::income::DevelopmentPayout { clicks, draw, .. }) =
+            crate::income::development_payout(d)
+        {
             return Some(
                 if v.active.is_corp()
                     && (v.phase == "action" || v.window == Some("response"))
-                    && self.clicks >= 3
-                    && v.corp.deck > 3
+                    && self.clicks >= clicks
+                    && v.corp.deck > draw
+                    && (self.level != ARCHITECT || !self.spends_last_turns(draw))
                 {
                     88
                 } else {

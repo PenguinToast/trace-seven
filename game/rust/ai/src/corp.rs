@@ -294,6 +294,7 @@ impl Seat<'_> {
             .or_else(|| score.map(|s| self.tag_before_scoring(&s).unwrap_or(s.action)))
             .or_else(|| retrieved.map(|(action, _)| action))
             .or_else(|| self.return_stolen())
+            .or_else(|| self.develop_before_spending())
             .or_else(|| self.bank_for_successive_scores())
             .or_else(|| self.successive_remote())
             .or_else(|| self.corp_dig().map(|d| d.action))

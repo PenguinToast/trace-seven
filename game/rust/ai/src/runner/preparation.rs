@@ -141,7 +141,8 @@ impl Seat<'_> {
         }
         if d.has_play_restrictions()
             || d.abilities.iter().any(setup::draw_charge)
-            || !self.memory.runs.successful() && routes::draw_on_first_success(best.id?) > 0
+            || !self.memory.runs.successful()
+                && routes::first_success_reward(best.id?, &self.view.runner).0 > 0
             || !d.pay_extra.is_empty()
             || d.ai.iter().any(|h| {
                 matches!(

@@ -142,6 +142,11 @@ impl<'a> Arrival<'a> {
         let central = |n: &str| matches!(n, "hq" | "rd" | "archives");
         r.left.cash += s.successful_run_income(server)
             + routes::success_income_at(r.via, s.server(server).ice.len());
+        if r.carry.successes().next().is_none() {
+            let (draw, gain) = s.first_success_bonus();
+            r.left.cash += gain;
+            r.left.hand += draw.min(s.view.runner.deck);
+        }
         if first && server == "hq" {
             r.left.cash += routes::gain_on(s.view.runner.active_identity, Event::FirstHqSuccess);
         }

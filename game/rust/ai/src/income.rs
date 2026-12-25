@@ -260,7 +260,7 @@ impl Seat<'_> {
         self.archive_outlet(d)
             || d.repeat_refund().is_some()
             || stored_clicks(d).is_some()
-            || d.ai.iter().any(|h| matches!(h, Hint::RemoteDevelopment)) && self.view.corp.deck > 3
+            || development_payout(d).is_some_and(|p| self.view.corp.deck > p.draw)
     }
 
     pub(crate) fn next_payment(&self, d: &Definition, hosted: i64) -> i64 {
@@ -408,5 +408,32 @@ impl Seat<'_> {
         // Opaque final effects (such as entering the score area) still
         // have value. Discount only a fully covered damage payout.
         !hits
+    }
+}
+
+/// Count only the unconditional income and draw. Optional installs
+/// and a granted play must still be funded from the resulting pool.
+pub(crate) struct DevelopmentPayout {
+    pub clicks: i64,
+    pub gain: i64,
+    pub draw: i64,
+}
+
+pub(crate) fn development_payout(d: &Definition) -> Option<DevelopmentPayout> {
+    if !d.ai.iter().any(|h| matches!(h, Hint::RemoteDevelopment)) {
+        return None;
+    }
+    let [a] = d.abilities else { return None };
+    match (a.cost, a.effects()) {
+        (Cost::ClickAndTrash(n), [Effect::Gain(g), Effect::Draw(draw), ..])
+            if a.requirement.is_none() && a.extra.is_none() =>
+        {
+            Some(DevelopmentPayout {
+                clicks: n.into(),
+                gain: (*g).into(),
+                draw: (*draw).into(),
+            })
+        }
+        _ => None,
     }
 }

@@ -4,7 +4,7 @@
 use super::*;
 use trace7_rules::cards::{Event, ability::Encounter, effects, effects_on, ice::StrengthTarget};
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(in crate::runner) struct Route<'a> {
     install: Option<&'a Seen>,
     spent: Vec<&'a str>,
@@ -263,12 +263,20 @@ impl Seat<'_> {
 }
 
 impl<'a> Route<'a> {
+    /// Searching cannot change the current route. Adopt the new rig
+    /// and balances only if this layer is actually crossed by paying.
     pub(in crate::runner) fn quote(
-        &mut self,
+        &self,
         s: &'a Seat<'_>,
         ice: &Seen,
         site: &str,
-    ) -> Option<LayerCost> {
+    ) -> Option<(LayerCost, Self)> {
+        let mut next = self.clone();
+        let cost = next.purchase(s, ice, site)?;
+        Some((cost, next))
+    }
+
+    fn purchase(&mut self, s: &'a Seat<'_>, ice: &Seen, site: &str) -> Option<LayerCost> {
         let pay = |tool: &mut Seen, p: Passage| {
             tool.counters.power -= p.price.power;
             tool.counters.virus -= p.price.virus;

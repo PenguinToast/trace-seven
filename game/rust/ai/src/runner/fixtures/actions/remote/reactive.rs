@@ -234,6 +234,27 @@ fn recover_a_funded_removal_and_a_different_virus_then_breach() {
     steal(&mut p);
 }
 
+#[test]
+fn allowing_the_outer_tag_does_not_install_a_free_decoder_for_the_inner_stop() {
+    let mut p = rig(
+        &["flyswatter", "funhouse"],
+        &["self_modifying_code"],
+        &[],
+        &["euler"],
+    );
+    // Taking the tags leaves the tutor in the rig. Euler's zero-cost
+    // first-turn break on Flyswatter still requires paying for both
+    // the search and the installation.
+    for cash in [0, 2] {
+        p.game.runner.credits = cash;
+        assert_eq!(prize(&p), None);
+    }
+    p.game.runner.credits = 10;
+    assert_eq!(prize(&p), Some(2));
+    steal(&mut p);
+    assert!(p.game.rig.iter().any(|q| Some(q.id) == id("euler").ok()));
+}
+
 // reactiveInstall:119
 #[test]
 fn two_approaches_need_two_activations_and_two_distinct_weakening_counters() {
@@ -273,7 +294,7 @@ fn retiring_a_projected_tutor_leaves_only_the_original_memory() {
         let actor = Seat::new(&v, &p.memory, p.context());
         let site = actor.server("remote1");
         let tutor = actor.charged_tool(id("self_modifying_code").unwrap(), site, None);
-        let mut route = actor.reactive_route(Some(&tutor), None).unwrap();
+        let route = actor.reactive_route(Some(&tutor), None).unwrap();
         assert_eq!(
             route.quote(&actor, &site.ice[0], &site.id).is_some(),
             guard == "enigma",

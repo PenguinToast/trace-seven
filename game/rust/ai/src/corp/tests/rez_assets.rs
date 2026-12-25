@@ -498,3 +498,33 @@ fn a_funded_current_taxes_basic_runs_without_replaying_its_duplicate() {
     assert_eq!(t.observe().corp.active_current, Some(id));
     assert_ne!(t.pick().id, Some(id));
 }
+
+#[test]
+fn spend_the_full_turn_payout_before_an_ordinary_install_but_keep_a_winning_score() {
+    for win in [false, true] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 5;
+        let source = t.put("humanoid_resources", "new");
+        let guard = t.add("ice_wall");
+        t.add("hedge_fund");
+        if win {
+            t.game.corp.points = t.game.goal - 1;
+            t.add("post_truth_dividend");
+        }
+        t.turn(3);
+        if win {
+            assert_eq!(t.game.winner, Some(Corp));
+            assert!(!t.piece(source).rezzed);
+        } else {
+            assert!(t.game.corp.discard.iter().any(|p| p.uid == source));
+            assert!(
+                t.game
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.ice)
+                    .any(|p| p.uid == guard)
+            );
+            assert!(t.game.corp.credits >= 8);
+        }
+    }
+}

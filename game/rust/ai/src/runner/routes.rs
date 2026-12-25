@@ -142,13 +142,25 @@ pub(super) fn gain_on(source: Option<PrintId>, event: Event) -> i64 {
         .sum()
 }
 
-pub(super) fn draw_on_first_success(id: PrintId) -> i64 {
-    effects(id, Event::FirstSuccessfulRun)
-        .map(|e| match e {
-            Effect::Draw(n) => i64::from(n),
-            _ => 0,
-        })
-        .sum()
+/// Value a physical or proposed installation under the same conditions.
+pub(super) fn first_success_reward(id: PrintId, r: &Player) -> (i64, i64) {
+    use trace7_rules::cards::Response;
+    let (mut draw, mut cash) = (0, 0);
+    for e in effects(id, Event::FirstSuccessfulRun) {
+        match e {
+            Effect::Draw(n) => draw += i64::from(n),
+            Effect::Gain(n) => cash += i64::from(n),
+            Effect::Runner(RunnerEffect::Response(Response::DigitalOrLink { link, gain }))
+                if r.link >= i64::from(link)
+                    || r.identity
+                        .is_some_and(|id| id.card().has_subtype("digital")) =>
+            {
+                cash += i64::from(gain);
+            }
+            _ => {}
+        }
+    }
+    (draw, cash)
 }
 
 /// Income paid on success is available for access, unlike an end-of-run
@@ -264,21 +276,25 @@ impl Seat<'_> {
         let draw = if blocked {
             0
         } else {
-            self.first_success_draw().min(remaining)
+            self.first_success_bonus().0.min(remaining)
         };
         draw + self.raid_access_cover()
     }
 
-    fn first_success_draw(&self) -> i64 {
-        if self.memory.runs.successful() || !self.view.central_runs.is_empty() {
-            0
-        } else {
-            self.rig()
-                .filter(|p| !p.suppressed)
-                .filter_map(|p| p.id)
-                .map(draw_on_first_success)
-                .sum()
+    /// Installed rewards arrive once, even if the breach is replaced
+    /// or the successful server has no card worth accessing.
+    pub(super) fn first_success_bonus(&self) -> (i64, i64) {
+        let r = &self.view.runner;
+        if r.successful_run || self.memory.runs.successful() || !self.view.central_runs.is_empty() {
+            return (0, 0);
         }
+        let (mut draw, mut cash) = (0, 0);
+        for id in self.rig().filter(|p| !p.suppressed).filter_map(|p| p.id) {
+            let (d, c) = first_success_reward(id, r);
+            draw += d;
+            cash += c;
+        }
+        (draw.min(r.draw_limit.map_or(i64::MAX, |n| n as i64)), cash)
     }
 
     /// No server is quoted until the top card is revealed. Price only
@@ -349,7 +365,7 @@ impl Seat<'_> {
         let run = self.view.run.as_ref()?;
         let plan = run.instruction.as_ref();
         let (cash, drawn, reward) = if let Some(server) = self.projected_success() {
-            let first_success = self.first_success_draw();
+            let (first_success, first_cash) = self.first_success_bonus();
             let bonus = Self::mode_draw(run.source);
             let drawn = (first_success + bonus + plan.map_or(0, |p| i64::from(p.draw_on_success)))
                 .min(self.view.runner.deck);
@@ -363,6 +379,7 @@ impl Seat<'_> {
                         .min(plan.map_or(0, |r| i64::from(r.take_on_success)))
                 });
             let cash = self.credits
+                + first_cash
                 + self.successful_run_income(server)
                 + self.identity_income(server)
                 + self.designated_income(server)

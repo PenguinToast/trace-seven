@@ -282,8 +282,8 @@ fn encounter_search_pays_for_exact_strength_and_the_break() {
         }));
         p.own = list(json!({"self_modifying_code":1,"sure_gamble":9,"atman":1}));
         inspect(&p, |s| {
-            let mut plan = s.reactive_route(None, None).unwrap();
-            let quote = plan
+            let plan = s.reactive_route(None, None).unwrap();
+            let (quote, _) = plan
                 .quote(s, &s.server("remote1").ice[0], "remote1")
                 .unwrap();
             assert_eq!(quote.ordinary(0), 9);

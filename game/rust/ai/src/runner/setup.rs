@@ -854,11 +854,10 @@ impl Seat<'_> {
         {
             return 67;
         }
-        if self.level == ARCHITECT
-            && self.view.runner.deck > 0
-            && routes::draw_on_first_success(id) > 0
-        {
-            return 85;
+        let (draw, cash) = routes::first_success_reward(id, &self.view.runner);
+        let draws = self.view.runner.deck > 0 && draw > 0;
+        if self.level == ARCHITECT && draws {
+            return if cash > 0 { 99 } else { 85 };
         }
         if self.level == ARCHITECT
             && d.modifiers.contains(&Modifier::AccessTrashWithVirus)
@@ -902,7 +901,8 @@ impl Seat<'_> {
             })
             || routes::rd_trash_width(d).is_some()
             || routes::gain_on(Some(id), Event::SuccessfulRun) > 0
-            || self.view.runner.deck > 0 && routes::draw_on_first_success(id) > 0
+            || draws
+            || cash > 0
             || [Event::HqAccessCount, Event::RdAccessCount]
                 .into_iter()
                 .any(|when| central::grows_access(id, when))
