@@ -54,6 +54,22 @@ the remaining pool and allow them to impose their own costs. Hosted
 cards are outside this row. Older checkpoints start with no remembered
 slot types and learn from new observations.
 
+With a public list, [estimate the value of removing a covered
+upgrade](ai/src/runner/access.rs) by its possible unlocated copies.
+An unaffordable purchase contributes zero to the average. Use the
+same trash value and withdrawal costs as for a revealed print. This
+approximation charges cash for a possible approach toll when the
+Corp can rez it. It has no proof of spare clicks. It considers
+one purchase at a time.
+
+In a [route](ai/src/runner/routes.rs), a click paid to prevent the
+run from ending covers additional rows only if they fit in the same
+activation. Price uncovered core damage and installed-card loss with
+the [encounter threat](ai/src/encounter.rs) on each live row. This
+penalty approximates a future rig loss. It cannot say which tool
+the Corp will destroy, or rebuild every remaining layer for every
+possible loss. Recompute at the encounter.
+
 The policy observes the public decision and scores the legal offers.
 Its result includes a proposed next memory. The server plans without
 holding a database row lock, rechecks the head and revision, and records

@@ -1082,6 +1082,17 @@ impl Seat<'_> {
             .root
             .iter()
             .filter_map(|p| {
+                if remote
+                    && p.print().is_none()
+                    && self.memory.knowledge.known_root(&p.uid).is_none()
+                    && !self.unknown_prize(p)
+                {
+                    let removal = breach
+                        .arrival
+                        .and_then(|funds| self.upgrade_removal(site, p, funds))
+                        .unwrap_or_default();
+                    return Some(removal + breach.operation);
+                }
                 let remembered;
                 let card = if p.print().is_none()
                     && let Some(id) = self.memory.knowledge.known_root(&p.uid)

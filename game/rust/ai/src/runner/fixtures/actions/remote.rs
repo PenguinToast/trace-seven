@@ -530,3 +530,39 @@ fn removing_an_asset_leaves_its_neighbor_an_upgrade_until_replacement() {
     p.game.servers[3].root[0] = existing;
     assert_ne!(p.step().server.as_deref(), Some("remote1"));
 }
+
+#[test]
+fn removing_an_unidentified_scoring_upgrade_requires_money_after_passage() {
+    let mut t = remote(
+        json!({"runner":{"credits":12,"hand":["sure_gamble"]},
+            "servers":[{"id":"remote1","root":[
+              {"id":"sansan_city_grid","rezzed":false},
+              {"id":"regolith_mining_license","rezzed":true}]}]}),
+        &[
+            ("project_atlas", 3),
+            ("regolith_mining_license", 1),
+            ("sansan_city_grid", 1),
+            ("hedge_fund", 8),
+        ],
+    );
+    let v = t.observe();
+    t.memory.knowledge.observe(&v, t.level, true);
+    let seat = Seat::new(&v, &t.memory, t.context());
+    let site = seat.server("remote1");
+    let p = &site.root[0];
+    assert!(!seat.unknown_prize(p));
+    let bid = |cash| {
+        seat.upgrade_removal(
+            site,
+            p,
+            crate::runner::access::Funding {
+                cash,
+                cards: 1,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    assert_eq!(bid(0), 0);
+    assert!(bid(10) > 0);
+}

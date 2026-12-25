@@ -489,12 +489,16 @@ impl Entry<'_> {
             }
             return Some(20);
         }
-        let stops = consequences()
-            .filter(|fx| {
-                (fx.end.is_some() && !(fx.end == Some("unless") && fx.damage.is_some()))
-                    || fx.no_steal
-            })
-            .count();
+        let stops_run = |r: &trace7_rules::observation::Row| {
+            let fx = &r.effect;
+            (fx.end.is_some() && !(fx.end == Some("unless") && fx.damage.is_some())) || fx.no_steal
+        };
+        let unresolved = || {
+            ice.subs
+                .iter()
+                .filter(|r| r.unresolved() && !r.effect.safe_to_fire)
+        };
+        let stops = unresolved().filter(|r| stops_run(r)).count();
         if stops > 0 {
             let (spent, _) = seat
                 .native_break(ice, stops)
@@ -504,20 +508,36 @@ impl Entry<'_> {
             }
             // Include possible new inward defenses when there are
             // enough clicks. Otherwise cover only the mandatory stops.
-            let install = consequences().any(|fx| {
-                fx.install_from.is_some()
-                    && (fx.ice_only != Some("inward") || seat.possible_inward_ice())
+            let others = || unresolved().filter(|r| !stops_run(r));
+            let install = others().position(|r| {
+                r.effect.install_from.is_some()
+                    && (r.effect.ice_only != Some("inward") || seat.possible_inward_ice())
             });
-            let (all, _) = seat.native_break(ice, stops + usize::from(install))?;
-            if all <= self.clicks {
-                self.clicks -= all;
-                *paid_clicks += all;
-                return Some(0);
+            let (all, _) = seat.native_break(ice, stops + usize::from(install.is_some()))?;
+            let uncovered = all > self.clicks;
+            let paid = if uncovered { spent } else { all };
+            let covered = install.filter(|_| !uncovered);
+            let mut risk = 10 * i64::from(uncovered);
+            if seat.level == ARCHITECT {
+                // Protect the rig and hand limit with spare slots in paid
+                // batches only. Later layers still own the unspent clicks.
+                let mut harm: Vec<_> = others()
+                    .enumerate()
+                    .filter(|(i, r)| Some(*i) != covered && (r.effect.core || r.effect.trash))
+                    .map(|(_, r)| seat.threat(r))
+                    .collect();
+                harm.sort_unstable_by(|a, b| b.cmp(a));
+                let reserved = stops + usize::from(covered.is_some());
+                for (i, danger) in harm.into_iter().enumerate() {
+                    if seat.native_break(ice, reserved + i + 1)?.0 > paid {
+                        risk += danger;
+                    }
+                }
             }
-            self.clicks -= spent;
-            *paid_clicks += spent;
-            self.pending_install |= install;
-            return Some(10 * i64::from(install));
+            self.clicks -= paid;
+            *paid_clicks += paid;
+            self.pending_install |= uncovered;
+            return Some(risk);
         }
         if Seat::pass_reserve(ice) > 0 {
             let lost = ice

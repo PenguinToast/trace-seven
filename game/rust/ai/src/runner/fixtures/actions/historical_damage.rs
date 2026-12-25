@@ -24,6 +24,41 @@ fn run_remote(p: &mut Pilot) {
 }
 
 #[test]
+fn covering_the_outer_stop_alone_still_risks_the_inner_breaker_and_hand_limit() {
+    let mut p = access_position(json!({
+        "clicks":4,
+        "runner":{"credits":11,"hand":vec!["sure_gamble";3]},
+        "rig":["gauss"],
+        "servers":[{"id":"rd","ice":["sandstone","tyr"]}]
+    }));
+    let v = p.observe();
+    p.memory.knowledge.observe(&v, ARCHITECT, true);
+    let s = Seat::new(&v, &p.memory, p.context());
+    let quote = |clicks| {
+        s.approach_cost(
+            "rd",
+            s.server("rd").ice.iter(),
+            11,
+            3,
+            0,
+            Some(routes::Entry {
+                event: None,
+                clicks,
+                cash: 11,
+                setup: Default::default(),
+                pending_install: false,
+            }),
+        )
+        .unwrap()
+    };
+    let stops = quote(1);
+    let full = quote(3);
+    assert_eq!((stops.clicks, stops.grip), (0, 1));
+    assert_eq!((full.clicks, full.grip), (0, 3));
+    assert!(stops.risk > full.risk);
+}
+
+#[test]
 fn one_click_can_switch_off_a_double_tag_attack_without_removing_every_tag() {
     let mut p = listed_position(
         json!({"clicks":1,"runner":{"tags":2,"credits":2,"hand":vec!["sure_gamble";3]}}),

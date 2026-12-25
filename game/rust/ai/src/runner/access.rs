@@ -92,6 +92,54 @@ impl Seat<'_> {
         (funds.cash >= 0).then_some(funds)
     }
 
+    /// A covered upgrade cannot earn agenda points. Reaching and
+    /// removing it can still open the room for a later contest. Use
+    /// the live trash valuation on each feasible unlocated copy.
+    /// Arrival alone proves no spare clicks, so fund tolls in cash.
+    pub(super) fn upgrade_removal(&self, site: &Server, p: &Seen, arrival: Funding) -> Option<i64> {
+        let list = self.opponent?;
+        let funds = self.enter_root(site, arrival)?;
+        let mut candidate = p.clone();
+        let (mut total, mut value) = (0, 0);
+        for &id in list.keys().filter(|id| id.card().kind == Kind::Upgrade) {
+            if definition(id).is_some_and(|d| {
+                d.modifiers.iter().any(|m| {
+                    matches!(
+                        m,
+                        Modifier::CentralOnly
+                            | Modifier::HqOnly
+                            | Modifier::RdOnly
+                            | Modifier::HqOrRdOnly
+                    )
+                })
+            }) {
+                continue;
+            }
+            let n = self.memory.knowledge.unlocated(list, id)? as i64;
+            if n == 0 {
+                continue;
+            }
+            total += n;
+            candidate.seen_id = Some(id);
+            let mut after = funds;
+            if !p.suppressed
+                && self.view.corp.credits >= i64::from(id.card().cost.unwrap_or_default())
+                && let Some((fee, _)) = crate::tolls::approach_toll(id)
+            {
+                let grant = fee.min(after.temporary);
+                after.temporary -= grant;
+                after.cash -= fee - grant;
+            }
+            if after.cash >= 0
+                && let Some(cost) = self.root_investment(&candidate, after)
+            {
+                let bid = self.removal_reward(&candidate) - cost - 58 * (arrival.cash - after.cash);
+                value += n * bid.max(0);
+            }
+        }
+        value.checked_div(total)
+    }
+
     /// Prefer the engine quote for this physical installation, including
     /// visible global, local, hosted and lingering modifiers. A hypothetical
     /// hidden print has no such quote. Estimate it from public roots only.
