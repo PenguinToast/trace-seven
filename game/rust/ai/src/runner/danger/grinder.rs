@@ -240,29 +240,16 @@ impl Seat<'_> {
             let Some(i) = offered(&site.id) else {
                 continue;
             };
-            let fee: i64 = c
-                .active_identity
-                .and_then(definition)
-                .into_iter()
-                .flat_map(|d| d.modifiers)
-                .filter_map(|m| {
-                    if let Modifier::RemoteAccessCost(n) = m {
-                        Some(i64::from(*n))
-                    } else {
-                        None
-                    }
-                })
-                .sum();
-            let cash = self.credits - cost(&self.view.offers[i]) - (fee - c.bad_pub).max(0);
-            if cash < 0 {
-                continue;
-            }
-            let funds = Funding {
-                cash,
-                temporary: (c.bad_pub - fee).max(0),
+            let arrival = Funding {
+                cash: self.credits - cost(&self.view.offers[i]),
+                temporary: c.bad_pub,
                 cards: self.hand.len() as i64,
                 ..Default::default()
             };
+            let Some(funds) = self.enter_root(site, arrival) else {
+                continue;
+            };
+            let cash = funds.cash;
             for p in site
                 .root
                 .iter()

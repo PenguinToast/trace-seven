@@ -202,21 +202,23 @@ fn remove_the_matched_ice_even_if_the_breaker_costs_the_first_access() {
 }
 
 #[test]
-fn pay_nonlethal_tolls_instead_of_losing_a_known_access() {
-    let mut p = board(
-        json!({"eater":3}),
-        json!({
-            "runner":{"credits":4,"hand":vec!["sure_gamble";5]},
-            "corp":{"discard":[{"id":"offworld_office","faceup":true}]},
-            "rig":["eater"],
-            "servers":[{"id":"archives","ice":[{"id":"pup","rezzed":true}]}]
-        }),
-    );
-    p.opponent.insert(id("offworld_office").unwrap(), 1);
-    p.game.runner.points = p.game.goal - 2;
-    p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("archives"));
-    settle(&mut p);
-    assert_eq!(p.game.winner, Some(Runner));
+fn pay_or_absorb_nonlethal_damage_instead_of_losing_a_known_access() {
+    for wall in ["pup", "yagura"] {
+        let mut p = board(
+            json!({"eater":3}),
+            json!({
+                "runner":{"credits":4,"hand":vec!["sure_gamble";5]},
+                "corp":{"discard":[{"id":"offworld_office","faceup":true}]},
+                "rig":["eater"],
+                "servers":[{"id":"archives","ice":[{"id":wall,"rezzed":true}]}]
+            }),
+        );
+        p.opponent.insert(id("offworld_office").unwrap(), 1);
+        p.game.runner.points = p.game.goal - 2;
+        p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("archives"));
+        settle(&mut p);
+        assert_eq!(p.game.winner, Some(Runner));
+    }
 }
 
 #[test]
@@ -234,4 +236,23 @@ fn fund_a_contested_archive_prize_before_retrying() {
     assert!(a.kind != "run" || a.server.as_deref() != Some("archives"));
     p.game.corp.credits = 0;
     assert_eq!(p.pick().server.as_deref(), Some("archives"));
+}
+
+#[test]
+fn remote_access_and_trash_cannot_spend_the_same_credit() {
+    for (pool, temporary) in [(2, 0), (1, 1)] {
+        let mut p = board(
+            json!({"sure_gamble":3}),
+            json!({
+                "runner":{"credits":pool,"hand":vec!["sure_gamble";4]},
+                "corp":{"identity":"gagarin_deep_space_expanding_the_horizon"},
+                "servers":[{"id":"remote1","root":[{"id":"commercial_bankers_group","rezzed":true}]}]
+            }),
+        );
+        p.game.bad_pub = temporary;
+        p.opponent
+            .insert(id("commercial_bankers_group").unwrap(), 1);
+        let choice = p.pick();
+        assert_ne!(choice.server.as_deref(), Some("remote1"));
+    }
 }

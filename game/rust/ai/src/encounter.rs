@@ -897,16 +897,23 @@ impl Seat<'_> {
             return false;
         }
         let site = self.server(&run.server);
-        let can_take_toll = Self::damage_toll(ice).is_some_and(|price| {
-            !run.no_spend && price <= self.runner_funds(site).ordinary
-                || self.hand.len() as i64 - self.unbroken_damage(ice)
-                    >= self.known_access_damage(site).max(3)
-        });
+        // A payable toll and an affordable hit can both preserve the
+        // access. Keep a grip buffer for hidden damage. Absorbing a
+        // hit earns nothing when another unresolved row stops the run.
+        let can_take_damage = Self::damage_toll(ice)
+            .is_some_and(|price| !run.no_spend && price <= self.runner_funds(site).ordinary)
+            || ice
+                .subs
+                .iter()
+                .filter(|r| r.unresolved())
+                .all(|r| r.effect.end.is_none())
+                && self.hand.len() as i64 - self.unbroken_damage(ice)
+                    >= self.known_access_damage(site).max(3);
         ice.subs.iter().filter(|r| r.unresolved()).all(|r| {
             let fx = &r.effect;
             !fx.trash
                 && !fx.core
-                && (fx.damage.is_none() || can_take_toll)
+                && (fx.damage.is_none() || can_take_damage)
                 && !fx.damage_per_tag
                 && !fx.tag
                 && !fx.return_to_grip

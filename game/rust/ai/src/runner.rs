@@ -984,7 +984,10 @@ impl Seat<'_> {
                     p
                 };
                 let cost = match breach.arrival {
-                    Some(funds) => self.root_investment(card, funds)?,
+                    Some(arrival) => {
+                        let funds = self.enter_root(site, arrival)?;
+                        self.root_investment(card, funds)? + 58 * (arrival.cash - funds.cash)
+                    }
                     None => 0,
                 };
                 Some(
