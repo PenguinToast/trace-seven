@@ -156,8 +156,9 @@ def transfer(operation, items, total, label):
             pending.update(pool.submit(operation, item) for item in islice(remaining, len(done)))
 
 
-def inspect(store, assets, index, prior_manifests):
-    catalog = store.catalog()
+def inspect(store, assets, index, prior_manifests, *, catalog=None):
+    if catalog is None:
+        catalog = store.catalog()
     previously_published = set().union(*(manifest(raw, bundles=True) for raw in prior_manifests))
     missing, readbacks = [], []
     for key, item in assets.items():
@@ -287,21 +288,31 @@ def main(phase):
     previous = controls.get(manifest_key(pin), MAX_MANIFEST, optional=True) if pin else None
     if pin and previous is None:
         raise BundleError("Missing immutable static manifest for the outgoing browser.")
-    raw, assets, index, bundles = release_assets(handoff, candidate, read_static_files, previous=previous)
-    if registered is not None and raw != registered:
-        raise BundleError("The candidate differs from its immutable static manifest.")
-    identity = [run, attempt, candidate, hashlib.sha256(raw).hexdigest()]
+
+    def verified_release():
+        raw, assets, index, bundles = release_assets(handoff, candidate, read_static_files, previous=previous)
+        if registered is not None and raw != registered:
+            raise BundleError("The candidate differs from its immutable static manifest.")
+        identity = [run, attempt, candidate, hashlib.sha256(raw).hexdigest()]
+        return raw, assets, index, bundles, identity
+
     if phase == "plan":
-        check_retention(raw)
-        # Only previous intents have already passed admission. In particular a
-        # marker created by an interrupted preparation never certifies its bytes.
-        prior = [previous if d == pin else controls.get(manifest_key(d), MAX_MANIFEST, optional=True)
-                 for d in digests if d != candidate]
-        missing = inspect(store, assets, index, [p for p in prior if p is not None])
+        # List public objects while reading the image and private manifests.
+        # The publisher still takes a fresh inventory after every upload batch.
+        with ThreadPoolExecutor(max_workers=1) as reader:
+            listing = reader.submit(store.catalog)
+            raw, assets, index, _, identity = verified_release()
+            check_retention(raw)
+            # A marker from an interrupted preparation never certifies the bytes.
+            prior = [previous if d == pin else controls.get(manifest_key(d), MAX_MANIFEST, optional=True)
+                     for d in digests if d != candidate]
+            catalog = listing.result()
+        missing = inspect(store, assets, index, [p for p in prior if p is not None], catalog=catalog)
         planfile.write_text(json.dumps({"identity": identity, "missing": missing, "previous": pin}), encoding="utf-8")
         output("checkout", "true" if any(index[k]["git"] for k in missing) else "false")
         output("active", "true")
     else:
+        raw, assets, index, bundles, identity = verified_release()
         if plan["identity"] != identity or not set(plan["missing"]).issubset(assets):
             raise BundleError("The media plan does not belong to this release.")
         update(store, controls, raw, assets, index, plan["missing"], handoff, repo, run, attempt, candidate, bundles)

@@ -303,6 +303,21 @@ class MediaTest(unittest.TestCase):
             main(phase)
         return [call.args[0] for call in read.call_args_list]
 
+    def test_failed_inventory_blocks_planning_and_publication_requires_a_fresh_listing(self):
+        self.bridge_fixture()
+        digests = [ORIGIN, CANDIDATE]
+        with patch.object(self.public, "catalog", side_effect=BundleError("missing page")):
+            with self.assertRaisesRegex(BundleError, "missing page"):
+                self.phase("plan", 297, ORIGIN_RELEASE, digests)
+        self.assertFalse(self.plan.exists() or self.controls.puts or self.public.puts)
+
+        with patch.object(self.public, "catalog", return_value={}) as listing:
+            self.phase("plan", 297, ORIGIN_RELEASE, digests)
+            listing.assert_called_once()
+            with self.assertRaisesRegex(BundleError, "final inventory"):
+                self.phase("publish", 297, ORIGIN_RELEASE, digests)
+            self.assertEqual(listing.call_count, 2)
+
     def test_unready_replacement_and_its_successful_rerun_keep_the_outgoing_browser(self):
         self.bridge_fixture()
         failed = {"run": 297, "commit": "a" * 40, "digest": "sha256:" + "a" * 64}

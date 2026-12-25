@@ -12,3 +12,4 @@ tests/server/printIds.json text eol=lf
 # Both the Rust launcher and reference fixtures invoke these scripts directly.
 /postgres text eol=lf
 /with-bun text eol=lf
+/deploy/ci_native_tests.sh text eol=lf

@@ -13,6 +13,7 @@ import json
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 
 from browser_files import LAZY_LIMITS
@@ -190,6 +191,13 @@ def check_site(origin, assets, *, pre_cutover=False):
     return len(selected)
 
 
+def check_origins(origins, check):
+    # Each origin owns its connection and ordered cache checks. Collect every
+    # result so a failure on either domain blocks the next release phase.
+    with ThreadPoolExecutor(max_workers=len(SITES)) as pool:
+        return list(pool.map(check, origins))
+
+
 def wait_for_routes(origins, assets, *, seconds=1800):
     # Only the initial two-generation seed needs an edge configuration
     # change. Do not promote until *both* hosts can serve the new URLs.
@@ -197,23 +205,25 @@ def wait_for_routes(origins, assets, *, seconds=1800):
         raise ValueError("Missing pinned browser files")
     probe = next(a for a in assets if a["path"] == "/packs/pages.js")
     deadline = time.monotonic() + seconds
-    pending = set(origins)
+
+    def check(origin):
+        try:
+            # The outgoing game cannot yet serve the candidate's module.
+            # Poll just this URL while the edge rule is rolling out.
+            if seconds:
+                with Site(origin) as site:
+                    check_browser_file(site, "packs/pages.js", probe, optional_url("packs/pages.js", probe))
+            count = check_browser_routes(origin, assets)
+        except (OSError, ValueError, http.client.HTTPException) as error:
+            if time.monotonic() >= deadline:
+                raise
+            print(f"Waiting for {origin} browser routes: {error}", flush=True)
+            return origin
+        print(f"{origin} verified {count} pinned browser routes.", flush=True)
+
+    pending = sorted(set(origins))
     while pending:
-        for origin in sorted(pending):
-            try:
-                # The outgoing game cannot yet serve the candidate's module.
-                # Poll just this URL while the edge rule is rolling out.
-                if seconds:
-                    with Site(origin) as site:
-                        check_browser_file(site, "packs/pages.js", probe, optional_url("packs/pages.js", probe))
-                count = check_browser_routes(origin, assets)
-            except (OSError, ValueError, http.client.HTTPException) as error:
-                if time.monotonic() >= deadline:
-                    raise
-                print(f"Waiting for {origin} browser routes: {error}", flush=True)
-            else:
-                print(f"{origin} verified {count} pinned browser routes.", flush=True)
-                pending.remove(origin)
+        pending = [origin for origin in check_origins(pending, check) if origin is not None]
         if pending:
             time.sleep(15)
 
@@ -236,10 +246,13 @@ def main():
         seed = any(a["path"] in PREVIOUS_ROUTES for a in data["assets"])
         wait_for_routes(origins, data["assets"], seconds=1800 if seed else 0)
         return
-    for site in origins:
+
+    def check(site):
         count = check_site(site, data["assets"], pre_cutover=args.pre_cutover)
         stage = "candidate URLs" if args.pre_cutover else "live game references"
         print(f"{site} verified {stage}, both bundles and {count} media samples.", flush=True)
+
+    check_origins(origins, check)
     if not args.pre_cutover and any(a["path"].startswith("/packs/") for a in data["assets"]):
         wait_for_routes(origins, data["assets"], seconds=0)
 

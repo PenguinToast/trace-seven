@@ -120,7 +120,9 @@ the game with a separate unprivileged login. Building the target performs
 no database initialization, publication or deployment.
 
 BuildKit retains Cargo downloads and incremental artifacts between builds.
-The compiler stage defaults to two jobs alongside the browser build.
+The release compiler defaults to four jobs alongside the browser build.
+The test compiler uses two jobs. After compilation, unit and recovery
+tests run alongside the private PostgreSQL suite.
 Set `--build-arg CARGO_BUILD_JOBS=N` to adjust parallelism. From `game/`,
 `node --experimental-strip-types deploy/check-packaging.mjs` checks the
 source paths for browser builds, the external client and Rust targets,

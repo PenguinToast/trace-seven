@@ -337,6 +337,13 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Preload the copy tool during the handoff. The registry write
+      # still requires a successful media plan on production runs.
+      - name: Prepare pinned Skopeo image
+        id: prepare-mirror
+        background: true
+        working-directory: game/deploy
+        run: python3 -B -c 'from mirror_release import prepare_skopeo; prepare_skopeo()'
       - name: Read the tested media handoff
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -356,6 +363,8 @@ jobs:
           TRACE7_STATIC_ACCESS_KEY_ID: ${{ secrets.TRACE7_STATIC_ACCESS_KEY_ID }}
           TRACE7_STATIC_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_STATIC_SECRET_ACCESS_KEY }}
         run: python3 -B game/deploy/publish_media.py plan
+      - name: Wait for the mirror tool
+        wait: prepare-mirror
       - name: Mirror and verify tested image in GitLab
         env:
           GHCR_PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}

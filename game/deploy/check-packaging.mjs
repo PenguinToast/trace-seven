@@ -147,7 +147,8 @@ check('Native compiler', compiler, [
 ])
 if ([...compiler.files].some(file => script.test(file)) || /\b(?:bun|node)\b/.test(compiler.command))
   throw Error('The native compiler must build independently of JavaScript and TypeScript')
-check('Native tests', at('native-tests', 'cargo test'), [
+check('Native tests', at('native-tests', 'deploy/ci_native_tests.sh'), [
+  'deploy/ci_native_tests.sh',
   ...files.filter(file => /^rust\/live\/tests\/recovery(?:\.rs|\/.*\.(?:rs|json))$/.test(file) ||
     /^rust\/archive\/tests\/recovery(?:\.rs|\/(?:.*\.rs|owner_forks\.json))$/.test(file)),
   'tests/recovery/positions.br', 'tests/recovery/cases.json', 'tests/recovery/coverage.json',

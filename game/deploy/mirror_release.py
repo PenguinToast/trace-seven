@@ -138,15 +138,7 @@ def transfer(args, auth, deadline, operation, *, stdout=subprocess.DEVNULL, alre
         attempt += 1
 
 
-def mirror(repository, digest, actor, github_token, docker_config, *, run, commit):
-    image = release_image(repository, digest)
-    if not repository.startswith(GITLAB + "/"):
-        raise ValueError("Expected a GitLab release repository.")
-    if not run_number(run) or not isinstance(commit, str) or not re.fullmatch("[a-f0-9]{40}", commit):
-        raise ValueError("Expected a positive run number and a full commit SHA.")
-    copy_auth, destination_auth = registry_auth(actor, github_token, docker_config)
-    source = "docker://" + SOURCE + "@" + digest
-    destination = f"docker://{repository}:main-{run}-{commit}"
+def prepare_skopeo():
     with timed_phase("Prepare pinned Skopeo image"):
         try:
             cached = subprocess.run(["docker", "image", "inspect", SKOPEO],
@@ -159,6 +151,18 @@ def mirror(repository, digest, actor, github_token, docker_config, *, run, commi
                     raise RegistryFailure("Unable to pull the pinned Skopeo image from GHCR", pulled.stderr)
         except subprocess.TimeoutExpired:
             raise RuntimeError("Timed out preparing the pinned Skopeo image.") from None
+
+
+def mirror(repository, digest, actor, github_token, docker_config, *, run, commit):
+    image = release_image(repository, digest)
+    if not repository.startswith(GITLAB + "/"):
+        raise ValueError("Expected a GitLab release repository.")
+    if not run_number(run) or not isinstance(commit, str) or not re.fullmatch("[a-f0-9]{40}", commit):
+        raise ValueError("Expected a positive run number and a full commit SHA.")
+    copy_auth, destination_auth = registry_auth(actor, github_token, docker_config)
+    source = "docker://" + SOURCE + "@" + digest
+    destination = f"docker://{repository}:main-{run}-{commit}"
+    prepare_skopeo()
     deadline = time.monotonic() + MIRROR_BUDGET_SECONDS
 
     def verify(kind, ref):

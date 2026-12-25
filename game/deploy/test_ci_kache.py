@@ -63,6 +63,7 @@ class CompilerCacheTests(unittest.TestCase):
             for flags in (["-C", "incremental=target dir"], ["-Cincremental=target dir"],
                           ["--codegen", "incremental=target dir"], ["--codegen=incremental=target dir"]):
                 self.assertEqual(invoked(args + flags), args + flags)
+            self.assertEqual((root / "incremental-count").stat().st_size, 4)
 
     def test_cargo_failure_stops_the_daemon_and_still_fails_the_build(self):
         command = ["cargo", "build", "--release"]

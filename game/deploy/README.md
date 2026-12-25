@@ -43,11 +43,24 @@ and free space at compilation when changing the build graph.
 The release compiler uses four Cargo jobs with the workspace's optimized
 profile and line tables. PostgreSQL tools are cached with the compiler
 before copying Rust sources. The test build shares the Cargo cache and
-limits concurrent harness builds to two to bound peak memory. Test-only
-Cargo overrides disable optimization for the server, rules, AI and live
-crates. The archive decoder stays optimized for the frozen replay corpus.
-The workflow reports compilation, execution and private PostgreSQL times
-separately. The packaged probes run in parallel with those tests.
+limits concurrent compiler jobs to two to bound peak memory.
+
+[Test selection](ci_native_tests.sh) separates the AI and rules unit
+harnesses so their unoptimized test profiles apply only to the harnesses.
+The server tests link the release AI, rules and view libraries. The server
+package participates in dependency resolution for the two `--lib` runs
+to keep features aligned. Only the main invocation runs its binary tests.
+The archive suite enables repacking, so the archive reader and its live
+and network dependents have separate test artifacts. The archive decoder
+stays optimized for the frozen replay corpus.
+
+After `--no-run` builds all 12 harnesses, three unit and recovery workers
+run alongside two private PostgreSQL workers on the six-core builder.
+Both suites use the same compiled binaries and package selections. CI
+waits for both statuses and checks the database test count and required
+fixtures. Compare the combined execution time with the previous serial
+total. The packaged replica probes run independently during compilation
+and testing.
 The compiler stages both executables under `/export/usr/local/bin/`.
 Normalize timestamps on the files and every parent directory in the
 export so identical binaries share one registry layer across rebuilds.
@@ -70,8 +83,12 @@ for the daemon, compiler and garbage collector. Kache 2.5.1 can otherwise
 remove every unit's incremental data in the profile after a single build.
 Its preserve mode would maintain a second directory. CI also disables remote
 caching, incremental seeding, target cleanup and build script result caching.
-Cargo reruns build scripts when their inputs change. Each compile logs free
-space before and afterwards. Below 16,896 MiB free, Cargo runs without Kache to leave room
+Cargo reruns build scripts when their inputs change. Each stage reports the
+number of incremental rustc calls separately from Kache's cache statistics.
+Zero Kache requests can mean Cargo reused all dependencies and compiled
+only incremental workspace crates. Measuring object reuse within a crate
+requires a separate comparison. Each compile logs free space before and
+afterwards. Below 16,896 MiB free, Cargo runs without Kache to leave room
 for the 16 GiB reserve. Otherwise the helper runs garbage collection,
 prints cache statistics and stops the daemon before releasing the mount.
 
@@ -142,6 +159,13 @@ Run [the browser handoff audit](../tests/audit/rollout.mjs) with the [responsive
 ### Browser files during a rollout
 
 The [publisher](publish_media.py) reads each digest-pinned image without starting it. It verifies the shell's main script, stylesheet and three module hashes, each module's main import and the 63 JSON hashes embedded in the main script. Keep [the file list](browser_files.py), the edge rules and the runner's retention parser in sync. An incomplete generation stops promotion.
+
+CI preloads the pinned Skopeo image during the media handoff. The planner
+lists public objects while verifying the release image and private manifests.
+The registry copy waits for the tool and an accepted plan on deployment
+runs. Publication checks a fresh inventory after uploads. Each round of CDN
+checks probes both domains concurrently, preserving request order on each
+connection. Both must pass before promotion.
 
 Release 296 is the last image whose private manifest lacks optional downloads. The transition uses its verified Ready identity and checks its original media proof and bundle hashes. The new manifest also records that outgoing generation under `/previous/`. That prefix is private inventory metadata. Both generations use the normal public URLs. A retry reconstructs the same manifest even after Ready. Later releases use the 30-day public retention of browser files.
 

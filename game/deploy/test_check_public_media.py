@@ -4,6 +4,7 @@ import hashlib
 import json
 import unittest
 from email.message import Message
+from threading import Barrier
 from unittest.mock import patch
 
 import check_public_media as checker
@@ -98,6 +99,32 @@ class AdmissionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs from its SHA-256"):
             self.check(pre_cutover=True)
 
+    def test_both_origins_run_together_and_either_can_block_promotion(self):
+        sites = dict(zip(checker.SITES, (self.cdn, CDN())))
+        for cdn in sites.values():
+            for name in checker.LAZY_LIMITS:
+                flat = cdn.add(name)
+                url = checker.optional_url(name, cdn.assets[-1])
+                cdn.objects[url] = cdn.objects[flat]
+                if name.endswith(".js"):
+                    cdn.objects[url + "?retry=1"] = cdn.objects[flat]
+        raw = json.dumps({"version": 1, "assets": self.cdn.assets}).encode()
+        together = Barrier(2, timeout=5)
+
+        def connect(origin):
+            together.wait()
+            return sites[origin]
+
+        for mode, broken in (("--pre-cutover", checker.SITES[1]), ("--browser-routes", checker.SITES[0])):
+            cdn = sites[broken]
+            path = cdn.paths[0] if mode == "--pre-cutover" else next(p for p in cdn.objects if p.endswith("?retry=1"))
+            with self.subTest(mode=mode), patch.object(checker, "Site", side_effect=connect), \
+                    patch.object(checker.sys, "argv", ["check", mode, "manifest.json"]), \
+                    patch.object(checker.Path, "read_bytes", return_value=raw), \
+                    patch.dict(cdn.objects, {path: ("text/javascript", b"corrupt")}):
+                with self.assertRaisesRegex(ValueError, "differs from its SHA-256"):
+                    checker.main()
+
     def test_cold_open_uses_all_pinned_modules_and_packs_across_generations(self):
         paths = {name: self.cdn.add(name) for name in checker.LAZY_LIMITS}
         self.check(pre_cutover=True)
@@ -156,11 +183,19 @@ class AdmissionTest(unittest.TestCase):
                     checker.wait_for_routes(checker.SITES, self.cdn.assets, seconds=0)
         # Both domains must converge. A pending edge change should not
         # download every pack repeatedly or require a new deployment.
-        with patch.object(checker, "check_browser_routes", side_effect=[ValueError("not yet"), 132, 132]) as routes, \
+        pending = {checker.SITES[0]}
+
+        def verify(origin, assets):
+            if origin in pending:
+                pending.remove(origin)
+                raise ValueError("not yet")
+            return 132
+
+        with patch.object(checker, "check_browser_routes", side_effect=verify) as routes, \
                 patch.object(checker.time, "sleep") as wait:
             checker.wait_for_routes(checker.SITES, self.cdn.assets)
-            self.assertEqual([args.args[0] for args in routes.call_args_list],
-                             [*sorted(checker.SITES), min(checker.SITES)])
+            self.assertCountEqual([args.args[0] for args in routes.call_args_list],
+                                  [*checker.SITES, checker.SITES[0]])
             wait.assert_called_once()
         self.cdn.assets.pop()
         with self.assertRaisesRegex(ValueError, "Incomplete outgoing"):

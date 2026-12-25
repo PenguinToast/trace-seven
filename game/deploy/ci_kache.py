@@ -67,10 +67,13 @@ def compiler_wrapper(runtime):
     # strips -C incremental, and its preserve mode uses a separate directory.
     # Keep Cargo's single incremental graph even across low-space builds.
     wrapper = Path(runtime) / "ci-rustc"
+    (wrapper.parent / "incremental-count").touch()
     wrapper.write_text("""#!/bin/sh
 for arg do
     case "$arg" in
-        incremental=*|-Cincremental=*|--codegen=incremental=*) exec "$@" ;;
+        incremental=*|-Cincremental=*|--codegen=incremental=*)
+            printf . >> "${0%/*}/incremental-count"
+            exec "$@" ;;
     esac
 done
 exec kache "$@"
@@ -104,6 +107,10 @@ def compile_with_cache(command, build):
             subprocess.run(["kache", "daemon", "start"], check=True, env=env)
             try:
                 subprocess.run(command, check=True, env=env)
+                # This per-stage count explains a build with no Kache requests.
+                # It counts invocations, not cache hits or reused object files.
+                count = (Path(runtime) / "incremental-count").stat().st_size
+                print(f"Cargo incremental rustc invocations bypassing Kache: {count}", flush=True)
                 # A short build may finish before automatic eviction checks.
                 subprocess.run(["kache", "gc"], check=True, env=env)
                 subprocess.run(["kache", "stats"], check=True, env=env)
