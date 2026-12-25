@@ -183,7 +183,11 @@ impl Seat<'_> {
             return None;
         }
         let stack = self.remaining_stack()?;
-        let (first_buy, later_buy, held) = self.purchase_budget(&stack);
+        let held = self
+            .hand
+            .iter()
+            .filter_map(Visible::print)
+            .any(|id| self.upfront_cost(id) > 0);
         // Price each central separately. Avoid saving an uncapped
         // amount for a stop with no visible answer. This estimate
         // omits unrevealed ice, expiring aids and conditional income.
@@ -234,31 +238,39 @@ impl Seat<'_> {
         // central and replace two wages with installed income. The
         // same account cannot pay two withdrawals beyond its stock.
         let refill = (self.contest_bank((2 - downtime).max(0)) - self.view.runner.credits).max(0);
+        let (first_buy, later_buy) = self.purchase_budget(&stack, visit);
         let later = (later_buy + repeat.unwrap_or_default() - refill).max(0);
         Some((first_buy + visit, later))
     }
 
-    /// Printed costs of the most expensive purchase in two draws
-    /// with and without access to the current hand.
-    fn purchase_budget(&self, stack: &List) -> (i64, i64, bool) {
-        let reserve_for = |id: PrintId| {
-            let c = id.card();
-            let price = c.cost.unwrap_or_default().clamp(0, 20) as usize;
-            if price == 0 || c.unique && self.installed(id.name()) {
-                return 0;
-            }
-            price
-        };
+    fn upfront_cost(&self, id: PrintId) -> usize {
+        let c = id.card();
+        if c.unique && self.installed(id.name()) {
+            return 0;
+        }
+        c.cost.unwrap_or_default().clamp(0, 20) as usize
+    }
+
+    /// Cash to keep in addition to the price of the breach. A
+    /// held event can pay first. A future purchase may not be drawn
+    /// until after the attack, so reserve its full printed price.
+    fn purchase_budget(&self, stack: &List, visit: i64) -> (i64, i64) {
         let held = self
             .hand
             .iter()
             .filter_map(Visible::print)
-            .map(reserve_for)
+            .map(|id| {
+                let payout = economy::Income::from_print(id, None)
+                    .filter(|e| e.clicks == 1)
+                    .map_or(0, |e| e.credits.max(0));
+                self.upfront_cost(id)
+                    .saturating_sub(visit.min(payout) as usize)
+            })
             .max()
             .unwrap_or_default();
         let mut prices = [0; 21];
         for (&id, &n) in stack {
-            prices[reserve_for(id)] += n as usize;
+            prices[self.upfront_cost(id)] += n as usize;
         }
         let deck = self.view.runner.deck.max(0) as usize;
         let draws = deck.min(self.basic_cards(2).max(0) as usize);
@@ -277,7 +289,7 @@ impl Seat<'_> {
                 highest += chance;
             }
         }
-        (highest.ceil() as i64, expected.ceil() as i64, held > 0)
+        (highest.ceil() as i64, expected.ceil() as i64)
     }
 
     /// Ignore unanswerable stops when pricing liquidity. A legal

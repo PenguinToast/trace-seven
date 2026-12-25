@@ -333,8 +333,11 @@ would exhaust the same bank.
 With a complete Runner stack estimate and an open Corp list, the
 [reserve for uncommitted credits](ai/src/runner/tradeoffs.rs)
 leaves room for a purchase and a central breach. It estimates the
-largest printed price in grip or in two draw actions and includes
-visible passage costs and a possible steal fee. Let a later visit take
+largest purchase in grip or in two draw actions and includes
+visible passage costs and a possible steal fee. A held, unrestricted
+one-click income event can pay for the breach after the Runner covers
+its printed cost. A future draw may arrive after the breach, so
+keep its full purchase price in reserve. Let a later visit take
 the cheaper route. Two draws can also replace cards lost to a purchase,
 theft and a known start hit. If more recovery is needed, it competes
 with the two actions available for income, as do extra clicks spent on

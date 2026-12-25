@@ -136,6 +136,27 @@ fn an_upcoming_purchase_and_steal_share_the_bank_used_to_price_denial() {
 }
 
 #[test]
+fn a_held_income_event_can_pay_for_the_theft_after_its_upfront_fee() {
+    for (purchase, reserve) in [("sure_gamble", 5), ("magnum_opus", 9)] {
+        let mut p = access_position(json!({
+            "clicks":2,"runner":{"credits":9,"hand":[purchase],"deck":vec!["inti";8]}
+        }));
+        p.game.runner.deck.truncate(8);
+        p.own = List::from([(id(purchase).unwrap(), 1), (id("inti").unwrap(), 8)]);
+        p.opponent = List::from([
+            (id("napd_contract").unwrap(), 9),
+            (id("hedge_fund").unwrap(), 41),
+        ]);
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        // Both cards cost 5. Only the event pays back before the
+        // second click, when the 4-credit theft comes due.
+        assert_eq!(s.cash_reserve(), reserve);
+        assert_eq!(s.trash_score(100, 3, 9) > 75, reserve == 5);
+    }
+}
+
+#[test]
 fn replacing_the_grip_spent_on_a_theft_rules_out_later_wages() {
     for (prize, time_to_earn) in [("priority_requisition", true), ("obokata_protocol", false)] {
         let mut p = access_position(json!({
