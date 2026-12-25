@@ -1,6 +1,7 @@
 //! Keep the first legal action and its ending resources together. A
 //! cheaper action can preserve a defense, but a spare click instead
 //! can sometimes pay for another score before yielding the turn.
+mod finish;
 use super::*;
 use crate::corp::breach::Exposure;
 use crate::corp::plans::Award;
@@ -169,7 +170,7 @@ impl Seat<'_> {
         worst
     }
 
-    fn after_score(&self, line: &Line<'_>, replies: &mut Replies) -> Option<f64> {
+    fn after_score(&self, line: &Line<'_>, replies: &mut Replies) -> Option<(f64, schedule::Bank)> {
         let hq = line.hq?;
         if line.recycle != 0 {
             return None;
@@ -180,16 +181,17 @@ impl Seat<'_> {
             .iter()
             .chain(staged())
             .find(|p| p.uid == line.target)?;
-        if schedule::mandatory_draw(first) > 0 {
-            return None;
-        }
         let mut bank = schedule::Bank {
             credits: line.remaining_bank,
             clicks: line.quality.3,
             ..self.bank()
         }
-        .scored(first.id?, 0);
+        .scored(first.id?, schedule::mandatory_draw(first));
         bank.points = self.view.corp.points + line.quality.0;
+        // No count of known HQ prizes describes this new sample.
+        if bank.deck != self.view.corp.deck {
+            return None;
+        }
         // A negative grip limit puts the entire remaining goal at
         // stake at discard, even with damage immunity. The Runner
         // still gets a turn, so keep the reply cost and no win flag.
@@ -204,7 +206,7 @@ impl Seat<'_> {
         let mut best =
             stake(bank.points, limit) - self.reply_after_score(replies, bank, hq, &[line.target]);
         if bank.clicks <= 0 {
-            return Some(best);
+            return Some((best, bank));
         }
         // Spending a placement to finish early can buy time to empty
         // HQ into the vacated scoring room and advance the next prize.
@@ -306,7 +308,7 @@ impl Seat<'_> {
             let pressure = stake(next.points, limit || self.threatens_limit(p));
             best = best.max((next.points - bank.points) as f64 * 0.8 + pressure - loss);
         }
-        Some(best)
+        Some((best, bank))
     }
 
     pub(in crate::corp) fn competing_scores(&self) -> Vec<(Line<'_>, Award)> {
@@ -347,18 +349,24 @@ impl Seat<'_> {
                 |id| prizes::prize(id, false),
             ),
         };
-        let Some(prior) = self.after_score(&first, &mut replies) else {
+        let Some((prior, bank)) = self.after_score(&first, &mut replies) else {
             return vec![(first, base)];
         };
-        let mut lines = vec![(first, base)];
+        let mut lines = vec![(first, base, bank)];
         for line in frontier.0 {
-            let Some(result) = self.after_score(&line, &mut replies) else {
+            let Some((result, bank)) = self.after_score(&line, &mut replies) else {
                 continue;
             };
             let value = award(&line).contest(result - prior);
-            lines.push((line, value));
+            lines.push((line, value, bank));
         }
-        lines.sort_by(|(l, a), (r, b)| b.value().cmp(&a.value()).then(l.intent().cmp(&r.intent())));
+        lines.sort_by(|(l, a, _), (r, b, _)| {
+            b.value().cmp(&a.value()).then(l.intent().cmp(&r.intent()))
+        });
+        self.compare_score_finishes(&mut lines);
         lines
+            .into_iter()
+            .map(|(line, award, _)| (line, award))
+            .collect()
     }
 }

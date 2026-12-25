@@ -160,6 +160,34 @@ compare funding existing defenses with buying another layer. Check
 whether the Runner could still contest that objective with its
 visible tools. Budget rezzes and advances from the same pool.
 
+When enough distinct agendas are known, both seats can
+[chain paid outcomes to the point goal](ai/src/plans/chain.rs).
+Each step starts with the previous step's turn, bank, clicks, points
+and inventory, and marks the physical prize claimed. Quote the price
+of each supported tactic outside the search when it stays valid.
+Compare at most six prizes, keeping three positions per depth and
+trying at most 51 transitions per call. Pruning can miss a finish.
+Missing a finish never certifies a loss. A conditional finish is a
+tiebreaker below verified wins, safety and tactical utility.
+
+* [Corp](ai/src/corp/score/frontier/finish.rs) compares immediate
+  scores of equal gain and reply risk before the small budget
+  tiebreaker. Start with the paid line's remaining bank, exclude
+  its target and carry the cost of one reusable guard through the
+  known agendas in HQ. Count intervening mandatory draws and score
+  payouts. Stop at the goal or when R&D cannot fund another window.
+  The room must remain protected against future Runner tools.
+* [Runner](ai/src/runner/alternatives/continuation.rs) prices
+  repeatable routes with the surviving rig. Spend the same bank and
+  grip on successive known remotes and respect steal limits. Allow
+  one intervening Corp turn only if recovery is viable and no
+  unclaimed known score is due. A known central prize can be the
+  final step this turn if the preceding action preserves the read.
+  Reuse the [deck exhaustion check](ai/src/runner/exhaustion.rs)
+  for a visible recycler that can change Archives or shuffle R&D.
+  Assume the priced defenses stay in place. A new install, draw or
+  reveal can invalidate a line, so recompute at the next decision.
+
 When adding a plan, describe the reusable effect on the card or
 offer. Return its legal first action and the payoff from the search
 that verified the budget. Keep the assumptions about uncertain

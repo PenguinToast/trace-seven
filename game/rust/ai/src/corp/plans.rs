@@ -2,7 +2,7 @@
 //! their verified outcome. Across a Runner turn the evidence is weaker:
 //! grade the legal first action together with the prize and time at stake.
 use super::*;
-use crate::plans::{Plans, Value};
+use crate::plans::{Finish, Plans, Value};
 
 #[derive(Clone, Copy)]
 pub(super) struct Award {
@@ -11,6 +11,7 @@ pub(super) struct Award {
     denied: i64,
     position: i64,
     continuation: Option<f64>,
+    finish: Option<Finish>,
     wins: bool,
 }
 
@@ -22,6 +23,7 @@ impl Award {
             denied: 0,
             position: 0,
             continuation: None,
+            finish: None,
             wins,
         }
     }
@@ -37,6 +39,10 @@ impl Award {
         self.continuation = Some(change);
         self
     }
+    pub(super) fn follow(mut self, finish: Finish) -> Self {
+        self.finish = Some(finish);
+        self
+    }
     pub(super) fn value(self) -> Value {
         // For equal point swings prefer a score the Corp keeps,
         // then the largest remaining budget on the complete line.
@@ -47,6 +53,7 @@ impl Award {
         )
         .win(self.wins)
         .contest(self.continuation.unwrap_or(0.))
+        .follow(self.finish)
         // Equal projected scores keep the search's original tie-break
         // (including resources consumed and secondary score effects).
         .immediate(if self.continuation.is_some() { -1. } else { 0. })
@@ -67,6 +74,8 @@ impl Seat<'_> {
     /// never inherit a finish that used every available click.
     fn propose(&self, plans: &mut Plans, i: usize, value: Value, can_delay: bool) {
         plans.add(i, value);
+        // Additional setup has no priced end position for the chain.
+        let value = value.follow(None);
         let a = &self.view.offers[i];
         if (can_delay || a.kind == "credit")
             && let Some(fund) = self.fund_corp_action(i)
@@ -98,6 +107,7 @@ impl Seat<'_> {
                 if let Some(action) = self.tag_before_scoring(line) {
                     awards.push(Award {
                         action,
+                        finish: None,
                         gain: award.gain + 1,
                         ..award
                     });
@@ -105,6 +115,7 @@ impl Seat<'_> {
                 if let Some(action) = self.scoring_window() {
                     awards.push(Award {
                         action,
+                        finish: None,
                         position: award.position + 1,
                         ..award
                     });

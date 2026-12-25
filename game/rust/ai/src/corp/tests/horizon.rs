@@ -157,3 +157,41 @@ fn complete_a_protected_room_if_the_counter_gain_alone_funds_a_score() {
         }
     }
 }
+
+#[test]
+fn reinvest_a_costlier_score_only_if_the_remaining_prizes_fit_before_exhaustion() {
+    let mut t = Office::standard();
+    t.game.goal = 7;
+    t.live("palisade", "hq");
+    let wall = t.live("palisade", "new");
+    let cheap = t.add("project_atlas");
+    let paying = t.add("offworld_office");
+    t.add("global_food_initiative");
+    t.game.corp.clicks = 5;
+    t.game.corp.deck.truncate(4);
+
+    // With a spare credit either order funds the remaining pair in
+    // four turns. Keep the cheaper immediate score.
+    t.game.corp.credits = 5;
+    assert_eq!(t.pick().card, t.handle(cheap));
+    t.game.corp.credits = 4;
+    let last = t.game.corp.deck.pop().unwrap();
+    // Three draws cannot fund two normal staging windows.
+    assert_eq!(t.pick().card, t.handle(cheap));
+    t.game.corp.deck.push(last);
+    // Paying for a fresh defense consumes the extra margin.
+    t.game.piece_mut(wall).unwrap().rezzed = false;
+    assert_eq!(t.pick().card, t.handle(cheap));
+    t.game.piece_mut(wall).unwrap().rezzed = true;
+    let v = t.observe();
+    let s = crate::Seat::new(&v, &t.memory, t.context());
+    assert_eq!(s.fast_score().unwrap().target, t.handle(cheap).unwrap());
+    assert_eq!(s.competing_scores()[0].0.target, t.handle(paying).unwrap());
+    let selected = t.handle(paying);
+    assert_eq!(t.act().card, selected);
+    t.turn(4);
+    assert!(t.scored(paying));
+    assert_eq!(t.game.corp.credits, 7);
+    t.ai_both_until(200, |o| o.game.winner.is_some());
+    assert_eq!(t.game.corp.points, 7);
+}

@@ -1,6 +1,7 @@
 //! Carry the committed costs of an action to the next Corp turn.
 //! The bid already prices the chosen objective. Compare what remains
 //! possible in the other rooms and whether there is a surviving reply.
+mod continuation;
 use super::*;
 use crate::plans::Value;
 use race::Wallet;
@@ -136,7 +137,17 @@ impl Seat<'_> {
             let loss = after.grip < 0
                 || next.concedes_known_score(after, None)
                 || !next.reply_reachable(after, drawn, exposed, threat, a.kind == "draw");
-            value.loss(loss).contest(1.16 * race)
+            value
+                .loss(loss)
+                .contest(1.16 * race)
+                // A triggered install, event or ability can move a card
+                // between Corp piles. Re-observe before claiming that card.
+                .follow(next.known_finish(
+                    after,
+                    r.points,
+                    None,
+                    matches!(a.kind, "credit" | "draw" | "remove-tag"),
+                ))
         })
     }
 
@@ -185,6 +196,7 @@ impl Seat<'_> {
             |next| {
                 let r = &self.view.runner;
                 let mut win = false;
+                let mut claimed = None;
                 let mut threat = r.points.max(self.view.corp.points);
                 let exposed = self.exposed_to_response() || visit.succeeds;
                 let mut after = visit.wallet;
@@ -230,6 +242,7 @@ impl Seat<'_> {
                             added,
                         ));
                     }
+                    claimed = Some((breach.points, breach.taken));
                     threat = threat.max(breach.points);
                     removes_objective = breach.taken > 0;
                     win = visit.certain && breach.points >= r.goal;
@@ -247,7 +260,18 @@ impl Seat<'_> {
                 let loss = after.grip < 0
                     || next.concedes_known_score(after, except)
                     || !next.reply_reachable(after, drawn, exposed, threat, basic_draw);
-                value.win(win).loss(loss).contest(1.16 * race + prior)
+                let finish = claimed.and_then(|(points, taken)| {
+                    let intact = a.kind == "run"
+                        && visit.site.starts_with("remote")
+                        && visit.installed.is_none()
+                        && visit.spent.is_empty();
+                    next.known_finish(after, points, Some((a, &visit.site, taken)), intact)
+                });
+                value
+                    .win(win)
+                    .loss(loss)
+                    .contest(1.16 * race + prior)
+                    .follow(finish)
             },
         )
     }

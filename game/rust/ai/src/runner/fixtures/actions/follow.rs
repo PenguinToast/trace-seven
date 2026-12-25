@@ -192,3 +192,113 @@ fn the_opening_challenge_is_not_a_run_and_only_the_paid_event_is_remembered() {
     );
     assert!(p.game.runner.scored.iter().any(|p| p.uid == agenda));
 }
+
+#[test]
+fn two_known_rooms_share_every_credit_and_the_intervening_score_deadline() {
+    // Each Ice Wall takes one credit and each NAPD takes four. One
+    // spare click buys the missing tenth credit. Starting two short
+    // needs another turn, possible only before an unadvanced score.
+    for (bank, advance, expected) in [(9, 1, Some(0)), (8, 0, Some(1)), (8, 1, None)] {
+        let room = |site| {
+            json!({"id":site,"ice":[{"id":"ice_wall","rezzed":true}],
+            "root":[{"id":"napd_contract","counters":{"advancement":advance}}]})
+        };
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":3, "runner":{"credits":bank, "hand":["sure_gamble"]},
+                "corp":{"credits":5}, "rig":["corroder"],
+                "servers":[room("remote1"),room("remote2")]}),
+            &[("ice_wall", 2), ("napd_contract", 2), ("hedge_fund", 8)],
+        );
+        p.game.runner.points = p.game.goal - 4;
+        for name in ["remote1", "remote2"] {
+            p.game.server_mut(name).unwrap().root[0].runner_seen = true;
+        }
+        {
+            let view = p.observe();
+            let s = Seat::new(&view, &p.memory, p.context());
+            let points = s.view.runner.points;
+            let wallet = s.balances();
+            let index = s
+                .view
+                .offers
+                .iter()
+                .position(|a| a.kind == "run" && a.server.as_deref() == Some("remote1"))
+                .unwrap();
+            let via = &s.view.offers[index];
+            let bid = s.runner_forecast(index, 0., None, false);
+            assert_eq!(bid > bid.follow(None), expected.is_some());
+            let after = crate::runner::race::Wallet {
+                cash: wallet.cash - 5,
+                clicks: wallet.clicks - 1,
+                ..wallet
+            };
+            assert_eq!(
+                s.known_finish(wallet, points, None, true).map(|f| f.turn()),
+                expected
+            );
+            assert_eq!(
+                s.known_finish(after, points + 2, Some((via, "remote1", 1)), true)
+                    .map(|f| f.turn()),
+                expected
+            );
+            // Removing the only breaker from the surviving rig or
+            // counting the first prize twice cannot enable a finish.
+            assert!(
+                s.known_finish(after, points, Some((via, "remote1", 1)), true)
+                    .is_none()
+            );
+            let uid = s.rig().next().unwrap().uid.as_str();
+            assert!(
+                s.with_rig(after, &[uid], None, |next| next.known_finish(
+                    after,
+                    points + 2,
+                    Some((via, "remote1", 1)),
+                    true
+                ))
+                .is_none()
+            );
+        }
+        if bank == 9 {
+            super::allocation::attack(&mut p, "remote1");
+            p.choose(|a| a.kind == "credit");
+            settle(&mut p);
+            assert_eq!(p.step().server.as_deref(), Some("remote2"));
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+            assert_eq!(p.game.runner.credits, 0);
+        }
+    }
+}
+
+#[test]
+fn a_remembered_top_closes_a_remote_line_only_before_the_draw() {
+    let mut p = super::historical_damage::listed_position(
+        json!({"clicks":3, "runner":{"credits":7,"hand":["corroder"]},
+            "corp":{"credits":5, "deck":["napd_contract"], "discard":["hedge_fund"]},
+            "servers":[{"id":"remote1","root":["napd_contract"]},
+                       {"id":"remote2","root":["spin_doctor"]}]}),
+        &[("napd_contract", 2), ("hedge_fund", 8), ("spin_doctor", 1)],
+    );
+    p.game.runner.points = p.game.goal - 4;
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    let view = p.observe();
+    let s = Seat::new(&view, &p.memory, p.context());
+    let wallet = s.balances();
+    let points = s.view.runner.points;
+    assert!(s.known_finish(wallet, points, None, true).is_none());
+    p.memory.knowledge.remember_public(&["napd_contract"], &[]);
+    let s = Seat::new(&view, &p.memory, p.context());
+    assert_eq!(
+        s.known_finish(wallet, points, None, true).map(|x| x.turn()),
+        Some(0)
+    );
+    let late = crate::runner::race::Wallet {
+        clicks: 2,
+        ..wallet
+    };
+    assert!(s.known_finish(late, points, None, true).is_none());
+    p.game.server_mut("remote2").unwrap().root[0].rezzed = true;
+    let view = p.observe();
+    let s = Seat::new(&view, &p.memory, p.context());
+    assert!(s.known_finish(wallet, points, None, true).is_none());
+}

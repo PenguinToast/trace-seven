@@ -26,7 +26,7 @@ fn repeatable(a: &Offer) -> bool {
 impl Seat<'_> {
     // A face-up paid recycling ability can resolve before the mandatory draw.
     // Its existence limits the finish, not the value of individual mills.
-    fn visible_recycler(&self) -> bool {
+    pub(super) fn visible_recycler(&self) -> bool {
         self.view
             .servers
             .iter()

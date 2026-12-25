@@ -136,44 +136,62 @@ impl Bank {
         let mut result = [None; N];
         let mut turn = 0;
         for (slot, target) in result.iter_mut().zip(order) {
-            let Some(id) = target.id else { break };
-            let exposed = Advances::early(left(target), 0);
-            let value = i64::from(id.card().points.unwrap_or_default());
-            let wins = self.points + value >= self.goal;
-            let draws = 1 + if wins { 0 } else { mandatory_draw(target) };
-            while turn < 5 && self.deck >= draws {
-                let spare = self.clicks - 1 - exposed;
-                let available = self.credits + spare;
-                let early = if exposed > 0 { self.refund } else { 0 };
-                let at_install = available - exposed + early;
-                let reserve = at_install - rez;
-                let next = reserve + (self.refund - early);
-                if spare >= 0 && (exposed == 0 || available >= 1) && reserve >= 1 && next >= 3 {
-                    self.credits = next - 3;
-                    self.clicks = 0;
-                    self = self.scored(id, draws);
-                    *slot = Some(Window {
-                        install: turn,
-                        score: turn + 1,
-                        exposed,
-                        at_install,
-                        after_score: self.credits,
-                        points: self.points,
-                    });
-                    turn += 1;
-                    rez = 0;
-                    break;
-                }
-                self.credits += self.clicks;
-                self.clicks = 3;
-                self.deck -= 1;
-                turn += 1;
-            }
-            if slot.is_none() || wins {
+            let Some((after, window)) = self.window(target, rez, turn, 5) else {
+                break;
+            };
+            self = after;
+            turn = window.score;
+            rez = 0;
+            *slot = Some(window);
+            if self.points >= self.goal {
                 break;
             }
         }
         result
+    }
+
+    /// Pay the early counters and new defense before yielding. Waiting
+    /// uses basic credits and another compulsory draw, never a guessed
+    /// income card. Return the whole scored budget for the next window.
+    pub(super) fn window(
+        mut self,
+        target: &Seen,
+        rez: i64,
+        mut turn: i64,
+        horizon: i64,
+    ) -> Option<(Self, Window)> {
+        let id = target.id?;
+        let exposed = Advances::early(left(target), 0);
+        let value = i64::from(id.card().points.unwrap_or_default());
+        let wins = self.points + value >= self.goal;
+        let draws = 1 + if wins { 0 } else { mandatory_draw(target) };
+        while turn < horizon && self.deck >= draws {
+            let spare = self.clicks - 1 - exposed;
+            let available = self.credits + spare;
+            let early = if exposed > 0 { self.refund } else { 0 };
+            let at_install = available - exposed + early;
+            let reserve = at_install - rez;
+            let next = reserve + (self.refund - early);
+            if spare >= 0 && (exposed == 0 || available >= 1) && reserve >= 1 && next >= 3 {
+                self.credits = next - 3;
+                self.clicks = 0;
+                self = self.scored(id, draws);
+                let window = Window {
+                    install: turn,
+                    score: turn + 1,
+                    exposed,
+                    at_install,
+                    after_score: self.credits,
+                    points: self.points,
+                };
+                return Some((self, window));
+            }
+            self.credits += self.clicks;
+            self.clicks = 3;
+            self.deck -= 1;
+            turn += 1;
+        }
+        None
     }
 }
 

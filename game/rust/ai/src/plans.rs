@@ -2,12 +2,15 @@
 //! distinct from estimates. A payoff and a deadline delta use the same
 //! units within a decision, with the acting seat's sign.
 use std::cmp::Reverse;
+mod chain;
+pub(crate) use chain::{Finish, Position, chain};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct Value {
     win: bool,
     safe: bool,
     utility: i64,
+    finish: Option<Finish>,
     improvements: u8,
     immediate: i64,
 }
@@ -18,6 +21,7 @@ impl Value {
             win: false,
             safe: true,
             utility: Self::units(utility),
+            finish: None,
             improvements: 0,
             immediate: 0,
         }
@@ -40,6 +44,13 @@ impl Value {
 
     pub(crate) fn contest(mut self, delta: f64) -> Self {
         self.utility = self.utility.saturating_add(Self::units(delta));
+        self
+    }
+
+    /// Among equally valuable tactics, prefer the position with a
+    /// conditional path to the goal. Never promote a forecast to a win.
+    pub(crate) fn follow(mut self, finish: Option<Finish>) -> Self {
+        self.finish = finish;
         self
     }
 
