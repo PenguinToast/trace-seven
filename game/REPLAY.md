@@ -473,7 +473,7 @@ A fresh schema 30 database needs no conversion. For older backups, keep the orig
 
 For populated original tables, use the [schema 28 tools](rust/README.md#upgrading-an-existing-database) to convert active games, archive the originals and compare the results with their sources. Resolve every missing playable copy and verify the retained forks. Rehearse recovery from an independent encrypted backup before [retiring the original tables](deploy/README.md#native-database-recovery). A digest alone cannot establish recoverability.
 
-For a database with pre-v3 positions, use the [release 183 tools](https://github.com/PenguinToast/trace-seven/tree/1dba96b2ae6daffa53cbcc8588ea16f456c49f4f/game/server) on that copy. Keep that image or its source available for as long as those backups exist. Downloaded replay files use the [browser importer](#older-downloads-and-browser-clients) and need no database migration.
+For a database with pre-v3 positions, use the [release 183 tools](https://github.com/PenguinToast/trace-seven/tree/4b1b950791b79456325de1031104907272fc4e22/game/server) on that copy. Keep that image or its source available for as long as those backups exist. Downloaded replay files use the [browser importer](#older-downloads-and-browser-clients) and need no database migration.
 
 1. Keep an untouched backup. Use the release 183 image with its original build and release number. Point `DATABASE_URL` at the restored database, with no serving replicas attached. The converter requires PostgreSQL schema migration 10. For live saves predating match schema 4, use their corresponding historical upgrade tools first.
 2. From the release 183 game directory, run `bun --no-env-file --no-install server/checkSaves.ts` and `bun --no-env-file --no-install server/backfillPlayback.ts --dry-run`. Resolve any blocked or invalid games. Review any playback-only positions, which can still be viewed but cannot become a live rewind target.
@@ -484,7 +484,7 @@ For a database with pre-v3 positions, use the [release 183 tools](https://github
 
 Production and the development database completed this conversion on December 8, 2026. A second scan found no pending changes or blockers. The converted TypeScript database uses structured captions on queued actions and rewind proposals, and structured entries in every recorded log. The browser still handles earlier downloads. See the [verification results](CHECKS-archive.md#completed-message-migration--december-8-2026).
 
-For a backup that predates the conversion, use the [release 197 converter](https://github.com/PenguinToast/trace-seven/blob/44aefa2ecf4d0253bcf3e6ee4476621378c5bca8/game/server/migrateMessages.ts) from that build on an isolated restored copy. Finish any pre-v3 conversion first. Keep the original backup untouched.
+For a backup that predates the conversion, use the [release 197 converter](https://github.com/PenguinToast/trace-seven/blob/4456c67011ea7fd2c47378e15f7de441bb8880ac/game/server/migrateMessages.ts) from that build on an isolated restored copy. Finish any pre-v3 conversion first. Keep the original backup untouched.
 
 1. Point release 197's `DATABASE_URL` at the copy. Run `bun --no-env-file --no-install server/migrateMessages.ts --dry-run` and `bun --no-env-file --no-install server/checkSaves.ts`.
 2. Resolve pending proposals, ambiguous designs, missing move facts or failed checksums before proceeding. The converter reports blocked match IDs without disclosing captions or hands. It preserves each perspective, private engine state, recorded offers and the original English.

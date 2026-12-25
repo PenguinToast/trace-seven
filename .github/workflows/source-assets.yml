@@ -1,0 +1,115 @@
+name: Trace Seven private source verification
+
+on:
+  push:
+    branches: [codex/source-assets-verify]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'PenguinToast/trace-seven' &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/codex/source-assets-verify') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: netrunner-build-k3s
+    timeout-minutes: 55
+    environment: trace7-source-assets
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /mise.toml
+            /mise.lock
+            /game/
+      - name: Verify release inputs
+        env:
+          GH_RELEASE_SOURCE_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B game/deploy/check_release_notes.py
+      - name: Fetch and verify the source lock in a clean checkout
+        env:
+          TRACE7_SOURCE_R2: ${{ secrets.TRACE7_SOURCE_R2 }}
+        run: python3 -B game/deploy/checkout_media.py
+      - name: Test the release client
+        run: python3 -B -m unittest discover -s game/deploy -p 'test_*.py'
+      - name: Check the build runner's pinned BuildKit image
+        id: worker
+        shell: bash
+        run: |
+          [[ "$TRACE7_BUILDKIT_IMAGE" =~ ^[^[:space:]]+@sha256:[0-9a-f]{64}$ ]]
+          printf 'image=%s\n' "$TRACE7_BUILDKIT_IMAGE" >> "$GITHUB_OUTPUT"
+      # A different builder name keeps this cold check off the release SSD.
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+        with:
+          version: v0.38.1
+          name: trace7-source-check
+          driver: docker-container
+          endpoint: unix:///var/run/docker.sock
+          driver-opts: image=${{ steps.worker.outputs.image }}
+          buildkitd-config: /etc/trace7-buildkit/buildkitd.toml
+          cache-binary: false
+      - name: Build and check the browser, media and native game without publication
+        shell: bash
+        run: |
+          # Public log: report failing stages, never the compiler's input excerpts.
+          docker buildx bake --builder trace7-source-check -f game/deploy/ci.hcl --progress=plain \
+            --set "native.args.GAME_RELEASE_NUMBER=$GITHUB_RUN_NUMBER" \
+            --set "native.args.GAME_COMMIT_SHA=$GITHUB_SHA" browser-tests native-client native 2>&1 |
+            sed -unE 's/^(#[0-9]+ \[[A-Za-z0-9_ ./-]+\]).*/\1/p; s/^(#[0-9]+ (DONE|ERROR|CACHED|CANCELED)).*/\1/p'
+          docker run --network none --rm netrunner-native-client:ci sha256sum media-manifest.json
+          docker run --network none --rm --entrypoint sh netrunner-native:ci -ec \
+            'for file in data/languages/*.json; do test -r "$file"; done'
+      - name: Check the handoff against the built inventory offline
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/media-inventory" "$RUNNER_TEMP/media-handoff"
+          mv "$RUNNER_TEMP/tracked-paths" "$RUNNER_TEMP/media-inventory/tracked-paths"
+          docker run --network none --rm netrunner-native-client:ci node -e '
+            for (const {sha256, path} of require("./media-manifest.json").assets)
+              console.log(sha256 + "." + path.split(".").pop())
+          ' > "$RUNNER_TEMP/media-inventory/public-keys.txt"
+          docker buildx bake --builder trace7-source-check -f game/deploy/ci.hcl --progress=plain \
+            --allow "fs.read=$RUNNER_TEMP/media-inventory" \
+            --allow "fs.write=$RUNNER_TEMP/media-handoff" media-export 2>&1 |
+            sed -unE 's/^(#[0-9]+ \[[A-Za-z0-9_ ./-]+\]).*/\1/p; s/^(#[0-9]+ (DONE|ERROR|CACHED|CANCELED)).*/\1/p'
+          docker run --network none --rm netrunner-native-client:ci sha256sum media-manifest.json |
+            (cd "$RUNNER_TEMP/media-handoff" && sha256sum -c -)
+          test ! -e "$RUNNER_TEMP/media-handoff/generated.tar.xz"
+      - name: Check out the deployment runner's inputs separately
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          path: deployment
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /game/deploy/
+            /game/assets.lock.json
+            /game/public/
+      - name: Recover one missing source against the tested media handoff
+        working-directory: deployment
+        env:
+          TRACE7_SOURCE_R2: ${{ secrets.TRACE7_SOURCE_R2 }}
+        run: |
+          python3 -B - <<'PY'
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, "game/deploy")
+          from media_handoff import bounded_file, checkout_path, read_handoff, verify_source
+          from publish_media import checkout_missing
+          repo = Path.cwd()
+          handoff = Path(os.environ["RUNNER_TEMP"]) / "media-handoff"
+          _, assets, index = read_handoff(handoff)
+          key = next(k for k, item in assets.items() if item["path"].startswith("/voice/"))
+          name = checkout_path(assets[key])
+          if (repo / name).exists():
+              raise ValueError("Deployment checkout unexpectedly includes the test source.")
+          checkout_missing(repo, handoff, {"missing": [key]}, os.environ["GITHUB_SHA"])
+          verify_source(bounded_file(repo, name, assets[key]["size"]), assets[key], index[key])
+          PY

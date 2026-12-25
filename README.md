@@ -4,7 +4,7 @@ An unofficial implementation of Null Signal Games’ Netrunner with an original 
 
 ## Play locally
 
-This migration branch launches the Rust server and engine by default. Install stable Rust, SQLite development headers, Node.js 22.13+, npm 10+ and PostgreSQL. Run `./play` from the repository root and open [Trace Seven](http://127.0.0.1:4310).
+Building this game requires the [private source collection](game/ASSETS.md) or a complete local copy matching [the lockfile](game/assets.lock.json). A public clone contains the code and the file inventory. Install Python 3.10+, stable Rust, SQLite development headers, Node.js 22.13+, npm 10+ and PostgreSQL. Run `./play` from the repository root and open [Trace Seven](http://127.0.0.1:4310).
 
 The first launch uses npm to build the browser assets. The server runs without Node or Bun. Use `TRACE7_BACKEND=native-dev ./play` for faster incremental builds. See [native coverage](game/rust/README.md#native-server) for the current limits and supported decks. Native games have separate storage.
 
@@ -22,3 +22,9 @@ The [player guide](game/PLAY.md) covers building decks, multiplayer, replays and
 - [Card library](library/README.md) and [reference index](reference/README.md) supply card data, artwork, rules and rulings for the build. The library also includes [Worlds decklists](library/meta-decks/README.md).
 
 For remote play, follow the [hosting and security guide](game/SECURITY.md). Keep the local launcher and database off the network.
+
+## License
+
+Trace Seven’s original source code is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). The [source repository](https://github.com/PenguinToast/trace-seven) contains the code and build scripts. When operating a modified version over a network, offer users its corresponding source as described in section 13.
+
+The code license does not grant rights to Netrunner, names and trademarks, card text, illustrations, recordings, translations, rulings, reference collections or other separately supplied assets. The asset inventory identifies files by hash. It grants no permission to download, redistribute or publicly serve them. See [notices](game/NOTICES.md), [library sources](library/README.md) and [references](reference/README.md) for attribution and separate terms.

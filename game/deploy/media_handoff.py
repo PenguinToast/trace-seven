@@ -68,7 +68,9 @@ def manifest(raw, *, bundles=False):
     return assets
 
 
-def git_path(item):
+def checkout_path(item):
+    # The handoff's "git" flag denotes a direct file, as opposed to a
+    # generated face. The checkout now includes sources pinned by assets.lock.json.
     route = item["path"]
     return "library" + route if route.startswith("/art/objects/") else "game/public" + route
 
@@ -127,7 +129,7 @@ def decode(paths):
 
 def pack(export, handoff, present, tracked, *, stream=False):
     raw, assets, index = read_handoff(export)
-    if any(item["git"] and git_path(assets[k]) not in tracked for k, item in index.items()):
+    if any(item["git"] and checkout_path(assets[k]) not in tracked for k, item in index.items()):
         raise BundleError("Media source is missing from the release commit.")
     if handoff.exists():
         raise FileExistsError(handoff)

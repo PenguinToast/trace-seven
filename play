@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")/game"
+cd "$(dirname "$0")"
+./assets sync --if-changed
+cd game
 
 case "${TRACE7_BACKEND:-native}" in
   native) profile=release ;;
@@ -9,6 +11,7 @@ case "${TRACE7_BACKEND:-native}" in
 esac
 
 build=false
+if ! cmp -s assets.lock.json .source-assets-built.json; then build=true; fi
 for file in public/index.html public/pages/game.html public/game.js public/game.css public/manifest.json \
             public/packs/historical-en.json public/packs/rules-en.json public/packs/pages.js \
             media-manifest.json public/site.webmanifest; do
@@ -21,7 +24,13 @@ if "$build"; then
       break
     fi
   done
+  stamp=$(mktemp .source-assets-build.XXXXXX)
+  trap 'rm -f "$stamp"' EXIT
+  cp .source-assets.json "$stamp"
   npm run build
+  cmp -s assets.lock.json "$stamp" || { echo 'Asset lock changed during build. Retry ./play.' >&2; exit 1; }
+  mv "$stamp" .source-assets-built.json
+  trap - EXIT
 fi
 
 target=${CARGO_TARGET_DIR:-"$PWD/rust/target"}

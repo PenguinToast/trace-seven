@@ -12,4 +12,4 @@ The [server tests](tests/server/botMemory.test.ts) cover decklist visibility, re
 
 ## Historical evaluation
 
-See the [retired experiment and results](https://github.com/PenguinToast/trace-seven/blob/11c045eef836ec4e8db4e7fd97fc89ebd10143de/game/ADAPTIVE.md#current-evaluation) for the original skill model and comparisons.
+See the [retired experiment and results](https://github.com/PenguinToast/trace-seven/blob/f62e3665bed6cf7eb3da144effcc038eeb5ebdc0/game/ADAPTIVE.md#current-evaluation) for the original skill model and comparisons.

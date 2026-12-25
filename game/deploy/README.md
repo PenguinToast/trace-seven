@@ -1,6 +1,8 @@
 # Rust release checks
 
-Build from the repository root with the release media available.
+Build from the repository root after `./assets sync` and `./assets verify`.
+See [private build inputs](../ASSETS.md) for access and recovery. Keep all source
+credentials outside the Docker context and pass none to the build.
 
 ```sh
 docker buildx bake -f game/deploy/ci.hcl browser-tests native-client native
@@ -213,13 +215,13 @@ recording tables. Keep older images with their verified backups. Recover a
 pre-29 copy in isolation using its matching release. Preserve the original
 backup, permissions and signing keys. Compare puzzle snapshots separately.
 
-* Use the [schema 28 converter](https://github.com/PenguinToast/trace-seven/tree/12c5d4706c2ca36489df3e6455f2b515e4f7f389/game/rust)
+* Use the [schema 28 converter](https://github.com/PenguinToast/trace-seven/tree/b3b5a4f847af8363683c597925762f1fa344d2fc/game/rust)
   for the original playable saves and historical recordings. Resolve every
   blocked or divergent record. Check the retained branches and tombstones.
 * For a snapshot from the production overlap, follow the
-  [release 294 handoff](https://github.com/PenguinToast/trace-seven/blob/c000222a3400a4b81adbbe5a57e0e3623ea38587/game/deploy/README.md#hosted-rolling-handoff).
+  [release 294 handoff](https://github.com/PenguinToast/trace-seven/blob/e4fa1f8a4bb7c3ce829a0b7a81874d517c6153ce/game/deploy/README.md#hosted-rolling-handoff).
   For a separate pre-29 installation, use the
-  [pinned offline initializer and recovery drill](https://github.com/PenguinToast/trace-seven/blob/e19d3af72348cf2c68e9ed1622b814c60c1199d0/game/deploy/README.md#offline-initializer)
+  [pinned offline initializer and recovery drill](https://github.com/PenguinToast/trace-seven/blob/54ebad089cee714fc894c616a53de817408a99b0/game/deploy/README.md#offline-initializer)
   on the isolated copy. Never bypass its verification or stamp a ledger by hand.
 
 ## Deployment prerequisites

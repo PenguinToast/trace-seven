@@ -1,9 +1,14 @@
+import hashlib
+import json
+import os
+from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from pathlib import Path
+from unittest.mock import patch
 
-from checkout_media import checkout
+from checkout_media import checkout, git
+from source_assets import LOCK, STATE
 
 
 class CheckoutMediaTest(unittest.TestCase):
@@ -11,68 +16,56 @@ class CheckoutMediaTest(unittest.TestCase):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.root = Path(work.name).resolve()
-        self.cache = self.root / "cache"
-        self.cache.mkdir()
-        self.source = self.root / "source"
-        self.source.mkdir()
-        self.git(self.source, "init", "-q")
-        self.git(self.source, "config", "uploadpack.allowFilter", "true")
-        self.git(self.source, "config", "uploadpack.allowAnySHA1InWant", "true")
-        self.art = Path("game/public/heist-art")
-        (self.source / self.art).mkdir(parents=True)
-        (self.source / "game/example.ts").write_text("export const example = 42")
-        (self.source / self.art / "scene.webp").write_bytes(b"night\0")
-        (self.source / self.art / "alias.webp").write_bytes(b"night\0")
-        (self.source / self.art / "other.webp").write_bytes(b"sunset")
-        self.commit()
+        self.repo = self.root / "repo"
+        (self.repo / "game/public").mkdir(parents=True)
+        git(self.repo, "init", "-q")
+        git(self.repo, "config", "core.autocrlf", "false")
+        git(self.repo, "remote", "add", "origin", "https://github.com/PenguinToast/trace-seven")
+        self.art = "game/public/heist-art/scene.webp"
+        self.font = "game/public/barlow-Barlow-Medium.ttf"
+        (self.repo / self.font).write_bytes(b"font")
+        entry = {"sha256": hashlib.sha256(b"night").hexdigest(), "size": 5}
+        self.lock = self.repo / LOCK
+        self.lock.write_bytes(json.dumps({"version": 1, "files": {self.art: entry}}).encode())
+        git(self.repo, "add", ".")
+        git(self.repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "-qm", "Media fixture")
+        self.sha = git(self.repo, "rev-parse", "HEAD").decode().strip()
 
-    @staticmethod
-    def git(repo, *args):
-        return subprocess.check_output(["git", *args], cwd=repo).decode().strip()
+    def test_verify_and_handoff_include_both_pinned_sources_and_git_files(self):
+        with patch("source_assets.SourceStore") as store, patch("source_assets.CACHE", self.root / "cache"):
+            store.return_value.get.return_value = b"night"
+            checkout(self.repo, self.sha, self.root)
+            store.return_value.get.assert_called_once()
+        self.assertFalse((self.repo / STATE).exists())
+        self.assertFalse((self.root / "cache").exists())
+        self.assertEqual((self.repo / self.art).read_bytes(), b"night")
+        self.assertEqual((self.root / "tracked-paths").read_bytes(), f"{self.font}\0{self.art}\0".encode())
 
-    def commit(self):
-        self.git(self.source, "add", ".")
-        self.git(self.source, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                 "commit", "-qm", "Media fixture")
-        self.sha = self.git(self.source, "rev-parse", "HEAD")
+    def test_changed_revision_origin_or_lock_fails_before_reading_private_storage(self):
+        with patch("source_assets.sync") as sync:
+            with self.assertRaisesRegex(ValueError, "expected"):
+                checkout(self.repo, "0" * 40, self.root)
+            raw = self.lock.read_bytes()
+            self.lock.write_bytes(raw + b"\n")
+            with self.assertRaisesRegex(ValueError, "expected"):
+                checkout(self.repo, self.sha, self.root)
+            self.lock.write_bytes(raw)
+            git(self.repo, "remote", "set-url", "origin", "https://example.invalid/other")
+            with self.assertRaisesRegex(ValueError, "expected"):
+                checkout(self.repo, self.sha, self.root)
+            sync.assert_not_called()
 
-    def clone(self, name):
-        self.git(self.root, "clone", "-qn", "--depth=1", "--filter=blob:none", self.source.as_uri(), name)
-        repo = self.root / name
-        self.git(repo, "sparse-checkout", "set", "--no-cone", "/game/", "!/game/public/heist-art/")
-        self.git(repo, "checkout", "-q")
-        self.assertTrue((repo / "game/example.ts").is_file())
-        self.assertFalse((repo / self.art).exists())
-        return repo
+    def test_git_never_receives_bucket_credentials(self):
+        with patch.dict(os.environ, TRACE7_SOURCE_R2="private"), \
+                patch("checkout_media.subprocess.check_output", wraps=subprocess.check_output) as command:
+            git(self.repo, "rev-parse", "HEAD")
+        self.assertIsNone(command.call_args.kwargs["env"].get("TRACE7_SOURCE_R2"))
 
-    def test_clean_runner_can_reuse_verified_blobs_offline_and_repair_damage(self):
-        self.assertEqual(checkout(self.clone("cold"), self.sha, self.cache), 2)
-        warm = self.clone("warm")
-        self.git(warm, "remote", "remove", "origin")
-        self.assertEqual(checkout(warm, self.sha, self.cache), 0)
-        for path in (self.source / self.art).iterdir():
-            self.assertEqual((warm / self.art / path.name).read_bytes(), path.read_bytes())
-
-        files = list(self.cache.glob("v1/*/*"))
-        self.assertEqual(len(files), 2)
-        files[0].write_bytes(b"damage")
-        target = self.root / "unrelated"
-        target.write_bytes(b"unrelated")
-        files[1].unlink()
-        files[1].symlink_to(target)
-        self.assertEqual(checkout(self.clone("repair"), self.sha, self.cache), 2)
-        self.assertEqual(target.read_bytes(), b"unrelated")
-        self.assertEqual(checkout(self.clone("repaired"), self.sha, self.cache), 0)
-
-    def test_only_new_content_is_fetched_and_removed_paths_stay_absent(self):
-        self.assertEqual(checkout(self.clone("first"), self.sha, self.cache), 2)
-        art = self.source / self.art
-        (art / "other.webp").unlink()
-        (art / "scene.webp").write_bytes(b"morning")
-        self.commit()
-        second = self.clone("second")
-        self.assertEqual(checkout(second, self.sha, self.cache), 1)
-        self.assertFalse((second / self.art / "other.webp").exists())
-        self.assertEqual((second / self.art / "scene.webp").read_bytes(), b"morning")
-        self.assertEqual((second / self.art / "alias.webp").read_bytes(), b"night\0")
-        self.assertEqual(checkout(self.clone("no-cache"), self.sha, None), 2)
+    def test_git_cannot_substitute_for_a_private_source(self):
+        path = self.repo / self.art
+        path.parent.mkdir()
+        path.write_bytes(b"night")
+        git(self.repo, "add", self.art)
+        with self.assertRaisesRegex(ValueError, "tracked"):
+            checkout(self.repo, self.sha, self.root)

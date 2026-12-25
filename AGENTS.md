@@ -1,5 +1,7 @@
 Work on the game in `game/`. Keep the project documentation current, run the relevant checks, and commit completed changes. Only add tests for meaningful business logic. Leave saves, secrets and generated builds out of Git.
 
+Run `./assets sync` before working with [private sources](game/ASSETS.md) in a fresh checkout. After intentional changes to these files, including `game/data/languages/`, run `./assets publish`, verify the update with `./assets verify` and commit `game/assets.lock.json` with the related code. Keep local recordings, originals and credentials out of Git.
+
 Use `cargo` and `./play` directly in a shell opened in the checkout. Keep Cargo targets separate per worktree. See [Rust builds across worktrees](game/rust/README.md#rust-builds-across-worktrees) for automatic mise trust on the Mac and how to check a stale shell.
 
 Use the normal worktree target for repeat builds. Leave reusable outputs and shared caches alone, including Kache under `$TMPDIR`, Cargo's caches, incremental files, the running server and any baselines other sessions use. Never run a blanket `cargo clean`, `git clean` or sweep of temporary directories.

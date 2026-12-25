@@ -95,7 +95,7 @@ SPLIT=test ./with-bun bun bench/psiGames.ts mix-psi-field 16 "$@"
 SPLIT=all ./with-bun bun bench/psiGames.ts mix-psi-confirm 12 "$@"
 ```
 
-Add `new,new uniform,new new,uniform base,new new,base` to compare against the revised opponent. To repeat the difficulty comparison including Adaptive, use the same reference directory and run the commands from [the last release with the Adaptive benchmark](https://github.com/PenguinToast/trace-seven/blob/11c045eef836ec4e8db4e7fd97fc89ebd10143de/game/league.ts).
+Add `new,new uniform,new new,uniform base,new new,base` to compare against the revised opponent. To repeat the difficulty comparison including Adaptive, use the same reference directory and run the commands from [the last release with the Adaptive benchmark](https://github.com/PenguinToast/trace-seven/blob/f62e3665bed6cf7eb3da144effcc038eeb5ebdc0/game/league.ts).
 
 ```sh
 export BASELINE="$BASELINE_GAME/ai.ts"

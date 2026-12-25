@@ -14,7 +14,8 @@ from unittest.mock import patch
 from browser_files import LAZY_LIMITS
 from bundle_image import Bundle, BundleError, manifest_proof
 from check_media_layers import check as check_layers
-from media_handoff import bounded_file, fingerprint, git_path, manifest, pack, read_handoff
+from checkout_media import git
+from media_handoff import bounded_file, checkout_path, fingerprint, manifest, pack, read_handoff
 from media_store import PRIVATE, PUBLIC, PUBLIC_CACHE, Store
 from publish_media import (ORIGIN_RELEASE, checkout_missing, inspect, main,
                            manifest_key, register, release_assets, update)
@@ -61,8 +62,8 @@ class MediaTest(unittest.TestCase):
         base = Path(self.tmp.name)
         self.repo, self.handoff = base/"repo", base/"media-handoff"
         (self.repo/"game/public").mkdir(parents=True)
-        self.voice, self.face = entry("/voice/r1-a.mp3", b"voice"), entry("/system/face.svg", b"<svg/>")
-        path = self.repo/git_path(self.voice)
+        self.voice, self.face = entry("/voice/r1-12345678.mp3", b"voice"), entry("/system/face.svg", b"<svg/>")
+        path = self.repo/checkout_path(self.voice)
         path.parent.mkdir()
         path.write_bytes(b"voice")
         self.media_raw = encode([self.face, self.voice])
@@ -93,7 +94,7 @@ class MediaTest(unittest.TestCase):
             objects.mkdir()
             for name, body in expected.items():
                 (objects/name).write_bytes(body)
-        pack(self.export, self.handoff, present, {git_path(self.voice)})
+        pack(self.export, self.handoff, present, {checkout_path(self.voice)})
 
     def update(self, public, missing, run=112, attempt=2):
         update(public, self.controls, self.raw, self.assets, self.index, missing, self.handoff, self.repo,
@@ -143,7 +144,7 @@ class MediaTest(unittest.TestCase):
 
     def test_decoder_must_exit_cleanly_after_exactly_the_missing_bytes(self):
         target = self.repo.parent / "streamed"
-        tracked = {git_path(self.voice)}
+        tracked = {checkout_path(self.voice)}
         popen = subprocess.Popen
         # Exercise the real pipe contract without requiring Node or card data
         # on the runner hosting the deployment-client tests.
@@ -197,14 +198,14 @@ class MediaTest(unittest.TestCase):
     def test_source_may_not_escape_checkout_through_a_symlink(self):
         outside = self.repo.parent/"outside.mp3"
         outside.write_bytes(b"voice")
-        named = self.repo/git_path(self.voice)
+        named = self.repo/checkout_path(self.voice)
         named.unlink()
         try:
             named.symlink_to(outside)
         except OSError:
             self.skipTest("This host cannot create symlinks")
         with self.assertRaisesRegex(BundleError, "non-regular"):
-            bounded_file(self.repo, git_path(self.voice), 5)
+            bounded_file(self.repo, checkout_path(self.voice), 5)
 
     def test_seed_then_reuse_without_upload_or_body_reads(self):
         store = Fake()
@@ -438,7 +439,7 @@ class MediaTest(unittest.TestCase):
         with self.assertRaisesRegex(BundleError, "differ"):
             inspect(store, self.assets, self.index, [self.raw])
         original = list(store.puts)
-        (self.repo/git_path(self.voice)).write_bytes(b"bad!!")
+        (self.repo/checkout_path(self.voice)).write_bytes(b"bad!!")
         with self.assertRaisesRegex(BundleError, "differ"):
             self.update(store, [key(self.voice)], 115, 1)
         self.assertEqual(store.puts, original)
@@ -528,29 +529,54 @@ class MediaTest(unittest.TestCase):
             with self.subTest(unsafe=unsafe), self.assertRaisesRegex(BundleError, "media key"):
                 listing(unsafe, f'"{tag}"')
 
-    def test_sparse_checkout_checks_revision_and_fetches_only_declared_git_paths(self):
-        def git(*args):
-            return subprocess.check_output(["git", "-C", str(self.repo), *args], stderr=subprocess.DEVNULL)
-        git("init", "-q")
-        git("remote", "add", "origin", "https://github.com/PenguinToast/trace-seven")
-        unrelated = self.repo/"game/public/stale.mp3"
-        unrelated.write_bytes(b"excluded")
-        scripts = self.repo/"game/deploy"
-        scripts.mkdir()
-        (scripts/"client.py").write_bytes(b"")
-        git("add", ".")
-        git("-c", "user.name=fixture", "-c", "user.email=test@invalid", "-c", "commit.gpgsign=false",
+    def test_recover_only_missing_pinned_sources_alongside_tracked_and_generated_files(self):
+        git(self.repo, "init", "-q")
+        git(self.repo, "remote", "add", "origin", "https://github.com/PenguinToast/trace-seven")
+
+        voice = checkout_path(self.voice)
+        (self.repo/voice).unlink()
+        pin = {k: self.voice[k] for k in ("size", "sha256")}
+        other = "game/public/voice/r1-abcdef12.mp3"
+        files = {voice: pin, other: pin}
+        lock = self.repo/"game/assets.lock.json"
+        lock.write_bytes(json.dumps({"version": 1, "files": files}).encode())
+        icon = entry("/favicon.ico", b"icon")
+        (self.repo/checkout_path(icon)).write_bytes(b"icon")
+        git(self.repo, "add", "game")
+        git(self.repo, "-c", "user.name=fixture", "-c", "user.email=test@invalid", "-c", "commit.gpgsign=false",
             "commit", "-qm", "fixture")
-        sha = git("rev-parse", "HEAD").decode().strip()
-        git("sparse-checkout", "set", "--no-cone", "/game/deploy/")
-        plan = {"missing": [key(self.voice), key(self.face), self.bundles[0].key]}
-        with self.assertRaisesRegex(BundleError, "expected"):
-            checkout_missing(self.repo, self.handoff, plan, "0"*40, "unused")
-        checkout_missing(self.repo, self.handoff, plan, sha, "unused-offline-test")
-        self.assertEqual((self.repo/git_path(self.voice)).read_bytes(), b"voice")
-        self.assertTrue(scripts.is_dir())
-        self.assertFalse(unrelated.exists())
-        self.assertNotIn(b"unused-offline-test", git("config", "--local", "--list"))
-        git("remote", "set-url", "origin", "https://example.invalid/other")
-        with self.assertRaisesRegex(BundleError, "expected"):
-            checkout_missing(self.repo, self.handoff, plan, sha, "unused")
+        sha = git(self.repo, "rev-parse", "HEAD").decode().strip()
+        _, _, index = read_handoff(self.handoff)
+        index[key(icon)] = {"git": True, "etag": fingerprint(b"icon")}
+        (self.handoff / "index.json").write_text(json.dumps(index))
+        media = self.handoff / "media-manifest.json"
+        media.write_bytes(encode([self.face, self.voice, icon]))
+        raw, assets, index, bundles = release_assets(
+            self.handoff, CANDIDATE, lambda _: (manifest_proof(media.read_bytes()), self.bundles))
+        plan = {"missing": list(assets)}
+        with patch("source_assets.SourceStore") as reader:
+            reader.return_value.get.return_value = b"voice"
+            with self.assertRaisesRegex(ValueError, "expected"):
+                checkout_missing(self.repo, self.handoff, plan, "0"*40)
+            checkout_missing(self.repo, self.handoff, {"missing": [key(icon)]}, sha)
+            reader.assert_not_called()
+            checkout_missing(self.repo, self.handoff, plan, sha)
+            reader.return_value.get.assert_called_once_with(pin)
+            self.assertFalse((self.repo/other).exists())
+            store = Fake()
+            update(store, self.controls, raw, assets, index, plan["missing"], self.handoff, self.repo,
+                   112, 2, CANDIDATE, bundles)
+            self.assertEqual(store.files["static/" + key(self.voice)], b"voice")
+
+            # Neither an unpinned local copy nor a different release's bytes
+            # may influence which objects the reader retrieves.
+            reader.reset_mock()
+            media.write_bytes(encode([self.face, dict(self.voice, size=7), icon]))
+            with self.assertRaisesRegex(BundleError, "asset lock"):
+                checkout_missing(self.repo, self.handoff, plan, sha)
+            unknown = dict(self.voice, path="/voice/r1-99999999.mp3")
+            (self.repo/checkout_path(unknown)).write_bytes(b"voice")
+            media.write_bytes(encode([self.face, unknown, icon]))
+            with self.assertRaisesRegex(BundleError, "Unpinned"):
+                checkout_missing(self.repo, self.handoff, plan, sha)
+            reader.assert_not_called()

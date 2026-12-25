@@ -1,2 +1,4 @@
 # Run the Rust game launcher directly from a Windows checkout under WSL.
 /play text eol=lf
+/assets text eol=lf
+/game/assets.lock.json text eol=lf

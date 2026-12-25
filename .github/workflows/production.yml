@@ -59,10 +59,11 @@ jobs:
   release:
     needs: media-inventory
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      ${{ !cancelled() && github.repository == 'PenguinToast/trace-seven' && github.ref == 'refs/heads/main' &&
       (needs.media-inventory.result == 'success' || vars.TRACE7_DEPLOY_ENABLED != 'true' || inputs.mirror_only) }}
     runs-on: netrunner-build-k3s
-    timeout-minutes: 55
+    environment: trace7-source-assets
+    timeout-minutes: 65
     permissions:
       contents: read
       packages: write
@@ -87,14 +88,6 @@ jobs:
             /mise.toml
             /mise.lock
             /game/
-            !/game/public/translations/
-            !/game/public/historical-hd/
-            !/game/public/voice/
-            !/game/public/heist-art/
-            !/game/data/faceArchive/
-            /library/raw/netrunnerdb-cards.json
-            /library/raw/netrunnerdb-rulings.json
-            /reference/rulings-index.json
       - name: Retry release checkout
         if: steps.sources.outcome == 'failure'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -109,9 +102,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -B game/deploy/check_release_notes.py
 
-      - name: Restore verified media for this commit
+      - name: Restore and verify pinned source assets
         env:
-          GH_RELEASE_SOURCE_TOKEN: ${{ github.token }}
+          TRACE7_SOURCE_R2: ${{ secrets.TRACE7_SOURCE_R2 }}
         run: python3 -B game/deploy/checkout_media.py
 
       - name: Test Kubernetes release client
@@ -148,10 +141,10 @@ jobs:
           artifact-ids: ${{ needs.media-inventory.outputs.artifact }}
           path: ${{ runner.temp }}/media-inventory
           merge-multiple: true
-      - name: Supply the handoff stage with public keys and tracked source paths
+      - name: Supply the handoff stage with public keys and pinned source paths
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
         run: |
-          git ls-files -z -- game/public library/art/objects > "$RUNNER_TEMP/media-inventory/tracked-paths"
+          mv "$RUNNER_TEMP/tracked-paths" "$RUNNER_TEMP/media-inventory/tracked-paths"
           mkdir "$RUNNER_TEMP/media-handoff"
 
       - name: Monitor the integration build
@@ -307,6 +300,9 @@ jobs:
         id: publish
         timeout-minutes: 15
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        env:
+          # Do not publish a separate archive of the private-source build logs.
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
         with:
           context: .
           file: game/deploy/Dockerfile
@@ -345,7 +341,10 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout-cone-mode: false
-          sparse-checkout: /game/deploy/
+          sparse-checkout: |
+            /game/deploy/
+            /game/assets.lock.json
+            /game/public/
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
         with:
           registry: ghcr.io
@@ -384,10 +383,10 @@ jobs:
           GHCR_PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TRACE7_GITLAB_PUSH_JSON: ${{ secrets.TRACE7_GITLAB_PUSH_JSON }}
         run: python3 -B game/deploy/mirror_release.py
-      - name: Fetch missing media files from the release commit
+      - name: Recover missing media from pinned sources
         if: steps.media-plan.outputs.checkout == 'true'
         env:
-          GH_MEDIA_SOURCE_TOKEN: ${{ github.token }}
+          TRACE7_SOURCE_R2: ${{ secrets.TRACE7_SOURCE_R2 }}
         run: python3 -B game/deploy/publish_media.py checkout
       - name: Publish and verify candidate assets
         id: static-publish

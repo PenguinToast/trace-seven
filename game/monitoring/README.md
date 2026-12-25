@@ -76,7 +76,7 @@ before reply delivery. Count a `replay` request in the operation histogram.
 
 For historical comparisons, the retired server could reuse a timeline,
 page cursor or verified position. Its `cached` and `incremental` reads
-appear in older windows. See the [original cache budgets](https://github.com/PenguinToast/trace-seven/blob/c000222a3400a4b81adbbe5a57e0e3623ea38587/game/monitoring/README.md#typescript-archive-caches).
+appear in older windows. See the [original cache budgets](https://github.com/PenguinToast/trace-seven/blob/e4fa1f8a4bb7c3ce829a0b7a81874d517c6153ce/game/monitoring/README.md#typescript-archive-caches).
 
 ### Queue and failures
 

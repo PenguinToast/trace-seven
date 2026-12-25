@@ -1,7 +1,6 @@
 """Verify the slim image's media in R2 before promoting it to production."""
 
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-import base64
 import hashlib
 import http.client
 from itertools import islice
@@ -9,7 +8,6 @@ import json
 import lzma
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tarfile
@@ -17,13 +15,15 @@ import time
 from xml.etree.ElementTree import ParseError
 
 from bundle_image import BundleError, DIGEST, manifest_proof, read_static_files
-from media_handoff import (BROWSER_LIMITS, STATIC_MIME, bounded_file, fingerprint, generated_bodies,
-                           git_path, manifest, read_handoff, verify, verify_source)
+from checkout_media import check_revision, git
+from media_handoff import (BROWSER_LIMITS, STATIC_MIME, bounded_file, checkout_path, fingerprint, generated_bodies,
+                           manifest, read_handoff, verify, verify_source)
 from media_limits import MAX_ASSETS, MAX_MANIFEST, MAX_PUBLIC_OBJECTS
 from media_store import PRIVATE, PUBLIC, Store
 from ready_record import read_record as read_recovery
 from release_sources import release_digests
 from push_release import release_client, run_number
+from source_assets import read_lock, sync
 
 
 # Last release that served lazy browser files only from the game pods.
@@ -191,7 +191,7 @@ def update(store, controls, raw, assets, index, missing, handoff, repo, run, att
             if key in generated:
                 continue
             item = assets[key]
-            body = bundles[key] if key in bundles else bounded_file(repo, git_path(item), item["size"])
+            body = bundles[key] if key in bundles else bounded_file(repo, checkout_path(item), item["size"])
             verify_source(body, item, index[key])
             yield key, body
         yield from generated_bodies(handoff, assets, index, generated)
@@ -224,26 +224,26 @@ def output(name, value):
         print(f"{name}={value}", file=f)
 
 
-def checkout_missing(repo, handoff, plan, sha, token):
-    # Sparse-checkout uses stdin. A first seed can exceed Linux's size limit for
-    # a single Actions input/env string. No checkout creds persist on disk.
+def checkout_missing(repo, handoff, plan, sha):
+    check_revision(repo, sha)
     _, assets, index = read_handoff(handoff)
-    patterns = sorted({"/" + git_path(assets[k]) for k in plan["missing"] if k in index and index[k]["git"]})
-    if not patterns:
+    files = {checkout_path(assets[k]): assets[k] for k in plan["missing"] if k in index and index[k]["git"]}
+    if not files:
         raise BundleError("Empty media checkout plan.")
-    if (not re.fullmatch("[a-f0-9]{40}", sha)
-            or subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"]).decode().strip() != sha
-            or subprocess.check_output(["git", "-C", repo, "remote", "get-url", "origin"]).decode().strip().lower()
-            not in ("https://github.com/penguintoast/trace-seven", "https://github.com/penguintoast/trace-seven.git")):
-        raise BundleError("Media source checkout is not the expected game revision.")
-    credential = base64.b64encode(("x-access-token:" + token).encode()).decode()
-    n = int(os.environ.get("GIT_CONFIG_COUNT", 0))
-    env = {**os.environ, "GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "http.https://github.com/.extraheader",
-           f"GIT_CONFIG_VALUE_{n}": "AUTHORIZATION: basic " + credential, "GIT_TERMINAL_PROMPT": "0"}
-    subprocess.run(["git", "-C", repo, "sparse-checkout", "set", "--no-cone", "--stdin"],
-                   input=("/game/deploy/\n" + "\n".join(patterns) + "\n").encode(), env=env,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=300)
-    print(f"Fetched {len(patterns)} media source paths at {sha[:12]}.")
+    pins = read_lock(repo)
+    selected = files.keys() & pins.keys()
+    for name in selected:
+        if any(files[name][k] != pins[name][k] for k in ("size", "sha256")):
+            raise BundleError("Media source differs from the release asset lock.")
+    # Icons and fonts still tracked in Git are already in the sparse checkout.
+    # Never accept an untracked local file as a substitute for a missing pin.
+    if len(selected) != len(files):
+        tracked = git(repo, "ls-tree", "-r", "--name-only", "-z", sha, "--", "game/public")
+        if files.keys() - selected - set(tracked.decode().split("\0")):
+            raise BundleError("Unpinned media source in the release handoff.")
+    if selected:
+        sync(repo, paths=selected)
+    print(f"Prepared {len(files)} media sources ({len(selected)} private) at {sha[:12]}.")
 
 
 def main(phase):
@@ -251,15 +251,14 @@ def main(phase):
     handoff, planfile = tmp / "media-handoff", tmp / "media-plan.json"
     repo = Path(os.environ["GITHUB_WORKSPACE"])
     if phase == "inventory":
-        # Transport hint only. Do not expose private release records or grant
-        # the build runner storage credentials. Plan rechecks R2 independently.
+        # Transport hint only. Keep release records and production storage
+        # credentials off the build runner. Plan rechecks R2 independently.
         keys = Store(PUBLIC).catalog()
         (tmp / "public-keys.txt").write_text("\n".join(keys) + "\n", encoding="ascii")
         print(f"Listed {len(keys)} public media keys.")
         return
     if phase == "checkout":
-        checkout_missing(repo, handoff, json.loads(planfile.read_text(encoding="utf-8")),
-                         os.environ["GITHUB_SHA"], os.environ.pop("GH_MEDIA_SOURCE_TOKEN"))
+        checkout_missing(repo, handoff, json.loads(planfile.read_text(encoding="utf-8")), os.environ["GITHUB_SHA"])
         return
     run = run_number(os.environ["GITHUB_RUN_NUMBER"])
     attempt = run_number(os.environ["GITHUB_RUN_ATTEMPT"])

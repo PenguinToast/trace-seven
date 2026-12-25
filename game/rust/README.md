@@ -22,8 +22,9 @@ seat-limited training features and reproducible throughput measurements.
 ## Local play
 
 Run from the repository root with a current stable Rust toolchain, SQLite
-development headers and PostgreSQL. The [game setup](../README.md#start)
-covers the assets. Cargo builds the server without Node. A built native
+development headers and PostgreSQL. Run `./assets sync` from the root
+before using Cargo directly. Catalog builds need the [pinned card data](../ASSETS.md).
+Cargo builds the server without Node. A built native
 binary needs the game files and PostgreSQL at runtime. Start it from
 `game/` with `DATABASE_URL` configured or use the local `./postgres run` wrapper.
 

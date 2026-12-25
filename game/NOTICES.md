@@ -1,4 +1,8 @@
-# npm dependency notices
+# License and dependency notices
+
+The [AGPL-3.0-only license](../LICENSE) covers the original Trace Seven source code. Dependencies and third-party works keep their own terms. The Barlow and Barlow Condensed fonts and their derivatives are covered by the [Barlow](public/barlow-OFL.txt) and [Barlow Condensed](public/barlowcondensed-OFL.txt) notices. See the [reference index](../reference/README.md) for the card and rules sources. Private storage does not change the rights to those materials.
+
+## npm dependencies
 
 The [lockfile](package-lock.json) records the version, integrity digest and declared license of each npm package used by Trace Seven. After `npm ci`, each package’s notice files are in its directory under `node_modules/`. Include the applicable licenses and notices when redistributing dependencies.
 

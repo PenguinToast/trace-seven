@@ -2,7 +2,7 @@
 
 [Current commands and responsive matrix](CHECKS.md) · [Earlier reports](CHECKS-archive.md)
 
-This section of the original test log ends with [build 268](https://github.com/PenguinToast/trace-seven/tree/11c045eef836ec4e8db4e7fd97fc89ebd10143de). The results describe the versions and test conditions at the time. See the current guides for supported commands and coverage requirements.
+This section of the original test log ends with [build 268](https://github.com/PenguinToast/trace-seven/tree/f62e3665bed6cf7eb3da144effcc038eeb5ebdc0). The results describe the versions and test conditions at the time. See the current guides for supported commands and coverage requirements.
 
 ## Explicit card references and reasons for blocked actions · December 19, 2026
 
