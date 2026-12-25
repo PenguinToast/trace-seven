@@ -129,6 +129,7 @@ impl Seat<'_> {
             None,
             BreachEstimate {
                 grip: self.hand.len() as i64,
+                clicks: self.clicks,
                 agenda: self.remote_forecast(site).map(|f| f.agenda),
                 arrival: Some(access::Funding {
                     cash: self.credits,

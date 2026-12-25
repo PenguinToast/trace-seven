@@ -198,6 +198,13 @@ impl Seat<'_> {
         if let Some(i) = rescue {
             self.propose(&mut plans, i, Value::new(0.), false);
         }
+        if !exposed
+            && awards.len() == 1
+            && let Some(wage) = score.as_ref().and_then(|s| self.secure_then_score(s))
+        {
+            // Same protected prize, with the missing defense funded.
+            plans.add(wage, awards[0].value().improved(1));
+        }
         for award in awards {
             let remains = award.denied <= 0
                 || near_win(&self.view.runner, self.archive_points(None) - award.denied);

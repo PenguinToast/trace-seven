@@ -331,6 +331,29 @@ fn empty_breach_reveals_which_of_two_paid_centrals_wins() {
 }
 
 #[test]
+fn an_open_central_secures_the_held_mill_before_risking_it_on_unknown_ice() {
+    let mut p = position(
+        json!({
+            "clicks":3,
+            "runner":{"credits":2,"hand":["data_leak_reversal","surfer"]},
+            "rig":["paparazzi","wireless_net_pavilion"],
+            "corp":{"identity":"jinteki_personal_evolution","credits":3,"hand":["hedge_fund"],
+                    "deck":["hedge_fund","fetal_ai","fetal_ai","house_of_knives","fetal_ai","hedge_fund"]},
+            "servers":[{"id":"hq","ice":["yagura"]},{"id":"rd","ice":[{"id":"yagura","rezzed":false}]}]
+        }),
+        json!({"yagura":2,"house_of_knives":1,"fetal_ai":3,"hedge_fund":3}),
+    );
+    assert_eq!(p.step().server.as_deref(), Some("archives"));
+    settle(&mut p);
+    assert_eq!(p.step().id, id("data_leak_reversal").ok());
+    settle(&mut p);
+    let deck = p.game.corp.deck.len();
+    assert_eq!(p.step().id, id("data_leak_reversal").ok());
+    settle(&mut p);
+    assert_eq!(p.game.corp.deck.len(), deck - 1);
+}
+
+#[test]
 fn an_unseen_mill_is_a_fresh_access_until_archives_is_breached() {
     let mut p = position(
         json!({"clicks":3,
@@ -361,6 +384,71 @@ fn an_unseen_mill_is_a_fresh_access_until_archives_is_breached() {
     let after = p.observe();
     p.memory.knowledge.observe(&after, ARCHITECT, true);
     assert_eq!(p.memory.knowledge.unseen_mills(), 0);
+}
+
+#[test]
+fn breach_random_mills_instead_of_milling_again_only_if_a_steal_is_payable() {
+    for bank in [1, 4] {
+        let mut p = position(
+            json!({
+                "clicks":6,
+                "runner":{"credits":bank,"hand":vec!["surfer";3]},
+                "rig":["data_leak_reversal","paparazzi"],
+                "corp":{"identity":BW,"hand":["hedge_fund"],
+                    "deck":["hedge_fund","hedge_fund","napd_contract","hedge_fund","hedge_fund",
+                        "napd_contract","napd_contract","fetal_ai","fetal_ai","fetal_ai"]},
+                "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+            }),
+            json!({"napd_contract":3,"fetal_ai":3,"hedge_fund":5,"ice_wall":2}),
+        );
+        for _ in 0..5 {
+            p.memory.knowledge.observe(&p.observe(), ARCHITECT, true);
+            p.choose(|a| a.kind == "ability" && a.id == id("data_leak_reversal").ok());
+            settle(&mut p);
+        }
+        p.memory.knowledge.observe(&p.observe(), ARCHITECT, true);
+        assert_eq!(p.memory.knowledge.unseen_mills(), 5);
+        let a = p.step();
+        if bank == 1 {
+            assert_ne!(a.server.as_deref(), Some("archives"));
+        } else {
+            assert_eq!(a.server.as_deref(), Some("archives"), "{a:?}");
+            settle(&mut p);
+            assert_eq!(p.game.runner.points, 2);
+            assert_eq!(p.game.runner.credits, 0);
+        }
+    }
+}
+
+#[test]
+fn a_direct_breach_can_cover_the_archives_traps_without_a_scored_run_hit() {
+    let mut p = position(
+        json!({
+            "clicks":8,
+            "runner":{"credits":2,"hand":vec!["surfer";3]},
+            "rig":["data_leak_reversal","paparazzi","hades_shard"],
+            "corp":{"identity":"jinteki_potential_unleashed","hand":["hedge_fund"],
+                "scored":[{"id":"house_of_knives","counters":{"agenda":1}}],
+                "deck":["shock","hedge_fund","fetal_ai","shock","hedge_fund","shock","hedge_fund",
+                    "house_of_knives","house_of_knives","fetal_ai","fetal_ai"]},
+            "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+        }),
+        json!({"shock":3,"house_of_knives":3,"fetal_ai":3,"hedge_fund":4,"ice_wall":2}),
+    );
+    for _ in 0..7 {
+        p.memory.knowledge.observe(&p.observe(), ARCHITECT, true);
+        p.choose(|a| a.kind == "ability" && a.id == id("data_leak_reversal").ok());
+        settle(&mut p);
+    }
+    p.game.phase = Phase::Response;
+    p.game.combine().unwrap();
+    let a = p.step();
+    assert_eq!(a.id, id("hades_shard").ok(), "{a:?}");
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+    assert!(p.game.runner.hand.is_empty());
+    assert!(p.game.winner.is_none());
+    assert_eq!(p.game.runner.clicks, 1);
 }
 
 #[test]

@@ -206,7 +206,14 @@ impl Seat<'_> {
                 return None;
             }
             let deny_outer = v.runner.passage.outer_ice_block || deny.is_some();
-            cash -= self.sweep_payment(site, v.corp.bad_pub, deny_outer, &mut false, &mut grip, plan.as_ref())?;
+            cash -= self.sweep_payment(
+                site,
+                v.corp.bad_pub,
+                deny_outer,
+                &mut false,
+                &mut grip,
+                plan.as_ref(),
+            )?;
         }
         if cash < 0 || clicks < 0 {
             return None;
@@ -268,7 +275,7 @@ impl Seat<'_> {
                 if self.rig().any(|p| p.id == a.id && !p.suppressed) {
                     return 11;
                 }
-                if rules(*a).is_some_and(reset) {
+                if rules(*a).is_some_and(|d| reset(d) || self.needs_sacrifice_shield(d)) {
                     return -35;
                 }
                 if printed(*a).is_some_and(|p| p.kind == Kind::Program) {

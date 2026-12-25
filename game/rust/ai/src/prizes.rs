@@ -167,6 +167,18 @@ pub(super) fn combinations(size: usize, draws: usize) -> f64 {
     (1..=draws.min(size - draws)).fold(1., |ways, i| ways * (size + 1 - i) as f64 / i as f64)
 }
 
+/// Sampling without replacement. The target can be a prize, a
+/// purchase above a threshold, or a card surviving random damage.
+pub(super) fn all_miss(size: usize, misses: usize, draws: usize) -> f64 {
+    debug_assert!(misses <= size);
+    if draws > misses {
+        return 0.;
+    }
+    (0..draws)
+        .map(|i| (misses - i) as f64 / (size - i) as f64)
+        .product()
+}
+
 /// Only rules attached to this server. Global modifiers leave play as
 /// soon as their source does, even during the same breach.
 #[derive(Default, Clone, Copy, Debug, PartialEq)]

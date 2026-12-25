@@ -55,6 +55,7 @@ struct BreachEstimate<'a> {
     operation: i64,
     install: Option<&'a Seen>,
     drawn: i64,
+    clicks: i64,
 }
 
 /// Quote one legal activation. A charged source can enter this turn's
@@ -278,6 +279,7 @@ impl Seat<'_> {
         if self.level == ARCHITECT
             && let Some(i) = self
                 .survive_pass()
+                .or_else(|| self.sacrifice_payment())
                 .or_else(|| self.encounter_tools())
                 .or_else(|| self.central_finish())
                 .or_else(|| self.denial_target())
@@ -1195,6 +1197,12 @@ impl Seat<'_> {
             || repeat && !(name == "archives" && self.memory.knowledge.unseen_mills() > 0)
         {
             0
+        } else if name == "archives"
+            && let Some(value) = self.milled_reward(site, breach)
+        {
+            // The known steal and the hidden sample share the same
+            // wallet. Never purchase two prizes with that balance.
+            (value - 10 * central_reward).max(0)
         } else {
             self.central_bonus(site, timely)
         };
@@ -2822,6 +2830,7 @@ impl Seat<'_> {
                     operation: self.denied_operation_value(breach, budget, tax),
                     install: setup.install,
                     drawn,
+                    clicks: after.clicks,
                 },
             )
         });
@@ -2882,10 +2891,16 @@ impl Seat<'_> {
         // even on empty Archives while a click remains to deploy it.
         if succeeds
             && after.clicks > 0
+            && after.grip > 0
             && matches!(success_site, "rd" | "hq" | "archives")
             && self.enables_mill(after.credits, after.clicks)
         {
-            value += 630;
+            // Compare the same two-click purchase across centrals.
+            // A possible access is a tiebreaker for a setup run, not
+            // another full reward on top of the installation. Prefer
+            // an open route to risking the held resource on ice.
+            let setup = if target.ice.is_empty() { 1100 } else { 1000 };
+            value = value.max(setup + value / 12);
         }
         if let Some(run) = plan.filter(|p| p.draw_on_success > 1) {
             let cover = self.access_cover(success_site, setup.draw);
@@ -3663,7 +3678,10 @@ impl Seat<'_> {
         {
             return value;
         }
-        if let Some(value) = self.mill_action(action) {
+        if let Some(value) = self
+            .mill_action(action)
+            .or_else(|| self.direct_milled_breach(action))
+        {
             return value;
         }
         if let Some(value) = self.replay_bid(action) {

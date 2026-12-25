@@ -144,6 +144,80 @@ impl Seat<'_> {
         self.sample_width(site, self.access_width(rd, quota, via), via, funds, clicks)
     }
 
+    /// Face-down cards taken from R&D were never chosen by the Corp.
+    /// Price one payable hit among all those cards, with the Archives
+    /// fees and hazards. Neither today's top card nor a known HQ slot
+    /// belongs in this sample.
+    pub(super) fn milled_reward(&self, site: &Server, breach: BreachEstimate<'_>) -> Option<i64> {
+        let width = self.memory.knowledge.unseen_mills();
+        if width == 0 || self.level != ARCHITECT || self.opponent.is_none() {
+            return None;
+        }
+        let mut funds = breach.arrival?;
+        funds.cards += breach.drawn - self.known_access_damage(site);
+        // Archives accesses the entire pile. A payable blind sample
+        // must leave room for the traps still possible there, including
+        // chosen discards. Never count a face-up trap twice.
+        if !self.flatline_blocked() {
+            let list = self.opponent?;
+            let hidden = self
+                .view
+                .corp
+                .discard
+                .iter()
+                .filter(|p| p.id.is_none())
+                .count();
+            let mut hits = Vec::new();
+            for &id in list.keys().filter(|id| id.card().kind != Kind::Agenda) {
+                let hit = self.single_access_damage(id, AccessSite::Archives, 0);
+                if hit > 0 {
+                    let copies = self.memory.knowledge.unlocated(list, id)?;
+                    hits.extend(std::iter::repeat_n(hit, copies.min(hidden)));
+                }
+            }
+            hits.sort_unstable_by(|a, b| b.cmp(a));
+            funds.cards -= hits.into_iter().take(hidden).sum::<i64>();
+        }
+        self.sample_width(site, width as i64, None, funds, breach.clicks)
+            .map(|sample| sample.reward)
+    }
+
+    /// A direct breach doesn't initiate a run. Use the same Archives
+    /// sample without ice, run-only damage or successful-run income.
+    pub(super) fn direct_milled_breach(&self, a: &Offer) -> Option<i64> {
+        let ability = a.direct_ability()?;
+        if self.view.phase != "action"
+            || self.view.run.is_some()
+            || a.click_cost != 0
+            || cost(a) != 0
+            || !matches!(ability.cost, Cost::TrashAndPay(0))
+            || ability.extra.is_some()
+            || !matches!(
+                ability.effects(),
+                [Effect::Breach {
+                    server: trace7_rules::cards::Central::Archives,
+                    ..
+                }]
+            )
+        {
+            return None;
+        }
+        let site = self.server("archives");
+        if !site.root.is_empty() {
+            return None;
+        }
+        let breach = BreachEstimate {
+            arrival: Some(super::access::Funding {
+                cash: self.credits,
+                cards: self.hand.len() as i64,
+                ..Default::default()
+            }),
+            clicks: self.clicks,
+            ..Default::default()
+        };
+        self.milled_reward(site, breach).map(route_rank)
+    }
+
     fn sample_width(
         &self,
         site: &Server,
@@ -152,14 +226,22 @@ impl Seat<'_> {
         funds: super::access::Funding,
         clicks: i64,
     ) -> Option<Sample> {
-        let rd = site.id == "rd";
-        let size = if rd {
+        let archives = site.id == "archives";
+        let rd = site.id == "rd" || archives;
+        let size = if archives {
+            self.view
+                .corp
+                .discard
+                .iter()
+                .filter(|p| p.id.is_none())
+                .count()
+        } else if rd {
             self.view.corp.deck.max(0) as usize
         } else {
             self.view.corp.hand_size
         };
         let width = size.min(width.max(0) as usize);
-        if width == 0 || !prizes::SiteTax::may_steal(&self.view.runner, false) {
+        if width == 0 || !prizes::SiteTax::may_steal(&self.view.runner, archives) {
             return None;
         }
         let k = &self.memory.knowledge;
@@ -176,10 +258,13 @@ impl Seat<'_> {
             return None;
         }
         let pool = self.prize_pool(site, bank, clicks, funds.cards)?;
+        if archives && pool.slots < width {
+            return None;
+        }
         let mut known = k.known_hq().take(if rd { 0 } else { size }).count();
         let mut good = pool.held_payable;
         let mut winners = pool.held_wins;
-        for id in k.rd_sample(if rd { width } else { 0 }) {
+        for id in k.rd_sample(if rd && !archives { width } else { 0 }) {
             known += 1;
             if id.card().kind == Kind::Agenda
                 && self
@@ -246,7 +331,13 @@ impl Seat<'_> {
         let prob = 1. - miss * (1. - pool.value(pile, pool.payable, width, pool.placed_payable));
         // A fresh non-prize gives information or a removal opportunity.
         // Closing pressure separately accounts for an imminent win.
-        let info = if rd { 125. } else { 100. } * fresh.sqrt();
+        let info = if archives {
+            0.
+        } else if rd {
+            125.
+        } else {
+            100.
+        } * fresh.sqrt();
         Some(Sample {
             pool,
             reward: (PAYABLE_HIT * prob + (1. - prob) * info).round() as i64,
@@ -976,16 +1067,28 @@ impl Seat<'_> {
         let mut held_payable = 0;
         let mut held_wins = 0;
         let mut held_blocks = 0;
+        let archives = site.id == "archives";
+        let wins_here =
+            |id| prize(id, archives).is_some_and(|n| near_win(&v.runner, n as i64 - point_tax));
         let affordable = |id| {
             budget.is_none_or(|(cash, clicks, grip)| {
                 self.future_steal(site, id)
                     .is_some_and(|(price, action, cards)| {
-                        price <= cash && action <= clicks && cards <= grip
+                        price <= cash
+                            && action <= clicks
+                            && cards <= grip
+                            && (!archives
+                                || wins_here(id)
+                                || self.flatline_blocked()
+                                || self.theft_hit(
+                                    id,
+                                    true,
+                                    &mut (clicks - action),
+                                    &mut (cash - price),
+                                ) <= grip - cards)
                     })
             })
         };
-        let wins_here =
-            |id| prize(id, false).is_some_and(|n| near_win(&v.runner, n as i64 - point_tax));
         let blocks_here =
             |id: PrintId| near_win(&v.corp, i64::from(id.card().points.unwrap_or_default()));
         if site.id == "hq" {

@@ -651,3 +651,70 @@ fn stage_a_long_agenda_concealed_if_three_funded_turns_can_shelter_it() {
         }
     }
 }
+
+#[test]
+fn defer_the_only_score_when_a_wage_secures_the_last_hq_prize_and_pays_for_the_finish() {
+    for (cash, breaker, corp_points, delays) in [
+        (3, None, 1, true),
+        (3, Some("corroder"), 1, false),
+        (3, Some("gordian_blade"), 1, false),
+        (4, None, 1, false),
+        (3, None, 5, false),
+    ] {
+        let mut t = Office::standard();
+        t.game.goal = 7;
+        t.game.corp.points = corp_points;
+        t.game.runner.points = 5;
+        t.game.corp.credits = cash;
+        t.game.corp.clicks = 1;
+        let hq = t.put("wall_of_static", "hq");
+        t.add("offworld_office");
+        let wall = t.live("enigma", "new");
+        let prize = t.put("global_food_initiative", &t.site(wall));
+        t.game.piece_mut(prize).unwrap().advancement = 4;
+        t.own = pool(&[
+            ("hedge_fund", 8),
+            ("wall_of_static", 1),
+            ("enigma", 1),
+            ("offworld_office", 1),
+            ("global_food_initiative", 1),
+        ]);
+        if let Some(p) = breaker {
+            t.rig(p);
+        }
+        let runner_turn = |o: &Office| o.game.side == Runner && o.observe().phase == "action";
+        if delays {
+            // Play out the competing continuation on the same position.
+            let state = t.game.clone();
+            let memory = t.memory.clone();
+            t.apply(Action::Advance(prize));
+            t.ai_both_until(14, runner_turn);
+            assert!(t.scored(prize));
+            t.apply(Action::Run("hq".into()));
+            t.ai_both_until(36, |o| o.game.winner.is_some());
+            assert_eq!(t.game.winner, Some(Runner));
+            t.game = state;
+            t.memory = memory;
+        }
+        let step = t.act();
+        if !delays {
+            assert_eq!(step.kind, "advance", "{cash} {breaker:?} {corp_points}");
+            assert_eq!(t.step().kind, "score");
+            continue;
+        }
+        assert_eq!(step.kind, "credit");
+        t.ai_both_until(12, runner_turn);
+        t.apply(Action::Run("hq".into()));
+        t.ai_both_until(24, |o| {
+            o.game.side == trace7_rules::Side::Corp
+                && o.observe()
+                    .offers
+                    .iter()
+                    .any(|a| a.kind == "rez" && a.card == o.handle(hq))
+        });
+        assert_eq!(t.step().kind, "rez");
+        t.ai_both_until(95, |o| o.scored(prize));
+        assert!(t.scored(prize));
+        assert_eq!(t.game.runner.points, 5);
+    }
+}

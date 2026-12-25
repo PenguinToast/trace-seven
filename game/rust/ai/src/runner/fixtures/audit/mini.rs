@@ -320,6 +320,37 @@ fn face_down(t: &mut Office) -> Uid {
     t.game.piece_mut(uid).unwrap().faceup = false;
     uid
 }
+
+#[test]
+fn keep_the_shield_and_pay_separate_off_run_hits_with_expendable_installs() {
+    let mut t = rig(Some(APEX));
+    t.game.runner.hand.clear();
+    let shield = t.rig("heartbeat");
+    let tool = t.rig("endless_hunger");
+    let a = face_down(&mut t);
+    let b = face_down(&mut t);
+    t.live("bio_ethics_association", "new");
+    t.live("bio_ethics_association", "new");
+    t.game.active = Corp;
+    t.game.side = Corp;
+    t.game.serial += 1;
+    t.game.phase = Phase::Start;
+    // The Corp sees the expendable installs without their titles.
+    // One shield can protect one card from each distinct hit.
+    let view = t.observe();
+    assert_eq!(Seat::new(&view, &t.memory, t.context()).net_guard(2), 1);
+    finish(&mut t, Runner, 80);
+    assert!(t.game.winner.is_none());
+    for uid in [shield, tool] {
+        assert!(t.game.rig.iter().any(|p| p.uid == uid));
+    }
+    for uid in [a, b] {
+        assert!(t.game.runner.discard.iter().any(|p| p.uid == uid));
+    }
+    let view = t.observe();
+    assert_eq!(Seat::new(&view, &t.memory, t.context()).net_guard(1), 0);
+}
+
 #[test]
 fn use_the_stack_for_break_payments_without_spending_another_click() {
     let mut t = rig(Some(APEX));

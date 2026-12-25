@@ -68,7 +68,7 @@ pub(super) struct Line<'a> {
     /// Only the chosen scoring line can remove agendas from Archives.
     pub recycle: u8,
     pub remaining_bank: i64,
-    hq: Option<usize>,
+    pub(super) hq: Option<usize>,
     /// The review lane records the exact physical offers in the search,
     /// without increasing the live scoring loop's allocation cost.
     #[cfg(test)]

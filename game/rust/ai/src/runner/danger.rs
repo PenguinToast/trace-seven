@@ -229,7 +229,7 @@ impl Seat<'_> {
             c.hand_size.saturating_sub(k.known_hq().count()) + usize::from(k.top().is_none());
         let mut copies = 0;
         if self.possible_net_reply(left, bank, false, |id| {
-            let known = k.known_hq().chain(k.top()).any(|p| p == id);
+            let known = k.known_after_draw().any(|p| p == id);
             if !known {
                 copies += k.unlocated(list, id).unwrap_or_default();
             }

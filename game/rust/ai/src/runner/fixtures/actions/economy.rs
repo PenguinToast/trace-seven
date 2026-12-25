@@ -136,6 +136,22 @@ fn an_upcoming_purchase_and_steal_share_the_bank_used_to_price_denial() {
 }
 
 #[test]
+fn replacing_the_grip_spent_on_a_theft_rules_out_later_wages() {
+    for (prize, time_to_earn) in [("priority_requisition", true), ("obokata_protocol", false)] {
+        let mut p = access_position(json!({
+            "clicks":2, "runner":{"credits":9, "hand":vec!["inti";5], "deck":vec!["magnum_opus";8]}
+        }));
+        p.game.runner.deck.truncate(8);
+        p.own = List::from([(id("inti").unwrap(), 5), (id("magnum_opus").unwrap(), 8)]);
+        p.opponent = List::from([(id(prize).unwrap(), 9), (id("hedge_fund").unwrap(), 41)]);
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.cash_reserve(), 5);
+        assert_eq!(s.cash_price(9, 1) < 1., time_to_earn);
+    }
+}
+
+#[test]
 fn economic_options_count_the_best_funded_hit_and_subtract_the_best_held_payout() {
     let mut stack = vec!["sure_gamble", "sure_gamble"];
     stack.extend(BLANKS);

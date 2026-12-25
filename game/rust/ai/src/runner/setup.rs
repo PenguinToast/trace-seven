@@ -283,6 +283,14 @@ impl Seat<'_> {
             // A copy on another ice cannot cover this host. Retain it
             // like a breaker for a known defense until the gap closes.
             100
+        } else if self.level == ARCHITECT
+            && Self::tagged_mill(d)
+            && self.view.runner.tagged()
+            && self.mill_installed()
+        {
+            // A tagged copy can be trashed with a basic Corp click.
+            // Keep a replacement without buying two repeatable tools.
+            90
         } else if self.installed(&card.id) && !a.id.is_some_and(|id| self.stacks_engine(id, d)) {
             0
         } else if let Some(priority) = a.id.and_then(|id| self.directive_value(id, false)) {
@@ -643,8 +651,7 @@ impl Seat<'_> {
             || self
                 .memory
                 .knowledge
-                .known_hq()
-                .chain(self.memory.knowledge.top())
+                .known_after_draw()
                 .filter_map(|t| definition(t)?.trace)
                 .any(|t| helps(t.base));
         contested.then_some(58)
@@ -709,6 +716,9 @@ impl Seat<'_> {
     pub(super) fn stacks_engine(&self, id: PrintId, d: &Definition) -> bool {
         let face = id.card();
         self.widens_access(face, d)
+            || !face.unique
+                && d.modifiers.contains(&Modifier::ProtectOtherResources)
+                && self.mill_component(id, d).is_some()
             || self.level == ARCHITECT && !face.unique && economy::loaded_income(id)
             || !face.unique
                 && (self.level == ARCHITECT || d.hosted_credits.is_some())

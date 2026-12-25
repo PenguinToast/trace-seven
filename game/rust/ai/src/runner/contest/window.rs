@@ -301,7 +301,7 @@ impl Seat<'_> {
                     budget.ready(id, need, corp.credits) * (points as f64 + premium)
                 };
                 if install {
-                    for id in knowledge.known_hq().chain(knowledge.top()) {
+                    for id in knowledge.known_after_draw() {
                         if id.card().kind == Kind::Agenda {
                             high = high
                                 .max(grade(id, self.estimated_requirement(id, budget.discount)));

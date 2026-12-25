@@ -444,9 +444,7 @@ impl Seat<'_> {
         let all_miss = if rd {
             f64::from(misses == size)
         } else {
-            (0..width as usize)
-                .map(|i| misses.saturating_sub(i) as f64 / (size - i) as f64)
-                .product::<f64>()
+            prizes::all_miss(size, misses, width as usize)
         };
         let discount = if sample.is_some() {
             0

@@ -245,12 +245,25 @@ impl Seat<'_> {
             return 0;
         }
         let mut free = 0;
+        let mut sacrifices = 0;
         let mut paid = Vec::new();
         for offer in self.prevention_offers(Damage::Net, amount as usize, false, during_run) {
             use prevention::Cost::*;
             let limit = offer.limit.min(u32::MAX as usize) as i64;
             match offer.cost {
                 Free | Power => free += limit,
+                // Do not also spend a break payment on prevention in
+                // a projected run. Allow one use per physical shield
+                // when no more attacks can consume the same stock.
+                TrashInstalled
+                    if !during_run
+                        && self.view.run.is_none()
+                        && (self.view.active.is_corp() || self.view.runner.clicks == 0)
+                        && sacrifices < self.sacrifice_supply() =>
+                {
+                    free += limit.min(amount);
+                    sacrifices += 1;
+                }
                 Trash => free += limit.min(amount),
                 Credits(price) if price > 0 => paid.push((i64::from(price), limit, 1)),
                 PayToKeep(price) if price > 0 => {

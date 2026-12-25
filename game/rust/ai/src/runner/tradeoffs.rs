@@ -183,6 +183,64 @@ impl Seat<'_> {
             return None;
         }
         let stack = self.remaining_stack()?;
+        let (first_buy, later_buy, held) = self.purchase_budget(&stack);
+        // Price each central separately. Avoid saving an uncapped
+        // amount for a stop with no visible answer. This estimate
+        // omits unrevealed ice, expiring aids and conditional income.
+        let mut visit = 0;
+        let mut repeat: Option<i64> = None;
+        let mut downtime = 0;
+        let hit = self.start_damage();
+        let unavoidable = (hit - self.net_guard(hit)).max(0);
+        let recovery = [self.basic_cards(2), self.basic_cards(3)];
+        for site in self
+            .view
+            .servers
+            .iter()
+            .filter(|s| matches!(s.id.as_str(), "hq" | "rd"))
+        {
+            let Some(price) = self.passage_reserve(site) else {
+                continue;
+            };
+            let (fee, delay) = runs::entry_fees(self.view, site, true, true);
+            let k = &self.memory.knowledge;
+            let stakes = corp
+                .keys()
+                .filter(|id| id.card().kind == Kind::Agenda)
+                .filter(|&&id| {
+                    k.unlocated(corp, id).is_some_and(|n| n > 0)
+                        || if site.id == "rd" {
+                            k.rd_sample(usize::MAX).any(|p| p == id)
+                        } else {
+                            k.known_after_draw().any(|p| p == id)
+                        }
+                })
+                .filter_map(|&id| self.future_steal(site, id));
+            let mut steal = 0;
+            for (credits, clicks, cards) in stakes {
+                // Two draws between visits can both replace grip
+                // and reveal a purchase. Any further recovery
+                // competes with earning, as do paid access clicks.
+                let losses = cards + unavoidable + i64::from(held);
+                let draws = recovery.iter().position(|&n| n >= losses).unwrap_or(2) as i64;
+                downtime = downtime.max(delay + clicks + draws);
+                steal = steal.max(credits);
+            }
+            let cost = fee + (price + steal - self.view.corp.bad_pub).max(0);
+            visit = visit.max(cost);
+            repeat = Some(repeat.map_or(cost, |n| n.min(cost)));
+        }
+        // Before the second attack the Runner can choose a cheaper
+        // central and replace two wages with installed income. The
+        // same account cannot pay two withdrawals beyond its stock.
+        let refill = (self.contest_bank((2 - downtime).max(0)) - self.view.runner.credits).max(0);
+        let later = (later_buy + repeat.unwrap_or_default() - refill).max(0);
+        Some((first_buy + visit, later))
+    }
+
+    /// Printed costs of the most expensive purchase in two draws
+    /// with and without access to the current hand.
+    fn purchase_budget(&self, stack: &List) -> (i64, i64, bool) {
         let reserve_for = |id: PrintId| {
             let c = id.card();
             let price = c.cost.unwrap_or_default().clamp(0, 20) as usize;
@@ -199,7 +257,7 @@ impl Seat<'_> {
             .max()
             .unwrap_or_default();
         let mut prices = [0; 21];
-        for (&id, &n) in &stack {
+        for (&id, &n) in stack {
             prices[reserve_for(id)] += n as usize;
         }
         let deck = self.view.runner.deck.max(0) as usize;
@@ -213,68 +271,30 @@ impl Seat<'_> {
         // cheaper threshold and cannot be drawn a second time.
         for (i, &n) in prices.iter().enumerate().take(20) {
             cheap += n;
-            let chance = 1.
-                - (0..draws)
-                    .map(|j| cheap.saturating_sub(j) as f64 / (deck - j) as f64)
-                    .product::<f64>();
+            let chance = 1. - crate::prizes::all_miss(deck, cheap, draws);
             expected += chance;
             if i >= held {
                 highest += chance;
             }
         }
-        // Price each central separately. Avoid saving an uncapped
-        // amount for a stop with no visible answer. This estimate
-        // omits unrevealed ice, expiring aids and conditional income.
-        let mut visit = 0;
-        let mut repeat: Option<i64> = None;
-        for site in self
-            .view
-            .servers
-            .iter()
-            .filter(|s| matches!(s.id.as_str(), "hq" | "rd"))
-        {
-            let mut price = 0;
-            let mut blocked = false;
-            for ice in site.ice.iter().filter(|ice| ice.rezzed) {
-                let layer = self.quoted_layer(ice, BreakGoal::Access);
-                if layer.is_none() && ice.subs.iter().any(|row| row.effect.end == Some("run")) {
-                    blocked = true;
-                    break;
-                }
-                price += layer
-                    .unwrap_or_else(|| LayerCost::enter(ice))
-                    .with_pool(crate::tolls::passing(site))
-                    .ordinary(0);
+        (highest.ceil() as i64, expected.ceil() as i64, held > 0)
+    }
+
+    /// Ignore unanswerable stops when pricing liquidity. A legal
+    /// route can still differ through expiring aids or grip payments.
+    fn passage_reserve(&self, site: &Server) -> Option<i64> {
+        let mut price = 0;
+        for ice in site.ice.iter().filter(|ice| ice.rezzed) {
+            let layer = self.quoted_layer(ice, BreakGoal::Access);
+            if layer.is_none() && ice.subs.iter().any(|row| row.effect.end == Some("run")) {
+                return None;
             }
-            if blocked {
-                continue;
-            }
-            let (fee, _) = runs::entry_fees(self.view, site, true, true);
-            let k = &self.memory.knowledge;
-            let steal = corp
-                .keys()
-                .filter(|id| id.card().kind == Kind::Agenda)
-                .filter(|&&id| {
-                    k.unlocated(corp, id).is_some_and(|n| n > 0)
-                        || if site.id == "rd" {
-                            k.rd_sample(usize::MAX).any(|p| p == id)
-                        } else {
-                            k.known_hq().chain(k.top()).any(|p| p == id)
-                        }
-                })
-                .filter_map(|&id| self.future_steal(site, id).map(|p| p.0))
-                .max()
-                .unwrap_or_default();
-            let cost = fee + (price + steal - self.view.corp.bad_pub).max(0);
-            visit = visit.max(cost);
-            repeat = Some(repeat.map_or(cost, |n| n.min(cost)));
+            price += layer
+                .unwrap_or_else(|| LayerCost::enter(ice))
+                .with_pool(crate::tolls::passing(site))
+                .ordinary(0);
         }
-        // Before the second attack the Runner can choose a cheaper
-        // central and replace two wages with installed income. The
-        // same account cannot pay two withdrawals beyond its stock.
-        let refill = (self.contest_bank(2) - self.view.runner.credits).max(0);
-        let later = (expected.ceil() as i64 + repeat.unwrap_or_default() - refill).max(0);
-        Some((highest.ceil() as i64 + visit, later))
+        Some(price)
     }
 
     pub(super) fn cash_goal(&self) -> i64 {
@@ -367,11 +387,7 @@ impl Seat<'_> {
         // increase the chance of retaining a play after random damage.
         let n = self.hand.len();
         let retained = n.min(grip as usize);
-        let survives = |eligible: usize| {
-            1. - (0..eligible)
-                .map(|k| (n - retained).saturating_sub(k) as f64 / (n - k) as f64)
-                .product::<f64>()
-        };
+        let survives = |eligible: usize| 1. - crate::prizes::all_miss(n, n - retained, eligible);
         0.75 * (survives(delayed) + survives(misses_turn))
     }
 

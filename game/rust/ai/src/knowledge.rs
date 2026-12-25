@@ -385,6 +385,12 @@ impl Knowledge {
             .filter(|p| p.card().side == Side::Corp)
     }
 
+    /// Known copies available through the next mandatory draw if
+    /// nothing changes the deck order or removes them first.
+    pub(super) fn known_after_draw(&self) -> impl Iterator<Item = PrintId> + '_ {
+        self.known_hq().chain(self.top())
+    }
+
     pub(super) fn depths(&self) -> &[Option<PrintId>] {
         &self.shown_cards.top
     }

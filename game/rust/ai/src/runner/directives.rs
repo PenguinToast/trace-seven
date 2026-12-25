@@ -50,6 +50,25 @@ pub(super) fn sacrifice(d: &Definition) -> bool {
     })
 }
 
+/// A persistent shield can use the same installed cards as a breaker.
+/// Probe the printed payment, independently of the ability label.
+fn sacrifice_shield(d: &Definition) -> bool {
+    use trace7_rules::cards::{behavior::Damage, prevention};
+    d.prevention.is_some_and(|prevent| {
+        prevent(prevention::Facts {
+            kind: Damage::Net,
+            first: true,
+            remaining: 1,
+            power: 0,
+            funds: 0,
+            copies: 1,
+            access: false,
+            during_run: false,
+        })
+        .is_some_and(|o| o.cost == prevention::Cost::TrashInstalled)
+    })
+}
+
 /// A visible replacement leaves the same card facedown for a later
 /// payment. Never consult the print of a facedown card.
 fn sacrifice_uses(p: &Seen) -> usize {
@@ -88,10 +107,20 @@ impl Seat<'_> {
                 if *n > 1 && i64::from(*n) <= self.view.runner.deck)
     }
 
+    pub(super) fn needs_sacrifice_shield(&self, d: &Definition) -> bool {
+        self.level == ARCHITECT
+            && sacrifice_shield(d)
+            && (self.start_damage() > 0 || self.score_exposure() > 0 || self.net_reply(0, true))
+    }
+
+    fn sacrifice_consumer(&self, d: &Definition) -> bool {
+        sacrifice(d) || self.needs_sacrifice_shield(d)
+    }
+
     pub(super) fn sacrifice_install(&self, d: &Definition) -> Option<i64> {
         let supplier = |d: &Definition| d.abilities.iter().any(|a| self.supplies_sacrifices(a));
-        if sacrifice(d) {
-            // Grip and installed-card payments can cover disjoint rows.
+        if self.sacrifice_consumer(d) {
+            // Prefer an available payment or a live source of new ones.
             return (self.sacrifice_supply() > 0
                 || self
                     .rig()
@@ -108,9 +137,15 @@ impl Seat<'_> {
             .rig()
             .filter(|p| !p.suppressed)
             .filter_map(rules)
-            .any(sacrifice);
-        (self.sacrifice_supply() < 2 && (live || self.hand.iter().filter_map(rules).any(sacrifice)))
-            .then_some(if live { 80 } else { 66 })
+            .any(|d| self.sacrifice_consumer(d));
+        (self.sacrifice_supply() < 2
+            && (live
+                || self
+                    .hand
+                    .iter()
+                    .filter_map(rules)
+                    .any(|d| self.sacrifice_consumer(d))))
+        .then_some(if live { 80 } else { 66 })
     }
 
     /// Keep the supplier's passive effects while two or more fuel
@@ -133,11 +168,11 @@ impl Seat<'_> {
                 .rig()
                 .filter(|p| !p.suppressed)
                 .filter_map(rules)
-                .any(sacrifice))
+                .any(|d| self.sacrifice_consumer(d)))
         .then_some(offer)
     }
 
-    pub(in crate::runner) fn sacrifice_supply(&self) -> usize {
+    pub(crate) fn sacrifice_supply(&self) -> usize {
         self.view.rig.iter().map(sacrifice_uses).sum()
     }
 
@@ -231,18 +266,33 @@ impl Seat<'_> {
         total == 0 || 2 * payable > total || near_win(&self.view.runner, 3)
     }
 
+    /// Both a paid break and damage prevention can request an
+    /// installed card. The latter can happen outside a run. Keep
+    /// the source when disposable cards can pay for further uses.
+    pub(super) fn sacrifice_payment(&self) -> Option<usize> {
+        let v = self.view;
+        let source = v.focus.as_ref()?;
+        let d = rules(source)?;
+        if !(sacrifice_shield(d) || sacrifice(d) && v.run.is_some()) {
+            return None;
+        }
+        v.offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.kind == "select" && a.prevention_cost.is_none())
+            .filter_map(|(i, a)| {
+                let p = v.rig.iter().find(|p| Some(&p.uid) == a.card.as_ref())?;
+                let uses = sacrifice_uses(p);
+                (uses > 0 && p.uid != source.uid).then_some((uses, i))
+            })
+            .max_by_key(|&(uses, _)| uses)
+            .map(|(_, i)| i)
+    }
+
     pub(super) fn encounter_tools(&self) -> Option<usize> {
         let v = self.view;
         let run = v.run.as_ref()?;
         let ice = run.ice.as_ref()?;
-        if v.focus.as_ref().and_then(rules).is_some_and(sacrifice) {
-            return v.offers.iter().position(|a| {
-                a.kind == "select"
-                    && v.rig
-                        .iter()
-                        .any(|p| sacrifice_uses(p) > 0 && a.card.as_ref() == Some(&p.uid))
-            });
-        }
         if let Some(trace) = v.focus.as_ref().and_then(rules).and_then(|d| d.trace)
             && matches!(trace.failure, [Effect::BypassEncounter])
             && v.offers.iter().any(|a| a.answer.is_some())

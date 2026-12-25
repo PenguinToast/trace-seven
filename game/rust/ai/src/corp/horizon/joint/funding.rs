@@ -132,4 +132,110 @@ impl Seat<'_> {
         let after = loss(raised, 0, 0, None)?;
         (before > after).then_some((wage, before - after))
     }
+
+    /// Compare an immediate staged score with funding a central defense
+    /// and making the last paid advance next turn. No new installs, HQ
+    /// transactions, or guessed grants in either continuation.
+    pub(in crate::corp) fn secure_then_score(&self, line: &score::Line<'_>) -> Option<usize> {
+        use trace7_rules::cards::{Cost, Event, effects};
+        let c = &self.view.corp;
+        if self.opponent.is_none()
+            || c.deck <= 1
+            || self.archive_points(None) > 0
+            || line.recycle != 0
+            || self.view.offers[line.action].kind != "advance"
+            || line.quality.3 != 0
+            || line.hq? != self.hand.len()
+        {
+            return None;
+        }
+        let mut staged = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| s.root.iter().filter(agenda).map(move |p| (s, p)));
+        let (room, prize) = staged.next()?;
+        let id = prize.id?;
+        let d = rules(prize)?;
+        let gain = line.quality.0;
+        // Exactly enough paid advances to score, leaving no excess
+        // counter to spend on an overadvance ability.
+        let excess = d.scoring.is_some_and(|s| s.overadvance.is_some())
+            && d.abilities
+                .iter()
+                .all(|a| matches!(a.cost, Cost::Agenda(_)));
+        if staged.next().is_some()
+            || prize.uid != line.target
+            || left(prize) != self.clicks
+            || gain <= 0
+            || Some(gain) != id.card().points.map(i64::from)
+            || d.requirement.is_some()
+            || !d.modifiers.is_empty()
+            || schedule::mandatory_draw(prize) > 0
+            || d.scoring.is_some_and(|s| s.cost_restriction.is_some())
+            || !excess
+                && (!d.abilities.is_empty()
+                    || effects(id, Event::Scored).any(|e| e.credit_gain().is_none()))
+        {
+            return None;
+        }
+        let prior = Bank {
+            credits: line.remaining_bank,
+            ..self.bank()
+        }
+        .scored(id, 0)
+        .credits;
+        let (i, wage) = self
+            .view
+            .offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.kind != "play" && self.joint_income(a))
+            .max_by_key(|&(i, a)| (self.cash_gain(a), Reverse(i)))?;
+        // Debit every spare advance now. Even with zero cash after
+        // rezzing, one wage and one advance fit next turn.
+        let ready = self.credits + self.cash_gain(wage) - (self.clicks - 1);
+        let sites = [self.server("hq"), self.server("rd")];
+        if ready <= prior || !sites.iter().any(|s| self.guard(s, ready).paid > prior) {
+            return None;
+        }
+        let cover = self.scoring_guard(room, self.guard(room, ready), ready);
+        if self.can_contest(room, id, cover) {
+            return None;
+        }
+        let mut reserve = cover.paid;
+        let mut now = 0_f64;
+        let mut later = 0.;
+        for site in sites {
+            if site.id == "hq" && !self.hand.iter().any(agenda) {
+                continue;
+            }
+            let wall = self.coverage_after(site, ready, None);
+            reserve += wall.paid;
+            if reserve > ready {
+                return None;
+            }
+            // Only count a threat the added money can actually affect.
+            // Mixed payments or partial samples are too weak to defer.
+            let open = self.guard(site, prior);
+            if wall.paid > prior
+                && !open.stop
+                && self
+                    .central_prizes(site, 0, 0, None)
+                    .is_some_and(|p| p.ends > 0. && !p.partial && p.payment.is_none())
+            {
+                now = now.max(self.funded_central_win(site, open, prior, None, None)?);
+            }
+            later += self.funded_central_win(site, wall, ready, None, None)?;
+        }
+        if later >= now {
+            return None;
+        }
+        // Charge any theft of the deferred score as a loss too. Require
+        // more surviving progress even at half value for the later award.
+        later += self.reveal_risk(room, Layer::Current, ready, 0, prize);
+        let fast = (c.points + gain) as f64 * (1. - now);
+        let hold = (c.points as f64 + 0.5 * gain as f64) * (1. - later.min(1.));
+        (hold > fast).then_some(i)
+    }
 }

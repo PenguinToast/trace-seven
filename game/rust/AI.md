@@ -169,6 +169,18 @@ compare funding existing defenses with buying another layer. Check
 whether the Runner could still contest that objective with its
 visible tools. Budget rezzes and advances from the same pool.
 
+When the sole score needs all remaining clicks for paid advances, Hard
+can [earn first](ai/src/corp/horizon/joint/funding.rs) to keep a central
+defense affordable. Reserve the money for both centrals and the room
+together. Allow a wage and the final advance next turn. Compare the
+points held after an immediate score with progress after waiting,
+discounting the deferred award by half. Weight both by the estimated
+chance of surviving the reply. Require a winning central steal at
+stake and count any theft of the deferred agenda as a loss. This
+conservative comparison covers plain scores with a known HQ sample.
+Hidden answers, mandatory discards and later actions can change the
+outcome. An immediate win always takes priority.
+
 In fixed Hard Skirmish, both seats can compare plans before locating
 enough agendas to win. Keep three questions separate.
 
@@ -289,6 +301,15 @@ access, compare that shortfall with the chance of a lethal reply.
 Charge the larger cost once if the Runner takes the hit without
 stealing. A successful theft already prices its own payment.
 
+[Breaks and prevention](ai/src/runner/directives.rs) that consume
+an installed card share a selector and an estimate of remaining
+expendable cards. A replacement that stays installed facedown can
+pay again. Keep the shield and replenish supplies when net damage
+is plausible. In the off-run forecast, both seats count at most
+one use per shield, limited by available stock and only after the
+last opportunity to pay for a break. This can undercount protection
+across separate hits. Recheck the rig after each actual payment.
+
 A [paid trash](ai/src/runner/access.rs) carries damage from active
 observers to the next card in an ordered breach, even for trashing
 from a pile. The departing observer fires before removal. Later trashes
@@ -313,10 +334,14 @@ With a complete Runner stack estimate and an open Corp list, the
 [reserve for uncommitted credits](ai/src/runner/tradeoffs.rs)
 leaves room for a purchase and a central breach. It estimates the
 largest printed price in grip or in two draw actions and includes
-visible passage costs and a possible steal fee. A later visit can take
-the cheaper route and replenish cash with two actions. Drawing, earning,
-trashing and tolerating harm use this estimate when pricing ordinary
-credits. It can overvalue unused expensive cards and omits hidden ice
+visible passage costs and a possible steal fee. Let a later visit take
+the cheaper route. Two draws can also replace cards lost to a purchase,
+theft and a known start hit. If more recovery is needed, it competes
+with the two actions available for income, as do extra clicks spent on
+entry or theft. Drawing, earning, trashing and tolerating harm use
+this estimate when pricing ordinary credits. Taking the largest cash
+cost and time loss separately can overestimate the reserve. The
+estimate can also overvalue unused expensive cards and omits hidden ice
 and some restricted payments. The ordered schedules still check the
 actual purchases and payments before recommending a sequence.
 
@@ -326,6 +351,13 @@ and likely installations. A higher expected agenda count in HQ leaves
 fewer copies for the other locations. When enough slots remain to
 identify chosen discards, their estimated agenda odds are one third
 those of a random unseen card. Blind mills retain the deck odds.
+When the Runner can identify cards moved unseen from R&D to Archives,
+the [breach estimate](ai/src/runner/closing.rs) prices the chance of
+one affordable steal across all of them. It reserves grip for known
+hits and the largest trap hits the remaining hidden slots could hold.
+That conservative reserve can miss a profitable risk. A free ability
+that trashes its source to breach Archives with an empty root uses
+the same estimate without paying for a run or earning run rewards.
 These assumptions can fail against a Corp that bluffs or routinely
 discards agendas. HQ breaches can revisit
 known misses. Confirmed payable winners keep their actual share of the hand
@@ -383,6 +415,10 @@ offer. Return its legal first action and the payoff from the search
 that verified the budget. Keep the assumptions about uncertain
 replies with that search. For example, both seats recognize the
 same [repeatable tagged ability](ai/src/runner/exhaustion.rs).
+If a central success unlocks the held resource, compare routes with
+enough grip, credits and clicks left to install it. Favor an open
+central when the main reward is the installation. Once tagged, a
+backup in grip or another disposable guard can keep the engine running.
 The [Corp](ai/src/corp/attrition.rs) estimates what removing it
 prevents given the cards left in R&D, access to Archives and the
 cost to get through resource protection. The Runner checks how
