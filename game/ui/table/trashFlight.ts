@@ -1,3 +1,4 @@
+import type { AccessDeparture } from './accessPull.ts'
 import type { CardLoss } from './cardLoss.ts'
 import { readLosses, recapLosses, revealLoss } from './lossMotion.ts'
 import { msg, serverName } from '../../engine/messages.ts'
@@ -123,7 +124,7 @@ function raisedCard(slot: HandSlot, mat: DOMRect, far: boolean) {
 }
 
 export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: CardLoss[], before: View, after: View, positions: Map<string, DOMRect>,
-  cardArt: Artwork, payment?: ReturnType<typeof handPicks>) {
+  cardArt: Artwork, payment?: ReturnType<typeof handPicks>, departure?: AccessDeparture) {
   const table = document.querySelector<HTMLElement>('.table')!
   const arena = table.querySelector<HTMLElement>('.arena')!
   if (document.documentElement.classList.contains('still')) {
@@ -146,6 +147,8 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
     const slot = handLoss(e, before, positions, payment)
     if (slot) departing.set(e, slot)
   }
+  if (departure?.event.kind === 'trash' && events.includes(departure.event))
+    departing.set(departure.event, departure.slot)
   const start = () => {
     const stage = measureFlightMat(arena), mat = stage.box
     const overlay = cardFlight('trashFlight')
@@ -165,7 +168,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
         losses.rd += e.rd
       }
       const archives = side === 'corp' ? named : []
-      const single = archives.length === 1 && losses.rd + batch.filter(e => e.zone === 'deck').length === 1
+      const single = !batch.some(e => e.zone === 'deck' && departing.has(e)) && archives.length === 1 && losses.rd + batch.filter(e => e.zone === 'deck').length === 1
       const lost = losses.hq + losses.rd
       const sites = lost ? sabotageSites(table, mat, pile) : undefined
       const end = sites?.end ?? pile

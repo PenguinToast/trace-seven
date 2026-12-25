@@ -1,6 +1,6 @@
 import type { LocalizedTitle } from '../i18n/slots.ts'
 import type { NativeDisabled } from '../disabled.ts'
-import { useCallback, type ComponentProps, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { richText } from '../richText.tsx'
 import type { Action, Face } from '../../types.ts'
@@ -14,14 +14,19 @@ import './choiceTile.css'
 
 // The two grids have different height budgets. Try the full printing in
 // the actual scrollport, including its captions and translated controls.
-export function useFullArt(count: number) {
+export function useFullArt(count: number, dealing = false) {
   const { locale } = useLanguage()
+  const onOpen = useRef<() => void>(undefined)
+  // Modal opens after the grid ref mounts. Fit its final dimensions
+  // before the table measures any flights into the chooser.
+  useLayoutEffect(() => { onOpen.current?.() })
   return useCallback((grid: HTMLDivElement | null) => {
     if (!grid || !count) return
     const port = grid.closest<HTMLElement>('.discardScroll') ?? grid
     let width = -1, height = -1
     const fit = () => {
       if (!grid.offsetWidth) return
+      onOpen.current = undefined
       const { scrollLeft, scrollTop } = port
       grid.setAttribute('data-full-art', '')
       if (port.scrollHeight > port.clientHeight + 1 || port.scrollWidth > port.clientWidth + 1)
@@ -43,17 +48,20 @@ export function useFullArt(count: number) {
     })
     observer.observe(port)
     window.addEventListener('resize', resize)
-    // Modal calls showModal after this ref mounts. Size the first frame
-    // before paint instead of waiting for the observer's second frame.
     if (grid.offsetWidth) fit()
+    else if (dealing) onOpen.current = () => {
+      if (grid.offsetWidth) fit()
+      else resize()
+    }
     else resize()
     return () => {
+      onOpen.current = undefined
       observer.disconnect()
       window.removeEventListener('resize', resize)
       cancelAnimationFrame(frame)
       grid.removeAttribute('data-full-art')
     }
-  }, [count, locale])
+  }, [count, locale, dealing])
 }
 
 type Props = ({ title: LocalizedTitle; action?: never } | { title?: never; action: Action }) & {

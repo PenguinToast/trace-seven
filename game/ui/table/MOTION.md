@@ -290,9 +290,15 @@ See the [discard checks and frame measurements](../../bench/discard-results.md) 
 3. Keep paint onscreen while measuring. [handPickup.ts](handPickup.ts) can hold a card across a layout frame. [cardFlight.ts](cardFlight.ts) builds an inert overlay and applies the player's animation speed and replay rate once. Give the overlay `pointer-events: none`.
 4. For a hand arrival, register the rendered slot and its carrier with `trackArrivals`. [motion.tsx](motion.tsx) captures moving origins before advancing the old group. Anonymous sleeves stay anonymous. When there is no visible slot, use [pileAnchor.ts](pileAnchor.ts).
 
-[HQ returns](hqReturn.ts) illustrate a choice between two destinations. A confirmed steal or trash consumes the raised face. A Leave returns it to the same slot or to the paint-only face in the [closing flip](hqFlip.ts). The next access can start immediately. The closing shuffle waits for the face to turn down.
+### Pull and return accesses
 
-[HQ turns](hqTurn.ts) move one full-size card between the sleeve's bottom pivot and the face's centered tilt. Both printings inherit that motion. At the edge, the visible printing and its stacking order change together. A second access continues an unfinished turn. Closing HQ reverses it from the same frame. For a steal or trash, [the board snapshot](serverFlights.ts) samples the turning card before the decision disappears and the mat can move. Carry the visible printing and its turn angle through any hold and into the next flight.
+[Access history](accessHistory.ts) matches the Runner’s focused copy to a confirmed receipt. Native updates can contain a single decision. Keep only a contiguous, seat-visible suffix for this breach or set-aside effect. Drop it on gaps, seek or seat change. Never infer a private deck or hand order.
+
+[AccessPull](accessPull.ts) borrows a printing and leaves a numbered slot in HQ or the installed root. Preserve the slot’s counters and inspect target. Keep the [HQ lift and scan](hqPulse.ts) when the hand is visible. Use the central if it’s tucked away. [Fit the fan](accessFan.ts) beside the rig or above the Grip, away from the decision. On crowded boards, show a brief turn and use the previous result in the panel. Scale the lift, turn and reveal together to 70% of the first pull’s duration on consecutive accesses.
+
+Expose the choices at the edge of the turn. An early activation finishes the reveal without submitting. A known card never waits. Reduced motion keeps the settled fan or receipt and the source markers, with no travel, scan or choice delay. Sample an interrupted pull for the confirmed steal or trash. Fan up to three remaining cards with an overflow count. Return them last out first back and only while their source is still identifiable. Mix anonymous HQ slots after the return. Retain [in-place HQ turns](hqTurn.ts) and [HQ returns](hqReturn.ts) for views without a pull.
+
+[Set-aside effects](asideAccess.ts) use the disclosed pool, grouped picks and the originating play. [Deal into the picker](asideMotion.ts) once and capture the chosen tile before the dialog closes. Further picks use the remaining pool. Gather only confirmed leftovers on the matching shuffle. Keep the opponent’s public summary and the Archives chooser separate.
 
 ## Replace feedback in place
 

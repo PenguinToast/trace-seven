@@ -72,7 +72,9 @@ export function fitPanel(arena: HTMLElement, old?: PanelSlot) {
   // Back can restore the original slot before the slide's first frame.
   // The task is already there, but the feeds still have the old offsets.
   if (sidebar) feeds.get(task.closest('.desk')!)?.forEach(resize => resize())
-  if (Math.abs(delta) < 2) return next
+  // The scan supplies the entrance. Keep access choices in the visible
+  // part of the slot, including picks that were already face up.
+  if (Math.abs(delta) < 2 || task.hasAttribute('data-accessing')) return next
   const move = glide(task, undefined, 0, delta, slideTime)
   if (move) next.stop = () => {
     next.top = top + delta * (1 - (move.move.effect?.getComputedTiming().progress ?? 1))

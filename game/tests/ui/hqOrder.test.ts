@@ -55,7 +55,10 @@ test('The newly accessed duplicate gets the pulse and a steal removes only its s
   const log = [access('offworld_office', 1), access('offworld_office', 2)]
   const hand = [seen('offworld_office'), seen('offworld_office', 1), back(2)]
   const first = hqOrder([hand[0], back(1), back(2)], log.slice(0, 1), 'seen-0', 'copies', 3)
-  const ordered = hqOrder(hand, log, 'seen-0', 'copies', 3)
+  const numbers = new Map<string, number>()
+  const ordered = hqOrder(hand, log, 'seen-0', 'copies', 3, undefined, numbers)
+  assert.equal(numbers.get(hand[0].uid), 2)
+  assert.equal(numbers.get(hand[1].uid), 1)
   assert.equal(first.indexOf(hand[0]), ordered.indexOf(hand[1]))
   log.push({ kind: 'steal', at: 3, side: 'runner', from: 'hq', id: 'offworld_office' }, access('hedge_fund', 3))
   const next = hqOrder([seen('hedge_fund'), hand[1]], log, 'seen-0', 'copies', 3)

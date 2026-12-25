@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compactView, restoreView } from '../../engine/recordedMessages.ts'
 import { boardEvents } from '../../logEvents.ts'
+import { asideAccess, asideReturns, coversAside } from '../../ui/table/asideAccess.ts'
+import { cardChoices } from '../../ui/table/board.ts'
 import { publicPileBatches, type PublicPileBatch } from '../../ui/table/publicPileBatches.ts'
 import { archivesFlips, latestArchivesFlips, zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { add, fixture, install, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -131,6 +133,42 @@ test('Deep Dive names only its own public list, even with a complete deck order 
   const ambiguous = JSON.parse(JSON.stringify(after.omni.logMessages,
     (key, value) => key === 'id' && value === 'capacitor' ? undefined : value))
   assert.deepEqual(publicPileBatches([legacy], { ...after.omni, logMessages: ambiguous }), [])
+})
+
+test('Deep Dive counts the optional pick and shuffles only the copies still set aside', () => {
+  const g = fixture(true), dive = add(g, 'deep_dive')
+  runnerTurn(g)
+  for (const site of g.servers) g.flags['success:' + site.id] = 1
+  step(g, 'credit')
+  for (const id of ['hedge_fund', 'offworld_office', 'offworld_office']) add(g, id, 'deck')
+  step(g, 'play', dive)
+  const chooser = g.project('runner')
+  const { items } = cardChoices(chooser, chooser.actions)!
+  const ids = chooser.corp.other.map(f => f.id!)
+  assert.ok(items.length < ids.length)
+  assert.ok(coversAside(ids, items))
+  assert.ok(!coversAside(ids, items.slice(1)))
+  const pick = (id: string) => {
+    g.apply('runner', g.project('runner').actions.find(a => a.id === id)!.key)
+    return g.project('runner')
+  }
+  const first = pick('hedge_fund')
+  g.apply('runner', first.actions.find(a => a.access === 'leave')!.key)
+  const second = pick('offworld_office')
+  const info = asideAccess(first)!
+  assert.equal(info.index, 1)
+  assert.deepEqual(asideAccess(second), { ...info, index: 2 })
+  assert.equal(asideAccess(g.project('corp')), undefined)
+  g.apply('runner', second.actions.find(a => a.access === 'steal')!.key)
+  const end = g.project('runner')
+  const events = boardEvents(second, end)
+  const returned = asideReturns(second, end, events)!
+  assert.equal(returned.faces.length, 7)
+  assert.ok(returned.faces.some(f => f.uid === first.focus!.uid))
+  assert.ok(returned.faces.some(f => f.id === second.focus!.id))
+  assert.ok(!returned.faces.some(f => f.uid === second.focus!.uid))
+  assert.equal(asideReturns(second, end, [{ ...returned.event, cause: undefined, action: undefined }]), undefined)
+  assert.equal(asideReturns(second, { ...end, corp: { ...end.corp, deck: end.corp.deck - 1 } }, events), undefined)
 })
 
 test('private notes cannot divide one public pile or merge consecutive plays of the same copy', () => {

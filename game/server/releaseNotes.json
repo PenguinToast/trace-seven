@@ -2216,5 +2216,13 @@
     "changes": [
       "In Hard Skirmish, the Corp bot weighs the cost of defending HQ or R&D against the credits it needs to score an agenda. The Runner bot can pay a server’s extra fee after playing a run event and plan how to spend any credits it earns if the run succeeds."
     ]
+  },
+  {
+    "id": "runner-access-animations",
+    "title": "Access animations",
+    "changes": [
+      "When you access cards in HQ, R&D or a server root, they lift from their places and fan out. Each card after the first lifts faster. Cards you leave slide back.",
+      "When you choose which card to access from a group set aside from R&D, the cards now turn face up one by one."
+    ]
   }
 ]

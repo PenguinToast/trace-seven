@@ -6,6 +6,7 @@ import { observeLayout } from './observeLayout.ts'
 import { FanBack, OpenHand } from './OpenHand.tsx'
 import { hqOrder } from './hqOrder.ts'
 import { flipHQ, hqFan, type Fan } from './hqFlip.ts'
+import { runnerAccess } from './accessHistory.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './opponentHand.css'
 
@@ -135,7 +136,7 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
   return { height, footprint, extra, width, above, slots, grid, tuckLog }
 }
 
-export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: BoardControls, enabled: boolean, snap: Snapshot) {
+export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: BoardControls, enabled: boolean, snap: Snapshot, accessView: Snapshot['view']) {
   const mode = useOpponentHandPreference()
   const { v, discard, lockdown, reading } = controls
   const faces = v[rival(v.side)].hand
@@ -185,18 +186,19 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
       tuckLog: fit.tuckLog,
       // Only the space reserved in the far row affects the rest of the board.
       rowInset: fit.grid ? Math.max(0, fit.footprint - fit.above) + 'px' : undefined,
-      hand: access ? <RunnerHQ key={controls.timeline + '/' + fit.slots} controls={controls} style={style} slots={fit.slots} matchId={snap.brief.id} />
+      hand: access ? <RunnerHQ key={controls.timeline + '/' + fit.slots} controls={controls} style={style} slots={fit.slots} matchId={snap.brief.id} accessView={accessView} />
         : visible ? <OpenHand controls={controls} style={style} slots={fit.slots} />
         : <HiddenHand controls={controls} style={style} />,
     }
-  }, [controls, count, fit, faces, privateHQ, open, snap.brief.id])
+  }, [controls, count, fit, faces, privateHQ, open, snap.brief.id, accessView])
 }
 
-function RunnerHQ({ controls, slots, matchId, style }: { controls: BoardControls; slots: number; matchId: string; style: CSSProperties }) {
+function RunnerHQ({ controls, slots, matchId, style, accessView }: { accessView: Snapshot['view']; controls: BoardControls; slots: number; matchId: string; style: CSSProperties }) {
   const { v } = controls
   const fan = useRef<HTMLDivElement>(null)
   const previous = useRef<Fan>(undefined)
-  const faces = hqOrder(v.corp.hand, v.events, v.focus?.uid, matchId, slots, v.eventCount)
+  const indices = new Map<string, number>()
+  const faces = hqOrder(v.corp.hand, accessView.events, v.focus?.uid, matchId, slots, v.eventCount, indices)
   // Unrelated revisions mustn't end a turn or the closing shuffle.
   const focus = faces.some(f => f.id) ? v.focus?.uid : undefined
   const sequence = faces.map(f => f.id ? f.id + '/' + f.uid : '').join(',')
@@ -204,9 +206,9 @@ function RunnerHQ({ controls, slots, matchId, style }: { controls: BoardControls
     const root = fan.current!
     const before = previous.current
     previous.current = hqFan(root, faces, focus)
-    if (before) return flipHQ(root, before, previous.current)
+    if (before) return flipHQ(root, before, previous.current, focus && runnerAccess(accessView)?.zone === 'hand' ? focus : undefined)
   }, [sequence, focus, slots])
-  return faces.some(f => f.id) ? <OpenHand controls={controls} style={style} slots={slots} access={faces} fan={fan} />
+  return faces.some(f => f.id) ? <OpenHand controls={controls} style={style} slots={slots} access={faces} indices={indices} fan={fan} />
     : <HiddenHand controls={controls} style={style} fan={fan} capacity={slots} />
 }
 

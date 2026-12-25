@@ -112,7 +112,7 @@ type Props = {
   keyboard: TableShortcuts
   match: TableProps
   changes: Feedback
-  controls: Pick<TableControls, 'board' | 'popup' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back' | 'opponentPace'>
+  controls: Pick<TableControls, 'motion' | 'board' | 'popup' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back' | 'opponentPace'>
 }
 
 // Menus, tip claims and full log requests have separate lifetimes from
@@ -127,7 +127,7 @@ function useDeskProps({ match, controls, changes, keyboard, pendingHand }: Props
     keyboard, pendingHand,
     match: useShallowStable({ snap, chapter, waiting, review, puzzle, editor, opponentOnline, viewingControls,
       retry: match.retry && retry, command: !!match.command, navigation: !!match.navigation, warning: match.navigation?.warning }),
-    controls: useShallowStable({ board, decision, lesson, options, covered, busy, onMove, back, picks, showPicks,
+    controls: useShallowStable({ pull: controls.motion.pull, aside: controls.motion.aside, accessView: controls.motion.accessView, board, decision, lesson, options, covered, busy, onMove, back, picks, showPicks,
       opponentPace: snap.opponentSteps === 'paused' ? controls.opponentPace : undefined,
       logOpen: controls.popup === 'log' }),
     changes: useShallowStable({ latest, liveStep, incoming, log: changes.log }),
@@ -244,7 +244,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   const originalHint = decisionHint(v)
   const notes = access && !review ? accessNotes(v, originalHint) : undefined
   const pickHint = notes ? notes.hint : originalHint
-  const reveal = useAccessScan(snap, controls.board.timeline, access)
+  const reveal = useAccessScan(controls.accessView, controls.board.timeline, access, controls)
   const cascadeFocus = cascade && focus?.uid === cascade.ice.uid && !access
   const signature = !chosen ? controls.decision.signature : undefined
   const identityFocus = signature && focus?.uid === signature.uid

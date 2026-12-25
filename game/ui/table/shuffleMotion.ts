@@ -39,10 +39,10 @@ function riffleCard(batch: CardFlight, slot: HandSlot, event: ShuffleEvent, dela
 
 // Keep the two halves in alternating paint order. Only the incoming half
 // leaves the source. A search or a private origin cuts the deck in place.
-function riffle(batch: CardFlight, table: Element, mat: DOMRect, event: ShuffleEvent, transfers: ZoneMove[], slots: HandSlot[]) {
+function riffle(batch: CardFlight, table: Element, mat: DOMRect, event: ShuffleEvent, transfers: ZoneMove[], slots: HandSlot[], gather: number) {
   const { layer, moves, fx } = batch
   const { side, from, count } = event
-  const delay = transfers.some(e => e.destination === 'deck') ? 360 : 0
+  const delay = Math.max(gather, transfers.some(e => e.destination === 'deck') ? 360 : 0)
   const deck = pileDestination(table, side, mat, 'deck')
   const pile = from && count ? pileDestination(table, side, mat, from) : undefined
   const incoming = slots.length || pile?.el && Math.hypot(pile.x - deck.x, pile.y - deck.y) > 36 ? pile : undefined
@@ -113,7 +113,7 @@ function riffle(batch: CardFlight, table: Element, mat: DOMRect, event: ShuffleE
 }
 
 export function animateShuffle(events: ShuffleEvent[], transfers: ZoneMove[], before: View, after: View,
-  positions: Map<string, DOMRect>) {
+  positions: Map<string, DOMRect>, gather = 0) {
   const table = document.querySelector<HTMLElement>('.table')!
   const arena = table.querySelector<HTMLElement>('.arena')!
   // One shuffle per deck even when a replay advances several steps.
@@ -125,7 +125,7 @@ export function animateShuffle(events: ShuffleEvent[], transfers: ZoneMove[], be
     const flight = cardFlight('riffle')
     table.append(flight.layer)
     for (const { event, slots } of shuffles) {
-      riffle(flight, table, mat, event, transfers.filter(e => e.side === event.side), slots)
+      riffle(flight, table, mat, event, transfers.filter(e => e.side === event.side), slots, event.side === 'corp' ? gather : 0)
     }
     return finishDeparture(flight.layer, flight.moves)
   }, { hold: holdHand(shuffles.flatMap(item => item.slots)) })

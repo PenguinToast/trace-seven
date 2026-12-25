@@ -7,6 +7,11 @@ export const handAngle = (index: number, count: number) =>
 export const opponentAngle = (index: number, count: number) =>
   ((count - 1) / 2 - index) * Math.min(2.5, 10 / Math.max(1, count - 1))
 
+export function sleeveTilt(index: number, count: number) {
+  const angle = ((count - 1) / 2 - index) * Math.min(4, 16 / Math.max(1, count - 1))
+  return { angle, rise: -(angle ** 2) / 8 }
+}
+
 export function drawnCards(event: DrawEvent, view: View, openFan = false) {
   if ((view.side !== event.side && !openFan) || !event.uids) return []
   const hand = new Map(view[event.side].hand.map(f => [f.uid, f]))

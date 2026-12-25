@@ -66,7 +66,7 @@ function TableView(match: TableProps) {
   useChoiceEcho(board, motion.table)
   useLivePointers(match, controls, motion.table)
   const lessonBoard = review ? undefined : match.snap.lessonBoard
-  const opponent = useOpponentHand(motion.table, board, !lessonBoard && !match.editor, match.snap)
+  const opponent = useOpponentHand(motion.table, board, !lessonBoard && !match.editor, match.snap, motion.accessView)
   useHandMotion(motion, board, opponent?.fit)
   const seats = useShallowStable({
     snap: match.snap, chapter: match.chapter, opponentOnline: match.opponentOnline,

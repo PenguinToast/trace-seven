@@ -39,6 +39,7 @@ import { DeckOrder } from './DeckOrder.tsx'
 import { travelPick } from './pickMotion.ts'
 import { PickProgress, PickReview, PickSteps } from './PickProgress.tsx'
 import { PickPublic, PoolTitle } from '../table/PublicPool.tsx'
+import { coversAside } from '../table/asideAccess.ts'
 import type { PublicPileBatch } from '../table/publicPileBatches.ts'
 import { Sleeve } from './Sleeve.tsx'
 
@@ -169,8 +170,9 @@ export function CardChooser({
   // subset (e.g. only one installable card), keep the full group separate.
   const flipChoices = !ordering && revealed.length === items.length &&
     items.every(({ face }, i) => face.id === revealed[i])
-  const wholePool = pools?.length === 1 && !ordering && pools[0].ids.length === items.length &&
-    items.every(({ face }, i) => face.id === pools[0].ids[i]) ? pools[0] : undefined
+  const batch = !ordering && pools?.length === 1 ? pools[0] : undefined
+  const wholePool = batch && ((batch.ids.length === items.length && items.every(({ face }, i) => face.id === batch.ids[i])) ||
+    (batch.side === 'corp' && batch.destination === 'aside' && coversAside(batch.ids, items))) ? batch : undefined
   function revealedFace(id: string, src: string) {
     const side = cards[id].side
     return <span className="pickReveal">
@@ -196,7 +198,7 @@ export function CardChooser({
   // (which have no visible location) and large piles in title rows.
   const table = !ordering && (hand || (!searchable && (!!steps || flipChoices || items.every(item => item.zone)))) &&
     items.every(item => item.face.id)
-  const grid = useFullArt(table ? options.length : 0)
+  const grid = useFullArt(table ? options.length : 0, batch?.side === 'corp' && batch.destination === 'aside')
   const promptMessage = choices.prompt ?? decisionPrompt(view)
   const pickHint = decisionHint(view)
   const prompt = scope ? t('Choose where to skip abilities') : draft?.programs ? t('Choose programs to trash') : promptMessage ? translate(promptMessage) : t('Choose a card')

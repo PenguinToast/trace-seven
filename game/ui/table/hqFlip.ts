@@ -1,6 +1,7 @@
 import type { Face } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardFlight } from './cardFlight.ts'
+import { sleeveTilt } from './drawFeedback.ts'
 import { glide } from './glide.ts'
 import { hqOrigins } from './hqOrder.ts'
 import { returnHQ } from './hqReturn.ts'
@@ -15,6 +16,34 @@ export function hqFan(root: HTMLElement, faces: Face[], focus?: string): Fan {
   const centers = cards.map(card => card.offsetLeft + card.offsetWidth / 2 +
     (card.parentElement === root ? 0 : card.parentElement!.offsetLeft))
   return { faces, cards, centers, focus, opening: new Map() }
+}
+
+const borrowed = new WeakMap<HTMLElement, ReturnType<typeof sleeveTilt>>()
+
+// The slot survives a pan and a refit but the original sleeve does not.
+// Use its bottom pivot, including the tilt before another card left HQ.
+export function hqBackPose(card: HTMLElement) {
+  const fan = card.parentElement!
+  const { angle, rise } = borrowed.get(card) ?? sleeveTilt(Number(card.style.getPropertyValue('--hq-index')), fan.children.length)
+  const radians = angle * Math.PI / 180
+  const edge = parseFloat(fan.style.getPropertyValue('--opponent-space')) + parseFloat(fan.style.getPropertyValue('--opponent-extra'))
+  const height = card.offsetHeight, box = card.getBoundingClientRect()
+  return {
+    x: box.left + box.width / 2 + height * .5 * Math.sin(radians),
+    y: fan.getBoundingClientRect().top + edge - 2 + height * (rise / 100 - .5 * Math.cos(radians)),
+    width: card.offsetWidth, angle,
+  }
+}
+
+const mixing = new WeakMap<Element, Animation[]>()
+
+// Returns start after the new hand has fitted. Respect their actual
+// stagger and any score flight without delaying an empty return.
+export function deferHQMix(root: Element, ms: number) {
+  for (const move of mixing.get(root) ?? []) {
+    const effect = move.effect!
+    effect.updateTiming({ delay: Math.max(Number(effect.getTiming().delay), Number(move.currentTime) + duration(ms)) })
+  }
 }
 
 // Once the whole breach is over, gather just the anonymous backs in
@@ -39,7 +68,7 @@ function mixBacks(next: Fan, wait: number) {
 }
 
 // Exchange the two full-size surfaces edge-on inside the same strip.
-export function flipHQ(root: HTMLElement, before: Fan, next: Fan) {
+export function flipHQ(root: HTMLElement, before: Fan, next: Fan, pull?: string) {
   if (document.documentElement.classList.contains('still') || root.closest('[data-seek]')) return
   if (!before.faces.some(f => f.id) && !next.faces.some(f => f.id)) return
   const origins = hqOrigins(before.faces, next.faces, before.focus)
@@ -54,6 +83,11 @@ export function flipHQ(root: HTMLElement, before: Fan, next: Fan) {
     const turningUp = !!card.dataset.opponentUid
     const opening = before.opening.get(old)
     if (!opening && turningUp === !!old.dataset.opponentUid) continue
+    if (turningUp && card.dataset.opponentUid === pull) {
+      borrowed.set(card, sleeveTilt(from, before.cards.length))
+      continue
+    }
+    if (!turningUp && old.hasAttribute('data-access-slot')) continue
     const sleeve = turningUp ? opening?.back ?? old : card
     const back = sleeve.matches('.fanBack') ? sleeve : sleeve.querySelector<HTMLElement>('.fanBack')
     const button = turningUp ? card : old
@@ -80,7 +114,8 @@ export function flipHQ(root: HTMLElement, before: Fan, next: Fan) {
     for (const opening of openings) opening.clear()
     layer.remove()
   })
-  const stopMix = trackLocalMotion(mix, () => {})
+  if (mix.length) mixing.set(root, mix)
+  const stopMix = trackLocalMotion(mix, () => mixing.delete(root))
   return () => {
     for (const opening of openings) {
       const frame = opening.snapshot()

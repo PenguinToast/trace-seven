@@ -8,7 +8,7 @@ import type { Face, Side } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { joinMessages, msg } from '../../engine/messages.ts'
 import { useFaceArt } from './presentation.ts'
-import { opponentAngle } from './drawFeedback.ts'
+import { opponentAngle, sleeveTilt } from './drawFeedback.ts'
 import { trackSleeve } from './opponentMotion.ts'
 import type { BoardControls } from './useTableControls.ts'
 
@@ -21,8 +21,8 @@ export function AgendaValue({ face }: { face: Face }) {
 export const FanBack = memo(function FanBack({ index, count, side, back }: {
   index: number; count: number; side: Side; back?: CardBack
 }) {
-  const angle = ((count - 1) / 2 - index) * Math.min(4, 16 / Math.max(1, count - 1))
-  return <span ref={trackSleeve} className="fanBack" style={{ '--hq-index': index, transform: `translateY(${-(angle ** 2) / 8}%) rotate(${angle}deg)` } as CSSProperties}>
+  const { angle, rise } = sleeveTilt(index, count)
+  return <span ref={trackSleeve} className="fanBack" style={{ '--hq-index': index, transform: `translateY(${rise}%) rotate(${angle}deg)` } as CSSProperties}>
     <Sleeve side={side} back={back} />
   </span>
 })
@@ -32,11 +32,12 @@ type Props = {
   compact?: boolean
   slots?: number
   access?: Face[]
+  indices?: Map<string, number>
   fan?: RefObject<HTMLDivElement | null>
   style?: CSSProperties
 }
 
-export function OpenHand({ controls, compact, slots, access, fan, style }: Props) {
+export function OpenHand({ controls, compact, slots, access, indices, fan, style }: Props) {
   const { title, t, translate } = useLanguage()
   const faceArt = useFaceArt()
   const { v, inspect } = controls
@@ -81,7 +82,7 @@ export function OpenHand({ controls, compact, slots, access, fan, style }: Props
       </button>
       const art = <><img src={faceArt(f)} alt="" /><AgendaValue face={f} /></>
       return <button key={access ? i + '/' + f.id : f.uid} className="bare" data-uid={slots ? undefined : f.uid}
-        data-opponent-uid={slots ? f.uid : undefined} data-preview={faceArt(f)} style={pose(i)}
+        data-hq-pull={indices?.get(f.uid)} data-opponent-uid={slots ? f.uid : undefined} data-preview={faceArt(f)} style={pose(i)}
         aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + cardLabel(title(f)) + (isAgenda(f) ? ', ' + t('agenda') : '')}
         onClick={() => peek(f)}>
         {access ? <span className="hqFace">{art}</span> : art}

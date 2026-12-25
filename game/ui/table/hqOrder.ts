@@ -6,7 +6,7 @@ import type { Face, View } from '../../types.ts'
 // reassigned on every access, so use the current breach's receipts to order
 // the known copies, even after a seek, rotation or hiding the fan.
 export function hqOrder(hand: Face[], events: View['events'] = [], focus: string | undefined, match: string,
-  capacity: number, eventCount?: number) {
+  capacity: number, eventCount?: number, indices?: Map<string, number>) {
   const known = hand.filter(f => f.id)
   if (!known.length) return hand
   const recent: (Face | undefined)[] = []
@@ -30,7 +30,11 @@ export function hqOrder(hand: Face[], events: View['events'] = [], focus: string
       if (gone >= 0) {
         departed.splice(gone, 1)
         recent.unshift(undefined)
-      } else if (copy >= 0) recent.unshift(...known.splice(copy, 1))
+      } else if (copy >= 0) {
+        const [face] = known.splice(copy, 1)
+        indices?.set(face.uid, access.index)
+        recent.unshift(face)
+      }
     }
     if (access?.index === 1) break
   }

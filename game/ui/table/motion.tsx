@@ -9,7 +9,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
 import { useMotionPreferences } from '../motionPreferences.tsx'
 import { advanceFlight, groupFlights, stopBoardAnimations, type FlightStop } from './motionLifecycle.ts'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Action } from '../../types.ts'
 import { isAnimatedCard } from '../../cardAnimations.ts'
 import type { BoardPlan, Snapshot } from '../../protocol.ts'
@@ -36,6 +36,9 @@ import { deckPeek } from './deckPeek.ts'
 import { showDeckPeek } from './peekMotion.ts'
 import { animateZoneMoves } from './zoneMotion.ts'
 import { animateShuffle } from './shuffleMotion.ts'
+import { accessWindow } from './accessHistory.ts'
+import { AccessPull } from './accessPull.ts'
+import { AsideMotion } from './asideMotion.ts'
 import { rdLosses, type CardLoss } from './cardLoss.ts'
 import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
@@ -68,13 +71,15 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const { view: v, brief: b } = snap
   const playback = review?.playback
   const [plays] = useState(() => new PlayMotion())
+  const [pull] = useState(() => new AccessPull())
+  const [aside] = useState(() => new AsideMotion())
   const flight = useRef<{ uid: string; box: DOMRect; slot?: HandSlot; drop?: DOMRect } | undefined>(undefined)
   const change = useRef<SleevePlan | undefined>(undefined)
   const grid = useRef<ReturnType<typeof discardGrid>>(undefined)
   const paid = useRef<ReturnType<typeof handPicks>>(undefined)
   const handPick = useRef<{ uid: string; box: DOMRect }>(undefined)
   const step = playback?.index ?? snap.step ?? b.revision
-  const prev = useRef({ view: v, step })
+  const prev = useRef({ view: v, step, accessView: v })
   const positions = useRef(new Map<string, DOMRect>())
   // A final payout can remove its own source before the balance renders.
   const origins = useRef(positions.current)
@@ -83,6 +88,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const timeline = [b.id, b.branch, snap.admin ? 'admin' : snap.perspective, v.side, playback?.segment ?? (review ? 'final' : 'live')].join('/')
   const frame = useStepChanges(snap, timeline, step, playback)
   const branch = useRef(timeline)
+  const accessView = useMemo(() => branch.current === timeline && !snap.spectator && !review
+    ? accessWindow(prev.current.accessView, v) : v, [v, timeline, snap.spectator, !!review])
   const damage = useDamageCue()
   const [counters] = useState(() => new CounterMotion())
   const [readiness] = useState(() => new ScoreReadiness())
@@ -94,6 +101,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   useLayoutEffect(() => () => {
     plays.clear()
     runs.clear()
+    pull.reset()
+    aside.clear()
     pileFlights()
     receiptFlight.current?.()
     receiptFlight.current = undefined
@@ -126,6 +135,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const atHand = useRef(true)
   function rememberPlay(a: Action | undefined, plan: BoardPlan, drop?: DOMRect) {
     if (reduce) return
+    aside.remember(table.current!, accessView, a)
     if (a?.discardCount) grid.current = discardGrid(table.current!)
     const keys = plan.gripBreak?.cards ?? plan.pickKeys ?? (a?.pickPurpose === 'trash' ? [a.key] : undefined)
     paid.current = keys && handPicks(table.current!, keys)
@@ -154,7 +164,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   }
 
   useLayoutEffect(() => {
-    const { view: p, step: previousStep } = prev.current
+    const { view: p, accessView: priorView, step: previousStep } = prev.current
     if (p !== v) origins.current = positions.current
     const rewound = branch.current !== timeline
     const readyScores = readiness.update(v, rewound, snap.perspective)
@@ -163,6 +173,10 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const finale = !reduce && finaleFor(v, snap.cardAnimations)
     const events = rewound || p === v || p.winner || finale ? [] : boardEvents(p, v)
     const awards = events.filter(isAward)
+    const eligible = !finale && !rewound && snap.perspective !== 'omni' && !snap.instruction &&
+      !table.current!.matches('[data-seek], [data-lesson]')
+    if (!eligible) pull.reset()
+    const departure = eligible ? pull.advance(table.current!, priorView, accessView, events, cardArt, reduce) : undefined
     const hits = events.filter(e => e.kind === 'damage')
     const kinetic = snap.cardAnimations?.corp?.orbital_superiority === 'Kinetic strike'
     const lock = !reduce && kinetic && step > previousStep && v.resources?.some(r =>
@@ -220,7 +234,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       } else if (!advanceFlight(receiptFlight.current)) receiptFlight.current = undefined
     }
     function showTrash() {
-      const stop = animateTrash(trash, archived, p, v, positions.current, cardArt, payment)
+      const stop = animateTrash(trash, archived, p, v, positions.current, cardArt, payment, departure)
       if (archived.length) receiptFlight.current = stop
       else pileFlights.add(stop)
     }
@@ -242,7 +256,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       branch.current = timeline
       flight.current = undefined
       plays.clear()
-      prev.current = { view: v, step }
+      prev.current = { view: v, step, accessView }
     } else if (p !== v) {
       const arc = stopArc.current
       if (arc && (v.winner || awards.length || hits.length || events.some(e => e.kind === 'play'))) {
@@ -259,11 +273,12 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         const origins = positions.current
         const award = awards.at(-1)!
         const advance = award.kind === 'score' ? counters.recentAdvance(award.uid) : undefined
-        const hold = lifted && loss.kind === 'steal' ? holdHand([lifted]) : undefined
+        const source = departure?.event.kind === 'steal' ? departure.slot : lifted && loss.kind === 'steal' && lifted
+        const hold = source ? holdHand([source]) : undefined
         if (hold) table.current!.append(hold)
         const id = requestAnimationFrame(() => {
           hold?.remove()
-          stopArc.current = animateAgendas(awards, p, events, origins, cardArt, advance, lock)
+          stopArc.current = animateAgendas(awards, p, events, origins, cardArt, advance, lock, departure)
         })
         stopArc.current = () => { cancelAnimationFrame(id); hold?.remove() }
       }
@@ -273,7 +288,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         grip = damage.show(v, playback?.index ?? b.revision, hits, v.side === 'corp' && !v.winner && !archived.length)
         flight.current = undefined
       } else if (v.winner && !p.winner) damage.reset()
-      prev.current = { view: v, step }
+      prev.current = { view: v, step, accessView }
     }
     // The first action panel can be taller than the mulligan prompt.
     // Keep the bottom aligned before measuring the mandatory draw, unless
@@ -331,6 +346,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       if (!still && slips.length) pileFlights.add(animateDiscards(slips, p, positions.current, picker, cardArt))
     }
     if (finale || document.documentElement.classList.contains('still')) {
+      aside.clear()
       if (archived.length) showTrash()
       showPiles(true)
       if (grip) showDamage()
@@ -416,7 +432,9 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     // A returning piece of ice can trash its hosted cards in the same step.
     if (transfers.length || reveals.length)
       track(animateZoneMoves(transfers, reveals, p, v, positions.current, cardArt))
-    if (shuffles.length) track(animateShuffle(shuffles, transfers, p, v, positions.current))
+    const batch = aside.advance(table.current!, priorView, accessView, events, cardArt, pull.outgoing)
+    track(batch?.stop)
+    if (shuffles.length) track(animateShuffle(shuffles, transfers, p, v, positions.current, batch?.delay))
     if (v !== p && !v.winner) {
       const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]
       const remaining = new Set(surfaces.map(f => f.uid))
@@ -484,7 +502,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   }, [v, timeline, stackCopies, groupRig, rigOrder])
 
   useIceMotion(v, timeline)
-  return { table, timeline, frame, rememberPlay, counters, origins, plays, impact: damage.impact,
+  return { table, timeline, frame, rememberPlay, counters, origins, plays, aside, pull, accessView, impact: damage.impact,
     hands: { change, positions, atHand, watchHand, reduce, cardArt } }
 }
 
@@ -494,6 +512,9 @@ export function useHandMotion(motion: ReturnType<typeof useTableMotion>, board: 
   const { table, timeline, hands: { change, positions, atHand, watchHand, reduce, cardArt } } = motion
   const { v, menu, reading, drag, stackCopies, groupRig, rigOrder } = board
   useOpponentMotion(table, timeline, v, change, fit, reduce)
+  useLayoutEffect(() => {
+    motion.pull.fit(cardArt, reduce, motion.aside.origin(motion.accessView))
+  }, [v, timeline, fit, cardArt, reduce, rigOrder, stackCopies, groupRig])
 
   // Fitting the upper fan can shift the rig after the board was measured.
   // A remote install or replay has no local click to refresh its host.

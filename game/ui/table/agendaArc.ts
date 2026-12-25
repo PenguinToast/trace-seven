@@ -1,3 +1,4 @@
+import type { AccessDeparture } from './accessPull.ts'
 import { motionCard, motionText } from './motionText.ts'
 import { type Artwork } from '../cards/artwork.ts'
 import type { BoardEvent, View } from '../../types.ts'
@@ -113,7 +114,7 @@ export function animatePointChange(table: Element, side: View['side'], before: V
 // Stagger arrivals within one beat. Only the last arrival on each track
 // lights the change in the total. All entries stay in the match log.
 export function animateAgendas(awards: Award[], previous: View, events: BoardEvent[], positions: Map<string, DOMRect>,
-  cardArt: Artwork, advance?: string, lock = false) {
+  cardArt: Artwork, advance?: string, lock = false, departure?: AccessDeparture) {
   const table = document.querySelector('.table')
   if (!table || document.documentElement.classList.contains('still')) return
   // An ongoing Archives decision already shows the departure and points.
@@ -130,6 +131,7 @@ export function animateAgendas(awards: Award[], previous: View, events: BoardEve
     const play = award.uid && events.find((e): e is Play => e.kind === 'play' && e.uid === award.uid)
     const last = index === group.findLastIndex(a => a.side === award.side)
     return animateAgenda(table, mat, award, previous, positions, cardArt, {
+      departure: departure?.event === award ? departure : undefined,
       lock: lock && award.kind === 'score' && award.id === 'orbital_superiority',
       index, count: group.length, last, play: play || undefined, advance: award === latest ? advance : undefined,
     })
@@ -138,7 +140,8 @@ export function animateAgendas(awards: Award[], previous: View, events: BoardEve
 }
 
 function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: View, positions: Map<string, DOMRect>,
-  cardArt: Artwork, { index, count, last, play, advance, lock }: {
+  cardArt: Artwork, { index, count, last, play, advance, lock, departure }: {
+    departure?: AccessDeparture
     lock: boolean; index: number; count: number; last: boolean; play?: Play; advance?: string
   }) {
   const choice = table.querySelector('dialog[open] .choiceAward[data-agenda="' + CSS.escape(award.uid ?? award.id) + '"] img')
@@ -162,8 +165,8 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   // A rendered agenda can fly directly from HQ. A collapsed or scrolled
   // hand has no visible origin and retains the central server animation.
   const stolen = installed ? undefined : departingHQ(award, previous.corp.hand, previous.focus)
-  const pickup = stolen ? previousHandSlot(positions, stolen.uid)
-    : play?.zone === 'hand' ? takeHandSlot(positions, play.side, play.uid) : undefined
+  const pickup = departure?.slot ?? (stolen ? previousHandSlot(positions, stolen.uid)
+    : play?.zone === 'hand' ? takeHandSlot(positions, play.side, play.uid) : undefined)
   const hand = pickup?.back ? undefined : pickup
   const playBox = play && departureBox(table, previous.side, play, positions, mat)
   const origin = fan ?? hand?.box ?? pickup?.box ?? playBox ?? (prior && visibleBox(table.querySelector('.arena'), prior)) ??

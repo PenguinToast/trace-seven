@@ -84,6 +84,16 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Runner access animations · December 25, 2026
+
+The [access history](tests/ui/accessHistory.test.ts), [public pool](tests/ui/publicPileBatches.test.ts) and [HQ order](tests/ui/hqOrder.test.ts) checks cover private receipts, duplicate copies, partial updates and the difference between taking a card and leaving it. Nine signed native-server sequences included HQ, R&D, installed cards and set-aside effects. Replaying those projections through the board preserved distinct HQ placeholders after rotating with two identical copies visible.
+
+The board walkthroughs passed 880 English right-hand routes with animation and 560 German left-hand routes with reduced motion across 45 Chromium and 35 WebKit profiles. They covered every Duo layout, short landscape phones, keyboard and pointer input, details, the log, rotation and switching to reduced motion. An early press revealed a hidden answer without submitting it. One motion-preference timeout passed on retry. Hinges were emulated in Chromium only. No physical touch devices or screen readers were tested.
+
+In a live two-seat match at 1366 × 768 with chat open, a full Grip originally forced a compact receipt that slipped under the disabled Continue button. Fitting the fan above the hand and removing that disabled dock during multiaccess cleared both problems. The live match and 84 further layout checks passed. On small boards the choices and previous result take priority over a persistent fan.
+
+Against `6b5bf6c9`, two trials per build on the reference server used the same seed, media and Chromium 149. At Steady speed a visible HQ hand revealed the first choice in 688 ms and the next two in 488 and 484 ms. Across three pulls and the score and return, median layout time fell from 52 to 42 ms and paint from 139 to 118 ms. The compact phone timings were similar between builds. The longest desktop frame gap grew from 42 to 108 ms on a busy machine. Gzipped scripts and styles grew by 9,606 bytes (0.65%). The [throttled opening](bench/coldLoad.mjs) at 390 × 844 reached Keep in 9.25 s versus 9.13 s and decoded five prints in 12.31 s versus 11.99 s.
+
 ### Home screen updates · December 25, 2026
 
 On build 318, wrapping the score text before switching the resume button from a solo game to a multiplayer game left a blank page. The first five stack locations matched one production trace. Both traces pointed to React inserting a node. They could not identify what had moved the original node.

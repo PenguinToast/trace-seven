@@ -1,4 +1,7 @@
-.desk .task[data-accessing] { animation: none; max-height: none; }
+.table .desk .task[data-accessing] { animation: none; max-height: none; }
+.decisionSlot:has(> .task[data-accessing] .accessReceipt) + .progressDock:has(.unavailableAction) { display: none; }
+.task[data-accessing] > .row { flex-wrap: nowrap; }
+.task[data-accessing] > .row > small { min-width: 0; overflow-wrap: anywhere; }
 .accessFace {
   container-type: inline-size;
   margin-block: 7px 12px;
@@ -184,7 +187,7 @@
 }
 :is(.hqPulseCard, .hqReturnCard) img { width: 100%; height: 100%; border-radius: inherit; }
 :is(.hqPulseCard, .hqReturnCard) .openHandValue { bottom: -3px; }
-@media (max-width: 850px), (max-height: 700px) {
+@media (max-width: 850px), (max-height: 700px), (horizontal-viewport-segments: 2) {
   .accessFace { margin-block: 4px 8px; }
   .accessFace .accessCard { min-height: clamp(70px, 12dvh, 110px); padding: 7px 10px; }
   .accessRules { max-height: 16dvh; font: 15px/1.28 bar; padding: 7px 10px 9px; }
@@ -205,18 +208,34 @@
   .guided .task[data-accessing]:not(:has(.lessonReading)) h3 { display: none; }
 }
 @media (max-height: 400px) and (orientation: landscape) {
-  /* A second card, its rules and a choice exceed a short landscape
-     panel. Keep the result and controls visible, with explicit Read. */
-  .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessRules { display: none; }
-  .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessCard { min-height: 50px; gap: 1px; }
   .task[data-accessing] .accessRoute { font-size: 14px; }
   .accessCard .sameTitle { padding: 1px 5px; }
   .task[data-accessing] .commands > [data-access] { padding: 4px 2px; }
   .accessReceipt { font: 15px/1.1 cond; }
   .accessReceipt img { width: 24px; height: 34px; }
-  .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessTitle i::before { content: var(--read-card); font: 14px cond; }
 }
 @media (max-height: 540px) {
   .accessFace .accessCard { min-height: 55px; padding: 4px 8px; }
   .accessRules { max-height: 23dvh; }
+}
+/* On small mats the printed rules and an unavailable Continue can
+   push the first choice below the task's scrollport. Keep Read, any
+   live progress controls, and room for the previous receipt. */
+@media (max-height: 460px), (orientation: portrait) and (max-width: 679px) and (max-height: 780px) {
+  .desk { --short-access: yes; }
+}
+@container style(--flat-square: yes) or style(--short-access: yes) {
+  .table .desk .task[data-accessing] { padding: 5px 8px; }
+  .task[data-accessing] .accessRules { display: none; }
+  .table .task[data-accessing] .accessCard { min-height: 50px; gap: 1px; padding: 4px 8px; }
+  .task[data-accessing] .accessTitle i { flex: none; }
+  .task[data-accessing] .accessTitle i::before { content: var(--read-card); font: 14px cond; }
+  .decisionSlot:has(> .task[data-accessing]) + .progressDock:has(.unavailableAction) { display: none; }
+}
+@media (max-height: 355px) and (orientation: landscape) {
+  .table .desk .task[data-accessing] { padding: 2px 7px; }
+  .table .task[data-accessing] .accessCard { min-height: 44px; }
+  .accessFace { margin-block: 1px 4px; }
+  .accessTitle { font-size: 16px; }
+  .accessReceipt { margin-top: 3px; padding-block: 2px; }
 }

@@ -2,7 +2,7 @@ import { cardFlight, handLanding, type CardFlight } from './cardFlight.ts'
 import { settledCenter } from './glide.ts'
 import { midX, midY, visibleBox } from './motionElements.ts'
 import { duration } from '../animationSpeed.ts'
-import { clearFlight } from './motionLifecycle.ts'
+import { clearFlight, trackFlight } from './motionLifecycle.ts'
 import { returnHQ, trackHQ } from './hqReturn.ts'
 import { runLight } from './runLight.ts'
 import { hqTurn } from './hqTurn.ts'
@@ -24,7 +24,7 @@ function fanEdge(fan: Element) {
   return box.top + Math.min(box.height, clearance || box.height)
 }
 
-function traceHQ(flight: CardFlight, hq: Element, box: DOMRect, lane: number, x: number, y: number, delay: number) {
+function traceHQ(flight: CardFlight, hq: Element, box: DOMRect, lane: number, x: number, y: number, delay: number, pace = 1) {
   const { x: a, y: b } = settledCenter(hq, box)
   const bend = Math.min(20, Math.max(0, b - lane) / 3, Math.abs(x - a) * .45)
   const dx = Math.sign(x - a) * bend
@@ -34,15 +34,15 @@ function traceHQ(flight: CardFlight, hq: Element, box: DOMRect, lane: number, x:
     { strokeDasharray: '0 102', opacity: 0 }, { opacity: .9, offset: .09 },
     { strokeDasharray: '100 102', offset: .29 },
     { opacity: .9, offset: .8 }, { strokeDasharray: '100 102', opacity: 0 },
-  ], ms)
-  light.ring(a, b, delay, 370, box.width / 2)
-  light.streak(route, 440, delay + 42)
+  ], ms * pace)
+  light.ring(a, b, delay, 370 * pace, box.width / 2)
+  light.streak(route, 440 * pace, delay + 42 * pace)
   flight.moves.push(...light.moves)
 }
 
 // Only a rendered, revealed HQ slot can be a target. Never infer a
 // position from the title, a public notice, or the remaining card backs.
-export function pulseHQ(table: Element, uid: string, delay: number) {
+export function pulseHQ(table: Element, uid: string, delay: number, pullPace?: number) {
   const fan = table.querySelector('.opponentHand[data-side=corp]')
   const card = fan?.querySelector<HTMLElement>('[data-opponent-uid="' + CSS.escape(uid) + '"]')
   if (!fan || !card) return
@@ -61,7 +61,15 @@ export function pulseHQ(table: Element, uid: string, delay: number) {
   const box = visibleBox(hq)
   if (hq && box) {
     const edge = fanEdge(fan)
-    traceHQ(flight, hq, box, edge + 3, x, Math.min(y + height * .28, edge - 8), delay)
+    traceHQ(flight, hq, box, edge + 3, x, Math.min(y + height * .28, edge - 8), delay, pullPace)
+  }
+
+  // The pull owns both printings. Route the scan from the marked slot
+  // without creating another raised face or repainting the whole fan.
+  if (pullPace !== undefined) {
+    document.body.append(layer)
+    const finish = trackFlight(flight.moves, () => layer.remove(), hq ? [card, hq] : [card])
+    return { face: card, finish }
   }
 
   // The original button keeps its hit target and preview throughout.
@@ -117,7 +125,7 @@ export function pulseHQ(table: Element, uid: string, delay: number) {
 
 // The desk slides into place while the card turns. Measure both ends at
 // the top of the lift and follow the gutter, clear of the action buttons.
-export function linkHQ(face: HTMLElement, decision: Element) {
+export function linkHQ(face: HTMLElement, decision: Element, pace = 1) {
   if (!face.isConnected || !decision.isConnected) return
   const source = visibleBox(face), target = visibleBox(decision)
   if (!source || !target) return
@@ -127,11 +135,11 @@ export function linkHQ(face: HTMLElement, decision: Element) {
   const dx = Math.sign(gutter - x), dy = Math.sign(end - y)
   const bend = Math.min(12, Math.abs(gutter - x) / 2, Math.abs(end - y) / 2, target.left - gutter)
   const route = `M${x} ${y} H${gutter - dx * bend} L${gutter} ${y + dy * bend} V${end - dy * bend} L${gutter + bend} ${end} H${target.left}`
-  const light = runLight('hqAccessLink', face.parentElement!)
+  const light = runLight('hqAccessLink', face.closest('.hqPulse') ?? document.body)
   light.moves.push(light.path(route, 1.5).animate([
     { strokeDasharray: '0 102', opacity: 0 }, { opacity: .74, offset: .15 },
     { strokeDasharray: '100 102', opacity: .65, offset: .6 }, { opacity: 0 },
-  ], duration(hqTravel)))
-  light.streak(route, hqTravel)
-  return clearFlight(light.svg, light.moves, decision)
+  ], duration(hqTravel * pace)))
+  light.streak(route, hqTravel * pace)
+  return clearFlight(light.svg, light.moves, face, decision)
 }

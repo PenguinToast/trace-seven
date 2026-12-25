@@ -1,0 +1,41 @@
+/* A fixed, inert layer inside the chooser lives above its backdrop. */
+.asideDeal, .asideGather {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  overflow: hidden;
+}
+.asideFlight, .asideCaption {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+}
+.asideFlight { width: 100px; height: 140px; perspective: 620px; }
+.asideFlight > div {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.asideFlight > div > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 6%;
+  animation: none;
+  backface-visibility: hidden;
+  box-shadow: 0 0 0 1px #c9deed, 0 8px 18px #010818b3;
+}
+.asideFlight > div > :last-child { transform: rotateY(180deg); }
+.asideCaption {
+  color: #daf3ff;
+  background: #091831ed;
+  border: 1px solid #93ceec;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-weight: bold;
+  font-size: 12px;
+  white-space: nowrap;
+}

@@ -2,6 +2,7 @@ import { decisionPrompt } from './prompts.ts'
 import { cardLabel } from '../cards/names.ts'
 import { lossVisibility } from './cardLoss.ts'
 import { publicPileBatches, type PublicPileBatch } from './publicPileBatches.ts'
+import { asideBatch } from './asideAccess.ts'
 import { useLiveLog, type LogStart } from './useLiveLog.ts'
 import { projectStep } from './logHistory.ts'
 import type { Language } from '../i18n/translator.ts'
@@ -71,13 +72,18 @@ function stepChanges(position: Position, language: Language, before?: Position &
   let matPool = from && follow && !decisionPrompt(view) && !view.traceBid && before.matPool &&
     events.every(e => e.kind === 'install' || e.kind === 'shuffle' || e.kind === 'remove' || e.kind === 'resolve')
     ? before.matPool : undefined
-  if (pools?.length) {
+  // An automatic single access already has the real face and controls.
+  // Keep the receipt in pools so it doesn't launch a second zone flight.
+  const direct = view.phase === 'access' && view.focus?.otherZone === 'aside' && asideBatch(view)
+  const display = direct ? pools?.filter(b =>
+    !(b.events.includes(direct.event) && b.ids.length === 1 && b.ids[0] === view.focus?.id)) : pools
+  if (display?.length) {
     const play = events.findLast(e => e.kind === 'play')
-    const source = pools[0].source
+    const source = display[0].source
     // Append confirmed losses without restarting or truncating the offer.
-    matPool = matPool?.batches.at(-1)?.destination === 'aside' && pools.every(b => b.fromAside)
-      ? { ...matPool, batches: [...matPool.batches, ...pools] }
-      : { step, batches: pools, play: !!play && (play.id !== source?.id || play.uid !== source.uid) }
+    matPool = matPool?.batches.at(-1)?.destination === 'aside' && display.every(b => b.fromAside)
+      ? { ...matPool, batches: [...matPool.batches, ...display] }
+      : { step, batches: display, play: !!play && (play.id !== source?.id || play.uid !== source.uid) }
   }
   // Freeze the history request at the join point. Later snapshots append
   // locally even while the first request is in flight. A gap starts over.
