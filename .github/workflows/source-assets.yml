@@ -1,8 +1,6 @@
 name: Trace Seven private source verification
 
 on:
-  push:
-    branches: [codex/source-assets-verify]
   workflow_dispatch:
 
 permissions:
@@ -13,8 +11,7 @@ jobs:
     if: >-
       github.repository == 'PenguinToast/trace-seven' &&
       github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/codex/source-assets-verify') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: netrunner-build-k3s
     timeout-minutes: 55
     environment: trace7-source-assets

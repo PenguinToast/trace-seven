@@ -3,6 +3,7 @@ import { relative } from 'node:path'
 import { literalCardNames } from '../ui/i18n/cards.ts'
 
 const path = (node: ts.Node) => node.getSourceFile().fileName.replaceAll('\\', '/')
+const diagnosticPath = (node: ts.Node) => relative('.', path(node)).replaceAll('\\', '/')
 const callee = (n: ts.CallExpression) =>
   ts.isIdentifier(n.expression) ? n.expression.text : ts.isPropertyAccessExpression(n.expression) ? n.expression.name.text : undefined
 
@@ -168,7 +169,7 @@ export function checkRenderedTitles(node: ts.Node, checker: ts.TypeChecker, prob
   function issue(where: ts.Node, name?: string) {
     if (!name) return
     const line = where.getSourceFile().getLineAndCharacterOfPosition(where.getStart()).line + 1
-    problems.push(relative('.', path(where)) + ':' + line + ' · render a localized card reference for ' + name)
+    problems.push(diagnosticPath(where) + ':' + line + ' · render a localized card reference for ' + name)
   }
   const key = ts.isPropertyAccessExpression(node) ? node.name :
     ts.isElementAccessExpression(node) ? node.argumentExpression :
@@ -221,7 +222,7 @@ export function checkRenderedTitles(node: ts.Node, checker: ts.TypeChecker, prob
 export function checkInterface(n: ts.CallExpression, checker: ts.TypeChecker, problems: string[], recognized = isInterfaceCall(n, checker)) {
   const issue = (v: ts.Node, message: string) => {
     const line = v.getSourceFile().getLineAndCharacterOfPosition(v.getStart()).line + 1
-    problems.push(relative('.', path(v)).replaceAll('\\', '/') + ':' + line + ' · ' + message)
+    problems.push(diagnosticPath(v) + ':' + line + ' · ' + message)
   }
   const [key, args] = n.arguments
   if (!key) return

@@ -141,6 +141,12 @@ def current(path):
     return None
 
 
+def scan(repo, names):
+    # Overlap disk reads without retaining any source bytes in completed jobs.
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        return dict(zip(names, pool.map(lambda name: current(repo / name), names)))
+
+
 def atomic(path, data, *, checkout=False, before=None, container=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
@@ -180,8 +186,9 @@ def verify(repo):
     if extra:
         raise ValueError(f"Unpublished source: {min(extra)}")
     check_parents(repo, files)
+    observed = scan(repo, files)
     for name, record in files.items():
-        if current(repo / name) != record:
+        if observed[name] != record:
             raise ValueError(f"Missing or modified source: {name}")
     print(f"Verified {len(files):,} source files.")
 
@@ -212,7 +219,7 @@ def publish(repo, remove=False):
     if missing and not remove:
         raise ValueError(f"{len(missing)} missing sources including {min(missing)}. "
                          "Sync to restore or use publish --remove-missing for intentional removals.")
-    files = validate({name: current(repo / name) for name in names})
+    files = validate(scan(repo, names))
     check_names(previous.keys() | files.keys())
     known = {r["sha256"] for r in previous.values()}
     uploads = {r["sha256"]: name for name, r in files.items() if r["sha256"] not in known}
@@ -256,8 +263,7 @@ def sync(repo, cache=None, paths=None):
     wanted = {}
     removed = []
     installed = {}
-    for name in names:
-        before = current(repo / name)
+    for name, before in scan(repo, names).items():
         if before is not None:
             installed[name] = before
         if before == files.get(name):

@@ -1,6 +1,6 @@
-# Preserve the exact bytes of authored faces, including embedded SVG images.
-data/faceArchive/prints/*.br binary
-public/heist-art/*.svg binary
+# The media manifest hashes the exact bytes of the remaining Git text assets.
+/public/*.svg text eol=lf
+/public/*-OFL.txt text eol=lf
 
 # Recovery checks compare reviewed bytes on every host.
 engine/restore/progressContracts.json text eol=lf
