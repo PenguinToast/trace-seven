@@ -46,23 +46,30 @@ development profile omits debug information for third-party dependencies.
 
 ## Rust builds across worktrees
 
-The [mise configuration](../../mise.toml) pins Rust and Kache for local
-development. In a fresh worktree, review the configuration and [lockfile](../../mise.lock),
-then run these commands from the repository root.
+The [mise configuration](../../mise.toml) pins Rust and Kache. Start a shell
+in the checkout and run `./play` at the root or use Cargo directly in
+`game/rust/`. Check reuse with `kache stats`.
+If a session predates the setup, check `rustc -V` and `echo "$RUSTC_WRAPPER"`.
+Open a fresh shell in the worktree if the version or wrapper is stale.
+
+On the Mac laptop, zsh loads a reviewed copy of [the Codex worktree
+hook](codex-mise.zsh) from `~/.config/trace7/codex-mise.zsh` before mise
+activation. It checks Git registration under `~/.codex/worktrees/*/netrunner`
+and compares `mise.toml`, [mise.lock](../../mise.lock) and [kache.toml](kache.toml)
+with the trusted, committed files on `main` in `~/workspace/personal/netrunner`.
+Matching worktrees get file-specific trust in a separate mise state directory.
+Editing `mise.toml` invalidates the hash. Review any differences before
+granting trust. Keep the installed hook outside the worktree so a branch
+cannot change the code making that decision.
+
+For manual setup with mise activated, review the files first, then run
+these commands from the repository root.
 
 ```sh
 mise trust mise.toml
 mise install --locked
-mise exec -- kache doctor --probe
+kache doctor --probe
 ```
-
-An activated mise shell picks up the tools on entering the project. In an
-agent or an existing shell, prefix the whole command with `mise exec --`,
-including scripts that spawn Cargo. For example, use `mise exec -- ./play`
-at the root or `mise exec -- cargo test --locked -p trace7-formats --test admission`
-in `game/rust/`. Check reuse with `mise exec -- kache stats`. For a comparison
-with plain Cargo, run `mise exec -- env RUSTC_WRAPPER= cargo …` with a fresh
-target directory.
 
 Keep `game/rust/target` private to each worktree. The [local cache](kache.toml)
 shares compiled outputs and coordinates matching builds. Kache can seed

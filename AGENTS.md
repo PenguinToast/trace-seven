@@ -1,6 +1,6 @@
 Work on the game in `game/`. Keep the project documentation current, run the relevant checks, and commit completed changes. Only add tests for meaningful business logic. Leave saves, secrets and generated builds out of Git.
 
-When mise is available, use `mise exec --` for Rust builds and commands that launch Cargo, including `./play`. This selects the [project toolchain and shared Kache store](game/rust/README.md#rust-builds-across-worktrees) even in shells opened before the setup changed. Keep Cargo targets separate per worktree.
+Use `cargo` and `./play` directly in a shell opened in the checkout. Keep Cargo targets separate per worktree. See [Rust builds across worktrees](game/rust/README.md#rust-builds-across-worktrees) for automatic mise trust on the Mac and how to check a stale shell.
 
 Choose tests by the behavior this task changes, even in a shared file or a dirty checkout. Start with the affected test files. Add a suite or integration check only for a specific risk those tests cannot cover. Explain the risk before expanding scope. Reserve full builds and test runs for release validation, broad changes that require them, or an explicit request. Leave CI and release checks intact.
 
