@@ -59,6 +59,17 @@ fn fetch_botulus_after_the_only_palisade_rezzes() {
 }
 
 #[test]
+fn a_searched_program_enters_with_charges_but_still_needs_a_legal_target() {
+    for (wall, stop) in [("wall_of_thorns", false), ("wall_of_static", true)] {
+        let mut t = fixture("self_modifying_code");
+        t.opponent.insert(trace7_rules::id("d4v1d").unwrap(), 1);
+        t.put(wall, "new");
+        t.top("d4v1d");
+        check_stop(t, stop);
+    }
+}
+
+#[test]
 fn bypassing_a_remote_palisade_unlike_ping_requires_threat_four() {
     for (ice, late) in [("ping", false), ("palisade", false), ("palisade", true)] {
         let mut t = fixture("malandragem");

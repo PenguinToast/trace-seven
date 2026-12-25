@@ -279,11 +279,106 @@ impl Seat<'_> {
         if self.level != ARCHITECT
             || self.view.run.is_some()
             || self.view.active.is_corp()
-            || r.discard.len() < 9
-            || r.deck > 8
-            || (r.deck > 4 && !self.reset_before_exhaustion())
             || self.view.mission.is_some()
             || self.view.heist.is_some()
+        {
+            return None;
+        }
+        let ready = |action: usize| Recovery {
+            action,
+            #[cfg(test)]
+            path: self.view.offers[action].id.into_iter().collect(),
+            probability: 1.,
+            #[cfg(test)]
+            sets: vec![],
+        };
+        // A draw filter stops producing cards when the stack runs out.
+        // Sacrificing its host returns just that pile and leaves the
+        // click to draw. Neither the heap nor its shuffle is needed.
+        if self.view.phase == "action"
+            && self.clicks > 0
+            && r.deck == 0
+            && r.draw_limit != Some(0)
+            && (self.hand.len() as i64) < r.limit
+            && let Some(action) = self.view.offers.iter().position(|a| {
+                a.kind == "ability"
+                    && a.click_cost == 0
+                    && cost(a) == 0
+                    && !a.play_warning
+                    && !a.early_answer
+                    && !a.secondary
+                    && a.direct_ability().is_some_and(|b| {
+                        matches!(b.cost, Cost::TrashAndPay(0))
+                            && b.shuffles_held()
+                            && b.extra.is_none()
+                    })
+                    && rules(a).is_some_and(|d| {
+                        d.abilities.len() == 1
+                            && d.modifiers.is_empty()
+                            && d.breaker.is_none()
+                            && d.storage.is_some_and(|s| s.install.is_none())
+                    })
+                    && self.rig().any(|p| {
+                        Some(&p.uid) == a.card.as_ref()
+                            && !p.suppressed
+                            && !p.held.is_empty()
+                            && p.hosted.is_empty()
+                    })
+            })
+        {
+            return Some(ready(action));
+        }
+        // Returning a heap card costs a recycler. Its passive return
+        // from grip/stack has no eligible cards when both are empty.
+        if r.deck == 0
+            && self.hand.is_empty()
+            && r.limit > 0
+            && self.clicks > 0
+            && r.draw_limit != Some(0)
+            && !r.discard.is_empty()
+            && !self.heap_locked()
+        {
+            let recover = |b: &trace7_rules::cards::Ability| {
+                b.cost == Cost::RemoveSelf
+                    && b.extra.is_none()
+                    && matches!(b.effects(), [Effect::Runner(RunnerEffect::TopFromHeap)])
+            };
+            let offers = &self.view.offers;
+            if self.view.phase == "action"
+                && let Some(i) = offers.iter().position(|a| {
+                    a.kind == "ability"
+                        && !a.early_answer
+                        && !a.secondary
+                        && !a.play_warning
+                        && a.direct_ability().is_some_and(recover)
+                        && rules(a).is_some_and(|d| {
+                            d.abilities.len() == 1 && d.modifiers == [Modifier::RecycleTrashed]
+                        })
+                })
+            {
+                return Some(ready(i));
+            }
+            if self.view.phase == "choice"
+                && self
+                    .view
+                    .focus
+                    .as_ref()
+                    .and_then(rules)
+                    .is_some_and(|d| d.abilities.iter().any(recover))
+                && let Some((i, _)) = offers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| a.pick_purpose == Some("recover") && !a.unselect)
+                    .min_by_key(|(_, a)| {
+                        (a.id.and_then(reset).is_none(), self.discard_from_grip(a))
+                    })
+            {
+                return Some(ready(i));
+            }
+        }
+        if r.discard.len() < 9
+            || r.deck > 8
+            || (r.deck > 4 && !self.reset_before_exhaustion())
             || self.heap_locked()
             || r.draw_limit
                 .is_some_and(|n| n < self.hand.len().clamp(1, 5))
@@ -295,14 +390,7 @@ impl Seat<'_> {
             let action = self.view.offers.iter().position(|a| {
                 a.kind == "select" && !a.unselect && a.id.and_then(reset).is_some()
             })?;
-            return Some(Recovery {
-                action,
-                #[cfg(test)]
-                path: self.view.offers[action].id.into_iter().collect(),
-                probability: 1.,
-                #[cfg(test)]
-                sets: vec![],
-            });
+            return Some(ready(action));
         }
         if self.view.phase != "action" {
             return None;
@@ -491,7 +579,7 @@ impl Seat<'_> {
         let v = self.view;
         let quote = |name: &str| {
             let site = self.server(name);
-            let (entry, tax) = runs::entry_fees(v, site, true, false);
+            let (entry, tax) = runs::card_fees(v, site, id, true);
             let fee = entry + setup + event_cost;
             if fee > self.credits || tax + clicks > self.clicks {
                 return None;
@@ -502,7 +590,12 @@ impl Seat<'_> {
             } else {
                 Launch::FromHeap
             };
-            let bid = self.route(name, Some(id), fee, tax + clicks, Some(run), launch);
+            let (fee, spent) = if v.phase == "action" {
+                (setup + event_cost, clicks)
+            } else {
+                (fee, tax + clicks)
+            };
+            let bid = self.route(name, Some(id), fee, spent, Some(run), launch);
             (bid > 0).then_some(bid)
         };
         if let Some((_, name, _)) = widening {

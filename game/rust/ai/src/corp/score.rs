@@ -449,12 +449,7 @@ impl Search<'_, '_, '_> {
             }
             let add = match step.movement {
                 Move::Advance(income) if state.installed => {
-                    if let Some(amount) = income {
-                        next.credits += i64::from(amount((state.counters + 1) as usize));
-                    }
-                    if state.counters == 0 {
-                        next.credits += self.refund;
-                    }
+                    next.credits += schedule::advance_receipt(income, self.refund, state.counters);
                     1
                 }
                 Move::Install(gain) if !state.installed => {
@@ -1556,6 +1551,7 @@ impl Seat<'_> {
         // The basic line requires no financing if all of its advances
         // can be made now. Do not convert spare clicks into hypothetical
         // income before scoring, even if a mine pays more than a click.
+        let mut delivered = self.bank();
         let funded = !installing
             && need <= self.clicks
             && steps.iter().any(|s| {
@@ -1563,7 +1559,7 @@ impl Seat<'_> {
                     return false;
                 };
                 let mut bank = self.credits;
-                s.index.is_some()
+                let funded = s.index.is_some()
                     && (0..need).all(|step| {
                         if bank < s.price {
                             return false;
@@ -1571,14 +1567,53 @@ impl Seat<'_> {
                         bank -= s.price;
                         let counters = p.counters.advancement + step;
                         if counters == 0 {
-                            bank += self.bank().refund;
+                            bank += delivered.refund;
                         }
                         if let Some(amount) = income {
                             bank += i64::from(amount((counters + 1) as usize));
                         }
                         true
-                    })
+                    });
+                if funded {
+                    delivered.credits = bank;
+                }
+                funded
             });
+        // Paying for the final advance can close a profitable offer.
+        // A plain transaction fits before the score only with a spare
+        // click. Price the same operation and liabilities as the live
+        // funding choice, and count what scoring itself will pay.
+        if funded
+            && self.shared_hard_policy()
+            && self.clicks > need
+            && !lethal
+            && !near_win(me, points)
+            && pattern.is_none()
+            && let Some(index) = self
+                .view
+                .offers
+                .iter()
+                .position(|a| a.kind == "credit")
+                .and_then(|i| self.fund_corp_action(i))
+        {
+            let a = &self.view.offers[index];
+            let price = cost(a);
+            if legal(a)
+                && a.kind == "play"
+                && printed(a).is_some_and(|c| !c.has_subtype("terminal"))
+                && rules(a).is_some_and(|d| d.pay_extra.is_empty())
+                && price > delivered.scored(p.id?, 0).credits
+            {
+                steps.push(Step {
+                    index: Some(index),
+                    category: ActionType::Operation,
+                    movement: Move::Cash(self.cash_gain(a) + price),
+                    price,
+                    clicks: 1,
+                    copies: 1,
+                });
+            }
+        }
         if !funded {
             for (i, a) in self.view.offers.iter().enumerate() {
                 if !legal(a)
@@ -1666,7 +1701,7 @@ impl Seat<'_> {
             installing,
             points,
             goal: me.goal - me.points,
-            refund: self.bank().refund,
+            refund: delivered.refund,
             lethal,
             batch: BonusPoints::new(self.view, p),
             steps,

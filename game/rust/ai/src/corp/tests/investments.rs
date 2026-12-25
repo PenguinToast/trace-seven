@@ -140,6 +140,56 @@ fn a_paid_inner_stop_can_save_the_next_score_on_the_same_server() {
 }
 
 #[test]
+fn two_paid_rez_hits_need_two_separate_cards_to_discard() {
+    let mut t = Office::standard();
+    t.put("anemone", "new");
+    t.put("anemone", "remote1");
+    t.game.corp.hand.clear();
+    t.add("project_ingatan");
+    for spares in 0..=2 {
+        let v = t.observe();
+        let seat = crate::Seat::new(&v, &t.memory, t.context());
+        let guard = seat.coverage_after(seat.server("remote1"), 6, None);
+        assert_eq!(guard.passage, 2 * spares);
+        t.add("hedge_fund");
+    }
+}
+
+#[test]
+fn the_last_card_in_hq_can_pay_a_lethal_rez_even_on_an_empty_remote() {
+    for lethal in [false, true] {
+        let mut t = Office::standard();
+        let wall = t.put("anemone", "new");
+        t.add("project_ingatan");
+        t.game.corp.credits = 3;
+        t.game.runner.hand.clear();
+        if !lethal {
+            for _ in 0..3 {
+                let p = t.game.runner.deck.pop().unwrap();
+                t.game.runner.hand.push(p);
+            }
+        }
+        approach(&mut t, wall);
+        assert_eq!(t.step().card == t.handle(wall), lethal);
+        if lethal {
+            t.ai_both_until(12, |t| t.game.winner.is_some());
+            assert_eq!(t.game.winner, Some(Corp));
+        }
+    }
+}
+
+#[test]
+fn a_free_rez_can_pay_on_encounter_even_when_hq_has_no_prize() {
+    let mut t = Office::standard();
+    let wall = t.put("pop_up_window", "hq");
+    t.game.corp.credits = 0;
+    approach(&mut t, wall);
+    assert_eq!(t.step().card, t.handle(wall));
+    t.ai_both_until(16, |t| t.game.corp.credits > 0);
+    assert_eq!(t.game.corp.credits, 1);
+}
+
+#[test]
 fn automatic_bypass_must_buy_a_following_encounter_or_a_rez_effect() {
     for (event, inner, outer, bank, recurring, defend) in [
         ("inside_job", false, "ice_wall", 6, 0, false),
@@ -284,4 +334,72 @@ fn charge_a_discard_breaker_on_rd_unless_a_free_decoder_covers_the_gate() {
     };
     assert!(rezzes(false));
     assert!(!rezzes(true));
+}
+
+#[test]
+fn collect_payment_then_deny_the_extra_hq_accesses_even_with_clicks_left() {
+    for multiple in [false, true] {
+        let mut t = Office::standard();
+        t.add("project_ingatan");
+        t.add("hedge_fund");
+        let ice = t.put("event_horizon", "hq");
+        t.rig("carmen");
+        t.game.corp.credits = 10;
+        t.game.runner.credits = 10;
+        t.game.runner.clicks = 4;
+        t.game.side = Runner;
+        t.game.active = Runner;
+        t.game.phase = Phase::Action;
+        if multiple {
+            let event = t.add("legwork");
+            let handle = t.handle(event);
+            t.choose(|a| a.kind == "play" && a.card == handle);
+        } else {
+            t.apply(Action::Run("hq".into()));
+        }
+        let before = t.game.runner.credits;
+        t.ai_both_until(40, |t| t.game.run.is_none());
+        assert!(t.game.runner.credits < before);
+        assert_eq!(t.game.corp.discard.iter().any(|p| p.uid == ice), multiple);
+        if multiple {
+            assert_eq!(t.game.runner.points, 0);
+        }
+    }
+}
+
+#[test]
+fn an_ice_exchange_after_a_bypass_can_fund_a_new_lock() {
+    for spare in [false, true] {
+        let mut t = Office::standard();
+        t.add("project_ingatan");
+        if spare {
+            t.add("enigma");
+            t.add("pop_up_window");
+        }
+        let ice = t.put("tatu_bola", "hq");
+        let event = t.add("inside_job");
+        t.game.corp.credits = 5;
+        t.game.runner.credits = 8;
+        t.game.runner.clicks = 4;
+        t.game.side = Runner;
+        t.game.active = Runner;
+        t.game.phase = Phase::Action;
+        let handle = t.handle(event);
+        t.choose(|a| a.kind == "play" && a.card == handle);
+        if t.game.run.is_none() {
+            t.choose(|a| a.mode.as_deref() == Some("hq"));
+        }
+        t.ai_both_until(40, |t| t.game.run.is_none());
+        assert_eq!(t.game.corp.credits, if spare { 7 } else { 5 });
+        assert_eq!(t.game.corp.hand.iter().any(|p| p.uid == ice), spare);
+        if spare {
+            assert!(
+                !t.game
+                    .corp
+                    .hand
+                    .iter()
+                    .any(|p| p.id == id("enigma").unwrap())
+            );
+        }
+    }
 }

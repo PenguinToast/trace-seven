@@ -14,6 +14,77 @@ pub(super) fn eligible(program: PrintId, ice: &Seen) -> bool {
         || !rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost)))
 }
 
+fn viruses(e: Effect) -> i16 {
+    match e {
+        Effect::AddVirus(n) | Effect::AddVirusToTarget { count: n, .. } => i16::from(n),
+        _ => 0,
+    }
+}
+
+fn offset(program: PrintId, face: PrintId, viruses: i16, cannot_lower: bool) -> i64 {
+    let offset = definition(program)
+        .and_then(|d| d.modify_strength)
+        .map_or(0, |change| {
+            change(StrengthTarget {
+                encountered: false,
+                card: face.card(),
+                host: true,
+                hosted: false,
+                protects_host_server: true,
+                viruses,
+            })
+        });
+    i64::from(if cannot_lower { offset.max(0) } else { offset })
+}
+
+fn removes_host(program: PrintId, strength: Option<i64>, viruses: i16) -> bool {
+    definition(program).is_some_and(|d| {
+        d.modifiers.iter().any(|m| match *m {
+            Modifier::TrashHostAtStrength(limit) => strength.is_some_and(|n| n <= i64::from(limit)),
+            Modifier::TrashHostAtViruses(limit) => viruses >= limit,
+            _ => false,
+        })
+    })
+}
+
+impl Seat<'_> {
+    /// An installed virus may destroy its ice before the first Runner click.
+    /// Observed strength includes the current counters. Apply only their
+    /// change and count only unconditional turn-start growth.
+    pub(crate) fn host_expires(&self, ice: &Seen, purge: bool) -> bool {
+        if ice.hosted.is_empty() || !self.view.active.is_corp() || self.view.run.is_some() {
+            return false;
+        }
+        let Some(face) = ice.print() else {
+            return false;
+        };
+        let protects = |m| !ice.suppressed && rules(ice).is_some_and(|d| d.modifiers.contains(&m));
+        if protects(Modifier::ImmuneToTrash) {
+            return false;
+        }
+        let fixed = protects(Modifier::CannotLower);
+        let future = || {
+            ice.hosted
+                .iter()
+                .filter(|tool| !tool.suppressed)
+                .filter_map(|tool| {
+                    let program = tool.print()?;
+                    let before = tool.counters.virus as i16;
+                    let after = if purge { 0 } else { before }
+                        + effects(program, Event::TurnStarted)
+                            .map(viruses)
+                            .sum::<i16>();
+                    Some((program, before, after))
+                })
+        };
+        let delta = future()
+            .map(|(p, old, new)| offset(p, face, new, fixed) - offset(p, face, old, fixed))
+            .sum::<i64>();
+        let strength = ice.strength.map(|n| n + delta);
+        future().any(|(p, _, new)| removes_host(p, strength, new))
+    }
+}
+
 /// One physical installation. A card removed when counters are placed
 /// contributes neither a subroutine nor a memory cost to the route.
 pub(super) struct Attachment<'a> {
@@ -39,50 +110,28 @@ impl<'a> Attachment<'a> {
             ..Default::default()
         };
         let viruses = if !muted && program.card().has_subtype("virus") {
-            let counters = |e| match e {
-                Effect::AddVirus(n) | Effect::AddVirusToTarget { count: n, .. } => i16::from(n),
-                _ => 0,
-            };
             let initial = s.fresh_virus_bonus(program) as i16
-                + effects(program, Event::Installed)
-                    .map(counters)
-                    .sum::<i16>();
+                + effects(program, Event::Installed).map(viruses).sum::<i16>();
             let growth = effects(program, Event::TurnStarted)
-                .map(counters)
+                .map(viruses)
                 .sum::<i16>();
             initial + i16::from(turn) * growth
         } else {
             0
         };
         tool.counters.virus = i64::from(viruses);
-        let offset = d.modify_strength.filter(|_| !muted).map_or(0, |change| {
-            change(StrengthTarget {
-                encountered: false,
-                card: face.card(),
-                host: true,
-                hosted: false,
-                protects_host_server: true,
-                viruses,
-            })
-        });
-        let offset = if protects(Modifier::CannotLower) {
-            offset.max(0)
+        let offset = if muted {
+            0
         } else {
-            offset
+            offset(program, face, viruses, protects(Modifier::CannotLower))
         };
         let strength = ice
             .strength
             .or_else(|| face.card().strength.map(i64::from))
-            .map(|n| n + i64::from(offset));
+            .map(|n| n + offset);
         let removed = !muted
             && !protects(Modifier::ImmuneToTrash)
-            && d.modifiers.iter().any(|m| match *m {
-                Modifier::TrashHostAtStrength(limit) => {
-                    strength.is_some_and(|n| n <= i64::from(limit))
-                }
-                Modifier::TrashHostAtViruses(limit) => viruses >= limit,
-                _ => false,
-            });
+            && removes_host(program, strength, viruses);
         let released = if removed {
             ice.hosted
                 .iter()

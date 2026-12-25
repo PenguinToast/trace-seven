@@ -12,6 +12,17 @@ pub(super) struct Funding {
 }
 
 impl Seat<'_> {
+    pub(crate) fn steal_once(&self, archives: bool) -> bool {
+        self.view
+            .corp
+            .active_identity
+            .and_then(definition)
+            .is_some_and(|d| {
+                d.modifiers.contains(&Modifier::OneStealPerTurn)
+                    || !archives && d.modifiers.contains(&Modifier::OneNonArchivesStealPerTurn)
+            })
+    }
+
     /// A basic attack that needs no passage. Success income can fund
     /// removal; expiring credits cannot defend us on the Corp's turn.
     pub(super) fn open_arrival(&self, site: &Server, a: &Offer) -> Option<Funding> {
@@ -501,17 +512,7 @@ impl Breach {
         id: PrintId,
         advances: i64,
     ) -> Option<Outcome> {
-        let once = seat
-            .view
-            .corp
-            .active_identity
-            .and_then(definition)
-            .is_some_and(|d| {
-                d.modifiers.contains(&Modifier::OneStealPerTurn)
-                    || site.id != "archives"
-                        && d.modifiers.contains(&Modifier::OneNonArchivesStealPerTurn)
-            });
-        if once && self.taken > 0 {
+        if self.taken > 0 && seat.steal_once(site.id == "archives") {
             return Some(Outcome::Leave);
         }
         let Some((fee, clicks, cards)) = seat.future_steal(site, id) else {

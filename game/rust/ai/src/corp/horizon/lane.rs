@@ -3,6 +3,13 @@
 use super::*;
 use std::cmp::Reverse;
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct Funding {
+    pub receipts: [i64; 4],
+    pub can_play: bool,
+    pub wages_taken: Option<i64>,
+}
+
 struct Lane<'a> {
     room: &'a Server,
     alternative: usize,
@@ -13,17 +20,35 @@ impl Seat<'_> {
     /// Alternative prior turns spend the same clicks on funding or
     /// seeing more cards. Take the best credible reply, never their sum.
     pub(super) fn lane_risk(&self, start: Start<'_>, rez: i64, turn: i64, target: &Seen) -> f64 {
+        self.lane_reply(
+            start,
+            rez,
+            turn,
+            target,
+            target.counters.advancement,
+            Commitment::default(),
+        )
+    }
+
+    pub(super) fn lane_reply(
+        &self,
+        start: Start<'_>,
+        rez: i64,
+        turn: i64,
+        target: &Seen,
+        exposed: i64,
+        prior: Commitment,
+    ) -> f64 {
         let layer = start.layer.map_or(Layer::Current, Layer::Outside);
-        if turn == 0 {
-            return self.reveal_risk(start.room, layer, rez, 0, target);
-        }
-        let preparation = self.runner_turn_clicks() * turn;
+        let preparation = (self.runner_turn_clicks() * turn - prior.clicks).max(0);
         let limit = preparation.min(self.view.runner.deck.max(0));
         let mut worst = 0_f64;
         for count in [0, limit / 2, limit] {
             let search = Search::Prepared {
                 turns: turn,
                 drawn: count as usize,
+                prior,
+                exposed,
             };
             worst = worst.max(self.reply_risk(start.room, layer, rez, target, search));
             if worst == 1. || limit == 0 {
@@ -47,14 +72,7 @@ impl Seat<'_> {
         }
         let acts = &v.offers;
         let chosen = &acts[first];
-        let income = |a: &Offer| {
-            a.kind == "credit"
-                || (a.kind == "play"
-                    && self.cash_gain(a) > 0
-                    && rules(a).is_some_and(|d| {
-                        matches!(d.play, [Effect::Gain(_)]) && d.pay_extra.is_empty()
-                    }))
-        };
+        let income = |a: &Offer| a.kind != "ability" && self.joint_income(a);
         let prep = |a: &Offer| {
             a.kind == "play"
                 && printed(a).is_some_and(|p| matches!(p.kind, Kind::Agenda | Kind::Ice))
@@ -146,6 +164,10 @@ impl Seat<'_> {
     fn funded_lane<'a>(&'a self, index: usize, room: &Server) -> Option<(Start<'a>, i64)> {
         let start = self.starts(index).find(|s| std::ptr::eq(room, s.room))?;
         let change = start.layer.map_or(Layer::Current, Layer::Outside);
+        Some((start, self.protection_price(room, change)))
+    }
+
+    pub(super) fn protection_price(&self, room: &Server, change: Layer<'_>) -> i64 {
         let cap = change
             .layers(room)
             .chain(room.root.iter())
@@ -157,7 +179,7 @@ impl Seat<'_> {
         } else {
             self.scoring_guard(room, base, cap)
         };
-        Some((start, guard.paid))
+        guard.paid
     }
 
     fn opens_central(&self, cash: i64, removed: Option<&Seen>) -> bool {
@@ -168,6 +190,93 @@ impl Seat<'_> {
                     .zip(self.central_odds(site, self.guard(site, self.credits), None))
                     .is_some_and(|((_, a), (_, b))| a > b)
             })
+    }
+
+    /// A dormant campaign need not monopolize the only protected
+    /// room. Quote a complete next-turn score without its income.
+    /// At game point even an open account can make way for it.
+    pub(in crate::corp) fn can_retire_bank(&self, a: &Offer, room: &Server) -> bool {
+        if !self.shared_hard_policy() || self.opponent.is_none() {
+            return false;
+        }
+        let Some(asset) = room
+            .root
+            .iter()
+            .find(|p| printed(*p).is_some_and(|f| f.kind == Kind::Asset))
+        else {
+            return false;
+        };
+        if asset.id.and_then(crate::income::AssetBank::read).is_none() {
+            return false;
+        }
+        let Some(target) = self
+            .hand
+            .iter()
+            .find(|p| Some(&p.uid) == a.card.as_ref() && comparable(p))
+        else {
+            return false;
+        };
+        let rez = self.protection_price(room, Layer::Current);
+        let bank = Bank {
+            credits: self.credits - cost(a),
+            ..self.bank()
+        };
+        bank.window(target, rez, 0, 1)
+            .is_some_and(|(_, deadline)| !asset.rezzed || deadline.points >= bank.goal)
+            && self.reveal_risk(room, Layer::Current, rez, 0, target) == 0.
+    }
+
+    /// Removing the sole winning prize from HQ can buy exactly
+    /// the same relief as closing that central. Use the same loss
+    /// budget as a defensive purchase. Charge the new room and its
+    /// early advances, leaving only the remainder to defend R&D.
+    pub(in crate::corp) fn secure_transfer(
+        &self,
+        ranks: &[f64],
+        exposure: f64,
+        stake: f64,
+    ) -> Option<(usize, f64)> {
+        let mut held = self.hand.iter().filter(agenda);
+        let target = held.next()?;
+        if held.next().is_some() || !comparable(target) {
+            return None;
+        }
+        let (i, a) = self
+            .view
+            .offers
+            .iter()
+            .enumerate()
+            .filter(|&(i, a)| {
+                legal(a)
+                    && a.kind == "play"
+                    && cost(a) == 0
+                    && a.card.as_ref() == Some(&target.uid)
+                    && ranks[i] > 0.
+                    && a.server.as_deref().is_some_and(|name| {
+                        let room = self.server(name);
+                        remote(room) && install::vacant(room) && !room.ice.is_empty()
+                    })
+            })
+            .max_by(|(i, _), (j, _)| ranks[*i].total_cmp(&ranks[*j]).then(j.cmp(i)))?;
+        let room = self.server(a.server.as_deref()?);
+        let (start, rez) = self.funded_lane(i, room)?;
+        let (_, window) = self.lane_window(start, rez, target, false, Funding::default())?;
+        let risk = self.reveal_risk(room, Layer::Current, rez, 0, target);
+        if risk >= exposure || self.opens_central(window.at_install - rez, Some(target)) {
+            return None;
+        }
+        let saved = self.staging_relief(room, target, window.exposed, window.at_install);
+        let relief = saved.min(exposure) - risk;
+        // A fully protected transfer also starts the score. Credit
+        // the same delayed progress as an accelerated placement.
+        let points = (window.points - self.view.corp.points)
+            .min(self.view.corp.goal - self.view.corp.points);
+        let progress = if risk == 0. && relief >= exposure {
+            points as f64 / (1 + window.score) as f64
+        } else {
+            0.
+        };
+        (relief > 0.).then_some((i, stake * relief + progress))
     }
 
     /// Use the most valuable *one* of two held targets. With none,
@@ -200,7 +309,8 @@ impl Seat<'_> {
             );
             let mut prior = None;
             for (i, (start, rez)) in lines.into_iter().enumerate() {
-                let Some(w) = self.lane_window(start, rez, target, draw) else {
+                let Some((_, w)) = self.lane_window(start, rez, target, draw, Funding::default())
+                else {
                     // An exposed prize can still score if no probe
                     // forces the rez, or after funding one more turn.
                     // An absent quote cannot price that plan at zero.
@@ -212,10 +322,17 @@ impl Seat<'_> {
                 if !draw && net[i] >= gain / w.score as f64 {
                     continue;
                 }
-                let key = (start.layer.and_then(|p| p.id), rez, w.install);
+                let key = (start.layer.and_then(|p| p.id), rez, w.install, w.exposed);
                 let risk = match prior {
                     Some((k, r)) if k == key => r,
-                    _ => self.lane_risk(start, rez, w.install, target),
+                    _ => self.lane_reply(
+                        start,
+                        rez,
+                        w.install,
+                        target,
+                        w.exposed,
+                        Commitment::default(),
+                    ),
                 };
                 prior = Some((key, risk));
                 let value = (gain * (1. - risk) - stolen * risk) / w.score as f64;
@@ -235,13 +352,14 @@ impl Seat<'_> {
 
     /// Reinvestment must leave three paid advances and the last draw
     /// after reserving the full price of protection.
-    fn lane_window(
+    pub(super) fn lane_window(
         &self,
         start: Start<'_>,
         rez: i64,
         target: &Seen,
         draw: bool,
-    ) -> Option<schedule::Window> {
+        funding: Funding,
+    ) -> Option<(Bank, schedule::Window)> {
         let mut bank = start.bank;
         let saved = if draw {
             bank.deck -= 1;
@@ -255,14 +373,30 @@ impl Seat<'_> {
             let w = |n| {
                 self.corp_window_at(start.bank.credits, start.bank.clicks + 3 * n, n as usize)
                     .bank(spare + saved)
+                    + funding.receipts[n as usize]
             };
-            let before = w(turn);
-            (before, w(turn + 1) - before)
+            let base = w(turn);
+            // An unspent transaction may replace one of *next*
+            // turn's spare actions. It cannot be paid retroactively
+            // with a payout received on the scoring turn.
+            let before = if funding.can_play && turn == 1 && start.bank.clicks == 0 {
+                self.corp_reply_at(start.bank.credits + funding.receipts[1], 3, 1)
+                    .bank(spare)
+            } else {
+                base
+            };
+            // Spend these spare clicks on either the transaction
+            // or live withdrawals. The prefix was collected during
+            // preparation and cannot be taken again.
+            let wages = funding.wages_taken.map_or(0, |used| {
+                let income = self.live_withdrawals();
+                income.available(used + spare) - income.available(used) - spare
+            });
+            (before.max(base + wages), w(turn + 1) - base)
         })
-        .map(|(_, w)| w)
     }
 
-    fn lane_draws(&self) -> Option<Vec<(Seen, f64)>> {
+    pub(super) fn lane_draws(&self) -> Option<Vec<(Seen, f64)>> {
         let pool = self.remaining_corp_deck()?;
         let top = self.memory.knowledge.top();
         let mut draws: Vec<_> = pool
@@ -312,7 +446,7 @@ fn profile(p: &Seen) -> (i64, i64, i64) {
 
 // Bank's regular window awards printed points and omits mandatory draws
 // for a win. Do not extend that shortcut to changing score values.
-fn comparable(p: &Seen) -> bool {
+pub(super) fn comparable(p: &Seen) -> bool {
     !p.cannot_score
         && regular(p)
         && p.id.is_some_and(|id| {

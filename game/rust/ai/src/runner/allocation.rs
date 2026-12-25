@@ -16,6 +16,19 @@ fn grip_boost(a: &trace7_rules::cards::Ability) -> bool {
     )
 }
 
+/// Potential installs with a limited manual answer but no breaker stats.
+/// The allocation still checks charges, strength and each eligible row.
+pub(crate) fn manual_answer(d: &Definition) -> bool {
+    disrupt::removes_ice(d)
+        || reduction(d).is_some()
+        || d.modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::ManualBreak(_)))
+        || d.abilities
+            .iter()
+            .any(|a| matches!(a.encounter(), Some(Encounter::ManualBreak(_))))
+}
+
 fn uses_grip(d: &Definition) -> bool {
     rig::manual_cost(d, 0, 1, || 0).is_some_and(|price| price.grip > 0)
         || d.abilities.iter().any(grip_boost)
@@ -130,6 +143,13 @@ struct Total {
 }
 
 pub(crate) enum Bank<'a> {
+    /// Corp already purchased these layers. Honor the launch event and
+    /// price visible unrezzed ice as active without consulting hidden slots.
+    Defense {
+        site: &'a Server,
+        event: bool,
+        retired: Option<&'a Seen>,
+    },
     Cash(i64),
     Launch(&'a Server, i64),
     Live(&'a Server, i64),
@@ -172,6 +192,7 @@ struct Pool {
     weaken: i64,
 }
 struct Budget<'a> {
+    run_event: bool,
     aids: Vec<Aid<'a>>,
     pool: Pool,
     tools: Vec<&'a Seen>,
@@ -216,7 +237,11 @@ impl<'a> Budget<'a> {
         for (i, aid) in self.aids.iter().enumerate() {
             let Some(source) = aid.trash() else { continue };
             let (damage, added) = seat.unbroken_hit(ice);
-            let indirect = seat.ice_threat(ice) < 75 && damage <= self.pool.grip;
+            // A reserve test after credit loss can stop this run as
+            // surely as an unconditional row. Run-only funds don't count.
+            let indirect = seat.ice_threat(ice) < 75
+                && damage <= self.pool.grip
+                && ice.pool_pass().is_none_or(|pass| pass.available(cash));
             if indirect && !exposure(self.pool.grip - damage, added, 0) {
                 continue;
             }
@@ -355,7 +380,10 @@ impl<'a> Budget<'a> {
                             ice,
                             adjusted,
                             left,
-                            EarlierBreaks::default(),
+                            EarlierBreaks {
+                                run_event: self.run_event,
+                                ..Default::default()
+                            },
                             self.pool.grip,
                         )
                     };
@@ -533,6 +561,17 @@ impl Search {
 }
 
 impl Seat<'_> {
+    /// A projected face with an installed UID keeps that copy's
+    /// counters. Replace its old face so the route spends them once.
+    pub(crate) fn rig_with<'a>(
+        &'a self,
+        install: Option<&'a Seen>,
+    ) -> impl Iterator<Item = &'a Seen> {
+        self.rig()
+            .filter(move |p| install.is_none_or(|q| q.uid.is_empty() || q.uid != p.uid))
+            .chain(install)
+    }
+
     pub(crate) fn has_grip_breaker(&self) -> bool {
         self.rig()
             .filter(|p| !p.suppressed)
@@ -580,8 +619,7 @@ impl Seat<'_> {
         if self.level != ARCHITECT
             && (self.corp()
                 || !self
-                    .rig()
-                    .chain(install)
+                    .rig_with(install)
                     .any(|p| !p.suppressed && rules(p).is_some_and(uses_grip)))
         {
             return None;
@@ -590,11 +628,20 @@ impl Seat<'_> {
             Some(Bank::Live(_, n) | Bank::Cash(n)) => Some(n),
             _ => None,
         };
+        let retired = match bank {
+            Some(Bank::Defense { retired, .. }) => retired,
+            _ => None,
+        };
+        let rig = || {
+            self.rig_with(install)
+                .filter(|p| retired.is_none_or(|q| p.uid != q.uid))
+        };
         let mut budget = Budget {
+            run_event: matches!(bank, Some(Bank::Defense { event: true, .. })),
             aids: Vec::new(),
             tools: Vec::new(),
             pool: Pool {
-                viruses: self.rig().chain(install).map(|p| p.counters.virus).sum(),
+                viruses: rig().map(|p| p.counters.virus).sum(),
                 grip,
                 clicks: clicks.max(0),
                 weaken: 0,
@@ -608,7 +655,7 @@ impl Seat<'_> {
             budget.aids.push(aid);
         }
         let mut sacrifice = false;
-        for piece in self.rig().chain(install).filter(|p| !p.suppressed) {
+        for piece in rig().filter(|p| !p.suppressed) {
             let Some(d) = rules(piece) else {
                 continue;
             };
@@ -670,6 +717,22 @@ impl Seat<'_> {
             let mut projected;
             let ice = if layer.rezzed && layer.id.is_some() {
                 layer
+            } else if let Some(Bank::Defense { site, .. }) = bank
+                && let Some(id) = layer.print()
+            {
+                // Preserve printed rows on a proposal. Its public strength
+                // includes the server and advancement bonuses.
+                if ordinary
+                    && budget.pool.weaken == 0
+                    && !rules(layer).is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip))
+                    && self.extra_break_price().is_none()
+                {
+                    continue;
+                }
+                projected = horizon::possible_layer(layer, id, &site.id);
+                projected.strength = self.guard_strength(layer, site);
+                projected.rezzed = true;
+                &projected
             } else if removal
                 && !self.corp()
                 && !layer.rezzed

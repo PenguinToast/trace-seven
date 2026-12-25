@@ -26,18 +26,11 @@ pub(super) struct Rez {
     pub keep: bool,
 }
 
-pub(super) fn on_rez(id: PrintId) -> Option<&'static [Effect]> {
-    match definition(id)?.order_rule? {
-        Rule::TrashFromHq { effects, .. } => Some(*effects),
-        _ => None,
-    }
-}
-
 pub(super) fn rez_damage(rez: Rez, hq: usize) -> i64 {
     if rez.keep || hq == 0 {
         return 0;
     }
-    on_rez(rez.id)
+    hq_rez(rez.id)
         .unwrap_or_default()
         .iter()
         .filter_map(|e| match *e {
@@ -78,7 +71,7 @@ impl Seat<'_> {
                 || self.available_draws(self.clicks) <= 0
                 || !site.ice[ahead..]
                     .iter()
-                    .any(|p| p.print().and_then(on_rez).is_some()))
+                    .any(|p| p.print().and_then(hq_rez).is_some()))
         {
             return false;
         }
@@ -166,7 +159,7 @@ impl<'a> Route<'a> {
             uncertain.then_some(Reply::Uncertain),
             ordinary.map(payment),
             ordinary
-                .filter(|_| self.left.hq > 0 && on_rez(id).is_some())
+                .filter(|_| self.left.hq > 0 && hq_rez(id).is_some())
                 .map(|fee| {
                     Reply::Pay(Rez {
                         id,
@@ -182,7 +175,7 @@ impl<'a> Route<'a> {
     fn resolve_rez(&mut self, ice: &'a Seen, rez: Rez) {
         self.left.corp -= rez.fee;
         self.exposed.push((self.ahead - 1, rez.id));
-        if !rez.keep && self.left.hq > 0 && on_rez(rez.id).is_some() {
+        if !rez.keep && self.left.hq > 0 && hq_rez(rez.id).is_some() {
             self.left.hand -= rez_damage(rez, self.left.hq);
             self.left.hq -= 1;
             self.hq_unknown = true;

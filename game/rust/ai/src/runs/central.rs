@@ -16,11 +16,28 @@ pub(crate) struct Alternate {
 }
 
 impl Seat<'_> {
+    /// An approach redirect lands inside the destination ice.
+    /// Only that root offers approach payments, even if the source
+    /// server would have suppressed its own success.
+    pub(crate) fn redirected(&self, entry: &str, via: Option<PrintId>) -> Option<Central> {
+        let via = via?;
+        match *definition(via)?.run_notes.redirect? {
+            trace7_rules::cards::Redirect::Optional { from, .. } if from.id() == entry => {
+                self.open_redirect(via)
+            }
+            trace7_rules::cards::Redirect::Forced { from, to } if from.id() == entry => Some(to),
+            _ => None,
+        }
+    }
+
     pub(crate) fn alternate(&self, via: PrintId) -> Option<Alternate> {
         let d = definition(via)?;
-        let (step, clicks) = d
-            .run_abilities()
-            .find_map(|(ability, step)| Some((step, i64::from(ability.cost.clicks()?))))?;
+        let (step, clicks) = if d.run_notes.redirect.is_some() && via.card().kind == Kind::Event {
+            (d.play_runs().next()?, crate::play_clicks(via))
+        } else {
+            d.run_abilities()
+                .find_map(|(ability, step)| Some((step, i64::from(ability.cost.clicks()?))))?
+        };
         let run = step.run;
         let entry = match run.target {
             Target::Archives => Central::Archives,
@@ -28,10 +45,11 @@ impl Seat<'_> {
             Target::Rd => Central::Rd,
             _ => return None,
         };
-        if self.success_blocked(entry.id()) {
+        let redirect = self.redirected(entry.id(), Some(via));
+        if redirect.is_none() && self.success_blocked(entry.id()) {
             return None;
         }
-        let success = run.success_server.unwrap_or(entry);
+        let success = redirect.or(run.success_server).unwrap_or(entry);
         let (breach, mut bonus) = d
             .modifiers
             .iter()
@@ -39,7 +57,7 @@ impl Seat<'_> {
                 Modifier::BreachInstead { from, to, extra } if from == entry => Some((to, extra)),
                 _ => None,
             })
-            .or_else(|| run.success_server.map(|target| (target, 0)))?;
+            .or_else(|| redirect.or(run.success_server).map(|target| (target, 0)))?;
         // Both seats start with the current central quota. A mandatory
         // first tag changes that quota before the breach. Once paid, the
         // ordinary tagged quota already includes these installations.

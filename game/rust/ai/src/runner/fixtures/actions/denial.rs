@@ -1,6 +1,40 @@
 use super::*;
 use crate::tests::pilot::deck;
 
+#[test]
+fn a_single_withdrawal_can_fund_two_advances_unless_the_bank_is_removed() {
+    for loaded in [1, 9] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":2,"runner":{"credits":14,"hand":["unity"]},
+                "corp":{"credits":0,"hand":[]},
+                "servers":[
+                    {"id":"remote1","ice":[{"id":"ice_wall","rezzed":true}],
+                     "root":[{"id":"project_atlas","counters":{"advancement":1}}]},
+                    {"id":"remote2","root":[{"id":"regolith_mining_license","rezzed":true,
+                        "counters":{"credit":loaded}}]}]
+            }),
+            &[
+                ("project_atlas", 1),
+                ("regolith_mining_license", 1),
+                ("ice_wall", 1),
+            ],
+        );
+        p.game.corp.points = 5;
+        let v = p.observe();
+        let site = v.servers.iter().find(|s| s.id == "remote1").unwrap();
+        p.memory
+            .knowledge
+            .observed_roots()
+            .insert(site.root[0].uid.clone(), id("project_atlas").unwrap());
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        let s = Seat::new(&v, &p.memory, p.context());
+        let bank = &s.server("remote2").root[0];
+        assert_eq!(s.scoring_denial(bank) > 0., loaded > 1);
+        assert_eq!(p.pick().server.as_deref() == Some("remote2"), loaded > 1);
+    }
+}
+
 // tests/ai/remoteDenial.test.ts
 #[test]
 fn probe_the_occupied_remote_unless_the_corp_can_recover_an_operation() {

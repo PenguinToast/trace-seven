@@ -504,3 +504,91 @@ impl Seat<'_> {
         }
     }
 }
+
+impl Seat<'_> {
+    /// The last few credits of a rez matter when they actually
+    /// protect a prize. A larger hand cannot substitute for that
+    /// payment. Requote after each benefit of a repeated operation.
+    pub(crate) fn draw_over_income(
+        &self,
+        source: Option<PrintId>,
+        credits: i16,
+        cards: u8,
+    ) -> bool {
+        let c = &self.view.corp;
+        if !self.safe_optional_draw(cards, 0) {
+            return false;
+        }
+        if credits <= 0 {
+            return true;
+        }
+        c.hand_size as i64 + i64::from(cards) <= c.limit + self.remote_draw_room(source)
+            && self.credits >= 4 + i64::from(cards)
+            && self.funding_threshold(self.credits, credits.into()) < 0.25
+    }
+
+    pub(super) fn corp_refill_mode(&self, id: PrintId, mode: &str) -> Option<i64> {
+        use trace7_rules::cards::{
+            effects,
+            orders::{Rule, modes::Benefit},
+        };
+        let d = definition(id)?;
+        let (credits, cards, draw) = if let Some(Rule::Modes(menu)) = d.order_rule
+            && menu.public_trigger.is_none()
+            && id.card().kind == Kind::Operation
+        {
+            let credits = menu.rows.iter().find_map(|r| match r.1 {
+                Benefit::Credits(n) => Some(n),
+                _ => None,
+            })?;
+            let cards = menu.rows.iter().find_map(|r| match r.1 {
+                Benefit::Draw(n) => Some(n),
+                _ => None,
+            })?;
+            let row = menu.rows.iter().find(|r| r.0.name() == mode)?;
+            match row.1 {
+                Benefit::Clicks(1..) => return Some(130),
+                Benefit::Draw(_) => (credits, cards, true),
+                Benefit::Credits(_) => (credits, cards, false),
+                _ => return None,
+            }
+        } else {
+            if !matches!(mode, "draw" | "gain" | "gain-draw" | "draw-gain") {
+                return None;
+            }
+            let (credits, cards, both) = d
+                .play
+                .iter()
+                .copied()
+                .chain(d.triggers.iter().flat_map(|t| effects(id, t.on)))
+                .find_map(|e| match e {
+                    Effect::GainOrDraw {
+                        chooser,
+                        credits,
+                        cards,
+                        both_if_tagged,
+                    } if chooser.is_corp() => Some((credits, cards, both_if_tagged)),
+                    _ => None,
+                })?;
+            if !id.card().side.is_corp() {
+                // Here the Runner receives the benefit.
+                return Some(if mode == "draw" { 30 } else { 10 });
+            }
+            if matches!(mode, "gain-draw" | "draw-gain") {
+                return both.then(|| {
+                    if self.safe_optional_draw(cards, 0) {
+                        120
+                    } else {
+                        0
+                    }
+                });
+            }
+            (credits, cards, mode == "draw")
+        };
+        Some(if draw == self.draw_over_income(Some(id), credits, cards) {
+            100
+        } else {
+            10
+        })
+    }
+}

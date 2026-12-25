@@ -3,6 +3,7 @@
 mod answers;
 mod central;
 mod finish;
+mod joint;
 mod lane;
 mod next;
 mod reply;
@@ -81,6 +82,26 @@ pub(super) fn sample(size: usize, good: usize, draws: f64) -> f64 {
     1. - miss
 }
 
+/// A prior attack and the minimum income actions funding it. Wages
+/// resume after this prefix, while a run-only grant expires at exit.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+struct Commitment {
+    clicks: i64,
+    delta: i64,
+    earned: i64,
+    hosted: i64,
+    event: Option<PrintId>,
+}
+
+impl Commitment {
+    fn clicks(clicks: i64) -> Self {
+        Self {
+            clicks,
+            ..Default::default()
+        }
+    }
+}
+
 /// A contest can use a card already held. Longer forecasts also
 /// budget draws before and during the prospective attack turn.
 enum Search {
@@ -93,6 +114,8 @@ enum Search {
     Prepared {
         turns: i64,
         drawn: usize,
+        prior: Commitment,
+        exposed: i64,
     },
 }
 
@@ -204,19 +227,39 @@ impl Seat<'_> {
         let stack = runner.deck.max(0) as usize;
         let space = (runner.limit.max(0) as usize).saturating_sub(runner.hand_size);
         let clicks = self.runner_turn_clicks();
-        let (turns, drawn, extra) = match search {
-            Search::Grip => (0, 0, 0),
-            Search::Draw { turns, extra } => (turns, (clicks * turns / 2) as usize, extra),
-            Search::Prepared { turns, drawn } => (turns, drawn, 0),
+        let existing = agenda.counters.advancement;
+        let (turns, drawn, prior, exposed) = match search {
+            Search::Grip => (0, 0, Commitment::default(), existing),
+            Search::Draw { turns, extra } => (
+                turns,
+                (clicks * turns / 2) as usize,
+                Commitment {
+                    delta: extra,
+                    ..Default::default()
+                },
+                existing,
+            ),
+            Search::Prepared {
+                turns,
+                drawn,
+                prior,
+                exposed,
+            } => (turns, drawn, prior, exposed),
         };
-        let preparation = clicks * turns;
+        let committed = prior.clicks;
+        let preparation = (clicks * turns - committed).max(0);
+        let clicks = clicks - (committed - clicks * turns).max(0);
+        if clicks < 1 {
+            return 0.;
+        }
         let drawn = drawn.min(stack).min(preparation as usize);
         let receipts = self.runner_window_at(
-            runner.credits + extra,
-            preparation + clicks,
+            runner.credits + prior.delta,
+            prior.earned + preparation + clicks,
             turns as usize + usize::from(self.view.active.is_corp()),
         );
-        let bank = [0, 1, 2, 3].map(|n| receipts.bank(preparation - drawn as i64 + n));
+        let bank =
+            [0, 1, 2, 3].map(|n| receipts.bank(prior.earned + preparation - drawn as i64 + n));
         let saved = bank[0] - self.contest_bank(0);
         let unknown = runner.hand_size.saturating_sub(runner.visible_hand.len());
         let pool = unknown + stack;
@@ -246,7 +289,7 @@ impl Seat<'_> {
         };
         let attack = Attack {
             installs: if turns == 0 { text.map_or(0, |d| self.steal_rig_shortfall(d)) } else { 0 },
-            grip: (runner.hand_size+drawn.min(space)) as i64,
+            grip: (runner.hand_size+drawn.min(space)) as i64 - i64::from(prior.event.is_some()),
             reserve: buffer+text.map_or(0, crate::prizes::steal_cards),
             draws,
             install_during_run:runner.active_identity.and_then(definition).is_some_and(|d|
@@ -281,8 +324,19 @@ impl Seat<'_> {
                 )
                 .toll;
             attack.funding -= price;
+            if exposed > 0 {
+                attack.funding -= exposed * self.steal_taxes(room).advancement;
+            }
         }
-        let mut answers = answers::Answers::new(self, list, room, change);
+        if prior.hosted > 0 {
+            attack.funding -= prior.hosted.min(self.runner_accounts(room).ordinary);
+        }
+        // No hidden card can increase the risk of an affordable public
+        // route. Skip pricing the individual event answers in that case.
+        if attack.affordable(public, 0, 0, attack.grip) {
+            return 1.;
+        }
+        let mut answers = answers::Answers::new(self, list, room, change, rez, prior.event);
         if answers.consider(&attack, public, 0, None) {
             return 1.;
         }
@@ -348,7 +402,8 @@ impl Seat<'_> {
         for &id in list.keys() {
             let hosted = matches!(change, Layer::Current)
                 && definition(id).is_some_and(crate::runner::alters_host);
-            if definition(id).and_then(|d| d.breaker).is_none()
+            if !definition(id)
+                .is_some_and(|d| d.breaker.is_some() || crate::runner::manual_answer(d))
                 && defense::marked_break(id).is_none()
                 && self.host_break_capacity(id).is_none()
                 && !hosted

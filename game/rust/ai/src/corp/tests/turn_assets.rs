@@ -588,3 +588,24 @@ fn install_local_support_with_its_campaign_and_rez_in_discount_order() {
     start(&mut t);
     assert!(!t.piece(support).rezzed);
 }
+
+#[test]
+fn the_first_launch_pays_before_the_rez_and_never_pays_twice() {
+    let mut t = Office::standard();
+    let asset = t.put("tiered_subscription", "new");
+    t.game.corp.clicks = 0;
+    through(&mut t, |t| t.game.active == Runner && in_actions(t));
+    assert!(t.piece(asset).rezzed);
+    let bank = t.game.corp.credits;
+    for _ in 0..2 {
+        if t.game.can_combine() {
+            t.game.combine().unwrap();
+        }
+        let v = t.observe();
+        let s = crate::Seat::new(&v, &t.memory, t.context());
+        assert_eq!(s.opening_bank(), i64::from(bank + 1));
+        t.apply(Action::Run("archives".to_owned()));
+        through(&mut t, |t| t.game.run.is_none() && in_actions(t));
+        assert_eq!(t.game.corp.credits, bank + 1);
+    }
+}

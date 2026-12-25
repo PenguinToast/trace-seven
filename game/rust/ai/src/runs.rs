@@ -161,8 +161,32 @@ pub(super) fn entry_fees(v: &Observation, site: &Server, first: bool, basic: boo
                 )
             });
     }
-    let credits = v
-        .corp
+    (identity_toll(v, site), 0)
+}
+
+/// Playing a card or triggering an ability does not cover the
+/// subsequent server initiation charge. Blanking identity text
+/// leaves all other charges, including a current's first-run fee.
+pub(super) fn card_fees(
+    v: &Observation,
+    site: &Server,
+    source: PrintId,
+    first: bool,
+) -> (i64, i64) {
+    let (mut cash, clicks) = entry_fees(v, site, first, false);
+    if cash > 0
+        && super::definition(source).is_some_and(|d| {
+            d.modifiers
+                .contains(&super::Modifier::BlankIdentitiesWhileResolving)
+        })
+    {
+        cash = (cash - identity_toll(v, site)).max(0);
+    }
+    (cash, clicks)
+}
+
+fn identity_toll(v: &Observation, site: &Server) -> i64 {
+    v.corp
         .active_identity
         .and_then(super::definition)
         .map_or(0, |d| {
@@ -180,8 +204,7 @@ pub(super) fn entry_fees(v: &Observation, site: &Server, first: bool, basic: boo
                     _ => 0,
                 })
                 .sum()
-        });
-    (credits, 0)
+        })
 }
 
 /// Only the opening step can refund a click before the server toll.
@@ -333,8 +356,12 @@ impl super::Seat<'_> {
 /// A forecast of a later breach may explicitly exclude the one-time bonus.
 impl super::Seat<'_> {
     pub(crate) fn breach_bonus(&self, site: &str, first_hq: bool) -> i64 {
+        self.breach_bonus_on(site, first_hq, false)
+    }
+
+    pub(crate) fn breach_bonus_on(&self, site: &str, first_hq: bool, refreshed: bool) -> i64 {
         let runner = &self.view.runner;
-        let first = first_hq && !runner.passage.breached_hq;
+        let first = first_hq && (refreshed || !runner.passage.breached_hq);
         let contribution = |d: &super::Definition, unused| breach_width(d, site, first && unused);
         let identity = runner
             .active_identity
@@ -347,8 +374,10 @@ impl super::Seat<'_> {
                 .filter_map(|p| {
                     // Corp projections of the next Runner turn have refreshed
                     // limits. During a run use the published usage on the copy.
-                    let unused =
-                        !self.corp() || self.view.run.is_none() || p.used.first() != Some(&true);
+                    let unused = refreshed
+                        || !self.corp()
+                        || self.view.run.is_none()
+                        || p.used.first() != Some(&true);
                     Some(contribution(rules(p)?, unused))
                 })
                 .sum::<i64>()

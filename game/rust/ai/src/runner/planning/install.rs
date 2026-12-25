@@ -44,6 +44,7 @@ impl Installation<'_> {
             - i64::from(self.id.card().memory.unwrap_or_default());
         tool.stealth = seat.projected_stealth(self.id, Some(&self.target.id), self.retired);
         tool.counters.power = rig::counted_power(self.id, space).unwrap_or_default();
+        seat.install_counters(&mut tool, self.id);
         tool
     }
 }
@@ -401,6 +402,19 @@ impl Seat<'_> {
             RowCount::After(_) => printed.chain(stops).collect(),
         };
         Some(forecast)
+    }
+
+    /// Starting power, virus and credit counters are shared by both seats.
+    pub(in crate::runner) fn install_counters(&self, tool: &mut Seen, id: PrintId) {
+        for effect in effects(id, Event::Installed) {
+            match effect {
+                Effect::Runner(RunnerEffect::Power(n)) => tool.counters.power += i64::from(n),
+                Effect::AddVirus(n) => tool.counters.virus += i64::from(n),
+                Effect::Load(n) => tool.counters.credit += i64::from(n),
+                _ => {}
+            }
+        }
+        tool.counters.virus += self.fresh_virus_bonus(id);
     }
 
     /// Forecast from public Runner state after the search program has

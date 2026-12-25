@@ -337,6 +337,57 @@ fn preparation_and_route_comparisons_keep_their_prices_in_either_order() {
 }
 
 #[test]
+fn a_forced_redirect_pays_the_destination_toll_and_breaches_behind_its_ice() {
+    let event = id("maintenance_access").unwrap();
+    let mut p = access_position(json!({
+        "clicks":2,
+        "runner":{"credits":4,"hand":["maintenance_access","mimic","mimic"]},
+        "rig":["docklands_pass"],
+        "corp":{"hand":["project_atlas","project_atlas"]},
+        "servers":[
+            {"id":"rd","ice":[{"id":"wall_of_static","rezzed":true}]},
+            {"id":"hq","ice":[{"id":"wall_of_static","rezzed":true}],
+                "root":[{"id":"manegarm_skunkworks","rezzed":true}]}
+        ]
+    }));
+    p.opponent = List::from([
+        (id("project_atlas").unwrap(), 3),
+        (id("wall_of_static").unwrap(), 2),
+        (id("manegarm_skunkworks").unwrap(), 1),
+    ]);
+    p.game.runner.points = 3;
+    assert_ne!(p.pick().id, Some(event));
+    p.game.runner.credits = 5;
+    let chosen = p.pick();
+    assert_eq!(chosen.id, Some(event), "{chosen:?}");
+    p.step();
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 0);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn price_a_lone_recyclers_exit_before_launch_and_its_trash_on_access() {
+    let doctor = id("spin_doctor").unwrap();
+    let mut p = access_position(json!({
+        "clicks":2, "runner":{"credits":11, "hand":["mimic","mimic","mimic"]},
+        "corp":{"discard":["hedge_fund","hedge_fund"]},
+        "servers":[{"id":"remote1","root":[{"id":"spin_doctor","rezzed":true}]}]
+    }));
+    p.opponent = List::from([(doctor, 1), (id("hedge_fund").unwrap(), 3)]);
+    assert_eq!(route_value(&p, "remote1"), 0);
+    assert_ne!(p.pick().server.as_deref(), Some("remote1"));
+
+    let archives = std::mem::take(&mut p.game.corp.discard);
+    assert!(route_value(&p, "remote1") > 0);
+    p.game.corp.discard = archives;
+    p.apply(Action::Run("remote1".into()));
+    settle(&mut p);
+    assert!(p.game.corp.discard.iter().any(|card| card.id == doctor));
+    assert_eq!(p.game.runner.credits, 9);
+}
+
+#[test]
 fn a_known_installation_can_pay_for_one_run_without_being_trashed() {
     let mut p = access_position(json!({
         "rig":["security_testing"],"runner":{"credits":1},
@@ -350,4 +401,37 @@ fn a_known_installation_can_pay_for_one_run_without_being_trashed() {
     record(&mut p);
     assert_eq!(p.game.runner.credits, 3);
     assert!(route_value(&p, "remote1") <= 0);
+}
+
+#[test]
+fn use_a_funded_redirect_for_the_known_winning_pile_over_a_wider_nonwinning_sample() {
+    for first in ["hedge_fund", "hostile_takeover"] {
+        let tool = id("baker").unwrap();
+        let mut p = access_position(json!({
+            "clicks":1,
+            "runner":{"credits":4,"hand":["mimic","mimic"]},
+            "rig":["baker","docklands_pass",{"id":"mantle","counters":{"credit":1}}],
+            "corp":{"hand":[first,"hedge_fund"],"deck":["project_atlas","hedge_fund"]},
+            "servers":[
+                {"id":"rd","ice":[{"id":"wall_of_static","rezzed":true}]},
+                {"id":"hq","ice":[{"id":"wall_of_static","rezzed":true}]}
+            ]
+        }));
+        p.opponent = List::from([
+            (id("project_atlas").unwrap(), 3),
+            (id("hostile_takeover").unwrap(), 1),
+            (id("offworld_office").unwrap(), 2),
+            (id("wall_of_static").unwrap(), 2),
+            (id("hedge_fund").unwrap(), 40),
+        ]);
+        p.game.runner.points = 4;
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory
+            .knowledge
+            .remember_public(&["project_atlas"], &[first, "hedge_fund"]);
+        assert_eq!(p.step().id, Some(tool));
+        settle(&mut p);
+        assert_eq!(p.game.winner, Some(Runner));
+    }
 }

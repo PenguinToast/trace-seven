@@ -215,6 +215,36 @@ fn hosting_an_upgrade_must_leave_the_next_steal_funded() {
 }
 
 #[test]
+fn an_empty_host_denies_one_unaffordable_campaign_on_an_ordinary_attack() {
+    let campaign = json!({"id":"regolith_mining_license","rezzed":true,"counters":{"credit":15}});
+    let mut p = access_position(json!({
+        "clicks":2, "runner":{"credits":2}, "rig":["cupellation"],
+        "corp":{"credits":0,"hand":[]},
+        "servers":[{"id":"remote1","root":[campaign]},{"id":"remote2","root":[campaign]}]
+    }));
+    p.opponent.insert(id("regolith_mining_license").unwrap(), 2);
+    let action = p.step();
+    assert!(
+        action
+            .server
+            .as_deref()
+            .is_some_and(|s| s.starts_with("remote")),
+        "{action:?}"
+    );
+    settle(&mut p);
+    assert_eq!(p.game.hosted.len(), 1);
+    assert_eq!(p.game.runner.credits, 1);
+    let action = p.step();
+    assert!(
+        !action
+            .server
+            .as_deref()
+            .is_some_and(|s| s.starts_with("remote")),
+        "{action:?}"
+    );
+}
+
+#[test]
 fn keep_a_loaded_tool_when_an_interface_already_covers_the_entire_hand() {
     let mut p = access_position(json!({
         "rig":["cupellation","hq_interface"],

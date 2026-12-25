@@ -26,6 +26,38 @@ fn spend_excess_savings_on_a_funded_central_when_the_stack_is_empty() {
 }
 
 #[test]
+fn spend_idle_clicks_on_a_bioroid_instead_of_banking_more_surplus() {
+    let mut deck = vec![
+        "project_atlas",
+        "priority_requisition",
+        "priority_requisition",
+    ];
+    deck.extend(["hedge_fund"; 20]);
+    let mut p = access_position(json!({
+        "clicks":4, "runner":{"credits":28,"hand":[],"deck":["corroder"]},
+        "corp":{"hand":[],"deck":deck},
+        "servers":[{"id":"rd","ice":[{"id":"bran_1_0","rezzed":true}]}]
+    }));
+    p.game.runner.points = 5;
+    p.opponent = List::from([
+        (id("project_atlas").unwrap(), 1),
+        (id("priority_requisition").unwrap(), 2),
+        (id("hedge_fund").unwrap(), 20),
+        (id("bran_1_0").unwrap(), 1),
+    ]);
+    let price = |p: &Pilot| {
+        let v = p.observe();
+        Seat::new(&v, &p.memory, p.context()).break_click_price(28, 3)
+    };
+    assert_eq!(price(&p), 3.);
+    p.game.runner.deck.clear();
+    assert!(price(&p) < 1.);
+    assert_eq!(p.step().server.as_deref(), Some("rd"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 7);
+}
+
+#[test]
 fn collect_a_run_events_end_income_instead_of_taking_the_same_basic_access() {
     let mut p = access_position(json!({
         "clicks":2,
@@ -870,4 +902,30 @@ fn keep_a_working_run_console_instead_of_paying_again_for_the_same_memory() {
     let seat = Seat::new(&v, &p.memory, p.context());
     assert!(seat.play(a) <= 0);
     assert_ne!(p.pick().id, id("pennyshaver").ok());
+}
+
+#[test]
+fn choose_the_income_run_using_the_defense_the_corp_can_buy() {
+    for (corp, destination) in [(3, "archives"), (0, "rd")] {
+        let mut p = access_position(json!({
+            "clicks":2,
+            "runner":{"credits":2,"hand":["dirty_laundry","sure_gamble","sure_gamble","sure_gamble"]},
+            "corp":{"credits":corp,"hand":[],"deck":["hedge_fund","project_atlas","ice_wall","tollbooth"]},
+            "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":false}]}]
+        }));
+        p.opponent = List::from([
+            (id("ice_wall").unwrap(), 2),
+            (id("tollbooth").unwrap(), 1),
+            (id("project_atlas").unwrap(), 1),
+            (id("hedge_fund").unwrap(), 9),
+        ]);
+        p.game.turn = 5;
+        assert_eq!(p.step().id, id("dirty_laundry").ok());
+        assert_eq!(p.step().mode.as_deref(), Some(destination));
+        settle(&mut p);
+        assert_eq!(p.game.runner.credits, 5);
+        assert_eq!(p.step().id, id("sure_gamble").ok());
+        settle(&mut p);
+        assert_eq!(p.game.runner.credits, 9);
+    }
 }

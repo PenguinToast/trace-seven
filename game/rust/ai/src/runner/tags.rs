@@ -3,6 +3,59 @@
 //! punishment and the window in which a known agenda can be scored.
 use super::*;
 
+/// Only direct payments with unconditional effects. Use the menu's
+/// quoted price and preserve which physical source is spent.
+pub(super) struct Relief {
+    pub tags: i64,
+    pub cards: i64,
+    pub cash: i64,
+    pub spent: bool,
+    pub power: i64,
+}
+
+pub(super) fn relief(a: &Offer) -> Option<Relief> {
+    change(a).filter(|q| q.tags > 0)
+}
+
+/// Signed tag removal. The larger payment can take a tag instead.
+pub(super) fn change(a: &Offer) -> Option<Relief> {
+    use trace7_rules::cards::Response;
+    if a.kind != "ability" || a.early_answer || a.secondary || a.play_warning {
+        return None;
+    }
+    let b = a.direct_ability()?;
+    if b.extra.is_some() {
+        return None;
+    }
+    let (spent, power) = match b.cost {
+        Cost::ClickAndPay(_) => (false, 0),
+        Cost::ClickAndTrash(1) => (true, 0),
+        Cost::Power(n) => (true, i64::from(n)),
+        _ => return None,
+    };
+    let mut quote = Relief {
+        tags: 0,
+        cards: 0,
+        cash: -cost(a),
+        spent,
+        power,
+    };
+    for effect in b.effects() {
+        match *effect {
+            Effect::RemoveTags(n) => quote.tags += i64::from(n),
+            Effect::Tag(n) => quote.tags -= i64::from(n),
+            Effect::UnpreventableTag(n) => quote.tags -= i64::from(n),
+            Effect::Runner(RunnerEffect::Response(Response::RemoveTags(n))) => {
+                quote.tags += i64::from(n);
+            }
+            Effect::Gain(n) => quote.cash += i64::from(n),
+            Effect::Draw(n) => quote.cards += i64::from(n),
+            _ => return None,
+        }
+    }
+    (quote.tags != 0).then_some(quote)
+}
+
 /// One unconditional expendable click source. The printed gain still
 /// requires a live click to activate and can include a tag removal.
 pub(super) fn click_refund(a: &trace7_rules::cards::Ability) -> Option<(i64, i64)> {
@@ -18,6 +71,27 @@ pub(super) fn click_refund(a: &trace7_rules::cards::Ability) -> Option<(i64, i64
 }
 
 impl Seat<'_> {
+    /// Spend a compound clear exactly once, then pay the ordinary
+    /// price. A limited ability on today's menu need not recur.
+    fn compound_clear(&self, tags: i64) -> Option<(usize, i64)> {
+        let price = self.view.runner.basic_remove_tag_cost();
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                let q = relief(a)?;
+                if q.cash < -price || cost(a) > self.credits {
+                    return None;
+                }
+                let need = action_clicks(a)
+                    + self.clicks_to_clear_tags((tags - q.tags).max(0), self.credits + q.cash);
+                Some((i, need, q.cash, q.cards))
+            })
+            .min_by_key(|&(_, clicks, cash, cards)| (clicks, -cash, -cards))
+            .map(|(i, clicks, _, _)| (i, clicks))
+    }
+
     pub(super) fn refunded_clear(&self) -> Option<usize> {
         self.view
             .offers
@@ -148,6 +222,9 @@ impl Seat<'_> {
         self.opponent?;
         if tags > 1
             && self.clicks_to_clear_tags(tags, self.credits) > self.clicks
+            && self
+                .compound_clear(tags)
+                .is_none_or(|(_, need)| need > self.clicks)
             && !self.partial_clear_helps(tags)
         {
             return Some(20);
@@ -196,7 +273,7 @@ impl Seat<'_> {
             })
     }
 
-    pub(super) fn tags_cost_capital(&self, tags: i64) -> bool {
+    pub(crate) fn tags_cost_capital(&self, tags: i64) -> bool {
         // A resource in the grip cannot be trashed. Keep paying to
         // protect installed capital, but do not sacrifice tempo simply
         // to save a cheap utility card that costs the Corp a click and
@@ -225,10 +302,11 @@ impl Seat<'_> {
                         > self.view.runner.basic_remove_tag_cost() * tags
             })
         });
-        let restricted = self
-            .hand
-            .iter()
-            .any(|p| rules(p).is_some_and(|d| d.requires_untagged()));
+        let restricted = !self.corp()
+            && self
+                .hand
+                .iter()
+                .any(|p| rules(p).is_some_and(|d| d.requires_untagged()));
         exposed || restricted
     }
 
@@ -360,8 +438,11 @@ impl Seat<'_> {
         let remove = choices
             .iter()
             .position(|a| a.kind == "remove-tag" && !a.early_answer);
-        let alt = choices.iter().position(|a| {
-            a.kind == "ability" && !a.early_answer && a.ability_mode == Some("remove-tag")
+        let compound = self.compound_clear(tags);
+        let alt = compound.map(|(i, _)| i).or_else(|| {
+            choices.iter().position(|a| {
+                a.kind == "ability" && ready(a) && a.ability_mode == Some("remove-tag")
+            })
         });
         // A modal event can clear the entire stack without first
         // earning money or spending a second click. Keep its grip card
@@ -384,7 +465,9 @@ impl Seat<'_> {
             || self.view.runner.basic_remove_tag_cost(),
             |i| cost(&choices[i]),
         );
-        let clears = tags + (tags * price - self.credits).max(0);
+        let clears = compound.map_or(tags + (tags * price - self.credits).max(0), |(_, need)| {
+            need
+        });
         if swap == Some(true) {
             if let Some((_, action)) = self.earn(super::planning::Spend {
                 credits: tags * price,

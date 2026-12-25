@@ -23,7 +23,21 @@ impl Step<'_> {
         self.used
             .into_iter()
             .chain(self.install)
-            .any(|p| std::ptr::eq(p, card))
+            .any(|p| std::ptr::eq(p, card) || !p.uid.is_empty() && p.uid == card.uid)
+    }
+
+    fn inert(self) -> Self {
+        // Spend the same click and event. Remove the benefit being
+        // tested: the new breaker, or the funds from a withdrawal.
+        Self {
+            income: if self.install.is_some() {
+                self.income
+            } else {
+                0
+            },
+            install: None,
+            ..self
+        }
     }
 
     fn same_setup(&self, other: &Self) -> bool {
@@ -41,6 +55,29 @@ fn passage_tool(d: &Definition) -> bool {
         || disrupt::removes_ice(d)
         || reduction(d).is_some()
         || directives::sacrifice(d)
+}
+
+/// Events worth spending after a setup click. A location the card
+/// cannot attack or a priority event needing the first click cannot
+/// pay for a forecasted purchase.
+fn followup(id: PrintId, site: &Server) -> Option<&'static Run> {
+    let d = definition(id)?;
+    let plan = d.play_runs().standalone()?;
+    if d.has_play_restrictions()
+        || !d.pay_extra.is_empty()
+        || d.extra_play_clicks > 0
+        || id.card().has_subtype("priority")
+    {
+        return None;
+    }
+    let legal = match plan.target {
+        Target::Any => true,
+        Target::Remote => site.id.starts_with("remote"),
+        Target::Protected => !site.ice.is_empty(),
+        Target::WithUnrezzedIce => site.ice.iter().any(|p| !p.rezzed),
+        t => crate::runs::attacks(t, &site.id),
+    };
+    legal.then_some(plan)
 }
 
 /// Retain the best complete continuation per legal first step. The
@@ -465,6 +502,11 @@ impl Seat<'_> {
         if self.opponent.is_none()
             || !self.can_prepare_attack()
             || !self.view.servers.iter().any(|s| self.has_setup_target(s))
+                && !self.hand.iter().filter_map(rules).any(|d| {
+                    d.play_runs()
+                        .standalone()
+                        .is_some_and(|p| matches!(p.extra_access, Access::Extra(1..)))
+                })
         {
             return None;
         }
@@ -477,6 +519,19 @@ impl Seat<'_> {
                 * 10
         });
         self.prepare_route(score, proposals)
+    }
+
+    /// The live price already includes all discounts and opposing
+    /// surcharges. Only dedicated install money reduces its pool
+    /// debit without also promising those credits to the approach.
+    pub(super) fn install_debit(&self, a: &Offer, id: PrintId) -> i64 {
+        let paid = if id.card().kind == Kind::Program {
+            self.program_install_price(id, 0, None, None)
+                .map_or(0, |(_, used)| used)
+        } else {
+            0
+        };
+        (cost(a) - paid).max(0)
     }
 
     /// A grip install already quotes the exact memory requirement,
@@ -523,6 +578,11 @@ impl Seat<'_> {
             "draw" if self.view.runner.deck > 0 => step.draw = 1,
             "ability" => {
                 let p = self.rig().find(|p| a.card.as_deref() == Some(&p.uid))?;
+                // This short setup quotes only cash. The full first
+                // action forecast handles a voluntary tag and purchase.
+                if tags::change(a).is_some_and(|q| q.tags < 0) {
+                    return None;
+                }
                 let payout = a.direct_ability()?.payout?;
                 let gain = payout.amount(p.counters.credit);
                 step.drains_source =
@@ -559,6 +619,7 @@ impl Seat<'_> {
                     if self.installed(&print.id) || !allow_swap && self.needs_release(a, print) {
                         return None;
                     }
+                    step.income = -self.install_debit(a, p.print()?);
                     step.install = Some(p);
                 } else if let [Effect::Gain(n)] = d.play {
                     step.used = Some(p);
@@ -616,12 +677,7 @@ impl Seat<'_> {
             if action_clicks(action) != 1 {
                 continue;
             }
-            let payout = (action.kind == "ability"
-                && matches!(
-                    action.direct_ability().and_then(|a| a.payout),
-                    Some(Payout::FromCounters(_))
-                ))
-            .then_some((i, 1));
+            let payout = investment::limited_payout(action).then_some((i, 1));
             let tax = if step.income > 1 { 55 } else { 95 };
             let mut add = |first, extra: bool, income, draw| {
                 let step = Step {
@@ -714,7 +770,20 @@ impl Seat<'_> {
             "hq" | "rd" => {
                 self.opponent.is_some()
                     && self.hand.iter().filter_map(rules).any(passage_tool)
-                    && site.ice.iter().any(|p| p.rezzed && self.ice_threat(p) > 0)
+                    && (site
+                        .ice
+                        .iter()
+                        .any(|p| p.print().is_some() && self.ice_threat(p) > 0)
+                        || self.level == ARCHITECT
+                            && site.ice.len() == 1
+                            && site.ice[0].print().is_none()
+                            && self.hand.iter().filter_map(Visible::print).any(|id| {
+                                followup(id, site).is_some_and(|plan| {
+                                    plan.extra_access != Access::None
+                                        || plan.credits > 0
+                                        || plan.gain_after_success > 0
+                                })
+                            }))
             }
             "archives" => false,
             _ => site.root.iter().any(|p| {
@@ -723,6 +792,30 @@ impl Seat<'_> {
                     .is_none_or(|id| id.card().kind == Kind::Agenda)
             }),
         }
+    }
+
+    /// A launch can be legal even while the last break is still
+    /// unaffordable. Nominate a withdrawal only for a priced, wider
+    /// central attack. The actual prepared route verifies its value.
+    fn funding_gap(&self, site: &Server, fee: i64) -> Option<i64> {
+        let mut prices = self
+            .hand
+            .iter()
+            .filter_map(Visible::print)
+            .filter_map(|id| {
+                let plan = followup(id, site)?;
+                matches!(plan.extra_access, Access::Extra(1..)).then_some((
+                    i64::from(id.card().cost.unwrap_or_default()),
+                    i64::from(plan.credits),
+                ))
+            })
+            .peekable();
+        prices.peek()?;
+        let reserve = self.return_crossing(site)?.credits - self.view.corp.bad_pub;
+        prices
+            .map(|(launch, grant)| fee + launch + (reserve - grant).max(0) - self.credits)
+            .filter(|&gap| gap > 0)
+            .min()
     }
 
     pub(super) fn prepare_run(&self, score: i64) -> Option<usize> {
@@ -750,7 +843,10 @@ impl Seat<'_> {
             };
             let site = self.server(name);
             let central = matches!(name, "hq" | "rd");
-            if !self.has_setup_target(site) {
+            let gap = (central && self.opponent.is_some())
+                .then(|| self.funding_gap(site, cost(a)))
+                .flatten();
+            if gap.is_none() && !self.has_setup_target(site) {
                 continue;
             }
             if !central
@@ -763,13 +859,36 @@ impl Seat<'_> {
             let fee = cost(a);
             let lines = setups.get_or_insert_with(|| self.run_setups());
             for line in lines.iter() {
-                // Central development needs an actual tool to open the route.
-                // Avoid attributing last-click urgency to an unrelated setup.
-                if central && !line.step.install.and_then(rules).is_some_and(passage_tool) {
+                // A central setup must add coverage or fund a wider
+                // attack through known ice. Preserve its actual budget.
+                let funded = line.step.install.is_none()
+                    && line.step.draw == 0
+                    && gap.is_some_and(|need| line.step.income >= need);
+                if central
+                    && !funded
+                    && !line.step.install.and_then(rules).is_some_and(passage_tool)
+                {
                     continue;
                 }
-                // Reserve any additional run click even on a held event.
-                let clicks = line.clicks + (a.click_cost - 1).max(0);
+                // With one unknown guard, compare immediate breaker
+                // installs before risking a valuable event. The event
+                // forecast prices actual breaks against the listed ice.
+                // Keep longer searches for concrete, observed threats.
+                if central
+                    && !funded
+                    && site.ice.iter().all(|p| p.print().is_none())
+                    && (line.clicks != 2
+                        || line
+                            .step
+                            .install
+                            .and_then(rules)
+                            .is_none_or(|d| d.breaker.is_none()))
+                {
+                    continue;
+                }
+                // The quoted basic action and a held event can face
+                // different initiation costs after the same setup.
+                let clicks = line.clicks;
                 if clicks > self.clicks {
                     continue;
                 }
@@ -782,10 +901,7 @@ impl Seat<'_> {
                     if central {
                         // Charge the same clicks and credits in both forecasts.
                         // The purchase itself must improve this attack.
-                        let inert = Step {
-                            install: None,
-                            ..line.step
-                        };
+                        let inert = line.step.inert();
                         if value + line.tax <= self.prepared_route(site, fee, clicks, inert) {
                             continue;
                         }
@@ -961,7 +1077,7 @@ impl Seat<'_> {
                     Launch::Prepared(setup),
                 )
             };
-            let mut tool = self.charged_tool(id, site, self.retired);
+            let mut tool = self.project_install(id, site, self.retired);
             let mut baseline = None;
             for ice in site.ice.iter().filter(|p| p.rezzed) {
                 let plain = *baseline.get_or_insert_with(|| quote(&tool));
@@ -995,7 +1111,7 @@ impl Seat<'_> {
         let projected = step.install.and_then(|p| {
             let id = p.id?;
             if self.opponent.is_some() {
-                let mut ready = self.charged_tool(id, site, self.retired);
+                let mut ready = self.project_install(id, site, self.retired);
                 ready.uid.clone_from(&p.uid);
                 ready.declared = self.declaration(id);
                 if crate::intent::site_bound(id) {
@@ -1021,12 +1137,20 @@ impl Seat<'_> {
         let mut inert = None;
         let mut quote = |event: Option<&Seen>, price: i64, plan: Option<&Run>| {
             let via = event.and_then(|p| p.id);
+            let spent = if via.is_some() {
+                clicks
+            } else {
+                clicks + runs::entry_fees(self.view, site, true, true).1
+            };
+            if spent > self.clicks {
+                return -1000;
+            }
             let mut result = None;
             let raw = self.quote_route(
                 name,
                 via,
                 price,
-                clicks,
+                spent,
                 plan,
                 next,
                 report.as_ref().map(|_| &mut result),
@@ -1043,15 +1167,7 @@ impl Seat<'_> {
             if matches!(name.as_str(), "hq" | "rd")
                 && raw
                     <= *inert.get_or_insert_with(|| {
-                        self.prepared_route(
-                            site,
-                            fee,
-                            clicks,
-                            Step {
-                                install: None,
-                                ..line.step
-                            },
-                        )
+                        self.prepared_route(site, fee, clicks, line.step.inert())
                     })
             {
                 return raw;
@@ -1090,7 +1206,7 @@ impl Seat<'_> {
                 &visit,
                 crate::plans::Value::new((raw - line.tax) as f64 / 100.),
                 true,
-                step.draw > 0,
+                step.draw,
             );
             let first = &self.view.offers[line.first];
             let parameter = step
@@ -1112,31 +1228,20 @@ impl Seat<'_> {
         let mut line = quote(None, fee, None);
         for (i, face) in self.hand.iter().enumerate() {
             let Some(id) = face.id else { continue };
-            let Some(d) = definition(id) else { continue };
-            let Some(plan) = d.play_runs().standalone() else {
+            let Some(plan) = followup(id, site) else {
                 continue;
             };
             let price = i64::from(id.card().cost.unwrap_or_default());
             if price > self.credits + step.income
-                || d.has_play_restrictions()
-                || !d.pay_extra.is_empty()
-                || d.extra_play_clicks > 0
-                || id.card().has_subtype("priority")
                 || step.consumes(face)
-                || plan.credits <= 0
+                || plan.extra_access == Access::None
+                    && plan.credits <= 0
                     && plan.rez_tax <= 0
                     && plan.gain_after == 0
+                    && plan.gain_after_success == 0
                     && self.automatic_bypass(Some(id)).is_none()
             {
                 continue;
-            }
-            match plan.target {
-                Target::Any => (),
-                t if crate::runs::attacks(t, name) => (),
-                Target::Remote if !matches!(name.as_str(), "hq" | "rd") => (),
-                Target::Protected if !site.ice.is_empty() => (),
-                Target::WithUnrezzedIce if site.ice.iter().any(|p| !p.rezzed) => (),
-                _ => continue,
             }
             // A second unspent copy launches the same event at the same price.
             if self.hand[..i]

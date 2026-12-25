@@ -231,7 +231,11 @@ impl<'a> Route<'a> {
             return out;
         }
         let mut branches = vec![Arrival::new(self, End::Access)];
-        for root in self.site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
+        let reached = self
+            .actor
+            .redirected(&self.site.id, self.via)
+            .map_or(self.site, |server| self.actor.server(server.id()));
+        for root in reached.root.iter().filter(|p| p.rezzed && !p.suppressed) {
             let Some(offer) = rules(root).and_then(|d| d.approach_offer()) else {
                 continue;
             };
@@ -247,8 +251,7 @@ impl<'a> Route<'a> {
                 }
                 ApproachOffer::AdvancedIce(n) => (
                     i64::from(n)
-                        * self
-                            .site
+                        * reached
                             .ice
                             .iter()
                             .filter(|p| p.counters.advancement > 0)
@@ -268,7 +271,7 @@ impl<'a> Route<'a> {
             for mut leg in branches {
                 let left = leg.route.left;
                 let prefer_cash = self.actor.pay_approach_toll(
-                    self.site,
+                    reached,
                     fee,
                     clicks,
                     left.clicks,

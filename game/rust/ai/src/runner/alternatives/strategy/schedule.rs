@@ -1,107 +1,337 @@
-//! Price each distinct subset of current and future attacks. The
-//! attack schedule shares one install, bank, and sequence of R&D depths.
+//! Compare ordered contests with at most one additional installation.
+//! The chosen tool persists. A stopped attack or repeated look at a
+//! known depth is not a second opportunity. Replan after observing it.
 use super::*;
-use crate::plans::window::Window;
+use crate::plans::budget::{Budget, Timeline};
+
+const INSTALL: usize = 3;
+#[derive(Clone, Copy)]
+struct State {
+    bank: Budget,
+    first: (i64, i64),
+    grip: i64,
+    stack: i64,
+    depth: usize,
+    missed_hq: f64,
+    next_hq: usize,
+    next_rd: usize,
+    tagged: bool,
+    left: u8,
+}
 
 struct Schedule<'a> {
-    path: &'a Path,
-    purchase: Option<i64>,
-    later_draw: bool,
-    can_defer: bool,
-    windows: [Window<'a>; 3],
-    /// Clicks available on each turn, net of any committed draw.
-    visits: [i64; 3],
-    fresh: &'a [bool],
-    /// Width, cash and expiring funds of an attack already priced.
-    arrived: Option<(usize, i64, i64)>,
-    unknown_first: Option<&'a Path>,
+    model: &'a Pressure,
+    time: &'a Timeline<'a>,
+    live: &'a Path,
+    upgrade: Option<&'a Path>,
+    draw: bool,
+    wait: bool,
+    limit: i64,
+    draw_limit: i64,
+    reserve: i64,
+    clear: (i64, i64),
+    tagged_reserve: i64,
+    required: Option<usize>,
 }
 
 impl Schedule<'_> {
-    fn best(&self, prizes: &[(i64, f64)]) -> f64 {
-        let mut best = 0_f64;
-        for &(fee, density) in prizes {
-            for &(cap, odds) in &self.path.tolls {
-                for subset in 1..8 {
-                    if self.arrived.is_some() && subset & 1 == 0 {
+    /// The live route has already committed all its passage costs. No
+    /// remaining income click can pay an access fee during that breach.
+    fn start(&self, at: State, visit: Option<(&Arrival, bool, usize)>) -> f64 {
+        let Some((v, paid, width)) = visit else {
+            return self.continue_from(at);
+        };
+        let Some((i, site)) = self
+            .model
+            .sites
+            .iter()
+            .enumerate()
+            .find(|(_, q)| q.name == v.site)
+        else {
+            return self.continue_from(at);
+        };
+        if site.known_prize && !paid {
+            return self.continue_from(at);
+        }
+        let passage = if site.concealed {
+            let Some(layer) = self.live.lanes[i].as_ref().and_then(|q| {
+                q.tolls
+                    .iter()
+                    .filter(|(_, p)| p[0] == 1.)
+                    .map(|(price, _)| price[0])
+                    .min()
+            }) else {
+                return self.continue_from(at);
+            };
+            layer
+        } else {
+            0
+        };
+        let Some((mut after, hits)) = self.sample(at, i, width) else {
+            return self.continue_from(at);
+        };
+        if v.certain
+            && let Some(lane) = &self.live.lanes[i]
+        {
+            after.next_rd = lane.next_rd;
+            after.next_hq = lane.next_hq;
+        }
+        // The first opportunity already entered the tactical bid.
+        // Foreclose those samples and reserve an affordable steal fee,
+        // but count only the subsequent attacks as future value.
+        let due = (passage - v.temporary).max(0);
+        let Some(bank) = after.bank.pay(0, due).filter(|_| due <= v.wallet.cash) else {
+            return self.continue_from(at);
+        };
+        let miss = State { bank, ..after };
+        // A known wide breach may pay for several prizes. A rare hit need not
+        // consume the fee on every projected line. Keep integer money
+        // in both branches; weight the resulting opportunities instead.
+        let chance = (site.fee_rate * hits).min(1.);
+        if chance > 0.
+            && let Some(band) = site.bands.last().filter(|b| b.fee > 0)
+        {
+            let count = ((site.fee_rate * hits).ceil() as i64)
+                .min((v.wallet.cash + v.temporary - passage).max(0) / band.fee);
+            let price = (passage + count * band.fee - v.temporary).max(0);
+            if price > due
+                && price <= v.wallet.cash
+                && let Some(bank) = after.bank.pay(0, price)
+            {
+                let hit = self.continue_from(State { bank, ..after });
+                if chance == 1. {
+                    return hit;
+                }
+                let other = self.continue_from(miss);
+                if self.required.is_some() && (!hit.is_finite() || !other.is_finite()) {
+                    return f64::NEG_INFINITY;
+                }
+                return chance * hit.max(0.) + (1. - chance) * other.max(0.);
+            }
+        }
+        self.continue_from(miss)
+    }
+
+    fn sample(&self, mut at: State, i: usize, width: usize) -> Option<(State, f64)> {
+        let site = &self.model.sites[i];
+        let t = at.bank.turn;
+        if site.until <= t || at.left == 0 {
+            return None;
+        }
+        at.left -= 1;
+        if site.name == "hq" {
+            // Within each breach sample without replacement. A later
+            // hand also contains the intervening mandatory draws. They
+            // dilute the original unseen slots, but cannot award their
+            // prizes both here and on earlier R&D attacks.
+            if at.missed_hq == 0. {
+                return None;
+            }
+            let total = site.width + t;
+            let hit = width.min(total) as f64 / total as f64;
+            let fresh = site.width as f64 * at.missed_hq * hit;
+            at.missed_hq *= 1. - hit;
+            return Some((at, fresh));
+        }
+        let width = width.min(site.width);
+        if site.name != "rd" {
+            at.bank = at.bank.once(i)?;
+            return Some((at, width as f64));
+        }
+        let end = (t + width).min(self.model.fresh.len());
+        let start = t.max(at.depth);
+        let n = self
+            .model
+            .fresh
+            .get(start..end)?
+            .iter()
+            .filter(|&&x| x)
+            .count();
+        at.depth = end;
+
+        Some((at, n as f64))
+    }
+
+    /// A current attack and a second contest can fit the same turn.
+    /// Admit just one attack per future turn. The bank either pays
+    /// for a newly useful tool now or waits, keeping the old rig.
+    fn continue_from(&self, at: State) -> f64 {
+        let t = at.bank.turn;
+        let mut best = f64::NEG_INFINITY;
+        if self.required.is_none_or(|room| at.bank.used(room))
+            && let Some(end) = self.recover(at)
+        {
+            best = 0.;
+            if t < 2
+                && !self
+                    .model
+                    .sites
+                    .iter()
+                    .enumerate()
+                    .any(|(i, room)| room.wins_score && room.until <= t + 1 && !at.bank.used(i))
+            {
+                let rolled = self
+                    .time
+                    .earn(end.bank, end.bank.clicks)
+                    .and_then(|b| self.time.next(b));
+                if let Some(mut bank) = rolled {
+                    let draw = i64::from(t == 0 && self.draw);
+                    if bank.clicks >= draw && end.stack >= draw {
+                        bank.clicks -= draw;
+                        best = best.max(self.continue_from(State {
+                            bank,
+                            grip: end.grip.min(self.limit) + draw,
+                            stack: end.stack - draw,
+                            left: 1,
+                            first: self.model.renewed,
+                            ..end
+                        }));
+                    }
+                }
+            }
+        }
+        if let Some(path) = self.upgrade
+            && !at.bank.used(INSTALL)
+            && at.grip >= path.tool.as_ref().unwrap().grip
+            && (t > 0 || !self.wait)
+            && let Some(paid) = self
+                .time
+                .pay(at.bank, 1, path.tool.as_ref().unwrap().install)
+                .and_then(|b| b.once(INSTALL))
+        {
+            best = best.max(self.continue_from(State {
+                bank: paid,
+                grip: at.grip - path.tool.as_ref().unwrap().grip,
+                ..at
+            }));
+        }
+        if at.left == 0 || at.bank.clicks == 0 {
+            return best;
+        }
+        let path = if at.bank.used(INSTALL) {
+            self.upgrade.unwrap()
+        } else {
+            self.live
+        };
+        for (i, lane) in path.lanes.iter().enumerate() {
+            let Some(lane) = lane else { continue };
+            let site = &self.model.sites[i];
+            let extra = if t == 0 {
+                let (first, growth) = match site.name.as_str() {
+                    "hq" => (at.missed_hq == 1., at.next_hq),
+                    "rd" => (at.depth == 0, at.next_rd),
+                    _ => (false, 0),
+                };
+                // Before the next opponent turn, a newly tagged
+                // Runner can still use their installed connections.
+                lane.virus
+                    + growth
+                    + usize::from(first) * lane.once
+                    + usize::from(at.tagged) * lane.tagged
+            } else {
+                // One attack per future turn. Printed first-breach
+                // allowances refresh; spendable counters do not.
+                lane.refresh
+            };
+            let Some((after, hits)) = self.sample(at, i, (lane.width + extra).min(4)) else {
+                continue;
+            };
+            if hits == 0. && (lane.next_rd == 0 || at.left < 2) {
+                continue;
+            }
+            let mut prior = None;
+            for (cost, odds) in &lane.tolls {
+                let (cap, prob) = (cost[t], odds[t]);
+                if prob <= 0. || prior == Some((cap, prob)) {
+                    continue;
+                }
+                prior = Some((cap, prob));
+                for band in &site.bands {
+                    let stake = if t == 0 { band.now } else { band.later };
+                    if stake <= 0. {
                         continue;
                     }
-                    let fresh = self.funded(subset, fee, cap, odds);
-                    best = best.max(fresh * density);
+                    // Only unconditional success income pays a theft;
+                    // it cannot buy passage on this same attack.
+                    // An uncertain success may earn an opportunity,
+                    // but do not spend its proceeds on the next one.
+                    let income = if prob == 1. { lane.income } else { 0 };
+                    let fee = if hits > 0. { band.fee } else { 0 };
+                    let price = lane.cost + cap + (fee - income).max(0) + at.first.0;
+                    let Some(bank) = self.time.pay(after.bank, lane.actions + at.first.1, price)
+                    else {
+                        continue;
+                    };
+                    let bank = bank.gain((income - fee).max(0));
+                    let bank = if prob == 1. {
+                        self.time.success(bank)
+                    } else {
+                        bank
+                    };
+
+                    // A hypothetical paid band reserves one payment.
+                    // Never sell that fee twice on a wide breach.
+                    let mass = site.fee_rate * hits;
+                    let funded = if fee > 0 && mass > 1. {
+                        let free = site
+                            .bands
+                            .first()
+                            .filter(|b| b.fee == 0)
+                            .map_or(0., |b| if t == 0 { b.now } else { b.later });
+                        free + (stake - free) / mass
+                    } else {
+                        stake
+                    };
+                    let result = hits * prob * funded
+                        + self.continue_from(State {
+                            bank,
+                            first: (0, 0),
+                            next_rd: if prob == 1. { lane.next_rd } else { 0 },
+                            next_hq: if prob == 1. { lane.next_hq } else { 0 },
+                            ..after
+                        });
+                    best = best.max(result);
                 }
             }
         }
         best
     }
 
-    fn funded(&self, subset: u8, fee: i64, cap: [i64; 3], odds: [f64; 3]) -> f64 {
-        let p = self.path;
-        let mut purchase = self.purchase;
-        let mut through = 0;
-        let mut fresh = 0.;
-        let mut paid = 0;
-        let mut spare = 0;
-        for (t, mut chance) in odds.into_iter().enumerate() {
-            spare += self.visits[t];
-            if subset & (1 << t) == 0 {
-                continue;
+    fn recover(&self, at: State) -> Option<State> {
+        // Extra cards and tag removal can be competing defenses. Share
+        // the actual bank and protect the grip left *after* installation.
+        let pay = |reserve: i64, clear: bool| {
+            let draws = (reserve - at.grip).max(0);
+            if reserve > self.limit
+                || draws > at.stack
+                || at.bank.turn == 0 && draws > self.draw_limit
+            {
+                return None;
             }
-            let arrived = self.arrived.filter(|_| t == 0);
-            let width = arrived.map_or(p.width, |a| a.0);
-            let end = (t + width).min(self.fresh.len());
-            let start = t.max(through);
-            if end <= start {
-                continue;
-            }
-            let hits = self.fresh[start..end].iter().filter(|&&x| x).count();
-            through = end;
-            if let Some((_, cash, temporary)) = arrived {
-                // Reserve the fee if a fresh prize could be taken. A
-                // payout after the run cannot pay it. Expiring funds
-                // never increase the bank for subsequent attacks.
-                let fee = if hits > 0 { fee } else { 0 };
-                // An unknown first rez was priced as risk, without
-                // debiting a break. Only the rig already on the board
-                // at this arrival can answer it. A tool bought later
-                // cannot fund passage now.
-                let mut layer = 0;
-                if let Some(live) = self.unknown_first {
-                    chance = 0.;
-                    for (price, clear) in &live.tolls {
-                        if price[0] + fee <= cash + temporary && clear[0] > chance {
-                            chance = clear[0];
-                            layer = price[0];
-                        }
-                    }
-                } else {
-                    // All known passage costs were paid on arrival.
-                    chance = 1.;
-                }
-                let due = (fee + layer - temporary).max(0);
-                if due > cash {
-                    continue;
-                }
-                paid += due;
-            } else {
-                // A guard the Corp could install tomorrow may justify
-                // a tool after, rather than before, today's open run.
-                let defer = t == 0 && self.can_defer && purchase.is_some();
-                if t == 0 && self.later_draw && !defer {
-                    break;
-                }
-                if !defer && let Some(cost) = purchase.take() {
-                    spare -= 1;
-                    paid += cost;
-                }
-                spare -= p.actions;
-                paid += p.cost + fee + cap[t];
-                if p.actions > self.visits[t] || spare < 0 || self.windows[t].bank(spare) < paid {
-                    break;
-                }
-            }
-            fresh += hits as f64 * chance;
+            let (clicks, fee) = if clear { self.clear } else { (0, 0) };
+            let bank = self.time.pay(at.bank, clicks + draws, fee)?;
+            Some(State {
+                bank,
+                grip: at.grip + draws,
+                stack: at.stack - draws,
+                tagged: at.tagged && !clear,
+                ..at
+            })
+        };
+        if !at.tagged || self.tagged_reserve <= self.reserve {
+            return pay(self.reserve, false);
         }
-        fresh
+        let keep = pay(self.tagged_reserve, false);
+        if self.clear.0 == 0 {
+            return keep;
+        }
+        keep.into_iter()
+            .chain(pay(self.reserve, true))
+            .max_by_key(|end| {
+                self.time
+                    .earn(end.bank, end.bank.clicks)
+                    .map(|b| (b.cash, !end.tagged))
+            })
     }
 }
 
@@ -111,75 +341,131 @@ impl Pressure {
         s: &Seat<'_>,
         w: Wallet,
         drawn: usize,
-        visit: Option<&Arrival>,
+        visit: Option<(&Arrival, bool)>,
+        required: Option<usize>,
     ) -> f64 {
-        let reached = visit.map_or(0, |_| (1 + s.breach_bonus("rd", false)).clamp(1, 4)) as usize;
-        let next = s.runner_turn_clicks();
-        let clocks = [w.clicks, w.clicks + next, w.clicks + 2 * next];
-        let windows = [0, 1, 2].map(|i| s.runner_window_at(w.cash, clocks[i], i));
-        let ordinary = self.paths.first().filter(|p| p.tool.is_none());
-        let unknown_first =
-            if visit.is_some() && s.server("rd").ice.iter().any(|p| p.print().is_none()) {
-                self.paths
-                    .iter()
-                    .find(|p| p.tool.as_ref().is_some_and(|t| s.installed(t.id.name())))
-                    .or(ordinary)
-            } else {
-                None
-            };
-        let can_draw = self.stack > drawn
-            && next > 0
+        let r = &s.view.runner;
+        let time = s.runner_timeline(w.cash, w.clicks);
+        let live = self
+            .paths
+            .iter()
+            .find(|p| p.tool.as_ref().is_some_and(|t| s.installed(t.id.name())))
+            .unwrap_or(&self.paths[0]);
+        let mut bank = time.start();
+        // The arrival wallet includes liquid success income. Hosted
+        // proceeds still require a withdrawal on their own click.
+        if visit.is_some_and(|(v, _)| v.succeeds && v.certain) {
+            bank = time.success(bank);
+        }
+        // Do not refute a deadline using an intermediate theft
+        // whose mandatory reactions we cannot carry to the next site.
+        if required.is_some()
+            && (bank == time.start()
+                || s.after_steal(&mut 0, &mut 0) > 0
+                || s.first_agenda_damage() > 0)
+        {
+            return f64::NEG_INFINITY;
+        }
+        let first = match visit {
+            None => self.first,
+            Some((v, _)) if v.source.is_some() => (0, self.first.1),
+            Some(_) => (0, 0),
+        };
+        let visit = visit.and_then(|(v, paid)| {
+            let access = v.access?;
+            if !v.succeeds || access == Access::Bottom {
+                return None;
+            }
+            let width = s.access_width(v.site == "rd", access, v.source).max(1) as usize;
+            Some((v, paid, width))
+        });
+        let tagged = r.tagged_with(w.tags);
+        let tagged_reserve = if !tagged {
+            0
+        } else if s.fatal_tag_swap(w.tags) {
+            r.limit + 1
+        } else {
+            s.tag_reply(w.tags, false, Some(w.corp)) + s.turn_end_hit()
+        };
+        let clear = if r.tagged_with(0) { 0 } else { w.tags };
+        let start = State {
+            bank,
+            first,
+            grip: w.grip,
+            stack: self.stack.saturating_sub(drawn) as i64,
+            depth: 0,
+            missed_hq: 1.,
+            next_rd: 0,
+            next_hq: 0,
+            tagged,
+            left: 2,
+        };
+        let mut schedule = Schedule {
+            required,
+            model: self,
+            time: &time,
+            live,
+            upgrade: None,
+            draw: false,
+            wait: false,
+            limit: r.limit,
+            draw_limit: r
+                .draw_limit
+                .map_or(i64::MAX, |n| (n as i64 - drawn as i64).max(0)),
+            reserve: self.reserve,
+            tagged_reserve,
+            clear: (clear, clear * r.basic_remove_tag_cost()),
+        };
+        if required.is_some() {
+            // A funded room on the existing rig can refute a static
+            // deadline quote. No hypothetical purchase can do so.
+            return schedule.start(start, visit);
+        }
+        // The timeline already includes the committed purchase. A
+        // further purchase must fit beside it without disabling any
+        // of the turn-start payments used on that same timeline.
+        let free = s.projected_free_memory();
+        let mut usable = free.max(0);
+        for q in s
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(rules)
+            .filter_map(|d| d.reaction(Event::TurnStarted))
+            .filter(|q| q.enabled_by_memory(free))
+        {
+            while usable > 0 && !q.enabled_by_memory(free - usable) {
+                usable -= 1;
+            }
+        }
+        let can_draw = live.tool.is_none()
+            && self.stack > drawn
             && self
                 .paths
                 .iter()
                 .any(|p| p.tool.as_ref().is_some_and(|t| t.stack > 0));
-        // Compare paying one future draw in every outcome (including
-        // misses) with using just the cards the first step draws now.
         let mut best = 0_f64;
         for extra in 0..=usize::from(can_draw) {
-            let mut firm = 0_f64;
+            schedule.draw = extra > 0;
+            schedule.upgrade = None;
+            let mut firm = schedule.start(start, visit).max(0.);
             let mut draws = Vec::new();
-            for p in &self.paths {
-                let mut stack = 0;
-                let mut install = None;
-                if let Some(t) = &p.tool
-                    && !s.installed(t.id.name())
-                {
-                    if s.projected_install.is_some_and(|q| {
-                        q.id.is_some_and(|id| {
-                            s.view.runner.memory + s.install_memory(id) + s.install_memory(t.id)
-                                > s.view.runner.max_memory
-                        })
-                    }) {
-                        continue;
-                    }
-                    if !s.hand.iter().any(|q| q.print() == Some(t.id)) {
-                        if drawn + extra == 0 || t.stack == 0 {
-                            continue;
-                        }
-                        stack = t.stack;
-                    }
-                    install = Some(t.install);
+            for p in self.paths.iter().skip(1).filter(|_| live.tool.is_none()) {
+                let tool = p.tool.as_ref().unwrap();
+                if s.install_memory(tool.id) > usable {
+                    continue;
                 }
-                let schedule = Schedule {
-                    path: p,
-                    purchase: install,
-                    later_draw: extra > 0 && stack > 0,
-                    can_defer: s.server("rd").ice.iter().all(|ice| ice.rezzed)
-                        && ordinary.is_some_and(|q| {
-                            (q.width, q.cost, q.actions) == (p.width, p.cost, p.actions)
-                        }),
-                    windows,
-                    unknown_first,
-                    visits: [w.clicks, next - extra as i64, next],
-                    fresh: &self.fresh,
-                    arrived: visit.map(|v| (reached, w.cash.min(v.wallet.cash), v.temporary)),
-                };
-                let value = schedule.best(&self.prizes);
-                if stack > 0 {
-                    draws.push((value, stack))
-                } else {
-                    firm = firm.max(value)
+                let held = w.grip >= s.hand.len() as i64
+                    && s.hand.iter().any(|q| q.print() == Some(tool.id));
+                if !held && (drawn + extra == 0 || tool.stack == 0) {
+                    continue;
+                }
+                schedule.upgrade = Some(p);
+                schedule.wait = !held && extra > 0;
+                let v = schedule.start(start, visit);
+                if held {
+                    firm = firm.max(v)
+                } else if v > firm {
+                    draws.push((v, tool.stack));
                 }
             }
             // Union disjoint copies in descending utility order. Finding two

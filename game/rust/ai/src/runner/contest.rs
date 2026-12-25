@@ -142,7 +142,7 @@ impl Seat<'_> {
                     let fee = route
                         .as_ref()
                         .map_or_else(|| id.card().cost.map(i64::from), |r| r.estimate(layer, id));
-                    if fee.is_none_or(|n| n > self.view.corp.credits)
+                    if fee.is_none_or(|n| n > self.opening_bank())
                         || definition(id).is_some_and(|d| d.rez_cost.is_some())
                     {
                         continue;
@@ -166,13 +166,7 @@ impl Seat<'_> {
                         0,
                         Some(entry),
                     );
-                    if let Some(after) = passage {
-                        if routes::odd_cost_stop(&ice) && after.grip < grip {
-                            closed += f64::from(copies) * entry.odd_share(self);
-                        }
-                    } else {
-                        closed += f64::from(copies);
-                    }
+                    closed += f64::from(copies) * passage.map_or(1., |p| p.discard_stop);
                 }
                 reach *= 1. - closed / f64::from(total.max(1));
             }
@@ -570,10 +564,10 @@ impl Seat<'_> {
         attack: Attack<'_>,
         after: &Approach,
         forecast: &Forecast,
-    ) -> (i64, bool) {
+    ) -> (i64, Option<f64>) {
         let prices = &forecast.prices;
         if prices.is_empty() {
-            return (0, false);
+            return (0, None);
         }
         let offer = |path: &Approach| {
             let (points, wins) = forecast.prevented(self.view, path);
@@ -587,16 +581,16 @@ impl Seat<'_> {
             .map(|p| p.chance * p.points as f64)
             .sum::<f64>();
         if points < 0.35 || site.ice.iter().all(|p| p.rezzed) {
-            return ((100. * offer(after)).round() as i64, false);
+            return ((100. * offer(after)).round() as i64, None);
         }
         let Some((breach, bid)) = self.breach_forecast(site, attack, 8, offer) else {
-            return ((100. * offer(after)).round() as i64, false);
+            return ((100. * offer(after)).round() as i64, None);
         };
         // Replace only the anonymous part of risk. The cost of a known
         // layer and the cost of probing each unknown guard remain.
         let adjusted = after.anonymous
             + (100. * bid - 0.66 * (1. - breach) * attack.value.max(700) as f64).round() as i64;
-        (adjusted, true)
+        (adjusted, Some(breach))
     }
 
     /// The same unseen ice constrains both rushes at an installed card

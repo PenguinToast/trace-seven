@@ -2,6 +2,50 @@
 use super::*;
 
 #[test]
+fn a_discounted_clear_draws_once_then_reserves_the_basic_clear_price() {
+    let vic = "virtual_intelligence_p_i_you_can_call_me_vic";
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":2,
+            "runner":{"identity":vic,"tags":2,"credits":3,
+                "hand":["sure_gamble"],"deck":["sure_gamble","sure_gamble"]},
+            "corp":{"credits":8,"hand":["end_of_the_line"]}
+        }),
+        &[("end_of_the_line", 1)],
+    );
+    let a = p.step();
+    assert_eq!(a.id, id(vic).ok());
+    assert_eq!((a.click_cost, a.credit_cost), (1, 1));
+    settle(&mut p);
+    assert_eq!(p.game.runner.hand.len(), 2);
+    assert_eq!(p.game.runner.credits, 2);
+    assert_eq!(p.step().kind, "remove-tag");
+    settle(&mut p);
+    assert_eq!(p.game.runner.tags, 0);
+}
+
+#[test]
+fn a_charge_can_clear_without_using_the_last_click_or_credits() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1,
+            "runner":{"tags":2,"credits":2,"hand":["sure_gamble"],"deck":["sure_gamble"]},
+            "rig":[{"id":"aaron_marron","counters":{"power":1}}],
+            "corp":{"credits":8,"hand":["end_of_the_line"]}
+        }),
+        &[("end_of_the_line", 1)],
+    );
+    p.game.phase = Phase::Response;
+    p.game.combine().unwrap();
+    let offered = p.observe();
+    assert_eq!(p.step().id, id("aaron_marron").ok(), "{:?}", offered.offers);
+    settle(&mut p);
+    assert_eq!(p.game.runner.tags, 1);
+    assert_eq!(p.game.runner.hand.len(), 2);
+    assert_eq!(p.step().kind, "remove-tag");
+}
+
+#[test]
 fn fund_a_profitable_breach_over_a_partial_clear_only_with_time_to_restore_grip() {
     for clicks in [2, 3] {
         let mut p = super::historical_damage::listed_position(

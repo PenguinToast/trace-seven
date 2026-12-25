@@ -129,12 +129,28 @@ impl Seat<'_> {
         Some(if copies == 0 { value } else { value / 3 })
     }
 
+    pub(super) fn lethal_rez_discard(&self, id: PrintId) -> bool {
+        let Some(hit) = crate::encounter::hq_rez_hit(id) else {
+            return false;
+        };
+        !self.hand.is_empty()
+            && !self.flatline_blocked()
+            && hit - self.net_prevention(hit, true) > self.view.runner.hand_size as i64
+    }
+
     pub(super) fn tactical_answer(&self, a: &Offer) -> Option<i64> {
         if self.level != ARCHITECT {
             return None;
         }
         let focus = self.view.focus.as_ref()?;
         let id = focus.id?;
+        // Even the last agenda in HQ can pay for a hit that ends the
+        // game before access. Preserve it in the ordinary case below.
+        if self.lethal_rez_discard(id)
+            && (a.answer == Some(true) || self.hand.iter().any(|p| a.card.as_ref() == Some(&p.uid)))
+        {
+            return Some(200);
+        }
         // Filtering at turn start also trashes cards. Preserve a facedown
         // agenda for a score that requires an untouched Archives this turn.
         if let Some(yes) = a.answer

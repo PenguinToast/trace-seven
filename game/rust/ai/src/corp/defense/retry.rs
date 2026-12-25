@@ -278,6 +278,36 @@ impl Seat<'_> {
                 })
     }
 
+    /// An expendable local stop can make the Runner pay for a retry
+    /// after reaching the prize. A spent event's extra accesses do not
+    /// carry over to that second run.
+    pub(super) fn sacrifice_protects(&self, site: &Server) -> bool {
+        let Some(run) = self.view.run.as_ref().filter(|r| r.server == site.id) else {
+            return remote(site);
+        };
+        if run.no_access || run.no_steal || !self.theft_risk(site) {
+            return false;
+        }
+        if remote(site) || self.view.runner.clicks == 0 {
+            return true;
+        }
+        if self.level != ARCHITECT {
+            return false;
+        }
+        let burst = run.source.is_some_and(|id| id.card().kind == Kind::Event)
+            && self.initiator_bonus(&site.id, false) > 0;
+        if !burst && !near_win(&self.view.runner, 3) {
+            return false;
+        }
+        let width = self.installed_accesses(&site.id) as usize;
+        let (hit, win) = match site.id.as_str() {
+            "hq" => self.hq_risk(None, width),
+            "rd" => self.rd_risk(width).unwrap_or_default(),
+            _ => return false,
+        };
+        win >= 0.5 || burst && (hit >= 0.5 || win > 0.)
+    }
+
     pub(crate) fn stop_by_trashing(&self, action: &Offer) -> Option<i64> {
         let run = self.view.run.as_ref()?;
         if action.kind == "ability"
@@ -301,9 +331,7 @@ impl Seat<'_> {
                     risk && (run.server != "rd"
                         || self.view.runner.goal - self.view.runner.points <= 2)
                 }
-                Cost::TrashAndAdvance(0) => {
-                    site.root.iter().any(agenda) || risk && self.view.runner.clicks == 0
-                }
+                Cost::TrashAndAdvance(0) => self.sacrifice_protects(site),
                 _ => return None,
             };
             return Some(if run.phase == "approach-server" && worthwhile {

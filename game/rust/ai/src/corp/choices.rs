@@ -393,6 +393,11 @@ impl Seat<'_> {
     }
 
     pub(crate) fn corp_prompt(&self, a: &Offer) -> Option<i64> {
+        if a.kind == "select"
+            && let Some(bid) = self.exchange_layer(a)
+        {
+            return Some(bid);
+        }
         if let Some(yes) = a.answer
             && let Some((take, _)) = self
                 .view
@@ -864,50 +869,10 @@ impl Seat<'_> {
         {
             return Some(value);
         }
-        if source.map(PrintId::name) == Some("predictive_planogram") {
-            let c = &self.view.corp;
-            if self.level == ARCHITECT && c.deck < 5 {
-                return Some(if mode == Some("gain") { 80 } else { 0 });
-            }
-            if matches!(mode, Some("draw-gain" | "gain-draw")) {
-                return Some(120);
-            }
-            let draw = self.level == ARCHITECT
-                && self.credits >= 7
-                && self.hand.len() as i64 + 2 <= c.limit;
-            return Some(if draw == (mode == Some("draw")) {
-                80
-            } else {
-                10
-            });
-        }
-        if matches!(mode, Some("draw" | "gain"))
-            && source.and_then(definition).is_some_and(|d| {
-                d.ai.iter()
-                    .any(|h| matches!(h, Hint::Setup(Setup::CreditsOrCards)))
-            })
+        if let (Some(id), Some(mode)) = (source, mode)
+            && let Some(value) = self.corp_refill_mode(id, mode)
         {
-            // The Runner gets the benefit. Deny the immediate credits.
-            return Some(if mode == Some("draw") { 30 } else { 10 });
-        }
-        if matches!(
-            mode,
-            Some("draw" | "gain" | "gain-1-click" | "draw-2-cards" | "gain-2-credits")
-        ) && matches!(
-            source.map(PrintId::name),
-            Some("red_level_clearance" | "nbn_reality_plus" | "fully_operational")
-        ) {
-            let c = &self.view.corp;
-            let draw = c.deck >= 5
-                && self.hand.len() as i64 + 2 <= c.limit + self.remote_draw_room(source)
-                && c.credits >= 6;
-            return Some(if mode == Some("gain-1-click") {
-                130
-            } else if draw == matches!(mode, Some("draw" | "draw-2-cards")) {
-                100
-            } else {
-                10
-            });
+            return Some(value);
         }
         let free_rez = || {
             source.is_some_and(|id| {

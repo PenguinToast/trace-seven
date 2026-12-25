@@ -21,6 +21,7 @@ pub(super) struct Budget<'a> {
     install: bool,
     income: i64,
     clicks: i64,
+    wages: crate::plans::window::Income,
     free: i64,
     unseen: usize,
     draws: usize,
@@ -98,6 +99,7 @@ impl<'a> Budget<'a> {
                     0
                 },
             free,
+            wages: seat.corp_withdrawals(removed),
             clicks: 3,
             unseen: (c.deck as usize
                 + hidden
@@ -223,13 +225,16 @@ impl<'a> Budget<'a> {
             let turns = base + tool.extra;
             let mut earn = turns - left;
             for &(at, refund) in &self.repeats {
-                if at <= left && at <= turns && at + tool.cost <= cash + turns - at + tool.income {
+                if at <= left
+                    && at <= turns
+                    && at + tool.cost <= cash + self.wages.available(turns - at) + tool.income
+                {
                     earn += refund;
                 }
             }
             if earn < 0
-                || tool.cost > cash + base.min(earn)
-                || left > cash + earn + tool.income - tool.cost
+                || tool.cost > cash + self.wages.available(base.min(earn))
+                || left > cash + self.wages.available(earn) + tool.income - tool.cost
             {
                 continue;
             }
@@ -250,6 +255,7 @@ impl Seat<'_> {
         if self.corp()
             || (source.counters.advancement == 0
                 && self.root_income(source) == 0
+                && source.counters.credit <= 1
                 && !(source.rezzed
                     && !source.suppressed
                     && (crate::corp::first_double_discount(source, true)

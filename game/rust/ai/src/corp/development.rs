@@ -122,7 +122,7 @@ impl Seat<'_> {
                     continue;
                 };
                 let guard = self.scoring_guard(room, before, self.credits);
-                if points == 0 || !self.can_contest(room, id, guard, true) {
+                if points == 0 || !self.can_contest(room, id, guard) {
                     continue;
                 }
                 let winning = near_win(&v.runner, points as i64);
@@ -176,6 +176,9 @@ impl Seat<'_> {
                         add(i, exposure * stake);
                     }
                 }
+                if let Some((i, relief)) = self.secure_transfer(ranks, exposure, stake) {
+                    add(i, relief);
+                }
                 if let Some((i, gain, target)) = delayed
                     && self.hq_risk(Some(target), self.hand.len()).1 == 0.
                 {
@@ -210,7 +213,7 @@ impl Seat<'_> {
                 }
                 let after = if let Some(target) = target {
                     let guard = self.scoring_guard(room, wall, bank);
-                    if self.can_contest(room, target.id.unwrap(), guard, true) {
+                    if self.can_contest(room, target.id.unwrap(), guard) {
                         return false;
                     }
                     let layer = outer.map_or(Layer::Current, Layer::Outside);

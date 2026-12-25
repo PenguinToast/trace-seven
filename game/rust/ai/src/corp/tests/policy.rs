@@ -772,3 +772,27 @@ fn stage_a_local_upgrade_before_the_last_chance_to_use_a_top_install_grant() {
     t.turn(3);
     assert!(t.scored(target));
 }
+
+#[test]
+fn modal_income_protects_a_live_hq_before_topping_up_the_hand() {
+    use trace7_rules::Action;
+    for (cash, draw) in [(6, false), (8, true)] {
+        let mut t = Office::standard();
+        t.put("tollbooth", "hq");
+        t.live("palisade", "rd");
+        t.add("send_a_message");
+        let op = t.add("fully_operational");
+        t.game.corp.clicks = 1;
+        t.game.corp.credits = cash + 1;
+        let play = t
+            .game
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Play{uid,..} if *uid==op))
+            .unwrap();
+        t.apply(play);
+        t.settle();
+        assert_eq!(t.game.corp.hand.len(), if draw { 3 } else { 1 });
+        assert_eq!(t.game.corp.credits, 8);
+    }
+}

@@ -77,12 +77,9 @@ impl Seat<'_> {
                 both_if_tagged: false,
                 ..
             }) if self.corp() => {
-                // No draws cards. Take cash at low reserves, under hand
-                // pressure or when the draw risks a winning access.
-                let c = &self.view.corp;
-                !self.safe_optional_draw(cards, 0)
-                    || credits > 0
-                        && (self.credits < 5 || c.hand_size as i64 + i64::from(cards) > c.limit)
+                // Yes takes the credits. Use the same comparison as
+                // the equivalent multi-mode prompt.
+                !self.draw_over_income(None, credits, cards)
             }
             TurnQuestion::Instruction(Effect::Trace(_)) if self.corp() => {
                 let t = self.view.focus.as_ref().and_then(rules)?.trace?;

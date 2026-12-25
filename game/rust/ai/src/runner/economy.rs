@@ -7,6 +7,17 @@ use trace7_rules::cards::economy::Economy;
 pub(super) const BASIC_CREDIT: i64 = 35;
 pub(super) const SURPLUS_CREDIT: i64 = 8;
 
+fn extra_cards(d: &Definition, clicks: i64, first: bool) -> i64 {
+    d.modifiers
+        .iter()
+        .map(|m| match *m {
+            Modifier::FirstDraw(n) if first => i64::from(n),
+            Modifier::BasicDraw(n) => clicks * i64::from(n),
+            _ => 0,
+        })
+        .sum()
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Income {
     pub cost: i64,
@@ -182,22 +193,55 @@ impl Seat<'_> {
         if clicks <= 0 {
             return 0;
         }
-        let mut count = clicks;
-        for p in self.rig().filter(|p| !p.suppressed) {
-            let Some(d) = rules(p) else {
-                continue;
-            };
-            for modifier in d.modifiers {
-                count += match *modifier {
-                    Modifier::FirstDraw(n) if !p.used.first().copied().unwrap_or(false) => {
-                        i64::from(n)
-                    }
-                    Modifier::BasicDraw(n) => clicks * i64::from(n),
-                    _ => 0,
-                };
-            }
+        self.basic_yield(clicks, false).min(self.view.runner.deck)
+    }
+
+    fn basic_yield(&self, clicks: i64, next_turn: bool) -> i64 {
+        clicks
+            + self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(|p| {
+                    let first = next_turn || !p.used.first().copied().unwrap_or(false);
+                    Some(extra_cards(rules(p)?, clicks, first))
+                })
+                .sum::<i64>()
+    }
+
+    /// Compare one basic draw per future turn with the same rig plus this
+    /// upgrade to estimate whether it can repay the installation.
+    /// Ignore cards that wouldn't fit even in an empty grip.
+    pub(super) fn basic_draw_install(&self, d: &Definition, price: i64) -> Option<i64> {
+        let extra = extra_cards(d, 1, true);
+        if extra == 0 {
+            return None;
         }
-        count.min(self.view.runner.deck)
+        let r = &self.view.runner;
+        let width = self.basic_yield(1, true);
+        let draws = |n: i64| {
+            let useful = n.min(r.limit).max(1);
+            (r.deck + useful - 1) / useful
+        };
+        let saved = draws(width) - draws(width + extra);
+        // At break-even, buy earlier options only when there is room
+        // for the improved draw after spending the installation card.
+        // A single extra card can merely replace this install.
+        let room = r.limit - r.hand_size as i64 + 1;
+        let early = room > width && self.clicks > 1;
+        Some(if saved > 1 && (saved > price + 1 || saved == price + 1 && early) {
+            // Extra options are most valuable when we can still
+            // deploy them. Keep the ordinary development bid when
+            // buying the extra draw would consume the reserve.
+            let reserve = self.cash_reserve().min(6);
+            let bid = if self.credits - price < reserve {
+                54
+            } else {
+                85
+            };
+            self.priced(bid, price)
+        } else {
+            0
+        })
     }
 
     pub(crate) fn remaining_stack(&self) -> Option<List> {

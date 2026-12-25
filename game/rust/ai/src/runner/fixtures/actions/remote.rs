@@ -335,7 +335,7 @@ fn a_fresh_breaker_spends_each_starting_counter_only_once() {
         let v = p.observe();
         let seat = Seat::new(&v, &p.memory, p.context());
         let site = seat.server("remote1");
-        let tool = seat.charged_tool(id(solver).unwrap(), site, None);
+        let tool = seat.project_install(id(solver).unwrap(), site, None);
         let quote = |n: usize, event| {
             seat.approach_cost(
                 &site.id,
@@ -374,7 +374,7 @@ fn a_projected_discard_breaker_needs_another_card_to_pay_the_break() {
     let v = p.observe();
     let seat = Seat::new(&v, &p.memory, p.context());
     let site = seat.server("remote1");
-    let tool = seat.charged_tool(id("faust").unwrap(), site, None);
+    let tool = seat.project_install(id("faust").unwrap(), site, None);
     let quote = |grip| {
         seat.approach_cost(
             &site.id,

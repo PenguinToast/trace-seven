@@ -74,7 +74,7 @@ struct Breach<'a> {
     rd: &'a [Option<PrintId>],
     reserve: Reserve,
     placement: Option<f64>,
-    // Unconditional blind-agenda mass for a single access.
+    // Prior for a hidden installation, which need not be a random draw.
     prior: &'a [(PrintId, f64)],
     path: Vec<Face>,
     rows: Vec<Row>,
@@ -307,9 +307,6 @@ impl Breach<'_> {
             self.path.pop();
             return Some(());
         }
-        if draws == 1 {
-            return self.single(mass, 0);
-        }
         let (total, prizes) = self.counts()?;
         let misses = total.checked_sub(prizes)?;
         let p = self.next_hit(sampled, prizes, misses)?;
@@ -376,7 +373,6 @@ impl Seat<'_> {
         let v = self.view;
         let site = v.servers.iter().find(|s| s.id == server)?;
         let memory = &self.memory.knowledge;
-        let known = memory.known_hq().count();
         let mut breach = Breach {
             rd: memory.depths(),
             ..Default::default()
@@ -406,7 +402,7 @@ impl Seat<'_> {
                 breach.placement = Some(breach.placement.unwrap_or_default().max(probability));
             }
         }
-        let (slots, agendas) = breach.counts()?;
+        let (_, agendas) = breach.counts()?;
         let mut prior = vec![];
         if !matches!(server, "rd" | "hq" | "archives") && agendas > 0 {
             if let Some(odds) = self.remote_forecast(site).map(|f| f.agenda) {
@@ -414,21 +410,6 @@ impl Seat<'_> {
                     if id.card().kind == Kind::Agenda {
                         prior.push((id, odds * n as f64 / agendas as f64));
                     }
-                }
-            }
-        } else if width == 1 && agendas > 0 && (server == "rd" || known < v.corp.hand_size) {
-            let pile = if server == "rd" {
-                Pile::Rd { seen: 0 }
-            } else {
-                Pile::Hq {
-                    size: v.corp.hand_size,
-                    held: known,
-                }
-            };
-            let p = pile.central_hit(slots, agendas, 1, breach.placement);
-            for &(id, n) in &breach.unseen {
-                if id.card().kind == Kind::Agenda {
-                    prior.push((id, p * n as f64 / agendas as f64));
                 }
             }
         }

@@ -207,6 +207,19 @@ impl Seat<'_> {
     }
 }
 
+/// Carry this payout's physical source through preparation and the
+/// live projection. Taking *all* hosted credits can leave a source
+/// that accrues a new balance on the very next successful attack.
+pub(super) fn limited_payout(offer: &Offer) -> bool {
+    offer.kind == "ability"
+        && offer.direct_ability().is_some_and(|a| {
+            matches!(
+                a.payout,
+                Some(Payout::FromCounters(_) | Payout::TakeAllPlus(_))
+            ) || a.payout.is_some() && matches!(a.cost, Cost::ClickAndTrash(_))
+        })
+}
+
 /// An exclusive balance may fund a future action. A power counter
 /// shared with another mode or a breaker is not unrestricted cash.
 pub(crate) fn dedicated_power(d: &Definition) -> Option<(i64, i64)> {
@@ -273,6 +286,73 @@ impl Seat<'_> {
                 Modifier::InstallDiscarded(kinds) => Some(kinds),
                 _ => None,
             })
+    }
+
+    /// The ordinary discard batch offers just one installation. Already
+    /// selected cards remain in our grip but leave the legal discard menu.
+    /// After choosing a purchase, value the other tools as genuine losses.
+    pub(super) fn discard_install_bid(&self, a: &Offer) -> Option<i64> {
+        if self.view.focus.is_some() || self.hand.len() as i64 <= self.view.runner.limit {
+            return None;
+        }
+        let bid = self.end_turn_install(a)?;
+        let committed = self.hand.iter().any(|p| {
+            !self.view.offers.iter().any(|o| {
+                o.pick_purpose == Some("discard") && !o.unselect && o.card.as_ref() == Some(&p.uid)
+            }) && self
+                .end_turn_install(&Offer {
+                    id: p.id,
+                    card: Some(p.uid.clone()),
+                    ..Default::default()
+                })
+                .is_some_and(|prior| prior >= bid)
+        });
+        (!committed).then_some(bid)
+    }
+
+    /// On the final click, a draw at the limit can buy the same
+    /// installation while retaining one more card. Use the discard
+    /// picker's best eligible purchase and the full pool cost. The
+    /// actual discard can improve the choice after seeing the draw.
+    pub(super) fn discard_purchase(&self) -> Option<usize> {
+        let r = &self.view.runner;
+        if self.level != ARCHITECT
+            || self.clicks != 1
+            || self.hand.len() as i64 != r.limit
+            || self.discard_kinds().is_none()
+            || self.available_draws(1) == 0
+            || self.heap_locked()
+            || self.turn_end_hit() > 0
+        {
+            return None;
+        }
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                if a.kind != "play"
+                    || a.secondary
+                    || a.early_answer
+                    || a.play_warning
+                    || !self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+                {
+                    return None;
+                }
+                let id = a.id?;
+                let d = definition(id)?;
+                let rank = self.end_turn_install(a)?;
+                (rank > 200
+                    && cost(a) == i64::from(id.card().cost?)
+                    && !self.needs_release(a, id.card())
+                    && !d.has_play_restrictions()
+                    && d.pay_extra.is_empty()
+                    && self.install_damage(id) == 0
+                    && !crate::intent::site_bound(id))
+                .then_some((rank, std::cmp::Reverse(i)))
+            })
+            .max()
+            .map(|(_, std::cmp::Reverse(i))| i)
     }
 
     /// At the grip limit a draw creates an installation opportunity.

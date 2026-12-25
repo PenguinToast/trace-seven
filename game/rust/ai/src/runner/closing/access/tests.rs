@@ -43,11 +43,43 @@ fn random_without_replacement_preserves_known_rd_depths() {
     );
 }
 #[test]
+fn an_oversized_breach_can_still_find_the_prize_in_a_singleton_central() {
+    use crate::tests::position;
+    let [prize, _, blank] = ids();
+    let list = List::from([(prize, 1), (blank, 1)]);
+    let mut v = position(trace7_rules::Side::Runner, "action");
+    v.corp.hand_size = 1;
+    v.corp.deck = 1;
+    v.servers = vec![site("rd"), site("hq")];
+    let memory = Memory::default().observed(&v);
+    let s = Seat::new(
+        &v,
+        &memory,
+        Context {
+            level: ARCHITECT,
+            practice: true,
+            opponent: Some(&list),
+            ..Default::default()
+        },
+    );
+    for central in ["rd", "hq"] {
+        let chance = |width| {
+            s.access_samples(central, width)
+                .unwrap()
+                .into_iter()
+                .filter(|row| names(row) == [prize])
+                .map(|row| row.probability)
+                .sum::<f64>()
+        };
+        assert_eq!(chance(1), 0.5);
+        assert_eq!(chance(2), chance(1));
+    }
+}
+#[test]
 fn known_hq_card_remains_random_and_reveals_no_origin() {
     let [prize, risk, _] = ids();
     let rows = Breach {
         held: vec![(prize, 1)],
-        prior: &[(prize, 1. / 3.)],
         unseen: vec![(prize, 1), (risk, 1)],
         ..Default::default()
     }
@@ -88,7 +120,6 @@ fn reserve_the_last_possible_ice_and_condition_on_a_remote_score() {
     let rows = Breach {
         reserve,
         placement,
-        prior: &[(prize, hit(1))],
         unseen: vec![
             (prize, 2),
             (ice, 1),

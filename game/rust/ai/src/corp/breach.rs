@@ -111,7 +111,7 @@ impl Seat<'_> {
             .width(self.initiator_bonus(name, purged))
     }
 
-    fn initiator_bonus(&self, name: &str, purged: bool) -> i64 {
+    pub(super) fn initiator_bonus(&self, name: &str, purged: bool) -> i64 {
         let live = self.view.run.as_ref().filter(|r| r.server == name);
         let runner = &self.view.runner;
         let mut best = 0;
@@ -676,6 +676,51 @@ impl Seat<'_> {
             return self.rd_risk(width + (runs - 1) * depth);
         }
         Some(self.hq_odds(runs, removed, None))
+    }
+
+    /// Ordinary visits the visible rig can pay for with its own
+    /// bank. Avoid assuming a spent removal or charge is renewable.
+    pub(super) fn cash_visits(&self, g: defense::Guard) -> (usize, i64) {
+        let hq = self.server("hq");
+        if g.stop
+            || g.single_use
+            || g.gate.is_some()
+            || g.grip > 0
+            || g.damage > 0
+            || !hq.root.is_empty()
+            || crate::runs::entry_fees(self.view, hq, true, true) != (0, 0)
+            || self.view.corp.active_current.is_some()
+        {
+            return (0, 0);
+        }
+        let actions = self.runner_turn_clicks();
+        let cash = self.view.runner.credits.max(0);
+        g.passages()
+            .map(|(extra, charge)| {
+                let cost = (charge.ceil() as i64 - self.view.corp.bad_pub).max(0);
+                let mut visits = actions / (1 + extra);
+                if cost > 0 {
+                    visits = visits.min(cash / cost);
+                }
+                (visits as usize, -cost * visits)
+            })
+            .max()
+            .unwrap_or_default()
+    }
+
+    /// Share the access stock and without-replacement calculation
+    /// with the central breach forecast.
+    pub(super) fn hq_share(&self, size: usize, count: usize) -> f64 {
+        let tools = tools::Tools::new(self);
+        let site = self.server("hq");
+        let visits = tools.clicks.min(count);
+        let first = tools.width(site, tools::Entry::direct(site), 1, tools.power);
+        tools
+            .sample_hq(size, first, visits, tools.power)
+            .into_iter()
+            .enumerate()
+            .map(|(k, p)| p * k as f64 / size as f64)
+            .sum()
     }
 
     fn hq_odds(&self, runs: usize, removed: Option<&Seen>, drawn: Option<usize>) -> (f64, f64) {

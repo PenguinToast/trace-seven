@@ -13,6 +13,34 @@ fn returns_from_archives(id: PrintId) -> bool {
 }
 
 impl Seat<'_> {
+    /// After its rez effects, a lone recycler can pay itself out before
+    /// success and close the server. There is still value in forcing it
+    /// early if Archives cannot yet fill the shuffle, or if it gives up
+    /// another use (such as a repeatable draw). A live access, including
+    /// one from another server, still uses the normal trash decision.
+    pub(super) fn can_vacate(&self, site: &Server) -> bool {
+        let [card] = site.root.as_slice() else {
+            return false;
+        };
+        site.id.starts_with("remote")
+            && site.ice.is_empty()
+            && card.rezzed
+            && !card.suppressed
+            && rules(card).is_some_and(|d| {
+                d.abilities.len() == 1
+                    && d.modifiers.is_empty()
+                    && d.triggers
+                        .iter()
+                        .all(|t| t.on == trace7_rules::Event::Rezzed)
+                    && d.archive_recovery().is_some_and(|(a, slots)| {
+                        a.extra.is_none()
+                            && a.requirement.is_none()
+                            && !a.once
+                            && self.view.corp.discard.len() >= usize::from(slots)
+                    })
+            })
+    }
+
     /// Compare the public discard to the actual rig, including a
     /// possible unrezzed defender. Keep unknown ice interchangeable.
     fn risks_recovery(&self, site: &Server, cash: i64, tax: i64) -> bool {

@@ -1,5 +1,6 @@
-//! Turn-zero is the current turn. Each installation is exposed for at most
-//! one Runner turn, with three advances reserved for the scoring turn.
+//! Turn zero is the current turn. Fresh opportunities can wait until
+//! three finishing advances fit. A commitment now can require defending
+//! the exposed prize for another turn.
 use super::*;
 use trace7_rules::cards::{
     Event, RunnerEffect, effects,
@@ -72,7 +73,12 @@ pub(super) fn regular(card: &Seen) -> bool {
         && card.counters.advancement == 0
         && (3..=5).contains(&left(card))
         && rules(card).is_some_and(|d| {
-            d.requirement.is_none() && !d.scoring.is_some_and(|s| s.cost_restriction.is_some())
+            d.requirement.is_none()
+                && !d.scoring.is_some_and(|s| s.cost_restriction.is_some())
+                && !d
+                    .modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::AdvanceAtPoints(_)))
         })
 }
 
@@ -94,6 +100,25 @@ impl Seat<'_> {
             refund,
         }
     }
+}
+
+/// Only paid advances earn this income. A counter placement is
+/// different, and an advance must be funded before its rebate.
+pub(super) fn advance_receipt(extra: Option<fn(usize) -> i16>, refund: i64, previous: i64) -> i64 {
+    extra.map_or(0, |amount| i64::from(amount(previous as usize + 1)))
+        + if previous == 0 { refund } else { 0 }
+}
+
+pub(super) fn paid_advances(
+    extra: Option<fn(usize) -> i16>,
+    refund: i64,
+    cash: i64,
+    from: i64,
+    to: i64,
+) -> Option<i64> {
+    (from..to).try_fold(cash, |cash, n| {
+        (cash >= 1).then(|| cash - 1 + advance_receipt(extra, refund, n))
+    })
 }
 
 impl Bank {
@@ -124,6 +149,69 @@ impl Bank {
             }
         }
         self
+    }
+
+    /// After choosing to stage now, earning the missing advances
+    /// may take a second turn. Pay for each layer once before the
+    /// first attack; only the remaining bank carries into scoring.
+    pub(super) fn committed_window(
+        mut self,
+        timeline: &crate::plans::budget::Timeline<'_>,
+        funds: crate::plans::budget::Budget,
+        target: &Seen,
+        rez: i64,
+        receipts: [i64; 4],
+    ) -> Option<(Self, Window)> {
+        let id = target.id?;
+        let mut b = funds.pay(1, 0)?;
+        let need = left(target);
+        let exposed = b.clicks;
+        let mut n = 0;
+        let extra = rules(target).and_then(Definition::advancement_income);
+        let advance = |b: crate::plans::budget::Budget, n| {
+            Some(b.pay(1, 1)?.gain(advance_receipt(extra, self.refund, n)))
+        };
+        while n < exposed {
+            b = advance(b, n)?;
+            n += 1;
+        }
+        let at_install = b.cash;
+        b = b.pay(0, rez)?;
+        for score in 1..=2 {
+            b = timeline
+                .next(b)?
+                .gain(receipts[score as usize] - receipts[score as usize - 1]);
+            while b.clicks > 0 && n < need {
+                if b.cash < 1 {
+                    b = timeline.earn(b, 1)?;
+                } else {
+                    b = advance(b, n)?;
+                    n += 1;
+                }
+            }
+            if n == need {
+                let wins = self.points + i64::from(id.card().points?) >= self.goal;
+                let draws = score + if wins { 0 } else { mandatory_draw(target) };
+                if self.deck < draws {
+                    return None;
+                }
+                self.credits = b.cash;
+                self.clicks = b.clicks;
+                let paid = self.scored(id, draws);
+                return Some((
+                    paid,
+                    Window {
+                        install: 0,
+                        score,
+                        exposed,
+                        at_install,
+                        after_score: paid.credits,
+                        points: paid.points,
+                    },
+                ));
+            }
+        }
+        None
     }
 
     /// An installed layer gets paid for once, regardless of which access
@@ -183,20 +271,17 @@ impl Bank {
         let value = i64::from(id.card().points.unwrap_or_default());
         let wins = self.points + value >= self.goal;
         let draws = 1 + if wins { 0 } else { mandatory_draw(target) };
+        let extra = rules(target).and_then(Definition::advancement_income);
+        let advance = |cash, from, to| paid_advances(extra, self.refund, cash, from, to);
         while turn < horizon && self.deck >= draws {
             let spare = self.clicks - 1 - exposed;
             let (available, refresh) = income(turn, (accrued + spare).max(0));
-            let early = if exposed > 0 { self.refund } else { 0 };
-            let at_install = available - exposed + early;
-            let reserve = at_install - rez;
-            let next = reserve + refresh + (self.refund - early);
             if spare >= 0
-                && (exposed == 0 || available >= 1)
-                && reserve >= 0
-                && reserve + refresh >= 1
-                && next >= 3
+                && let Some(at_install) = advance(available, 0, exposed)
+                && at_install >= rez
+                && let Some(next) = advance(at_install - rez + refresh, exposed, exposed + 3)
             {
-                self.credits = next - 3;
+                self.credits = next;
                 self.clicks = 0;
                 self = self.scored(id, draws);
                 let window = Window {

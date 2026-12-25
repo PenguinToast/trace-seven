@@ -258,7 +258,7 @@ impl Attack<'_, '_> {
             })
         });
         let d = definition(id)?;
-        let direct = d.breaker.is_some();
+        let direct = d.breaker.is_some() || crate::runner::manual_answer(d);
         let search_fee = d.program_search_fee();
         let (clicks, paid_target) = if direct {
             (1, true)
@@ -276,7 +276,15 @@ impl Attack<'_, '_> {
         };
         let mut best = Exposure::default();
         for &target in x.opponent?.keys() {
-            if direct && id != target || !definition(target).is_some_and(|d| d.breaker.is_some()) {
+            if direct && id != target
+                || !direct
+                    && !definition(target).is_some_and(|d| {
+                        d.breaker.is_some()
+                            || search_fee.is_some()
+                                && target.card().kind == Kind::Program
+                                && crate::runner::manual_answer(d)
+                    })
+            {
                 continue;
             }
             if !direct
@@ -525,7 +533,7 @@ impl Seat<'_> {
                     if let Some(run) = attack.event(path, defense, id) {
                         line.consider(run);
                     }
-                    if (defense.stop || defense.click_required)
+                    if (defense.stop || defense.forced_clicks > 0)
                         && let Some(run) = attack.breaker(path, id)
                     {
                         line.consider(run);

@@ -265,7 +265,11 @@ impl Seat<'_> {
         if !matches!(lane, "hq" | "rd" | "archives") || !self.arrival_succeeds(lane) {
             return Some(0);
         }
-        let (fee, clicks) = runs::entry_fees(self.view, self.server(lane), true, false);
+        let (fee, clicks) = if self.view.phase == "action" {
+            (0, 0)
+        } else {
+            runs::card_fees(self.view, self.server(lane), id, true)
+        };
         Some(self.route(lane, Some(id), fee, clicks, Some(&plan), Launch::Now))
     }
 
@@ -324,10 +328,7 @@ impl Seat<'_> {
         if v.phase == "action"
             && v.active == trace7_rules::Side::Runner
             && v.run.is_none()
-            && self.rig().any(|p| {
-                !p.suppressed
-                    && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::ProtectCybernetics))
-            })
+            && self.protects_cybernetics()
         {
             return v.offers.iter().position(|a| {
                 a.kind == "play"

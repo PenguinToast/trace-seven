@@ -44,13 +44,11 @@ impl Seat<'_> {
                     site,
                     id,
                     self.scoring_guard(site, self.guard(site, self.credits), self.credits),
-                    true,
                 )
                 && next.can_contest(
                     site,
                     id,
                     next.scoring_guard(site, next.guard(site, next.credits), next.credits),
-                    true,
                 )
             {
                 return Some(0);
@@ -147,7 +145,7 @@ impl Seat<'_> {
         wall
     }
 
-    pub(super) fn can_contest(&self, site: &Server, id: PrintId, wall: Guard, race: bool) -> bool {
+    pub(super) fn can_contest(&self, site: &Server, id: PrintId, wall: Guard) -> bool {
         let Some(text) = definition(id) else {
             return false;
         };
@@ -158,20 +156,9 @@ impl Seat<'_> {
         }
         let r = &self.view.runner;
         let (toll, clicks) = wall.gate.unwrap_or_default();
-        let gate = (toll as f64).min(clicks as f64 * 1.5);
-        let mut spare = 3 - i64::from(text.steal_clicks) - self.shuffle_shortfall(text);
-        let mut price = wall.tax - gate;
-        if wall.click_required && wall.bioroid > spare {
-            return false;
-        }
-        if wall.click_required
-            || !race && wall.bioroid <= spare && wall.bioroid_tax > wall.bioroid as f64
-        {
-            spare -= wall.bioroid;
-            price -= wall.bioroid_tax;
-        }
+        let spare = 3 - i64::from(text.steal_clicks) - self.shuffle_shortfall(text);
         let funds = self.run_funding(site) - self.access_and_steal(site, text);
-        let payable = |n: i64, cash: i64| {
+        let payable = |n: i64, cash: i64, price: f64| {
             if n < 0 {
                 return false;
             }
@@ -191,7 +178,10 @@ impl Seat<'_> {
                 && n >= extra
                 && self.contest_bank(n - extra) as f64 >= cost - saving
         };
-        payable(spare, toll) || (clicks > 0 && payable(spare - clicks, 0))
+        wall.passages().any(|(spent, price)| {
+            payable(spare - spent, toll, price)
+                || (clicks > 0 && payable(spare - spent - clicks, 0, price))
+        })
     }
 
     #[cfg(test)]
@@ -216,8 +206,7 @@ impl Seat<'_> {
             if self.stops_by_clicks(site, change, id, funds) {
                 return false;
             }
-            if self.can_contest(site, id, guard, true)
-                || self.can_draw_for_steal(site, change, id, funds)
+            if self.can_contest(site, id, guard) || self.can_draw_for_steal(site, change, id, funds)
             {
                 return true;
             }
@@ -241,7 +230,7 @@ impl Seat<'_> {
         let (_, win) = self
             .central_odds(hq, self.guard(hq, c.credits), None)
             .unwrap_or_default();
-        win < 0.5 && self.can_contest(site, id, guard, false)
+        win < 0.5 && self.can_contest(site, id, guard)
     }
 }
 
@@ -275,7 +264,7 @@ impl Seat<'_> {
         if !winning
             && later <= 3
             && reserve + self.start_income() + 3 - later >= later
-            && !self.can_contest(site, id, guard, false)
+            && !self.can_contest(site, id, guard)
         {
             let success = self
                 .successful_run_income(&site.id)
@@ -351,11 +340,7 @@ impl Seat<'_> {
         // successful-run income. If neither steal would win, pressure
         // that outlasts a full turn can beat more idle credits.
         if follow && toll > 0 && rebate == 0 {
-            let forced = if guard.click_required {
-                guard.bioroid
-            } else {
-                0
-            };
+            let forced = guard.forced_clicks;
             let spare = 3 - i64::from(text.steal_clicks) - forced;
             let refill = self.rebuild_cash(r.credits, spare.max(0), 0) - r.credits;
             let drained = first - self.successful_run_income(&site.id) - refill;

@@ -3,6 +3,31 @@ use super::*;
 use trace7_rules::cards::{CorpEffect, Event, Selection, effects};
 use trace7_rules::observation::row::Sequence;
 
+/// Only the rez window can take this payment before the Runner
+/// encounters or bypasses the ice. Discard-to-stop rows wait to fire.
+pub(crate) fn hq_rez(id: PrintId) -> Option<&'static [Effect]> {
+    use trace7_rules::cards::orders::Rule;
+    let Rule::TrashFromHq { effects: paid, .. } = definition(id)?.order_rule? else {
+        return None;
+    };
+    effects(id, Event::RezzedAgainstThisServer)
+        .any(|e| {
+            matches!(
+                e,
+                Effect::Corp(CorpEffect::SelectCards(Selection::TrashFromHq))
+            )
+        })
+        .then_some(*paid)
+}
+
+pub(crate) fn hq_rez_hit(id: PrintId) -> Option<i64> {
+    use trace7_rules::cards::behavior::Damage;
+    let [Effect::Damage(Damage::Net, amount)] = hq_rez(id)? else {
+        return None;
+    };
+    Some(i64::from(*amount))
+}
+
 /// Passing ice and accessing a card behind it require different tools.
 #[derive(Clone, Copy)]
 pub(crate) enum BreakGoal {

@@ -122,7 +122,7 @@ impl Seat<'_> {
         let cash = self.contest_bank(spare.max(0)) + self.run_funding(site);
         let steal = self.lock_fee(site, target);
         let blocked = wall.stop
-            || spare < attempts * if wall.click_required { wall.bioroid } else { 0 }
+            || spare < attempts * wall.forced_clicks
             || wall.toll * attempts + steal > cash;
         let mut value = if blocked {
             7.
@@ -169,8 +169,7 @@ impl Seat<'_> {
                     // Losing leaves the source accessible. Only count a
                     // full stop when removing it and returning also fails.
                     let passes = attempts + 1;
-                    let clicks =
-                        spare - 1 - passes * if wall.click_required { wall.bioroid } else { 0 };
+                    let clicks = spare - 1 - passes * wall.forced_clicks;
                     let removal = if self.rig().any(|p| p.access_tool_grip.is_some()) {
                         0
                     } else {

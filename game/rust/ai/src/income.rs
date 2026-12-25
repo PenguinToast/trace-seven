@@ -441,3 +441,48 @@ pub(crate) fn development_payout(d: &Definition) -> Option<DevelopmentPayout> {
         _ => None,
     }
 }
+
+/// A dedicated asset paid on the first launch. This is not automatic
+/// turn income: no run means no payment, including for advancement.
+pub(crate) fn opening_income(id: PrintId) -> Option<i64> {
+    let d = definition(id)?;
+    if id.card().kind != Kind::Asset
+        || !d.abilities.is_empty()
+        || d.triggers.len() != 1
+        || d.triggers[0].on != Event::FirstRunStarted
+    {
+        return None;
+    }
+    match effects(id, Event::FirstRunStarted).next()? {
+        Effect::Gain(n) if n > 0 => Some(n.into()),
+        _ => None,
+    }
+}
+
+impl Seat<'_> {
+    /// Estimate up to three contested Runner turns. On access the
+    /// current payment is already in the Corp's bank.
+    pub(crate) fn opening_surplus(&self, n: i64) -> i64 {
+        let pending = self.view.active.is_corp() || !self.view.runner.ran_this_turn;
+        n * (self.view.corp.deck + i64::from(pending)).clamp(0, 3)
+    }
+
+    /// The first launch pays before the first ice can be rezzed.
+    /// During a run the actual balance already includes that receipt.
+    pub(crate) fn opening_bank(&self) -> i64 {
+        *self.estimates.opening_bank.get_or_init(|| {
+            let v = self.view;
+            let mut cash = v.corp.credits;
+            if v.run.is_none() && (v.active.is_corp() || !v.runner.ran_this_turn) {
+                cash += v
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.root)
+                    .filter(|p| p.rezzed && !p.suppressed)
+                    .filter_map(|p| opening_income(p.print()?))
+                    .sum::<i64>();
+            }
+            cash
+        })
+    }
+}

@@ -1,6 +1,8 @@
 //! Conditional funding at an action deadline. Only unrestricted receipts
 //! enter the bank. A longer window starts from the same observed inventory.
+mod account;
 use crate::*;
+pub(super) use account::{Account, TRACKED};
 use trace7_rules::cards::{Cost, Event, RunnerEffect, effects};
 
 /// Turn income and the ordered net returns from spending spare clicks.
@@ -9,16 +11,74 @@ pub(crate) struct Income {
     base: i64,
     rate: i64,
     payouts: Vec<i64>,
+    /// None when the ordinary curve already accounts for all sources.
+    accounts: Option<Box<Accounts>>,
+}
+
+struct Accounts {
+    sources: Vec<Account>,
+    wages: Vec<i64>,
+}
+
+fn curve(v: &mut [i64]) {
+    v.sort_unstable_by(|a, b| b.cmp(a));
+    for i in 1..v.len() {
+        v[i] += v[i - 1];
+    }
+}
+
+/// Marginal receipts above the best unlimited alternative. Do not
+/// include a small last installment if a basic action pays more.
+fn withdrawals(out: &mut Vec<i64>, mut stock: i64, per_click: i64, rate: i64) {
+    for _ in 0..16 {
+        let take = stock.min(per_click);
+        if take <= rate {
+            break;
+        }
+        out.push(take - rate);
+        stock -= take;
+    }
 }
 
 impl Income {
-    fn available(&self, spare: i64) -> i64 {
+    pub(crate) fn available(&self, spare: i64) -> i64 {
         let n = (spare.max(0) as usize).min(self.payouts.len());
         self.base + spare * self.rate + if n == 0 { 0 } else { self.payouts[n - 1] }
     }
 }
 
 impl Seat<'_> {
+    /// Ordinary clicks on the next Corp turn, after optionally removing
+    /// one bank. Count only live balances with no competing start payout
+    /// or counters to sell. Credit the largest available installments
+    /// first, with each source limited by its own remaining balance.
+    pub(crate) fn corp_withdrawals(&self, removed: Option<&Seen>) -> Income {
+        let mut payouts = Vec::new();
+        for p in self.view.servers.iter().flat_map(|s| &s.root) {
+            if !p.rezzed
+                || p.suppressed
+                || p.counters.advancement > 0
+                || p.counters.credit <= 1
+                || removed.is_some_and(|q| p.uid == q.uid)
+            {
+                continue;
+            }
+            let Some(crate::income::AssetBank::Withdrawal { per_click, .. }) =
+                p.print().and_then(crate::income::AssetBank::read)
+            else {
+                continue;
+            };
+            withdrawals(&mut payouts, p.counters.credit, per_click, 1);
+        }
+        curve(&mut payouts);
+        Income {
+            base: 0,
+            rate: 1,
+            payouts,
+            accounts: None,
+        }
+    }
+
     /// Ordinary future action budget after visible start-of-turn costs.
     pub(crate) fn runner_turn_clicks(&self) -> i64 {
         let lost = self
@@ -34,23 +94,21 @@ impl Seat<'_> {
     fn contest_income(&self, purged: bool, periods: usize) -> Income {
         let mut bank = 0;
         let mut payouts = Vec::new();
+        let mut sources = Vec::new();
         let rate = self
             .rig()
             .filter(|p| !p.suppressed)
             .filter_map(|p| p.id.map(crate::income::repeatable_rate))
             .max()
             .unwrap_or(1);
+        let unused = self.projected_free_memory();
         for p in self.rig().filter(|p| !p.suppressed) {
             let Some(id) = p.id else { continue };
             let Some(d) = definition(id) else { continue };
             let mut viruses = if purged { 0 } else { p.counters.virus };
             let mut hosted = p.counters.credit;
             for _ in 0..periods {
-                bank += crate::income::rig_income(
-                    id,
-                    self.view.runner.link,
-                    self.view.runner.max_memory - self.view.runner.memory,
-                );
+                bank += crate::income::rig_income(id, self.view.runner.link, unused);
                 for effect in effects(id, Event::TurnStarted) {
                     match effect {
                         Effect::Take(n) => {
@@ -73,15 +131,10 @@ impl Seat<'_> {
                 && i64::from(*amount) > rate
                 && !d.triggers.iter().any(|t| t.on == Event::TurnStarted)
             {
-                let mut left = p.counters.credit;
-                for _ in 0..16 {
-                    if left <= rate {
-                        break;
-                    }
-                    let drawn = left.min(i64::from(*amount));
-                    payouts.push(drawn - rate);
-                    left -= drawn;
-                }
+                withdrawals(&mut payouts, p.counters.credit, i64::from(*amount), rate);
+            }
+            if let Some(account) = Account::read(p) {
+                sources.push(account);
             }
             if p.counters.power > 0
                 && let Some((cost, gain)) = runner::dedicated_power(d)
@@ -104,11 +157,21 @@ impl Seat<'_> {
                 }
             }
         }
-        payouts.sort_unstable_by(|a, b| b.cmp(a));
-        for i in 1..payouts.len() {
-            payouts[i] += payouts[i - 1];
-        }
+        let accounts = if sources.is_empty() {
+            None
+        } else {
+            sources.sort_unstable_by_key(|a| std::cmp::Reverse(a.priority()));
+            sources.truncate(TRACKED);
+            let mut wages = payouts.clone();
+            curve(&mut wages);
+            for &account in &sources {
+                account.forecast(periods, !self.view.active.is_corp(), rate, &mut payouts);
+            }
+            Some(Box::new(Accounts { sources, wages }))
+        };
+        curve(&mut payouts);
         Income {
+            accounts,
             base: bank,
             rate,
             payouts,
@@ -163,6 +226,14 @@ impl Seat<'_> {
             operations: &[],
             receipts: None,
         }
+    }
+
+    /// Only budgets tracking the income actions already taken may
+    /// use this curve. Each hosted credit enters the bank once.
+    pub(crate) fn live_withdrawals(&self) -> &Income {
+        self.estimates
+            .withdrawals
+            .get_or_init(|| self.corp_withdrawals(None))
     }
 
     /// A future reply may spend one known, profitable operation.
@@ -253,7 +324,26 @@ pub(crate) struct Window<'a> {
     operations: &'a [Transaction],
 }
 
-impl Window<'_> {
+impl<'a> Window<'a> {
+    pub(super) fn with_receipts(mut self, income: &'a Income) -> Self {
+        self.receipts = Some(income);
+        self
+    }
+
+    pub(super) fn accounts(self) -> &'a [Account] {
+        self.receipts
+            .and_then(|p| p.accounts.as_ref())
+            .map_or(&[], |a| &a.sources)
+    }
+
+    /// A schedule tracks the other accounts individually.
+    pub(super) fn wages(self, n: i64) -> i64 {
+        let Some(p) = self.receipts else { return n };
+        let v = p.accounts.as_ref().map_or(&p.payouts, |a| &a.wages);
+        let i = (n as usize).min(v.len());
+        n * p.rate + if i == 0 { 0 } else { v[i - 1] }
+    }
+
     pub(crate) fn bank(&self, spare: i64) -> i64 {
         let n = spare.clamp(0, self.clicks.max(0));
         let ordinary = self.cash + self.receipts.map_or(n, |p| p.available(n));
@@ -344,6 +434,7 @@ mod tests {
             base: 0,
             rate: 1,
             payouts: vec![1],
+            accounts: None,
         };
         let window = Window {
             cash: 1,

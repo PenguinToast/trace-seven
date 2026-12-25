@@ -20,7 +20,9 @@ pub(super) struct Arrival {
     pub spent: Vec<String>,
     pub installed: Option<Box<Seen>>,
     pub wallet: Wallet,
+    pub stopped: Option<(f64, Wallet)>,
     pub site: String,
+    pub source: Option<PrintId>,
     pub succeeds: bool,
     pub access: Option<Access>,
     pub temporary: i64,
@@ -71,9 +73,38 @@ impl Seat<'_> {
                 // the very same route's survival and access checks.
                 return value.loss(score == -1000);
             };
-            return self.arrival_value(a, &visit, value, uses_bid, false);
+            return self.arrival_value(a, &visit, value, uses_bid, 0);
         } else {
-            if let Some(e) = economy::Income::from_offer(self, a).or_else(|| self.paid_draw(a)) {
+            if let Some(q) = tags::change(a) {
+                after.tags = (after.tags - q.tags).max(0);
+                after.cash += q.cash;
+                drawn = q.cards;
+                if q.spent {
+                    consumed.extend(a.card.as_deref());
+                    if q.power > 0
+                        && let Some(p) = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())
+                    {
+                        installed = Self::power_remnant(p, q.power);
+                    }
+                }
+                // An income that takes the first tag can buy one
+                // connection out of its proceeds. The paid card is
+                // no longer available as a damage buffer.
+                if q.tags == -1 && r.tags == 0 && installed.is_none() {
+                    let purchase = self.with_rig(after, &consumed, None, |next| {
+                        next.first_tag_purchase(after.cash, after.clicks, after.grip)
+                            .filter(|(_, bid, _)| *bid > 0)
+                            .map(|(p, _, fee)| (p.clone(), fee))
+                    });
+                    if let Some((tool, fee)) = purchase {
+                        after.grip -= 1;
+                        after.cash -= fee;
+                        installed = Some(tool);
+                    }
+                }
+            } else if let Some(e) =
+                economy::Income::from_offer(self, a).or_else(|| self.paid_draw(a))
+            {
                 after.clicks = self.clicks - e.clicks;
                 after.cash += e.credits - e.cost;
                 drawn = e.draw;
@@ -95,16 +126,7 @@ impl Seat<'_> {
             {
                 drawn = i64::from(*cards);
                 after.cash -= cost(a);
-                let mut remnant = source.clone();
-                remnant.uid.clear();
-                remnant.counters.power -= i64::from(n);
-                if remnant.counters.power > 0
-                    || !source.print().is_some_and(|id| {
-                        effects(id, Event::Emptied).any(|e| matches!(e, Effect::TrashSelf))
-                    })
-                {
-                    installed = Some(remnant);
-                }
+                installed = Self::power_remnant(source, i64::from(n));
                 consumed.extend(a.card.as_deref());
                 draw_charge = true;
             } else if filtered {
@@ -126,14 +148,9 @@ impl Seat<'_> {
                 })
                 && !self.needs_release(a, id.card())
             {
-                let price = if id.card().kind == Kind::Program {
-                    self.program_install_price(id, 0, None, None)
-                        .map_or(cost(a), |(paid, _)| paid.min(cost(a)))
-                } else {
-                    cost(a)
-                };
-                after.cash -= price;
-                let mut tool = self.charged_tool(id, self.server("rd"), None);
+                after.cash -= self.install_debit(a, id);
+                after.grip -= self.install_damage(id);
+                let mut tool = self.project_install(id, self.server("rd"), None);
                 if crate::intent::site_bound(id) {
                     tool.marked_server = self.best_designation(id, None);
                 }
@@ -143,13 +160,7 @@ impl Seat<'_> {
             } else if let Some(step) = self.step(a) {
                 after.cash += step.income;
                 drawn = step.draw;
-                if self.power_income_terms(a).is_some()
-                    || a.kind == "ability"
-                        && matches!(
-                            a.direct_ability().and_then(|p| p.payout),
-                            Some(Payout::FromCounters(_))
-                        )
-                {
+                if self.power_income_terms(a).is_some() || investment::limited_payout(a) {
                     consumed.extend(a.card.as_deref());
                     installed = self.withdrawal_remnant(a, 1);
                 }
@@ -164,13 +175,25 @@ impl Seat<'_> {
         // Only the net gain is available against retaliation.
         let returned = i64::from(filtered && drawn > 0);
         after.grip += drawn - returned;
+        if a.kind == "draw"
+            && after.grip > r.limit
+            && let Some(i) = self.discard_purchase()
+        {
+            let play = &self.view.offers[i];
+            consumed.extend(play.card.as_deref());
+            installed = play
+                .id
+                .map(|id| self.project_install(id, self.server("rd"), None));
+            after.cash -= cost(play);
+            after.grip = r.limit;
+        }
         self.price_projection(after, None, &consumed, installed.as_ref(), |next, race| {
             let loss = after.grip < 0
                 || next.concedes_known_score(after, None)
                 || !next.reply_reachable(after, drawn, returned, exposed, threat, a.kind == "draw");
             value
                 .loss(loss)
-                .contest(1.16 * race + self.pressure_delta(next, after, drawn, None))
+                .contest(self.portfolio_delta(next, after, drawn, None, race))
                 // A triggered install, event or ability can move a card
                 // between Corp piles. Re-observe before claiming that card.
                 .follow(next.known_finish(
@@ -185,23 +208,45 @@ impl Seat<'_> {
     /// Project a partially emptied source. A separate handle keeps
     /// the real copy excluded at its pre-withdrawal balance.
     pub(super) fn withdrawal_remnant(&self, a: &Offer, count: i64) -> Option<Seen> {
-        let payout = a.direct_ability()?.payout?;
+        let ability = a.direct_ability()?;
+        if matches!(ability.cost, Cost::ClickAndTrash(_)) {
+            return None;
+        }
+        let payout = ability.payout?;
         let source = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))?;
         if let Some(terms) = self.power_income_terms(a) {
             debug_assert!((1..=terms.uses).contains(&count));
-            let mut remnant = source.clone();
-            remnant.uid.clear();
-            remnant.counters.power -= count * terms.cost;
-            return Some(remnant);
+            return Self::power_remnant(source, count * terms.cost);
         }
         let credit = source.counters.credit;
-        let left = credit - payout.amount(credit);
-        if left <= 0 {
+        let left = (credit - payout.repeated(count, Some(credit))).max(0);
+        if left == 0 && effects(source.id?, Event::Emptied).any(|e| matches!(e, Effect::TrashSelf))
+        {
             return None;
         }
         let mut remnant = source.clone();
         remnant.uid.clear();
         remnant.counters.credit = left;
+        if a.direct_ability()?.once {
+            let slot = a.ability_id?;
+            remnant.used.resize(remnant.used.len().max(slot + 1), false);
+            remnant.used[slot] = true;
+        }
+        Some(remnant)
+    }
+
+    fn power_remnant(source: &Seen, cost: i64) -> Option<Seen> {
+        let left = source.counters.power - cost;
+        if left <= 0
+            && source.print().is_some_and(|id| {
+                effects(id, Event::Emptied).any(|e| matches!(e, Effect::TrashSelf))
+            })
+        {
+            return None;
+        }
+        let mut remnant = source.clone();
+        remnant.uid.clear();
+        remnant.counters.power = left;
         Some(remnant)
     }
 
@@ -214,7 +259,7 @@ impl Seat<'_> {
         visit: &Arrival,
         mut value: Value,
         uses_bid: bool,
-        basic_draw: bool,
+        setup_draw: i64,
     ) -> Value {
         let mut consumed: Vec<_> = visit.spent.iter().map(String::as_str).collect();
         if a.kind == "play" {
@@ -231,7 +276,8 @@ impl Seat<'_> {
                 let mut threat = r.points.max(self.view.corp.points);
                 let exposed = self.exposed_to_response() || visit.succeeds;
                 let mut after = visit.wallet;
-                after.tags += i64::from(a.run_start().is_some_and(|s| s.takes_tag()));
+                let entry_tags = i64::from(a.run_start().is_some_and(|s| s.takes_tag()));
+                after.tags += entry_tags;
                 let drawn = visit.drawn;
                 // The same attack can still win this turn after a draw.
                 // Without one it exposes a lethal card before the steal.
@@ -290,7 +336,7 @@ impl Seat<'_> {
                 let race = self.contest_delta(next, after, except);
                 let loss = after.grip < 0
                     || next.concedes_known_score(after, except)
-                    || !next.reply_reachable(after, drawn, 0, exposed, threat, basic_draw);
+                    || !next.reply_reachable(after, drawn, 0, exposed, threat, setup_draw > 0);
                 let finish = claimed.and_then(|(points, taken)| {
                     let intact = a.kind == "run"
                         && visit.site.starts_with("remote")
@@ -298,12 +344,26 @@ impl Seat<'_> {
                         && visit.spent.is_empty();
                     next.known_finish(after, points, Some((a, &visit.site, taken)), intact)
                 });
+                let mut options = self.portfolio_delta(
+                    next,
+                    after,
+                    drawn,
+                    Some((visit, claimed.is_some_and(|(_, n)| n > 0))),
+                    race,
+                );
+                // A contingent receipt only replenishes the bank on
+                // success. Price each wallet separately: average cash
+                // could buy a theft that neither real branch can make.
+                if let Some((chance, mut stopped)) = visit.stopped {
+                    stopped.tags += entry_tags;
+                    let missed = self.contest_delta(next, stopped, None);
+                    let backup = self.portfolio_delta(next, stopped, setup_draw, None, missed);
+                    options += chance * (backup - options);
+                }
                 value
                     .win(win)
                     .loss(loss)
-                    .contest(
-                        1.16 * race + prior + self.pressure_delta(next, after, drawn, Some(visit)),
-                    )
+                    .contest(prior + options)
                     .follow(finish)
             },
         )

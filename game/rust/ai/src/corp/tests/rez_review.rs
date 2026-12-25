@@ -31,20 +31,29 @@ fn centrals() -> Office {
 
 #[test]
 fn first_remote_layer_survives_visible_ice_removal() {
-    for crew in [false, true] {
+    // A listed removal tool can be drawn, installed and used on the
+    // scoring window. The lock should survive even that first reply.
+    for (listed, installed) in [
+        ("diesel", false),
+        ("arruaceiras_crew", false),
+        ("arruaceiras_crew", true),
+    ] {
         let mut t = centrals();
         let cheap = t.add("flyswatter");
         let strong = t.add("palisade");
         t.add("send_a_message");
-        if crew {
-            t.rig("arruaceiras_crew");
+        if installed {
+            t.rig(listed);
+        } else {
+            let copy = t.copy(listed);
+            t.game.runner.deck.push(copy);
         }
-        let a = first(&mut t, 6, "arruaceiras_crew");
+        let a = first(&mut t, 6, listed);
         assert_eq!(a.server.as_deref(), Some("new"), "{a:?}");
         assert_eq!(
             a.card,
-            t.handle(if crew { strong } else { cheap }),
-            "crew={crew}"
+            t.handle(if listed == "diesel" { cheap } else { strong }),
+            "{listed}, installed={installed}"
         );
     }
 }

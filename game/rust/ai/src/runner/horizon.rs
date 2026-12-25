@@ -297,7 +297,7 @@ impl Seat<'_> {
             // destination. A bare print makes finite breakers look empty.
             let installed: Vec<_> = tools
                 .iter()
-                .map(|t| self.charged_tool(t.id, site, None))
+                .map(|t| self.project_install(t.id, site, None))
                 .collect();
             let mut consider = |p: &Seen, probability: f64| {
                 let Some(card) = printed(p) else { return };

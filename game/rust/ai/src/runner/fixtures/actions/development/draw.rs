@@ -165,6 +165,90 @@ fn cash_in_a_stored_refill_without_spending_a_click_or_stranding_link_payoffs() 
 }
 
 #[test]
+fn buy_a_repeatable_first_draw_when_the_remaining_stack_can_repay_it() {
+    let id = print("verbal_plasticity");
+    let mut p = access_position(json!({
+        "clicks":3,
+        "runner":{"credits":10,"hand":["verbal_plasticity","mimic"],"deck":vec!["unity";20]},
+        "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+    }));
+    p.opponent = list(json!({"ice_wall":3}));
+    let saved = p.game.runner.deck.split_off(4);
+    assert_ne!(p.pick().id, Some(id));
+    p.game.runner.deck.extend(saved);
+    assert_eq!(step(&mut p).id, Some(id));
+    assert_eq!(inspect(&p, |s| s.basic_cards(2)), 3);
+    assert_eq!(step(&mut p).kind, "draw");
+    assert_eq!(p.game.runner.hand.len(), 3);
+    assert_eq!(inspect(&p, |s| s.basic_cards(1)), 1);
+}
+
+#[test]
+fn use_a_stored_draw_when_its_alternative_has_no_target() {
+    for power in [0, 1] {
+        let mut p = access_position(json!({
+            "clicks":1, "runner":{"hand":["mimic"]},
+            "rig":["stoneship_chart_room",{"id":"coalescence","counters":{"power":power}}]
+        }));
+        p.game.phase = Phase::Response;
+        p.game.combine().unwrap();
+        let refill = inspect(&p, |s| {
+            let draw = s.view.offers.iter().position(|a| a.kind == "draw").unwrap();
+            s.substitute_draw(draw)
+        });
+        assert_eq!(refill.is_some(), power == 0);
+        if let Some(i) = refill {
+            p.apply(p.game.actions()[i].clone());
+            settle(&mut p);
+            assert_eq!(p.game.runner.hand.len(), 3);
+            assert_eq!(p.game.runner.clicks, 1);
+        }
+    }
+}
+
+#[test]
+fn restore_the_filter_pile_after_the_stack_runs_out() {
+    let host = print("read_write_share");
+    let mut p = access_position(json!({
+        "clicks":1, "runner":{"credits":14,"hand":["mimic"], "deck":["cleaver","unity"]},
+        "rig":["read_write_share"],
+        "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+    }));
+    p.opponent = list(json!({"ice_wall":3}));
+    let mut held = p.game.runner.deck.remove(0);
+    held.host = Some(p.game.rig[0].uid);
+    p.game.hosted.push(held);
+    p.game.phase = Phase::Response;
+    p.game.combine().unwrap();
+    assert_ne!(p.pick().id, Some(host));
+    p.game.runner.deck.clear();
+    assert_eq!(step(&mut p).id, Some(host));
+    assert_eq!(p.game.runner.clicks, 1);
+    assert_eq!(p.game.runner.deck.len(), 1);
+    assert!(p.game.rig.is_empty());
+    assert_eq!(step(&mut p).kind, "draw");
+    assert!(p.game.runner.hand.iter().any(|p| p.id == print("cleaver")));
+}
+
+#[test]
+fn return_a_missing_breaker_when_there_is_nothing_left_to_recycle() {
+    let mut p = access_position(json!({
+        "clicks":2,
+        "runner":{"credits":17,"hand":[],"deck":[],"discard":["sure_gamble","cleaver"]},
+        "rig":["buffer_drive"],
+        "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+    }));
+    p.opponent = list(json!({"ice_wall":3}));
+    p.game.runner.deck.clear();
+    p.game.phase = Phase::Response;
+    p.game.combine().unwrap();
+    assert_eq!(step(&mut p).id, Some(print("buffer_drive")));
+    assert_eq!(p.game.runner.clicks, 2);
+    assert_eq!(step(&mut p).kind, "draw");
+    assert_eq!(p.game.runner.hand[0].id, print("cleaver"));
+}
+
+#[test]
 fn a_requested_draw_uses_a_dedicated_charge_while_the_grip_has_room() {
     let mut p = access_position(json!({
         "clicks":3, "rig":[{"id":"dr_nuka_vrolyck","counters":{"power":2}}],

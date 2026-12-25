@@ -2209,5 +2209,12 @@
     "changes": [
       "In Hard Skirmish, the Corp bot can choose ice based on which icebreakers the Runner could draw and afford to install before the Corp scores its next agenda. The Runner bot may put off building its rig to run on R&D before the Corp can afford to defend it."
     ]
+  },
+  {
+    "id": "hard-skirmish-credit-decisions",
+    "title": "Spending credits in Hard Skirmish",
+    "changes": [
+      "In Hard Skirmish, the Corp bot weighs the cost of defending HQ or R&D against the credits it needs to score an agenda. The Runner bot can pay a server’s extra fee after playing a run event and plan how to spend any credits it earns if the run succeeds."
+    ]
   }
 ]

@@ -538,7 +538,10 @@ impl Seat<'_> {
         if !self.success_reply(grip, self.credits, threat, true, forecast) {
             return None;
         }
-        let refill = room > grip && !self.success_damage(room, self.credits, threat, true);
+        // Compare the larger grip against the same set of plausible
+        // replies. Otherwise even a pair too rare to reserve against
+        // can force us to take cash instead of covering one hit.
+        let refill = room > grip && !self.success_reply(room, self.credits, threat, true, forecast);
         (draw == refill).then_some(85)
     }
 

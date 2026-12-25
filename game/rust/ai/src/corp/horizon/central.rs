@@ -2,10 +2,12 @@
 //! exposed prizes, not the printed strength or cost of the ice.
 use super::*;
 
-struct Prizes {
-    total: f64,
-    target: Seen,
-    partial: bool,
+pub(super) struct Prizes {
+    pub(super) total: f64,
+    pub(super) target: Seen,
+    pub(super) partial: bool,
+    pub(super) share: f64,
+    pub(super) ends: f64,
 }
 
 impl Seat<'_> {
@@ -13,13 +15,31 @@ impl Seat<'_> {
     /// from HQ. A later R&D breach skips one compulsory draw. Never
     /// treat unknown draws as additional known prizes in HQ.
     fn central_stake(&self, site: &Server, later: usize) -> Option<Prizes> {
+        self.central_prizes(site, later, 1, None)
+    }
+
+    pub(super) fn central_prizes(
+        &self,
+        site: &Server,
+        later: usize,
+        removed: usize,
+        installed: Option<&Seen>,
+    ) -> Option<Prizes> {
+        let mut share = 0.;
         let width = self.central_access_width(&site.id, false).max(0) as usize;
+        // A once-only theft is a choice among sampled prizes, not
+        // the sum of all awards. Leave it to the breach planner.
+        if width > 1 && self.steal_once(false) {
+            return None;
+        }
+        let mut winners = 0.;
+        let need = self.view.runner.goal - self.view.runner.points + self.steal_taxes(site).points;
         let mut partial = false;
         let mut total = 0.;
         let mut largest = 0.;
         let mut target = Seen::default();
         let mut add = |id: PrintId, copies: f64| {
-            if id.card().kind != Kind::Agenda {
+            if copies <= 0. || id.card().kind != Kind::Agenda {
                 return;
             }
             // Quote the same payable prize as the Runner's pressure
@@ -28,6 +48,9 @@ impl Seat<'_> {
                 partial = true;
                 return;
             };
+            if crate::prizes::prize(id, false).is_some_and(|n| n as i64 >= need) {
+                winners += copies;
+            }
             let stake = value * copies;
             if stake > largest {
                 largest = stake;
@@ -36,9 +59,19 @@ impl Seat<'_> {
             total += stake;
         };
         if site.id == "hq" {
-            let size = self.hand.len().saturating_sub(1) + later;
+            let size = self
+                .hand
+                .len()
+                .checked_sub(removed + usize::from(installed.is_some()))?
+                + later;
             let mass = width.min(size) as f64 / size.max(1) as f64;
-            for id in self.hand.iter().filter_map(|p| p.id) {
+            share = mass;
+            for id in self
+                .hand
+                .iter()
+                .filter(|p| installed.is_none_or(|q| p.uid != q.uid))
+                .filter_map(|p| p.id)
+            {
                 add(id, mass);
             }
             if later > 0
@@ -49,6 +82,9 @@ impl Seat<'_> {
         } else {
             let size = self.view.corp.deck.max(0) as usize;
             let draws = width.min(size.saturating_sub(later));
+            if draws > 0 {
+                share = 1.;
+            }
             let mut random = draws;
             for &id in self
                 .memory
@@ -71,13 +107,18 @@ impl Seat<'_> {
         }
         // If this prize is already safe without ice, no proposed
         // purchase can claim the full value of defending it.
-        if total > 0. && self.reveal_risk(site, Layer::Current, 0, later as i64, &target) < 1. {
+        if total > 0. && self.reveal_risk(site, Layer::Inside(0), 0, later as i64, &target) < 1. {
             return None;
         }
         Some(Prizes {
             total,
             target,
             partial,
+            share,
+            // Exact for one access. The expected share of individual
+            // winning cards bounds the chance of at least one from
+            // below, even when several arrive in the same breach.
+            ends: (winners / width.max(1) as f64).min(1.),
         })
     }
 

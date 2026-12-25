@@ -18,7 +18,7 @@ pub(crate) fn printed_break(ice: &Seen, runner: &Player) -> Option<(i64, i64)> {
 
 /// The source's printed hit fires on every exit (including a failed run),
 /// unless play ends during access. Core damage also lowers the grip limit.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct ExitDamage {
     pub cards: i64,
     pub core: i64,
@@ -422,11 +422,28 @@ impl Entry<'_> {
     }
 
     /// Fraction of the entry grip that would stop a random hit.
-    /// Speculative draws have no known printed cost.
-    pub(super) fn odd_share(&self, seat: &Seat<'_>) -> f64 {
+    /// Estimate additional draws from the unseen stack when available.
+    fn odd_share(&self, seat: &Seat<'_>) -> f64 {
         let mut played = self.event;
-        let mut odd = 0;
         let mut total = self.setup.draw;
+        let mut odd = if total <= 0 {
+            0.
+        } else {
+            let rate = seat
+                .remaining_stack()
+                .and_then(|cards| {
+                    let (mut odd, mut n) = (0, 0);
+                    for (id, copies) in cards {
+                        n += i64::from(copies);
+                        if id.card().cost.unwrap_or_default() % 2 != 0 {
+                            odd += i64::from(copies);
+                        }
+                    }
+                    (n > 0).then(|| odd as f64 / n as f64)
+                })
+                .unwrap_or(0.5);
+            total as f64 * rate
+        };
         for face in seat.hand.iter() {
             if self.setup.consumes(face) {
                 continue;
@@ -436,13 +453,9 @@ impl Entry<'_> {
                 continue;
             }
             total += 1;
-            odd += i64::from(!even_cost(face));
+            odd += f64::from(!even_cost(face));
         }
-        if total == 0 {
-            1.
-        } else {
-            odd as f64 / total as f64
-        }
+        if total == 0 { 1. } else { odd / total as f64 }
     }
 
     pub(super) fn unbroken(
@@ -451,6 +464,8 @@ impl Entry<'_> {
         ice: &Seen,
         grip: i64,
         break_cost: Option<i64>,
+        discard_stop: &mut f64,
+        paid_clicks: &mut i64,
     ) -> Option<i64> {
         let consequences = || {
             ice.subs
@@ -461,10 +476,18 @@ impl Entry<'_> {
         if odd_cost_stop(ice) {
             // Gamble on a random discard only when the rig has no
             // solution. Otherwise plan to fund the guaranteed break.
-            if break_cost.is_some() {
+            if break_cost.is_some() || grip < 3 {
                 return None;
             }
-            return (grip >= 3 && self.odd_share(seat) < 1.).then_some(20);
+            let chance = self.odd_share(seat);
+            if chance >= 1. {
+                return None;
+            }
+            if seat.level == ARCHITECT {
+                *discard_stop += (1. - *discard_stop) * chance;
+                return Some(10 * seat.unbroken_damage(ice));
+            }
+            return Some(20);
         }
         let stops = consequences()
             .filter(|fx| {
@@ -488,11 +511,13 @@ impl Entry<'_> {
             let (all, _) = seat.native_break(ice, stops + usize::from(install))?;
             if all <= self.clicks {
                 self.clicks -= all;
-                return Some(12 * all);
+                *paid_clicks += all;
+                return Some(0);
             }
             self.clicks -= spent;
+            *paid_clicks += spent;
             self.pending_install |= install;
-            return Some(12 * spent + 10 * i64::from(install));
+            return Some(10 * i64::from(install));
         }
         if Seat::pass_reserve(ice) > 0 {
             let lost = ice
@@ -935,8 +960,15 @@ impl Seat<'_> {
         }
         let mandatory = access::Breach::start(self, funds, 0).must_trash(self, card, true);
         let special = self.view.heist.is_some() || self.view.mission.is_some();
-        let after = self.purchase(card, true, mandatory || special, funds)?;
-        let fee = funds.cash - after.cash;
+        let fee = if !mandatory
+            && !special
+            && let Some(fee) = self.host_investment_fee(id, funds)
+        {
+            fee
+        } else {
+            let after = self.purchase(card, true, mandatory || special, funds)?;
+            funds.cash - after.cash
+        };
         // In an ordinary match denial partly offsets a trash payment.
         // During a raid the full fee competes with the next run.
         let rate = if self.level == ARCHITECT { 58 } else { 36 };
@@ -1045,13 +1077,7 @@ impl Seat<'_> {
             let threshold = if repeated { 6 } else { 3 };
             reward += 100 * (threshold - passage).clamp(0, 3);
         }
-        let value = reward
-            + if p.take_on_success > 0 {
-                290
-            } else {
-                (i64::from(p.gain_after_success) + success_income_at(via, site.ice.len()))
-                    * if self.credits < 10 { 135 } else { 65 }
-            };
+        let value = reward + self.contingent_income_bid(p, via, site.ice.len());
         // An unguarded Archives can be an income click even when
         // the archived cards themselves have no agenda value.
         if hard
@@ -1063,6 +1089,20 @@ impl Seat<'_> {
             value.max(580)
         } else {
             value
+        }
+    }
+
+    pub(super) fn contingent_income_bid(
+        &self,
+        plan: &Run,
+        via: Option<PrintId>,
+        layers: usize,
+    ) -> i64 {
+        if plan.take_on_success > 0 {
+            290
+        } else {
+            (i64::from(plan.gain_after_success) + success_income_at(via, layers))
+                * if self.credits < 10 { 135 } else { 65 }
         }
     }
 }

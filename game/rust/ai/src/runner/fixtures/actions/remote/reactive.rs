@@ -293,7 +293,7 @@ fn retiring_a_projected_tutor_leaves_only_the_original_memory() {
         let v = p.observe();
         let actor = Seat::new(&v, &p.memory, p.context());
         let site = actor.server("remote1");
-        let tutor = actor.charged_tool(id("self_modifying_code").unwrap(), site, None);
+        let tutor = actor.project_install(id("self_modifying_code").unwrap(), site, None);
         let route = actor.reactive_route(Some(&tutor), None).unwrap();
         assert_eq!(
             route.quote(&actor, &site.ice[0], &site.id).is_some(),

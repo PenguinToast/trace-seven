@@ -132,6 +132,7 @@ fn value(
             unbroken: false,
             risk: 0,
             anonymous: 0,
+            discard_stop: 0.,
             corp_credits: v.corp.credits,
             clicks: 0,
             credits: cash,

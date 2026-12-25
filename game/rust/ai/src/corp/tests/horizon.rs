@@ -357,3 +357,5 @@ fn change_centrals_only_for_accessible_cards_and_a_fully_priced_hand() {
     // Excluding a grip payment makes the estimated HQ stake incomplete.
     assert_eq!(change(&t, &["offworld_office"]), None);
 }
+
+mod joint;

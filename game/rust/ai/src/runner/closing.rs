@@ -28,6 +28,9 @@ pub(super) struct Sample {
     pub reward: i64,
     pub possible: bool,
     pub hit: f64,
+    /// A known, individually payable final steal is in every sample.
+    /// This alone does not certify survival or resolution of the breach.
+    pub includes_winner: bool,
     unclaimed: f64,
 }
 
@@ -77,6 +80,18 @@ impl Pile {
     }
 }
 
+pub(super) fn reserved_slots(server: &Server) -> usize {
+    // Counts exclude faceup ice. A remembered facedown guard
+    // belongs neither to those counts nor to the blind reserve.
+    // Revealing its type cannot change the central pile size.
+    let remembered = server
+        .ice
+        .iter()
+        .filter(|p| p.id.is_none() && p.seen_id.is_some())
+        .count();
+    access::Reserve::on(server).count() + remembered
+}
+
 impl Seat<'_> {
     /// Value a central sample at the price actually left after buying
     /// extra accesses. HQ samples without replacement within each run.
@@ -122,6 +137,7 @@ impl Seat<'_> {
         let pool = self.prize_pool(site, bank, clicks, funds.cards)?;
         let mut known = 0usize;
         let mut good = 0usize;
+        let mut winners = 0usize;
         for id in k
             .rd_sample(if rd { width } else { 0 })
             .chain(k.known_hq().filter(|_| !rd).take(size))
@@ -135,6 +151,9 @@ impl Seat<'_> {
                     })
             {
                 good += 1;
+                winners += usize::from(
+                    prize(id, false).is_some_and(|n| near_win(&self.view.runner, n as i64)),
+                );
             }
         }
         // Conditional on missing every known payable agenda, the draw
@@ -187,6 +206,7 @@ impl Seat<'_> {
                 reward: 10 * self.known_agenda_reward(),
                 possible: true,
                 hit: 1.,
+                includes_winner: winners > if rd { 0 } else { size - width },
                 unclaimed,
             });
         }
@@ -199,6 +219,7 @@ impl Seat<'_> {
             reward: (PAYABLE_HIT * prob + (1. - prob) * info).round() as i64,
             possible: prob > 0.,
             hit: prob,
+            includes_winner: false,
             unclaimed,
         })
     }
@@ -883,15 +904,7 @@ impl Seat<'_> {
         // Face-down ice and additional root slots cannot contain agendas.
         let mut placement: Option<f64> = None;
         for server in &v.servers {
-            // Counts exclude faceup ice. A remembered facedown guard
-            // belongs neither to those counts nor to the blind reserve.
-            // Revealing its type cannot change the central pile size.
-            let remembered = server
-                .ice
-                .iter()
-                .filter(|p| p.id.is_none() && p.seen_id.is_some())
-                .count();
-            slots = slots.checked_sub(access::Reserve::on(server).count() + remembered)?;
+            slots = slots.checked_sub(reserved_slots(server))?;
             let remote = !matches!(server.id.as_str(), "rd" | "hq" | "archives");
             let hidden = server
                 .root
@@ -1132,6 +1145,7 @@ mod tests {
                 grip: 3,
                 risk: 0,
                 anonymous: 0,
+                discard_stop: 0.,
                 pending_install: false,
                 clicks: 1,
             };
@@ -1216,6 +1230,7 @@ mod tests {
             pending_install: false,
             program_spent: 0,
             anonymous: 0,
+            discard_stop: 0.,
             risk: 0,
         };
         for copies in [1, 2] {
@@ -1283,6 +1298,7 @@ mod tests {
                 grip: 4,
                 risk: 0,
                 anonymous: 0,
+                discard_stop: 0.,
                 pending_install: false,
                 clicks: 2,
             };

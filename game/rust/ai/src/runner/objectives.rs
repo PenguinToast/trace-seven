@@ -33,6 +33,107 @@ pub(super) fn hosted_breaks(rule: &Definition, counters: i64) -> usize {
 }
 
 impl Seat<'_> {
+    /// Across an open approach the redirect payment cannot be spent
+    /// breaking ice first. Compare the resulting central samples, with
+    /// the same allowance and paid-access budget as an ordinary arrival.
+    /// Reconsider when the actual redirect menu opens.
+    pub(crate) fn open_redirect(&self, via: PrintId) -> Option<Central> {
+        let Redirect::Optional {
+            from: Central::Archives,
+            only_on_success: false,
+            stealth,
+            choices,
+            ..
+        } = *definition(via)?.run_notes.redirect?
+        else {
+            return None;
+        };
+        if self.corp()
+            || self.level != ARCHITECT
+            || self.opponent.is_none()
+            || self.view.mission.is_some()
+            || self.view.heist.is_some()
+        {
+            return None;
+        }
+        let live = self.view.run.as_ref();
+        if let Some(run) = live
+            && run.source == Some(via)
+            && run.server != "archives"
+        {
+            return choices
+                .iter()
+                .find(|o| o.destination.id() == run.server)
+                .map(|o| o.destination);
+        }
+        let entry = self.server("archives");
+        if !entry.ice.is_empty()
+            || !entry.root.is_empty()
+            || self.view.corp.discard.iter().any(agenda)
+            || !self
+                .rig()
+                .any(|p| p.id == Some(via) && p.redirect_funding.now)
+        {
+            return None;
+        }
+        let grip = self.hand.len() as i64;
+        let clicks = self.clicks - i64::from(live.is_none());
+        let mut best = None;
+        let mut stay = None;
+        for option in choices {
+            let target = option.destination;
+            if target == Central::Archives {
+                stay = Some(target);
+                continue;
+            }
+            let site = self.server(target.id());
+            if !site.root.is_empty() {
+                // This short comparison can't certify the destination
+                // toll or an opportunity to remove its root.
+                return None;
+            }
+            if self.central_danger(target.id(), grip).is_some() {
+                continue;
+            }
+            let rd = target == Central::Rd;
+            let empty = if rd {
+                self.view.corp.deck == 0
+            } else {
+                self.view.corp.hand_size == 0
+            };
+            if empty {
+                continue;
+            }
+            let extra = self.unbroken_bonus(rd, Some(true)) - self.unbroken_bonus(rd, None);
+            let quota = Access::Extra(extra.clamp(0, 255) as u8);
+            let bank = self.credits + self.successful_run_income(target.id());
+            // Reserve the redirect from installed accounts, then
+            // price any optional purchase from what remains.
+            let paid = self.paid_access_bonus(
+                site,
+                self.access_width(rd, quota, None),
+                None,
+                bank,
+                i64::from(stealth),
+            );
+            let (width, price) = paid.map_or((extra, 0), |p| (extra + p.extra, p.pool));
+            let funds = access::Funding {
+                cash: bank - price,
+                temporary: self.view.corp.bad_pub,
+                restricted_spent: 0,
+                cards: grip,
+            };
+            let quota = Access::Extra(width.clamp(0, 255) as u8);
+            let sample = self.central_sample(site, quota, None, funds, clicks)?;
+            let value = sample.reward - 58 * price;
+            let rank = (sample.includes_winner, value);
+            if value > 0 && best.is_none_or(|(_, v)| rank > v) {
+                best = Some((target, rank));
+            }
+        }
+        best.map(|(target, _)| target).or(stay)
+    }
+
     /// A Runner can plan an approach redirect only with the stealth
     /// credits actually available. The target itself is selected later.
     pub(super) fn redirect_bonus(&self, lane: &str, via: Option<PrintId>) -> Option<i64> {
@@ -41,10 +142,13 @@ impl Seat<'_> {
             return None;
         }
         match route {
-            Redirect::Forced { .. } => Some(280),
+            Redirect::Forced { .. } => None,
             Redirect::Optional {
                 stealth, choices, ..
             } => {
+                if self.open_redirect(via?) == Some(Central::Archives) {
+                    return Some(0);
+                }
                 if stealth > 0 && !self.rig().any(|p| p.id == via && p.redirect_funding.now) {
                     return None;
                 }
@@ -85,6 +189,9 @@ impl Seat<'_> {
         let option = choices
             .iter()
             .find(|o| Some(o.destination.id()) == a.mode.as_deref())?;
+        if let Some(target) = self.open_redirect(self.view.run.as_ref()?.source?) {
+            return Some(if option.destination == target { 150 } else { 0 });
+        }
         let site = option.destination.id();
         if option.destination == Central::Archives {
             return Some(if self.view.corp.discard.iter().any(agenda) {

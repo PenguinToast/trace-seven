@@ -62,17 +62,20 @@ mod windows;
 /// None of these estimates are persisted in the player's memory.
 #[derive(Default)]
 pub(crate) struct Estimates {
+    pub(crate) opening_bank: OnceCell<i64>,
     pub(crate) stakes: OnceCell<Option<crate::plans::goal::Stakes>>,
     pub(crate) runner_options: OnceCell<crate::runner::tradeoffs::Options>,
     pub(crate) runner_pressure: OnceCell<Option<crate::runner::tradeoffs::Pressure>>,
 
     pub(crate) live_guard: OnceCell<Option<Box<Seen>>>,
     ice_profile: OnceCell<defense::IceProfile>,
+    opening_tools: OnceCell<Vec<Seen>>,
     central_risk: OnceCell<f64>,
     pub(crate) income: OnceCell<crate::plans::window::Income>,
     pub(crate) later_income: OnceCell<Box<[OnceCell<crate::plans::window::Income>; 4]>>,
     pub(crate) transactions: OnceCell<Vec<crate::plans::window::Transaction>>,
     pub(crate) corp_receipts: OnceCell<[i64; 4]>,
+    pub(crate) withdrawals: OnceCell<crate::plans::window::Income>,
     guards: Quotes<defense::Position, defense::Guard>,
     ice: Quotes<usize, f64>,
 }
@@ -1131,6 +1134,21 @@ impl Seat<'_> {
             return None;
         }
         let installed = printed(plan);
+        // An install can create this turn's next income actions.
+        // Keep time to take them before the account can be trashed.
+        if self.shared_hard_policy()
+            && plan.kind == "play"
+            && let Some(id) = plan.id
+            && let Some(crate::income::AssetBank::Withdrawal { per_click, .. }) =
+                crate::income::AssetBank::read(id)
+            && let Some(d) = definition(id)
+            && per_click > 1
+            && (self.clicks - 2) * per_click + 1 < d.credits_loaded_on_rez()
+            && self.credits >= cost(plan) + i64::from(id.card().cost.unwrap_or_default())
+            && self.income_priority(plan, d) > self.draw_priority(self.hand.len() as i64 - 1)
+        {
+            return None;
+        }
         let income = |a: &Offer| {
             let terms = self.quote_income(rules(a)?.refill()?, cost(a));
             (terms.draw <= 1 && terms.credits > 0).then_some(terms.credits)
@@ -1337,8 +1355,15 @@ impl Seat<'_> {
                 .find(|p| Some(&p.uid) == action.card.as_ref())
         {
             let now = schedule::Advances::early(needed, self.delayed_advances());
-            let refund = if now > 0 { self.bank().refund } else { 0 };
-            let funds = (self.credits - cost(action) - now + refund).max(0);
+            let extra = rules(card).and_then(Definition::advancement_income);
+            let funds = schedule::paid_advances(
+                extra,
+                self.bank().refund,
+                self.credits - cost(action),
+                0,
+                now,
+            )
+            .unwrap_or(0);
             let relief = self.staging_relief(site, card, now, funds);
             if relief <= -0.2 && !action.id.is_some_and(|id| self.last_window(id)) {
                 return 0;
@@ -1413,7 +1438,12 @@ impl Seat<'_> {
         // A fresh agenda can earn its first-advance payout this turn or
         // next, never both. The first credit must already be available.
         let refund = self.bank().refund;
-        let funds = (self.credits - now + if now > 0 { refund } else { 0 }).max(0);
+        let extra = id
+            .filter(|_| self.shared_hard_policy())
+            .and_then(definition)
+            .and_then(Definition::advancement_income);
+        let funds = schedule::paid_advances(extra, refund, self.credits, 0, now).unwrap_or(0);
+
         let route = self.coverage_with(site, funds, change);
         let mut guard = if route.stop {
             route
@@ -1509,7 +1539,12 @@ impl Seat<'_> {
         let spare = (self.clicks - 1 - now) + (3 - next_actions);
         let bank = funds - guard.paid + spare;
         let deferred = if now == 0 && bank > 0 { refund } else { 0 };
-        let short = hard && bank + deferred < next_actions;
+        let short = hard
+            && if extra.is_some() && next_actions == later {
+                schedule::paid_advances(extra, refund, bank, now, needed).is_none()
+            } else {
+                bank + deferred < next_actions
+            };
         if short {
             if narrow {
                 return 0;
@@ -1854,8 +1889,8 @@ impl Seat<'_> {
             }
             Kind::Agenda
                 if self.level == ARCHITECT
-                    && self.credits >= 10
                     && !target.ice.is_empty()
+                    && (self.credits >= 10 || self.can_retire_bank(action, target))
                     && root.iter().all(|p| {
                         printed(p).is_some_and(|c| c.kind == Kind::Upgrade)
                             || !p.rezzed && printed(p).is_some_and(|c| c.kind == Kind::Asset)

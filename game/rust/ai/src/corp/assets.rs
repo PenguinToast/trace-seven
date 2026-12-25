@@ -202,13 +202,40 @@ impl Seat<'_> {
                 },
             );
         }
-        if kind != Kind::Asset || a.server.as_deref() != Some("new") {
+        if kind != Kind::Asset {
+            return None;
+        }
+        if a.server.as_deref() != Some("new") {
+            // Without a held score, use a guard already paid for.
+            // A click withdrawal can empty the account before
+            // replacing it with the next prize.
+            if self.shared_hard_policy()
+                && self.opponent.is_some()
+                && !site.ice.is_empty()
+                && site.root.is_empty()
+                && !self.expand_remotes()
+                && matches!(
+                    crate::income::AssetBank::read(id),
+                    Some(crate::income::AssetBank::Withdrawal { .. })
+                )
+                && !self.hand.iter().any(agenda)
+                && self
+                    .memory
+                    .knowledge
+                    .top()
+                    .is_none_or(|id| id.card().kind != Kind::Agenda)
+                && self.guard(site, 0).stop
+                && let Some(rank) = self.income_install(id, a)
+                && rank > 0
+            {
+                return Some(rank + 1);
+            }
             return None;
         }
         if let Some(rank) = self.savings_install(id) {
             return Some(if duplicate() { 0 } else { rank });
         }
-        let rank = self.income_install(id)?;
+        let rank = self.income_install(id, a)?;
         Some(if self.exposed_income(site, d) {
             0
         } else if rank > 0 && self.swarm_asset(a, site, d) {
@@ -218,8 +245,17 @@ impl Seat<'_> {
         })
     }
 
-    fn income_install(&self, id: PrintId) -> Option<i64> {
+    fn income_install(&self, id: PrintId, offer: &Offer) -> Option<i64> {
         use crate::income::AssetBank;
+        if let Some(n) = crate::income::opening_income(id) {
+            let fee = i64::from(id.card().cost?) + cost(offer);
+            let value = self.opening_surplus(n) - fee;
+            return Some(if value > 1 && fee <= self.credits {
+                self.net_income_priority(value).min(71)
+            } else {
+                0
+            });
+        }
         let bank = AssetBank::read(id)?;
         let load = definition(id)?.credits_loaded_on_rez();
         let price = i64::from(id.card().cost.unwrap_or_default());
@@ -238,11 +274,19 @@ impl Seat<'_> {
             return Some(0);
         }
         Some(match bank {
-            AssetBank::Withdrawal { .. } => {
-                if self.credits <= 8 {
-                    67
+            AssetBank::Withdrawal { per_click, .. } => {
+                let deferred = if self.credits <= 8 { 67 } else { 43 };
+                // The installation buys its first income actions now.
+                // Charge a basic wage for each withdrawal. Only the
+                // remaining proceeds can justify playing it like a
+                // transaction before an opponent can trash the asset.
+                let fee = cost(offer) + price;
+                if self.compare_corp_plans() && self.credits >= fee {
+                    let paid =
+                        AssetBank::collect(per_click, load, self.clicks - action_clicks(offer));
+                    deferred.max(self.net_income_priority(paid.credits - paid.clicks - fee))
                 } else {
-                    43
+                    deferred
                 }
             }
             AssetBank::Refill { .. } if self.clicks < 2 || duplicate && self.credits >= 10 => 49,

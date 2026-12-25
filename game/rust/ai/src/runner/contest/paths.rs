@@ -44,11 +44,8 @@ impl Seat<'_> {
                 .into_iter()
                 .map(|class| Commitment {
                     tool: Seen {
-                        id: face.id,
-                        uid: face.uid.clone(),
                         declared: Some(class),
-                        strength: face.strength,
-                        ..Default::default()
+                        ..face.clone()
                     },
                     choice: None,
                 })
@@ -81,15 +78,21 @@ impl Seat<'_> {
                 }
                 Some(Commitment {
                     tool: Seen {
-                        id: Some(id),
-                        uid: p.uid.clone(),
                         strength: Some(strength + boost),
-                        declared: p.declared,
-                        ..Default::default()
+                        ..p.clone()
                     },
                     choice,
                 })
             })
+            .collect()
+    }
+
+    /// A public opening trigger can strengthen one chosen breaker for
+    /// the entire run. Offer the same commitments to Corp forecasts.
+    pub(crate) fn opening_tools(&self) -> Vec<Seen> {
+        self.commitments(Default::default(), None)
+            .into_iter()
+            .map(|c| c.tool)
             .collect()
     }
 
@@ -136,7 +139,7 @@ impl Seat<'_> {
             }
         }
         let known = defense::remembered(site);
-        let worlds = defense::worlds(site, &hidden, &known, self.view.corp.credits, attack.tax);
+        let worlds = defense::worlds(site, &hidden, &known, self.opening_bank(), attack.tax);
         let choices = self.commitments(attack.entry.setup, live);
         choices
             .iter()

@@ -208,7 +208,7 @@ impl Seat<'_> {
         // A face-down grip is a probability, never a known breaker.
         // Pay once for the strongest useful program the Runner may have.
         let Some(list) = self.opponent else { return 0. };
-        if !wall.stop && !wall.click_required {
+        if !wall.stop && wall.forced_clicks == 0 {
             return 0.;
         }
         let r = &self.view.runner;

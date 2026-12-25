@@ -199,6 +199,16 @@ impl Seat<'_> {
         let active = self.view.active.is_corp();
         let before = active && self.view.window == Some("start-window");
         let triggered = |event| d.triggers.iter().any(|t| t.on == event);
+        if let Some(n) = crate::income::opening_income(id) {
+            let last = active
+                && (self.view.window == Some("end-window")
+                    || self.view.corp.clicks == 0
+                        && matches!(self.view.phase, "action" | "response"));
+            let cost = a.rez_pool_cost();
+            let pays = self.opening_surplus(n) > cost
+                && (cost <= n || !self.breaks_reserve(self.credits - cost, None));
+            return Some(if last && pays { 70 } else { 0 });
+        }
         if !triggered(Event::TurnStarted) && !triggered(Event::TurnEnded) {
             return None;
         }

@@ -3,6 +3,7 @@
 //! on an advance or assume a facedown Runner card is a particular breaker.
 mod events;
 mod investment;
+mod pressure;
 mod profile;
 pub(super) use profile::IceProfile;
 mod reactions;
@@ -20,6 +21,12 @@ use trace7_rules::cards::{
     rez::Cost as RezCost,
 };
 use trace7_rules::observation::row::{Passage, PoolPass, Sequence};
+
+struct FundedLayer<'a> {
+    ice: &'a Seen,
+    quote: Option<&'a Offer>,
+    price: i64,
+}
 
 /// A single-use break targeting marked ice is an installable answer, but
 /// one proposed copy cannot be assigned to two layers of the same route.
@@ -387,6 +394,9 @@ pub(super) struct Guard {
     pub paid: i64,
     pub tax: f64,
     pub stop: bool,
+    /// This route may consume a finite tool or account. A later
+    /// attempt cannot renew that payment without a fresh quote.
+    pub single_use: bool,
     pub no_spend: bool,
     // An install deterrent need not be a mandatory payment. Track the
     // part a Runner could instead pay in cards or in bioroid clicks.
@@ -397,7 +407,10 @@ pub(super) struct Guard {
     pub damage_tax: f64,
     pub bioroid: i64,
     pub bioroid_tax: f64,
-    pub click_required: bool,
+    pub forced_clicks: i64,
+    /// Included in forced clicks. Only the first attempt can lose this layer.
+    pub retries: i64,
+    pub breaker_cash: i64,
     pub gate: Option<(i64, i64)>,
 }
 
@@ -407,11 +420,13 @@ impl Guard {
     pub(super) fn passages(self) -> impl Iterator<Item = (i64, f64)> {
         let (gate, clicks) = self.gate.unwrap_or_default();
         let base = self.tax - (gate as f64).min(clicks as f64 * 1.5);
-        let floor = self.toll as f64;
-        let pay = (!self.click_required).then_some((0, base.max(floor)));
-        let click =
-            (self.bioroid_tax > 0.).then_some((self.bioroid, (base - self.bioroid_tax).max(floor)));
-        pay.into_iter().chain(click)
+        let common = (base - self.bioroid_tax - self.retries as f64).max(self.toll as f64);
+        // A breaker can buy the outer rows while an inner layer still
+        // requires clicks. Compare this mixed route with clicking both.
+        let pay = (self.forced_clicks, common + self.breaker_cash as f64);
+        let all = self.bioroid + self.retries;
+        let click = (all > self.forced_clicks).then_some((all, common));
+        std::iter::once(pay).chain(click)
     }
 }
 
@@ -613,7 +628,7 @@ impl Seat<'_> {
         if active().any(|r| r.effect.end == Some("run") || r.effect.no_steal) {
             return price;
         }
-        if let Some(fee) = crate::tolls::row_tolls(&rows) {
+        if let Some(fee) = self.passage_fee(p, &rows) {
             return price.min(fee as f64);
         }
         if let Some(pass) = PoolPass::from_rows(&rows) {
@@ -739,7 +754,7 @@ impl Seat<'_> {
         } else {
             guard.tax
         };
-        let coverage = if self.redundant_tag(ice, site) {
+        let mut coverage = if self.redundant_tag(ice, site) {
             0.
         } else {
             self.added_defense(ice, site, bank)
@@ -751,6 +766,15 @@ impl Seat<'_> {
         let profile = self.ice_profile();
         let fortress = self.fortress();
         let attrition = hard && profile.attrition;
+        // Income, an additional launch, and an exposed tag each
+        // improve the trade even when the rig can pay to break.
+        let (recurring, one_shot) = if hard && payable {
+            self.investment_pressure(ice, site)
+        } else {
+            (0, 0)
+        };
+        let fee = coverage;
+        coverage += (recurring + one_shot) as f64;
         // A single-use answer to the proposed layer cannot also
         // remove an inner stop. Buy the pair for a scoring window.
         if self.opponent.is_some()
@@ -1197,6 +1221,13 @@ impl Seat<'_> {
             0.31
         };
         score += weight * (coverage - 3.2) - (price - bank).max(0) as f64 * 0.42;
+        // A central prize stays behind the same paid layer on
+        // subsequent turns. Compare two probes against one purchase.
+        // Exclude one-shot effects and add no value for an empty HQ.
+        if recurring > 0 && count == 0 && (name == "rd" || name == "hq" && agendas > 0) {
+            let spread = recurring as f64 + fee;
+            score += (spread - price as f64 / 2.).clamp(0., 2.);
+        }
         // A possible breaker in grip discounts the first guard on a
         // scoring remote. Central pressure already includes the Runner's
         // access odds and should not receive this second discount.
@@ -1540,10 +1571,7 @@ impl Seat<'_> {
             if cost > runner.credits + 2 {
                 continue;
             }
-            let tool = Seen {
-                id: Some(print),
-                ..Seen::default()
-            };
+            let tool = self.project_install(print, site, None);
             let mut next = self.price_defense(site, budget, change, Some(&tool));
             next.tax += (cost + 1) as f64;
             if !next.stop {
@@ -1628,6 +1656,68 @@ impl Seat<'_> {
         )
     }
 
+    /// The same purchase order supplies the encounter forecast and the
+    /// Runner's allocation of limited tools. Skipping an encounter still
+    /// spends its rez funds and can trigger pay-on-rez and pass effects.
+    fn funded_layers<'a>(
+        &'a self,
+        site: &'a Server,
+        budget: i64,
+        change: Layer<'a>,
+        purged: bool,
+    ) -> (Vec<FundedLayer<'a>>, i64) {
+        let mut layers = Vec::new();
+        let mut recurring = RezFunds::default();
+        let (mut paid, mut shift, mut forfeits, mut slid) = (0, 0, 0, false);
+        let available = || {
+            change
+                .approaches(site)
+                .filter(|ice| !self.host_expires(ice, purged))
+        };
+        for (pos, ice) in available().enumerate() {
+            if std::mem::take(&mut slid) {
+                continue;
+            }
+            if !change.skipped(ice)
+                && let Some(inner) = available().nth(pos + 1)
+                && !change.skipped(inner)
+                && let Some((_, cost)) = self.shift_past(ice, inner)
+            {
+                slid = true;
+                shift += cost;
+            }
+            if !self.payable_layer(ice, forfeits) {
+                continue;
+            }
+            // At a live approach the offered price and eligible payment
+            // accounts are authoritative. A forecast that includes this
+            // layer commits to its purchase. Only future layers can wait.
+            let quote = (pos == 0 && matches!(change, Layer::Inside(_) | Layer::DuringRun { .. }))
+                .then(|| self.offer("rez", ice))
+                .flatten()
+                .map(|i| &self.view.offers[i]);
+            let before = budget - paid;
+            let Some(price) = recurring.spend(self, site, ice, quote, before, |after| {
+                self.level != APPRENTICE
+                    && !matches!(change, Layer::DuringRun { .. })
+                    && self.loses_stop(available().skip(pos + 1), before, after)
+                    && self.can_defer(site, ice, after)
+            }) else {
+                continue;
+            };
+            paid += price;
+            if !ice.rezzed
+                && rules(ice)
+                    .and_then(|d| d.rez_cost)
+                    .is_some_and(RezCost::requires_forfeit)
+            {
+                forfeits += 1;
+            }
+
+            layers.push(FundedLayer { ice, price, quote });
+        }
+        (layers, shift)
+    }
     pub(super) fn defense_for_attack(
         &self,
         site: &Server,
@@ -1638,12 +1728,6 @@ impl Seat<'_> {
         launch: Launch,
     ) -> Guard {
         let mut guard = Guard::default();
-        // A Runner route allocates counters to rezzed ice only. When
-        // pricing an install or future rez, allocate shared power over the
-        // layers the Corp can fund, including the proposed installation.
-        let current_route = matches!(tools, Tools::Current)
-            && change.proposed().is_none()
-            && change.layers(site).all(|p| p.rezzed);
         let next_turn = self.view.active.is_corp() && self.view.run.is_none();
         let spare = if next_turn {
             3
@@ -1657,11 +1741,40 @@ impl Seat<'_> {
         } else {
             crate::encounter::BreakGoal::Pass
         };
-        let allocation = current_route
-            .then(|| {
-                self.allocate_prepared(change.layers(site), launch.grip, None, spare, None, goal)
-            })
-            .flatten();
+        let (removed, extra) = match tools {
+            Tools::Install(tool) => (None, Some(tool)),
+            Tools::Swap { spare, tool } => (Some(spare), Some(tool)),
+            Tools::Without(tool) => (Some(tool), None),
+            _ => (None, None),
+        };
+        let mut purged = matches!(tools, Tools::Purged { .. });
+        let (layers, shift) = self.funded_layers(site, budget, change, purged);
+        guard.tax += shift as f64;
+        guard.toll += shift;
+        let allocation = (self.level == ARCHITECT
+            && !layers.is_empty()
+            && matches!(
+                tools,
+                Tools::Current | Tools::Install(_) | Tools::Swap { .. }
+            ))
+        .then(|| {
+            self.allocate_prepared(
+                layers
+                    .iter()
+                    .map(|p| p.ice)
+                    .filter(|ice| !change.skipped(ice)),
+                launch.grip,
+                Some(crate::runner::Bank::Defense {
+                    site,
+                    event: launch.event,
+                    retired: removed,
+                }),
+                spare,
+                extra,
+                goal,
+            )
+        })
+        .flatten();
         // An allocated route has already spent finite break powers.
         let mut power = if allocation.is_none() {
             self.shared_breaks(site, change)
@@ -1672,67 +1785,50 @@ impl Seat<'_> {
         let mut preceding_loss = 0;
         let mut activation_losses = 0;
         let mut tagged = false;
-        let mut forfeits = 0;
-        let (removed, extra) = match tools {
-            Tools::Install(tool) => (None, Some(tool)),
-            Tools::Swap { spare, tool } => (Some(spare), Some(tool)),
-            Tools::Without(tool) => (Some(tool), None),
-            _ => (None, None),
-        };
         let attack_tools = || {
-            self.rig()
+            self.rig_with(extra)
                 .filter(move |p| removed.is_none_or(|old| p.uid != old.uid))
-                .chain(extra)
         };
         let mut bypasses = None;
         let mut spent_removals: Vec<_> =
             allocation.iter().flat_map(|plan| plan.trashes()).collect();
+        let mut single_use = power.is_some() || !spent_removals.is_empty();
         let mut spent_click_tools = Vec::new();
-        let mut purged = matches!(tools, Tools::Purged { .. });
         let mut marked = match tools {
             Tools::Install(tool) | Tools::Swap { tool, .. } => tool.id.and_then(|id| {
                 marked_break(id).or_else(|| self.host_break_capacity(id).map(|rows| (rows, 0)))
             }),
             _ => None,
         };
-        let mut recurring = RezFunds::default();
         let mut breaker_funds = self.accounts_after(site, extra, removed, false).program;
-        let mut slid = false;
         let mut pass_hit = false;
         let mut passage = 0;
-        for (pos, ice) in change.approaches(site).enumerate() {
-            if std::mem::take(&mut slid) {
-                continue;
-            }
-            if !change.skipped(ice)
-                && let Some(inner) = change.approaches(site).nth(pos + 1)
-                && !change.skipped(inner)
-                && let Some((_, cost)) = self.shift_past(ice, inner)
-            {
-                slid = true;
-                guard.tax += cost as f64;
-                guard.toll += cost;
-            }
-            if !self.payable_layer(ice, forfeits) {
-                continue;
-            }
-            // At a live approach the offered price and eligible payment
-            // accounts are authoritative. A forecast that includes this
-            // layer commits to its purchase. Only future layers can wait.
-            let quote = (pos == 0 && matches!(change, Layer::Inside(_) | Layer::DuringRun { .. }))
-                .then(|| self.offer("rez", ice))
-                .flatten()
-                .map(|i| &self.view.offers[i]);
-            let before = budget - guard.paid;
-            let Some(price) = recurring.spend(self, site, ice, quote, before, |after| {
-                self.level != APPRENTICE
-                    && !matches!(change, Layer::DuringRun { .. })
-                    && self.loses_stop(change.layers(site).skip(pos + 1), before, after)
-                    && self.can_defer(site, ice, after)
-            }) else {
-                continue;
-            };
+        let mut retries = 0;
+        let mut recurring_toll = 0;
+        let mut discards = self.hand.iter().filter(|p| {
+            self.corp() && !agenda(*p) && change.proposed().is_none_or(|added| added.uid != p.uid)
+        });
+
+        for FundedLayer { ice, quote, price } in layers {
             guard.paid += price;
+            // A local sacrifice can wait until the Runner has paid
+            // to approach the prize. Breaking or bypassing its rows
+            // still requires a new run. Destroying the layer does not.
+            let local = self.level == ARCHITECT
+                && pressure::local_stop(ice)
+                && self.sacrifice_protects(site);
+            retries += i64::from(local);
+            // Pay for each activation with a different card from HQ.
+            // The hit and its prevention precede even a bypass or
+            // removal. A second run cannot trigger the same rez.
+            if !ice.rezzed
+                && !ice.suppressed
+                && let Some(hit) = ice.id.and_then(crate::encounter::hq_rez_hit)
+                && discards.next().is_some()
+            {
+                passage += self.pass_loss(hit, &mut pass_hit);
+                single_use = true;
+            }
             // Only a purchase can activate this copy. A live quote carries
             // the eligible consequences, including the physical subject.
             // For hypothetical future layers use the printed forecast.
@@ -1753,13 +1849,6 @@ impl Seat<'_> {
                     purged |=
                         matches!(effect, Effect::Corp(trace7_rules::cards::CorpEffect::Purge));
                 }
-            }
-            if !ice.rezzed
-                && rules(ice)
-                    .and_then(|d| d.rez_cost)
-                    .is_some_and(RezCost::requires_forfeit)
-            {
-                forfeits += 1;
             }
             // The direct damage triggered by passing an active layer
             // is currently net. Quote prevention on the full chain,
@@ -1825,8 +1914,11 @@ impl Seat<'_> {
                 .min();
             let mut ordinary = 0;
             let mut removed_for = None;
-            if !purged
-                && let Some(step) = allocation.as_ref().and_then(|plan| plan.layer(ice))
+            if let Some(step) = allocation.as_ref().and_then(|plan| plan.layer(ice))
+                // A purge invalidates reductions paid with virus counters.
+                // It does not prevent a separately reserved removal whose
+                // activation and strength threshold don't depend on them.
+                && (!purged || step.is_some_and(|p| p.trash.is_some() && p.virus + p.weaken == 0))
                 && step.is_none_or(|price| price.clicks == 0)
             {
                 // Keep the cash alternative to a click break. Dropping
@@ -1834,6 +1926,7 @@ impl Seat<'_> {
                 // to raise money, get through another ice, or steal.
                 payment = step.map(|price| (price.credits, price.grip));
                 ordinary = step.map_or(0, |price| price.ordinary);
+                single_use |= step.is_some_and(|p| p.power + p.virus + p.weaken > 0);
                 removed_for = step
                     .filter(|p| p.trash.is_some())
                     .map(|p| (p.credits, p.tags));
@@ -1864,7 +1957,7 @@ impl Seat<'_> {
                 }
             };
             let printed_rows = ice.forecast_rows(None);
-            let row_toll = crate::tolls::row_tolls(&printed_rows).filter(|&fee| {
+            let row_toll = self.passage_fee(ice, &printed_rows).filter(|&fee| {
                 // A damage payment is optional. When the bank cannot
                 // cover it, retain the route that spends grip instead.
                 printed_rows
@@ -1889,18 +1982,33 @@ impl Seat<'_> {
             if let Some(price) = self.with_credit_break(ice, None) {
                 consider(entry.with_pool(price), 0, false);
             }
+            // A limited tool may target just the stopping rows.
+            // Leave optional Corp effects intact only when the
+            // incomplete encounter itself carries no further hit.
+            let targeted = if rows > 1 && (marked.is_some() || !ice.hosted.is_empty()) {
+                let (needed, hits) = partial_break(ice, &self.view.runner);
+                if hits == 0 { needed } else { rows }
+            } else {
+                rows
+            };
             if hosted_breaks(
                 ice,
-                rows,
+                targeted,
                 self.view.run.is_none() && self.view.active.is_corp(),
                 purged,
             ) {
+                single_use = true;
                 consider(entry, 0, false);
             }
             if let Some((count, price)) = marked
-                && rows > 0
-                && rows <= count
+                && targeted > 0
+                && targeted <= count
                 && stop(ice)
+                && self.permits_break_source(ice, extra)
+                && !(extra
+                    .and_then(rules)
+                    .is_some_and(|d| d.modifiers.contains(&Modifier::HostIce))
+                    && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost)))
             {
                 consider(entry.with_pool(price), 0, true);
             }
@@ -1915,7 +2023,8 @@ impl Seat<'_> {
             }
             // A funded breaker may buy only the stopping rows. Cover
             // that answer when it funds the remainder of a visible lane.
-            if current_route
+            if ice.rezzed
+                && matches!(tools, Tools::Current)
                 && matches!(change, Layer::Current)
                 && stop(ice)
                 && entry.ordinary(0) == 0
@@ -1932,7 +2041,7 @@ impl Seat<'_> {
                     temporary: ordinary - cash,
                     held: breaker_funds,
                     grip: launch.grip - guard.grip - guard.damage - previous,
-                    clicks: spare - guard.bioroid,
+                    clicks: spare - guard.forced_clicks,
                 };
                 if let Some(answer) = self.subset_layer(site, ice, w, price) {
                     best = Some((
@@ -1969,6 +2078,7 @@ impl Seat<'_> {
                         .min()
                 {
                     let cost = entry.with_pool(cost).ordinary(0);
+                    single_use = true;
                     guard.grip += hits;
                     guard.toll += cost;
                     guard.tax += cost as f64;
@@ -1986,6 +2096,7 @@ impl Seat<'_> {
                         .get_or_insert_with(|| self.bypass_plan(attack_tools()))
                         .pay(self, ice, site)
                 {
+                    single_use = true;
                     continue;
                 }
                 if stop(ice)
@@ -2009,6 +2120,7 @@ impl Seat<'_> {
             if let Some((_, tags)) =
                 removed_for.filter(|(n, _)| route == Some(entry.with_pool(*n).ordinary(0)))
             {
+                retries -= i64::from(local);
                 tagged |= tags > 0;
                 // Removal pays the encounter entry but avoids pass triggers.
                 pass_hit = previous_hit;
@@ -2047,7 +2159,7 @@ impl Seat<'_> {
                     let needed = self.breaks_needed(exposed.as_ref().unwrap_or(guard_ice));
                     let extra = self.extend_break(needed, width)?;
                     (rows > 0
-                        && clicks <= spare - guard.bioroid
+                        && clicks <= spare - guard.forced_clicks
                         && self.permits_break_source(ice, Some(p))
                         && !spent_click_tools.contains(&p.uid))
                     .then_some((&p.uid, clicks, extra))
@@ -2057,7 +2169,7 @@ impl Seat<'_> {
                 let charge = clicks as f64 * 1.2;
                 guard.bioroid += clicks;
                 guard.bioroid_tax += charge;
-                guard.click_required = true;
+                guard.forced_clicks += clicks;
                 guard.tax += charge;
                 route = Some(entry.with_pool(extra).ordinary(0));
             }
@@ -2096,6 +2208,7 @@ impl Seat<'_> {
                 }
             };
             if let Some((_, _, spent, uses_mark)) = best {
+                single_use |= spent > 0 || uses_mark;
                 breaker_funds -= spent;
                 if uses_mark {
                     marked = None;
@@ -2107,6 +2220,28 @@ impl Seat<'_> {
                 route == Some(entry.with_pool(fee).ordinary(0))
                     && best.is_some_and(|(_, cards, held, mark)| cards + held == 0 && !mark)
             });
+            // A second approach still faces intact layers. Count only
+            // fixed mandatory payments, at most the cheapest legal break.
+            if !local
+                && row_toll.is_some()
+                && remote(site)
+                && ice.printed_break(&self.view.runner).is_none()
+                && let Some(price) = route
+            {
+                use trace7_rules::cards::ice::Penalty;
+                let mandatory: i64 = printed_rows
+                    .iter()
+                    .filter(|r| r.unresolved())
+                    .filter_map(|r| match r.passage {
+                        Passage::PayOr {
+                            credits,
+                            penalty: Penalty::EndRun,
+                        } => Some(i64::from(credits)),
+                        _ => None,
+                    })
+                    .sum();
+                recurring_toll += price.min(mandatory);
+            }
             let flows = self.encounter_funds(ice, &site.id, route.filter(|_| !paid_rows));
             let required = stop(ice)
                 || row_toll.is_some()
@@ -2145,9 +2280,16 @@ impl Seat<'_> {
                                 r.unresolved() && (r.effect.end == Some("run") || r.effect.no_steal)
                             })
                             .count();
-                        guard.bioroid += ability.price(stops).0;
+                        let clicks = ability.price(stops).0;
+                        guard.bioroid += clicks;
                         guard.bioroid_tax += threat;
-                        guard.click_required |= stops != 0 && route.is_none();
+                        if let Some(cash) = route {
+                            if clicks > 0 {
+                                guard.breaker_cash += cash;
+                            }
+                        } else {
+                            guard.forced_clicks += clicks;
+                        }
                     } else if let Some(price) = route
                         && required
                     {
@@ -2174,6 +2316,19 @@ impl Seat<'_> {
         }
         if let Some(pool) = power {
             guard = pool.finish(guard.paid);
+        }
+        guard.single_use = single_use
+            || retries > 0
+            || !spent_click_tools.is_empty()
+            || !spent_removals.is_empty();
+        // This is a lower bound. Refresh restricted run money, and
+        // never charge again for a trashed or otherwise removed layer.
+        guard.retries = retries;
+        guard.forced_clicks += retries;
+        if retries > 0 {
+            let paid_again = retries * (recurring_toll - self.run_funding(site)).max(0);
+            guard.toll += paid_again;
+            guard.tax += (retries + paid_again) as f64;
         }
         // A finite break allocation replaces the row quote, but cannot
         // undo passing the layers. Charge these hits exactly once.
@@ -2269,6 +2424,32 @@ impl Seat<'_> {
         {
             guard.paid += cost;
             guard.tax += 2.5;
+        }
+        // Choose a single strength bonus before the first approach.
+        // The same physical breaker, including its remaining counters,
+        // must handle every layer. A live boost is already on the face.
+        if self.level == ARCHITECT
+            && next_turn
+            && matches!(tools, Tools::Current)
+            && (guard.stop || guard.no_spend || guard.tax > 0.)
+        {
+            for tool in self
+                .estimates
+                .opening_tools
+                .get_or_init(|| self.opening_tools())
+            {
+                let next = self.defense_for_attack(
+                    site,
+                    budget,
+                    change,
+                    Tools::Install(tool),
+                    saved,
+                    launch,
+                );
+                if !next.stop && (guard.stop || next.tax < guard.tax) {
+                    guard = next;
+                }
+            }
         }
         guard
     }

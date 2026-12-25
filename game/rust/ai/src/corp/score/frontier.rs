@@ -87,7 +87,7 @@ impl Seat<'_> {
             let payable = |id, guard: Option<defense::Guard>| {
                 let value = prizes::prize(id, archives)?;
                 guard
-                    .is_none_or(|g| self.can_contest(site, id, g, true))
+                    .is_none_or(|g| self.can_contest(site, id, g))
                     .then_some(value)
             };
             let visible = |guard| {
@@ -227,7 +227,7 @@ impl Seat<'_> {
                 }
                 let wall = self.scoring_guard(site, self.guard(site, reserve), reserve);
                 if reserve - wall.paid < left(p) - early
-                    || self.can_contest(site, p.id?, wall, true)
+                    || self.can_contest(site, p.id?, wall)
                 {
                     continue;
                 }

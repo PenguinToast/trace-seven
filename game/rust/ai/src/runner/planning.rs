@@ -156,7 +156,7 @@ impl Seat<'_> {
                         ..Default::default()
                     };
                     let even = crate::plans::Value::new(0.);
-                    if self.arrival_value(&event, &visit, even, false, false) < even {
+                    if self.arrival_value(&event, &visit, even, false, 0) < even {
                         continue;
                     }
                 }
@@ -239,7 +239,14 @@ impl Seat<'_> {
         } else {
             prizes::SiteTax::forecast(site, self.view.corp.credits)
         };
-        self.priced_steal(site, candidate.map(|id| (id, 0)), local)
+        // A prospective card in a pile has no advancement. A
+        // singleton remote carries its visible counters even when
+        // its print is still only a hypothesis.
+        let advancement = match site.root.as_slice() {
+            [p] if site.id.starts_with("remote") => p.counters.advancement,
+            _ => 0,
+        };
+        self.priced_steal(site, candidate.map(|id| (id, advancement)), local)
     }
 
     pub(super) fn return_steal(
@@ -502,7 +509,10 @@ impl Seat<'_> {
             0.45
         };
         let invest = self.cash_price(self.credits, investment.max(0))
-            + (self.clicks - after.clicks - 1).max(0) as f64;
+            + self.break_click_price(
+                self.credits - investment,
+                (self.clicks - after.clicks - 1).max(0),
+            );
         let bonus = urgency - invest / width as f64;
         if bonus <= 0.0 {
             return discount;

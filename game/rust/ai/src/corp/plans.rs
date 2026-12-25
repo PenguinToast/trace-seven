@@ -243,8 +243,11 @@ impl Seat<'_> {
         if score.is_none() {
             if let Some(incumbent) = first
                 && let Some((i, gain)) = self
-                    .compare_lane(ranks, incumbent)
+                    .compare_joint(ranks, incumbent)
+                    .or_else(|| self.fund_central_reply(incumbent))
+                    .or_else(|| self.compare_lane(ranks, incumbent))
                     .or_else(|| self.compare_central_walls(ranks, incumbent))
+                && i != incumbent
             {
                 // Reprice this offer's own development value. A
                 // speculative gain must overcome any tactical deficit,
@@ -253,7 +256,10 @@ impl Seat<'_> {
                 let value =
                     Value::new((initial + gain).min(0.95) - self.development_exposure(&actions[i]))
                         .loss(exposed && rescue != Some(i));
-                self.propose(&mut plans, i, value, false);
+                // These quotes have priced the exact installations
+                // and the prizes left in HQ. Do not replace a wage
+                // with a play that changes the sampled hand.
+                plans.add(i, value);
             }
             self.defend_development(ranks, first, delayed, |i, denied| {
                 let incumbent = Some(i) == first;

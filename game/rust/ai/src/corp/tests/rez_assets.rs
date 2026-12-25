@@ -581,3 +581,40 @@ fn batch_install_protects_rd_and_a_scoring_lane_with_one_click() {
     assert_eq!(sites, ["rd", "remote1"]);
     assert_eq!(t.game.corp.clicks, 1);
 }
+
+#[test]
+fn spend_the_spare_click_before_a_score_closes_the_income_offer() {
+    let exercise = |clicks, credits, wins, kind| {
+        let mut t = Office::standard();
+        let uid = t.put("project_beale", "new");
+        t.game.piece_mut(uid).unwrap().advancement = 2;
+        t.add("hedge_fund");
+        t.game.corp.clicks = clicks;
+        t.game.corp.credits = credits;
+        let score = if wins { t.game.goal - 2 } else { 0 };
+        t.game.corp.points = score;
+        assert_eq!(t.pick().kind, kind);
+        t.turn(clicks);
+        assert_eq!(t.game.corp.points, score + 2);
+        if kind == "play" {
+            assert_eq!(t.game.corp.credits, credits + 4 - 1);
+        }
+    };
+    exercise(2, 5, false, "play");
+    exercise(2, 6, false, "advance");
+    exercise(1, 5, false, "advance");
+    exercise(2, 5, true, "advance");
+}
+#[test]
+fn income_from_the_score_can_leave_the_transaction_affordable() {
+    let mut t = Office::standard();
+    let uid = t.put("offworld_office", "new");
+    t.game.piece_mut(uid).unwrap().advancement = 3;
+    t.add("hedge_fund");
+    t.game.corp.clicks = 2;
+    t.game.corp.credits = 5;
+    assert_eq!(t.pick().kind, "advance");
+    t.turn(2);
+    assert_eq!(t.game.corp.points, 2);
+    assert!(t.game.corp.credits >= 11);
+}

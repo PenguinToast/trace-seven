@@ -174,14 +174,20 @@ impl Seat<'_> {
         self.denial_score(self.trash_value(accessed, site), fee, self.credits, denial)
     }
 
+    /// Put the remaining spendable income in the same units as a trash payment.
+    pub(super) fn bank_denial_value(&self, accessed: &Seen) -> Option<i64> {
+        self.remaining_bank_value(accessed)
+            .map(|n| n * TRASH_CREDIT)
+    }
+
     pub(super) fn trash_value(&self, accessed: &Seen, site: bool) -> i64 {
         if site
             && self.opponent.is_some()
-            && let Some(surplus) = self.remaining_bank_value(accessed)
+            && let Some(value) = self.bank_denial_value(accessed)
         {
             // Price denial in the same units as the actual fee below.
             // A score prevented, occupancy bonus or trash reward is extra.
-            return (surplus * TRASH_CREDIT).min(160);
+            return value.min(160);
         }
         if site
             && !accessed.suppressed
@@ -302,9 +308,16 @@ impl Seat<'_> {
         // Economic denial is measured in face-value credits. Treat
         // the paid fee at par here so a discount on surplus cash alone
         // cannot create positive denial. A concrete lost play costs extra.
-        let units = fee as f64
-            + 2. * self.spending_race(cash, fee, 0)
-            + self.funded_followup(cash, fee, self.hand.len() as i64, self.clicks);
+        let deadline = self.spending_race(cash, fee, 0);
+        let delay = self.funded_followup(cash, fee, self.hand.len() as i64, self.clicks);
+        // The income delay and lost access may describe the very same
+        // purchase. Keep the stronger quote, not two penalties for it.
+        let cost = if deadline == 0. {
+            delay.max(2. * self.trash_opportunity(cash, fee))
+        } else {
+            2. * deadline + delay
+        };
+        let units = fee as f64 + cost;
         let price = if payoff { 15 } else { TRASH_CREDIT };
         61 + value + 60 * i64::from(payoff) + 60 * i64::from(fee == 0)
             - 20 * i64::from(cash < fee + 3)
@@ -523,6 +536,15 @@ impl Seat<'_> {
     }
 
     pub(super) fn choice(&self, a: &Offer) -> Option<i64> {
+        // The event or ability already committed its activation cost.
+        // Compare paying the remaining toll against ending the attempt.
+        if !self.corp()
+            && self.view.pending_run.is_some()
+            && let Some(yes) = a.answer
+            && let Some(site) = a.server.as_deref()
+        {
+            return Some(if yes { self.run(site, cost(a)) } else { 0 });
+        }
         if !self.corp()
             && let Some(yes) = a.answer
             && let Some((publicity, removal)) = self

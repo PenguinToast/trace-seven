@@ -49,6 +49,7 @@ fn a_single_expensive_access_can_wait_for_a_wider_breach_unless_points_are_threa
             corp_credits: 0,
             risk: 0,
             anonymous: 0,
+            discard_stop: 0.,
             clicks,
             credits: 2,
             program_spent: 0,

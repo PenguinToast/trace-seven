@@ -463,12 +463,7 @@ impl Seat<'_> {
             };
             let card = id.card();
             let mut grip = self.hand.len() as i64 - 1;
-            let damage: i64 = effects(id, Event::Installed)
-                .filter_map(|e| match e {
-                    Effect::Damage(_, n) => Some(i64::from(n)),
-                    _ => None,
-                })
-                .sum();
+            let damage = self.install_damage(id);
             grip -= damage;
             if grip < 0 {
                 continue;
@@ -1313,7 +1308,7 @@ impl Seat<'_> {
             .max(0)
     }
 
-    fn refill_mode(&self, d: &Definition, playing: bool) -> Option<(&'static str, i64)> {
+    fn runner_refill_mode(&self, d: &Definition, playing: bool) -> Option<(&'static str, i64)> {
         let (tags, n) = d.clear_or_draw()?;
         if self.event_clears_threat(tags) {
             return Some(("remove-tags", 116));
@@ -1346,7 +1341,7 @@ impl Seat<'_> {
             return None;
         }
         let d = rules(v.focus.as_ref()?)?;
-        let (mode, _) = self.refill_mode(d, false)?;
+        let (mode, _) = self.runner_refill_mode(d, false)?;
         v.offers
             .iter()
             .position(|a| a.mode.as_deref() == Some(mode))
@@ -1361,7 +1356,7 @@ impl Seat<'_> {
     }
 
     pub(super) fn extend_turn(&self, a: &Offer, d: &Definition) -> Option<i64> {
-        if let Some((_, value)) = self.refill_mode(d, true) {
+        if let Some((_, value)) = self.runner_refill_mode(d, true) {
             return Some(value - 5 * cost(a));
         }
         use trace7_rules::cards::behavior::Damage;
@@ -1470,6 +1465,39 @@ impl Seat<'_> {
             price,
             saved: full - price,
         })
+    }
+
+    /// Apply changes to ordinary installations, preserving the
+    /// observation's exact accounting for the rest of the rig.
+    pub(crate) fn projected_free_memory(&self) -> i64 {
+        let r = &self.view.runner;
+        let free = r.max_memory - r.memory;
+        if self.projected_install.is_none() && self.spent_rig.is_empty() && self.retired.is_none() {
+            return free;
+        }
+        let delta = |p: &Seen| {
+            let Some(id) = p.print() else { return 0 };
+            let bonus: i64 = definition(id)
+                .into_iter()
+                .flat_map(|d| d.modifiers)
+                .filter_map(|m| match m {
+                    Modifier::Memory(n) if !p.suppressed => Some(i64::from(*n)),
+                    _ => None,
+                })
+                .sum();
+            bonus - self.install_memory(id)
+        };
+        free + self
+            .projected_install
+            .filter(|p| self.retains(p))
+            .map_or(0, delta)
+            - self
+                .view
+                .rig
+                .iter()
+                .filter(|p| !self.retains(p))
+                .map(delta)
+                .sum::<i64>()
     }
 
     pub(super) fn install_memory(&self, id: PrintId) -> i64 {
@@ -1898,18 +1926,29 @@ impl Seat<'_> {
     /// replacement. Use only spare pool credits and charge the grip
     /// before reserving the clear.
     pub(super) fn first_tag_install_bid(&self, cash: i64, clicks: i64, grip: i64) -> i64 {
-        if self.view.runner.tags != 0 || grip == 0 {
-            return 0;
+        self.first_tag_purchase(cash, clicks, grip)
+            .map_or(0, |(_, bid, _)| bid)
+    }
+
+    pub(super) fn first_tag_purchase(
+        &self,
+        cash: i64,
+        clicks: i64,
+        grip: i64,
+    ) -> Option<(&Seen, i64, i64)> {
+        if self.view.runner.tagged() || grip <= 0 {
+            return None;
         }
-        let Some(discount) = self.first_tag_discount() else {
-            return 0;
-        };
+        let discount = self.first_tag_discount()?;
         let bank = self.tag_install_bank(cash, clicks, grip - 1, 1);
         self.hand
             .iter()
-            .filter_map(|p| self.connection_bid(p.id?, discount, bank))
-            .max()
-            .unwrap_or(0)
+            .filter_map(|p| {
+                let (bid, price) = self.connection_quote(p.id?, discount, bank)?;
+                (!self.response_risk(grip - 1, cash - price, self.steal_threat()))
+                    .then_some((p, bid, price))
+            })
+            .max_by_key(|&(_, bid, _)| bid)
     }
 
     pub(super) fn first_tag_discount(&self) -> Option<i16> {
@@ -1925,10 +1964,16 @@ impl Seat<'_> {
     }
 
     pub(super) fn connection_bid(&self, id: PrintId, discount: i16, bank: i64) -> Option<i64> {
+        self.connection_quote(id, discount, bank)
+            .map(|(bid, _)| bid)
+    }
+
+    fn connection_quote(&self, id: PrintId, discount: i16, bank: i64) -> Option<(i64, i64)> {
         if id.card().kind != Kind::Resource || !id.card().has_subtype("connection") {
             return None;
         }
-        self.recovery_bid(id, discount, bank)
+        self.discounted_quote(id, discount, 0, false)
+            .filter(|&(_, price)| price <= bank)
     }
 
     fn pick_recovered(&self) -> Option<usize> {

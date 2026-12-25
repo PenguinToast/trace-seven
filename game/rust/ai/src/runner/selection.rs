@@ -45,6 +45,8 @@ impl Line {
 enum Objective {
     Remote,
     Central,
+    Hq,
+    Rd,
     RunAbility,
     Install,
     Cards,
@@ -59,6 +61,8 @@ impl Seat<'_> {
             "remove-tag" => Some(Clear),
             "draw" if self.available_draws(1) > 0 => Some(Cards),
             "credit" => Some(Income),
+            "ability" if self.view.runner.tags > 0 && tags::relief(a).is_some() => Some(Clear),
+            "ability" if tags::change(a).is_some_and(|q| q.tags < 0 && q.cash > 0) => Some(Income),
             "play" | "ability" if a.ability_mode == Some("remove-tag") => Some(Clear),
             "play" | "ability" => {
                 if let Some(e) = economy::Income::from_offer(self, a).or_else(|| self.paid_draw(a))
@@ -88,6 +92,12 @@ impl Seat<'_> {
                 "run" if a.server.as_deref().is_some_and(|s| s.starts_with("remote")) => {
                     Objective::Remote
                 }
+                "run" if self.opponent.is_some() && a.server.as_deref() == Some("hq") => {
+                    Objective::Hq
+                }
+                "run" if self.opponent.is_some() && a.server.as_deref() == Some("rd") => {
+                    Objective::Rd
+                }
                 "run" => Objective::Central,
                 "play" | "ability" if runs::run_plan(a).is_some() => Objective::RunAbility,
                 "play"
@@ -96,6 +106,17 @@ impl Seat<'_> {
                             && !self.needs_release(a, p)
                     }) =>
                 {
+                    // A coverage or width upgrade can have a weaker
+                    // immediate bid than a one-shot payout. Reprice
+                    // one physical copy of each quoted tool alongside it.
+                    if a.id.is_some_and(|id| self.durable_option(id))
+                        && !lines.iter().any(|line| {
+                            let prior = &self.view.offers[line.choice.index];
+                            prior.kind == "play" && prior.id == a.id
+                        })
+                    {
+                        lines.push(Line::start(i, scores[i] as f64 / 100.));
+                    }
                     Objective::Install
                 }
                 "credit" if self.credits >= self.cash_reserve() && !self.exposed_to_response() => {
@@ -242,6 +263,13 @@ impl Seat<'_> {
         if !lines.iter().any(|l| l.finish) {
             self.ordinary_lines(&mut lines, scores, ordinary);
         }
+        let discard = self.discard_purchase().and_then(|install| {
+            self.view
+                .offers
+                .iter()
+                .position(|a| a.kind == "draw" && !a.early_answer)
+                .map(|draw| (install, draw))
+        });
         // Expand only equivalent ways of paying the first step. A
         // refund is tied to the original destination, never the menu's
         // highest-ranked destination on a different server.
@@ -254,6 +282,9 @@ impl Seat<'_> {
                 paid.then(|| self.better_income(i)).flatten(),
                 paid.then(|| self.withdraw_instead(i)).flatten(),
                 self.substitute_draw(i),
+                discard
+                    .filter(|&(install, _)| install == i && !parent.finish)
+                    .map(|(_, draw)| draw),
                 (self.view.offers[i].kind == "remove-tag")
                     .then(|| self.refunded_clear())
                     .flatten(),

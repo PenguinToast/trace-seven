@@ -8,7 +8,7 @@ impl Guard {
     /// a program) as a guaranteed stop. A spare click can substitute for
     /// credits on some layers, but cannot pay a second toll as well.
     fn denies_entry(self, credits: i64, clicks: i64) -> bool {
-        let clicks = clicks - if self.click_required { self.bioroid } else { 0 };
+        let clicks = clicks - self.forced_clicks;
         self.stop
             || clicks < 0
             || self.toll > credits
@@ -142,6 +142,12 @@ impl Seat<'_> {
             return 0;
         };
         let ice = &site.ice[pos];
+        if self.level == ARCHITECT
+            && !ice.suppressed
+            && ice.id.is_some_and(|id| self.lethal_rez_discard(id))
+        {
+            return 200;
+        }
         let objective = self.defense_objective(site, ice, action);
         let price = action.rez_pool_cost();
         let after = self.credits - price;
@@ -159,7 +165,8 @@ impl Seat<'_> {
             return 160;
         }
         let on_rez = self.valuable_reaction(action);
-        if bypass && !on_rez && (held || !stops && pay.tax <= pass.tax) {
+        let refund = self.level == ARCHITECT && self.exchange_income(ice) >= price.max(1);
+        if bypass && !on_rez && !refund && (held || !stops && pay.tax <= pass.tax) {
             return 0;
         }
         // A lethal row matters even on an empty central or before an
@@ -194,7 +201,9 @@ impl Seat<'_> {
                 && !on_rez
                 && !bypass
                 && !held
-                && let Some(rez) = self.contest_elsewhere(site, pass, pay, price)
+                && let Some(rez) = self
+                    .contest_elsewhere(site, pass, pay, price)
+                    .or_else(|| self.protect_held(site, price, stops, pay.toll))
             {
                 return if rez { 110 } else { 0 };
             }
@@ -214,7 +223,21 @@ impl Seat<'_> {
                 || run.source.is_some()
                 || self.successful_run_income(&site.id) > 0
                 || site.id == "hq" && self.hq_income();
-            if !prize && (after < 3 || self.credits < 6 || remote(site)) {
+            let recurring = if bypass {
+                0
+            } else {
+                self.investment_pressure(ice, site).0
+            };
+            // A layer that earns back its purchase on encounter or
+            // takes at least its price from the opposing economy can
+            // be worth activating even on an otherwise empty central.
+            let pays_us = refund
+                || !bypass
+                    && (pressure::encounter_income(ice) >= price.max(1)
+                        || !remote(site)
+                            && after >= 3
+                            && recurring + pay.toll - pass.toll >= price.max(1));
+            if !prize && !pays_us && (after < 3 || self.credits < 6 || remote(site)) {
                 return 0;
             }
             // A player can jack out before a later encounter. Compare
@@ -227,7 +250,14 @@ impl Seat<'_> {
             } else {
                 0.
             };
-            if !on_rez && !bypass && !stops && !held && price > 0 && pressure(pay) <= baseline {
+            if !on_rez
+                && !refund
+                && !bypass
+                && !stops
+                && !held
+                && price > 0
+                && pressure(pay) + recurring as f64 <= baseline
+            {
                 return 0;
             }
         }

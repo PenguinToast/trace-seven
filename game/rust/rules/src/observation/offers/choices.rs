@@ -678,6 +678,11 @@ impl Offer {
             Confirm(yes) => {
                 self.answer = Some(*yes);
                 match pending {
+                    Some(Pending::RunToll { server, .. }) => {
+                        // The actor has already chosen this destination.
+                        // Keep both replies and the actual live cost.
+                        self.server = Some(server.clone());
+                    }
                     Some(Pending::OptionalRun { target, .. }) => {
                         self.pick_purpose = Some("run");
                         if *yes {

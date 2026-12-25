@@ -1174,3 +1174,70 @@ fn an_install_and_attack_must_leave_the_same_defense_as_immediate_passage() {
         assert_eq!(p.game.runner.points, if funded { 2 } else { 0 });
     }
 }
+
+#[test]
+fn an_entry_tag_on_the_last_click_requires_a_win_against_a_tag_finisher() {
+    for need in [2, 3] {
+        let mut p = listed_position(
+            json!({
+                "clicks":1, "rig":["eru_ayase_pessoa"],
+                "runner":{"credits":2,"hand":["mimic","unity"]},
+                "corp":{"credits":10,"hand":["end_of_the_line"],
+                    "deck":["project_atlas","hedge_fund"]},
+                "servers":[
+                    {"id":"rd","ice":[{"id":"wall_of_static","rezzed":true}]},
+                    {"id":"hq","ice":[{"id":"wall_of_static","rezzed":true}]}
+                ]
+            }),
+            &[
+                ("end_of_the_line", 2),
+                ("project_atlas", 7),
+                ("hedge_fund", 30),
+                ("wall_of_static", 2),
+            ],
+        );
+        p.game.runner.points = p.game.goal - need;
+        p.memory.knowledge.observe(&p.observe(), ARCHITECT, true);
+        p.memory
+            .knowledge
+            .remember_public(&["project_atlas", "hedge_fund"], &[]);
+        if need == 2 {
+            assert_eq!(p.step().id, id("eru_ayase_pessoa").ok());
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+        } else {
+            assert_ne!(p.pick().id, id("eru_ayase_pessoa").ok());
+        }
+    }
+}
+
+#[test]
+fn draw_for_a_single_reply_until_a_public_sighting_makes_a_second_hit_credible() {
+    let mut deck = vec!["hedge_fund"; 21];
+    deck.extend(["project_atlas"; 7]);
+    deck.extend(["measured_response"; 2]);
+    let mut p = listed_position(
+        json!({
+            "clicks":4, "runner":{"credits":5,"hand":["mimic","mimic"]},
+            "corp":{"credits":10, "hand":["hedge_fund","measured_response","hedge_fund"],
+                    "deck":deck}
+        }),
+        &[
+            ("measured_response", 3),
+            ("hedge_fund", 31),
+            ("project_atlas", 7),
+        ],
+    );
+    p.game.runner.points = 3;
+    let v = p.observe();
+    p.memory.knowledge.observe(&v, ARCHITECT, true);
+    // Two basic draws cover one hit and reveal two options before spending
+    // the other two clicks. The unseen pair is below the reserve threshold.
+    assert_eq!(p.pick().kind, "draw");
+    p.memory
+        .knowledge
+        .remember_public(&[], &["measured_response"]);
+    // A second hit now needs just one unseen operation. A larger grip
+    // alone will not cover that pair. Begin saving for prevention.
+    assert_eq!(p.pick().kind, "credit");
+}

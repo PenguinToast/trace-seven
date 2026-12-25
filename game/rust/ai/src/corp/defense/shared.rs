@@ -178,16 +178,14 @@ impl Seat<'_> {
             };
             let c = id.card();
             if !(chip.accepts)(id)
-                || rules(p).is_none_or(|d| d.breaker.is_none())
+                || (rules(p)
+                    .is_none_or(|d| d.breaker.is_none() && !crate::runner::manual_answer(d))
+                    && self.host_break_capacity(id).is_none())
                 || i64::from(c.memory.unwrap_or_default()) > free
             {
                 continue;
             }
-            let tool = Seen {
-                id: Some(id),
-                installed_this_turn: true,
-                ..Seen::default()
-            };
+            let tool = self.search_install(id, site, spare);
             let mut next =
                 self.prepared_defense(site, budget, change, Tools::Swap { spare, tool: &tool }, 0);
             next.tax += f64::from((c.cost.unwrap_or_default() - chip.discount).max(0));
@@ -231,7 +229,8 @@ impl Seat<'_> {
         for &id in list.keys() {
             let card = id.card();
             if card.kind != Kind::Program
-                || (definition(id).is_none_or(|d| d.breaker.is_none())
+                || (definition(id)
+                    .is_none_or(|d| d.breaker.is_none() && !crate::runner::manual_answer(d))
                     && self.host_break_capacity(id).is_none())
                 || i64::from(card.memory.unwrap_or(0)) > free
                 || self.memory.knowledge.possible(self.opponent, id.name()) == 0

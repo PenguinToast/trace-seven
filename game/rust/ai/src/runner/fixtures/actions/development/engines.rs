@@ -1081,7 +1081,7 @@ fn price_finite_coverage_from_memory_after_installation() {
                 .find(|o| o.id == Some(print("overmind")) && o.kind == "play")
                 .unwrap();
             let site = s.server("rd");
-            let tool = s.charged_tool(print("overmind"), site, None);
+            let tool = s.project_install(print("overmind"), site, None);
             (s.rank(a), s.breaker_price(&tool, &site.ice[0]).is_some())
         })
     };
@@ -1121,7 +1121,7 @@ fn price_a_stealth_killer_before_installation_using_compatible_unspent_credits()
                 .find(|o| o.id == Some(print("switchblade")) && o.kind == "play")
                 .unwrap();
             let site = s.server("rd");
-            let tool = s.charged_tool(print("switchblade"), site, None);
+            let tool = s.project_install(print("switchblade"), site, None);
             (s.rank(a), s.breaker_price(&tool, &site.ice[0]).is_some())
         })
     };

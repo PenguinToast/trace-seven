@@ -10,7 +10,22 @@ pub(crate) enum AssetBank {
     Stipend(i64),
 }
 
+pub(crate) struct Installments {
+    pub(crate) clicks: i64,
+    pub(crate) credits: i64,
+}
+
 impl AssetBank {
+    /// Cash actually payable before a deadline. Emptying a smaller
+    /// balance still takes a whole last action.
+    pub(crate) fn collect(per_click: i64, balance: i64, actions: i64) -> Installments {
+        let credits = balance.min(actions * per_click).max(0);
+        Installments {
+            clicks: (credits + per_click - 1) / per_click,
+            credits,
+        }
+    }
+
     pub(crate) fn read(id: PrintId) -> Option<Self> {
         let d = definition(id)?;
         let opening = match id.card().kind {
@@ -85,8 +100,13 @@ impl AssetBank {
                 paid + draw.min((turns - uses(balance, per_turn)).max(0))
             }
             Self::Withdrawal { per_click, draw } => {
-                let paid = balance.min(turns * 3 * per_click);
-                paid - uses(paid, per_click) + if paid == balance { draw.min(turns) } else { 0 }
+                let paid = Self::collect(per_click, balance, turns * 3);
+                paid.credits - paid.clicks
+                    + if paid.credits == balance {
+                        draw.min(turns)
+                    } else {
+                        0
+                    }
             }
             Self::Refill {
                 per_turn,
@@ -124,6 +144,9 @@ impl Seat<'_> {
             return None;
         }
         let id = p.print()?;
+        if let Some(n) = opening_income(id) {
+            return Some(self.opening_surplus(n));
+        }
         if let Some(savings) = Savings::read(id) {
             // Deposits have already left the pool. Denial takes those
             // back too. Interest is only live above the threshold.

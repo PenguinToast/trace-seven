@@ -2,7 +2,7 @@
 //! spend each launcher, physical heap copy, stack title and counter once.
 //! A live decision always recomputes against its own authorized menu.
 use super::*;
-use trace7_rules::cards::{Event, ability::Encounter, effects, ice::StrengthTarget};
+use trace7_rules::cards::{Event, ability::Encounter, ice::StrengthTarget};
 
 #[derive(Clone, Default)]
 pub(in crate::runner) struct Route<'a> {
@@ -22,33 +22,10 @@ struct Passage {
     keep: bool,
 }
 
-fn install_counters(seat: &Seat<'_>, tool: &mut Seen, id: PrintId) {
-    for effect in effects(id, Event::Installed) {
-        match effect {
-            Effect::Runner(RunnerEffect::Power(n)) => tool.counters.power += i64::from(n),
-            Effect::AddVirus(n) => tool.counters.virus += i64::from(n),
-            _ => {}
-        }
-    }
-    tool.counters.virus += seat.fresh_virus_bonus(id);
-}
-
 impl Seat<'_> {
-    /// Include the same starting counters in pre-run and mid-run installs.
-    pub(in crate::runner) fn charged_tool(
-        &self,
-        id: PrintId,
-        site: &Server,
-        retired: Option<&Seen>,
-    ) -> Seen {
-        let mut tool = self.project_install(id, site, retired);
-        install_counters(self, &mut tool, id);
-        tool
-    }
-
     pub(crate) fn host_break_capacity(&self, id: PrintId) -> Option<usize> {
         let mut tool = Seen::default();
-        install_counters(self, &mut tool, id);
+        self.install_counters(&mut tool, id);
         definition(id)?
             .abilities
             .iter()
@@ -214,7 +191,7 @@ impl Seat<'_> {
         if !site.ice.iter().any(|target| target.uid == ice.uid) {
             return None;
         }
-        let mut tool = self.charged_tool(id, site, retired);
+        let mut tool = self.project_install(id, site, retired);
         let purchase = self.buy_for_layer(&mut tool, ice);
         let pass = self.reactive_passage(&tool, ice, self.weaken_pool())?;
         Some(purchase + pass.price.credits)
@@ -330,7 +307,7 @@ impl<'a> Route<'a> {
                     .install
                     .is_none_or(|p| !std::ptr::eq(p, source))
                     .then_some(source);
-                let mut tool = s.charged_tool(id, s.server(site), retired);
+                let mut tool = s.project_install(id, s.server(site), retired);
                 // Earlier purchases on this route can already occupy memory.
                 if let Some(power) = rig::counted_power(id, space) {
                     tool.counters.power = power;

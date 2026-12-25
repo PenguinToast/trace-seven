@@ -332,7 +332,20 @@ impl Seat<'_> {
         let Some(d) = a.id.and_then(definition) else {
             return false;
         };
-        if d.abilities.len() != 1
+        // Keep competing uses of the same copy. A pure charge without
+        // an eligible target doesn't compete with the draw. Check this
+        // menu so the rules determine when the alternative is live.
+        let competing = d.abilities.iter().any(|b| {
+            Some(b.id) != a.ability_id
+                && (!matches!(b.effects(), [Effect::Runner(RunnerEffect::Charge { .. })])
+                    || b.extra.is_some()
+                    || self
+                        .view
+                        .offers
+                        .iter()
+                        .any(|other| other.card == a.card && other.ability_id == Some(b.id)))
+        });
+        if competing
             || !d.triggers.is_empty()
             || !self
                 .rig()

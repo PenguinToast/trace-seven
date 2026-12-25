@@ -51,19 +51,29 @@ impl Seat<'_> {
             .sum()
     }
 
-    fn host_fee(&self, target: PrintId) -> Option<i64> {
-        self.rig()
+    /// The fee is for the host's ability. Restricted trash credits
+    /// cannot pay it. Return the amount needed from the permanent pool.
+    pub(super) fn host_investment_fee(
+        &self,
+        target: PrintId,
+        funds: access::Funding,
+    ) -> Option<i64> {
+        let fee = self
+            .rig()
             .filter(|p| !p.suppressed)
             .filter_map(|p| {
                 let d = rules(p)?;
                 let storage = d.storage.as_ref()?;
-                // Noninstalled cards occupy storage even with no installed children.
-                if p.held.len() >= storage.limit || !storage.permits_print(p.id?, target) {
+                if !p.held.is_empty()
+                    || !p.hosted.is_empty()
+                    || !storage.permits_print(p.id?, target)
+                {
                     return None;
                 }
                 host_cost(d)
             })
-            .min()
+            .min()?;
+        (fee <= funds.cash + funds.temporary).then_some((fee - funds.temporary).max(0))
     }
 
     /// Holding an accessed card denies it without triggering trash effects
@@ -327,13 +337,10 @@ impl Seat<'_> {
             };
             let before = funds.cash;
             let funds = self.enter_root(site, funds)?;
-            let temporary = funds.temporary;
             let triggered = self.trash_hits(true) as i64;
-            let host = self
-                .host_fee(id)
-                .filter(|&fee| fee <= funds.cash + temporary);
+            let host = self.host_investment_fee(id, funds);
             let (fee, damage) = if let Some(fee) = host {
-                ((fee - temporary).max(0), damage)
+                (fee, damage)
             } else if self.tool_trash(face, funds.cards) {
                 (0, damage + triggered + self.damage_on_own_trash(face))
             } else {

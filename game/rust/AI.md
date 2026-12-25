@@ -193,22 +193,38 @@ enough agendas to win. Keep three questions separate.
    future prizes between players, or how long a contest takes.
 
 Use these estimates in the ordinary comparison of legal actions.
+The [budget](ai/src/plans/budget.rs) carries the remaining bank,
+clicks and committed sources through an ordered plan. A payment
+due now uses available money. A later payment can spend intervening
+actions on [withdrawals](ai/src/plans/window/account.rs) or wages.
+Unused clicks expire at the turn boundary. Hosted proceeds from
+success enter the balance only after success and still cost an action
+to withdraw. Compare plans starting on both sides of a proposed
+payment. The opportunity cost is the difference between the best
+remaining plans, including the possibility of switching objectives.
 
 * The [Corp](ai/src/corp/horizon/lane.rs) compares two preparations
   of a scoring remote, starting from up to two held agenda profiles
   or a possible next mandatory draw. Quote the other seat's answers
   after earlier turns spent earning, drawing or splitting those
   actions. Keep an agenda in HQ when a protected fast score is
-  available. For [bare centrals](ai/src/corp/horizon/central.rs)
-  compare the first guard's immediate denial, then a delayed attack
-  if the guards tie. To switch destinations with one click left
-  requires a full estimate of the originally protected prizes.
+  available. The [joint comparison](ai/src/corp/horizon/joint.rs)
+  includes the installation and contingent rez of first layers on
+  HQ and R&D alongside scoring in either order. Paying for one probe
+  can leave the other central exposed or delay a score. A decline
+  preserves the bank but exposes the cards behind the ice. The
+  simultaneous two-central case covers only simple stops. Use the
+  [tactical comparison](ai/src/corp/horizon/central.rs) when the
+  joint forecast cannot price a reply.
 * The [Runner](ai/src/runner/alternatives/strategy.rs) reuses prices
   for the rig and up to five held or drawable tools. Compare the
-  [seven attack schedules](ai/src/runner/alternatives/strategy/schedule.rs)
-  over this turn and the next two. Budget one installation, an
-  optional future draw and a fee for each attack. Count fresh R&D
-  positions once as mandatory draws advance the top. A filtered
+  [ordered attacks](ai/src/runner/alternatives/strategy/schedule.rs)
+  on HQ, R&D and a time-sensitive remote over this turn and the next
+  two. Budget one persistent installation, an optional future draw,
+  recovery and the fees for each attack. Branch on paying a steal fee
+  and on losing a conditional income receipt to an affordable stop.
+  Discount repeat HQ samples. Count fresh R&D positions once as
+  mandatory draws advance the top. A filtered
   draw sees more cards than it adds to the grip. Estimate when the
   Corp can install and rez one new stopper, or activate a single
   identified guard. If the Corp has already chosen among several

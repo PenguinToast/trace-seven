@@ -382,3 +382,608 @@ fn an_installed_unknown_stop_uses_only_the_ice_pool_and_todays_rig() {
         .unwrap();
     assert!(s.runner_forecast(tool, 5., None, false) > s.runner_forecast(attack, 5., None, false));
 }
+
+#[test]
+fn one_persistent_breaker_can_contest_both_hq_and_a_ready_room_only_with_two_funded_passages() {
+    for (bank, tax) in [(3, false), (4, false), (4, true)] {
+        let wall = json!({"id":"ice_wall","rezzed":true});
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":3, "runner":{"credits":bank,"hand":["corroder"]},
+                "corp":{"credits":5,"hand":["project_atlas"]},
+                "servers":[{"id":"hq","ice":[wall]},
+                    {"id":"remote1","ice":[wall],"root":["project_atlas"]},
+                    {"id":"remote2","root":[{"id":"technoco","rezzed":tax}]}]}),
+            &[
+                ("project_atlas", 2),
+                ("ice_wall", 2),
+                ("hedge_fund", 8),
+                ("technoco", 1),
+            ],
+        );
+        p.own = serde_json::from_value(json!({"corroder":1,"sure_gamble":8})).unwrap();
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory.knowledge.remember_public(&[], &["project_atlas"]);
+        let s = Seat::new(&v, &p.memory, p.context());
+        let install = v
+            .offers
+            .iter()
+            .position(|o| o.kind == "play" && o.id == id("corroder").ok())
+            .unwrap();
+        let credit = v.offers.iter().position(|o| o.kind == "credit").unwrap();
+        // Each first step preserves the remote contest individually.
+        // Only an immediate, funded purchase can take *both* prizes
+        // before the Corp can score or move the known HQ card.
+        let buy = s.runner_forecast(install, 5., None, false);
+        let save = s.runner_forecast(credit, 5., None, false);
+        let funded = bank == 4 && !tax;
+        assert_eq!(cost(&v.offers[install]), 2 + i64::from(tax));
+        assert_eq!(buy > save, funded, "{bank} {tax}: {buy:?} {save:?}");
+        if funded {
+            p.apply(p.game.actions()[install].clone());
+            settle(&mut p);
+            super::allocation::attack(&mut p, "remote1");
+            super::allocation::attack(&mut p, "hq");
+            assert_eq!(p.game.runner.points, 4);
+            assert_eq!(p.game.runner.credits, 0);
+        }
+    }
+}
+
+#[test]
+fn a_success_deposit_restores_a_second_contest_only_with_time_to_withdraw_it() {
+    let mut values = vec![];
+    for (payout, clicks, locked) in [
+        (false, 3, false),
+        (true, 3, false),
+        (true, 2, false),
+        (false, 2, false),
+        (true, 3, true),
+        (true, 4, false),
+        (false, 4, false),
+    ] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":clicks,"runner":{"credits":2,"hand":["sure_gamble"]},
+                "corp":{"credits":5,"hand":["project_atlas"]},
+                "rig":if payout{vec!["pennyshaver"]}else{vec![]},
+                "servers":[{"id":"remote1","root":[{"id":"napd_contract",
+                    "counters":{"advancement":1}}]}]}),
+            &[
+                ("project_atlas", 1),
+                ("napd_contract", 1),
+                ("hedge_fund", 8),
+            ],
+        );
+        p.own = serde_json::from_value(json!({"sure_gamble":9})).unwrap();
+        if payout {
+            p.own.insert(id("pennyshaver").unwrap(), 1);
+        }
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        if locked {
+            p.game.corp.identity.id = id("haarpsichord_studios_entertainment_unleashed").unwrap();
+        }
+        if clicks == 4 {
+            let mut current = p.game.corp.deck.pop().unwrap();
+            current.id = id("enhanced_login_protocol").unwrap();
+            p.opponent.insert(id("hedge_fund").unwrap(), 7);
+            p.opponent.insert(current.id, 1);
+            current.faceup = true;
+            p.game.current = Some(
+                serde_json::from_value(
+                    json!({"owner": Corp, "source": current.uid, "remove_on_expiry":false}),
+                )
+                .unwrap(),
+            );
+            p.game.corp.resolving.push(current);
+        }
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory.knowledge.remember_public(&[], &["project_atlas"]);
+        let s = Seat::new(&v, &p.memory, p.context());
+        let entry = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "run" && a.server.as_deref() == Some("hq"))
+            .unwrap();
+        let visit = s.runner_forecast(entry, 5., None, false);
+        values.push(visit);
+        if payout && clicks >= 3 && !locked {
+            super::allocation::attack(&mut p, "hq");
+            assert_eq!(p.game.runner.credits, 2);
+            p.choose(|a| a.kind == "ability" && a.id == id("pennyshaver").ok());
+            settle(&mut p);
+            assert_eq!(p.game.runner.credits, 4);
+            super::allocation::attack(&mut p, "remote1");
+            assert_eq!(p.game.runner.points, 4);
+            assert_eq!(p.game.runner.credits, 0);
+        }
+    }
+    // With two clicks neither the opening nor the following position
+    // can fund the remote. With three, entering HQ forfeits that
+    // opportunity unless success loads the extra, withdrawable credit.
+    assert!(values[1] > values[0], "{values:?}");
+    assert_eq!(values[2], values[3]);
+    // A funded approach cannot override a one-steal-per-turn limit.
+    assert!(values[4] < values[1]);
+    // The first-basic-action surcharge consumes the extra click on
+    // HQ. Charging it again would incorrectly rule out the remote.
+    assert!(values[5] > values[6], "{values:?}");
+}
+
+#[test]
+fn optional_trash_does_not_spend_a_held_install_plus_passage_and_steal_fee() {
+    for (bank, trash) in [(10, false), (11, true)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":3,"runner":{"credits":bank,"hand":["corroder"]},
+                "corp":{"credits":5,"hand":["napd_contract"],"deck":["brain_taping_warehouse"]},
+                "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]}),
+            &[
+                ("napd_contract", 1),
+                ("brain_taping_warehouse", 1),
+                ("hedge_fund", 8),
+                ("ice_wall", 1),
+            ],
+        );
+        p.own = serde_json::from_value(json!({"sure_gamble":8,"corroder":1})).unwrap();
+        p.apply(Action::Run("rd".into()));
+        for _ in 0..32 {
+            if p.game.side == Runner && p.observe().phase == "access" {
+                break;
+            }
+            p.pass();
+        }
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory
+            .knowledge
+            .remember_public(&["brain_taping_warehouse"], &["napd_contract"]);
+        let s = Seat::new(&v, &p.memory, p.context());
+        // Either bank funds the installation and break even after
+        // trashing. Only one still pays the four-credit theft.
+        assert_eq!(s.trash_opportunity(s.credits, 4) > 0., !trash);
+        assert_eq!(p.step().access, Some(if trash { "trash" } else { "leave" }));
+        settle(&mut p);
+        p.choose(|a| a.kind == "play" && a.id == id("corroder").ok());
+        settle(&mut p);
+        super::allocation::attack(&mut p, "hq");
+        assert_eq!(p.game.runner.points, 2);
+    }
+}
+#[test]
+fn a_cold_first_run_reaches_a_fresh_second_card_before_the_visible_guard_can_be_installed() {
+    for growth in [false, true] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":2,"runner":{"credits":3},
+                "corp":{"credits":4,"hand":["ice_wall"],"deck":["hedge_fund","project_atlas"]},
+                "rig":if growth {vec!["conduit"]}else{vec![]}}),
+            &[("project_atlas", 1), ("ice_wall", 1), ("hedge_fund", 9)],
+        );
+        p.own = serde_json::from_value(json!({"sure_gamble":8})).unwrap();
+        if growth {
+            p.own.insert(id("conduit").unwrap(), 1);
+        }
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory
+            .knowledge
+            .remember_public(&["hedge_fund"], &["ice_wall"]);
+        let s = Seat::new(&v, &p.memory, p.context());
+        let start = v
+            .offers
+            .iter()
+            .position(|o| o.kind == "run" && o.server.as_deref() == Some("rd"))
+            .unwrap();
+        let save = v.offers.iter().position(|o| o.kind == "credit").unwrap();
+        let run = s.runner_forecast(start, 5., None, false);
+        let cash = s.runner_forecast(save, 5., None, false);
+        assert_eq!(run > cash, growth, "{run:?} vs {cash:?}");
+        if growth {
+            super::allocation::attack(&mut p, "rd");
+            assert_eq!(p.game.runner.points, 0);
+            p.choose(|o| o.kind == "ability" && o.id == id("conduit").ok());
+            settle(&mut p);
+            assert_eq!(p.game.runner.points, 2);
+        }
+    }
+}
+
+#[test]
+fn cover_a_likely_stop_before_committing_a_held_multiaccess_event() {
+    for barrier in [false, true] {
+        let ice = if barrier { "ice_wall" } else { "enigma" };
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":2,"runner":{"credits":9,
+                "hand":["the_makers_eye","corroder","corroder","corroder"]},
+                "corp":{"credits":5,"deck":["hedge_fund","hedge_fund","project_atlas"]},
+                "servers":[{"id":"rd","ice":[{"id":ice,"rezzed":false}]}]}),
+            &[
+                (ice, 3),
+                ("project_atlas", 3),
+                ("hedge_fund", 8),
+                ("pup", 1),
+            ],
+        );
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert!(s.server("rd").ice[0].print().is_none());
+        let choice = p.pick();
+        assert_eq!(choice.id == id("corroder").ok(), barrier, "{choice:?}");
+        if barrier {
+            p.step();
+            settle(&mut p);
+            assert_eq!(p.step().id, id("the_makers_eye").ok());
+            for _ in 0..64 {
+                if p.game.phase == Phase::Action {
+                    break;
+                }
+                if p.game.side == Runner {
+                    p.step();
+                } else if let Some(a) = p
+                    .game
+                    .actions()
+                    .into_iter()
+                    .find(|a| matches!(a, Action::Rez { .. }))
+                {
+                    p.apply(a);
+                } else {
+                    p.pass();
+                }
+            }
+            assert!(p.game.server("rd").unwrap().ice[0].rezzed);
+            assert_eq!(p.game.runner.points, 2);
+        }
+    }
+}
+
+#[test]
+fn a_second_paid_hq_attack_only_buys_the_unseen_share_of_the_hand() {
+    for extra_card in [false, true] {
+        let mut hand = vec!["project_atlas", "hedge_fund"];
+        if extra_card {
+            hand.push("hedge_fund");
+        }
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":3,"runner":{"credits":5},
+                "rig":["corroder", "hq_interface"],
+                "corp":{"credits":5,"hand":hand,"deck":["brain_taping_warehouse"]},
+                "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]}),
+            &[
+                ("project_atlas", 1),
+                ("hedge_fund", 10),
+                ("ice_wall", 1),
+                ("brain_taping_warehouse", 1),
+            ],
+        );
+        p.own =
+            serde_json::from_value(json!({"sure_gamble":8,"corroder":1,"hq_interface":1})).unwrap();
+        p.apply(Action::Run("rd".into()));
+        for _ in 0..32 {
+            if p.game.side == Runner && p.observe().phase == "access" {
+                break;
+            }
+            p.pass();
+        }
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory
+            .knowledge
+            .remember_public(&["brain_taping_warehouse"], &["project_atlas"]);
+        let s = Seat::new(&v, &p.memory, p.context());
+        // Paying four leaves enough to buy ONE two-card sample.
+        // Two out of two is complete. Two out of three misses
+        // once in three, then the second finds it twice in three.
+        let stake = s
+            .attack_stake(s.server("hq"), id("project_atlas").unwrap())
+            .unwrap()
+            .1;
+        let expected = if extra_card { stake * 2. / 9. } else { 0. };
+        let price = s.trash_opportunity(s.credits, 4);
+        assert!((price - expected).abs() < 1e-9, "{price} vs {expected}");
+    }
+}
+
+#[test]
+fn protect_a_scorable_agenda_run_against_a_random_stop_only_when_the_grip_is_exposed() {
+    for odd in [false, true] {
+        let filler = if odd { "sure_gamble" } else { "corroder" };
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":2,"runner":{"credits":7,"hand":["gordian_blade",filler,filler,filler]},
+                "corp":{"credits":6},
+                "servers":[{"id":"remote1","ice":[{"id":"diviner","rezzed":true}],"root":["project_atlas"]}]}),
+            &[("project_atlas", 1), ("hedge_fund", 8), ("diviner", 1)],
+        );
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        if odd {
+            assert_eq!(p.step().id, id("gordian_blade").ok());
+            settle(&mut p);
+        }
+        assert_eq!(p.step().server.as_deref(), Some("remote1"));
+        settle(&mut p);
+        assert_eq!(p.game.runner.points, 2);
+    }
+}
+
+#[test]
+fn fund_the_break_behind_a_legal_wide_run_over_a_known_miss() {
+    for short in [false, true] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":2,"runner":{"credits":if short {2} else {3},
+                "hand":["the_makers_eye","corroder","corroder"]},
+                "rig":["corroder"],
+                "corp":{"credits":5,"deck":["hedge_fund","hedge_fund","project_atlas"]},
+                "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]}),
+            &[("ice_wall", 1), ("project_atlas", 3), ("hedge_fund", 8)],
+        );
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory.knowledge.remember_public(&["hedge_fund"], &[]);
+        assert!(
+            v.offers
+                .iter()
+                .any(|a| a.kind == "play" && a.id == id("the_makers_eye").ok())
+        );
+        // Playing the event is always legal. Only the break needed
+        // to reach its extra two cards changes the setup nomination.
+        let s = Seat::new(&v, &p.memory, p.context());
+        let mut attacks = crate::runner::preparation::Proposals::default();
+        s.contest_line(None, &crate::Menu::default(), Some(&mut attacks));
+        assert_eq!(
+            attacks.0.iter().any(|p| v.offers[p.first].kind == "credit"),
+            short
+        );
+        if short {
+            assert_eq!(p.step().kind, "credit");
+            settle(&mut p);
+        }
+        assert_eq!(p.step().id, id("the_makers_eye").ok());
+        settle(&mut p);
+        assert_eq!(p.game.runner.points, 2);
+    }
+}
+
+#[test]
+fn saving_a_passage_for_next_turn_only_buys_original_hq_slots_missed_today() {
+    // One action left. A second funded passage is possible next
+    // turn, but the mandatory draw dilutes the original hand.
+    for width in [1, 2] {
+        let mut rig = vec!["corroder"];
+        if width == 2 {
+            rig.push("hq_interface");
+        }
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":2, "runner":{"credits":8}, "rig":rig,
+                "corp":{"credits":5, "hand":["project_atlas","hedge_fund"],
+                        "deck":["brain_taping_warehouse","hedge_fund"]},
+                "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true,
+                    "counters":{"advancement":4}}]}]}),
+            &[
+                ("project_atlas", 1),
+                ("hedge_fund", 2),
+                ("brain_taping_warehouse", 1),
+                ("ice_wall", 1),
+            ],
+        );
+        p.own = serde_json::from_value(json!({"sure_gamble":8,"corroder":1})).unwrap();
+        if width == 2 {
+            p.own.insert(id("hq_interface").unwrap(), 1);
+        }
+        p.game.corp.deck.truncate(2);
+        p.apply(Action::Run("rd".into()));
+        for _ in 0..32 {
+            if p.game.side == Runner && p.observe().phase == "access" {
+                break;
+            }
+            p.pass();
+        }
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory
+            .knowledge
+            .remember_public(&["brain_taping_warehouse"], &[]);
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.return_crossing(s.server("hq")).unwrap().credits, 4);
+        let stake = s
+            .attack_stake(s.server("hq"), id("project_atlas").unwrap())
+            .unwrap()
+            .1;
+        // One of three unknown slots is worth points. Only the
+        // remaining HQ slot can be newly accessed with chance 1/3.
+        let expected = if width == 1 { stake / 9. } else { 0. };
+        let price = s.trash_opportunity(s.credits, 4);
+        assert!((price - expected).abs() < 1e-9, "{price} vs {expected}");
+    }
+}
+
+#[test]
+fn only_a_held_first_tag_install_reaches_the_winning_third_card_now() {
+    for held in [false, true] {
+        let last = if held {
+            "manuel_lattes_de_moura"
+        } else {
+            "corroder"
+        };
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":1, "rig":["eru_ayase_pessoa"],
+                "runner":{"identity":"sebastiao_souza_pessoa_activist_organizer",
+                          "credits":3,"hand":["corroder","corroder",last]},
+                "corp":{"credits":8,"hand":["hedge_fund"],"deck":["hedge_fund","hedge_fund","project_atlas"]},
+                "servers":[{"id":"rd","ice":[{"id":"wall_of_static","rezzed":true}]}]}),
+            &[
+                ("project_atlas", 1),
+                ("hedge_fund", 11),
+                ("wall_of_static", 1),
+            ],
+        );
+        p.game.runner.points = p.game.goal - 2;
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory
+            .knowledge
+            .remember_public(&["hedge_fund", "hedge_fund", "project_atlas"], &[]);
+        let s = Seat::new(&v, &p.memory, p.context());
+        let via = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "ability" && a.id == id("eru_ayase_pessoa").ok())
+            .unwrap();
+        let value = s.runner_forecast(via, 0., None, false);
+        // The first two are retained misses. Only an installation
+        // before the breach can widen today's last available attack.
+        assert_eq!(value > crate::plans::Value::new(100.), held, "{value:?}");
+        if held {
+            assert_eq!(p.step().id, id("eru_ayase_pessoa").ok());
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+        }
+    }
+}
+
+#[test]
+fn the_final_draw_keeps_an_extra_card_only_if_discard_can_buy_the_same_breaker() {
+    for full in [false, true] {
+        let mut hand = vec!["the_makers_eye"; if full { 4 } else { 3 }];
+        hand.push("corroder");
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":1, "runner":{
+                   "identity":"magdalene_keino_chemutai_cryptarchitect", "credits":4,
+                   "hand":hand, "deck":["sure_gamble"]},
+                "corp":{"credits":5,"hand":[],"deck":["project_atlas"]},
+                "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]}),
+            &[("ice_wall", 1), ("project_atlas", 2), ("hedge_fund", 7)],
+        );
+        let first = p.step();
+        assert_eq!(first.kind, if full { "draw" } else { "play" }, "{first:?}");
+        settle(&mut p);
+        if full {
+            p.apply(Action::EndTurn);
+            assert_eq!(p.step().id, id("corroder").ok());
+            assert_eq!(p.step().id, id("corroder").ok());
+        }
+        assert_eq!(p.game.runner.credits, 2);
+        assert_eq!(p.game.runner.hand.len(), if full { 5 } else { 3 });
+        assert!(p.observe().rig.iter().any(|p| p.id == id("corroder").ok()));
+    }
+}
+
+#[test]
+fn one_discard_install_can_preserve_two_complementary_breakers() {
+    let mut p = super::historical_damage::listed_position(
+        json!({"clicks":0, "runner":{
+            "identity":"magdalene_keino_chemutai_cryptarchitect", "credits":8,
+            "hand":["euler","revolver","the_makers_eye","the_makers_eye",
+                "the_makers_eye","sure_gamble","sure_gamble"]},
+            "servers":[
+                {"id":"rd","ice":[{"id":"enigma","rezzed":true}]},
+                {"id":"hq","ice":[{"id":"neural_katana","rezzed":true}]}]}),
+        &[("enigma", 1), ("neural_katana", 1), ("project_atlas", 3)],
+    );
+    p.apply(Action::EndTurn);
+    let selected = p.step().id.unwrap();
+    let breakers = [id("euler").unwrap(), id("revolver").unwrap()];
+    assert!(breakers.contains(&selected));
+    assert!(!breakers.contains(&p.step().id.unwrap()));
+    assert_eq!(p.step().id, Some(selected));
+    assert!(
+        p.game
+            .runner
+            .hand
+            .iter()
+            .any(|p| breakers.contains(&p.id) && p.id != selected)
+    );
+    assert!(p.game.rig.iter().any(|p| p.id == selected));
+}
+
+#[test]
+fn preparing_a_steal_spends_the_previous_deposit_before_earning_a_new_one() {
+    let mut p = super::historical_damage::listed_position(
+        json!({"clicks":3, "runner":{"credits":0},
+               "rig":[{"id":"pennyshaver","counters":{"credit":3}}],
+               "servers":[{"id":"remote1", "root":["napd_contract"]}]}),
+        &[("napd_contract", 1), ("hedge_fund", 8)],
+    );
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    let v = p.observe();
+    p.memory.knowledge.observe(&v, ARCHITECT, true);
+    let s = Seat::new(&v, &p.memory, p.context());
+    let withdrawal = v
+        .offers
+        .iter()
+        .position(|o| o.id == id("pennyshaver").ok() && o.kind == "ability")
+        .unwrap();
+    let mut attacks = crate::runner::preparation::Proposals::default();
+    s.contest_line(None, &crate::Menu::default(), Some(&mut attacks));
+    assert!(attacks.0.iter().any(|p| p.first == withdrawal));
+    let a = &v.offers[withdrawal];
+    assert!(crate::runner::investment::limited_payout(a));
+    let spent = s.withdrawal_remnant(a, 1).unwrap();
+    let second = s.with_rig(
+        s.balances(),
+        &[a.card.as_deref().unwrap()],
+        Some(&spent),
+        |next| {
+            let tl = next.runner_timeline(0, 1);
+            tl.earn(tl.success(tl.start()), 1).unwrap().cash
+        },
+    );
+    assert_eq!(second, 2);
+    p.apply(p.game.actions()[withdrawal].clone());
+    settle(&mut p);
+    super::allocation::attack(&mut p, "remote1");
+    assert_eq!(p.game.runner.credits, 0);
+    p.choose(|o| o.id == id("pennyshaver").ok() && o.kind == "ability");
+    settle(&mut p);
+    assert_eq!(i64::from(p.game.runner.credits), second);
+}
+
+#[test]
+fn an_event_and_its_destination_toll_both_debit_the_pre_access_bank() {
+    for (source, rebate) in [("legwork", 0), ("dirty_laundry", 5)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":2,"runner":{"credits":7,"hand":[source,"corroder","corroder","corroder"]},
+            "corp":{"identity":"earth_station_sea_headquarters","hand":["napd_contract"]}}),
+            &[("napd_contract", 1), ("hedge_fund", 8)],
+        );
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory.knowledge.remember_public(&[], &["napd_contract"]);
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let event = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.id == id(source).ok())
+            .unwrap();
+        let mut quote = None;
+        seat.quote_offer(event, "hq", 0, crate::runner::Launch::Now, Some(&mut quote));
+        assert_eq!(quote.unwrap().wallet.cash, 4);
+        p.choose(|a| a.kind == "play" && a.id == id(source).ok());
+        let choose_server = p
+            .observe()
+            .offers
+            .iter()
+            .any(|a| a.pick_purpose == Some("run"));
+        if source == "dirty_laundry" {
+            assert!(choose_server);
+        }
+        if choose_server {
+            p.choose(|a| a.pick_purpose == Some("run") && a.mode.as_deref() == Some("hq"));
+        }
+        let mut payment = p.observe();
+        assert_eq!(p.game.runner.credits, 5);
+        assert!(
+            payment
+                .offers
+                .iter()
+                .all(|a| a.server.as_deref() == Some("hq"))
+        );
+        payment.offers.reverse();
+        let selected = crate::decide(&payment, &p.memory, p.context()).unwrap();
+        assert_eq!(payment.offers[selected.index].answer, Some(true));
+        assert_eq!(p.step().answer, Some(true));
+        assert_eq!(p.game.runner.credits, 4);
+        settle(&mut p);
+        assert_eq!(p.game.runner.points, 2);
+        assert_eq!(p.game.runner.credits, rebate);
+    }
+}

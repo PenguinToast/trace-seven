@@ -105,13 +105,16 @@ impl Seat<'_> {
     /// destination decides success. Both neutral outcomes still allow access.
     pub(crate) fn projected_success(&self) -> Option<&str> {
         let run = self.view.run.as_ref()?;
-        if run.prevent_success || self.success_blocked(&run.server) {
+        let reached = self
+            .redirected(&run.server, run.source)
+            .map_or(run.server.as_str(), |s| s.id());
+        if run.prevent_success || self.success_blocked(reached) {
             return None;
         }
         if let Some(target) = run.instruction.and_then(|r| r.success_server) {
             return (!self.success_blocked(target.id())).then_some(target.id());
         }
-        Some(&run.server)
+        Some(reached)
     }
 
     pub(super) fn mark_breach(&self) -> Option<usize> {

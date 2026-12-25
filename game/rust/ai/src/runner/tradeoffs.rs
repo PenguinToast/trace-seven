@@ -176,6 +176,27 @@ impl Seat<'_> {
         increments.max().unwrap_or_default()
     }
 
+    /// A solvent transaction needs its *opening* balance as well as a
+    /// spare click. Compare a receipt with the other visible ways to
+    /// reach that balance, including faster installed withdrawals.
+    pub(super) fn funding_tempo(&self, cash: i64, clicks: i64) -> i64 {
+        if self.level != ARCHITECT || cash <= self.credits + 1 || clicks <= 0 {
+            return 0;
+        }
+        let used = (self.clicks - clicks).max(1);
+        self.options()
+            .purchases
+            .iter()
+            .filter(|p| p.gain > 0 && clicks >= p.clicks && cash >= p.cash)
+            .map(|p| {
+                (used..(p.cash - self.credits).min(4))
+                    .take_while(|&n| self.contest_bank(n) < p.cash)
+                    .count() as i64
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
     /// Compare the earliest funded play with and without this payment.
     /// Allow spare clicks to earn credits, but reserve the play's own
     /// clicks together, including the attack after a breaker install.
@@ -247,6 +268,30 @@ impl Seat<'_> {
             })
             .fold(0., f64::max);
         (price - avoided).max(0.)
+    }
+
+    /// Price time spent on a break in the same units as the basic
+    /// actions it displaces. Without a productive draw, held play or
+    /// click ability, additional preparation is just banking credits.
+    /// Other attacks still compete on their own merits.
+    pub(super) fn break_click_price(&self, cash: i64, clicks: i64) -> f64 {
+        let r = &self.view.runner;
+        if clicks <= 0
+            || self.level != ARCHITECT
+            || self.corp()
+            || r.deck > 0 && r.draw_limit != Some(0)
+            || r.hand_size > 0
+            || self.click_repayment(1) > 0
+            || !self.view.offers.iter().any(|a| a.kind == "credit")
+            || self
+                .view
+                .offers
+                .iter()
+                .any(|a| a.click_cost > 0 && !matches!(a.kind, "credit" | "run"))
+        {
+            return clicks as f64;
+        }
+        self.cash_price(cash + clicks, clicks)
     }
 
     /// The regular money paid to clear a tag competes for the same

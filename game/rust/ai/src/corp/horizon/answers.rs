@@ -4,7 +4,9 @@ use super::*;
 use trace7_rules::cards::Target;
 
 struct Funding {
+    id: PrintId,
     run_event: bool,
+    route: Option<Guard>,
     before_install: bool,
     setup: i64,
     price: i64,
@@ -53,14 +55,22 @@ pub(super) struct Answers {
 }
 
 impl Answers {
-    pub(super) fn new(seat: &Seat<'_>, list: &List, room: &Server, change: Layer<'_>) -> Self {
+    pub(super) fn new(
+        seat: &Seat<'_>,
+        list: &List,
+        room: &Server,
+        change: Layer<'_>,
+        rez: i64,
+        spent: Option<PrintId>,
+    ) -> Self {
         let mut events = Vec::new();
         for &id in list.keys().filter(|id| id.card().kind == Kind::Event) {
             let Some(d) = definition(id) else {
                 continue;
             };
+            let bypass = d.run_notes.automatic.is_some() || !d.run_notes.bypasses.is_empty();
             let (gain, before_install) = if let Some(step) = d.play_runs().next()
-                && step.run.credits > 0
+                && (step.run.credits > 0 || bypass)
                 && match step.run.target {
                     Target::Any => true,
                     Target::Remote => remote(room),
@@ -77,15 +87,46 @@ impl Answers {
             } else {
                 continue;
             };
-            let held = seat.memory.knowledge.held(id.name());
-            let copies = seat.memory.knowledge.possible(seat.opponent, id.name()) as usize;
+            let used = usize::from(spent == Some(id));
+            let held = seat
+                .memory
+                .known_hand()
+                .iter()
+                .filter(|&&p| p == id)
+                .take(used + 1)
+                .count()
+                > used;
+            let copies = usize::from(seat.memory.knowledge.possible(seat.opponent, id.name()))
+                .saturating_sub(used);
             if copies > 0 || held {
+                // A route event changes which encounters spend resources.
+                // Use the same purchase and bypass ordering as a central run.
+                let mut price = i64::from(id.card().cost.unwrap_or_default());
+                let route = if bypass {
+                    let outer = match change {
+                        Layer::Current => None,
+                        Layer::Outside(ice) => Some(ice),
+                        _ => continue,
+                    };
+                    let Some(fee) = seat
+                        .view
+                        .opening_run_price(id, outer.map(|_| room.id.as_str()))
+                    else {
+                        continue;
+                    };
+                    price = fee;
+                    Some(seat.guard_for_run_after(room, rez, id, outer))
+                } else {
+                    None
+                };
                 events.push(Funding {
+                    id,
                     run_event: id.card().has_subtype("run"),
                     before_install,
                     setup: i64::from(trace7_rules::printed_play_clicks(id))
                         - i64::from(!before_install),
-                    price: i64::from(id.card().cost.unwrap_or_default()),
+                    price,
+                    route,
                     gain,
                     held,
                     copies,
@@ -105,6 +146,17 @@ impl Answers {
             groups,
             last: [0; 4],
         }
+    }
+
+    /// A revealed entry can carry its real fee and consumed copy
+    /// into the next attack.
+    pub(super) fn known_entries(
+        &self,
+    ) -> impl Iterator<Item = (PrintId, Guard, i64, i64, i64)> + '_ {
+        self.events
+            .iter()
+            .filter(|e| e.held)
+            .filter_map(|e| Some((e.id, e.route?, e.setup, e.price, e.gain)))
     }
 
     // Return true if all the required cards are known to be held.
@@ -210,6 +262,11 @@ impl Answers {
                 continue;
             }
             for (i, event) in self.events.iter().enumerate() {
+                // This quote includes the installed rig only. Do not reuse
+                // its bypass after adding a hypothetical breaker or host.
+                if event.route.is_some() && tool.is_some() {
+                    continue;
+                }
                 if !alternatives.iter().any(|&(guard, price)| {
                     // The event's fee must come from the bank. An
                     // unrestricted payout can then pay setup. Only
@@ -224,7 +281,9 @@ impl Answers {
                         ..*attack
                     };
                     funded.affordable(
-                        if event.run_event {
+                        if let Some(route) = event.route {
+                            route
+                        } else if event.run_event {
                             via.unwrap_or(guard)
                         } else {
                             guard
@@ -290,6 +349,291 @@ mod tests {
     use super::*;
     use crate::tests::position;
     use trace7_rules::{Side::Corp, id};
+
+    #[test]
+    fn one_bypass_opens_a_single_funded_guard_but_not_two() {
+        let mut v = position(Corp, "action");
+        v.corp.credits = 10;
+        v.runner.hand_size = 3;
+        v.runner.deck = 7;
+        v.runner.credits = 4;
+        let pool = List::from([(id("inside_job").unwrap(), 1)]);
+        let memory = Memory::default();
+        let seat = Seat::new(
+            &v,
+            &memory,
+            Context {
+                level: ARCHITECT,
+                practice: true,
+                opponent: Some(&pool),
+                ..Default::default()
+            },
+        );
+        let mut wall = Seen {
+            id: Some(id("palisade").unwrap()),
+            uid: "inner".into(),
+            ..Default::default()
+        };
+        let room = Server {
+            id: "remote1".into(),
+            ice: vec![wall.clone()],
+            ..Default::default()
+        };
+        let prize = Seen {
+            id: Some(id("offworld_office").unwrap()),
+            ..Default::default()
+        };
+        wall.uid = "outer".into();
+        assert!(seat.contest_risk(&room, Layer::Current, 10, &prize) > 0.);
+        assert_eq!(
+            seat.reveal_risk(&room, Layer::Outside(&wall), 10, 0, &prize),
+            0.
+        );
+    }
+
+    #[test]
+    fn a_single_hosted_charge_can_ignore_the_corps_optional_draw_and_shuffle() {
+        let mut v = position(Corp, "action");
+        v.runner.hand_size = 4;
+        v.runner.deck = 6;
+        v.runner.credits = 4;
+        v.corp.credits = 24;
+        let pool = List::from([(id("botulus").unwrap(), 1)]);
+        let memory = Memory::default();
+        let seat = Seat::new(
+            &v,
+            &memory,
+            Context {
+                level: ARCHITECT,
+                practice: true,
+                opponent: Some(&pool),
+                ..Default::default()
+            },
+        );
+        let prize = Seen {
+            id: Some(id("offworld_office").unwrap()),
+            ..Default::default()
+        };
+        let mut room = Server {
+            id: "remote1".into(),
+            ..Default::default()
+        };
+        for uid in ["inner", "outer"] {
+            room.ice.push(Seen {
+                id: Some(id("sleipnir").unwrap()),
+                uid: uid.into(),
+                ..Default::default()
+            });
+            let risk = seat.reveal_risk(&room, Layer::Current, 24, 0, &prize);
+            assert_eq!(risk > 0., room.ice.len() == 1);
+        }
+    }
+
+    #[test]
+    fn a_host_lost_before_the_first_runner_click_cannot_cover_a_score() {
+        let mut v = position(Corp, "action");
+        v.active = Corp;
+        let mut virus = Seen {
+            id: Some(id("parasite").unwrap()),
+            ..Default::default()
+        };
+        virus.counters.virus = 1;
+        let mut room = Server {
+            id: "remote1".into(),
+            ice: vec![Seen {
+                id: Some(id("enigma").unwrap()),
+                uid: "wall".into(),
+                rezzed: true,
+                subs: trace7_rules::observation::row::printed_rows(id("enigma").unwrap(), None),
+                strength: Some(1),
+                hosted: vec![virus],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let memory = Memory::default();
+        let s = Seat::new(
+            &v,
+            &memory,
+            Context {
+                level: ARCHITECT,
+                ..Default::default()
+            },
+        );
+        let prize = id("offworld_office").unwrap();
+        let reaches =
+            |room: &Server| s.can_contest(room, prize, s.coverage_with(room, 8, Layer::Current));
+        assert!(reaches(&room));
+        assert!(!s.host_expires(&room.ice[0], true));
+        room.ice[0].strength = Some(2);
+        assert!(!reaches(&room));
+    }
+
+    #[test]
+    fn pay_one_bioroid_to_save_clicks_for_a_later_row() {
+        let mut v = position(Corp, "action");
+        v.corp.credits = 12;
+        v.runner.credits = 7;
+        let face = |print: &str| Seen {
+            id: Some(id(print).unwrap()),
+            subs: trace7_rules::observation::row::printed_rows(id(print).unwrap(), None),
+            uid: print.into(),
+            ..Default::default()
+        };
+        let room = Server {
+            id: "remote1".into(),
+            ice: vec![face("tollbooth"), face("eli_1_0")],
+            ..Default::default()
+        };
+        let memory = Memory::default();
+        let ctx = Context {
+            level: ARCHITECT,
+            ..Default::default()
+        };
+        let prize = id("offworld_office").unwrap();
+        for (print, crosses) in [("always_be_running", false), ("corroder", true)] {
+            v.rig.push(face(print));
+            let seat = Seat::new(&v, &memory, ctx);
+            let guard = seat.coverage_with(&room, 12, Layer::Current);
+            assert_eq!(seat.can_contest(&room, prize, guard), crosses, "{guard:?}");
+            if crosses {
+                assert!(
+                    guard
+                        .passages()
+                        .any(|(clicks, cash)| clicks == 2 && (cash - 7.).abs() < 1e-9),
+                    "{guard:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn removal_answers_a_credit_threshold_but_not_two_separate_guards() {
+        let mut v = position(Corp, "action");
+        v.corp.credits = 8;
+        v.runner.credits = 4;
+        v.runner.hand_size = 3;
+        v.runner.deck = 7;
+        let card = id("arruaceiras_crew").unwrap();
+        let memory = Memory::default();
+        let pool = List::from([(card, 1)]);
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            opponent: Some(&pool),
+            ..Default::default()
+        };
+        let mut wall = Seen {
+            id: Some(id("whitespace").unwrap()),
+            uid: "first".into(),
+            ..Default::default()
+        };
+        let room = Server {
+            id: "remote1".into(),
+            ice: vec![wall.clone()],
+            ..Default::default()
+        };
+        let prize = Seen {
+            id: Some(id("offworld_office").unwrap()),
+            ..Default::default()
+        };
+        let seat = Seat::new(&v, &memory, ctx);
+        assert!(seat.coverage_with(&room, 8, Layer::Current).stop);
+        assert!(seat.contest_risk(&room, Layer::Current, 8, &prize) > 0.);
+        v.rig.push(Seen {
+            id: Some(card),
+            uid: "crew".into(),
+            ..Default::default()
+        });
+        wall.uid = "second".into();
+        let seat = Seat::new(&v, &memory, ctx);
+        let answer = seat.coverage_with(&room, 8, Layer::Current);
+        assert!(!answer.stop);
+        assert_eq!(answer.toll, 2);
+        assert!(seat.coverage_with(&room, 8, Layer::Outside(&wall)).stop);
+    }
+
+    #[test]
+    fn a_public_run_strength_bonus_opens_a_fixed_strength_lock() {
+        let mut v = position(Corp, "action");
+        v.corp.credits = 8;
+        let mut room = Server {
+            id: "remote1".into(),
+            ice: vec![Seen {
+                id: Some(id("lotus_field").unwrap()),
+                uid: "wall".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let memory = Memory::default();
+        let ctx = Context {
+            level: ARCHITECT,
+            ..Default::default()
+        };
+        for (print, stop) in [("yog_0", true), ("net_ready_eyes", false)] {
+            v.rig.push(Seen {
+                id: Some(id(print).unwrap()),
+                uid: print.into(),
+                ..Default::default()
+            });
+            let seat = Seat::new(&v, &memory, ctx);
+            for lane in ["remote1", "hq"] {
+                room.id = lane.into();
+                assert_eq!(seat.coverage_with(&room, 8, Layer::Current).stop, stop);
+            }
+        }
+    }
+
+    #[test]
+    fn power_answers_a_planned_rez_on_either_lane_only_while_it_lasts() {
+        let mut v = position(Corp, "action");
+        v.corp.credits = 16;
+        v.runner.hand_size = 3;
+        v.runner.deck = 7;
+        v.runner.credits = 10;
+        let card = id("d4v1d").unwrap();
+        let memory = Memory::default();
+        let pool = List::from([(card, 1)]);
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            opponent: Some(&pool),
+            ..Default::default()
+        };
+        let mut outer = Seen {
+            id: Some(id("tollbooth").unwrap()),
+            uid: "inner".into(),
+            ..Default::default()
+        };
+        let mut room = Server {
+            id: "remote1".into(),
+            ice: vec![outer.clone()],
+            ..Default::default()
+        };
+        let prize = Seen {
+            id: Some(id("offworld_office").unwrap()),
+            ..Default::default()
+        };
+        let seat = Seat::new(&v, &memory, ctx);
+        assert!(seat.contest_risk(&room, Layer::Current, 16, &prize) > 0.);
+        let mut breaker = Seen {
+            id: Some(card),
+            uid: "tool".into(),
+            ..Default::default()
+        };
+        breaker.counters.power = 1;
+        v.rig.push(breaker);
+        outer.uid = "outer".into();
+        let seat = Seat::new(&v, &memory, ctx);
+        for lane in ["remote1", "hq"] {
+            room.id = lane.into();
+            let single = seat.coverage_with(&room, 16, Layer::Current);
+            assert!(!single.stop);
+            assert_eq!(single.toll, 3);
+            assert!(seat.coverage_with(&room, 16, Layer::Outside(&outer)).stop);
+        }
+    }
 
     #[test]
     fn economy_can_pay_a_later_install_but_needs_its_own_buy_in_first() {

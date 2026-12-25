@@ -11,6 +11,28 @@ pub(super) fn draw_charge(a: &trace7_rules::cards::Ability) -> bool {
     matches!(a.cost, Cost::ClickPower(_)) && matches!(a.effects(), [Effect::Draw(2..)])
 }
 
+impl Seat<'_> {
+    pub(super) fn protects_cybernetics(&self) -> bool {
+        self.rig().any(|p| {
+            !p.suppressed
+                && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::ProtectCybernetics))
+        })
+    }
+
+    /// This persistent prevention changes the purchase price in grip.
+    /// Leave expendable shields for the following approach and reply.
+    pub(super) fn install_damage(&self, id: PrintId) -> i64 {
+        use trace7_rules::cards::{Event, effects};
+        effects(id, Event::Installed)
+            .map(|e| match e {
+                Effect::Damage(_, n) => i64::from(n),
+                Effect::CyberneticDamage(_, n) if !self.protects_cybernetics() => i64::from(n),
+                _ => 0,
+            })
+            .sum()
+    }
+}
+
 fn offers_tag(d: &Definition) -> bool {
     d.abilities.iter().any(|a| {
         a.effects()
@@ -196,7 +218,7 @@ impl Seat<'_> {
             return score;
         }
         if a.pick_purpose == Some("discard")
-            && let Some(score) = self.end_turn_install(a)
+            && let Some(score) = self.discard_install_bid(a)
         {
             return score;
         }
@@ -818,13 +840,7 @@ impl Seat<'_> {
             bonuses::{Balance, Spend},
             effects,
         };
-        let on_install: usize = effects(id, Event::Installed)
-            .filter_map(|e| match e {
-                Effect::Damage(_, n) => Some(usize::from(n)),
-                Effect::CyberneticDamage(_, n) => Some(usize::from(n)),
-                _ => None,
-            })
-            .sum();
+        let on_install = self.install_damage(id) as usize;
         if on_install > 0 && on_install >= self.hand.len() {
             return 0;
         }
@@ -900,15 +916,12 @@ impl Seat<'_> {
                     .basic_draw_reward
                 })
                 .unwrap_or(0);
-            let extra = d
-                .modifiers
-                .iter()
-                .any(|m| matches!(m, Modifier::BasicDraw(1..)));
-            if bonus > 0 || extra {
-                let stack = self.view.runner.deck;
-                let clicks = if extra { stack / 2 } else { stack };
-                return if clicks > price + 1 {
-                    self.priced(if extra { 85 } else { 76 }, price)
+            if let Some(value) = self.basic_draw_install(d, price) {
+                return value;
+            }
+            if bonus > 0 {
+                return if self.view.runner.deck > price + 1 {
+                    self.priced(76, price)
                 } else {
                     0
                 };
@@ -1614,6 +1627,12 @@ impl Seat<'_> {
             .iter()
             .any(|m| matches!(m, Modifier::FirstProgramDiscount(_)));
         let draw = d.ai.iter().any(|h| matches!(h, Hint::ExtraDraw));
+        if hard
+            && draw
+            && let Some(value) = self.basic_draw_install(d, cost(a))
+        {
+            return Some(value);
+        }
         let score = if access {
             if easy {
                 39

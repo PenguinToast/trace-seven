@@ -2,7 +2,8 @@
 //! resources. A branch spends a private copy of the balances. No
 //! hypothetical choice changes the underlying observation or memory.
 use super::*;
-use trace7_rules::cards::{CorpEffect, Event, effects, orders::Rule};
+use crate::encounter::hq_rez;
+use trace7_rules::cards::{CorpEffect, Event, effects};
 
 pub(super) fn click_refund(d: &Definition) -> Option<(i64, u8)> {
     d.ai.iter().find_map(|h| match *h {
@@ -100,7 +101,7 @@ impl<'a> Route<'a> {
                 temporary: live.map_or(0, |r| r.credits) + accounts.ordinary,
                 clicks: actor.clicks,
                 hand: actor.hand.len() as i64,
-                corp: view.corp.credits,
+                corp: actor.opening_bank(),
                 hq: view.corp.hand_size,
             },
             ahead: live.map_or(site.ice.len(), |r| r.ice_ahead),
@@ -139,6 +140,7 @@ impl<'a> Route<'a> {
         let mut clicks = 1;
         let mut cash = 0;
         if let Some(source) = self.via
+            && source.card().kind != Kind::Event
             && let Some(alt) = self.actor.alternate(source)
             && alt.entry.id() == self.site.id
         {
@@ -166,9 +168,10 @@ impl<'a> Route<'a> {
                     offered.map_or_else(|| i64::from(source.card().cost.unwrap_or_default()), cost);
                 clicks = offered.map_or_else(
                     || {
-                        1 - definition(source)
-                            .and_then(|d| d.play_runs().next())
-                            .map_or(0, |step| i64::from(step.click_refund()))
+                        crate::play_clicks(source)
+                            - definition(source)
+                                .and_then(|d| d.play_runs().next())
+                                .map_or(0, |step| i64::from(step.click_refund()))
                     },
                     runs::entry_clicks,
                 );
@@ -179,12 +182,10 @@ impl<'a> Route<'a> {
                 self.left.temporary += i64::from(run.credits);
             }
         }
-        let (entry, extra) = runs::entry_fees(
-            view,
-            self.site,
-            first,
-            self.via.is_none() && !self.used_basic,
-        );
+        let (entry, extra) = match self.via {
+            Some(id) => runs::card_fees(view, self.site, id, first),
+            None => runs::entry_fees(view, self.site, first, !self.used_basic),
+        };
         cash += entry;
         clicks += extra;
         if self.via.is_none() {
@@ -412,6 +413,7 @@ impl Seat<'_> {
             unbroken: route.unbroken,
             risk: 0,
             anonymous: 0,
+            discard_stop: 0.,
             clicks: route.left.clicks,
             credits: route.left.cash + route.left.temporary,
             corp_credits: route.left.corp,
@@ -485,7 +487,7 @@ impl Seat<'_> {
         route
             .replies(&pool)
             .filter_map(responses::Reply::payment)
-            .filter(|r| !r.keep && responses::on_rez(r.id).is_some())
+            .filter(|r| !r.keep && hq_rez(r.id).is_some())
             .any(|r| {
                 route
                     .step(Some(r))
