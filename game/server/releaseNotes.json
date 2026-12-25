@@ -2231,5 +2231,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot can save credits by letting a trace succeed if it can still trash the card it ran for."
     ]
+  },
+  {
+    "id": "hard-skirmish-second-server",
+    "title": "Defending a second server",
+    "changes": [
+      "In Hard Skirmish, the Corp bot can set aside credits to defend a second server in case you switch targets after it stops your first run."
+    ]
   }
 ]

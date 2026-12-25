@@ -185,7 +185,7 @@ impl Seat<'_> {
     }
 
     /// Cash required beyond restricted accounts for one known target.
-    fn removal_cash(&self, target: &Seen) -> Option<i64> {
+    pub(crate) fn removal_cash(&self, target: &Seen) -> Option<i64> {
         let id = target.print()?;
         let mut price = (self.trash_price(target, id, true)? - self.trash_credits(id, true)).max(0);
         // A visible tool or host can replace the basic trash payment.

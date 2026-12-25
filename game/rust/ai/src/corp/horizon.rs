@@ -302,6 +302,7 @@ impl Seat<'_> {
             funding: self.run_funding(room) - text.map_or(0, |d| self.access_and_steal(room, d)),
         };
         let launch = defense::Launch {
+            prior_rez: 0,
             grip: attack.grip + draws as i64,
             event: false,
         };

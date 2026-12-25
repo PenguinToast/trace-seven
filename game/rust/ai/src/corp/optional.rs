@@ -21,8 +21,7 @@ fn rewards_hq(card: &Seen) -> bool {
     }
 
     // More power is only valuable up to this copy's printed access cap.
-    crate::runner::charges_rd_on_hq(id)
-        && card.counters.power < crate::runner::access_limit(id, true)
+    crate::runner::rd_charge(id, card.counters.power) > 0
 }
 
 impl Seat<'_> {

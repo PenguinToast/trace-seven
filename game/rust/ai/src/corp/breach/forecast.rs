@@ -20,33 +20,7 @@ impl Exposure {
     }
 
     fn expect(&mut self, possible: &[(usize, Self)], hand: usize, deck: usize) {
-        if hand == 0 || possible.is_empty() {
-            return;
-        }
-        let size = hand + deck;
-        let mix = |get: fn(&Self) -> f64| {
-            let floor = get(self);
-            let mut choices: Vec<_> = possible
-                .iter()
-                .filter(|(_, entry)| get(entry) > floor)
-                .collect();
-            choices.sort_by(|a, b| get(&b.1).total_cmp(&get(&a.1)));
-            let mut value = floor;
-            let mut miss = 1.;
-            let mut pool = size;
-            for &(n, row) in choices {
-                let prev = miss;
-                for _ in 0..n.min(pool) {
-                    miss *= pool.saturating_sub(hand) as f64 / pool as f64;
-                    pool -= 1;
-                }
-                value += (get(&row) - floor) * (prev - miss);
-                if miss == 0. {
-                    break;
-                }
-            }
-            value
-        };
+        let mix = |get: fn(&Self) -> f64| strongest(get(self), possible, hand, deck, get);
         *self = Self {
             distinct: mix(|e| e.distinct),
             hit: mix(|e| e.hit),
@@ -55,21 +29,154 @@ impl Exposure {
     }
 }
 
-#[derive(Default, Clone, Copy)]
-struct Setup {
-    price: i64,
-    clicks: usize,
-    gift: i64,
-    event: Option<usize>,
-    once: bool,
-    retired: Option<usize>,
+/// An unknown grip can contain several options. Count the strongest
+/// available one once, with the same draw odds across all destinations.
+pub(super) fn best_available(
+    floor: f64,
+    possible: &[(usize, f64)],
+    hand: usize,
+    deck: usize,
+) -> f64 {
+    strongest(floor, possible, hand, deck, |v| *v)
 }
 
-struct Attack<'a, 'v> {
+fn strongest<T>(
+    floor: f64,
+    possible: &[(usize, T)],
+    hand: usize,
+    deck: usize,
+    get: fn(&T) -> f64,
+) -> f64 {
+    if hand == 0 || possible.is_empty() {
+        return floor;
+    }
+    let mut choices: Vec<_> = possible
+        .iter()
+        .filter(|(_, entry)| get(entry) > floor)
+        .collect();
+    choices.sort_by(|a, b| get(&b.1).total_cmp(&get(&a.1)));
+    let mut value = floor;
+    let mut miss = 1.;
+    let mut pool = hand + deck;
+    for &(n, ref row) in choices {
+        let prev = miss;
+        for _ in 0..n.min(pool) {
+            miss *= pool.saturating_sub(hand) as f64 / pool as f64;
+            pool -= 1;
+        }
+        value += (get(row) - floor) * (prev - miss);
+        if miss == 0. {
+            break;
+        }
+    }
+    value
+}
+
+#[derive(Default, Clone, Copy)]
+pub(super) struct Setup {
+    /// Installing during an encounter can be clickless but still spends a card.
+    pub(super) spends_card: bool,
+    pub(super) price: i64,
+    pub(super) clicks: usize,
+    pub(super) gift: i64,
+    pub(super) event: Option<usize>,
+    pub(super) once: bool,
+    pub(super) retired: Option<usize>,
+}
+
+/// Filter once per possible title before repricing every site and bank.
+/// Keep other cards in the unknown pool, where they still dilute draw odds.
+pub(super) fn candidates(x: &Seat<'_>, mut visit: impl FnMut(PrintId, bool, usize)) -> usize {
+    let known = x.memory.known_hand();
+    let unknown = x.view.runner.hand_size.saturating_sub(known.len());
+    if x.view.runner.hand_size > 0 {
+        // A revealed play remains an answer with closed lists. Draw
+        // odds only apply to copies in an authorized opponent list.
+        let revealed = known
+            .iter()
+            .filter(|id| x.opponent.is_none_or(|list| !list.contains_key(id)));
+        for &id in x
+            .opponent
+            .into_iter()
+            .flat_map(|list| list.keys())
+            .chain(revealed)
+        {
+            let Some(d) = definition(id) else { continue };
+            // A successful arrival is an upper bound. The actual destination
+            // can still turn off its bonus or disallow the event entirely.
+            if run_setup(x, d, None).is_none() {
+                match install(d) {
+                    None => continue,
+                    Some(Install::Direct) if id.card().unique && x.installed(id.name()) => continue,
+                    Some(Install::Direct) => (),
+                    Some(_) if x.view.runner.deck == 0 => continue,
+                    Some(_) => (),
+                }
+            }
+            let held = known.contains(&id);
+            let copies = usize::from(x.memory.knowledge.copies(x.opponent, id));
+            if held || unknown > 0 && copies > 0 {
+                visit(id, held, copies);
+            }
+        }
+    }
+    unknown
+}
+
+fn run_setup(x: &Seat<'_>, d: &Definition, route: Option<&Routes<'_, '_>>) -> Option<Setup> {
+    let run = d.play_runs().next()?.run;
+    if route.is_some_and(|r| !r.allows(run.target)) {
+        return None;
+    }
+    let runner = &x.view.runner;
+    let success = route.is_none_or(|r| x.arrival_succeeds(&r.target.id));
+    let extra = run
+        .extra_access
+        .on_arrival(success)
+        .count(runner.max_memory - runner.memory, 0) as usize;
+    let once = d.run_notes.automatic.is_some() || !d.run_notes.bypasses.is_empty();
+    (extra > 0 || run.credits != 0 || once).then_some(Setup {
+        spends_card: true,
+        event: Some(extra),
+        gift: i64::from(run.credits),
+        once,
+        ..Default::default()
+    })
+}
+
+enum Install {
+    Direct,
+    Search(i16),
+    ToGrip,
+    Temporary,
+}
+
+fn install(d: &Definition) -> Option<Install> {
+    if d.breaker.is_some() || crate::runner::manual_answer(d) {
+        Some(Install::Direct)
+    } else if let Some(fee) = d.program_search_fee() {
+        Some(Install::Search(fee))
+    } else if matches!(d.play, [Effect::ToGrip(ToGrip::Breaker)]) {
+        Some(Install::ToGrip)
+    } else if matches!(
+        d.play,
+        [Effect::Runner(RunnerEffect::SearchTemporaryProgram)]
+    ) {
+        Some(Install::Temporary)
+    } else {
+        None
+    }
+}
+
+struct Routes<'a, 'v> {
     bank: i64,
     seat: &'a Seat<'v>,
     target: &'a Server,
     placed: Option<Placement<'a>>,
+}
+
+struct Attack<'a, 'v> {
+    routes: Routes<'a, 'v>,
     drawn: usize,
     rig: Tools,
     cleared: std::cell::OnceCell<Tools>,
@@ -79,16 +186,12 @@ struct Attack<'a, 'v> {
 }
 
 impl Attack<'_, '_> {
-    fn proposed(&self, site: &Server) -> Option<&Seen> {
-        self.placed.filter(|p| p.site.id == site.id).map(|p| p.ice)
-    }
-
     fn sample(&self, k: usize) -> Option<Exposure> {
         let k = k.min(self.size);
-        let (hit, win) = if self.target.id == "rd" {
-            self.seat.rd_risk_after(self.drawn, k, |_| true)?
+        let (hit, win) = if self.routes.target.id == "rd" {
+            self.routes.seat.rd_risk_after(self.drawn, k, |_| true)?
         } else {
-            sample(self.size, k, &self.prizes, self.seat.needed())
+            sample(self.size, k, &self.prizes, self.routes.seat.needed())
         };
         Some(Exposure {
             distinct: k as f64,
@@ -106,10 +209,10 @@ impl Attack<'_, '_> {
         event: Option<usize>,
     ) -> Option<Exposure> {
         let width = match event {
-            Some(n) => rig.event_width(self.target, path, runs, stock, n),
-            None => rig.width(self.target, path, runs, stock),
+            Some(n) => rig.event_width(self.routes.target, path, runs, stock, n),
+            None => rig.width(self.routes.target, path, runs, stock),
         };
-        if runs <= 1 || self.target.id == "rd" || width >= self.size {
+        if runs <= 1 || self.routes.target.id == "rd" || width >= self.size {
             return self.sample(width);
         }
         let mut line = Exposure::default();
@@ -130,8 +233,10 @@ impl Attack<'_, '_> {
     }
 
     fn line(&self, path: Entry<'_>, wall: Guard, setup: Setup) -> Option<Exposure> {
-        let x = self.seat;
+        let x = self.routes.seat;
         let mut best = Exposure::default();
+        // This is a ceiling on central exposure. The full response
+        // comparison also charges cards lost on approach and theft.
         if wall.stop {
             return Some(best);
         }
@@ -146,7 +251,7 @@ impl Attack<'_, '_> {
         let (fee, gates) = wall.gate.unwrap_or_default();
         // A crew can remove one defender permanently. The removal is not
         // a toll to pay on every subsequent visit to that same server.
-        let outer = self.proposed(path.site);
+        let outer = self.routes.proposed(path.site);
         let removal = match (outer, path.site.ice.as_slice()) {
             (Some(ice), []) | (None, [ice]) => x.removal_price(ice, path.site).unwrap_or(0) as f64,
             _ => 0.,
@@ -154,7 +259,7 @@ impl Attack<'_, '_> {
         for (spent, tax) in wall.passages() {
             let per = path.clicks + spent as usize;
             let repeat = (tax - removal).max(0.);
-            let max = if setup.once || path.stealth || !self.rig.grows(self.target) {
+            let max = if setup.once || path.stealth || !self.rig.grows(self.routes.target) {
                 1
             } else {
                 clicks / per
@@ -207,49 +312,87 @@ impl Attack<'_, '_> {
         }
         Some(best)
     }
+}
 
-    fn event(&self, path: Entry<'_>, wall: Guard, id: PrintId) -> Option<Exposure> {
+/// The setup has already been applied to the visible board. Enumerate
+/// alternative uses of one card, leaving payment and payoff to the caller.
+pub(super) fn answers(
+    x: &Seat<'_>,
+    target: &Server,
+    path: Entry<'_>,
+    wall: Guard,
+    bank: i64,
+    id: PrintId,
+    mut emit: impl FnMut(Guard, Setup),
+) {
+    let routes = Routes {
+        seat: x,
+        target,
+        bank,
+        placed: None,
+    };
+    if let Some((guard, setup)) = routes.event(path, wall, id) {
+        emit(guard, setup);
+    }
+    let _ = routes.breakers(path, wall, id, |guard, setup| {
+        emit(guard, setup);
+        Some(())
+    });
+}
+
+impl Routes<'_, '_> {
+    fn proposed(&self, site: &Server) -> Option<&Seen> {
+        self.placed.filter(|p| p.site.id == site.id).map(|p| p.ice)
+    }
+
+    fn allows(&self, target: Target) -> bool {
+        let site = self.target;
+        let layer = self
+            .placed
+            .map_or(defense::Layer::Current, |p| p.change(site));
+        match target {
+            Target::Any => true,
+            Target::Remote => remote(site),
+            Target::Archives => site.id == "archives",
+            // This event initiates the first attack of the projected turn.
+            Target::Central | Target::UnrunCentral => !remote(site),
+            Target::Protected => layer.layers(site).next().is_some(),
+            Target::WithUnrezzedIce => layer.layers(site).any(|ice| !ice.rezzed),
+            target => attacks(target, &site.id),
+        }
+    }
+
+    fn event(&self, path: Entry<'_>, wall: Guard, id: PrintId) -> Option<(Guard, Setup)> {
         if !path.direct {
             return None;
         }
-        let d = definition(id)?;
-        let run = d.play_runs().next()?.run;
-        if !attacks(run.target, &self.target.id) {
-            return None;
-        }
-        let runner = &self.seat.view.runner;
-        let extra = run
-            .extra_access
-            .on_arrival(self.seat.arrival_succeeds(&self.target.id))
-            .count(runner.max_memory - runner.memory, 0) as usize;
-        let once = d.run_notes.automatic.is_some() || !d.run_notes.bypasses.is_empty();
-        if extra == 0 && run.credits == 0 && !once {
-            return None;
-        }
-        let price = self
+        let mut setup = run_setup(self.seat, definition(id)?, Some(self))?;
+        // A direct entry already pays for the click starting the run.
+        setup.clicks = usize::from(trace7_rules::printed_play_clicks(id).saturating_sub(1));
+        setup.price = self
             .seat
             .view
             .opening_run_price(id, self.placed.map(|p| p.site.id.as_str()))?;
-        let wall = if once {
+        let wall = if setup.once {
             self.seat
                 .guard_for_run_after(path.site, self.bank, id, self.proposed(path.site))
         } else {
             wall
         };
-        self.line(
-            path,
-            wall,
-            Setup {
-                event: Some(extra),
-                gift: i64::from(run.credits),
-                price,
-                once,
-                ..Default::default()
-            },
-        )
+        Some((wall, setup))
     }
 
-    fn breaker(&self, path: Entry<'_>, id: PrintId) -> Option<Exposure> {
+    fn breakers(
+        &self,
+        path: Entry<'_>,
+        wall: Guard,
+        id: PrintId,
+        mut emit: impl FnMut(Guard, Setup) -> Option<()>,
+    ) -> Option<()> {
+        if !wall.stop && wall.forced_clicks <= 0 {
+            return None;
+        }
+        let source = install(definition(id)?)?;
         let x = self.seat;
         let r = &x.view.runner;
         let midrun = r.active_identity.and_then(definition).is_some_and(|d| {
@@ -263,33 +406,26 @@ impl Attack<'_, '_> {
                 )
             })
         });
-        let d = definition(id)?;
-        let direct = d.breaker.is_some() || crate::runner::manual_answer(d);
-        let search_fee = d.program_search_fee();
-        let (clicks, paid_target) = if direct {
-            (1, true)
-        } else if search_fee.is_some() {
-            (usize::from(!midrun), true)
-        } else if matches!(d.play, [Effect::ToGrip(ToGrip::Breaker)]) {
-            (2, true)
-        } else if matches!(
-            d.play,
-            [Effect::Runner(RunnerEffect::SearchTemporaryProgram)]
-        ) {
-            (1, false)
-        } else {
-            return None;
+        let direct = matches!(source, Install::Direct);
+        let (clicks, paid_target, search_fee) = match source {
+            Install::Direct => (1, true, None),
+            Install::Search(fee) => (usize::from(!midrun), true, Some(fee)),
+            Install::ToGrip => (2, true, None),
+            Install::Temporary => (1, false, None),
         };
-        let mut best = Exposure::default();
-        for &target in x.opponent?.keys() {
-            if direct && id != target
-                || !direct
-                    && !definition(target).is_some_and(|d| {
-                        d.breaker.is_some()
-                            || search_fee.is_some()
-                                && target.card().kind == Kind::Program
-                                && crate::runner::manual_answer(d)
-                    })
+        let targets = x
+            .opponent
+            .into_iter()
+            .filter(|_| !direct)
+            .flat_map(|list| list.keys().copied());
+        for target in direct.then_some(id).into_iter().chain(targets) {
+            if !direct
+                && !definition(target).is_some_and(|d| {
+                    d.breaker.is_some()
+                        || search_fee.is_some()
+                            && target.card().kind == Kind::Program
+                            && crate::runner::manual_answer(d)
+                })
             {
                 continue;
             }
@@ -340,25 +476,25 @@ impl Attack<'_, '_> {
                 .map_or(defense::Layer::Current, |p| p.change(path.site));
             let guard = x.prepared_defense(path.site, self.bank, change, tools, 0);
             let setup = Setup {
+                spends_card: true,
                 price: cost,
                 clicks,
                 retired: spare,
                 ..Default::default()
             };
-            best.consider(self.line(path, guard, setup)?);
+            emit(guard, setup)?;
             if direct && midrun {
-                best.consider(self.line(
-                    path,
+                emit(
                     guard,
                     Setup {
                         clicks: 0,
                         once: true,
                         ..setup
                     },
-                )?);
+                )?;
             }
         }
-        Some(best)
+        Some(())
     }
 }
 
@@ -516,10 +652,12 @@ impl Seat<'_> {
             None
         };
         let attack = Attack {
-            seat: self,
-            bank,
-            target,
-            placed,
+            routes: Routes {
+                seat: self,
+                bank,
+                target,
+                placed,
+            },
             drawn,
             size,
             prizes,
@@ -547,36 +685,33 @@ impl Seat<'_> {
         for &(path, defense) in &paths {
             best.consider(attack.line(path, defense, Setup::default())?)
         }
-        let known = self.memory.known_hand();
-        let unknown = self.view.runner.hand_size.saturating_sub(known.len());
         let mut possible = Vec::new();
-        if self.view.runner.hand_size > 0
-            && let Some(list) = self.opponent
-        {
-            for &id in list.keys() {
-                let held = known.contains(&id);
-                let copies = usize::from(self.memory.knowledge.copies(self.opponent, id));
-                if !held && (unknown == 0 || copies == 0) {
-                    continue;
+        let unknown = candidates(self, |id, held, copies| {
+            let mut line = Exposure::default();
+            for &(path, defense) in &paths {
+                if let Some((guard, setup)) = attack.routes.event(path, defense, id)
+                    && let Some(run) = attack.line(path, guard, setup)
+                {
+                    line.consider(run);
                 }
-                let mut line = Exposure::default();
-                for &(path, defense) in &paths {
-                    if let Some(run) = attack.event(path, defense, id) {
-                        line.consider(run);
-                    }
-                    if (defense.stop || defense.forced_clicks > 0)
-                        && let Some(run) = attack.breaker(path, id)
-                    {
-                        line.consider(run);
-                    }
-                }
-                if held {
-                    best.consider(line)
-                } else if line != Exposure::default() {
-                    possible.push((copies, line))
+                let mut best_breaker = Exposure::default();
+                if attack
+                    .routes
+                    .breakers(path, defense, id, |guard, setup| {
+                        best_breaker.consider(attack.line(path, guard, setup)?);
+                        Some(())
+                    })
+                    .is_some()
+                {
+                    line.consider(best_breaker);
                 }
             }
-        }
+            if held {
+                best.consider(line)
+            } else if line != Exposure::default() {
+                possible.push((copies, line))
+            }
+        });
         best.expect(&possible, unknown, self.view.runner.deck as usize);
         Some(best)
     }

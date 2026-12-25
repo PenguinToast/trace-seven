@@ -2,6 +2,7 @@
 //! deck list. Repeat-run events influence placement, not this sample.
 use super::*;
 mod cover;
+mod denial;
 mod dive;
 pub(super) mod forecast;
 mod split;
@@ -349,7 +350,7 @@ impl Seat<'_> {
         }
     }
 
-    fn needed(&self) -> usize {
+    pub(super) fn needed(&self) -> usize {
         (self.view.runner.goal - self.view.runner.points).max(1) as usize
     }
 

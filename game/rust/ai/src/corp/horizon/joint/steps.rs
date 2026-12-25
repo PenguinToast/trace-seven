@@ -145,7 +145,7 @@ impl Seat<'_> {
 
     /// One offered cash receipt can replace a wage. A terminal,
     /// contingent payout or operation with additional costs cannot.
-    pub(in crate::corp::horizon) fn joint_income(&self, a: &Offer) -> bool {
+    pub(in crate::corp) fn joint_income(&self, a: &Offer) -> bool {
         a.click_cost <= 1
             && legal(a)
             && self.cash_gain(a) > 0

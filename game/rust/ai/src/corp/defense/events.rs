@@ -83,7 +83,11 @@ impl Seat<'_> {
                 layers,
                 Tools::Current,
                 0,
-                Launch { grip, event },
+                Launch {
+                    grip,
+                    event,
+                    prior_rez: 0,
+                },
             )
         })
     }

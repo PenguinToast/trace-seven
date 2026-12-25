@@ -68,10 +68,24 @@ pub(crate) fn access_limit(id: PrintId, rd: bool) -> i64 {
         .unwrap_or_default()
 }
 
+/// Additional R&D accesses from a successful HQ run, capped per
+/// installed copy. Stored power is already part of the base quota.
+pub(crate) fn rd_charge(id: PrintId, stored: i64) -> i64 {
+    let space = access_limit(id, true) - stored;
+    if space <= 0 {
+        return 0;
+    }
+    effects(id, Event::SuccessfulHq)
+        .filter_map(|e| match e {
+            Effect::Runner(RunnerEffect::Power(n)) => Some(i64::from(n)),
+            _ => None,
+        })
+        .sum::<i64>()
+        .clamp(0, space)
+}
+
 pub(crate) fn charges_rd_on_hq(id: PrintId) -> bool {
-    access_limit(id, true) > 0
-        && effects(id, Event::SuccessfulHq)
-            .any(|e| matches!(e, Effect::Runner(RunnerEffect::Power(n)) if n > 0))
+    rd_charge(id, 0) > 0
 }
 
 fn denies_ice(id: PrintId) -> bool {
@@ -126,8 +140,8 @@ impl Seat<'_> {
                 if rd && limit > 0 && access_limit(id, false) == 0 {
                     once += limit.min(p.counters.power) as usize;
                 }
-                if !rd && charges_rd_on_hq(id) && p.counters.power < limit {
-                    next_rd += 1;
+                if !rd {
+                    next_rd += rd_charge(id, p.counters.power) as usize;
                 }
                 // A passive count or an unconditional one-click run.
                 // Use just one source: an activation cannot borrow the
@@ -219,11 +233,10 @@ impl Seat<'_> {
     // charge when a rezzed layer prevents spending it or storage is full.
     pub(super) fn loads_rd(&self) -> bool {
         self.view.corp.deck > 1
-            && self.rig().filter(|p| !p.suppressed).any(|p| {
-                p.id.is_some_and(|id| {
-                    charges_rd_on_hq(id) && p.counters.power < access_limit(id, true)
-                })
-            })
+            && self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .any(|p| p.id.is_some_and(|id| rd_charge(id, p.counters.power) > 0))
             && self
                 .server("rd")
                 .ice

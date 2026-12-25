@@ -193,6 +193,10 @@ impl Seat<'_> {
         if price > 0 && self.level > APPRENTICE {
             if held && (!stops || (!on_rez && pass.paid > after && pay.tax <= pass.tax))
                 || self.reserve_upgrade(site, price)
+                || self.shared_hard_policy()
+                    && !on_rez
+                    && !refund
+                    && self.preserve_access_defense(site, pass, pay)
                 || objective.is_none() && self.hold_wall(site, ice, price, on_rez)
             {
                 return 0;

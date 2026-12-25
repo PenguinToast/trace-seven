@@ -5,6 +5,16 @@ use super::*;
 use defense::Guard;
 use tools::{Entry, Tools};
 mod odds;
+mod replies;
+
+/// The same restricted balance may be accepted by either route.
+/// It is available only once in the combined payment.
+fn joint_cost([one, two]: [f64; 2], [a, b]: [i64; 2]) -> f64 {
+    (one - a as f64)
+        .max(two - b as f64)
+        .max(one + two - a.max(b) as f64)
+        .max(0.)
+}
 
 /// Cheapest continuation per click expenditure. The zero-indexed entry
 /// means no click spent yet. Bad publicity refreshes on each run.
@@ -67,8 +77,9 @@ impl<'a> Plan<'a> {
             walls,
         }
     }
-    fn guard(&self, site: &Server, budget: i64) -> Guard {
-        if let Some(walls) = self.walls
+    fn guard(&self, site: &Server, budget: i64, prior_rez: i64) -> Guard {
+        if prior_rez == 0
+            && let Some(walls) = self.walls
             && let Some(index) = ["hq", "rd"].iter().position(|&s| s == site.id)
             && budget >= walls[index].paid
         {
@@ -77,9 +88,11 @@ impl<'a> Plan<'a> {
         if let Some(placed) = self.placed {
             return self
                 .seat
-                .price_defense(site, budget, placed.change(site), None);
+                .guard_after(site, budget, placed.change(site), prior_rez);
         }
-        let wall = self.seat.guard(site, budget);
+        let wall = self
+            .seat
+            .guard_after(site, budget, defense::Layer::Current, prior_rez);
         if !wall.stop
             && self.staging.is_some_and(|(s, _)| s.id == site.id)
             && self.seat.shared_hard_policy()
@@ -118,9 +131,7 @@ impl<'a> Plan<'a> {
         }
         let one = costs[0] + p.credits as f64;
         let two = costs[1] + q.credits as f64;
-        let needed = (one - first.funds as f64)
-            .max(two - last.funds as f64)
-            .max(one + two - first.funds.max(last.funds) as f64);
+        let needed = joint_cost([one, two], [first.funds, last.funds]);
         if needed > self.bank[spare] as f64 {
             return;
         }
@@ -192,16 +203,16 @@ impl<'a> Plan<'a> {
         let clicks = self.tools.clicks;
         let bad = self.seat.view.corp.bad_pub as f64;
         let budget = self.seat.credits - self.placed.map_or(0, Placement::price);
-        let start = self.guard(first.via.site, budget);
+        let start = self.guard(first.via.site, budget, 0);
         if start.stop {
             return;
         }
-        let reserve = if first.via.site.id == last.via.site.id {
-            budget
+        let (reserve, prior_rez) = if first.via.site.id == last.via.site.id {
+            (budget, 0)
         } else {
-            budget - start.paid
+            (budget - start.paid, start.shared_rez)
         };
-        let end = self.guard(last.via.site, reserve);
+        let end = self.guard(last.via.site, reserve, prior_rez);
         if end.stop {
             return;
         }
@@ -277,7 +288,7 @@ impl<'a> Plan<'a> {
         };
         *start = 0.;
         let mut best = 0_f64;
-        let guard = self.guard(visit.via.site, self.seat.credits);
+        let guard = self.guard(visit.via.site, self.seat.credits, 0);
         let cleared = guard.purged.then(|| Tools::project(self.seat, true));
         let tools = cleared.as_ref().unwrap_or(&self.tools);
         for k in 1..=clicks {

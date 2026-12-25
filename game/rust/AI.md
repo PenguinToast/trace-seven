@@ -382,6 +382,53 @@ payment only in the successful branch.
   [tactical comparison](ai/src/corp/horizon/central.rs) when the
   joint forecast cannot price a reply.
 
+  In ordinary Hard action windows, the [defensive setup comparison](ai/src/corp/plans/setups.rs)
+  keeps the incumbent's best supported continuation and quotes other
+  offers against it. A setup spends at most two offered actions. It
+  can combine compatible ice and upgrades, a theft current, a cash
+  receipt or an agenda placement. Remove the exact copies from HQ,
+  debit withdrawals from their sources and reserve the early advances
+  needed to threaten a score. Fill spare clicks with wages.
+  A blind draw takes a click
+  and gets the same opportunity to follow up with an existing defense.
+  Evaluate the actual draw on the next menu. Distinct-action bonuses,
+  specialized card sequences and verified scores keep their own
+  planners. Replan after every action.
+
+  For each resulting board, the [Runner reply](ai/src/corp/breach/split/replies.rs)
+  compares staying home, repeat accesses and two different destinations.
+  Entries, multiaccess, installed tools, counter limits, agenda payments
+  and timing of income use the same rules as the other contest estimates.
+  A successful HQ approach can improve the next R&D breach even when
+  HQ has no agendas. Use the same [power limits](ai/src/runner/central.rs)
+  as Runner planning. After a single-card R&D breach, price a second
+  access to a fresh top only on the branch where a nonwinning theft
+  removed the first card. A stopped probe can leave enough clicks to
+  attack elsewhere. Visible income assets can justify an attack when
+  removing them denies more than the cost of doing so.
+
+  Try cheaper sets of ice as the rez budget falls. Carry ordinary
+  credits and spent recurring rez credits to the second approach.
+  Quote optional root defenses from the remaining bank, including
+  credits saved by leaving ice unrezzed. On a live ordinary approach,
+  [ice activation](ai/src/corp/defense/investment.rs) uses that same
+  comparison if buying ice would forfeit a root defense that shuts
+  down the attack. At this point the Runner has paid to launch and
+  cannot draw or work for credits in the middle of the run.
+
+  Weight the best improvement per possible event or tool across all
+  targets before combining hidden-hand probabilities. The forecast
+  allows one such answer at launch. It estimates the strongest threat
+  to the Corp's actual hand and remembered R&D, without giving the
+  Runner policy access to either. Value expected points up to the
+  remaining goal, add a premium for ending the game and charge for
+  the actions and money committed. Compare the reduction in this
+  threat with the scoring opportunity displaced by the purchase.
+  This is a short forecast. It omits repeated ice installations on
+  one server, arbitrary rez orders and multi-card Runner combinations.
+  It measures potential losses with Corp knowledge. The Runner may
+  choose differently with partial information.
+
   Price the grip needed to [contest a score](ai/src/prizes.rs)
   in the immediate, draw and scoring forecasts. A forced discard
   or plain net damage without a break or alternate payment uses cards

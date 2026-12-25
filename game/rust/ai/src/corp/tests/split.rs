@@ -328,11 +328,11 @@ fn another_hq_layer_is_only_urgent_if_it_closes_the_best_winning_turn() {
     t.game.goal = 7;
     t.game.turn = 7;
     t.game.corp.credits = 14;
-    t.game.runner.credits = 15;
+    t.game.runner.credits = 13;
     t.game.runner.points = 4;
     t.game.runner.clicks = 0;
-    for _ in 0..3 {
-        t.add("sure_gamble");
+    for print in ["cleaver", "unity", "mayfly"] {
+        t.add(print);
     }
     for name in [
         "orbital_superiority",
@@ -349,6 +349,7 @@ fn another_hq_layer_is_only_urgent_if_it_closes_the_best_winning_turn() {
     }
     for (name, site) in [
         ("palisade", "hq"),
+        ("palisade", "hq"),
         ("karuna", "hq"),
         ("bran_1_0", "rd"),
         ("bran_1_0", "new"),
@@ -358,6 +359,10 @@ fn another_hq_layer_is_only_urgent_if_it_closes_the_best_winning_turn() {
     t.put("funhouse", "remote1");
     t.rig("verbal_plasticity");
     t.rig("cleaver");
+    // Pay a credit at each Palisade and four to break Karuna. A
+    // Runner without a killer cannot soak two sets of four net damage.
+    t.rig("carmen");
+    t.opponent.insert(id("carmen").unwrap(), 1);
     t.game.runner.deck.clear();
     t.game.corp.deck.clear();
     for _ in 0..29 {
@@ -375,6 +380,12 @@ fn another_hq_layer_is_only_urgent_if_it_closes_the_best_winning_turn() {
     // gives two attempts at its three agendas. After installation a second
     // HQ run is too costly, but pairing HQ and R&D still wins outright on
     // the three-pointer or by finding two two-pointers across the piles.
+    // The forecast also mixes over possible events in the listed deck.
+    inspect(&t, |x| {
+        let route = x.guard(x.server("hq"), x.credits);
+        assert_eq!(route.mandatory_damage(), 0);
+        assert_eq!(route.passages().next(), Some((0, 6.)));
+    });
     let before = risk(&t);
     assert!(before >= 0.25);
     let after_split = (1. + 3. * 3. / 5.) / 26.;

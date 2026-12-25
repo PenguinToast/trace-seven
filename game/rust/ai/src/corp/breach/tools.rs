@@ -35,6 +35,7 @@ pub(super) struct Tools {
     source_virus: usize,
     source_growth: usize,
     hq_growth: usize,
+    pub after_hq: i64,
     hq_first: usize,
     base: [crate::runs::CentralQuota; 2],
 }
@@ -60,6 +61,7 @@ impl Tools {
                     _ => {}
                 }
             }
+            t.after_hq += crate::runner::rd_charge(id, p.counters.power);
             let limit = crate::runner::access_limit(id, true);
             // Only counters usable on either pile belong to the shared
             // stock. Leave R&D-only tools on their own pile.
@@ -92,6 +94,7 @@ impl Tools {
         }
         if !x.arrival_succeeds("hq") {
             t.hq_growth = 0;
+            t.after_hq = 0;
         }
         for (i, name) in ["hq", "rd"].into_iter().enumerate() {
             let mut q = x.central_quota(i == 1, purged);
@@ -128,6 +131,11 @@ impl Tools {
         let quota = &self.base[usize::from(rd)];
         let mut growth = 0;
         if rd {
+            // This helper prices two distinct piles. Only HQ can
+            // precede R&D when a first central breach was taken.
+            if prior_pile {
+                extra += self.after_hq;
+            }
             if path.direct {
                 growth = ((runs - 1) * self.rd_growth) as i64;
             }

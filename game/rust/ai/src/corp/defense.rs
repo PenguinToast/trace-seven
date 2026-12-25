@@ -103,6 +103,10 @@ pub(super) fn fee(p: &Seen) -> i64 {
 /// accounts. A declined purchase cannot change the next layer's funds.
 #[derive(Default)]
 struct RezFunds {
+    // Only cross-server accounts can already have been drawn down by
+    // an earlier approach. Local balances belong to their own room.
+    earlier: i64,
+    shared: i64,
     accounts: Option<Vec<(bool, trace7_rules::cards::bonuses::Recurring, i64)>>,
 }
 
@@ -122,6 +126,7 @@ impl RezFunds {
         }
         let card = ice.id?;
         let accounts = self.accounts.get_or_insert_with(|| {
+            let mut earlier = self.earlier;
             seat.view
                 .servers
                 .iter()
@@ -136,6 +141,12 @@ impl RezFunds {
                                 p.counters.credit,
                             ))
                         })
+                })
+                .map(|(here, r, balance)| {
+                    let shared = (r.accepts)(Spend::Rez { card, here: false });
+                    let used = if shared { balance.min(earlier) } else { 0 };
+                    earlier -= used;
+                    (here, r, balance - used)
                 })
                 .collect()
         });
@@ -158,6 +169,9 @@ impl RezFunds {
             if (r.accepts)(Spend::Rez { card, here: *here }) {
                 let used = from_cards.min(*balance);
                 *balance -= used;
+                if (r.accepts)(Spend::Rez { card, here: false }) {
+                    self.shared += used;
+                }
                 from_cards -= used;
             }
         }
@@ -384,12 +398,15 @@ pub(super) struct Position {
 
 #[derive(Clone, Copy)]
 pub(super) struct Launch {
+    pub prior_rez: i64,
     pub grip: i64,
     pub event: bool,
 }
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub(super) struct Guard {
+    /// Cross-server recurring credits used in addition to the ordinary bank.
+    pub shared_rez: i64,
     pub grip: i64,
     pub paid: i64,
     pub tax: f64,
@@ -1563,6 +1580,33 @@ impl Seat<'_> {
         self.price_defense(site, budget, Layer::Current, None)
     }
 
+    pub(super) fn guard_after(
+        &self,
+        site: &Server,
+        budget: i64,
+        change: Layer<'_>,
+        prior_rez: i64,
+    ) -> Guard {
+        if prior_rez == 0 {
+            return match change {
+                Layer::Current => self.guard(site, budget),
+                _ => self.price_defense(site, budget, change, None),
+            };
+        }
+        self.defense_for_attack(
+            site,
+            budget,
+            change,
+            Tools::Current,
+            0,
+            Launch {
+                prior_rez,
+                grip: self.view.runner.hand_size as i64,
+                event: false,
+            },
+        )
+    }
+
     /// During installation the Runner still has a turn to deploy a known
     /// breaker. Charge the click and install once, and require that same
     /// program and the existing rig to cover all affordable layers.
@@ -1675,6 +1719,7 @@ impl Seat<'_> {
             tools,
             saved,
             Launch {
+                prior_rez: 0,
                 grip: self.view.runner.hand_size as i64,
                 event: false,
             },
@@ -1689,9 +1734,9 @@ impl Seat<'_> {
         site: &'a Server,
         budget: i64,
         change: Layer<'a>,
+        recurring: &mut RezFunds,
     ) -> (Vec<FundedLayer<'a>>, i64) {
         let mut layers = Vec::new();
-        let mut recurring = RezFunds::default();
         let (mut paid, mut shift, mut forfeits, mut slid) = (0, 0, 0, false);
         let available = || {
             change
@@ -1772,7 +1817,11 @@ impl Seat<'_> {
             _ => (None, None),
         };
         let mut purged = false;
-        let (layers, shift) = self.funded_layers(site, budget, change);
+        let mut recurring = RezFunds {
+            earlier: launch.prior_rez,
+            ..Default::default()
+        };
+        let (layers, shift) = self.funded_layers(site, budget, change, &mut recurring);
         guard.tax += shift as f64;
         guard.toll += shift;
         let allocation = (self.level == ARCHITECT
@@ -2392,6 +2441,7 @@ impl Seat<'_> {
             || !spent_removals.is_empty();
         // This is a lower bound. Refresh restricted run money, and
         // never charge again for a trashed or otherwise removed layer.
+        guard.shared_rez = recurring.shared;
         guard.retries = retries;
         guard.forced_clicks += retries;
         if retries > 0 {

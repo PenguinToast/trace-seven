@@ -17,7 +17,7 @@ mod closing;
 mod selective;
 pub(crate) use selective::BreakWallet;
 mod directives;
-pub(crate) use central::{access_limit, bypass_blocked, charges_rd_on_hq, grows_access};
+pub(crate) use central::{access_limit, bypass_blocked, grows_access, rd_charge};
 pub(crate) use directives::ready_click_break;
 pub(crate) use hosting::{altered_host, alters_host, hosted_bypass, paid_bypass};
 mod contest;

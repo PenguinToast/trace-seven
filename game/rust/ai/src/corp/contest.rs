@@ -146,6 +146,18 @@ impl Seat<'_> {
     }
 
     pub(super) fn can_contest(&self, site: &Server, id: PrintId, wall: Guard) -> bool {
+        self.contest_within(site, id, wall, 3)
+    }
+
+    /// The caller has reserved the run itself. The remaining clicks
+    /// must cover every toll, refill and required steal payment.
+    pub(super) fn contest_within(
+        &self,
+        site: &Server,
+        id: PrintId,
+        wall: Guard,
+        spare: i64,
+    ) -> bool {
         let Some(text) = definition(id) else {
             return false;
         };
@@ -156,7 +168,7 @@ impl Seat<'_> {
         }
         let r = &self.view.runner;
         let (toll, clicks) = wall.gate.unwrap_or_default();
-        let spare = 3 - i64::from(text.steal_clicks) - self.shuffle_shortfall(text);
+        let spare = spare - i64::from(text.steal_clicks) - self.shuffle_shortfall(text);
         let funds = self.run_funding(site) - self.access_and_steal(site, text);
         let counters = site
             .root

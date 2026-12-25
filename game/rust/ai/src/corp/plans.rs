@@ -3,6 +3,7 @@
 //! grade the legal first action together with the prize and time at stake.
 use super::*;
 use crate::plans::{Finish, Plans, Value};
+mod setups;
 
 #[derive(Clone, Copy)]
 pub(super) struct Award {
@@ -405,6 +406,9 @@ impl Seat<'_> {
                 value.loss(exposed && rescue != Some(i)),
                 false,
             );
+        }
+        if score.is_none() && !exposed {
+            self.price_setups(ranks, &mut plans);
         }
         let first = plans.best()?;
         if score.is_none()
