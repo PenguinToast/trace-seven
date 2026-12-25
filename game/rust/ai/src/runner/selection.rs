@@ -7,6 +7,8 @@ use crate::{plans::Plans, runs::VisitGoal};
 pub(crate) struct RunnerChoice {
     pub index: usize,
     pub goal: Option<VisitGoal>,
+    /// Index of a funded installation displaced by a spare draw.
+    pub deferred: Option<usize>,
     /// Index into visible servers for an activation with a chosen destination.
     pub destination: Option<usize>,
 }
@@ -26,6 +28,7 @@ impl Line {
             choice: RunnerChoice {
                 index,
                 goal: None,
+                deferred: None,
                 destination: None,
             },
             payoff,
@@ -55,6 +58,14 @@ enum Objective {
 }
 
 impl Seat<'_> {
+    fn routine_install(&self, a: &Offer) -> bool {
+        a.kind == "play"
+            && printed(a).is_some_and(|p| {
+                matches!(p.kind, Kind::Program | Kind::Hardware | Kind::Resource)
+                    && !self.needs_release(a, p)
+            })
+    }
+
     fn rebuild_objective(&self, a: &Offer) -> Option<Objective> {
         use Objective::{Cards, Clear, Income};
         match a.kind {
@@ -112,12 +123,7 @@ impl Seat<'_> {
                 }
                 "run" => Objective::Central,
                 "play" | "ability" if runs::run_plan(a).is_some() => Objective::RunAbility,
-                "play"
-                    if printed(a).is_some_and(|p| {
-                        matches!(p.kind, Kind::Program | Kind::Hardware | Kind::Resource)
-                            && !self.needs_release(a, p)
-                    }) =>
-                {
+                "play" if self.routine_install(a) => {
                     // A coverage or width upgrade can have a weaker
                     // immediate bid than a one-shot payout. Reprice
                     // one physical copy of each quoted tool alongside it.
@@ -181,6 +187,34 @@ impl Seat<'_> {
                 lines.push(line);
             }
         };
+        // Revalidate the delayed purchase on the new menu. It can
+        // compete with other installations or a basic refill as an
+        // already funded plan. An event, activation or attack has
+        // its own immediate payoff. Never lend it to the installation.
+        let pending = self
+            .memory
+            .runs
+            .deferred
+            .as_deref()
+            .filter(|uid| reorder && self.hand.iter().any(|p| p.uid == *uid))
+            .and_then(|uid| {
+                self.view.offers.iter().position(|a| {
+                    a.card.as_deref() == Some(uid)
+                        && !a.early_answer
+                        && !a.secondary
+                        && !a.play_warning
+                        && self.routine_install(a)
+                })
+            })
+            .filter(|&i| bid(i) > 0.);
+        if let Some(i) = pending {
+            let next = &self.view.offers[ordinary];
+            let development = matches!(next.kind, "credit" | "draw")
+                || (self.routine_install(next)
+                    && runs::run_plan(next).is_none()
+                    && next.run_targets.is_empty());
+            nominate(Some(i), if development { floor } else { bid(i) }, false);
+        }
         for i in [
             self.exhaust_rd(),
             self.central_finish(),
@@ -441,13 +475,19 @@ impl Seat<'_> {
             // Only transpose the winning line, never a competing
             // nomination that happens to start with the same play.
             if reorder
+                && pending != Some(line.choice.index)
                 && line.uses_bid
                 && !line.finish
                 && line.choice.destination.is_none()
                 && line.choice.goal.is_none()
                 && let Some(draw) = self.draw_on_spare_click(line.choice.index)
             {
-                return Some((Line::start(draw, bid(draw)).choice, None));
+                let mut choice = Line::start(draw, bid(draw)).choice;
+                let play = line.choice.index;
+                if self.routine_install(&self.view.offers[play]) {
+                    choice.deferred = Some(play);
+                }
+                return Some((choice, None));
             }
             return Some((line.choice, None));
         }
@@ -461,6 +501,7 @@ impl Seat<'_> {
             RunnerChoice {
                 index,
                 goal: None,
+                deferred: None,
                 destination: None,
             },
             parameter,

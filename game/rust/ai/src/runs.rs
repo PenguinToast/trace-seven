@@ -41,6 +41,10 @@ pub(super) struct Runs {
     stopped: Vec<Budget>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) goal: Option<VisitGoal>,
+    /// One spare-click draw deferred this physical purchase. A new
+    /// action can replace it and a new turn always clears it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) deferred: Option<String>,
 }
 
 /// A private aim for this turn, never a binding future action or index.
@@ -702,6 +706,7 @@ impl Runs {
             self.visits.clear();
             self.bankhar = None;
             self.goal = None;
+            self.deferred = None;
             self.reached.clear();
             self.source = None;
             self.fresh_rd = None;

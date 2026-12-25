@@ -802,6 +802,12 @@ fn ordered_choice(
             memory.last_purge = Some(view.turn);
         }
     }
+    if planning {
+        memory.runs.deferred = turn
+            .filter(|p| p.index == index)
+            .and_then(|p| p.deferred)
+            .and_then(|i| view.offers[i].card.clone());
+    }
     if planning || moving && selected.kind == "jack-out" {
         memory.runs.goal = turn
             .filter(|p| p.index == index)

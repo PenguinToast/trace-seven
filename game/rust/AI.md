@@ -181,6 +181,17 @@ a different plan. Neither projection changes the live intention.
 The separate cover decision can still precede a purchase that leaves
 fewer than two cards in grip when the Runner is untagged.
 
+If the selected draw displaces an installation, remember the physical
+copy until the next main action. A replay of a different move creates
+no such [candidate](ai/src/runner/selection.rs). Check the card in
+grip, legal offer and positive bid again. As with other nominated
+plans, let the funded continuation compete on equal terms with
+another ordinary installation or a basic credit or draw before
+comparing danger, funding and scoring. When an event, ability or
+attack leads, use the purchase’s own bid. The next main choice or
+a change of turn retires the candidate. Following through can
+still overvalue a delayed purchase relative to a new installation.
+
 Price both steps together. Check timing, draw modifiers, grip space,
 lethal replies and winning scores. A transaction can fund a second
 purchase absent from today's menu. An installation can enable

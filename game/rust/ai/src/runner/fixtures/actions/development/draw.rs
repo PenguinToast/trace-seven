@@ -455,3 +455,42 @@ fn a_basic_draw_cannot_replace_an_install_that_supplies_two_cards_without_a_clic
     assert_eq!(step(&mut p).kind, "ability");
     assert_eq!((p.game.runner.hand.len(), p.game.runner.clicks), (4, 1));
 }
+
+#[test]
+fn only_the_selected_spare_draw_keeps_a_funded_purchase_in_contention() {
+    let mut p = access_position(json!({
+        "clicks":2,
+        "runner":{"credits":8,"hand":["daily_casts","femme_fatale","femme_fatale"], "deck":["friend_of_a_friend"]},
+        "corp":{"hand":["hedge_fund"],"deck":["hedge_fund"]},
+        "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+    }));
+    p.opponent = list(json!({"ice_wall":3,"hedge_fund":10,"project_atlas":5}));
+    let v = p.observe();
+    let draw = v.offers.iter().position(|a| a.kind == "draw").unwrap();
+    let wage = v.offers.iter().position(|a| a.kind == "credit").unwrap();
+    let proposed = v
+        .offers
+        .iter()
+        .find(|a| a.id == Some(print("daily_casts")))
+        .unwrap();
+    let recorded = |i| crate::memory_after(&v, &p.memory, p.context(), i).unwrap();
+    assert!(recorded(wage).runs.deferred.is_none());
+    let replay = recorded(draw);
+    assert_eq!(step(&mut p).kind, "draw");
+    assert_eq!(p.memory, replay);
+    assert_eq!(p.memory.runs.deferred, proposed.card);
+    // A fresh last-click comparison prefers a different resource.
+    // Keeping this purchase earns income next turn without paying
+    // another click to withdraw it.
+    let mut fresh = p.memory.clone();
+    fresh.runs.deferred = None;
+    let menu = p.observe();
+    let alternative = crate::decide(&menu, &fresh, p.context()).unwrap();
+    assert_eq!(
+        menu.offers[alternative.index].id,
+        Some(print("friend_of_a_friend"))
+    );
+    assert_eq!(p.step().card, proposed.card);
+    assert_eq!(p.game.runner.credits, 5);
+    assert!(p.memory.runs.deferred.is_none());
+}
