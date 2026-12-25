@@ -22,6 +22,40 @@ use trace7_rules::cards::{
     },
 };
 
+/// Installed targets quote their live requirement. A fresh install
+/// inherits the room's discount. Only a basic install spends an action,
+/// and a granted install may come from somewhere other than HQ.
+#[derive(Clone, Copy)]
+enum Location<'s> {
+    Board(&'s Server),
+    Hand(&'s Server, Option<usize>),
+    Granted(&'s Server),
+}
+
+impl<'s> Location<'s> {
+    fn room(self) -> &'s Server {
+        match self {
+            Self::Board(s) | Self::Hand(s, _) | Self::Granted(s) => s,
+        }
+    }
+    fn fresh(self) -> bool {
+        !matches!(self, Self::Board(_))
+    }
+    fn from_hand(self) -> bool {
+        matches!(self, Self::Hand(..))
+    }
+}
+
+/// Changes from a setup action before the forecast starts. Keep physical
+/// balances and board occupancy separate from the ongoing search state.
+#[derive(Default, Clone, Copy)]
+struct Preparation {
+    balances: Balances,
+    extra_protected: bool,
+}
+
+type Quality = (i64, i64, i64, i64, i64);
+
 pub(super) struct Line<'a> {
     pub action: usize,
     pub donor_target: Option<String>,
@@ -37,7 +71,7 @@ pub(super) struct Line<'a> {
     pub sequence: Vec<usize>,
     #[cfg(test)]
     pub reward: Option<Bonus>,
-    quality: (i64, i64, i64, i64, i64),
+    pub(super) quality: Quality,
 }
 
 pub(super) fn placement(action: &Offer) -> bool {
@@ -48,9 +82,7 @@ pub(super) fn placement(action: &Offer) -> bool {
             || deposit_ability(action).is_some()
             || assets::public_transfer(d).is_some()
             || recycle::capacity(d).is_some()
-            || d.ai
-                .iter()
-                .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
+            || remotes::placement(d)
             || matches!(
                 d.order_rule,
                 Some(Rule::AdvanceLocal { .. } | Rule::Transfer { .. })
@@ -112,10 +144,11 @@ enum Move {
     DoublePlacement {
         amount: i64,
         setup: Option<usize>,
+        active: bool,
     },
     Tags(&'static Amount),
     Boost(i64),
-    Install,
+    Install(i64),
     Discount(i64),
     Cash(i64),
     Dividend(i64, Dividend),
@@ -359,9 +392,12 @@ impl Search<'_, '_> {
         for i in 0..self.steps.len() {
             let step = &self.steps[i];
             let (mut clicks, mut price, mut index) = (step.clicks, step.price, step.index);
-            if let Move::DoublePlacement { setup, .. } = step.movement {
+            if let Move::DoublePlacement { setup, active, .. } = step.movement {
                 if state.played_double {
                     clicks = 2;
+                } else if active && index.is_none() {
+                    // During a private look, no operation is on the menu.
+                    clicks = 1;
                 } else if let Some(rez) = setup {
                     clicks = 1;
                     price += cost(&self.seat.view.offers[rez]);
@@ -400,8 +436,9 @@ impl Search<'_, '_> {
                     }
                     1
                 }
-                Move::Install if !state.installed => {
+                Move::Install(gain) if !state.installed => {
                     next.installed = true;
+                    next.credits += gain;
                     0
                 }
                 Move::Discount(n) if state.installed => {
@@ -614,6 +651,41 @@ pub(super) fn local_placement(p: &Seen, installed_hq: bool) -> Option<LocalPlace
 }
 
 impl Seat<'_> {
+    /// First-install income belongs after the install fee. The Runner
+    /// can price a fresh turn using only the public, active identity.
+    pub(crate) fn first_install_income(&self) -> i64 {
+        use trace7_rules::cards::{Event, effects};
+        self.view
+            .corp
+            .active_identity
+            .into_iter()
+            .flat_map(|id| effects(id, Event::FirstCorpInstall))
+            .filter_map(|e| e.credit_gain().map(i64::from))
+            .sum()
+    }
+
+    fn install_refund(&self) -> i64 {
+        if self.view.corp.installed_any {
+            0
+        } else {
+            self.first_install_income()
+        }
+    }
+
+    /// Gross actions granted by a click operation. Public counts use
+    /// physical scored cards, including zero-point and modified agendas.
+    pub(crate) fn operation_clicks(&self, d: &Definition) -> Option<i64> {
+        use trace7_rules::cards::behavior::Count;
+        if let [Effect::GainClicks(n)] = d.play {
+            Some(i64::from(*n))
+        } else {
+            d.ai.iter().find_map(|h| match h {
+                Hint::ClicksBy(Count::RunnerAgendas) => Some(self.view.runner.scored.len() as i64),
+                _ => None,
+            })
+        }
+    }
+
     /// Expending an agenda gives Archives a live prize. Put points there
     /// for acceleration only if the score ends the game before a reply.
     fn can_expend_for_score(&self, tool: &Seen, target: &Seen) -> bool {
@@ -622,6 +694,32 @@ impl Seat<'_> {
                 || printed(target)
                     .and_then(|p| p.points)
                     .is_some_and(|points| near_win(&self.view.corp, i64::from(points))))
+    }
+
+    /// At mulligan there are no action offers yet. Project the known
+    /// opening hand only, without a lucky mandatory draw. Keep the
+    /// same room, click and cost checks as a live completion.
+    pub(crate) fn opening_score_bank(&self, target: &Seen) -> Option<i64> {
+        let first = Seat {
+            clicks: 3,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        first
+            .scoring_rooms()
+            .filter_map(|site| {
+                first
+                    .completion(
+                        target,
+                        Location::Hand(site, None),
+                        None,
+                        Some(0),
+                        Preparation::default(),
+                    )
+                    .map(|line| line.remaining_bank)
+            })
+            .max()
     }
 
     /// Delaying an install makes sense only if we can finish from HQ.
@@ -644,52 +742,6 @@ impl Seat<'_> {
             .offers
             .iter()
             .position(|a| a.kind == kind && a.card.as_deref() == Some(&p.uid) && legal(a))
-    }
-
-    /// An installed agenda already quotes its effective requirement.
-    /// Only a new install inherits a second quote from the destination.
-    fn install_room(&self, p: &Seen) -> Option<(usize, &Server, i64)> {
-        let flood = self.hand.iter().any(|p| {
-            rules(p).is_some_and(|d| {
-                d.ai.iter()
-                    .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
-            })
-        });
-        self.view
-            .offers
-            .iter()
-            .enumerate()
-            .filter_map(|(i, a)| {
-                if !legal(a) || a.card.as_deref() != Some(&p.uid) || a.kind != "play" {
-                    return None;
-                }
-                let name = a.server.as_deref()?;
-                let site = self.server(name);
-                let tool = site.root.iter().any(|p| local_placement(p, true).is_some());
-                if site.root.iter().any(|c| {
-                    printed(c)
-                        .is_none_or(|c| c.kind != Kind::Upgrade && (!tool || c.kind != Kind::Asset))
-                }) {
-                    return None;
-                }
-                let live = site
-                    .root
-                    .iter()
-                    .filter(|c| c.rezzed)
-                    .map(discount)
-                    .sum::<i64>();
-                let waiting = site.root.iter().any(|c| !c.rezzed && discount(c) > 0);
-                // Fast scores have no intervening run. Keep the first
-                // offered room on equal terms, including the new remote.
-                let priority = 4 * live
-                    + 2 * i64::from(waiting)
-                    + 4 * i64::from(tool)
-                    + 2 * i64::from(flood && !site.ice.is_empty() && site.root.is_empty());
-                Some((priority, (i, site, live)))
-            })
-            .rev()
-            .max_by_key(|x| x.0)
-            .map(|x| x.1)
     }
 
     /// Forecast the post-payment installation using the same benefit as
@@ -845,7 +897,14 @@ impl Seat<'_> {
             .map(|(_, step)| step)
     }
 
-    fn acceleration(&self, target: &Seen, site: &Server, installing: bool) -> Vec<Step> {
+    fn acceleration(
+        &self,
+        target: &Seen,
+        location: Location<'_>,
+        extra_protected: bool,
+    ) -> Vec<Step> {
+        let site = location.room();
+        let installing = location.fresh();
         let mut steps = Vec::new();
         let older = !target.installed_this_turn && !installing;
         let acts = &self.view.offers;
@@ -878,7 +937,8 @@ impl Seat<'_> {
         for p in site.root.iter().filter(|p| !p.rezzed && discount(p) > 0) {
             let index = self.offer("rez", p);
             let price = index.map_or_else(|| defense::fee(p), |i| cost(&acts[i]));
-            if index.is_some() || price > self.credits {
+            if index.is_some() || price > self.credits || installing && self.view.phase == "choice"
+            {
                 steps.push(Step {
                     index,
                     movement: Move::Discount(discount(p)),
@@ -943,7 +1003,9 @@ impl Seat<'_> {
             }
         }
         for p in &site.root {
-            if let Some(quote) = local_placement(p, installing || self.view.corp.installed_hq) {
+            if let Some(quote) =
+                local_placement(p, location.from_hand() || self.view.corp.installed_hq)
+            {
                 let index = self.offer(if p.rezzed { "ability" } else { "rez" }, p);
                 if index.is_some() || installing {
                     steps.push(Step {
@@ -1049,16 +1111,8 @@ impl Seat<'_> {
                 } else {
                     Move::Place(n)
                 }
-            } else if rules(p).is_some_and(|d| {
-                d.ai.iter()
-                    .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
-            }) {
-                let occupied = self
-                    .view
-                    .servers
-                    .iter()
-                    .filter(|s| remote(s) && !s.root.is_empty() && !s.ice.is_empty())
-                    .count();
+            } else if remotes::placement(d) {
+                let occupied = self.protected_rooms() + usize::from(extra_protected);
                 let fills = installing && !site.ice.is_empty() && site.root.is_empty();
                 let mut discount = self
                     .view
@@ -1066,13 +1120,7 @@ impl Seat<'_> {
                     .iter()
                     .filter(|s| !(installing && s.id == site.id))
                     .flat_map(|s| &s.root)
-                    .filter(|asset| {
-                        !asset.suppressed && !asset.used.first().copied().unwrap_or(false)
-                    })
-                    .filter(|asset| {
-                        rules(*asset)
-                            .is_some_and(|d| d.modifiers.contains(&Modifier::FirstDoubleDiscount))
-                    });
+                    .filter(|asset| remotes::first_double_discount(asset, false));
                 let active = discount.clone().any(|p| p.rezzed);
                 let setup = (!active)
                     .then(|| discount.find_map(|p| self.offer("rez", p)))
@@ -1080,6 +1128,7 @@ impl Seat<'_> {
                 Move::DoublePlacement {
                     amount: occupied as i64 + i64::from(fills),
                     setup,
+                    active,
                 }
             } else if let Some(Rule::Transfer {
                 amount_limit: Some((limit, _)),
@@ -1090,8 +1139,8 @@ impl Seat<'_> {
                 Move::Withdraw(i64::from(*limit), None)
             } else if let Some(amount) = d.tag_placement() {
                 Move::Tags(amount)
-            } else if let [Effect::GainClicks(n)] = d.play {
-                Move::Boost(i64::from(*n))
+            } else if let Some(n) = self.operation_clicks(d).filter(|n| *n > 1) {
+                Move::Boost(n)
             } else {
                 continue;
             };
@@ -1195,7 +1244,52 @@ impl Seat<'_> {
         source: Option<&Server>,
         draw: Option<(usize, PrintId)>,
     ) -> Option<Line<'a>> {
-        self.completion(p, source, draw, None, Balances::default())
+        if let Some(site) = source {
+            return self.completion(p, Location::Board(site), draw, None, Preparation::default());
+        }
+        // Compare executable lines. Two upgrades can differ in price,
+        // clicks, usage limits or counters. Keep the first equal offer.
+        let mut best: Option<Line> = None;
+        let mut empty = [None; 2];
+        for (index, offer) in self.view.offers.iter().enumerate() {
+            if offer.kind != "play" || offer.card.as_deref() != Some(&p.uid) || !legal(offer) {
+                continue;
+            }
+            let Some(name) = offer.server.as_deref() else {
+                continue;
+            };
+            let site = self.server(name);
+            if site.root.is_empty() {
+                // Some payouts depend on filling a protected remote.
+                // All other empty rooms with the same fee are equivalent.
+                let quoted = &mut empty[usize::from(!site.ice.is_empty())];
+                if *quoted == Some(cost(offer)) {
+                    continue;
+                }
+                *quoted = Some(cost(offer));
+            } else if !install::vacant(site)
+                && (site.root.iter().any(agenda)
+                    || !site.root.iter().any(|p| local_placement(p, true).is_some()))
+            {
+                continue;
+            }
+            let Some(line) = self.completion(
+                p,
+                Location::Hand(site, Some(index)),
+                draw,
+                None,
+                Preparation::default(),
+            ) else {
+                continue;
+            };
+            if best
+                .as_ref()
+                .is_none_or(|old| (line.wins, line.quality) > (old.wins, old.quality))
+            {
+                best = Some(line);
+            }
+        }
+        best
     }
 
     /// The originating action is the real first offer. The caller has
@@ -1209,30 +1303,75 @@ impl Seat<'_> {
         origin: usize,
         install: bool,
     ) -> Option<bool> {
-        let staged = !install && site.root.iter().any(|card| card.uid == p.uid);
-        self.completion(
-            p,
-            staged.then_some(site),
+        let location = if install {
+            Location::Hand(site, None)
+        } else if site.root.iter().any(|card| card.uid == p.uid) {
+            Location::Board(site)
+        } else {
+            Location::Granted(site)
+        };
+        self.completion(p, location, None, Some(origin), Preparation::default())
+            .map(|l| l.wins)
+    }
+
+    /// A private look authorizes just the exposed prints. Charge the
+    /// activation and any quoted install fee before this query. The fresh
+    /// install avoids HQ and may award counters or credits of its own.
+    pub(super) fn top_score(
+        &self,
+        id: PrintId,
+        site: &Server,
+        clicks: i64,
+        credits: i64,
+    ) -> Option<(bool, Quality)> {
+        if !self.view.active.is_corp()
+            || clicks < 0
+            || credits < 0
+            || id.card().kind != Kind::Agenda
+            || !remote(site)
+            || !install::vacant(site)
+        {
+            return None;
+        }
+        let (counters, income) = definition(id)?.outside_hq_reward().unwrap_or_default();
+        let mut p = Seen {
+            id: Some(id),
+            advancement: Some(self.estimated_requirement(id, 0)),
+            ..Default::default()
+        };
+        p.counters.advancement = counters;
+        let ready = Seat {
+            credits: credits + income,
+            clicks,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let line = ready.completion(
+            &p,
+            Location::Granted(site),
             None,
-            Some((site, origin, install)),
-            Balances::default(),
-        )
-        .map(|l| l.wins)
+            Some(0),
+            Preparation::default(),
+        )?;
+        // Removing this card also spends a card of R&D.
+        (line.wins || self.view.corp.deck > schedule::mandatory_draw(&p))
+            .then_some((line.wins, line.quality))
     }
 
     fn completion<'a>(
         &self,
         p: &'a Seen,
-        source: Option<&Server>,
+        location: Location<'_>,
         draw: Option<(usize, PrintId)>,
-        projected: Option<(&Server, usize, bool)>,
-        balances: Balances,
+        origin: Option<usize>,
+        prep: Preparation,
     ) -> Option<Line<'a>> {
         let face = printed(p)?;
         let d = rules(p)?;
         let points = i64::from(face.points?);
         let me = &self.view.corp;
-        let fresh = source.is_none() || p.installed_this_turn;
+        let fresh = location.fresh() || p.installed_this_turn;
         if p.cannot_score
             || fresh && self.blocks_same_turn_score(p)
             || !near_win(me, points) && schedule::mandatory_draw(p) > me.deck
@@ -1240,7 +1379,8 @@ impl Seat<'_> {
             return None;
         }
         let lethal = self.lethal_score(p);
-        if projected.is_none()
+        if origin.is_none()
+            && !location.fresh()
             && let Some(mut action) = self.offer("score", p)
         {
             // An asset included in our score forecast must actually be
@@ -1281,31 +1421,25 @@ impl Seat<'_> {
                 quality: (points, self.credits + 2 * self.clicks, 0, self.clicks, 0),
             });
         }
-        if source.is_some() && left(p) == 0 {
+        if !location.fresh() && left(p) == 0 {
             return None;
         }
-        let (install, site, discount) = if let Some(site) = source {
-            (None, site, 0)
-        } else if let Some((site, _, _)) = projected {
-            (
-                None,
-                site,
-                site.root.iter().filter(|p| p.rezzed).map(discount).sum(),
-            )
+        let site = location.room();
+        let discount = if location.fresh() {
+            site.root.iter().filter(|p| p.rezzed).map(discount).sum()
         } else {
-            let (index, site, discount) = self.install_room(p)?;
-            (Some(index), site, discount)
+            0
         };
-        let installing = install.is_some() || projected.is_some_and(|(_, _, hq)| hq);
-        let mut steps = self.acceleration(p, site, source.is_none());
-        if installing {
+        let installing = location.from_hand();
+        let mut steps = self.acceleration(p, location, prep.extra_protected);
+        if let Location::Hand(_, install) = location {
             // Retain enough legal clicks for the chosen tools. Installing
             // first also avoids paying for an action we cannot yet target.
             steps.insert(
                 0,
                 Step {
                     index: install,
-                    movement: Move::Install,
+                    movement: Move::Install(self.install_refund()),
                     category: ActionType::Install,
                     price: install.map_or(0, |i| cost(&self.view.offers[i])),
                     clicks: 1,
@@ -1315,13 +1449,11 @@ impl Seat<'_> {
         }
         if let Some((_, print)) = draw {
             let d = definition(print)?;
-            let [Effect::GainClicks(count)] = d.play else {
-                return None;
-            };
+            let count = self.operation_clicks(d)?;
             steps.push(Step {
                 index: None,
                 category: ActionType::Operation,
-                movement: Move::Boost(i64::from(*count)),
+                movement: Move::Boost(count),
                 price: i64::from(print.card().cost?),
                 clicks: 1,
                 copies: 1,
@@ -1379,7 +1511,7 @@ impl Seat<'_> {
             for (i, a) in self.view.offers.iter().enumerate() {
                 if !legal(a)
                     || a.kind == "play"
-                        && projected.is_some()
+                        && origin.is_some()
                         && !self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
                 {
                     continue;
@@ -1455,7 +1587,7 @@ impl Seat<'_> {
             }
         }
         let mut search = Search {
-            fills_room: installing && site.root.is_empty(),
+            fills_room: location.fresh() && site.root.is_empty(),
             seat: self,
             target: p,
             installing,
@@ -1471,7 +1603,7 @@ impl Seat<'_> {
             path: Vec::new(),
         };
         let mut start = Progress {
-            balances,
+            balances: prep.balances,
             donor_target: None,
             hq: self.hand.len() + usize::from(draw.is_some()),
             discarded_agenda: false,
@@ -1479,12 +1611,17 @@ impl Seat<'_> {
             played_double: false,
             installed: !installing,
             need,
-            credits: self.credits,
+            credits: self.credits
+                + if matches!(location, Location::Granted(_)) {
+                    self.install_refund()
+                } else {
+                    0
+                },
             clicks: self.clicks,
             physical_tags: self.view.runner.tags,
             counters: p.counters.advancement,
             spent: 0,
-            first: projected.map(|(_, origin, _)| origin),
+            first: origin,
             pattern,
             reward: None,
         };
@@ -1567,7 +1704,7 @@ impl Seat<'_> {
             if print.card().kind != Kind::Operation
                 || play_clicks(print) > 1
                 || d.has_play_restrictions()
-                || !matches!(d.play, [Effect::GainClicks(_)])
+                || self.operation_clicks(d).is_none_or(|n| n <= 1)
             {
                 continue;
             }

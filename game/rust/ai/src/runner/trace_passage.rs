@@ -183,6 +183,11 @@ impl Seat<'_> {
         funds: i64,
     ) -> i64 {
         let hit = self.unbroken_damage(ice);
+        if tolls::row_tolls(&ice.subs)
+            .is_some_and(|fee| fee + LayerCost::enter(ice).ordinary(0) <= funds)
+        {
+            return 0;
+        }
         if let Some(mut t) = TraceBudget::new(self, site)
             && let Some(Subroutine::Trace(trace)) = rules(ice).and_then(|d| d.ice?.subs.first())
             && trace.ice_base.is_none()

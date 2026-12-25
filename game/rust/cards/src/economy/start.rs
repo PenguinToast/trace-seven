@@ -1,4 +1,4 @@
-//! Turn income depends only on public hand sizes and the source's bank.
+//! Turn income depends only on public hand sizes, balances and the source's bank.
 //! A forecast can inspect these printed steps but never run a callback.
 use super::Income;
 use crate::behavior::{Actions, Count, Result};
@@ -25,6 +25,8 @@ pub enum Payout {
         after: fn(&mut dyn Actions, i16) -> Result,
     },
     Conditional(fn(Counts) -> &'static [Effect]),
+    /// Runner reward determined by the Corp's balance at turn start.
+    Runner(fn(i16) -> Option<Effect>),
 }
 
 impl Payout {
@@ -39,6 +41,12 @@ impl Payout {
                 g.gain(Side::Corp, credits)?;
                 after(g, stats.corp_credits)
             }
+            Self::Runner(reward) => match reward(stats.corp_credits) {
+                Some(Effect::Gain(n)) => g.gain(Side::Runner, n),
+                Some(Effect::GainClicks(n)) => g.gain_clicks(Side::Runner, n),
+                Some(effect) => g.queue(&[effect]),
+                None => Ok(()),
+            },
             Self::Conditional(steps) => {
                 let effects = steps(Counts {
                     hq: stats.hq,
@@ -79,6 +87,7 @@ impl Definition {
         self.at_start()
             .map(|t| match t.body.callback() {
                 Some(TriggerCallback::Income(Income::TurnStart(payout))) => match payout {
+                    Payout::Runner(_) => 0,
                     Payout::Fixed { credits, .. } => i64::from(credits),
                     Payout::Conditional(steps) => steps(counts)
                         .iter()

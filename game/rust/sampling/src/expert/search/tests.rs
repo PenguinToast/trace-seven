@@ -106,6 +106,17 @@ fn a_shared_deal_scores_each_opening_as_in_an_independent_rollout() {
         let (base, scores) = ranked(&v, &saved, context(Some(own))).unwrap();
         let options = candidates(&v, base.index, &scores, 2);
         assert_eq!(options.len(), 2);
+        let mut reversed = v.clone();
+        reversed.offers.reverse();
+        let (other, ranks) = ranked(&reversed, &saved, context(Some(own))).unwrap();
+        let reversed_options = candidates(&reversed, other.index, &ranks, 2);
+        assert_eq!(
+            options.iter().map(|&i| &v.offers[i]).collect::<Vec<_>>(),
+            reversed_options
+                .iter()
+                .map(|&i| &reversed.offers[i])
+                .collect::<Vec<_>>(),
+        );
         let mut briefing = Briefing::default();
         if side == Corp {
             briefing.gear = priors::visible_gear(&v);
@@ -152,9 +163,14 @@ fn pruning_agrees_with_full_rollouts_in_choice_and_committed_memory() {
         assert_eq!(long.choices.len(), 2);
         if side == Runner {
             assert_eq!(long.choices[0].id, Some(id("conduit").unwrap()));
-            assert_eq!(long.choices[1].server.as_deref(), Some("rd"));
-            assert_eq!(long.selected, 0);
-            assert!(short.branches < long.branches);
+            // The shortlisted fresh central depends on the opening policy.
+            // The bound must still reject the run early and keep the install.
+            assert!(matches!(
+                long.choices[1].server.as_deref(),
+                Some("rd" | "hq")
+            ));
+            assert_eq!(long.selected, 0, "{long:?}");
+            assert!(short.branches < long.branches, "{short:?} vs {long:?}");
         } else {
             // Hansei Review trashes a duplicate instead of sacrificing the
             // draw operation. The alternative still wins exactly five votes.

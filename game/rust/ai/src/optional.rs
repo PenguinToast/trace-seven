@@ -26,7 +26,7 @@ impl Seat<'_> {
                     trace7_rules::cards::Selection::OfferFaceup,
                 ),
             )) if self.corp() => self.disclose_agenda(),
-            TurnQuestion::Instruction(Effect::Gain(n)) => n > 0,
+            TurnQuestion::Instruction(Effect::Gain(n) | Effect::Load(n)) => n > 0,
             TurnQuestion::Instruction(Effect::Take(n)) if self.corp() => n > 0,
             TurnQuestion::Instruction(Effect::Damage(_, n)) if self.corp() => n > 0,
             TurnQuestion::Instruction(Effect::Tag(n)) if self.corp() => {
@@ -54,6 +54,22 @@ impl Seat<'_> {
             TurnQuestion::Instruction(Effect::RecycleSelfFromArchives) if self.corp() => {
                 // Keep a known order unless R&D is close to running out.
                 self.view.corp.deck <= 2 || self.memory.knowledge.prefix().next().is_none()
+            }
+            TurnQuestion::Instruction(Effect::GainOrDraw {
+                credits,
+                cards,
+                both_if_tagged: false,
+                ..
+            }) if !self.corp()
+                && self
+                    .view
+                    .focus
+                    .as_ref()
+                    .and_then(rules)?
+                    .runner_gain_or_draw()
+                    .is_some() =>
+            {
+                self.choose_refill(credits, cards, None).draw == 0
             }
             TurnQuestion::Instruction(Effect::GainOrDraw {
                 credits,
@@ -127,12 +143,51 @@ impl Seat<'_> {
         corp.hand_size as i64 >= corp.limit
     }
 
+    /// At equal cost a repeatable bypass preserves a possible extra
+    /// central access. Do not trade a decoder-required pass for a tag.
+    pub(crate) fn paid_bypass_worth(
+        &self,
+        site: &str,
+        ice: &Seen,
+        normal: Option<i64>,
+        fee: i64,
+        held: i64,
+    ) -> bool {
+        if self.needs_decoder(site, ice) {
+            return false;
+        }
+        let Some(price) = normal else { return true };
+        let cost = crate::encounter::LayerCost::enter(ice)
+            .with_break(price)
+            .ordinary(held);
+        cost > fee
+            || cost == fee
+                && matches!(site, "rd" | "hq")
+                && !Self::pass_without_decoder(ice)
+                && self.unbroken_bonus(site == "rd", Some(true)) > 0
+    }
+
     fn bypass(&self, a: &Offer) -> bool {
         let Some(run) = &self.view.run else {
             return false;
         };
         let Some(ice) = &run.ice else { return false };
-        let accounts = self.runner_accounts(self.server(&run.server));
+        let site = self.server(&run.server);
+        let accounts = self.runner_accounts(site);
+        if a.click_cost == 0
+            && a.credit_cost > 0
+            && self.ice_threat(ice) > 0
+            && crate::runner::paid_bypass(ice, site, ice.subs.len(), self.rig(), true)
+                == Some(a.credit_cost)
+        {
+            return self.paid_bypass_worth(
+                &run.server,
+                ice,
+                self.row_price(ice),
+                a.credit_cost,
+                accounts.program,
+            );
+        }
         self.prefer_bypass(
             &run.server,
             ice,
@@ -218,6 +273,34 @@ impl Seat<'_> {
     }
 
     pub(super) fn runner_prompt(&self, a: &Offer) -> Option<i64> {
+        // Some program searches disclose the three allowed piles but
+        // no focus. Never prefer an empty or locked pile over a search.
+        use trace7_rules::cards::selection::ProgramArea;
+        if self.view.offers.len() == ProgramArea::ALL.len()
+            && ProgramArea::ALL.iter().all(|area| {
+                self.view
+                    .offers
+                    .iter()
+                    .any(|o| o.mode.as_deref() == Some(area.name()))
+            })
+        {
+            let cards = match a.mode.as_deref()? {
+                "heap" if !self.heap_locked() => &self.view.runner.discard[..],
+                "grip" => self.hand,
+                "stack" if self.view.runner.deck > 0 => return Some(100),
+                _ => return Some(0),
+            };
+            let known = cards.iter().filter_map(|p| p.id).any(|id| {
+                id.card().kind == Kind::Program
+                    && i64::from(id.card().cost.unwrap_or(0)) <= self.credits
+                    && self
+                        .rig()
+                        .filter_map(rules)
+                        .filter_map(|d| d.program_host?.search)
+                        .any(|search| (search.accepts)(id))
+            });
+            return Some(if known { 110 } else { 0 });
+        }
         if let Some(priority) = self.sale_priority(a) {
             return Some(priority);
         }
@@ -246,7 +329,12 @@ impl Seat<'_> {
                     -(total - a.amount? - i64::from(*fee)).abs()
                 }
                 Interaction::ExtraBreak { eligible } => take(self.extra_break(a, eligible)),
-                Interaction::Bypass => take(self.bypass(a)),
+                // Joint bypass payments may let us either remove the
+                // program or spend its remaining power. Keep the copy.
+                Interaction::Bypass if self.bypass(a) => {
+                    take(true) + i64::from(a.counters_spent > 0)
+                }
+                Interaction::Bypass => take(false),
                 Interaction::Derez { effective } if a.answer.is_some() => {
                     take(*effective && a.answer == Some(true))
                 }

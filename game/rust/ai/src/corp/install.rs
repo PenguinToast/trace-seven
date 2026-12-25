@@ -15,6 +15,80 @@ enum Route {
 }
 
 impl Seat<'_> {
+    /// Quote two independent placements at their current prices. A
+    /// second layer on the same server would need a new quote. Each
+    /// real picker re-evaluates all sites after payment and reactions.
+    pub(super) fn batch_install_rank(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        use trace7_rules::cards::orders::{Filter, InstallPrice};
+        if self.level != ARCHITECT
+            || !matches!(
+                d.play,
+                [Effect::Corp(CorpEffect::Orders(Orders::InstallSeveral {
+                    origin: Origin::Hand,
+                    left: 2..,
+                }))]
+            )
+            || d.extra_play_clicks != 0
+        {
+            return None;
+        }
+        let spec = d.install_order(false)?;
+        if !spec.quote
+            || !spec.optional
+            || spec.filter != Filter::Any
+            || !matches!(spec.price, InstallPrice::Standard)
+            || spec.destination.is_some()
+            || spec.remote
+            || spec.new_remote
+        {
+            return None;
+        }
+        let spent = a.card.as_deref()?;
+        let bank = self.credits - cost(a);
+        let targets = self
+            .view
+            .offers
+            .iter()
+            .filter(|o| o.kind == "play" && legal(o))
+            .filter_map(|o| {
+                let name = o.server.as_deref()?;
+                let uid = o.card.as_deref()?;
+                let card = self.hand.iter().find(|p| p.uid == uid)?;
+                let face = printed(card)?;
+                // Leave agenda timing to the score planner. Only count
+                // infrastructure we can afford to activate afterwards.
+                if !matches!(face.kind, Kind::Ice | Kind::Asset | Kind::Upgrade) {
+                    return None;
+                }
+                let reserve = i64::from(face.cost?).max(0);
+                let price = cost(o);
+                if price + reserve > bank {
+                    return None;
+                }
+                let rank = (self.install_value(card, name, price)? * 10.).round() as i64;
+                (rank >= 25).then_some((rank, uid, name, price, reserve))
+            })
+            .collect::<Vec<_>>();
+        let mut best = 0;
+        for (i, &(rank, uid, name, price, reserve)) in targets.iter().enumerate() {
+            for &(other, next, site, fee, rez) in &targets[..i] {
+                let cash = bank - price - fee;
+                let available = cash - reserve - rez;
+                if uid == next || name == site || available < 0 {
+                    continue;
+                }
+                let bid = rank.max(other) + rank.min(other).min(35) - 10 * cost(a);
+                if bid > best
+                    && !self.breaks_reserve(available, None)
+                    && !self.exposed_hq(&[spent, uid, next], available, 0.5)
+                {
+                    best = bid;
+                }
+            }
+        }
+        Some(best)
+    }
+
     fn install_facts(&self, source_advancement: i16) -> Installed {
         Installed {
             source_advancement,
@@ -35,6 +109,11 @@ impl Seat<'_> {
                     )
                 })
         })
+    }
+
+    pub(super) fn overwrites_agenda(&self, card: &Seen, site: &Server) -> bool {
+        printed(card).is_some_and(|face| matches!(face.kind, Kind::Agenda | Kind::Asset))
+            && site.root.iter().any(agenda)
     }
 
     /// Use the same placement policy for the initial card picker and the
@@ -92,12 +171,25 @@ impl Seat<'_> {
                 self.ice_placement(card, face, site, name).max(granted)
             });
         }
-        let d = rules(card)?;
         // A triggered install may fix the destination, including a
         // remote whose root already holds our scoring attempt.
-        if matches!(face.kind, Kind::Agenda | Kind::Asset) && site.root.iter().any(agenda) {
-            return Some(0.);
+        if self.overwrites_agenda(card, site) {
+            // An ordinary placement can be worth zero. Never tie with
+            // destroying a prize, including during its own score cost.
+            return Some(-100.);
         }
+        if face.kind == Kind::Asset
+            && site.ice.is_empty()
+            && site
+                .root
+                .iter()
+                .any(|p| printed(p).is_some_and(|f| f.kind == Kind::Asset))
+        {
+            // A new room offers the same protection without trashing
+            // the installed asset, which may itself grant another search.
+            return Some(-10.);
+        }
+        let d = rules(card)?;
         if face.kind == Kind::Agenda && self.blocks_installed_score() {
             // The offered agenda cannot score this turn. Use ordinary
             // guarded staging, never credit immediate advancement.
@@ -204,14 +296,14 @@ impl Seat<'_> {
         // The private look and the destination menu both price the
         // same scoring line, using only the offered rooms and fees.
         if self.level == ARCHITECT
+            && !self.blocks_installed_score()
             && let Some((i, _)) = actions
                 .iter()
                 .enumerate()
                 .filter(|(_, a)| legal(a))
                 .filter_map(|(i, a)| {
                     let funded = |id: PrintId, name: &str, fee: i64| {
-                        self.local_top_score(id, self.server(name), self.clicks, self.credits - fee)
-                            .then_some((id.card().points?, -fee))
+                        self.top_score(id, self.server(name), self.clicks, self.credits - fee)
                     };
                     let rank = match &a.interaction {
                         Some(Interaction::InstallSites(sites)) if a.deck_position.is_some() => {
@@ -273,7 +365,10 @@ impl Seat<'_> {
                 && a.pick_purpose == Some("install")
             {
                 let source = self.view.focus.as_ref()?;
-                if printed(source)?.kind != Kind::Ice
+                // A searched asset has a visible print but no link to
+                // HQ or Archives. Price its actual rooms just as we
+                // priced the quoted sites on the preceding selection.
+                if !matches!(printed(source)?.kind, Kind::Ice | Kind::Asset)
                     && !self
                         .hand
                         .iter()
@@ -410,7 +505,7 @@ impl Seat<'_> {
     /// A hand install with a turn-long lock can put counters on a trap
     /// or prepare a score behind ice. Neither the card picker nor the
     /// operation itself should mistake this for a same-turn score.
-    pub(super) fn locked_counters(&self, card: &impl Visible) -> Option<i64> {
+    pub(crate) fn locked_counters(&self, card: &impl Visible) -> Option<i64> {
         let d = rules(card)?;
         if !matches!(
             d.play,

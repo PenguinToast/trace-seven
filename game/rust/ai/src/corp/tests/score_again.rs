@@ -27,6 +27,81 @@ fn offworld_pays_for_the_first_rez_and_leaves_an_install_click() {
 }
 
 #[test]
+fn finance_a_score_from_faceup_archive_types_without_counting_hidden_agendas() {
+    for faceup in [false, true] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 2;
+        // Two bonus clicks leave room for one payout and four advances.
+        // Starting with an advance strands the operation. A basic credit
+        // in its place would also leave this score out of reach.
+        t.game.corp.clicks = 5;
+        t.game.corp.points = t.game.goal - 2;
+        let target = t.put("offworld_office", "new");
+        for print in ["hedge_fund", "hedge_fund", "offworld_office"] {
+            let mut p = t.copy(print);
+            p.faceup = faceup || print == "hedge_fund";
+            t.game.corp.discard.push(p);
+        }
+        let payout = t.add("armed_asset_protection");
+        let op = t.handle(payout);
+        let v = t.observe();
+        let a = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.card == op)
+            .unwrap();
+        let gain = crate::Seat::new(&v, &t.memory, t.context()).cash_gain(a);
+        assert_eq!(gain, if faceup { 5 } else { 2 });
+        assert_eq!(t.act().card, op);
+        assert_eq!(i64::from(t.game.corp.credits), 2 + gain);
+        for _ in 0..4 {
+            assert_eq!(t.act().kind, "advance");
+        }
+        if !t.scored(target) {
+            t.act();
+        }
+        assert!(t.scored(target));
+        assert_eq!(t.game.winner, Some(Corp));
+    }
+}
+
+#[test]
+fn grant_extra_runner_time_only_when_it_funds_an_agenda_stop() {
+    for bank in [5, 7] {
+        let mut t = Office::standard();
+        t.put("tollbooth", "new");
+        t.put("offworld_office", "remote1");
+        t.game.corp.credits = bank;
+        t.add("caveat_emptor");
+        t.choose(|a| a.kind == "play" && a.id == trace7_rules::id("caveat_emptor").ok());
+        t.settle();
+        assert_eq!(t.game.corp.credits, if bank == 5 { 10 } else { 8 });
+    }
+}
+
+#[test]
+fn take_the_extra_points_after_scoring_an_older_agenda() {
+    for wins in [true, false] {
+        let mut t = Office::standard();
+        t.game.goal = 7;
+        t.game.corp.points = if wins { 3 } else { 0 };
+        t.game.corp.credits = 10;
+        t.game.corp.clicks = 2;
+        let older = t.put("offworld_office", "new");
+        t.game.serial += 2;
+        t.game.piece_mut(older).unwrap().advancement = 3;
+        let bonus = t.add("myoshu");
+        t.add("hedge_fund");
+        assert_eq!(t.act().kind, "advance");
+        assert_eq!(t.act().kind, "score");
+        assert_eq!(t.pick().card, t.handle(bonus));
+        assert_eq!(t.act().kind, "play");
+        assert_eq!(t.game.winner == Some(Corp), wins);
+        assert_eq!(t.game.corp.points, if wins { 7 } else { 4 });
+    }
+}
+
+#[test]
 fn two_advances_leave_time_to_stage_a_four_counter_followup_after_one_launch() {
     // Boosted Hard Corp, compare-0, decisions 198–199. A single advance
     // would leave an install click but no click to advance the next card.

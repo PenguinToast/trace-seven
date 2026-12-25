@@ -133,6 +133,26 @@ impl crate::Definition {
     }
 }
 
+/// Losses accumulate until the Runner's next turn. Taking them at
+/// turn start, unlike reducing the allotment, can trigger a refund.
+pub(crate) const fn runner_start_loss<const N: u8>(on: Event) -> crate::Trigger {
+    crate::Trigger {
+        on,
+        body: crate::Body::Callback(crate::TriggerCallback::RunnerStartLoss(N, |g| {
+            g.lose_clicks_at_start(Side::Runner, N)
+        })),
+    }
+}
+
+impl crate::Definition {
+    pub fn runner_start_loss(&self, on: Event) -> Option<u8> {
+        match self.binding(on)? {
+            crate::TriggerCallback::RunnerStartLoss(n, _) => Some(n),
+            _ => None,
+        }
+    }
+}
+
 pub const fn when(on: Event, begin: Callback) -> crate::Trigger {
     crate::Trigger {
         on,
@@ -241,12 +261,10 @@ pub enum Count {
     RezzedIce,
     RezzedIceOf(&'static str),
     RezzedSubtype(&'static str),
-    Connections,
+    RunnerCards(crate::economy::RunnerCards),
     GripLimit,
     RunnerClicks,
     UnusedMemory,
-    DoublesInHeap,
-    CopiesInHeap,
 }
 
 /// The rules own zone bookkeeping, damage prevention, victory and any

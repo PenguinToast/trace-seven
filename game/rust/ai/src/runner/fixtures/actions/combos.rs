@@ -129,6 +129,48 @@ fn develop_a_run_replacement_and_keep_going_when_breaking_denies_normal_access()
 }
 
 #[test]
+fn duplicate_keyhole_targets_survive_reordering_without_disclosing_deck_slots() {
+    let mut p = board(
+        json!({"keyhole":2}),
+        json!({"corp":{"deck":["offworld_office","hedge_fund","offworld_office","offworld_office"]},
+          "rig":["keyhole"]}),
+    );
+    p.choose(|a| a.kind == "ability" && a.id == Some(id("keyhole").unwrap()));
+    for _ in 0..40 {
+        let v = p.observe();
+        if v.offers.iter().any(|a| a.pick_purpose == Some("trash")) {
+            assert_eq!(v.offers.len(), 3);
+            assert!(
+                v.offers
+                    .iter()
+                    .all(|a| a.deck_position.is_none() && a.card.is_none())
+            );
+            let mut menu = p.game.actions();
+            let pick =
+                |v: &crate::Observation| crate::decide(v, &p.memory, p.context()).unwrap().index;
+            let chosen = pick(&v);
+            assert_eq!(v.offers[chosen].id, Some(id("offworld_office").unwrap()));
+            let expected = menu[chosen].clone();
+            menu.reverse();
+            let reversed = p.game.observe(Runner, &menu).unwrap();
+            assert_eq!(menu[pick(&reversed)], expected);
+            // Change the gaps and exchange physical copies with an
+            // unoffered duplicate. The offered multiset is identical.
+            p.game.corp.deck.swap(0, 3);
+            p.game.corp.deck.swap(1, 2);
+            assert_eq!(p.observe().offers, v.offers);
+            return;
+        }
+        if p.game.side == Runner {
+            p.step();
+        } else {
+            p.pass();
+        }
+    }
+    panic!("Missing Keyhole choice")
+}
+
+#[test]
 fn a_known_agenda_requires_a_breaker_that_preserves_access() {
     let mut p = board(
         json!({"eater":3,"keyhole":3}),
@@ -239,6 +281,39 @@ fn fund_a_contested_archive_prize_before_retrying() {
 }
 
 #[test]
+fn a_known_psi_steal_can_miss_so_keep_the_draw_against_a_net_reply() {
+    for (cash, clicks, safe) in [(6, 1, false), (6, 2, true), (0, 1, true)] {
+        let mut p = board(
+            json!({"corroder":1,"sure_gamble":3}),
+            json!({
+                "clicks":clicks, "rig":["corroder"],
+                "runner":{"credits":14,"hand":["sure_gamble"],"deck":["sure_gamble","sure_gamble"]},
+                "corp":{"credits":cash,"hand":["neural_emp"],"deck":["the_future_perfect","ice_wall"]},
+                "servers":[{"id":"rd","ice":[{"id":"kakugo","rezzed":true}]}]
+            }),
+        );
+        for name in ["kakugo", "neural_emp", "the_future_perfect"] {
+            p.opponent.insert(id(name).unwrap(), 1);
+        }
+        p.game.runner.points = p.game.goal - 3;
+        p.memory = p.memory.observed(&p.observe());
+        p.memory
+            .knowledge
+            .remember_public(&["the_future_perfect"], &[]);
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.visible_win(s.server("rd")), cash == 0);
+        assert_eq!(s.known_rd_finish().is_some(), cash == 0);
+        let pick = p.pick();
+        if safe {
+            assert_eq!(pick.server.as_deref(), Some("rd"));
+        } else {
+            assert_eq!(pick.kind, "draw");
+        }
+    }
+}
+
+#[test]
 fn remote_access_and_trash_cannot_spend_the_same_credit() {
     for (pool, temporary) in [(2, 0), (1, 1)] {
         let mut p = board(
@@ -254,5 +329,44 @@ fn remote_access_and_trash_cannot_spend_the_same_credit() {
             .insert(id("commercial_bankers_group").unwrap(), 1);
         let choice = p.pick();
         assert_ne!(choice.server.as_deref(), Some("remote1"));
+    }
+}
+
+#[test]
+fn recover_a_lost_breaker_for_a_funded_replacement_but_not_an_ordinary_access() {
+    for (rig, bank, live) in [
+        (json!(["keyhole"]), 25, true),
+        (json!([]), 25, false),
+        (json!(["keyhole"]), 6, false),
+        (json!(["keyhole", "magnum_opus"]), 25, false),
+    ] {
+        let mut p = board(
+            json!({"eater":1, "deja_vu":1, "keyhole":1}),
+            json!({
+                "clicks":4, "rig":rig,
+                "runner":{"credits":bank, "hand":["deja_vu"], "discard":["eater"]},
+                "corp":{"hand":[],"deck":["hedge_fund","offworld_office","hedge_fund"]},
+                "servers":[{"id":"rd","ice":[{"id":"lotus_field","rezzed":true}]}]
+            }),
+        );
+        p.game.runner.deck.clear();
+        p.opponent.insert(id("offworld_office").unwrap(), 3);
+        p.opponent.insert(id("lotus_field").unwrap(), 3);
+        let v = p.observe();
+        let quote = Seat::new(&v, &p.memory, p.context()).recover_heap_bid(2);
+        assert_eq!(quote.is_some(), live, "{rig} {bank}");
+        if live {
+            for name in ["deja_vu", "eater", "keyhole"] {
+                assert_eq!(p.step().id, Some(id(name).unwrap()));
+                settle(&mut p);
+            }
+            assert!(
+                p.game
+                    .corp
+                    .discard
+                    .iter()
+                    .any(|c| c.id == id("offworld_office").unwrap())
+            );
+        }
     }
 }

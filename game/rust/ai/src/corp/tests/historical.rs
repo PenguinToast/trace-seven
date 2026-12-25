@@ -869,6 +869,35 @@ fn bank_a_last_click_search_at_defended_hq_for_a_score_next_turn() {
 }
 
 #[test]
+fn a_scored_counter_buys_the_winning_advances_but_waits_with_cash_in_hand() {
+    for (print, payout) in [
+        ("geothermal_fracking", 7),
+        ("reboot_geothermal_fracking", 9),
+    ] {
+        let mut t = Office::standard();
+        let mut source = t.copy(print);
+        source.faceup = true;
+        source.agenda = 1;
+        let uid = source.uid;
+        t.game.corp.scored.push(source);
+        t.game.corp.credits = payout;
+        assert_ne!(t.pick().card, t.handle(uid));
+
+        let win = t.put("project_atlas", "new");
+        t.game.piece_mut(win).unwrap().advancement = 1;
+        t.game.corp.points = t.game.goal - 2;
+        t.game.corp.credits = 0;
+        assert_eq!(t.act().card, t.handle(uid));
+        assert_eq!(t.game.corp.credits, payout);
+        assert_eq!(t.game.bad_pub, 1);
+        assert_eq!(t.piece(uid).agenda, 0);
+        turn(&mut t, 2);
+        assert!(t.scored(win));
+        assert_eq!(t.game.winner, Some(Corp));
+    }
+}
+
+#[test]
 fn a_counter_tutor_keeps_all_three_clicks_for_the_winning_score() {
     let mut t = Office::standard();
     let mut tutor = t.copy("project_atlas");
@@ -943,4 +972,77 @@ fn a_waived_install_can_rebuild_the_trashed_income_source() {
     assert_eq!(a.card, t.handle(spell), "{a:?}");
     assert!(t.game.installed().any(|p| p.uid == cash));
     assert!(t.game.corp.discard.iter().any(|p| p.uid == other));
+}
+
+#[test]
+fn compare_whole_scores_before_committing_to_a_local_upgrade() {
+    for bank in [2, 6] {
+        let mut t = Office::standard();
+        t.live("the_holo_man", "new");
+        let grid = t.live("sansan_city_grid", "new");
+        let prize = t.add("project_atlas");
+        t.game.corp.credits = bank;
+        t.game.corp.clicks = 3;
+        assert_eq!(t.act().server, Some(t.site(grid)));
+        t.turn(2);
+        assert!(t.scored(prize));
+        assert_eq!(t.game.corp.credits, bank - 2);
+    }
+}
+
+#[test]
+fn a_private_look_combines_the_room_discount_with_a_held_click_operation() {
+    let mut t = Office::standard();
+    t.identity("epiphany_analytica_nations_undivided");
+    let room = t.live("sansan_city_grid", "new");
+    let prize = t.top("offworld_office");
+    t.top("send_a_message");
+    t.add("biotic_labor");
+    t.game.corp.identity.power = 1;
+    t.game.corp.credits = 7;
+    t.game.corp.clicks = 3;
+    t.choose(|a| {
+        a.kind == "ability" && a.id == trace7_rules::id("epiphany_analytica_nations_undivided").ok()
+    });
+    t.settle();
+    assert_eq!(t.site(prize), t.site(room));
+    t.turn(2);
+    assert!(t.scored(prize));
+}
+
+#[test]
+fn acceleration_uses_the_number_of_stolen_cards_instead_of_their_point_total() {
+    for stolen in [1, 2] {
+        let mut t = Office::standard();
+        for _ in 0..stolen {
+            let mut p = t.copy("project_atlas");
+            p.faceup = true;
+            t.game.runner.points += 2;
+            t.game.runner.scored.push(p);
+        }
+        let prize = t.add("project_atlas");
+        let boost = t.add("game_changer");
+        t.game.corp.credits = 12;
+        t.turn(3);
+        assert_eq!(t.scored(prize), stolen == 2);
+        assert_eq!(t.in_hq(boost), stolen == 1);
+    }
+}
+
+#[test]
+fn count_a_first_install_payout_only_when_it_still_funds_the_last_advance() {
+    for used in [false, true] {
+        let mut t = Office::standard();
+        t.identity("haas_bioroid_engineering_the_future");
+        // Even an ice install from outside HQ consumes the trigger.
+        t.game.installed_ice = used;
+        let prize = t.add("project_atlas");
+        t.add("biotic_labor");
+        t.game.corp.credits = 6;
+        t.turn(3);
+        assert_eq!(t.scored(prize), !used);
+        if !used {
+            assert_eq!(t.game.corp.credits, 0);
+        }
+    }
 }

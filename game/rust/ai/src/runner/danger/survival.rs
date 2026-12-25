@@ -21,6 +21,30 @@ impl Seat<'_> {
             .sum()
     }
 
+    /// Keeping a point can cost both a grip card now and room for a
+    /// refill. Test legal basic recovery before the Corp's next turn,
+    /// including the permanent hand limit and the registered punishments.
+    pub(crate) fn preserve_point_after_core(&self, damage: i64) -> bool {
+        let r = &self.view.runner;
+        let grip = self.hand.len() as i64 - damage;
+        let limit = r.limit - damage;
+        if grip < 0 || limit < 2 {
+            return false;
+        }
+        if self.level != ARCHITECT || self.finale() {
+            return true;
+        }
+        let threat = r.points.max(self.view.corp.points);
+        let tagged_hit = self.tag_damage_at(r.tags, true);
+        (0..=self.clicks).any(|draws| {
+            let end = (grip + self.available_draws(draws)).min(limit);
+            let cash = self.credits + self.clicks - draws;
+            !self.net_exposed(end, true)
+                && end >= self.turn_end_hit() + tagged_hit
+                && !self.response_risk(end - self.turn_end_hit(), cash, threat)
+        })
+    }
+
     /// Reserve the grip for forced damage at turn end, before spending
     /// another card on setup. Include one spare card if an install or
     /// payment could otherwise drop us below the survival threshold.
@@ -58,7 +82,10 @@ impl Seat<'_> {
             } => Some((server, !success && !stopped_by_ice)),
             _ => None,
         })?;
-        if !aborted {
+        // The log spans turns. An old exit remains evidence about the
+        // lane, but is no longer an intention to retry it. In particular
+        // it must not consume clicks reserved for a newly staged remote.
+        if !aborted || !r.ran_this_turn {
             return None;
         }
         let site = self.server(server);
@@ -102,35 +129,90 @@ impl Seat<'_> {
         };
         let r = &self.view.runner;
         if self.level != ARCHITECT
-            || self.opponent.is_none()
             || self.flatline_blocked()
             || run.no_access
-            || r.deck == 0
+            || (self.opponent.is_none() || r.deck == 0) && site.id != "archives"
+            || site.id == "archives"
+                && (self.replaces_access(run.source) || self.breach_reward(&site.id).is_some())
         {
             return false;
         }
         let Some(budget) = self.success_budget(grip) else {
             return false;
         };
-        let funds = budget.funds;
-        let grip = funds.cards;
-        let trap = self.central_danger(&site.id, grip);
-        let mut bank = self.view.corp.credits;
-        let installed = self.root_hits(site, &mut bank, true).total();
+        // A replacement can return a face-up trap instead of breaching.
+        if site.id == "archives"
+            && self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(crate::rules)
+                .any(|d| {
+                    matches!(
+                        d.alternative_breach,
+                        Some(trace7_rules::cards::AlternativeBreach::ReturnArchive)
+                    )
+                })
+            && self
+                .view
+                .corp
+                .discard
+                .iter()
+                .filter_map(|p| p.id)
+                .any(|id| {
+                    self.single_access_damage(
+                        id,
+                        trace7_rules::cards::combat::AccessSite::Archives,
+                        0,
+                    ) > 0
+                })
+        {
+            return false;
+        }
+        // Once a compulsory attack is satisfied, decline a pointless
+        // injury even when we could survive it. Keep successful-run
+        // rewards and unexplored or payable cards in consideration.
+        if site.id == "archives"
+            && site.root.is_empty()
+            && self
+                .view
+                .corp
+                .discard
+                .iter()
+                .all(|p| p.id.is_some() && !crate::agenda(p))
+            && self.known_access_damage(site) > 0
+            && !self.independent_run_reward(&site.id, run.source, run.instruction.as_ref())
+            && self.run_objective(site, run.source, self.credits, 0, 0) <= 0
+            && self.view.mission.is_none()
+            && self.view.heist.is_none()
+        {
+            return true;
+        }
+        self.withdraw_at_access(site, budget.funds.cards, budget.corp, self.clicks, || {
+            !run.no_steal && self.win_on_this_breach(site, budget.funds)
+        })
+    }
+
+    /// Test the actual or projected arrival, after ice payments and
+    /// success draws. Recovery clicks come too late for a lethal access.
+    pub(in crate::runner) fn withdraw_at_access(
+        &self,
+        site: &Server,
+        grip: i64,
+        corp: i64,
+        clicks: i64,
+        win: impl FnOnce() -> bool,
+    ) -> bool {
+        let trap = self.central_loss(&site.id, grip, corp, false);
+        let mut bank = corp;
+        let installed = self.arrival_hits(site, &mut bank).total();
         let reserve = SiteTax::active(site).grip;
         if trap.is_none() && (installed == 0 || installed + reserve <= grip) {
             return false;
         }
-        if !run.no_steal && self.visible_win(site) && self.win_on_this_breach(site, funds) {
-            return false;
+        if clicks > 1 && (grip < self.view.runner.limit || grip < installed + reserve) {
+            return !self.visible_win(site) || !win();
         }
-        if self.clicks > 1 && (grip < r.limit || grip < installed + reserve) {
-            return true;
-        }
-        if trap.is_none() && installed <= grip {
-            return false;
-        }
-        run.no_steal || !self.win_on_this_breach(site, funds)
+        (trap.is_some() || installed > grip) && !win()
     }
 
     pub(crate) fn exposure_after_install(&self, cost: i64) -> bool {

@@ -31,6 +31,15 @@ impl LayerCost {
         }
     }
 
+    /// A follow-up ability on hardware uses ordinary funds even when
+    /// the initial activation can spend program-only credits.
+    pub(crate) fn activations(total: i64, ordinary: i64) -> Self {
+        Self {
+            pool: ordinary,
+            breakers: total - ordinary,
+        }
+    }
+
     /// Include a late install and activation without converting one
     /// class of funds into another.
     pub(crate) fn plus(self, other: Self) -> Self {

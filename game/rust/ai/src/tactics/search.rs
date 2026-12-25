@@ -59,6 +59,9 @@ pub(super) fn useful(id: PrintId) -> bool {
                     Effect::Tag(_) | Effect::GainClicks(_) | Effect::Damage(..)
                 )
             }) || d.tag_scaled_damage()
+                || d.ai
+                    .iter()
+                    .any(|h| matches!(h, trace7_rules::cards::ai::Hint::ClicksBy(_)))
         }
         _ => false,
     }
@@ -115,7 +118,9 @@ impl Seat<'_> {
         let pool = self.remaining_corp_deck()?;
         let titles: Vec<_> = pool.keys().copied().filter(|&id| useful(id)).collect();
         let accelerates = self.hand.iter().any(|p| {
-            rules(p).is_some_and(|d| d.play.iter().any(|e| matches!(e, Effect::GainClicks(_))))
+            rules(p)
+                .and_then(|d| self.operation_clicks(d))
+                .is_some_and(|n| n > 1)
         }) || self
             .view
             .servers

@@ -538,6 +538,49 @@ impl Seat<'_> {
         wall: defense::Guard,
         tool: Option<i64>,
     ) -> usize {
+        self.paid_breaches(site, wall, tool, 0)
+    }
+
+    /// A debit takes the ordinary pool now. Hosted balances, turn income
+    /// and click-funded recovery can still finance the next attack.
+    pub(super) fn debit_value(&self, loss: i64, gain: i64, fee: i64) -> i64 {
+        if loss <= 0 {
+            return 0;
+        }
+        let bank = self.credits + gain - fee;
+        let mut effect = 0;
+        for site in &self.view.servers {
+            let staged = site.root.iter().any(agenda);
+            if !staged && !matches!(site.id.as_str(), "hq" | "rd") {
+                continue;
+            }
+            let before = self.funded_breaches(site, self.guard(site, self.credits));
+            let after = self.paid_breaches(site, self.guard(site, bank), None, loss);
+            if before != after {
+                let closes = before == 0 || after == 0;
+                let change = if closes && staged {
+                    42
+                } else if closes {
+                    20
+                } else {
+                    5
+                };
+                effect += if before > after { change } else { -change };
+            }
+        }
+        let wait = (0..=4)
+            .find(|n| self.contest_bank(*n) - loss >= self.view.runner.credits)
+            .unwrap_or(4);
+        (26 + 7 * loss.min(6) + 10 * wait + 12 * (gain - fee) + effect.clamp(-50, 50)).max(0)
+    }
+
+    fn paid_breaches(
+        &self,
+        site: &Server,
+        wall: defense::Guard,
+        tool: Option<i64>,
+        debit: i64,
+    ) -> usize {
         let available = 4 - i64::from(tool.is_some());
         if wall.stop {
             return 0;
@@ -562,7 +605,9 @@ impl Seat<'_> {
                 let clicked = (tax - bad_pub as f64).max(0.);
                 let paid = (tax + gate as f64 - bad_pub as f64).max(0.);
                 for gates in 0..=options {
-                    let bank = self.contest_bank(spare - gates * clicks) - tool.unwrap_or_default();
+                    let bank = self.contest_bank(spare - gates * clicks)
+                        - tool.unwrap_or_default()
+                        - debit;
                     if bank < 0 {
                         continue;
                     }

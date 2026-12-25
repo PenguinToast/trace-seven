@@ -2112,12 +2112,15 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "beth_kilrain_chang",
         &Definition {
-            triggers: &[when(Event::TurnStarted, |g| match g.stats.corp_credits {
-                15.. => Decision::Apply(|g| g.gain_clicks(Side::Runner, 1)),
-                10.. => Decision::Apply(|g| g.queue(&[Effect::Draw(1)])),
-                5.. => Decision::Apply(|g| g.gain(Side::Runner, 1)),
-                _ => Decision::Done,
-            })],
+            triggers: &[
+                crate::economy::start::Payout::Runner(|credits| match credits {
+                    15.. => Some(Effect::GainClicks(1)),
+                    10.. => Some(Effect::Draw(1)),
+                    5.. => Some(Effect::Gain(1)),
+                    _ => None,
+                })
+                .trigger(),
+            ],
             ..Definition::EMPTY
         },
     ),
@@ -2247,8 +2250,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::MaxHand(-2)],
             triggers: &[on(Event::DiscardEnded, Effect::Draw(1))],
-            reactions: &[Reaction::new(Event::DiscardEnded, |_| None)
-                .only_if(|g| g.grip_size() < g.grip_limit())],
+            reactions: &[Reaction::new(Event::DiscardEnded, |_| None).below_grip_limit()],
             ..Definition::EMPTY
         },
     ),

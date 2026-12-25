@@ -87,7 +87,7 @@ impl Seat<'_> {
             && self.can_repeat_layers(site, visits as usize);
         if affordable { 480 } else { -600 }
     }
-    pub(super) fn open_winning_layer(&self) -> Option<usize> {
+    pub(super) fn open_attack_layer(&self) -> Option<usize> {
         if self.clicks < 2 {
             return None;
         }
@@ -97,22 +97,93 @@ impl Seat<'_> {
                     matches!(d.play, [Effect::RunnerPile(RunnerPile::AddPrimarySubtypes)])
                 })
         })?;
-        self.view
-            .servers
-            .iter()
-            .find(|site| {
-                self.visible_win(site)
-                    && site
-                        .ice
-                        .iter()
-                        .filter(|ice| ice.rezzed && self.row_price(ice).is_none())
-                        .count()
-                        == 1
-                    && self
-                        .rig()
-                        .any(|p| rules(p).is_some_and(|d| d.breaker.is_some()))
-            })
-            .map(|_| i)
+        if self.winning_run().is_some() {
+            return None;
+        }
+        self.subtype_target(Some(&self.view.offers[i])).map(|_| i)
+    }
+
+    /// Project the turn-long change on one physical layer. Use the ordinary
+    /// route planner again when picking the target, after paying the event.
+    fn subtype_target(&self, event: Option<&Offer>) -> Option<&Seen> {
+        if !self
+            .rig()
+            .any(|p| rules(p).is_some_and(|d| d.breaker.is_some()))
+        {
+            return None;
+        }
+        let mut view = self.view.clone();
+        view.phase = "action";
+        if let Some(a) = event {
+            view.runner.credits -= cost(a);
+            view.runner.clicks -= a.click_cost.max(1);
+            view.hand.retain(|p| Some(&p.uid) != a.card.as_ref());
+            view.runner.hand_size = view.hand.len();
+        }
+        let mut best = None;
+        for (s, site) in self.view.servers.iter().enumerate() {
+            let attack = self
+                .view
+                .offers
+                .iter()
+                .find(|a| a.kind == "run" && a.server.as_ref() == Some(&site.id));
+            if event.is_some() && attack.is_none() {
+                continue;
+            }
+            let fee = attack.map_or(0, cost);
+            let clicks = attack.map_or(1, |a| a.click_cost.max(1));
+            if view.runner.clicks < clicks || view.runner.credits < fee {
+                continue;
+            }
+            let plain = self.route(&site.id, None, fee, clicks, None, Launch::Now);
+            for (i, ice) in site.ice.iter().enumerate() {
+                if !ice.rezzed
+                    || self.row_price(ice).is_some()
+                    || event.is_none()
+                        && !self
+                            .view
+                            .offers
+                            .iter()
+                            .any(|a| a.kind == "select" && a.card.as_ref() == Some(&ice.uid))
+                {
+                    continue;
+                }
+                let old = view.servers[s].ice[i].ice_types.replace(
+                    [Class::Barrier, Class::CodeGate, Class::Sentry]
+                        .into_iter()
+                        .filter_map(|c| c.subtype())
+                        .collect(),
+                );
+                let projected = Seat {
+                    view: &view,
+                    hand: &view.hand,
+                    credits: view.runner.credits,
+                    clicks: view.runner.clicks,
+                    estimates: Default::default(),
+                    new_server: Server::default(),
+                    ..*self
+                };
+                let layer = &view.servers[s].ice[i];
+                let funds = projected.runner_funds(&view.servers[s]);
+                if projected
+                    .row_price(layer)
+                    .is_some_and(|n| n <= funds.ordinary + funds.program - fee)
+                {
+                    let score = projected.route(&site.id, None, fee, clicks, None, Launch::Now);
+                    // Even a passable trace can destroy the paid-for rig.
+                    let preserve = plain >= 100
+                        && ice.subs.iter().any(|r| r.effect.trash)
+                        && score >= plain - 45;
+                    if (score >= 85 && score >= plain + 15 || preserve)
+                        && best.is_none_or(|(value, _)| score > value)
+                    {
+                        best = Some((score, ice));
+                    }
+                }
+                view.servers[s].ice[i].ice_types = old;
+            }
+        }
+        best.map(|(_, ice)| ice)
     }
 
     /// Prefer information about a possible score, then a guard we
@@ -446,16 +517,10 @@ impl Seat<'_> {
             return self.spares(choices).first().copied().or_else(stop);
         }
         if matches!(d.play, [Effect::RunnerPile(RunnerPile::AddPrimarySubtypes)]) {
-            return self
-                .view
-                .servers
+            let ice = self.subtype_target(None)?;
+            return menu
                 .iter()
-                .filter(|site| self.visible_win(site))
-                .find_map(|s| {
-                    menu.iter().position(|a| {
-                        a.kind == "select" && s.ice.iter().any(|p| a.card.as_ref() == Some(&p.uid))
-                    })
-                });
+                .position(|a| a.kind == "select" && a.card.as_ref() == Some(&ice.uid));
         }
         if matches!(d.run_notes.instead, Some(Instead::OrderRd(_))) {
             return answer(self.reorder_value(self.server("rd"), 1) > 0)

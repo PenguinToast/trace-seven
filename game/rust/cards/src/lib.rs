@@ -834,6 +834,7 @@ enum TriggerCallback {
     OnFace(u8, behavior::BuildSteps),
     Combat(combat::Instruction),
     Access(combat::Access),
+    RunnerStartLoss(u8, behavior::Handler),
     Income(economy::Income),
 }
 
@@ -1030,6 +1031,8 @@ impl Definition {
             TriggerCallback::Conditional(choose) => choose(reactions::ChoiceFacts {
                 available: ctx.available,
                 removable_tags: ctx.stats.removable_tags,
+                bad_pub: ctx.stats.bad_pub,
+                runner_installed: ctx.stats.runner_installed,
             })
             .map_or(behavior::Decision::Done, behavior::Decision::Choose),
             TriggerCallback::OnFace(face, steps) if ctx.face == face => {
@@ -1040,6 +1043,7 @@ impl Definition {
             TriggerCallback::Combat(instruction) => instruction.decision(ctx),
             TriggerCallback::Ice(rule) => behavior::Decision::Ice(rule),
             TriggerCallback::Access(instruction) => instruction.decision(ctx),
+            TriggerCallback::RunnerStartLoss(_, apply) => behavior::Decision::Apply(apply),
             TriggerCallback::Income(rule) => behavior::Decision::Income(rule),
         })
     }

@@ -8,7 +8,7 @@ mod exchange;
 pub(crate) use exchange::swaps_scores;
 mod ambush;
 mod assets;
-pub(crate) use assets::public_transfer;
+pub(crate) use assets::{public_transfer, recycler};
 mod attrition;
 mod bluff;
 pub(crate) use bluff::Bluff;
@@ -35,7 +35,7 @@ mod purge;
 mod race;
 mod recycle;
 mod remotes;
-pub(crate) use remotes::grants_install;
+pub(crate) use remotes::{first_double_discount, grants_install, placement as protected_placement};
 mod rescue;
 mod research;
 mod retrieval;
@@ -85,8 +85,8 @@ impl<K: Eq, V: Copy> Quotes<K, V> {
     }
 }
 
-fn campaign(action: &Offer) -> bool {
-    action.id.is_some_and(|id| {
+fn campaign(p: &impl Visible) -> bool {
+    p.print().is_some_and(|id| {
         trace7_rules::cards::effects(id, trace7_rules::cards::Event::TurnStarted)
             .any(|e| matches!(e, Effect::Take(_)))
     })
@@ -285,15 +285,25 @@ impl Seat<'_> {
             .or_else(|| self.protect_discard(score.as_ref()))
             .or_else(|| self.damage_plan())
             .or_else(|| self.replay_for_kill())
+            // A play unlocked by this turn's score may expire if the
+            // remaining clicks instead start advancing a fresh agenda.
+            .or_else(|| {
+                self.view
+                    .offers
+                    .iter()
+                    .position(|a| self.play_points(a).is_some())
+            })
             .or_else(|| self.exchange_play())
             .or_else(|| self.trace_for_points())
             .or_else(|| self.use_tags_before_expiry())
             .or_else(|| self.search_finish().map(|s| s.first))
             .or_else(|| self.fund_terminal_tags())
-            .or_else(|| self.place_known_agenda())
+            .or_else(|| self.place_known_agenda(score.as_ref()))
+            .or_else(|| score.as_ref().and_then(|s| self.income_before_score(s)))
             .or_else(|| score.map(|s| self.tag_before_scoring(&s).unwrap_or(s.action)))
             .or_else(|| retrieved.map(|(action, _)| action))
             .or_else(|| self.return_stolen())
+            .or_else(|| self.deny_repeated_access())
             .or_else(|| self.develop_before_spending())
             .or_else(|| self.bank_for_successive_scores())
             .or_else(|| self.successive_remote())
@@ -305,7 +315,7 @@ impl Seat<'_> {
             .or_else(|| self.scoring_setup())
             .or_else(|| self.draw_for_score().map(|(action, _)| action))
             .or_else(|| self.secure_finish())
-            .or_else(|| self.expand_for_flood())
+            .or_else(|| self.prepare_protected_placement())
             .or_else(|| self.protect_fast_score())
             .or_else(|| self.limited_install())
             .or_else(|| self.stage_grid())
@@ -337,12 +347,37 @@ impl Seat<'_> {
     /// another pile does not spend a card in hand.
     fn operation_income(&self, a: &Offer, d: &'static Definition) -> Economy {
         let mut terms = self.quote_income(d.play_economy(), cost(a));
+        if let Some(debit) = crate::income::debit(d) {
+            let r = &self.view.runner;
+            terms.credits += debit.quote(r.credits, r.effective_tags()).1;
+        }
         if let Some(quote) = resources::dividend(d) {
             let from_hq = self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref());
             let hq = self.hand.len() as i64 - i64::from(from_hq);
             terms.credits += self.dividend_value(quote, hq);
         }
         terms
+    }
+
+    /// Deny the opposing clicks unless the larger payout alone funds a
+    /// strong stop on a live agenda. At the answer, the price is spent.
+    fn credit_click_trade(&self, d: &Definition, bank: i64) -> Option<(bool, i64)> {
+        let [yes, no] = d.corp_credit_clicks()?;
+        let funds_stop = self.view.servers.iter().any(|s| {
+            s.root.iter().any(agenda)
+                && !s.ice.iter().any(|p| p.rezzed && self.strong_stop(p))
+                && self.loses_stop(
+                    s.ice.iter(),
+                    bank + i64::from(yes.0.max(no.0)),
+                    bank + i64::from(yes.0.min(no.0)),
+                )
+        });
+        let take = if funds_stop || yes.1 == no.1 {
+            yes.0 >= no.0
+        } else {
+            yes.1 < no.1
+        };
+        Some((take, i64::from(if take { yes.0 } else { no.0 })))
     }
 
     fn cash_gain(&self, a: &Offer) -> i64 {
@@ -703,6 +738,18 @@ impl Seat<'_> {
         if a.kind == "ability" && a.ability_id != Some(source.id) {
             return 0;
         }
+        // Keep a counter that gives the Runner money on every future run
+        // when we already hold a full payout. The scoring and defense
+        // planners can still spend it for a specific shortfall.
+        if matches!(source.cost, Cost::ClickAgenda(_))
+            && matches!(
+                source.effects(),
+                [Effect::GainTogether { publicity: 1.., .. }]
+            )
+            && self.credits >= payout.amount(0)
+        {
+            return 0;
+        }
         if self.credits < if self.level == ARCHITECT { 14 } else { 9 } {
             84
         } else if self.credits < 16 {
@@ -905,6 +952,7 @@ impl Seat<'_> {
             .or_else(|| self.horizontal_offer(a))
             .or_else(|| self.draw_reserve(a))
             .or_else(|| self.break_stalemate(a))
+            .or_else(|| self.refill_bank(a))
             .or_else(|| self.support_action(a))
         {
             rank
@@ -941,9 +989,22 @@ impl Seat<'_> {
                 }
                 "trash-resource" => {
                     if self.level == ARCHITECT
-                        && self.credits > 5
                         && self.hand.iter().filter(|p| !agenda(*p)).count() >= a.trash_from_hq
                     {
+                        if let Some(net) = self
+                            .view
+                            .rig
+                            .iter()
+                            .find(|p| Some(&p.uid) == a.card.as_ref())
+                            .and_then(|p| {
+                                self.resource_denial(p, a.credit_cost + a.trash_from_hq as i64)
+                            })
+                        {
+                            return if net > 0 { (50 + 10 * net).min(105) } else { 0 };
+                        }
+                        if self.credits <= 5 {
+                            return 0;
+                        }
                         if a.trash_from_hq > 0 { 110 } else { 52 }
                     } else {
                         0
@@ -1465,11 +1526,22 @@ impl Seat<'_> {
     }
 
     pub(super) fn corp_play(&self, action: &Offer, face: &Card, d: &Definition) -> i64 {
+        if let Some((publicity, removal)) = self.publicity_or_displacement(d) {
+            return publicity.min(removal).min(85);
+        }
+        if let Some((_, gain)) = self.credit_click_trade(d, self.credits - cost(action)) {
+            return 65 + 5 * (gain - cost(action));
+        }
         let name = action.server.as_deref().unwrap_or_default();
         let target = self.server(name);
         let root = &target.root;
         let runner = &self.view.runner;
         let grip = runner.hand_size as i64;
+        if matches!(face.kind, Kind::Asset | Kind::Upgrade)
+            && let Some(rank) = self.pair_local_discount(action, d, target)
+        {
+            return rank;
+        }
         if face.kind == Kind::Upgrade
             && let Some(rank) = self.local_defense(action, d, target)
         {
@@ -1502,6 +1574,9 @@ impl Seat<'_> {
                 50
             };
         }
+        if let Some(rank) = self.buy_bank(action, target, d) {
+            return rank;
+        }
         match face.kind {
             Kind::Asset if name.starts_with("host/") && campaign(action) => {
                 let host = name.trim_start_matches("host/");
@@ -1528,8 +1603,18 @@ impl Seat<'_> {
             }
             Kind::Operation if remotes::remote_income(d) => self.collect_remote_income(),
             Kind::Operation => {
+                if self.level == ARCHITECT
+                    && let Some(n) = action.denied_runner_clicks
+                {
+                    return self.click_denial(action, n);
+                }
+                if let Some(debit) = crate::income::debit(d) {
+                    let (loss, gain) = debit.quote(runner.credits, runner.effective_tags());
+                    return self.debit_value(loss, gain, cost(action));
+                }
                 if let Some(rank) = self
                     .retrieval_rank(action, d)
+                    .or_else(|| self.batch_install_rank(action, d))
                     .or_else(|| self.ice_grant(d, None, cost(action)))
                 {
                     return rank;
@@ -1643,7 +1728,7 @@ impl Seat<'_> {
                 // tactical line could choose which card to remove.
                 if self.practice && self.level == ARCHITECT {
                     if single_net_hit(d) {
-                        return 0;
+                        return self.net_pressure(action);
                     }
                     if let Some(terms) = d.timing.preventable_damage {
                         // A legal response that would flatline the Runner
@@ -1702,7 +1787,11 @@ impl Seat<'_> {
                 {
                     let left = self.credits - cost(action);
                     if left >= 3 && !self.breaks_reserve(left, None) {
-                        return if runner.active_current.is_some() { 95 } else { 72 };
+                        return if runner.active_current.is_some() {
+                            95
+                        } else {
+                            72
+                        };
                     }
                 }
                 if income(d) && self.credits < 5 { 93 } else { 0 }
@@ -1747,9 +1836,24 @@ impl Seat<'_> {
                 if self.level == ARCHITECT
                     && self.opponent.is_some()
                     && name == "new"
-                    && action.id.is_some_and(|id| Self::observer_trash_hit(id) > 0) =>
+                    && action
+                        .id
+                        .is_some_and(|id| Self::observer_trash_hit(id, true) > 0) =>
             {
-                if self.credits >= 9 { 110 } else { 50 }
+                if face.unique
+                    && self
+                        .view
+                        .servers
+                        .iter()
+                        .flat_map(|s| &s.root)
+                        .any(|p| p.id == action.id)
+                {
+                    0
+                } else if self.credits >= i64::from(face.cost.unwrap_or_default()) + 4 {
+                    110
+                } else {
+                    50
+                }
             }
             Kind::Asset if root.is_empty() && !target.ice.is_empty() && self.expand_remotes() => {
                 let duplicate = self

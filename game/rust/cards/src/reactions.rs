@@ -244,6 +244,8 @@ impl RunFacts {
 pub struct ChoiceFacts {
     pub available: bool,
     pub removable_tags: u16,
+    pub bad_pub: u8,
+    pub runner_installed: usize,
 }
 
 impl Trigger {
@@ -389,6 +391,7 @@ impl Definition {
 pub(crate) enum Condition {
     State(fn(&dyn Facts) -> bool),
     UnusedMemory(i16),
+    BelowGripLimit,
     PriorTurn(fn(bool) -> bool),
     RepeatedAction(u8),
     Run(fn(RunFacts) -> bool),
@@ -481,6 +484,9 @@ impl Reaction {
         match self.condition {
             Condition::State(predicate) => predicate(facts),
             Condition::UnusedMemory(_) => self.enabled_by_memory(i64::from(facts.unused_memory())),
+            Condition::BelowGripLimit => {
+                self.enabled_by_grip(facts.grip_size() as i64, facts.grip_limit() as i64)
+            }
             Condition::PriorTurn(test) => test(facts.successful_last_turn()),
             Condition::RepeatedAction(n) => facts.action_count() == usize::from(n),
             Condition::Run(predicate) => predicate(RunFacts {
@@ -508,6 +514,15 @@ impl Reaction {
 
     pub fn enabled_by_memory(&self, available: i64) -> bool {
         matches!(self.condition, Condition::UnusedMemory(n) if available >= i64::from(n))
+    }
+
+    pub(crate) const fn below_grip_limit(mut self) -> Self {
+        self.condition = Condition::BelowGripLimit;
+        self
+    }
+
+    pub fn enabled_by_grip(&self, held: i64, limit: i64) -> bool {
+        matches!(self.condition, Condition::BelowGripLimit) && held < limit
     }
 
     pub(crate) const fn only_if(mut self, eligible: fn(&dyn Facts) -> bool) -> Self {

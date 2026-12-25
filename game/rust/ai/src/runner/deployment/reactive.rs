@@ -2,7 +2,7 @@
 //! spend each launcher, physical heap copy, stack title and counter once.
 //! A live decision always recomputes against its own authorized menu.
 use super::*;
-use trace7_rules::cards::{Event, ability::Encounter, effects, effects_on, ice::StrengthTarget};
+use trace7_rules::cards::{Event, ability::Encounter, effects, ice::StrengthTarget};
 
 #[derive(Clone, Default)]
 pub(in crate::runner) struct Route<'a> {
@@ -30,15 +30,7 @@ fn install_counters(seat: &Seat<'_>, tool: &mut Seen, id: PrintId) {
             _ => {}
         }
     }
-    if id.card().has_subtype("virus") {
-        for source in seat.rig().filter(|p| !p.suppressed).filter_map(|p| p.id) {
-            for effect in effects_on(source, Event::VirusInstalled, Some(0), Some(id)) {
-                if let Effect::AddVirusToTarget { count, .. } = effect {
-                    tool.counters.virus += i64::from(count);
-                }
-            }
-        }
-    }
+    tool.counters.virus += seat.fresh_virus_bonus(id);
 }
 
 impl Seat<'_> {

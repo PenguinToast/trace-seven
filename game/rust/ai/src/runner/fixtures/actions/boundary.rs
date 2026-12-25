@@ -169,11 +169,11 @@ fn filter_a_planned_basic_draw_for_fresh_coverage_but_keep_a_limited_draw() {
     let mut v = p.observe();
     let draw = v.offers.iter().position(|a| a.kind == "draw").unwrap();
     let filtered = Seat::new(&v, &p.memory, p.context())
-        .filtered_draw(draw)
+        .substitute_draw(draw)
         .unwrap();
     v.runner.draw_limit = Some(1);
     assert_eq!(
-        Seat::new(&v, &p.memory, p.context()).filtered_draw(draw),
+        Seat::new(&v, &p.memory, p.context()).substitute_draw(draw),
         None
     );
     p.apply(p.game.actions()[filtered].clone());

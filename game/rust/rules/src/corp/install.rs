@@ -449,7 +449,7 @@ impl Placement {
             .is_some_and(|p| p.id.card().kind == Kind::Ice);
         let remote = !run::central(&self.server);
         let first_root = !ice && g.installed_roots.is_empty();
-        let first = !g.installed_ice && g.installed_roots.is_empty();
+        let first = !g.corp_installed_this_turn();
         let local = if ice {
             g.installed_ice = true;
             Some(IceInstalledHere)
@@ -578,6 +578,10 @@ impl Game {
                 _ => None,
             })
             .sum()
+    }
+
+    pub(crate) fn corp_installed_this_turn(&self) -> bool {
+        self.installed_ice || !self.installed_roots.is_empty()
     }
 
     fn free_ice_install(&self) -> bool {

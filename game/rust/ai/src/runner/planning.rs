@@ -27,6 +27,7 @@ pub(super) struct Spend {
 #[derive(Clone, Copy, Default)]
 struct Prize {
     points: i64,
+    contested: i64,
     spend: Spend,
 }
 
@@ -144,7 +145,7 @@ impl Seat<'_> {
 
     pub(super) fn known_steal_cost(&self, site: &Server) -> Option<Spend> {
         let prize = self.prize(site);
-        (prize.points > 0).then_some(prize.spend)
+        (prize.points + prize.contested > 0).then_some(prize.spend)
     }
 
     pub(super) fn visible_win(&self, site: &Server) -> bool {
@@ -153,7 +154,23 @@ impl Seat<'_> {
     }
 
     fn prize(&self, site: &Server) -> Prize {
-        self.steal_cost(site, None)
+        let mut prize = self.steal_cost(site, None);
+        // A specific steal quote includes the full possible payout. Plans
+        // that join several known prizes can rely only on settled points.
+        prize.points -= prize.contested;
+        prize
+    }
+
+    pub(super) fn pile_steal_bid(&self, id: PrintId) -> i64 {
+        use trace7_rules::cards::psi::Stakes;
+        if definition(id)
+            .and_then(|d| d.psi)
+            .is_some_and(|p| p.stakes == Stakes::StealUninstalled)
+        {
+            self.corp_bid_ceiling(self.view.corp.credits)
+        } else {
+            0
+        }
     }
 
     /// The approach quote and the eventual payment share the same bank.
@@ -261,11 +278,12 @@ impl Seat<'_> {
                 }
             }
             count += 1;
-            prize.points += if active {
+            let points = if active {
                 prizes::prize(id, site.id == "archives").unwrap_or_default() as i64
             } else {
                 i64::from(card.points.unwrap_or(0))
             };
+            prize.points += points;
             prize.spend.credits += taxes.pool + advancement * taxes.advancement;
             prize.spend.clicks += taxes.clicks;
             prize.spend.cards += taxes.grip;
@@ -280,11 +298,13 @@ impl Seat<'_> {
                 // bid and remaining fee have separate menus.
                 if place != AccessSite::Installed
                     && self.view.access_server.is_none()
-                    && d.psi.is_some_and(|p| {
-                        p.stakes == trace7_rules::cards::psi::Stakes::StealUninstalled
-                    })
+                    && d.psi.is_some()
                 {
-                    prize.spend.credits += self.corp_bid_ceiling(self.view.corp.credits);
+                    let bid = self.pile_steal_bid(id);
+                    if bid > 0 {
+                        prize.contested += points;
+                        prize.spend.credits += bid;
+                    }
                 }
                 prize.spend.credits += i64::from(d.steal_fee);
                 prize.spend.clicks += i64::from(d.steal_clicks);
@@ -351,6 +371,7 @@ impl Seat<'_> {
         via: Option<PrintId>,
         investment: i64,
         timely: bool,
+        sample: Option<super::closing::Sample>,
     ) -> i64 {
         let Some(list) = self.opponent else { return 0 };
         let server = site.id.as_str();
@@ -401,7 +422,11 @@ impl Seat<'_> {
                 .map(|i| misses.saturating_sub(i) as f64 / (size - i) as f64)
                 .product::<f64>()
         };
-        let discount = -(220. * all_miss + 145. * cards.min(4) as f64 * stale).round() as i64;
+        let discount = if sample.is_some() {
+            0
+        } else {
+            -(220. * all_miss + 145. * cards.min(4) as f64 * stale).round() as i64
+        };
         // A fresh R&D card expires at the next mandatory draw. A blind
         // root competes for that click only if it can score or fuel a
         // protected-remote payoff. An HQ card may still be there later.
@@ -461,16 +486,21 @@ impl Seat<'_> {
         }
         // This premium never promotes a hypothetical agenda to a known
         // prize. Require at least one affordable steal in the public list.
-        if !list.keys().any(|&id| {
-            if id.card().kind != Kind::Agenda || knowledge.copies(self.opponent, id) == 0 {
-                return false;
-            }
-            let prize = self.steal_cost(site, Some(id));
-            prize.points > 0
-                && prize.spend.credits <= after.credits
-                && prize.spend.cards <= after.grip
-                && prize.spend.clicks <= after.clicks.max(0)
-        }) {
+        if !sample.map_or_else(
+            || {
+                list.keys().any(|&id| {
+                    if id.card().kind != Kind::Agenda || knowledge.copies(self.opponent, id) == 0 {
+                        return false;
+                    }
+                    let prize = self.steal_cost(site, Some(id));
+                    prize.points > 0
+                        && prize.spend.credits <= after.credits
+                        && prize.spend.cards <= after.grip
+                        && prize.spend.clicks <= after.clicks.max(0)
+                })
+            },
+            |s| s.possible,
+        ) {
             return discount;
         }
         let blocked = if via.is_none()
@@ -665,7 +695,8 @@ impl Seat<'_> {
             let mut pass = self.encounter_cost(ice, breaker, combined || site.ice.len() > 1, None);
             // A per-row mark is repeatable, unlike a charge. Use it
             // when the ordinary crossing is impossible or dominated.
-            if let Some(price) = paid_bypass(ice, site, ice.subs.len(), self.rig(), false)
+            if let Some(price) = paid_bypass(ice, site, ice.subs.len(), self.rig(), true)
+                && !self.needs_decoder(&site.id, ice)
                 && pass.is_none_or(|q| price <= q.credits)
             {
                 pass = Some(Spend {
@@ -751,6 +782,7 @@ impl Seat<'_> {
                 Some(n) => self.breaker_price_at(tool, ice, n, self.breaks_needed(ice)),
                 None => self.breaker_price(tool, ice),
             })
+            .chain(tolls::row_tolls(&ice.subs))
             .min();
         if let Some(n) = price {
             spend.credits += n;
@@ -831,7 +863,7 @@ impl Seat<'_> {
         };
         consider(None);
         for (index, a) in v.offers.iter().enumerate() {
-            if let Some(e) = Income::from_offer(a) {
+            if let Some(e) = Income::from_offer(self, a) {
                 consider(Some((index, e)));
             }
         }
@@ -853,7 +885,7 @@ impl Seat<'_> {
             .filter_map(|(action, a)| {
                 let server = self.server(a.server.as_deref()?);
                 let prize = self.prize(server);
-                (prize.points > 0).then_some(Run {
+                (prize.points + prize.contested > 0).then_some(Run {
                     action,
                     server,
                     prize,
@@ -875,7 +907,7 @@ impl Seat<'_> {
             return Some(action);
         }
         if runs.iter().map(|r| r.prize.points).sum::<i64>() < need {
-            return None;
+            return self.contested_finish(&runs, need);
         }
         let mut best = None;
         let mut plan = |install: Option<(usize, &Offer, &Seen)>| {
@@ -939,6 +971,44 @@ impl Seat<'_> {
         }
         best.map(|(_, first)| first)
             .or_else(|| self.sequence(&runs, need).map(|line| line.first))
+            .or_else(|| self.contested_finish(&runs, need))
+    }
+
+    /// A funded bid can still miss. Retry a known winning agenda only
+    /// while we can cover the reply after crossing, including basic draws
+    /// still available this turn. Keep the last defensive click if needed.
+    fn contested_finish(&self, runs: &[Run<'_>], need: i64) -> Option<usize> {
+        let mut recover = false;
+        let grip = self.hand.len() as i64;
+        for r in runs {
+            if r.prize.contested == 0 || r.prize.points + r.prize.contested < need {
+                continue;
+            }
+            let Some(price) = self.route_cost(r, None, true) else {
+                continue;
+            };
+            if price.credits > self.credits || price.clicks > self.clicks {
+                continue;
+            }
+            let left = grip - price.cards;
+            let ran = self.memory.runs.attempts() > 0 || self.view.runner.successful_run;
+            if left >= 0
+                && (!self.net_exposed(
+                    self.grip_after_draws(left, self.clicks - price.clicks),
+                    true,
+                ) || self.net_exposed(self.grip_after_draws(grip, self.clicks), ran))
+            {
+                return Some(r.action);
+            }
+            recover |= grip < self.view.runner.limit && self.available_draws(1) > 0;
+        }
+        if !recover {
+            return None;
+        }
+        self.view
+            .offers
+            .iter()
+            .position(|a| a.kind == "draw" && !a.early_answer)
     }
 }
 

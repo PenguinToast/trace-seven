@@ -4,19 +4,30 @@ use crate::tests::pilot::deck;
 // tests/ai/remoteDenial.test.ts
 #[test]
 fn probe_the_occupied_remote_unless_the_corp_can_recover_an_operation() {
-    for (spent, cash, killer, guard, target) in [
-        (false, 3, false, "drafter", "remote1"),
-        (true, 3, false, "drafter", "rd"),
-        (true, 3, false, "scatter_field", "rd"),
-        (true, 2, false, "drafter", "remote1"),
-        (true, 3, true, "drafter", "remote1"),
+    // With no rig, secure the six-credit payout on undefended R&D.
+    // Once barriers and code gates are covered, isolate the risk of
+    // Drafter returning an operation. Both hidden guards look identical.
+    for (covered, spent, cash, killer, guard, target) in [
+        (false, false, 3, false, "drafter", "rd"),
+        (true, false, 3, false, "drafter", "remote1"),
+        (true, true, 3, false, "drafter", "rd"),
+        (true, true, 3, false, "scatter_field", "rd"),
+        (true, true, 2, false, "drafter", "remote1"),
+        (true, true, 3, true, "drafter", "remote1"),
     ] {
+        let mut rig = vec![];
+        if covered {
+            rig.extend([json!({"id":"curupira"}), json!({"id":"shibboleth"})]);
+        }
+        if killer {
+            rig.push(json!({"id":"revolver","counters":{"power":6}}));
+        }
         let mut p = access_position(json!({
             "corp":{"identity":deck("nrdb99046").identity.name(),"credits":cash,
                 "discard":if spent {vec!["fully_operational"]} else {vec![]}},
             "runner":{"identity":deck("nrdb99237").identity.name(),"credits":8,
                 "hand":["sure_gamble","sure_gamble","sure_gamble","clean_getaway"]},
-            "rig":if killer {vec![json!({"id":"revolver","counters":{"power":6}})]} else {vec![]},
+            "rig":rig,
             "servers":[{"id":"remote1","root":[{"id":"wage_workers","rezzed":false}],
                 "ice":[{"id":guard,"rezzed":false}]}]
         }));
@@ -30,7 +41,7 @@ fn probe_the_occupied_remote_unless_the_corp_can_recover_an_operation() {
         assert_eq!(
             chosen.mode.as_deref(),
             Some(target),
-            "{spent} {cash} {killer} {guard}"
+            "{covered} {spent} {cash} {killer} {guard}"
         );
     }
 }
@@ -318,4 +329,79 @@ fn an_ignored_upgrade_is_no_reason_to_run_but_its_new_neighbor_is() {
     p.apply(Action::Run("remote1".into()));
     settle(&mut p);
     assert_eq!(p.game.runner.points, 2);
+}
+
+#[test]
+fn a_click_loaded_bank_is_costlier_to_replace_when_already_funded() {
+    for (loaded, trash) in [(0, false), (6, true)] {
+        let mut p = access_position(json!({
+            "corp":{"deck":vec!["hedge_fund";6]},
+            "runner":{"credits":14},
+            "servers":[{"id":"remote1","root":[{"id":"marked_accounts","rezzed":true}]}]
+        }));
+        let bank = &mut p.game.server_mut("remote1").unwrap().root[0];
+        bank.credits = loaded;
+        let uid = bank.uid;
+        p.opponent = List::from([(id("marked_accounts").unwrap(), 1)]);
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(seat.start_income(), i64::from(loaded.min(1)));
+        p.apply(Action::Run("remote1".into()));
+        settle(&mut p);
+        assert_eq!(p.game.corp.discard.iter().any(|c| c.uid == uid), trash);
+    }
+}
+
+#[test]
+fn losing_a_point_is_better_than_a_core_hit_that_exposes_a_lethal_reply() {
+    for (grip, clicks, listed_hit, endure) in [
+        (0, 2, false, false),
+        (1, 1, false, true),
+        (1, 1, true, false),
+        (1, 2, true, true),
+    ] {
+        let mut p = access_position(json!({
+            "clicks":clicks, "corp":{"discard":["nightmare_archive"]},
+            "runner":{"hand":vec!["sure_gamble";grip]}
+        }));
+        p.opponent = List::from([
+            (id("nightmare_archive").unwrap(), 1),
+            (
+                id(if listed_hit {
+                    "neural_emp"
+                } else {
+                    "hedge_fund"
+                })
+                .unwrap(),
+                1,
+            ),
+        ]);
+        p.apply(Action::Run("archives".into()));
+        settle(&mut p);
+        assert_eq!(p.game.winner, None);
+        assert_eq!(
+            p.game.runner.core,
+            u8::from(endure),
+            "{grip} {clicks} {listed_hit}"
+        );
+        assert_eq!(p.game.runner.points, if endure { 0 } else { -1 });
+    }
+}
+
+#[test]
+fn take_optional_success_income_and_spend_the_balance_when_liquid_credits_run_out() {
+    let mut p = access_position(json!({
+        "rig":["bankroll"],
+        "runner":{"credits":8},
+        "corp":{"deck":vec!["hedge_fund";6]}
+    }));
+    p.game.rig[0].credits = 2;
+    p.apply(Action::Run("archives".into()));
+    settle(&mut p);
+    assert_eq!(p.game.rig[0].credits, 3);
+    p.game.runner.credits = 0;
+    p.game.phase = Phase::Response;
+    p.game.combine().unwrap();
+    assert_eq!(p.step().id, id("bankroll").ok());
+    assert_eq!(p.game.runner.credits, 3);
 }

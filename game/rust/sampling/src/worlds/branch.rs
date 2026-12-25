@@ -25,7 +25,7 @@ impl<G> Branch<G> {
                 && o.amount == original.amount
                 && o.answer == original.answer
                 && o.ability_mode == original.ability_mode
-                && o.ability_order == original.ability_order
+                && o.ability_id == original.ability_id
                 && o.credit_cost == original.credit_cost
                 && o.click_cost == original.click_cost
                 && o.counters_spent == original.counters_spent

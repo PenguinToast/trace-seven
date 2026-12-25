@@ -304,3 +304,29 @@ fn fund_revealed_income_in_a_bare_room_and_keep_the_iced_room_for_scoring() {
     assert_eq!(action.card, prior);
     assert_eq!(action.server.as_deref(), Some("new"));
 }
+
+#[test]
+fn avoid_an_operation_when_the_runner_can_grant_no_effect() {
+    for (publicity, rig, grant_publicity) in [(0, true, true), (1, false, false)] {
+        let mut t = Office::standard();
+        t.game.bad_pub = publicity;
+        if rig {
+            t.rig("mimic");
+        }
+        let op = t.add("scapegoat");
+        assert_ne!(t.pick().card, t.handle(op));
+        // A human can still play the card. The Runner should grant the
+        // blank alternative, preserving all publicity and installed cards.
+        let key = t.handle(op);
+        t.choose(|a| a.kind == "play" && a.card == key);
+        let v = t.observe();
+        assert_eq!(v.side, trace7_rules::Side::Runner);
+        let i = crate::choose(&v, crate::ARCHITECT).unwrap();
+        assert_eq!(v.offers[i].answer, Some(grant_publicity));
+        let command = t.game.actions()[i].clone();
+        t.apply(command);
+        t.settle();
+        assert_eq!(t.game.bad_pub, publicity);
+        assert_eq!(!t.game.rig.is_empty(), rig);
+    }
+}

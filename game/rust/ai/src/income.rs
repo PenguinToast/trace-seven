@@ -1,8 +1,30 @@
 //! Public contributions a single Corp root can make to the next score.
 //! Use the card's own turn steps with the current visible hand sizes and
 //! hosted balance. The cost of buying or denying them belongs to each seat.
+mod bank;
+mod savings;
 use super::*;
+pub(crate) use bank::AssetBank;
+pub(crate) use savings::{Savings, deposit};
 use trace7_rules::cards::{Cost, Event, economy::start::Counts, effects};
+
+pub(crate) fn debit(d: &Definition) -> Option<trace7_rules::cards::economy::Debit> {
+    d.income_on(Event::Played).find_map(|effect| match effect {
+        trace7_rules::cards::economy::Income::Debit(rule) => Some(rule),
+        _ => None,
+    })
+}
+
+/// Local rez support applies only to the other roots of its server.
+pub(crate) fn root_discount(d: &Definition) -> i64 {
+    d.modifiers
+        .iter()
+        .filter_map(|m| match *m {
+            Modifier::RootRezDiscountHere(n) => Some(i64::from(n)),
+            _ => None,
+        })
+        .sum()
+}
 
 /// A newly active account can fund a specific rez. This is never cash
 /// for advancing or playing operations.
@@ -92,6 +114,17 @@ pub(crate) fn start_bonus(d: &Definition) -> Option<StartBonus> {
         }),
         _ => None,
     })
+}
+
+pub(crate) fn tag_pressure(d: &Definition) -> bool {
+    use trace7_rules::cards::combat::Impact;
+    matches!(
+        d.impact(
+            Effect::Resolve(Event::OpponentTurnStarted),
+            Default::default()
+        ),
+        Some(Impact::Tags(1..))
+    )
 }
 
 pub(crate) fn steal_threat(d: &Definition) -> bool {
@@ -224,14 +257,31 @@ impl Seat<'_> {
     /// recurring pressure. Use only active public roots. A turn-start
     /// threat is a possibility, never guaranteed damage.
     pub(crate) fn draw_denial(&self, d: &Definition) -> bool {
-        d.modifiers.iter().any(|m| {
-            matches!(m,Modifier::RunnerDrawLimit(n)
-            if i64::from(*n)<self.view.runner.limit)
-        }) && self.view.servers.iter().any(|s| {
+        let Some(cap) = d.modifiers.iter().find_map(|m| {
+            if let Modifier::RunnerDrawLimit(n) = *m {
+                Some(i64::from(n))
+            } else {
+                None
+            }
+        }) else {
+            return false;
+        };
+        let r = &self.view.runner;
+        if cap >= r.limit || cap >= r.deck {
+            return false;
+        }
+        // A publicly active stack tax makes each further lost card
+        // expensive. Deny an otherwise possible full recovery now.
+        if r.hand_size as i64 + cap < r.limit && self.stack_loss_on_net() {
+            return true;
+        }
+        self.view.servers.iter().any(|s| {
             s.root.iter().any(|p| {
                 p.rezzed
                     && !p.suppressed
-                    && (p.id.is_some_and(|id| Self::observer_trash_hit(id) > 0)
+                    && (p
+                        .id
+                        .is_some_and(|id| Self::observer_trash_hit(id, true) > 0)
                         || s.ice.is_empty()
                             && rules(p).is_some_and(|d| d.timing.threatens_start.is_some()))
             })
@@ -254,6 +304,18 @@ impl Seat<'_> {
             || id.is_some_and(crate::corp::grants_install)
             || d.modifiers.contains(&Modifier::FirstDoubleDiscount)
                 && corp.is_some_and(|list| list.keys().any(|id| id.card().has_subtype("double")))
+    }
+
+    /// A threatened tag can be bought out. This prices the engine,
+    /// without treating a prospective tag as already applied.
+    pub(crate) fn live_tag_pressure(&self) -> bool {
+        self.view.runner.effective_tags() > 0
+            || self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .any(|p| p.rezzed && !p.suppressed && rules(p).is_some_and(tag_pressure))
     }
 
     pub(crate) fn tempo_asset(&self, d: &Definition) -> bool {
@@ -307,64 +369,6 @@ impl Seat<'_> {
             .flat_map(|s| &s.root)
             .map(|p| self.root_income(p))
             .sum()
-    }
-
-    /// Conservative ceiling on the remaining economic benefit of a pure
-    /// finite source. Leave other effects to their specialized evaluations.
-    /// Already paid rez costs are sunk. For a click bank compare each use
-    /// to taking one credit, including the partial last installment.
-    pub(crate) fn remaining_bank_value(&self, p: &Seen) -> Option<i64> {
-        if !p.rezzed || !p.hosted.is_empty() || p.suppressed {
-            return None;
-        }
-        let id = p.id?;
-        let d = definition(id)?;
-        if id.card().kind != Kind::Asset
-            || d.credits_loaded_on_rez() <= 0
-            || !d.modifiers.is_empty()
-            || d.triggers
-                .iter()
-                .any(|t| !matches!(t.on, Event::Rezzed | Event::Emptied | Event::TurnStarted))
-        {
-            return None;
-        }
-        let mut draw = 0i64;
-        let mut self_trash = false;
-        for effect in effects(id, Event::Emptied) {
-            match effect {
-                Effect::Draw(n) => draw += i64::from(n),
-                Effect::TrashSelf => self_trash = true,
-                _ => return None,
-            }
-        }
-        if !self_trash {
-            return None;
-        }
-        let bank = p.counters.credit;
-        let turns = d
-            .triggers
-            .iter()
-            .filter(|t| t.on == Event::TurnStarted)
-            .count();
-        let surplus = match d.abilities {
-            [] if turns == 1
-                && effects(id, Event::TurnStarted).any(|t| matches!(t, Effect::Take(1..))) =>
-            {
-                bank.min(self.next_payment(d, bank) * self.view.corp.deck)
-            }
-            [a] if turns == 0
-                && matches!(a.cost, Cost::Click(1))
-                && matches!(a.effects(), [Effect::Take(1..)]) =>
-            {
-                let Payout::FromCounters(n) = a.payout? else {
-                    return None;
-                };
-                let n = i64::from(n).max(1);
-                bank - (bank + n - 1) / n
-            }
-            _ => return None,
-        };
-        Some(surplus + draw.min(self.view.corp.deck))
     }
 }
 

@@ -20,6 +20,9 @@ impl Seat<'_> {
         if source.suppressed || self.view.corp.deck < rez_draws(id) as i64 {
             return 0;
         }
+        if self.unlock_campaign(source, d, action.rez_pool_cost()) {
+            return 127;
+        }
         let after = self.credits - action.rez_pool_cost();
         if let Some(total) = action.rez.with_ice
             && let Some(r) = self.view.run.as_ref()
@@ -34,6 +37,7 @@ impl Seat<'_> {
         }
         if let Some(rank) = self
             .glacier_rez(action)
+            .or_else(|| self.refill_bank(action))
             .or_else(|| self.support_action(action))
         {
             return rank;

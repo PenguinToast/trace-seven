@@ -239,3 +239,19 @@ fn pay_for_the_remote_from_the_pool_and_the_asset_from_recurring_credits() {
     assert!(p.game.corp.discard.iter().any(|c| c.uid == asset));
     assert_eq!(p.game.runner.credits, 0);
 }
+
+#[test]
+fn a_first_installed_trash_penalty_is_spent_before_the_second_purchase() {
+    let mut p = listed_position(
+        json!({"runner":{"credits":15,"hand":["sure_gamble","diesel","corroder"]},
+           "servers":[{"id":"remote1","root":[{"id":"hostile_infrastructure","rezzed":true}]},
+              {"id":"remote2","root":[{"id":"hostile_architecture","rezzed":true}]}]}),
+        &[("hostile_infrastructure", 1), ("hostile_architecture", 1)],
+    );
+    let uid = p.game.server("remote2").unwrap().root[0].uid;
+    access(&mut p, "remote1");
+    assert!(p.game.runner.hand.is_empty());
+    access(&mut p, "remote2");
+    assert!(p.game.winner.is_none());
+    assert!(p.game.corp.discard.iter().any(|c| c.uid == uid));
+}

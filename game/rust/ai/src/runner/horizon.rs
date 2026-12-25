@@ -21,6 +21,7 @@ struct Step {
     choice: Preparation,
     income: i64,
     clicks: i64,
+    forced_discard: bool,
 }
 
 impl Step {
@@ -41,9 +42,21 @@ impl Step {
         }
     }
 
+    /// If the last click forces an immediate discard, pay only for the
+    /// chance of finding the answer and the actual basic-draw reward.
+    fn draw_floor(&self, floor: f64) -> f64 {
+        if self.forced_discard { 0. } else { floor }
+    }
+
     fn score(&self, base: f64, gain: f64, credits: i64) -> f64 {
         self.ceiling().min(match self.choice {
-            Preparation::Draw(_) => base.max(if credits >= 3 { 3.5 } else { 0. }) + 6. * gain,
+            Preparation::Draw(_) => {
+                base.max(if credits >= 3 {
+                    self.draw_floor(3.5)
+                } else {
+                    0.
+                }) + 6. * gain
+            }
             Preparation::Search => base + 6. * gain,
             Preparation::Install(_) => base + 2.8 * gain,
             Preparation::Fund => base + 1.5 * gain * self.income.min(2) as f64,
@@ -68,10 +81,10 @@ pub(super) struct Tool {
 }
 
 impl Tool {
-    fn coverage(&self, turn: i64, bank: i64) -> f64 {
+    fn coverage(&self, turn: i64, bank: i64, funded: Option<i64>) -> f64 {
         self.gaps
             .iter()
-            .filter(|g| g.turn <= turn && g.cost <= bank)
+            .filter(|g| g.turn <= turn && g.cost <= bank && funded.is_none_or(|cash| g.cost > cash))
             .map(|g| {
                 let urgency = if turn == 0 {
                     1. + g.expiry
@@ -157,6 +170,11 @@ pub(crate) fn possible_layer(layer: &Seen, id: PrintId, server: &str) -> Seen {
         suppressed: layer.suppressed,
         rez_cost: layer.rez_cost,
         virtual_advancement: layer.virtual_advancement,
+        hosted: if definition(id).is_some_and(|d| d.modifiers.contains(&Modifier::SuppressHosted)) {
+            Vec::new()
+        } else {
+            layer.hosted.clone()
+        },
         ..Default::default()
     };
     p.counters.advancement = layer.counters.advancement;
@@ -211,7 +229,7 @@ impl Seat<'_> {
             if d.breaker.is_none()
                 || !d.pay_extra.is_empty()
                 || self.installed(id.name())
-                || r.memory + i64::from(print.memory.unwrap_or_default()) > r.max_memory
+                || r.memory + self.install_memory(id) > r.max_memory
                 || tools.iter().any(|t: &Tool| t.id == id)
             {
                 continue;
@@ -259,7 +277,7 @@ impl Seat<'_> {
             let mut stack = self.remaining_stack()?;
             stack.retain(|id, count| {
                 let c = id.card();
-                *count > 0 && c.kind == Kind::Program && i64::from(c.memory.unwrap_or(0)) <= free
+                *count > 0 && c.kind == Kind::Program && self.install_memory(*id) <= free
             });
             Some((source, stack))
         });
@@ -275,6 +293,12 @@ impl Seat<'_> {
                 0.
             };
             let tax = prizes::SiteTax::active(site).credits;
+            // Project initial strength, stealth and counters once per
+            // destination. A bare print makes finite breakers look empty.
+            let installed: Vec<_> = tools
+                .iter()
+                .map(|t| self.charged_tool(t.id, site, None))
+                .collect();
             let mut consider = |p: &Seen, probability: f64| {
                 let Some(card) = printed(p) else { return };
                 let fee = if p.rezzed {
@@ -288,6 +312,8 @@ impl Seat<'_> {
                 if turn > 2
                     || weight <= 0.
                     || self.row_price(p).is_some()
+                    || !self.needs_decoder(&site.id, p)
+                        && paid_bypass(p, site, p.subs.len(), self.rig(), true).is_some()
                     || searchable.as_ref().is_some_and(|(source, stack)| {
                         stack
                             .keys()
@@ -299,15 +325,11 @@ impl Seat<'_> {
                 let strength = self.encounter_strength(p);
                 let rows = self.breaks_needed(p);
                 let mut held = i64::MAX;
-                for t in tools.iter_mut() {
-                    let face = Seen {
-                        id: Some(t.id),
-                        ..Default::default()
-                    };
-                    let Some(price) = self.breaker_price_at(&face, p, strength, rows) else {
+                for (t, face) in tools.iter_mut().zip(&installed) {
+                    let Some(price) = self.breaker_price_at(face, p, strength, rows) else {
                         continue;
                     };
-                    let cost = tax + t.price + price;
+                    let cost = t.price + (price + tax - self.view.corp.bad_pub).max(0);
                     if t.held.is_some() {
                         held = held.min(cost);
                     } else if cost >= held {
@@ -350,6 +372,7 @@ impl Seat<'_> {
                 choice: Preparation::Search,
                 income: -cost(a),
                 clicks,
+                forced_discard: false,
             });
         } else if a.kind == "play"
             && let Some(terms) = rules(a)?.refill()
@@ -360,7 +383,7 @@ impl Seat<'_> {
                 terms.credits - cost(a),
                 terms.draw.min(self.view.runner.deck),
             )
-        } else if let Some(e) = economy::Income::from_offer(a) {
+        } else if let Some(e) = economy::Income::from_offer(self, a) {
             clicks = e.clicks;
             (e.credits - e.cost, e.draw)
         } else {
@@ -393,6 +416,9 @@ impl Seat<'_> {
             choice,
             income,
             clicks,
+            forced_discard: a.kind == "draw"
+                && self.clicks == clicks
+                && self.hand.len() as i64 >= self.view.runner.limit,
         })
     }
 
@@ -432,6 +458,10 @@ impl Seat<'_> {
                 !s.ice.is_empty()
                     && (!matches!(s.id.as_str(), "rd" | "hq" | "archives")
                         || s.ice.len() >= 2
+                        // A tutor can open even a single visible stop.
+                        // Without a successful run, budget both the
+                        // search and the later install.
+                        || s.id != "archives" && v.offers.iter().any(tutor)
                         || s.ice.iter().any(|p| !p.rezzed))
             })
         {
@@ -513,6 +543,9 @@ impl Seat<'_> {
                 _ => 0,
             };
             let installed = matches!(step.choice, Preparation::Install(_));
+            // Taking income earns a coverage bonus only for layers that
+            // still cost more than the existing bank, including install.
+            let funded = matches!(step.choice, Preparation::Fund).then_some(self.credits);
             for turn in 0..=2 {
                 let spare = self.clicks - step.clicks + 4 * turn - if installed { 1 } else { 2 };
                 if spare < 0 {
@@ -529,7 +562,7 @@ impl Seat<'_> {
                     hits.clear();
                     for t in &tools {
                         if step.useful(t, self.credits) {
-                            let value = t.coverage(turn, bank);
+                            let value = t.coverage(turn, bank, funded);
                             if value > 0. {
                                 hits.push((value, t));
                             }

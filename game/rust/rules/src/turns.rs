@@ -841,21 +841,43 @@ impl Game {
                     .map(|b| b.opposing_clicks)
                     .sum::<i16>()
         } else {
-            let opposing = self
-                .corp_sources()
-                .filter_map(|p| crate::definition(p.id))
-                .flat_map(|d| d.modifiers)
-                .filter_map(|m| match m {
-                    crate::cards::Modifier::RunnerClicks(n) => Some(*n),
-                    _ => None,
-                })
-                .sum::<i16>();
-            4 + opposing + self.runner_bonuses().map(|b| b.clicks).sum::<i16>()
+            self.runner_clicks_per_turn()
         };
         let clicks = base + std::mem::take(&mut self.next_clicks);
         self.player_mut(seat).clicks = u8::try_from(clicks.max(0)).map_err(|_| "Click limit")?;
         Ok(())
     }
+    fn runner_clicks_per_turn(&self) -> i16 {
+        let opposing = self
+            .corp_sources()
+            .filter_map(|p| crate::definition(p.id))
+            .flat_map(|d| d.modifiers)
+            .filter_map(|m| match m {
+                crate::cards::Modifier::RunnerClicks(n) => Some(*n),
+                _ => None,
+            })
+            .sum::<i16>();
+        4 + opposing + self.runner_bonuses().map(|b| b.clicks).sum::<i16>()
+    }
+
+    /// All pending losses are one event. Preview only its incremental
+    /// impact on the current public board, including the first refund.
+    pub(crate) fn denied_runner_clicks(&self, count: u8) -> u8 {
+        let limit = self
+            .runner_clicks_per_turn()
+            .saturating_add(self.next_clicks)
+            .clamp(0, i16::from(u8::MAX)) as u8;
+        let due = self.runner.start_loss;
+        let lost = due.saturating_add(count).min(limit) - due.min(limit);
+        if due > 0 || lost == 0 {
+            return lost;
+        }
+        runner::bonuses(self).fold(lost, |n, m| match m {
+            cards::Modifier::RefundLostClicks(k) => n.saturating_sub(k),
+            _ => n,
+        })
+    }
+
     fn pass(&mut self) -> Result<()> {
         if !self.passed {
             self.passed = true;

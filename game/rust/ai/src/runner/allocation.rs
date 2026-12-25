@@ -56,6 +56,7 @@ pub(super) fn weakener(d: &Definition) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Payment<'a> {
     pub(crate) credits: i64,
+    pub(crate) ordinary: i64,
     pub(crate) grip: i64,
     pub(crate) clicks: i64,
     printed: bool,
@@ -105,6 +106,35 @@ struct Total {
     clicks: i64,
     grip: i64,
     activations: i64,
+}
+
+pub(crate) enum Bank<'a> {
+    Cash(i64),
+    Launch(&'a Server, i64),
+    Live(&'a Server, i64),
+}
+
+/// Keep enough of both resources for access. Above the operating
+/// reserve one basic click can replace one credit. A successful-run
+/// rebate can compensate that click, but only after the steal.
+struct Exchange {
+    spendable: i64,
+    spare_clicks: i64,
+    surplus: i64,
+    click_value: i64,
+}
+
+impl Exchange {
+    fn price(&self, cost: Total) -> (usize, i64, i64, i64, i64, Total) {
+        (
+            cost.blocked,
+            (cost.credits - self.spendable).max(0),
+            (cost.clicks - self.spare_clicks).max(0),
+            (cost.credits - self.surplus).max(0),
+            cost.credits + self.click_value * cost.clicks,
+            cost,
+        )
+    }
 }
 
 #[derive(Clone, Hash, PartialEq, Eq)]
@@ -181,8 +211,38 @@ impl<'a> Budget<'a> {
                 }
             }
         }
+        let extra = options
+            .iter()
+            .any(|p| p.clicks > 0)
+            .then(|| seat.extra_break_price())
+            .flatten();
         for assistance in options {
             let left = assistance.left(ice, rows);
+            if left > 0
+                && left < rows
+                && assistance.clicks > 0
+                && let Some(fee) = extra
+                && let Some(boost) = assistance.spend.iter().try_fold(0i64, |sum, &(i, _)| {
+                    self.aids[i]
+                        .boost_price(strength - assistance.reduction)
+                        .map(|n| sum + n)
+                })
+            {
+                // Buying one native or granted break opens successive
+                // partial-break offers. Do not refresh the opener.
+                let ordinary = fee * left as i64;
+                out.push(Purchase {
+                    tool: None,
+                    price: BreakCost {
+                        grip: assistance.discards,
+                        credits: ordinary + boost,
+                        ordinary,
+                        ..Default::default()
+                    },
+                    weaken: 0,
+                    assistance: assistance.clone(),
+                });
+            }
             if left == 0 {
                 let Some(credits) = assistance.spend.iter().try_fold(0i64, |sum, &(idx, _)| {
                     self.aids[idx]
@@ -268,6 +328,7 @@ impl<'a> Budget<'a> {
             remove: support().find(|t| t.reduction()).map(|t| t.uid),
             weaken: p.weaken,
             credits: p.price.credits,
+            ordinary: p.price.ordinary,
             virus: p.price.virus,
             power: p.price.power
                 + p.assistance
@@ -317,6 +378,7 @@ impl Pool {
 
 #[derive(Default)]
 struct Search {
+    exchange: Option<Exchange>,
     spare_weaken: i64,
     best: Option<Total>,
     visited: Vec<std::collections::HashMap<Pool, Total>>,
@@ -326,7 +388,11 @@ struct Search {
 
 impl Search {
     fn visit(&mut self, budget: &mut Pool, menus: &[Vec<Purchase>], sum: Total) {
-        if self.best.is_some_and(|best| sum >= best) {
+        if self.best.is_some_and(|best| {
+            self.exchange
+                .as_ref()
+                .map_or(sum >= best, |e| e.price(sum) >= e.price(best))
+        }) {
             return;
         }
         let Some((next, rest)) = menus.split_first() else {
@@ -413,14 +479,21 @@ impl Seat<'_> {
         available: Option<i64>,
         clicks: i64,
     ) -> Option<Plan<'a>> {
-        self.allocate_prepared(layers, grip, available, clicks, None, BreakGoal::Pass)
+        self.allocate_prepared(
+            layers,
+            grip,
+            available.map(Bank::Cash),
+            clicks,
+            None,
+            BreakGoal::Pass,
+        )
     }
 
     pub(crate) fn allocate_prepared<'a>(
         &'a self,
         layers: impl Iterator<Item = &'a Seen>,
         grip: i64,
-        available: Option<i64>,
+        bank: Option<Bank<'_>>,
         clicks: i64,
         install: Option<&'a Seen>,
         goal: BreakGoal,
@@ -436,6 +509,10 @@ impl Seat<'_> {
         {
             return None;
         }
+        let available = match bank {
+            Some(Bank::Live(_, n) | Bank::Cash(n)) => Some(n),
+            _ => None,
+        };
         let mut budget = Budget {
             aids: Vec::new(),
             tools: Vec::new(),
@@ -510,17 +587,41 @@ impl Seat<'_> {
             && (!limited && budget.pool.weaken == 0 || budget.tools.is_empty());
         let mut steps = Vec::new();
         let mut menus = Vec::new();
-        for ice in layers.filter(|p| p.rezzed && p.id.is_some() && self.breaks_needed(p) > 0) {
+        let mut entry = 0;
+        for ice in layers.filter(|p| p.rezzed && p.id.is_some()) {
+            if self
+                .view
+                .run
+                .as_ref()
+                .and_then(|r| r.ice.as_ref())
+                .is_none_or(|current| current.uid != ice.uid)
+            {
+                entry += LayerCost::enter(ice).ordinary(0);
+            }
+            if self.breaks_needed(ice) == 0 {
+                continue;
+            }
             if ordinary
                 && (budget.pool.weaken > 0 && !ice.hosted.is_empty()
-                    || rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip)))
+                    || rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip))
+                    || matches!(
+                        ice.printed_break(&self.view.runner),
+                        Some(trace7_rules::cards::ice::PrintedBreak::Clicks { .. })
+                    ) && self.extra_break_price().is_some())
             {
                 ordinary = false;
             }
             if ordinary {
                 continue;
             }
-            let mut options = budget.options(self, ice);
+            // A single limited activation can cover the remaining stop
+            // when a trash row has no target. Include a planned install
+            // before deciding whether that row can safely resolve.
+            let exposed = self.targetless_trashes(ice, install);
+            if exposed.as_ref().is_some_and(|p| self.breaks_needed(p) == 0) {
+                continue;
+            }
+            let mut options = budget.options(self, exposed.as_ref().unwrap_or(ice));
             if options.is_empty() {
                 continue;
             }
@@ -536,7 +637,24 @@ impl Seat<'_> {
         if steps.is_empty() {
             return None;
         }
+        let exchange = if let Some(Bank::Live(site, cash) | Bank::Launch(site, cash)) = bank
+            && menus
+                .iter()
+                .any(|m| m.len() > 1 && m.iter().any(|p| p.assistance.clicks > 0))
+        {
+            let steal = self.known_steal_cost(site).unwrap_or_default();
+            let spendable = (cash - entry - steal.credits).max(0);
+            Some(Exchange {
+                spendable,
+                spare_clicks: (clicks - steal.clicks).max(0),
+                surplus: (spendable - self.cash_reserve()).max(0),
+                click_value: i64::from(self.click_repayment(1) == 0),
+            })
+        } else {
+            None
+        };
         let mut search = Search {
+            exchange,
             visited: vec![Default::default(); menus.len()],
             ..Search::default()
         };
@@ -567,7 +685,7 @@ impl Seat<'_> {
         let plan = self.allocate_prepared(
             std::iter::once(ice).chain(s.ice[..inside].iter().rev()),
             self.hand.len() as i64,
-            Some(bank),
+            Some(Bank::Live(s, bank)),
             self.clicks,
             None,
             goal,

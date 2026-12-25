@@ -145,17 +145,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "armed_asset_protection",
         &Definition {
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| {
-                    let types = g.count(Count::FaceupArchiveTypes);
-                    let bonus = if g.count(Count::FaceupAgendas) > 0 {
-                        2
-                    } else {
-                        0
-                    };
-                    g.gain(Side::Corp, 3 + types + bonus)
-                })
-            })],
+            triggers: &[crate::economy::CreditRule::PerArchiveType {
+                base: 3,
+                agenda_bonus: 2,
+            }
+            .on_play()],
             ..Definition::EMPTY
         },
     ),

@@ -127,6 +127,16 @@ impl Passage {
         bank: i64,
         allow_hit: bool,
     ) -> bool {
+        let quote = quote
+            .into_iter()
+            .chain(crate::tolls::row_tolls(&guard.subs).filter(|&fee| {
+                self.needed(bad_pub, fee) <= bank
+                    || guard
+                        .subs
+                        .iter()
+                        .any(|r| r.unresolved() && r.effect.end.is_some())
+            }))
+            .min();
         if let Some(pass) = guard.pool_pass()
             && quote.is_none_or(|cost| pass.loss < cost)
             && pass.available(bank - self.lost - (self.spent - bad_pub).max(0))
@@ -330,7 +340,10 @@ impl Seat<'_> {
                         let score = if funding {
                             6.4_f64.min(base.max(2.5) + value * 3.2)
                         } else {
-                            7.8_f64.min(base.max(if drawn > 0 { 3.2 } else { 2.5 }) + value * 6.)
+                            7.8_f64.min(
+                                base.max(if drawn > 0 { step.draw_floor(3.2) } else { 2.5 })
+                                    + value * 6.,
+                            )
                         };
                         if value > 0. && score > best {
                             best = score;
@@ -414,10 +427,7 @@ impl Seat<'_> {
             }
         }
         for kit in kits {
-            let memory = kit
-                .iter()
-                .map(|t| i64::from(t.id.card().memory.unwrap_or(0)))
-                .sum::<i64>();
+            let memory = kit.iter().map(|t| self.install_memory(t.id)).sum::<i64>();
             if self.view.runner.memory + memory > self.view.runner.max_memory {
                 continue;
             }

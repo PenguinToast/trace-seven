@@ -42,6 +42,23 @@ pub(crate) fn grows_access(id: PrintId, when: Event) -> bool {
     effects(id, when).any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))
 }
 
+/// The second successful visit can widen the ordinary breach or
+/// a run launched from the tool itself.
+pub(super) fn grows_on_return(id: PrintId, name: &str) -> bool {
+    grows_access(
+        id,
+        if name == "rd" {
+            Event::RdAccessCount
+        } else {
+            Event::HqAccessCount
+        },
+    ) || definition(id).is_some_and(|d| {
+        d.run_abilities().any(|(_, step)| {
+            step.run.extra_access == Access::Virus && runs::attacks(step.run.target, name)
+        })
+    })
+}
+
 pub(crate) fn access_limit(id: PrintId, rd: bool) -> i64 {
     effects(id, if rd { Event::RdBreach } else { Event::HqBreach })
         .find_map(|e| match e {
@@ -331,13 +348,29 @@ impl Seat<'_> {
         let focus = v.focus.as_ref()?;
         let d = rules(focus)?;
         if matches!(d.alternative_breach, Some(AlternativeBreach::ReturnArchive)) {
+            let damage = self.known_access_damage(self.server("archives"));
+            let empty = v.corp.discard.iter().all(|p| p.id.is_some() && !agenda(p));
+            let site = self.server("archives");
+            if damage <= self.hand.len() as i64 && !empty
+                || self.visible_win(site)
+                    && self.win_on_this_breach(
+                        site,
+                        access::Funding {
+                            cash: self.credits,
+                            cards: self.hand.len() as i64,
+                            ..Default::default()
+                        },
+                    )
+            {
+                return None;
+            }
             return v
                 .offers
                 .iter()
                 .enumerate()
                 .filter_map(|(i, a)| {
                     let hit = self.single_access_damage(a.id?, AccessSite::Archives, 0);
-                    (hit > self.hand.len() as i64).then_some((hit, i))
+                    (hit > 0).then_some((hit, i))
                 })
                 .max()
                 .map(|(_, i)| i);

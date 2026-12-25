@@ -513,7 +513,13 @@ impl Seat<'_> {
     /// absorbed and a bioroid can be clicked even without a breaker.
     pub(super) fn install_threat(&self, p: &Seen, site: &Server) -> f64 {
         let projected = self
-            .forecast_stop_rows(p, site)
+            .encounter_rows(
+                p,
+                &site.id,
+                self.view.runner.hand_size,
+                self.view.runner.tags,
+            )
+            .or_else(|| self.forecast_stop_rows(p, site))
             .or_else(|| self.project_hq_stop(p, None))
             .or_else(|| self.conditional_stop(p, self.view.runner.hand_size, Some(p)));
         let p = projected.as_ref().unwrap_or(p);
@@ -606,6 +612,9 @@ impl Seat<'_> {
         }
         if active().any(|r| r.effect.end == Some("run") || r.effect.no_steal) {
             return price;
+        }
+        if let Some(fee) = crate::tolls::row_tolls(&rows) {
+            return price.min(fee as f64);
         }
         if let Some(pass) = PoolPass::from_rows(&rows) {
             let spare = if self.view.active.is_corp() && self.view.run.is_none() {
@@ -706,7 +715,8 @@ impl Seat<'_> {
     pub(super) fn ice_placement(&self, ice: &Seen, face: &Card, site: &Server, name: &str) -> f64 {
         // Encounter grants can turn an otherwise redundant tag into a
         // hard stop. Use the same forecast as the approaching Runner.
-        let projected = self.project_tag_rows(ice, name, self.view.runner.tags);
+        let projected =
+            self.encounter_rows(ice, name, self.view.runner.hand_size, self.view.runner.tags);
         let ice = projected.as_ref().unwrap_or(ice);
         let bank = self.credits + self.clicks - 1;
         let price = i64::from(face.cost.unwrap_or(0));
@@ -856,6 +866,10 @@ impl Seat<'_> {
             "rd" | "hq" => {
                 let rd = name == "rd";
                 let multi = self.installed_accesses(name) > 1.
+                    || hard
+                        && rd
+                        && self.arrival_succeeds(name)
+                        && self.rd_trash_program(None).is_some()
                     || self.growth_value(name, false) > 0
                     || rd
                         && self.rig().any(|p| {
@@ -1604,6 +1618,12 @@ impl Seat<'_> {
         let current_route = matches!(tools, Tools::Current)
             && change.proposed().is_none()
             && change.layers(site).all(|p| p.rezzed);
+        let next_turn = self.view.active.is_corp() && self.view.run.is_none();
+        let spare = if next_turn {
+            3
+        } else {
+            (self.view.runner.clicks - i64::from(self.view.run.is_none())).max(0)
+        };
         // A remote scoring window needs an access. Live runs and central
         // pressure can still pay out by replacing the breach.
         let goal = if remote(site) && self.view.run.is_none() {
@@ -1613,14 +1633,7 @@ impl Seat<'_> {
         };
         let allocation = current_route
             .then(|| {
-                self.allocate_prepared(
-                    change.layers(site),
-                    launch.grip,
-                    None,
-                    self.clicks,
-                    None,
-                    goal,
-                )
+                self.allocate_prepared(change.layers(site), launch.grip, None, spare, None, goal)
             })
             .flatten();
         // An allocated route has already spent finite break powers.
@@ -1647,6 +1660,7 @@ impl Seat<'_> {
         };
         let mut bypasses = None;
         let mut spent_removals = Vec::new();
+        let mut spent_click_tools = Vec::new();
         let mut purged = matches!(tools, Tools::Purged { .. });
         let mut marked = match tools {
             Tools::Install(tool) | Tools::Swap { tool, .. } => tool.id.and_then(|id| {
@@ -1739,16 +1753,22 @@ impl Seat<'_> {
             let proposed = change
                 .proposed()
                 .is_some_and(|added| std::ptr::eq(added, ice));
-            let projected = self
-                .forecast_stop_rows(ice, site)
+            let grip = (launch.grip - guard.grip - guard.damage - previous).max(0) as usize;
+            let grants = self.encounter_rows(
+                ice,
+                &site.id,
+                grip,
+                self.view.runner.tags.max(i64::from(tagged)),
+            );
+            let allocation = if grants.is_none() {
+                allocation.as_ref()
+            } else {
+                None
+            };
+            let projected = grants
+                .or_else(|| self.forecast_stop_rows(ice, site))
                 .or_else(|| self.project_hq_stop(ice, change.proposed()))
-                .or_else(|| {
-                    self.conditional_stop(
-                        ice,
-                        (launch.grip - guard.grip - guard.damage - previous).max(0) as usize,
-                        change.proposed(),
-                    )
-                });
+                .or_else(|| self.conditional_stop(ice, grip, change.proposed()));
             let ice = projected.as_ref().unwrap_or(ice);
             let mut payment = attack_tools()
                 .filter(|tool| goal.allows(*tool))
@@ -1776,8 +1796,16 @@ impl Seat<'_> {
                     }
                 })
                 .min();
-            if !purged && let Some(step) = allocation.as_ref().and_then(|plan| plan.layer(ice)) {
+            let mut ordinary = 0;
+            if !purged
+                && let Some(step) = allocation.as_ref().and_then(|plan| plan.layer(ice))
+                && step.is_none_or(|price| price.clicks == 0)
+            {
+                // Keep the cash alternative to a click break. Dropping
+                // its click cost would leave those same clicks available
+                // to raise money, get through another ice, or steal.
                 payment = step.map(|price| (price.credits, price.grip));
+                ordinary = step.map_or(0, |price| price.ordinary);
             }
             let rows = ice
                 .forecast_rows(None)
@@ -1804,8 +1832,25 @@ impl Seat<'_> {
                     best = Some(choice);
                 }
             };
+            let printed_rows = ice.forecast_rows(None);
+            let row_toll = crate::tolls::row_tolls(&printed_rows).filter(|&fee| {
+                // A damage payment is optional. When the bank cannot
+                // cover it, retain the route that spends grip instead.
+                printed_rows
+                    .iter()
+                    .any(|r| r.unresolved() && r.effect.end.is_some())
+                    || entry.with_pool(fee).ordinary(0)
+                        <= self.runner_funds(site).ordinary + saved - guard.toll - losses
+            });
+            if let Some(fee) = row_toll {
+                consider(entry.with_pool(fee), 0, false);
+            }
             if let Some((price, cards)) = payment {
-                consider(entry.with_break(price), cards, false);
+                consider(
+                    entry.plus(LayerCost::activations(price, ordinary)),
+                    cards,
+                    false,
+                );
             }
             if let Some((_, deployment)) = self.encounter_install(ice) {
                 consider(entry.plus(deployment), 0, false);
@@ -1856,11 +1901,7 @@ impl Seat<'_> {
                     temporary: ordinary - cash,
                     held: breaker_funds,
                     grip: launch.grip - guard.grip - guard.damage - previous,
-                    clicks: if self.view.active.is_corp() {
-                        3
-                    } else {
-                        self.view.runner.clicks
-                    },
+                    clicks: spare - guard.bioroid,
                 };
                 if let Some(answer) = self.subset_layer(site, ice, w, price) {
                     best = Some((
@@ -1931,6 +1972,38 @@ impl Seat<'_> {
                 }
             }
 
+            // A once-per-turn interface also works on a proposed or
+            // unrezzed guard. Spend the physical copy exactly once.
+            if self.level == ARCHITECT
+                && route.is_none()
+                && stop(ice)
+                && ice.printed_break(&self.view.runner).is_none()
+                && let Some((uid, clicks, extra)) = attack_tools().find_map(|p| {
+                    let (width, clicks) = crate::runner::ready_click_break(p, next_turn)?;
+                    let projected = (!ice.rezzed && ice.subs.is_empty()).then(|| {
+                        let mut guard = ice.clone();
+                        guard.subs = ice.forecast_rows(None).into_owned();
+                        guard
+                    });
+                    let guard_ice = projected.as_ref().unwrap_or(ice);
+                    let exposed = self.targetless_trashes(guard_ice, extra);
+                    let needed = self.breaks_needed(exposed.as_ref().unwrap_or(guard_ice));
+                    let extra = self.extend_break(needed, width)?;
+                    (rows > 0
+                        && clicks <= spare - guard.bioroid
+                        && self.permits_break_source(ice, Some(p))
+                        && !spent_click_tools.contains(&p.uid))
+                    .then_some((&p.uid, clicks, extra))
+                })
+            {
+                spent_click_tools.push(uid.clone());
+                let charge = clicks as f64 * 1.2;
+                guard.bioroid += clicks;
+                guard.bioroid_tax += charge;
+                guard.click_required = true;
+                guard.tax += charge;
+                route = Some(entry.with_pool(extra).ordinary(0));
+            }
             let pass = ice.pool_pass();
             let threat = if self.level == ARCHITECT
                 && let Some(pass) = pass
@@ -1971,8 +2044,15 @@ impl Seat<'_> {
                     marked = None;
                 }
             }
-            let flows = self.encounter_funds(ice, &site.id, route);
+            // The payment route fires the rows, so it incurs no
+            // credit loss triggered by breaking a printed subroutine.
+            let paid_rows = row_toll.is_some_and(|fee| {
+                route == Some(entry.with_pool(fee).ordinary(0))
+                    && best.is_some_and(|(_, cards, held, mark)| cards + held == 0 && !mark)
+            });
+            let flows = self.encounter_funds(ice, &site.id, route.filter(|_| !paid_rows));
             let required = stop(ice)
+                || row_toll.is_some()
                 || pass.is_some()
                 || flows.between + flows.after > 0
                     && ice.subs.iter().any(|r| r.effect.end == Some("unless"));
@@ -2177,7 +2257,7 @@ impl Seat<'_> {
                 && !r.effect.core
         }) {
             let mut bank = after;
-            let access = self.root_hits(site, &mut bank, true).total()
+            let access = self.arrival_hits(site, &mut bank).total()
                 + site
                     .root
                     .iter()
@@ -2263,6 +2343,7 @@ impl Seat<'_> {
                 if self.credits < fee { 19 } else { 11 }
             } else if a.kind == "play"
                 && a.server.as_deref() == Some("new")
+                && !agenda(a)
                 && rules(a).is_some_and(income)
                 && !self
                     .view
@@ -2283,7 +2364,19 @@ impl Seat<'_> {
                 let Some(clicks) = ability.cost.clicks().filter(|&n| n > 0).map(i64::from) else {
                     continue;
                 };
-                let uses = self.clicks / clicks;
+                let mut uses = self.clicks / clicks;
+                if let Cost::ClickAgenda(n @ 1..) = ability.cost {
+                    let Some(copy) = self
+                        .view
+                        .corp
+                        .scored
+                        .iter()
+                        .find(|p| Some(&p.uid) == a.card.as_ref())
+                    else {
+                        continue;
+                    };
+                    uses = uses.min(copy.counters.agenda / i64::from(n));
+                }
                 if a.kind == "rez" && self.rez(a) <= 0 {
                     continue;
                 }

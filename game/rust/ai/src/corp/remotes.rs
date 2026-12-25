@@ -120,18 +120,14 @@ impl Seat<'_> {
     /// Draw past the normal HQ cap only to assemble a funded score.
     /// A second draw is not useful after both parts are in hand.
     pub(super) fn remote_draw_room(&self, source: Option<PrintId>) -> i64 {
-        let payoff = |d: &Definition| {
-            d.ai.iter()
-                .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
-        };
         if self.opponent.is_some()
             && self.credits >= 10
             && source.and_then(definition).is_some_and(remote_income)
             && self
                 .own
-                .is_some_and(|list| list.keys().any(|&id| definition(id).is_some_and(payoff)))
+                .is_some_and(|list| list.keys().any(|&id| definition(id).is_some_and(placement)))
             && (!self.hand.iter().any(agenda)
-                || !self.hand.iter().any(|p| rules(p).is_some_and(payoff)))
+                || !self.hand.iter().any(|p| rules(p).is_some_and(placement)))
             && self.expand_remotes()
         {
             self.clicks + 1
@@ -140,10 +136,22 @@ impl Seat<'_> {
         }
     }
     pub(super) fn protected_rooms(&self) -> usize {
+        self.protected_roots(None, false)
+    }
+
+    /// Count the defended, occupied remotes left after removal. A fresh
+    /// agenda can complete at most one otherwise empty protected room.
+    pub(crate) fn protected_roots(&self, removed: Option<&Seen>, mut fill: bool) -> usize {
         self.view
             .servers
             .iter()
-            .filter(|s| remote(s) && !s.root.is_empty() && !s.ice.is_empty())
+            .filter(|s| remote(s) && !s.ice.is_empty())
+            .filter(|s| {
+                s.root
+                    .iter()
+                    .any(|p| removed.is_none_or(|r| r.uid != p.uid))
+                    || std::mem::take(&mut fill)
+            })
             .count()
     }
 
@@ -173,9 +181,15 @@ pub(super) fn remote_income(d: &Definition) -> bool {
 
 use trace7_rules::cards::{CorpEffect, Event, Orders, Origin, effects};
 
-fn placement(d: &Definition) -> bool {
+pub(crate) fn placement(d: &Definition) -> bool {
     d.ai.iter()
         .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
+}
+
+pub(crate) fn first_double_discount(p: &Seen, next_turn: bool) -> bool {
+    !p.suppressed
+        && (next_turn || p.used.first() != Some(&true))
+        && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::FirstDoubleDiscount))
 }
 
 pub(crate) fn grants_install(id: PrintId) -> bool {
@@ -241,12 +255,12 @@ impl Seat<'_> {
         };
         let vacant = rooms().any(|s| s.root.is_empty());
         let completed = self.protected_rooms() as i64 + i64::from(vacant);
-        let discount = self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-            !p.suppressed
-                && p.rezzed
-                && !p.used.first().copied().unwrap_or(false)
-                && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::FirstDoubleDiscount))
-        });
+        let discount = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .any(|p| p.rezzed && first_double_discount(p, false));
         let clicks = 1 + i64::from(!discount) - i64::from(free_play);
         vacant
             && left(target) <= completed

@@ -159,6 +159,8 @@ fn repeated_breaches_can_revisit_a_miss_but_multiaccess_cannot() {
     let mut pool = Pool {
         hq_odds: 1.,
         agendas: 1,
+        payable: 1,
+        placed_payable: None,
         placement: None,
         slots: 2,
         wins: 1,

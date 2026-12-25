@@ -205,10 +205,16 @@ impl Seat<'_> {
                 return false;
             }
         }
+        self.permits_break_source(ice, Some(tool))
+    }
+
+    /// Ice restrictions apply even to a directive or an activation
+    /// that needs neither a matching subtype nor a strength boost.
+    pub(crate) fn permits_break_source(&self, ice: &Seen, tool: Option<&Seen>) -> bool {
         if ice.suppressed {
             return true;
         }
-        let subtype = |kind: &str| printed(tool).is_some_and(|p| p.has_subtype(kind));
+        let subtype = |kind: &str| tool.and_then(printed).is_some_and(|p| p.has_subtype(kind));
         !rules(ice)
             .into_iter()
             .flat_map(|d| d.modifiers)

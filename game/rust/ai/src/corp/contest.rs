@@ -122,7 +122,12 @@ impl Seat<'_> {
         let gate = (toll as f64).min(clicks as f64 * 1.5);
         let mut spare = 3 - i64::from(text.steal_clicks) - self.shuffle_shortfall(text);
         let mut price = wall.tax - gate;
-        if !race && wall.bioroid <= spare && wall.bioroid_tax > wall.bioroid as f64 {
+        if wall.click_required && wall.bioroid > spare {
+            return false;
+        }
+        if wall.click_required
+            || !race && wall.bioroid <= spare && wall.bioroid_tax > wall.bioroid as f64
+        {
             spare -= wall.bioroid;
             price -= wall.bioroid_tax;
         }

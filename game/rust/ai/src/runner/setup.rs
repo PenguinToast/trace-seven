@@ -1,6 +1,9 @@
 //! Rank the investment independently of its eventual payout. A credit
 //! can be spent on either setup or passage, never both on the same run.
+mod strength;
 use super::*;
+use crate::income::deposit;
+pub(super) use strength::run_boost;
 use trace7_rules::cards::ai::Setup;
 
 /// A single click can spend installed counters for a larger refill.
@@ -8,32 +11,31 @@ pub(super) fn draw_charge(a: &trace7_rules::cards::Ability) -> bool {
     matches!(a.cost, Cost::ClickPower(_)) && matches!(a.effects(), [Effect::Draw(2..)])
 }
 
-/// Value the deposit and withdrawal as a single stream of income.
-/// Neither click pays at a fixed rate on its own.
-fn deposit(d: &Definition) -> Option<i64> {
-    let clicks = || {
-        d.abilities
+fn offers_tag(d: &Definition) -> bool {
+    d.abilities.iter().any(|a| {
+        a.effects()
             .iter()
-            .filter(|a| a.once && matches!(a.cost, Cost::Click(1)))
-    };
-    if !clicks().any(|a| matches!(a.effects(), [Effect::TakeAll])) {
-        return None;
-    }
-    clicks().find_map(|a| match a.effects() {
-        [Effect::Load(n)] if *n >= 2 => Some(i64::from(*n)),
-        _ => None,
+            .any(|e| matches!(e, Effect::Tag(1..) | Effect::UnpreventableTag(1..)))
     })
 }
 
 /// A sale leaves the outlet in play. Payments that also trash it cannot
 /// be valued as an ongoing source of income.
 pub(super) fn sells_rig(d: &Definition) -> bool {
+    sale_yield(d).is_some()
+}
+
+pub(super) fn sale_yield(d: &Definition) -> Option<i64> {
     use trace7_rules::cards::selection::trade::{Area, Benefit, Payment};
-    d.trade.is_some_and(|t| {
-        matches!(t.area, Area::OtherInstalled)
-            && matches!(t.payment, Payment::TrashAsCost)
-            && matches!(t.benefit, Benefit::Steps([Effect::Gain(1..)]))
-    })
+    let t = d.trade?;
+    if matches!(t.area, Area::OtherInstalled)
+        && matches!(t.payment, Payment::TrashAsCost)
+        && let Benefit::Steps([Effect::Gain(n @ 1..)]) = t.benefit
+    {
+        Some(i64::from(*n))
+    } else {
+        None
+    }
 }
 
 pub(super) fn free_recovery(d: &Definition) -> bool {
@@ -183,8 +185,9 @@ impl Seat<'_> {
         let (Some(card), Some(d)) = (printed(a), rules(a)) else {
             return 0;
         };
-        if self.unneeded_meat_shield(d) {
-            return 0;
+        if self.unneeded_meat_shield(d) || a.id.is_some_and(|id| self.replaces_run_income(id)) {
+            // This score ranks what to discard, not what to install.
+            return 200;
         }
         if self.level == ARCHITECT && matches!(d.play, [Effect::DrawTogether(3..)]) {
             return 90;
@@ -220,6 +223,8 @@ impl Seat<'_> {
         let has_hint = |check: fn(&Hint) -> bool| d.ai.iter().any(check);
         let keep = if self.opponent.is_some() && self.central_payoff(d) {
             100
+        } else if self.keep_reset(a) {
+            74
         } else if card.kind == Kind::Event && (income(d) || d.pays_after_run()) {
             70
         } else if self.worth_discount(card, d) {
@@ -235,6 +240,16 @@ impl Seat<'_> {
             100
         } else if self.installed(&card.id) && !a.id.is_some_and(|id| self.stacks_engine(id, d)) {
             0
+        } else if let Some(priority) = a.id.and_then(|id| self.directive_value(id, false)) {
+            priority
+        } else if let Some(value) = self.tagged_access_setup(d) {
+            value
+        } else if let Some(value) = a.id.and_then(|id| self.virus_support(id, d, 0)) {
+            value.min(100)
+        } else if let Some(value) = a.id.and_then(|id| self.mill_component(id, d)) {
+            // A held component can justify a later turn's first install
+            // even when deploying it now would expose it without a use.
+            value * 2 / 3
         } else if let Some(b) = d.breaker {
             if self
                 .view
@@ -302,24 +317,11 @@ impl Seat<'_> {
             let flexible = (value + 5) / 10;
             // Use the same public payoff test as deployment. Retain a
             // feasible reusable engine up to the value of general coverage.
-            let price = i64::from(card.cost.unwrap_or_default());
-            let r = &self.view.runner;
             if self.practice
                 && self.level > APPRENTICE
-                && matches!(card.kind, Kind::Hardware | Kind::Program | Kind::Resource)
-                && price <= self.credits
-                && r.memory + i64::from(card.memory.unwrap_or_default()) <= r.max_memory
+                && let Some(quote) = a.id.and_then(|id| self.install_quote(id, 0, 0))
             {
-                let deployment = if d
-                    .modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::ExtraBreach(_, 1..)))
-                {
-                    self.setup_priority(a, d).unwrap_or_default()
-                } else {
-                    a.id.map_or(0, |id| self.engine_install(id, d, price))
-                };
-                flexible.max(deployment.min(60))
+                flexible.max(quote.value.min(60))
             } else {
                 flexible
             }
@@ -364,10 +366,36 @@ impl Seat<'_> {
             && let [Effect::ToGrip(trace7_rules::cards::selection::ToGrip::Top { count, max })] =
                 d.play
         {
-            // This adds chosen cards to grip without drawing. Spend the
-            // event only when its search can also refill the grip.
             let seen = self.view.runner.deck.min(i64::from(*count));
             let added = seen.min(i64::from(*max)) - 1;
+            // At capacity a filtered replacement can find missing tools
+            // without discarding. Use the same values as the ensuing
+            // picker, over the registered cards still in the stack.
+            if seen > 1
+                && added == 0
+                && self.hand.len() as i64 >= self.view.runner.limit - 1
+                && let Some(stack) = self.remaining_stack()
+            {
+                let useful: i64 = stack
+                    .into_iter()
+                    .filter(|&(id, n)| {
+                        n > 0
+                            && id.card().kind != Kind::Event
+                            && !self.installed(id.name())
+                            && !self.hand.iter().any(|p| p.id == Some(id))
+                            && self.discard_from_grip(&Offer {
+                                id: Some(id),
+                                pick_purpose: Some("recover"),
+                                ..Default::default()
+                            }) <= 115
+                    })
+                    .map(|(_, n)| i64::from(n))
+                    .sum();
+                // At least a third of a high-priority card per sample.
+                if 3 * seen * useful >= self.view.runner.deck {
+                    return Some(74);
+                }
+            }
             return Some(
                 if added <= 0 || self.hand.len() as i64 >= self.view.runner.limit {
                     0
@@ -470,11 +498,20 @@ impl Seat<'_> {
     /// as a bid or break. Beyond an ordinary cushion, charge for a
     /// missed play only if the payment actually delays that play.
     pub(super) fn priced(&self, value: i64, price: i64) -> i64 {
+        self.price_install(value, price, None)
+    }
+
+    fn price_install(&self, value: i64, price: i64, access: Option<PrintId>) -> i64 {
         if self.opponent.is_none() || price <= 0 {
             return value;
         }
         let cushion = self.cash_reserve().min(6);
-        let reserved = (price - (self.credits - cushion).max(0)).max(0);
+        let mut reserved = (price - (self.credits - cushion).max(0)).max(0);
+        // The reserve funds attacks. Keep the ordinary price and delay
+        // when these credits already buy a better funded attack.
+        if reserved > 0 && access.is_some_and(|id| self.productive_access(id, price)) {
+            reserved = 0;
+        }
         let delay =
             self.funded_followup(self.credits, price, self.hand.len() as i64, self.clicks - 1);
         (value - (22 * price + 95 * reserved + 5) / 10 - (10. * delay).round() as i64).max(0)
@@ -510,7 +547,11 @@ impl Seat<'_> {
             })
             .sum::<i64>()
             - i64::from(id.card().memory.unwrap_or_default());
-        if added <= 0 && memory <= 0 {
+        // A before-trace gain, unlike extra link, still earns credits
+        // even when the base trace was already covered. Install around
+        // a public trace, especially a bypass we can initiate each turn.
+        let gain = routes::gain_on(Some(id), trace7_rules::Event::BeforeTrace);
+        if added <= 0 && memory <= 0 && gain <= 0 {
             return None;
         }
         if self
@@ -524,10 +565,18 @@ impl Seat<'_> {
         {
             return Some(79);
         }
-        if added <= 0 {
+        if added <= 0 && gain <= 0 {
             return None;
         }
-        let helps = |base: i16| self.trace_floor(i64::from(base)) > 0;
+        let helps = |base: i16| gain > 0 || self.trace_floor(i64::from(base)) > 0;
+        let repeated = self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| rules(p)?.trace)
+            .any(|t| matches!(t.failure, [Effect::BypassEncounter]) && helps(t.base));
+        if repeated {
+            return Some(if gain > 0 { 75 } else { 67 });
+        }
         let contested = self
             .view
             .servers
@@ -609,6 +658,7 @@ impl Seat<'_> {
     pub(super) fn stacks_engine(&self, id: PrintId, d: &Definition) -> bool {
         let face = id.card();
         self.widens_access(face, d)
+            || self.level == ARCHITECT && !face.unique && economy::loaded_income(id)
             || !face.unique
                 && matches!(
                     d.credit_scope,
@@ -704,6 +754,42 @@ impl Seat<'_> {
         Some(self.priced(grade - 14 * i64::from(short), price))
     }
 
+    pub(super) fn hq_drain(id: PrintId) -> i64 {
+        use trace7_rules::{
+            Side,
+            cards::{Event, effects},
+        };
+        effects(id, Event::SuccessfulHq)
+            .filter_map(|e| match e {
+                Effect::GainFor(Side::Corp, n) if n < 0 => Some(-i64::from(n)),
+                _ => None,
+            })
+            .sum()
+    }
+
+    /// Tagged central access is live now or enabled by a voluntary
+    /// tag source. Do not plan around voluntarily keeping a tag the
+    /// Corp can punish. The ordinary clear policy still protects assets.
+    fn tagged_access_setup(&self, d: &Definition) -> Option<i64> {
+        d.tagged_central_access()?;
+        let r = &self.view.runner;
+        if self.level != ARCHITECT
+            || (!r.always_tagged && (self.opponent.is_none() || self.tag_has_reply(r.tags.max(1))))
+            || self.view.corp.deck <= 1 && self.view.corp.hand_size <= 1
+        {
+            return None;
+        }
+        if r.tagged() {
+            return Some(79);
+        }
+        self.rig()
+            .filter(|p| !p.suppressed)
+            .chain(self.hand.iter())
+            .filter_map(rules)
+            .any(offers_tag)
+            .then_some(63)
+    }
+
     /// Install tools that widen or redirect a breach, or pay on successful
     /// runs. Look at the same effects the route planner prices after install.
     /// A plain run ability duplicates an action already on the menu.
@@ -716,11 +802,29 @@ impl Seat<'_> {
         let on_install: usize = effects(id, Event::Installed)
             .filter_map(|e| match e {
                 Effect::Damage(_, n) => Some(usize::from(n)),
+                Effect::CyberneticDamage(_, n) => Some(usize::from(n)),
                 _ => None,
             })
             .sum();
         if on_install > 0 && on_install >= self.hand.len() {
             return 0;
+        }
+        if let Some(base) = self.tagged_access_setup(d) {
+            return self.price_install(base, price, Some(id));
+        }
+        if let Some(base) = self.directive_value(id, false) {
+            return self.priced(base, price);
+        }
+        if Self::extra_break_fee(id).is_some()
+            && self.extra_break_price().is_none()
+            && self.rig().filter(|p| !p.suppressed).any(|p| {
+                ready_click_break(p, true).is_some()
+                    || rules(p).and_then(|d| d.breaker).is_some_and(|b| {
+                        matches!(b.payment, BreakPayment::Power(_)) && p.counters.power > 0
+                    })
+            })
+        {
+            return self.priced(82, price);
         }
         if let Some(base) = self.sacrifice_install(d) {
             return self.priced(base, price);
@@ -736,8 +840,66 @@ impl Seat<'_> {
                 0
             };
         }
+        if self.level == ARCHITECT {
+            use trace7_rules::cards::economy::{Income, start::Payout};
+            // Estimate the current bracket without banking on the Corp
+            // keeping this balance through its next turn.
+            for income in d.income_on(Event::TurnStarted) {
+                if let Income::TurnStart(Payout::Runner(reward)) = income {
+                    let base = match reward(self.view.corp.credits as i16) {
+                        Some(Effect::GainClicks(1..)) => 86,
+                        Some(Effect::Draw(1..)) if self.view.runner.deck > 0 => 77,
+                        Some(Effect::Gain(1..)) => 74,
+                        _ => return 0,
+                    };
+                    return self.priced(base, price);
+                }
+            }
+            if Self::hq_drain(id) > 0
+                && self
+                    .return_crossing(self.server("hq"))
+                    .is_some_and(|visit| {
+                        visit.credits <= self.view.corp.bad_pub + 1
+                            && visit.clicks == 1
+                            && visit.cards == 0
+                    })
+            {
+                return self.priced(70, price);
+            }
+            // One saved click per useful extra card, or per credit
+            // earned alongside a draw. Require enough stack to repay
+            // the install instead of buying an engine at exhaustion.
+            let bonus = d
+                .bonuses
+                .changes
+                .map(|changes| {
+                    changes(trace7_rules::cards::bonuses::Facts {
+                        grip: self.hand.len().saturating_sub(1) as i16,
+                        power: d.install_power().unwrap_or(0),
+                        credits: (self.credits - price).max(0) as i16,
+                    })
+                    .basic_draw_reward
+                })
+                .unwrap_or(0);
+            let extra = d
+                .modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::BasicDraw(1..)));
+            if bonus > 0 || extra {
+                let stack = self.view.runner.deck;
+                let clicks = if extra { stack / 2 } else { stack };
+                return if clicks > price + 1 {
+                    self.priced(if extra { 85 } else { 76 }, price)
+                } else {
+                    0
+                };
+            }
+        }
         if deposit(d).is_some() {
             return 71;
+        }
+        if let Some(value) = self.virus_support(id, d, price) {
+            return value;
         }
         if let Some(value) = self.mill_install(id, d) {
             return value;
@@ -758,6 +920,11 @@ impl Seat<'_> {
             if self.hand.iter().any(loses) {
                 return self.priced(64, price);
             }
+        }
+        if self.level == ARCHITECT
+            && let Some(value) = self.strength_install(id, d, price)
+        {
+            return value;
         }
         if let Some(value) = self.support_install(id, d) {
             return self.priced(value, price);
@@ -821,22 +988,19 @@ impl Seat<'_> {
             let immediate = self.clicks > route.clicks
                 && self.server(route.entry.id()).ice.is_empty()
                 && !self.server(route.breach.id()).ice.is_empty();
-            let synergy = d.abilities.iter().any(|a| {
-                a.effects()
-                    .iter()
-                    .any(|e| matches!(e, Effect::Tag(1..) | Effect::UnpreventableTag(1..)))
-            }) && (self
-                .view
-                .runner
-                .active_identity
-                .is_some_and(|p| effects(p, Event::TaggedFromZero).next().is_some())
-                || self.own.is_some_and(|list| {
-                    list.iter().any(|(&p, &n)| {
-                        n > 0
-                            && definition(p)
-                                .is_some_and(|tool| tool.tagged_central_access().is_some())
-                    })
-                }));
+            let synergy = offers_tag(d)
+                && (self
+                    .view
+                    .runner
+                    .active_identity
+                    .is_some_and(|p| effects(p, Event::TaggedFromZero).next().is_some())
+                    || self.own.is_some_and(|list| {
+                        list.iter().any(|(&p, &n)| {
+                            n > 0
+                                && definition(p)
+                                    .is_some_and(|tool| tool.tagged_central_access().is_some())
+                        })
+                    }));
             if immediate || synergy {
                 return self.priced(72, price);
             }
@@ -910,7 +1074,7 @@ impl Seat<'_> {
                 step.run.success_server.is_some() || step.run.extra_access != Access::None
             })
         {
-            return self.priced(99, price);
+            return self.price_install(99, price, Some(id));
         }
         // A breach replacement beats a credit click only if there is
         // a profitable assignment that preserves the valuable accesses.
@@ -1194,6 +1358,18 @@ impl Seat<'_> {
     pub(super) fn setup_priority(&self, a: &Offer, d: &Definition) -> Option<i64> {
         let easy = self.level == APPRENTICE;
         let hard = self.level == ARCHITECT;
+        if let Some(rank) = a.id.and_then(|id| self.savings_install(id)) {
+            return Some(self.priced(rank, cost(a)));
+        }
+        if hard
+            && let Some(gain) =
+                a.id.and_then(|id| economy::loaded_payout(id, || self.fresh_virus_bonus(id)))
+        {
+            let profit = gain - cost(a);
+            if profit > 1 {
+                return Some(Self::cash_bid(profit));
+            }
+        }
         if a.id.is_some_and(|id| runs::run_event_refund(id) > 0) {
             return Some(self.priced(78, cost(a)));
         }
@@ -1204,6 +1380,9 @@ impl Seat<'_> {
                 .any(|m| matches!(m, Modifier::HostServerRezTax(_)))
         {
             return self.mobile_install(a);
+        }
+        if let Some(value) = a.id.and_then(|id| self.virus_support(id, d, cost(a))) {
+            return Some(value);
         }
         if let Some(value) = a.id.and_then(|id| self.mill_install(id, d)) {
             return Some(value);
@@ -1248,7 +1427,7 @@ impl Seat<'_> {
             .iter()
             .any(|m| matches!(m, Modifier::ExtraBreach(_, 1..)))
         {
-            return Some(self.priced(77, cost(a)));
+            return Some(self.price_install(77, cost(a), a.id));
         }
         // A tutor reserves its search fee for a later decision. A finite
         // breaker is loaded when installed, with no per-break credit fee.
@@ -1401,27 +1580,15 @@ impl Seat<'_> {
         } else {
             return None;
         };
-        Some(self.priced(score, cost(a)))
+        Some(self.price_install(score, cost(a), a.id.filter(|_| access)))
     }
 
     pub(super) fn payout_priority(&self, a: &Offer, d: &Definition) -> Option<i64> {
         let uid = a.card.as_deref()?;
         let p = self.rig().find(|p| p.uid == uid)?;
         let saving = self.credits < self.money_goal();
-        if let Some(load) = deposit(d)
-            && let Some(ability) = a.direct_ability()
-        {
-            let stored = p.counters.credit;
-            match ability.effects() {
-                [Effect::Load(_)] if stored < 3 * load => {
-                    return Some(if saving { 56 } else { 20 });
-                }
-                [Effect::TakeAll] if stored >= 2 * load || stored >= load && self.credits < 2 => {
-                    return Some(if saving { 80 } else { 25 });
-                }
-                [Effect::Load(_) | Effect::TakeAll] => return Some(0),
-                _ => (),
-            }
+        if let Some(rank) = self.deposit_priority(a, d, p, saving) {
+            return Some(rank);
         }
         if let Some(ability) = a.direct_ability()
             && let Some(payout) = ability.payout

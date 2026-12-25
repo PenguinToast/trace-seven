@@ -222,3 +222,28 @@ fn a_negative_grip_limit_still_matters_when_damage_cannot_flatline() {
     assert!(t.scored(threat));
     assert_eq!(runner::grip_limit(&t.game), -1);
 }
+
+#[test]
+fn spend_the_conditional_net_hit_when_it_also_depletes_the_stack() {
+    let mut t = Office::standard();
+    t.identity("jinteki_potential_unleashed");
+    t.game.corp.clicks = 1;
+    t.game.ran_last_turn = true;
+    let shot = t.add("neural_emp");
+    for _ in 0..3 {
+        t.add("sure_gamble");
+    }
+    t.rig("feedback_filter");
+    t.game.runner.credits = 3;
+    let v = t.observe();
+    let seat = crate::Seat::new(&v, &t.memory, t.context());
+    let offer = v.offers.iter().find(|a| a.card == t.handle(shot)).unwrap();
+    assert_eq!(seat.net_pressure(offer), 0);
+    t.game.runner.credits = 0;
+    let cap = t.put("genetics_pavilion", "new");
+    let before = t.game.runner.deck.len();
+    assert_eq!(t.pick().card, t.handle(shot));
+    t.ai_both_until(24, |t| t.game.runner.deck.len() < before);
+    assert_eq!(t.game.runner.hand.len(), 2);
+    t.ai_both_until(24, |t| t.piece(cap).rezzed);
+}

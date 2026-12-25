@@ -25,6 +25,25 @@ fn play(p: &mut Pilot, card: &str) {
 }
 
 #[test]
+fn saving_the_fourth_credit_exposes_the_pool_only_after_a_success() {
+    let p = position(
+        json!({"runner":{"credits":5}, "corp":{"hand":["hedge_fund"]}}),
+        &[("economic_warfare", 3), ("hedge_fund", 1)],
+    );
+    let mut v = p.observe();
+    v.runner.clicks = 0;
+    let prices = |v: &Observation| {
+        let seat = Seat::new(v, &p.memory, p.context());
+        [seat.cash_price(5, 1), seat.cash_price(4, 1)]
+    };
+    let safe = prices(&v);
+    v.runner.successful_run = true;
+    let exposed = prices(&v);
+    assert_eq!(safe[0], exposed[0]);
+    assert!(safe[1] > exposed[1]);
+}
+
+#[test]
 fn replace_an_empty_archives_visit_with_a_discounted_heap_install() {
     let mut p = position(
         json!({
@@ -348,5 +367,29 @@ fn take_a_shared_draw_while_it_can_refill_grip_or_exhaust_rd() {
         assert_eq!(p.step().id, id(print).ok());
         settle(&mut p);
         assert_eq!(p.game.winner, Some(Runner));
+    }
+}
+
+#[test]
+fn a_transfer_can_fund_tagged_milling_but_must_not_expose_a_lethal_reply() {
+    for (operation, allow) in [("hedge_fund", true), ("end_of_the_line", false)] {
+        let p = position(
+            json!({
+                "clicks":1, "rig":["data_leak_reversal"],
+                "corp":{"credits":15,"hand":[operation]},
+                "runner":{"credits":5,"hand":["account_siphon","unity","unity","unity"]}
+            }),
+            &[(operation, 2), ("project_atlas", 3)],
+        );
+        let v = p.observe();
+        let memory = p.memory.observed(&v);
+        let seat = Seat::new(&v, &memory, p.context());
+        let siphon = drain::Drain::from_source(id("account_siphon").ok()).unwrap();
+        let value = siphon.value(&seat, seat.server("hq"), 15, 5, 0, 3);
+        if allow {
+            assert!(value >= 1000, "{value}");
+        } else {
+            assert_eq!(value, 0);
+        }
     }
 }

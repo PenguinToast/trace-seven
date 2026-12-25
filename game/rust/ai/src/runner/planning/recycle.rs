@@ -69,6 +69,24 @@ struct Need {
 }
 
 impl Seat<'_> {
+    /// Once the heap and refill rival the remaining stack, keep a
+    /// direct reset available without needing to find a second tool.
+    pub(in crate::runner) fn keep_reset(&self, a: &Offer) -> bool {
+        let r = &self.view.runner;
+        self.level == ARCHITECT
+            && a.pick_purpose == Some("discard")
+            && a.id.and_then(reset).is_some_and(|(draw, removed)| {
+                let recovered = r.discard.len() as i64 - removed;
+                recovered > 0 && r.deck <= recovered + draw
+            })
+            && !self.view.offers.iter().any(|other| {
+                other.card != a.card
+                    && !other.unselect
+                    && other.pick_purpose == a.pick_purpose
+                    && other.id.and_then(reset).is_some()
+            })
+    }
+
     fn reset_tools(&self, extra: &[PrintId]) -> Vec<Need> {
         let offered = |p: &Seen, kind: &str| {
             self.view.offers.iter().position(|a| {
@@ -227,12 +245,18 @@ impl Seat<'_> {
         None
     }
 
+    pub(crate) fn stack_loss_on_net(&self) -> bool {
+        self.view.corp.active_identity.is_some_and(|id| {
+            effects(id, Event::NetDamageSuffered)
+                .any(|fx| matches!(fx, Effect::TrashStack { count: 1.., .. }))
+        })
+    }
+
     fn reset_before_exhaustion(&self) -> bool {
-        let identity = self.view.corp.active_identity;
-        let recurring_loss = identity.is_some_and(|id| {
-            effects(id, Event::NetDamageSuffered).any(|fx| matches!(fx, Effect::TrashStack { .. }))
-                || effects(id, Event::Scored).any(|fx| matches!(fx, Effect::Damage(_, n) if n>0))
-        });
+        let recurring_loss = self.stack_loss_on_net()
+            || self.view.corp.active_identity.is_some_and(|id| {
+                effects(id, Event::Scored).any(|fx| matches!(fx, Effect::Damage(_, n) if n>0))
+            });
         recurring_loss
             || self.view.runner.draw_limit.is_some()
             || self.start_damage() > 0
@@ -430,7 +454,13 @@ impl Seat<'_> {
         (width > known.max(basic)).then_some((run, name, (width - basic) as usize))
     }
 
-    fn replay_access(&self, id: PrintId, setup: i64, clicks: i64, install: bool) -> Option<i64> {
+    pub(in crate::runner) fn replay_access(
+        &self,
+        id: PrintId,
+        setup: i64,
+        clicks: i64,
+        install: bool,
+    ) -> Option<i64> {
         if self.hand.iter().any(|q| q.id == Some(id)) {
             return None;
         }

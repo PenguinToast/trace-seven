@@ -4,7 +4,6 @@
 use super::access::Row;
 use super::*;
 use crate::runner::access::{Breach, Funding};
-use trace7_rules::cards::psi::Stakes;
 
 pub(super) struct Goal<'a> {
     site: &'a Server,
@@ -62,9 +61,8 @@ pub(super) fn settle(
         if active
             && slot.is_none()
             && c.credits > 0
-            && definition
-                .and_then(|d| d.psi)
-                .is_some_and(|psi| matches!(psi.stakes, Stakes::StealUninstalled))
+            && definition.is_some_and(|d| d.psi.is_some())
+            && seat.pile_steal_bid(face.print) > 0
         {
             uncertain = true;
             return Some(false);

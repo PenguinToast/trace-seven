@@ -1,6 +1,7 @@
 pub(crate) mod trace;
 use crate::batches::Plan;
 use crate::condition::Host;
+use crate::economy::{Debit, Income};
 use crate::ice::{Hit, Row, RowLabel};
 
 use crate::behavior::{Count, Damage, Decision, Naming, when};
@@ -34,6 +35,7 @@ pub(crate) const fn patch<const STRENGTH: i16>() -> Definition {
 
 const PICK: Effect = selection(Selection::Installed { margin: 0 });
 
+const CHANGER_CLICKS: Count = Count::RunnerAgendas;
 const PORTFOLIO_INCOME: Count = Count::RootedRemotes;
 const EFFICIENCY_INCOME: Count = Count::RezzedIce;
 const ADVANCED_RATE: i16 = 2;
@@ -1356,15 +1358,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "closed_accounts",
         &Definition {
-            ai: &[crate::ai::Hint::DrainTaggedCredits],
             requires: &[Condition::RunnerTagged],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| {
-                    g.queue(&[Effect::Corp(CorpEffect::LoseRunnerCredits(
-                        g.context().stats.runner_credits,
-                    ))])
-                })
-            })],
+            triggers: &[Income::Debit(Debit::All).on_play()],
             ..Definition::EMPTY
         },
     ),
@@ -1413,13 +1408,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "economic_warfare",
         &Definition {
             requires: &[Condition::SuccessfulLastTurn],
-            triggers: &[when(Event::Played, |ctx| {
-                if ctx.stats.runner_credits < 4 {
-                    Decision::Done
-                } else {
-                    Decision::Apply(|g| g.queue(&[Effect::Corp(CorpEffect::LoseRunnerCredits(4))]))
-                }
-            })],
+            triggers: &[Income::Debit(Debit::Exact(4)).on_play()],
             ..Definition::EMPTY
         },
     ),
@@ -1451,10 +1440,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "game_changer",
         &Definition {
+            ai: &[Hint::ClicksBy(CHANGER_CLICKS)],
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| {
-                    let n =
-                        u8::try_from(g.count(Count::RunnerAgendas)).map_err(|_| "Click limit")?;
+                    let n = u8::try_from(g.count(CHANGER_CLICKS)).map_err(|_| "Click limit")?;
                     g.gain_clicks(Side::Corp, n)?;
                     g.remove_from_game(crate::Removal::Cleanup)
                 })
@@ -1516,9 +1505,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "load_testing",
         &Definition {
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.lose_clicks_at_start(trace7_catalog::Side::Runner, 1))
-            })],
+            triggers: &[crate::behavior::runner_start_loss::<1>(Event::Played)],
             ..Definition::EMPTY
         },
     ),
@@ -1526,18 +1513,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "market_forces",
         &Definition {
             requires: &[Condition::RunnerTagged],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| {
-                    let stats = g.context().stats;
-                    let n = crate::tag_amount(stats.effective_tags)
-                        .saturating_mul(3)
-                        .min(stats.runner_credits);
-                    g.queue(&[
-                        Effect::Corp(CorpEffect::LoseRunnerCredits(n)),
-                        Effect::Gain(n),
-                    ])
-                })
-            })],
+            triggers: &[Income::Debit(Debit::TransferPerTag(3)).on_play()],
             ..Definition::EMPTY
         },
     ),
@@ -1657,10 +1633,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "stock_buy_back",
         &Definition {
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.gain(Side::Corp, 3 * g.count(Count::RunnerAgendas)))
-            })],
-
+            ai: &[Hint::Refill],
+            triggers: &[crate::economy::CreditRule::PerRunnerAgenda(3).on_play()],
             ..Definition::EMPTY
         },
     ),

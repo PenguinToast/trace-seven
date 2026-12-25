@@ -220,6 +220,28 @@ impl Seat<'_> {
             .max_by_key(|b| (b.extra, -b.pool, -b.cost))
     }
 
+    /// Account for the actual crossing before pricing extra cards.
+    /// Open lanes already receive the identity allowance in central_quota.
+    pub(super) fn price_arrival(
+        &self,
+        site: &Server,
+        access: Access,
+        via: Option<PrintId>,
+        bank: i64,
+        spent: i64,
+        after: &super::Approach,
+    ) -> (Access, i64, i64) {
+        let rd = site.id == "rd";
+        let extra = self.unbroken_bonus(rd, Some(after.unbroken)) - self.unbroken_bonus(rd, None);
+        if extra == 0 || access == Access::Bottom {
+            return self.price_breach(site, access, via, bank, spent, after.program_spent);
+        }
+        let wider = Access::Extra((self.source_access(access, via) + extra).clamp(0, 255) as u8);
+        let (width, left, reward) =
+            self.price_breach(site, wider, via, bank, spent, after.program_spent);
+        (width, left, reward + 145 * extra)
+    }
+
     /// Return the reachable quota, remaining budget and incremental value.
     /// When the purchase reaches past a known miss, ordinary pile valuation
     /// already awards the first useful access. Charge its fee only once.
@@ -246,10 +268,12 @@ impl Seat<'_> {
             return (access, bank, 0);
         };
         let mut premium = (145 * b.extra - 58 * b.cost).max(0);
-        let mut quota = access;
+        let quota = if access == Access::Bottom {
+            access
+        } else {
+            Access::Extra((self.source_access(access, via) + b.extra).clamp(0, 255) as u8)
+        };
         if site.id == "rd" && access != Access::Bottom {
-            let added = self.source_access(access, via) + b.extra;
-            quota = Access::Extra(added.clamp(0, 255) as u8);
             let misses = self
                 .memory
                 .knowledge
@@ -304,7 +328,7 @@ impl Seat<'_> {
             let before = funds.cash;
             let funds = self.enter_root(site, funds)?;
             let temporary = funds.temporary;
-            let triggered = self.installed_trash_damage() as i64;
+            let triggered = self.trash_hits(true) as i64;
             let host = self
                 .host_fee(id)
                 .filter(|&fee| fee <= funds.cash + temporary);
@@ -385,7 +409,7 @@ impl Seat<'_> {
                 .offers
                 .iter()
                 .position(|a| a.kind == "ability" && rules(a).and_then(host_cost).is_some())
-                && (self.installed_trash_damage() > 0
+                && (self.trash_hits(true) > 0
                     || card
                         .id
                         .and_then(|id| self.trash_price(v.focus.as_ref().unwrap_or(card), id, true))
@@ -393,7 +417,7 @@ impl Seat<'_> {
             {
                 return Some(index);
             }
-            if self.installed_trash_damage() <= self.hand.len() {
+            if self.trash_hits(true) <= self.hand.len() {
                 // Delegate the actual decision to the normal paid-trash
                 // policy. The target or available funds may have changed.
                 return None;

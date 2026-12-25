@@ -119,6 +119,7 @@ pub struct TagOffer {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Instruction {
     Deal(Hit),
+    UnprotectedRoot(Damage, u16),
     AddToScore(Side, i16),
     IfTagged {
         hit: Hit,
@@ -146,6 +147,7 @@ impl Instruction {
     fn impact(self, facts: Facts) -> Impact {
         match self {
             Self::Deal(hit) | Self::DamageMode { hit, .. } => hit.resolve(facts),
+            Self::UnprotectedRoot(kind, n) => Impact::Damage(kind, n.into()),
             Self::AddToScore(side, points) => Impact::AddToScore(side, points),
             Self::IfTagged { hit, otherwise } => {
                 if facts.tagged {
@@ -162,6 +164,7 @@ impl Instruction {
 
     pub(crate) fn decision(self, ctx: &Context) -> Decision {
         match self {
+            Self::UnprotectedRoot(..) if !ctx.unprotected_root => Decision::Apply(|_| Ok(())),
             Self::DamageMode {
                 id,
                 hit,
@@ -253,8 +256,12 @@ impl Definition {
     }
 
     pub fn points_on_agenda_access(&self) -> Option<i16> {
-        match self.combat(Event::AgendaAccessed)? {
-            Instruction::AddToScore(Side::Corp, points) => Some(points),
+        self.score_on(Event::AgendaAccessed, Side::Corp)
+    }
+
+    pub fn score_on(&self, event: Event, side: Side) -> Option<i16> {
+        match self.combat(event)? {
+            Instruction::AddToScore(who, points) if side == who => Some(points),
             _ => None,
         }
     }
@@ -272,6 +279,13 @@ impl Definition {
             };
             Some((kind, n))
         })
+    }
+
+    pub fn root_start_damage(&self, advancement: i64, unprotected: bool) -> Option<i64> {
+        match self.combat(Event::TurnStarted) {
+            Some(Instruction::UnprotectedRoot(_, n)) => unprotected.then_some(i64::from(n)),
+            _ => self.start_damage(advancement),
+        }
     }
 
     pub fn start_damage(&self, advancement: i64) -> Option<i64> {

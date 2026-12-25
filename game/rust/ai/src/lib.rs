@@ -9,6 +9,8 @@ mod intent;
 mod knowledge;
 pub use knowledge::{Model, RunnerKnowledge, remote_features};
 pub mod legacy;
+mod order;
+pub use order::compare_offers;
 mod printed;
 mod prizes;
 mod psi;
@@ -227,6 +229,17 @@ impl Seat<'_> {
 
     fn quote_income(&self, mut terms: Economy, price: i64) -> Economy {
         if let Some(rule) = terms.variable.take() {
+            terms.credits += rule.archive_bonus(|| {
+                trace7_rules::cards::economy::archive_counts(
+                    self.view
+                        .corp
+                        .discard
+                        .iter()
+                        .filter(|p| !p.facedown_in_archives)
+                        .filter_map(|p| p.id),
+                )
+            });
+            terms.credits += rule.runner_agenda_bonus(self.view.runner.scored.len());
             terms.credits += rule.adjustment(
                 self.view.runner.hand_size as i64,
                 self.credits - price + terms.credits,
@@ -250,6 +263,9 @@ impl Seat<'_> {
         let Some(d) = rules(action) else {
             return 0;
         };
+        if let Some(points) = self.play_points(action) {
+            return 155 + 25 * points;
+        }
         let price = cost(action);
         // The menu already accounts for restricted funds. Never assume
         // that the credits used to install a card can also pay for a run.
@@ -274,7 +290,13 @@ impl Seat<'_> {
         )) {
             return 0;
         }
-        let terms = self.quote_income(d.play_economy(), price);
+        let terms = if corp {
+            self.quote_income(d.play_economy(), price)
+        } else if let Some((credits, cards)) = d.runner_gain_or_draw() {
+            self.choose_refill(credits, cards, Some(price))
+        } else {
+            self.runner_income(action.id, d.play_economy())
+        };
         if deck < terms.draw || corp && terms.draw > 0 && deck <= terms.net_draw() {
             return 0;
         }
@@ -298,12 +320,18 @@ impl Seat<'_> {
             if !corp && terms.cash_only() {
                 // A small free payout can wait when spending now would
                 // strand a larger transaction already payable from grip.
-                return (70 + 4 * profit).min(99);
+                return Self::cash_bid(profit);
             }
             return 114 + profit.min(10);
         }
         if terms.draw >= 2 && self.hand.len() <= 3 && (!corp || deck > 7) {
             return 99;
+        }
+        if !corp
+            && terms.draw >= 3
+            && let Some(score) = self.draw_into_purchase(action, d)
+        {
+            return score;
         }
         if corp {
             self.corp_play(action, face, d)
@@ -333,6 +361,9 @@ impl Seat<'_> {
         // can change if the other seat activates a paid ability first.
         if action.early_answer {
             return -1;
+        }
+        if let Some(value) = self.savings_choice(action) {
+            return value;
         }
         if self.corp()
             && let Some(value) = self
@@ -449,6 +480,18 @@ impl<'a> Seat<'a> {
         self.preferred_with(&Menu::default())
     }
 
+    /// Only an actual play authorizes an immediate score. A held card can
+    /// require a sequence of successful runs or scoring an older install.
+    fn play_points(&self, a: &Offer) -> Option<i64> {
+        if a.kind != "play" || a.play_warning || a.secondary {
+            return None;
+        }
+        rules(a)?
+            .score_on(trace7_rules::cards::Event::Played, self.view.side)
+            .filter(|n| *n > 0)
+            .map(i64::from)
+    }
+
     fn preferred_with(&self, menu: &Menu) -> Option<usize> {
         // There is no alternative to rank. The caller still observes this
         // decision, updates memory, and computes explicitly requested scores.
@@ -516,7 +559,7 @@ pub fn decide_owned(
     saved: Memory,
     ctx: Context<'_>,
 ) -> Result<Decision, String> {
-    observe_choice(view, saved, ctx, None, None)
+    order::choose(view, saved, ctx, None, None)
 }
 
 /// An offline search can challenge the same recommendation using the
@@ -528,7 +571,7 @@ pub fn ranked(
     ctx: Context<'_>,
 ) -> Result<(Decision, Vec<f64>), String> {
     let mut ranks = Vec::new();
-    let decision = observe_choice(view, saved.clone(), ctx, None, Some(&mut ranks))?;
+    let decision = order::choose(view, saved.clone(), ctx, None, Some(&mut ranks))?;
     Ok((decision, ranks))
 }
 
@@ -541,10 +584,10 @@ pub fn memory_after(
     ctx: Context<'_>,
     index: usize,
 ) -> Result<Memory, String> {
-    observe_choice(view, saved.clone(), ctx, Some(index), None).map(|d| d.memory)
+    order::choose(view, saved.clone(), ctx, Some(index), None).map(|d| d.memory)
 }
 
-fn observe_choice(
+fn ordered_choice(
     view: &Observation,
     mut memory: Memory,
     ctx: Context<'_>,
@@ -613,7 +656,10 @@ fn observe_choice(
     // that plan. A recorded basic click must still preserve its intention.
     let proposed = plan.as_ref().map_or(pilot, |p| p.index);
     let proposed = if planning {
-        seat.draw_against_rez(proposed).unwrap_or(proposed)
+        seat.prepare_known_steal(proposed)
+            .or_else(|| seat.draw_against_rez(proposed))
+            .or_else(|| seat.prepare_blind_steal(proposed))
+            .unwrap_or(proposed)
     } else {
         proposed
     };
@@ -623,8 +669,18 @@ fn observe_choice(
                 .or_else(|| seat.withdraw_instead(proposed))
         })
         .flatten()
-        .or_else(|| seat.filtered_draw(proposed));
-    let preferred = replay.or(better).unwrap_or(proposed);
+        .or_else(|| seat.substitute_draw(proposed));
+    let score_win = || {
+        let player = if seat.corp() {
+            &view.corp
+        } else {
+            &view.runner
+        };
+        view.offers
+            .iter()
+            .position(|a| seat.play_points(a).is_some_and(|n| near_win(player, n)))
+    };
+    let preferred = replay.or_else(score_win).or(better).unwrap_or(proposed);
     // Scripted moves are authoritative. Unscripted copies, exchanges
     // and paid windows can cycle at every tier. Only practice uses
     // the generic heuristic for optional yes/no questions.

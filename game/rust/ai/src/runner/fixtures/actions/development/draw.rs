@@ -124,3 +124,63 @@ fn the_first_paid_draw_rebate_is_spent_once_in_real_and_projected_turns() {
         "draw"
     );
 }
+
+#[test]
+fn cash_in_a_stored_refill_without_spending_a_click_or_stranding_link_payoffs() {
+    for (rig, held, refill) in [
+        (vec!["sports_hopper", "tech_trader"], "mimic", true),
+        (vec!["sports_hopper", "underworld_contact"], "mimic", false),
+        (vec!["sports_hopper", "creeper"], "mimic", false),
+        (vec!["sports_hopper"], "globalsec_security_clearance", false),
+        (
+            vec![
+                "sports_hopper",
+                "tech_trader",
+                "sports_hopper",
+                "underworld_contact",
+            ],
+            "mimic",
+            true,
+        ),
+    ] {
+        let mut p = access_position(json!({
+            "clicks":1, "rig":rig,
+            "runner":{"identity":"armand_geist_walker_tech_lord","credits":3,"hand":[held]}
+        }));
+        p.game.phase = Phase::Response;
+        p.game.combine().unwrap();
+        let i = inspect(&p, |s| {
+            let draw = s.view.offers.iter().position(|a| a.kind == "draw").unwrap();
+            s.substitute_draw(draw)
+        });
+        assert_eq!(i.is_some(), refill, "{rig:?} {held}");
+        if let Some(i) = i {
+            p.apply(p.game.actions()[i].clone());
+            settle(&mut p);
+            assert_eq!(p.game.runner.hand.len(), 5);
+            assert_eq!(p.game.runner.credits, 4);
+            assert_eq!(p.game.runner.clicks, 1);
+        }
+    }
+}
+
+#[test]
+fn a_requested_draw_uses_a_dedicated_charge_while_the_grip_has_room() {
+    let mut p = access_position(json!({
+        "clicks":3, "rig":[{"id":"dr_nuka_vrolyck","counters":{"power":2}}],
+        "runner":{"hand":["carmen","unity"]}
+    }));
+    let substitute = |p: &Pilot| {
+        inspect(p, |s| {
+            let draw = s.view.offers.iter().position(|a| a.kind == "draw").unwrap();
+            s.substitute_draw(draw)
+        })
+    };
+    let i = substitute(&p).unwrap();
+    p.apply(p.game.actions()[i].clone());
+    settle(&mut p);
+    assert_eq!(p.game.runner.hand.len(), 5);
+    assert_eq!(p.game.runner.clicks, 2);
+    assert_eq!(p.game.rig[0].power, 1);
+    assert_eq!(substitute(&p), None);
+}

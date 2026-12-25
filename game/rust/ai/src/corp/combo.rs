@@ -49,9 +49,6 @@ fn arranges_top(p: &impl Visible) -> bool {
             .any(|e| matches!(e, Effect::Corp(CorpEffect::Batch(Batch::OrderTop(1..)))))
     })
 }
-fn acceleration(p: &impl Visible) -> bool {
-    rules(p).is_some_and(|d| d.play.iter().any(|e| matches!(e, Effect::GainClicks(2..))))
-}
 fn transfer(p: &impl Visible) -> bool {
     rules(p).is_some_and(transfer_all)
 }
@@ -78,6 +75,12 @@ impl Seat<'_> {
         a.kind == "play" && arranges_top(a) && self.hand.iter().any(diagnostics::play_top)
     }
 
+    fn click_boost(&self, p: &impl Visible) -> bool {
+        rules(p)
+            .and_then(|d| self.operation_clicks(d))
+            .is_some_and(|n| n > 1)
+    }
+
     pub(super) fn scoring_setup(&self) -> Option<usize> {
         let offers = &self.view.offers;
         if self.hand.iter().any(diagnostics::play_top)
@@ -93,14 +96,14 @@ impl Seat<'_> {
         if let Some(p) = self.hand.iter().find(|p| agenda(*p)) {
             if let Some(i) = offers.iter().position(|a| {
                 a.kind == "play" && tool(a) == Some(ScoringTool::RecoverCopies) && legal(a)
-            }) && self.view.corp.discard.iter().any(acceleration)
-                && !self.hand.iter().any(acceleration)
+            }) && self.view.corp.discard.iter().any(|p| self.click_boost(p))
+                && !self.hand.iter().any(|p| self.click_boost(p))
             {
                 return Some(i);
             }
             if left(p) == self.clicks
                 && self.credits >= left(p) + 4
-                && !self.hand.iter().any(acceleration)
+                && !self.hand.iter().any(|p| self.click_boost(p))
                 && let Some(i) = offers.iter().position(|a| {
                     a.kind == "ability" && tool(a) == Some(ScoringTool::Search) && legal(a)
                 })
@@ -256,7 +259,7 @@ impl Seat<'_> {
         if tool(f) == Some(ScoringTool::RecoverCopies) {
             return offers.iter().position(|a| {
                 !a.unselect
-                    && acceleration(a)
+                    && self.click_boost(a)
                     && self.view.corp.discard.iter().any(|p| p.id == a.id)
             });
         }

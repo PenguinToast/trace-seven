@@ -7,6 +7,8 @@ mod goals;
 mod pairs;
 mod visits;
 
+const PAYABLE_HIT: f64 = 1390.;
+
 /// Only early receipts can fund the steal. Both early and end-of-run
 /// receipts matter when deciding whether a speculative trip drains the bank.
 #[derive(Clone, Copy, Default)]
@@ -15,6 +17,18 @@ pub(super) struct Receipts {
     pub tax: f64,
     pub success: i64,
     pub after_run: i64,
+}
+
+/// An ordinary breach and a possible win refer to the same sample. Keep
+/// the eligible pool with its price so the race cannot buy the extra
+/// accesses and then spend their price again to steal an agenda.
+#[derive(Clone, Copy)]
+pub(super) struct Sample {
+    pool: Pool,
+    pub reward: i64,
+    pub possible: bool,
+    pub hit: f64,
+    unclaimed: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -64,6 +78,335 @@ impl Pile {
 }
 
 impl Seat<'_> {
+    /// Value a central sample at the price actually left after buying
+    /// extra accesses. HQ samples without replacement within each run.
+    /// R&D revisits the same prefix until a card moves or the pile shuffles.
+    pub(super) fn central_sample(
+        &self,
+        site: &Server,
+        quota: Access,
+        via: Option<PrintId>,
+        funds: super::access::Funding,
+        clicks: i64,
+    ) -> Option<Sample> {
+        if self.opponent.is_none() || quota == Access::Bottom {
+            return None;
+        }
+        let rd = match site.id.as_str() {
+            "rd" => true,
+            "hq" => false,
+            _ => return None,
+        };
+        let size = if rd {
+            self.view.corp.deck.max(0) as usize
+        } else {
+            self.view.corp.hand_size
+        };
+        let width = size.min(self.access_width(rd, quota, via).max(0) as usize);
+        if width == 0 || !prizes::SiteTax::may_steal(&self.view.runner, false) {
+            return None;
+        }
+        let k = &self.memory.knowledge;
+        let bank = funds.cash + funds.temporary;
+        // A partial opponent profile can identify a particular threat
+        // without establishing the base rate of unknown prizes. Never
+        // interpret omitted agendas as evidence of an empty pile.
+        let printed = self
+            .opponent?
+            .iter()
+            .map(|(id, n)| i64::from(id.card().points.unwrap_or_default()) * i64::from(*n))
+            .sum::<i64>();
+        if printed < self.view.corp.goal {
+            return None;
+        }
+        let pool = self.prize_pool(site, bank, clicks, funds.cards)?;
+        let mut known = 0usize;
+        let mut good = 0usize;
+        for id in k
+            .prefix()
+            .filter(|_| rd)
+            .take(width)
+            .chain(k.known_hq().filter(|_| !rd).take(size))
+        {
+            known += 1;
+            if id.card().kind == Kind::Agenda
+                && self
+                    .future_steal(site, id)
+                    .is_some_and(|(cash, time, grip)| {
+                        cash <= bank && time <= clicks && grip <= funds.cards
+                    })
+            {
+                good += 1;
+            }
+        }
+        // Conditional on missing every known payable agenda, the draw
+        // is from the remaining slots, which still include known misses.
+        let (pile, miss, fresh) = if rd {
+            (
+                Pile::Rd { seen: known },
+                f64::from(good == 0),
+                (width - known) as f64,
+            )
+        } else {
+            (
+                Pile::Hq {
+                    size: size - good,
+                    held: known - good,
+                },
+                combinations(size - good, width) / combinations(size, width),
+                (width * (size - known)) as f64 / size as f64,
+            )
+        };
+        // Expected non-steals add across draws even though the chance
+        // of at least one steal does not. In HQ each known card gets
+        // the same sampling probability as each other hand slot.
+        let known_paid = if rd {
+            good as f64
+        } else {
+            (width * good) as f64 / size as f64
+        };
+        let unclaimed = if Self::free_run_trash(via).is_some() {
+            let hidden = if rd {
+                Pile::Rd { seen: 0 }
+            } else {
+                Pile::Hq {
+                    size: size - known,
+                    held: 0,
+                }
+            };
+            let one = if fresh == 0. {
+                0.
+            } else {
+                pool.value(hidden, pool.payable, 1, pool.placed_payable)
+            };
+            (width as f64 - known_paid - one * fresh).max(0.)
+        } else {
+            0.
+        };
+        if miss == 0. {
+            return Some(Sample {
+                pool,
+                reward: 10 * self.known_agenda_reward(),
+                possible: true,
+                hit: 1.,
+                unclaimed,
+            });
+        }
+        let prob = 1. - miss * (1. - pool.value(pile, pool.payable, width, pool.placed_payable));
+        // A fresh non-prize gives information or a removal opportunity.
+        // Closing pressure separately accounts for an imminent win.
+        let info = if rd { 125. } else { 100. } * fresh.sqrt();
+        Some(Sample {
+            pool,
+            reward: (PAYABLE_HIT * prob + (1. - prob) * info).round() as i64,
+            possible: prob > 0.,
+            hit: prob,
+            unclaimed,
+        })
+    }
+
+    /// Does this run give free trash choices, and only on the first HQ card?
+    pub(crate) fn free_run_trash(via: Option<PrintId>) -> Option<bool> {
+        via.and_then(definition).and_then(|d| {
+            d.modifiers.iter().find_map(|m| match *m {
+                Modifier::FreeAccessTrash { first_hq } => Some(first_hq),
+                _ => None,
+            })
+        })
+    }
+
+    /// An event that trashes otherwise untrashable cards can empty a
+    /// small HQ or replace a stale R&D prefix for the following click.
+    /// Count only accessible pile cards. A steal already earns its own
+    /// bid, and a first-HQ permission cannot remove the whole hand.
+    pub(super) fn removal_breach(
+        &self,
+        site: &Server,
+        quota: Access,
+        via: Option<PrintId>,
+        clicks: i64,
+        sample: Option<Sample>,
+    ) -> i64 {
+        let Some(first) = Self::free_run_trash(via) else {
+            return 0;
+        };
+        let rd = site.id == "rd";
+        if rd && first || !rd && site.id != "hq" || quota == Access::Bottom {
+            return 0;
+        }
+        let size = if rd {
+            self.view.corp.deck
+        } else {
+            self.view.corp.hand_size as i64
+        };
+        let width = self.access_width(rd, quota, via).min(size);
+        let count = if first { width.min(1) } else { width };
+        if count <= 0 {
+            return 0;
+        }
+        let misses = count as f64 * sample.map_or(0.8, |s| s.unclaimed / width as f64);
+        let rate = if !rd {
+            190.
+        } else if clicks > 0 && site.ice.is_empty() {
+            210.
+        } else {
+            95.
+        };
+        (rate * misses).round() as i64
+    }
+
+    /// Covering all of HQ can deny a scoring window before an agenda
+    /// moves behind a remote defense. Only pay for that window once.
+    /// Use the funded sample, not printed width or hypothetical credits.
+    pub(super) fn hq_denial(
+        &self,
+        site: &Server,
+        quota: Access,
+        via: Option<PrintId>,
+        funds: super::access::Funding,
+        clicks: i64,
+        sample: Option<Sample>,
+    ) -> i64 {
+        let size = self.view.corp.hand_size;
+        if site.id != "hq"
+            || size < 2
+            || quota == Access::Bottom
+            || self.access_width(false, quota, via) < size as i64
+            || !prizes::SiteTax::may_steal(&self.view.runner, false)
+            || self.memory.runs.repeated(
+                self.view,
+                "hq",
+                self.level,
+                self.opponent.is_some(),
+                false,
+            )
+        {
+            return 0;
+        }
+        let hit = sample.map(|s| s.hit).unwrap_or_else(|| {
+            // A fragment can identify costs, but cannot establish
+            // density. Discount the ordinary prior by known misses.
+            let affordable = |id| {
+                self.future_steal(site, id)
+                    .is_some_and(|(cash, time, grip)| {
+                        cash <= funds.cash + funds.temporary
+                            && time <= clicks
+                            && grip <= funds.cards
+                    })
+            };
+            let known = || self.memory.knowledge.known_hq().take(size);
+            if known().any(|id| id.card().kind == Kind::Agenda && affordable(id)) {
+                return 1.;
+            }
+            let unknown = size - known().count();
+            let mut total = 0;
+            let mut paid = 0;
+            for (&id, &n) in self.opponent.into_iter().flatten() {
+                if id.card().kind == Kind::Agenda {
+                    total += usize::from(n);
+                    if affordable(id) {
+                        paid += usize::from(n);
+                    }
+                }
+            }
+            let chance = if total > 0 {
+                0.20 * paid as f64 / total as f64
+            } else if prizes::SiteTax::forecast(site, self.view.corp.credits)
+                != prizes::SiteTax::default()
+            {
+                // With no candidate print, do not assume an additional
+                // payment or title restriction can be cleared.
+                0.
+            } else {
+                0.20
+            };
+            1. - (1. - chance).powi(unknown as i32)
+        });
+        // Only some agendas can be converted into a secure score next
+        // turn. Discount the ordinary hit value for that uncertainty.
+        (0.4 * PAYABLE_HIT * hit).round() as i64
+    }
+
+    /// When we already intend to attack a central, check whether
+    /// spending some spare clicks first opens a known winning steal.
+    /// A hidden guard or a narrow HQ sample rules out a guaranteed
+    /// finish, but arriving without the steal cost rules out even a hit.
+    pub(crate) fn prepare_known_steal(&self, index: usize) -> Option<usize> {
+        let v = self.view;
+        let run = &v.offers[index];
+        if run.kind != "run" || self.clicks <= run.click_cost.max(1) {
+            return None;
+        }
+        let name = run.server.as_deref()?;
+        if !matches!(name, "rd" | "hq") || self.breach_reward(name).is_some() {
+            return None;
+        }
+        let site = self.server(name);
+        let rd = name == "rd";
+        let width = self.access_width(rd, Access::None, None).max(0) as usize;
+        if width == 0 {
+            return None;
+        }
+        let k = &self.memory.knowledge;
+        let costs: Vec<_> = k
+            .prefix()
+            .take(if rd { width } else { 0 })
+            .chain(k.known_hq().filter(|_| !rd))
+            .filter(|&id| prize(id, false).is_some_and(|n| near_win(&v.runner, n as i64)))
+            .filter_map(|id| self.future_steal(site, id))
+            .collect();
+        if costs.is_empty() {
+            return None;
+        }
+        let pick = |kind| v.offers.iter().position(|a| a.kind == kind && !a.secondary);
+        let draw = pick("draw");
+        let credit = pick("credit");
+        let left = self.clicks - run.click_cost.max(1);
+        for setup in 0..=left.min(3) {
+            for cards in (0..=setup).rev() {
+                let money = setup - cards;
+                if cards > 0 && (draw.is_none() || self.available_draws(cards) < cards)
+                    || money > 0 && credit.is_none()
+                {
+                    continue;
+                }
+                let cash = self.credits - cost(run) + money;
+                let toll = self.server_tolls(name, cash, left - setup);
+                let entry = routes::Entry {
+                    cash: cash - toll.credits,
+                    clicks: left - setup - toll.clicks,
+                    event: None,
+                    setup: Default::default(),
+                    pending_install: false,
+                };
+                if entry.cash < 0 || entry.clicks < 0 {
+                    continue;
+                }
+                let bank = entry.cash + self.runner_accounts(site).ordinary + v.corp.bad_pub;
+                let grip = self.hand.len() as i64 + self.available_draws(cards);
+                let Some(path) =
+                    self.approach_cost(name, site.ice.iter(), bank, grip, 0, Some(entry))
+                else {
+                    continue;
+                };
+                if costs.iter().any(|&(fee, time, hit)| {
+                    fee <= path.credits + self.successful_run_income(name)
+                        && time <= path.clicks
+                        && hit + self.scored_run_hit() <= path.grip
+                }) {
+                    return if setup == 0 {
+                        None
+                    } else if cards > 0 {
+                        draw
+                    } else {
+                        credit
+                    };
+                }
+            }
+        }
+        None
+    }
+
     /// A future multiaccess event or a separate run ability can justify
     /// drawing instead of paying for a single risky access this turn.
     fn wider_breach_available(&self) -> bool {
@@ -274,8 +617,12 @@ impl Seat<'_> {
         via: Option<PrintId>,
         after: &Approach,
         income: Receipts,
+        sample: Option<Sample>,
     ) -> f64 {
         let prizes = OnceCell::new();
+        if let Some(current) = sample {
+            let _ = prizes.set(Some(current.pool));
+        }
         let pool = || {
             *prizes.get_or_init(|| {
                 self.prize_pool(
@@ -465,6 +812,8 @@ impl Seat<'_> {
         let mut wins = 0;
         let mut blocks = 0;
         let mut agendas = 0;
+        let mut payable = 0;
+        let mut hidden_payable = 0;
         let mut hidden_agendas = 0;
         let mut hidden_wins = 0;
         let mut hidden_blocks = 0;
@@ -493,6 +842,10 @@ impl Seat<'_> {
                     continue;
                 }
             }
+            payable += count;
+            if hidden {
+                hidden_payable += count;
+            }
             if prize(id, false).is_some_and(|n| near_win(&v.runner, n as i64)) {
                 wins += count;
                 if hidden {
@@ -506,13 +859,19 @@ impl Seat<'_> {
                 }
             }
         }
-        if wins == 0 && blocks == 0 {
-            return None;
-        }
+
         // Face-down ice and additional root slots cannot contain agendas.
         let mut placement: Option<f64> = None;
         for server in &v.servers {
-            slots = slots.checked_sub(access::Reserve::on(server).count())?;
+            // Counts exclude faceup ice. A remembered facedown guard
+            // belongs neither to those counts nor to the blind reserve.
+            // Revealing its type cannot change the central pile size.
+            let remembered = server
+                .ice
+                .iter()
+                .filter(|p| p.id.is_none() && p.seen_id.is_some())
+                .count();
+            slots = slots.checked_sub(access::Reserve::on(server).count() + remembered)?;
             let remote = !matches!(server.id.as_str(), "rd" | "hq" | "archives");
             let hidden = server
                 .root
@@ -531,6 +890,8 @@ impl Seat<'_> {
             |count: usize| placement.map(|p| p * count as f64 / hidden_agendas.max(1) as f64);
         Some(Pool {
             agendas,
+            payable,
+            placed_payable: placed(hidden_payable),
             placement,
             hq_odds: if site.id == "hq" {
                 self.hq_agenda_odds()
@@ -550,6 +911,8 @@ impl Seat<'_> {
 #[derive(Clone, Copy)]
 struct Pool {
     agendas: usize,
+    payable: usize,
+    placed_payable: Option<f64>,
     placement: Option<f64>,
     hq_odds: f64,
     slots: usize,
@@ -608,6 +971,112 @@ mod tests {
     }
 
     #[test]
+    fn prepare_for_a_known_winning_hit_even_without_a_guaranteed_hq_sample() {
+        use trace7_rules::observation::HqChange;
+        let mut v = position(Runner, "action");
+        v.runner.points = 4;
+        v.runner.clicks = 3;
+        v.runner.deck = 6;
+        v.corp.hand_size = 4;
+        v.hand = (0..3).map(|_| Seen::default()).collect();
+        v.servers.push(Server {
+            id: "hq".into(),
+            ..Default::default()
+        });
+        v.offers = vec![
+            Offer {
+                kind: "run",
+                server: Some("hq".into()),
+                click_cost: 1,
+                ..Default::default()
+            },
+            Offer {
+                kind: "draw",
+                ..Default::default()
+            },
+        ];
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            ..Default::default()
+        };
+        let mut m = Memory::default();
+        let seen = id("obokata_protocol").unwrap();
+        v.hq_changes.count = 1;
+        v.hq_changes
+            .recent
+            .push((v.corp_draws, HqChange::Seen(seen)));
+        m.knowledge.observe(&v, ARCHITECT, true);
+        assert_eq!(Seat::new(&v, &m, ctx).prepare_known_steal(0), Some(1));
+        v.hand.push(Seen::default());
+        assert_eq!(Seat::new(&v, &m, ctx).prepare_known_steal(0), None);
+        let mut hit = card("house_of_knives");
+        hit.counters.agenda = 1;
+        v.corp.scored.push(hit);
+        assert_eq!(Seat::new(&v, &m, ctx).prepare_known_steal(0), Some(1));
+        v.runner.clicks = 1;
+        assert_eq!(Seat::new(&v, &m, ctx).prepare_known_steal(0), None);
+    }
+
+    #[test]
+    fn ordinary_central_access_uses_the_same_funding_threshold_as_a_winning_steal() {
+        let mut v = position(Runner, "action");
+        v.corp.deck = 8;
+        v.corp.hand_size = 2;
+        let list = List::from([(id("hedge_fund").unwrap(), 7), (id("bellona").unwrap(), 3)]);
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            opponent: Some(&list),
+            ..Default::default()
+        };
+        let mut memory = Memory::default();
+        memory.knowledge.observe(&v, ARCHITECT, true);
+        let seat = Seat::new(&v, &memory, ctx);
+        for name in ["rd", "hq"] {
+            let site = Server {
+                id: name.into(),
+                ..Default::default()
+            };
+            let sample = |cash, extra| {
+                seat.central_sample(
+                    &site,
+                    Access::Extra(extra),
+                    None,
+                    super::super::access::Funding {
+                        cash,
+                        cards: 3,
+                        ..Default::default()
+                    },
+                    1,
+                )
+                .unwrap()
+            };
+            let coverage = |cash, extra| {
+                let funds = super::super::access::Funding {
+                    cash,
+                    cards: 3,
+                    ..Default::default()
+                };
+                seat.hq_denial(
+                    &site,
+                    Access::Extra(extra),
+                    None,
+                    funds,
+                    1,
+                    Some(sample(cash, extra)),
+                )
+            };
+            assert_eq!(coverage(4, 1), 0);
+            assert_eq!(coverage(5, 0), 0);
+            assert_eq!(coverage(5, 1) > 0, name == "hq");
+            assert!(!sample(4, 1).possible);
+            assert!(sample(5, 0).possible);
+            assert!(sample(5, 1).reward > sample(5, 0).reward);
+        }
+    }
+
+    #[test]
     fn one_payable_prize_can_both_win_and_block_without_being_counted_twice() {
         let mut v = position(Runner, "action");
         v.runner.points = 6;
@@ -633,6 +1102,7 @@ mod tests {
             let mut memory = Memory::default();
             memory.knowledge.observe(v, ARCHITECT, true);
             let after = Approach {
+                unbroken: false,
                 corp_credits: 0,
                 credits,
                 program_spent: 0,
@@ -715,6 +1185,7 @@ mod tests {
             ..Default::default()
         };
         let after = Approach {
+            unbroken: false,
             credits: 6,
             grip: 4,
             clicks: 2,
@@ -782,6 +1253,7 @@ mod tests {
         let seat = Seat::new(&v, &memory, ctx);
         let quote = |credits, success, after_run| {
             let after = Approach {
+                unbroken: false,
                 corp_credits: 0,
                 credits,
                 program_spent: 0,

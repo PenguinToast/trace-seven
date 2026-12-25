@@ -52,6 +52,20 @@ impl Seat<'_> {
                 remaining = 1;
             }
             remaining -= 1;
+            let bid = if id.card().kind == Kind::Agenda {
+                self.pile_steal_bid(id)
+            } else {
+                0
+            };
+            if bid > 0 {
+                // The Corp can deny removal. Do not promise a win or
+                // clear a path for another run through this card.
+                clear = false;
+                let temporary = plan.funds.temporary.min(bid);
+                plan.funds.temporary -= temporary;
+                plan.funds.cash = (plan.funds.cash - bid + temporary).max(0);
+                continue;
+            }
             let card = Seen {
                 id: Some(id),
                 ..Default::default()

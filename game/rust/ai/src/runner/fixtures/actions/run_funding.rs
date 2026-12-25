@@ -721,3 +721,82 @@ fn spent_reductions_and_self_trash_do_not_cover_a_second_layer() {
         );
     }
 }
+
+#[test]
+fn repeated_hq_denial_spends_the_remaining_bank_once_per_success() {
+    let mut p = access_position(json!({
+        "runner":{"credits":5},
+        "corp":{"credits":3,"hand":["hedge_fund"]},
+        "rig":["lamprey","lamprey"]
+    }));
+    for loss in [2, 1, 0] {
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.success_drain("hq", v.corp.credits), loss);
+        assert_eq!(s.success_drain("rd", v.corp.credits), 0);
+        p.apply(Action::Run("hq".into()));
+        settle(&mut p);
+        assert_eq!(p.observe().corp.credits, v.corp.credits - loss);
+    }
+}
+
+#[test]
+fn both_seats_price_a_pair_of_payable_stops_before_the_winning_run() {
+    let mut p = defended(
+        "rd",
+        json!(["pop_up_window", "pop_up_window"]),
+        json!([]),
+        1,
+    );
+    p.game.runner.clicks = 1;
+    p.game.runner.points = p.game.goal - 2;
+    p.opponent = List::from([
+        (id("pop_up_window").unwrap(), 2),
+        (id("offworld_office").unwrap(), 1),
+        (id("hedge_fund").unwrap(), 8),
+    ]);
+    assert_eq!(guard(&mut p, "rd", 0).0, 2);
+    assert!(passage(&p, "rd").is_none());
+    p.game.bad_pub = 1;
+    assert_eq!(passage(&p, "rd").unwrap().credits, 0);
+    p.memory = p.memory.observed(&p.observe());
+    p.memory
+        .knowledge
+        .remember_public(&["offworld_office"], &[]);
+    assert_eq!(p.step().server.as_deref(), Some("rd"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn paying_a_row_avoids_break_losses_but_cannot_cover_other_stops() {
+    let mut p = defended("hq", json!(["gold_farmer"]), json!([]), 6);
+    assert_eq!(guard(&mut p, "hq", 0).0, 6);
+    assert_eq!(passage(&p, "hq").unwrap().credits, 0);
+    let p = defended("hq", json!(["wotan"]), json!([]), 6);
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    assert_eq!(crate::tolls::row_tolls(&s.server("hq").ice[0].subs), None);
+}
+
+#[test]
+fn buy_off_damage_on_both_layers_with_an_empty_grip_to_win() {
+    let mut p = defended("rd", json!(["pup", "pup"]), json!([]), 4);
+    p.game.runner.hand.clear();
+    p.game.runner.clicks = 1;
+    p.game.runner.points = p.game.goal - 2;
+    p.opponent = List::from([
+        (id("pup").unwrap(), 2),
+        (id("offworld_office").unwrap(), 1),
+        (id("hedge_fund").unwrap(), 8),
+    ]);
+    assert_eq!(guard(&mut p, "rd", 0).0, 4);
+    assert_eq!(passage(&p, "rd").unwrap().credits, 0);
+    p.memory = p.memory.observed(&p.observe());
+    p.memory
+        .knowledge
+        .remember_public(&["offworld_office"], &[]);
+    assert_eq!(p.step().server.as_deref(), Some("rd"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}

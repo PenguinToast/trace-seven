@@ -899,19 +899,16 @@ impl Actions for Resolution<'_> {
                 SourcePower => return game.piece(self.source).map_or(0, |p| p.power),
                 SourceCredits => return game.piece(self.source).map_or(0, |p| p.credits),
                 Hq => game.corp.hand.len(),
-                FaceupArchiveTypes => game
-                    .corp
-                    .discard
-                    .iter()
-                    .filter(|p| p.faceup)
-                    .fold(0u16, |mask, p| mask | (1 << p.id.card().kind as u8))
-                    .count_ones() as usize,
-                FaceupAgendas => game
-                    .corp
-                    .discard
-                    .iter()
-                    .filter(|p| p.faceup && p.id.card().kind == trace7_catalog::Kind::Agenda)
-                    .count(),
+                FaceupArchiveTypes | FaceupAgendas => {
+                    let (types, agendas) = trace7_cards::economy::archive_counts(
+                        game.corp.discard.iter().filter(|p| p.faceup).map(|p| p.id),
+                    );
+                    if matches!(what, FaceupAgendas) {
+                        agendas
+                    } else {
+                        types
+                    }
+                }
                 RunnerAgendas => game.runner.scored.len(),
                 SuccessfulRuns => game.successful.len(),
                 ScoredCopies(side) => copies(&game.player(side).scored),
@@ -987,27 +984,16 @@ impl Actions for Resolution<'_> {
                     .installed()
                     .filter(|p| p.rezzed && game.corp_has_type(p, subtype))
                     .count(),
-                Connections => game
-                    .rig
-                    .iter()
-                    .filter(|p| {
-                        p.faceup
-                            && p.id.card().kind == trace7_catalog::Kind::Resource
-                            && p.id.card().has_subtype("connection")
-                    })
-                    .count(),
+                RunnerCards(cards) => cards.count(
+                    game.piece(self.source).map(|p| p.id),
+                    game.runner.discard.iter().map(|p| p.id),
+                    game.rig.iter().filter(|p| p.faceup).map(|p| p.id),
+                ),
                 GripLimit => game.hand_limit(Side::Runner),
                 RunnerClicks => return i16::from(game.runner.clicks),
                 UnusedMemory => {
                     return (crate::runner::unused_memory(game)).max(0);
                 }
-                DoublesInHeap => game
-                    .runner
-                    .discard
-                    .iter()
-                    .filter(|p| p.id.card().has_subtype("double"))
-                    .count(),
-                CopiesInHeap => copies(&game.runner.discard),
             };
         n as i16
     }

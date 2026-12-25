@@ -26,6 +26,97 @@ impl Seat<'_> {
             .position(|a| a.kind == "rez" && a.id.is_some_and(collect_loss))
     }
 
+    /// Invest a click only when a live partner can return more than
+    /// the basic credit it replaces. Keep rezzed and unrezzed prices
+    /// separate so an already quoted discount is never counted twice.
+    pub(super) fn pair_local_discount(
+        &self,
+        a: &Offer,
+        d: &Definition,
+        site: &Server,
+    ) -> Option<i64> {
+        if !self.shared_hard_policy() || site.root.is_empty() {
+            return None;
+        }
+        let face = printed(a)?;
+        let price = i64::from(face.cost?);
+        let discount = crate::income::root_discount(d);
+        if discount <= 0 && !campaign(a) {
+            return None;
+        }
+        if face.unique
+            && self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .any(|p| p.id == a.id)
+            || face.has_subtype("region")
+                && site
+                    .root
+                    .iter()
+                    .any(|p| printed(p).is_some_and(|c| c.has_subtype("region")))
+        {
+            return Some(0);
+        }
+        let (saving, due) = if discount > 0 {
+            let partner = site
+                .root
+                .iter()
+                .filter(|p| {
+                    !p.suppressed
+                        && !p.rezzed
+                        && (campaign(*p)
+                            || crate::runner::access_trace::restriction(p).is_some()
+                                && (site.root.iter().any(agenda) || self.hand.iter().any(agenda)))
+                })
+                .map(defense::fee)
+                .max()?;
+            let saved = discount.min(partner) - price;
+            (saved, partner - saved)
+        } else {
+            if site
+                .root
+                .iter()
+                .any(|p| printed(p).is_none_or(|c| c.kind != Kind::Upgrade))
+            {
+                return None;
+            }
+            let saved = site
+                .root
+                .iter()
+                .filter(|p| !p.suppressed)
+                .filter_map(|p| {
+                    Some(crate::income::root_discount(rules(p)?).min(price) - defense::fee(p))
+                })
+                .max()?;
+            (saved, price - saved)
+        };
+        (saving > cost(a) + 1 && due + cost(a) <= self.credits).then_some(70 + 4 * saving.min(5))
+    }
+
+    /// When the full-price offer is absent, open the discount just
+    /// before the campaign pays. Otherwise wait for the paired quote.
+    pub(super) fn unlock_campaign(&self, source: &Seen, d: &Definition, fee: i64) -> bool {
+        let discount = crate::income::root_discount(d);
+        self.shared_hard_policy()
+            && discount > fee
+            && self.view.active.is_corp()
+            && self.view.window == Some("start-window")
+            && self.view.servers.iter().any(|s| {
+                s.root.iter().any(|p| p.uid == source.uid)
+                    && s.root.iter().any(|p| {
+                        let due = fee + (defense::fee(p) - discount).max(0);
+                        !p.rezzed
+                            && !p.suppressed
+                            && campaign(p)
+                            && defense::fee(p) > self.credits
+                            && due <= self.credits
+                            && !self.breaks_reserve(self.credits - due, None)
+                    })
+            })
+    }
+
     /// Compare the chosen root rez with buying a reusable account
     /// first. Charge the account's full price so existing funds are not
     /// spent twice. Ice uses the engine's exact paired quote instead.
@@ -47,10 +138,17 @@ impl Seat<'_> {
                     return None;
                 }
                 let source = a.id?;
-                if source.card().kind != Kind::Asset {
-                    return None;
+                let d = definition(source)?;
+                let mut funds = crate::income::rez_balance(d, target);
+                let discount = crate::income::root_discount(d);
+                if discount > 0
+                    && self.view.servers.iter().any(|s| {
+                        s.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+                            && s.root.iter().any(|p| Some(&p.uid) == pick.card.as_ref())
+                    })
+                {
+                    funds += discount;
                 }
-                let funds = crate::income::rez_balance(definition(source)?, target);
                 let price = a.credit_cost + (direct - funds).max(0);
                 (funds > 0
                     && price <= direct
@@ -161,25 +259,15 @@ impl Seat<'_> {
     /// The turn-start threat can drain a credit instead of tagging.
     /// Price it as recurring pressure, never as a guaranteed tag.
     fn tag_asset(&self, a: &Offer) -> Option<i64> {
-        use trace7_rules::cards::combat::Impact;
         if self.level != ARCHITECT
             || !matches!(a.kind, "play" | "rez")
             || printed(a)?.kind != Kind::Asset
         {
             return None;
         }
-        let pressure = |d: &Definition| {
-            matches!(
-                d.impact(
-                    Effect::Resolve(Event::OpponentTurnStarted),
-                    Default::default()
-                ),
-                Some(Impact::Tags(1..))
-            )
-        };
         let v = self.view;
         let d = rules(a)?;
-        let start = pressure(d);
+        let start = crate::income::tag_pressure(d);
         if !start
             && !d
                 .ai
@@ -197,13 +285,11 @@ impl Seat<'_> {
             {
                 return None;
             }
-            let backup = || {
-                v.servers
-                    .iter()
-                    .flat_map(|s| &s.root)
-                    .any(|p| p.rezzed && !p.suppressed && rules(p).is_some_and(pressure))
+            return if start {
+                Some(68)
+            } else {
+                self.live_tag_pressure().then_some(84)
             };
-            return (start || tagged || backup()).then_some(if start { 68 } else { 43 });
         }
         let after = self.credits - a.rez_pool_cost();
         let ready = if start {
@@ -228,6 +314,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn window_asset(&self, a: &Offer) -> Option<i64> {
+        if let Some(rank) = self.prepare_savings(a) {
+            return Some(rank);
+        }
         if let Some(rank) = self.tag_asset(a) {
             return Some(rank);
         }
@@ -264,11 +353,19 @@ impl Seat<'_> {
         {
             return Some(80);
         }
-        if self.level == ARCHITECT && a.kind == "rez" && Self::observer_trash_hit(id) > 0 {
-            let imminent = breach.is_some_and(|s| !s.root.is_empty() || !remote(s));
+        if self.level == ARCHITECT && a.kind == "rez" && Self::observer_trash_hit(id, true) > 0 {
+            let imminent = breach.is_some_and(|s| {
+                let used = v
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.root)
+                    .find(|p| Some(&p.uid) == a.card.as_ref())
+                    .is_some_and(|p| p.used.first().copied().unwrap_or(false));
+                Self::observer_trash_hit(id, !s.root.is_empty() && !used) > 0
+            });
             let last = v.active.is_corp() && self.clicks == 0 && v.window == Some("response");
             return Some(
-                if (imminent || last && self.credits >= 9)
+                if (imminent || last && self.credits - a.rez_pool_cost() >= 4)
                     && !self.breaks_reserve(self.credits - a.rez_pool_cost(), None)
                 {
                     80

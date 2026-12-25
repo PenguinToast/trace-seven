@@ -513,6 +513,27 @@ fn finish_the_three_centrals_then_steal_from_the_set_aside_cards() {
 }
 
 #[test]
+fn finish_three_centrals_for_a_winning_point_without_accessing_an_agenda() {
+    let mut p = pilot(
+        "spar-shaper",
+        json!({
+            "corp":{"deck":["hedge_fund"],"hand":["hedge_fund"]},
+            "runner":{"credits":5,"hand":["notoriety","sure_gamble"]}
+        }),
+    );
+    p.own = List::from([(id("notoriety").unwrap(), 3)]);
+    p.game.runner.points = p.game.goal - 1;
+    for n in 1..=3 {
+        assert_eq!(p.step().kind, "run");
+        settle(&mut p);
+        assert_eq!(p.observe().central_runs.len(), n);
+    }
+    assert_eq!(p.step().id, id("notoriety").ok());
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
 fn revisit_a_known_threat_only_when_its_trash_cost_is_funded() {
     let mut p = heist::headquarters(
         json!({
@@ -803,4 +824,21 @@ fn an_unclearable_encounter_tag_requires_a_check_for_lethal_punishment() {
             Some(if finish { Toll::EndRun } else { Toll::Tags(1) })
         );
     }
+}
+
+#[test]
+fn keep_a_working_run_console_instead_of_paying_again_for_the_same_memory() {
+    let p = access_position(json!({
+        "runner":{"credits":3,"hand":["pennyshaver","tread_lightly","sure_gamble"]},
+        "rig":["swift"]
+    }));
+    let v = p.observe();
+    let a = v
+        .offers
+        .iter()
+        .find(|a| a.kind == "play" && a.id == id("pennyshaver").ok())
+        .unwrap();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    assert!(seat.play(a) <= 0);
+    assert_ne!(p.pick().id, id("pennyshaver").ok());
 }

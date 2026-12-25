@@ -162,7 +162,8 @@ impl Seat<'_> {
                     self.view.runner.basic_draw_rewards[0],
                     1,
                 )
-            } else if let Some(income) = Income::from_offer(offer).or_else(|| self.paid_draw(offer))
+            } else if let Some(income) =
+                Income::from_offer(self, offer).or_else(|| self.paid_draw(offer))
             {
                 (income.draw, income.credits - income.cost, income.clicks)
             } else {

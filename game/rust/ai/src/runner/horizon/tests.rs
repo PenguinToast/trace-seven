@@ -464,3 +464,54 @@ fn registered_and_extra_directives_move_independently_through_the_heap_and_grip(
         assert_eq!(count(&g), 0);
     }
 }
+
+#[test]
+fn avoid_last_click_discard_for_a_sparse_breaker_out() {
+    let (g, mut own) = guarded(false, "ice_wall");
+    let guards = mix(3, 0);
+    let mut v = g.observe(Runner, &g.actions()).unwrap();
+    v.runner.limit = v.hand.len() as i64;
+    v.runner.deck += 30;
+    *own.entry(id("sure_gamble").unwrap()).or_default() += 30;
+    let memory = Memory::default();
+    let seat = Seat::new(&v, &memory, open(&own, &guards));
+    let plan = seat.prepare_breakers(&crate::Menu::default());
+    assert!(plan.is_none_or(|p| v.offers[p.action].kind != "draw"));
+}
+
+#[test]
+fn credit_only_adds_coverage_if_the_install_and_crossing_still_need_cash() {
+    let (g, own) = guarded(false, "ice_wall");
+    let guards = mix(3, 0);
+    let mut v = g.observe(Runner, &g.actions()).unwrap();
+    let memory = Memory::default();
+    for bad_pub in [0, 1] {
+        v.corp.bad_pub = bad_pub;
+        let seat = Seat::new(&v, &memory, open(&own, &guards));
+        let mut tools = seat.tools();
+        seat.coverage(&mut tools, &seat.available_guards());
+        let tool = tools.iter().find(|t| t.id.name() == "corroder").unwrap();
+        // Installation costs two. Bad publicity can pay for the one
+        // subroutine on the approach, but cannot fund the installation.
+        let needed = 3 - bad_pub;
+        assert!(tool.coverage(0, needed, Some(needed - 1)) > 0.);
+        assert_eq!(tool.coverage(0, needed + 1, Some(needed)), 0.);
+    }
+}
+
+#[test]
+fn an_answer_powered_by_free_memory_only_covers_ice_if_it_enters_loaded() {
+    let (g, own) = guarded(false, "ice_wall");
+    let guards = mix(3, 0);
+    let mut v = g.observe(Runner, &g.actions()).unwrap();
+    let memory = Memory::default();
+    let breaker = id("overmind").unwrap();
+    for free in [1, 4] {
+        v.runner.max_memory = free;
+        let seat = Seat::new(&v, &memory, open(&own, &guards));
+        let mut tools = seat.tools_with(List::from([(breaker, 1)]));
+        seat.coverage(&mut tools, &seat.available_guards());
+        let tool = tools.iter().find(|t| t.id == breaker).unwrap();
+        assert_eq!(tool.coverage(0, 8, None) > 0., free == 4);
+    }
+}

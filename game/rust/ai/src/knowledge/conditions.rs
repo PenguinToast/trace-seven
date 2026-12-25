@@ -196,4 +196,22 @@ fn public_list_traps_require_a_remaining_copy_and_the_printed_activation_cost() 
     v.corp.discard.clear();
     v.corp.hand_size = 1;
     assert_eq!(risk(&v, &urtica), 4);
+
+    // If the advanced card can be an upgrade, the unadvanced
+    // neighbour can still be a damaging asset.
+    v.corp.credits = 4;
+    let mut list = List::from([
+        (id("byte").unwrap(), 1),
+        (id("offworld_office").unwrap(), 1),
+    ]);
+    v.servers[0].root.push(face("neighbour", ""));
+    assert_eq!(risk(&v, &list), 0);
+    list.insert(id("vladisibirsk_city_grid").unwrap(), 1);
+    assert_eq!(risk(&v, &list), 3);
+    v.servers[0].root.pop();
+    v.servers[0].root[0].counters.advancement = 3;
+    list.insert(id("mushin_no_shin").unwrap(), 1);
+    assert_eq!(risk(&v, &list), 0);
+    v.corp.discard.push(face("operation", "mushin_no_shin"));
+    assert_eq!(risk(&v, &list), 3);
 }

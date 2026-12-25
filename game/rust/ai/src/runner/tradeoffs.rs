@@ -15,6 +15,7 @@ pub(crate) struct Options {
     purchases: Vec<Purchase>,
     reserve: i64,
     repeatable: bool,
+    debits: Vec<(trace7_rules::cards::economy::Debit, f64)>,
 }
 
 impl Seat<'_> {
@@ -107,10 +108,40 @@ impl Seat<'_> {
             } else {
                 0
             };
+            // On the last click, spending now can put credits to work
+            // which otherwise remain eligible for a Corp debit. Only
+            // charge for a live prerequisite and an affordable copy.
+            // HQ plus the mandatory draw is an estimate, not known HQ.
+            let mut debits = Vec::new();
+            if !self.corp()
+                && !v.active.is_corp()
+                && self.clicks == 0
+                && (r.tagged() || r.successful_run)
+                && v.corp.deck > 0
+                && let Some(list) = self.opponent
+            {
+                for &id in list.keys() {
+                    let Some(d) = definition(id) else { continue };
+                    let Some(debit) = crate::income::debit(d) else {
+                        continue;
+                    };
+                    if d.requires_previous_success() && !r.successful_run
+                        || d.requires_tagged() && !r.tagged()
+                        || i64::from(id.card().cost.unwrap_or_default()) > v.corp.credits
+                    {
+                        continue;
+                    }
+                    let copies = self.memory.knowledge.copies(Some(list), id);
+                    let sample = (v.corp.hand_size as f64 + 1.)
+                        / (v.corp.hand_size as f64 + v.corp.deck as f64);
+                    debits.push((debit, 1. - (1. - sample).powi(i32::from(copies))));
+                }
+            }
             Options {
                 purchases,
                 reserve: base.max(key + clear).min(14),
                 repeatable,
+                debits,
             }
         })
     }
@@ -203,7 +234,18 @@ impl Seat<'_> {
                     1. - self.repeatable_income_bid(c) as f64 / (2 * economy::BASIC_CREDIT) as f64;
             }
         }
-        price
+        let tags = self.view.runner.effective_tags();
+        let avoided = self
+            .options()
+            .debits
+            .iter()
+            .map(|(rule, chance)| {
+                let before = rule.quote(cash, tags).0;
+                let after = rule.quote(cash - spent, tags).0;
+                chance * (before - after) as f64
+            })
+            .fold(0., f64::max);
+        (price - avoided).max(0.)
     }
 
     /// The regular money paid to clear a tag competes for the same
@@ -213,7 +255,28 @@ impl Seat<'_> {
             return 0.25 * tags as f64;
         }
         let fee = self.view.runner.basic_remove_tag_cost() * tags;
-        tags as f64 + self.cash_price(cash, fee) + self.funded_followup(cash, fee, grip, clicks)
+        let clear = tags as f64
+            + self.cash_price(cash, fee)
+            + self.funded_followup(cash, fee, grip, clicks);
+        let runner = &self.view.runner;
+        if runner.always_tagged
+            || self.clicks_to_clear_tags(runner.tags, cash) > clicks
+            || self.clicks_to_clear_tags(runner.tags + tags, cash) <= clicks
+        {
+            return clear;
+        }
+        // Only a newly unavoidable exposure is incremental. Charge
+        // the strongest profitable reply once, without also charging
+        // for a removal that no longer fits this turn.
+        let trash_fee = self.forecast_trash_fee();
+        let loss = self
+            .view
+            .rig
+            .iter()
+            .filter_map(|p| self.resource_denial(p, trash_fee))
+            .max()
+            .unwrap_or(0);
+        clear.max(loss as f64)
     }
 
     pub(crate) fn grip_price(&self, grip: i64, lost: i64) -> f64 {

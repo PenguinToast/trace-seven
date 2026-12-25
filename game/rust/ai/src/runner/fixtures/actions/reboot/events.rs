@@ -105,6 +105,29 @@ fn add_subtypes_to_the_layer_protecting_the_known_win_before_a_central() {
     assert_eq!(p.game.winner, Some(Runner));
 }
 
+#[test]
+fn add_subtypes_to_the_threat_inside_a_contested_remote_to_keep_the_rig() {
+    let mut p = listed(
+        json!({
+            "clicks":2,"corp":{"credits":10},
+            "runner":{"credits":6,"hand":["tinkering","magnum_opus"]},
+            "rig":["reboot_torch",{"id":"cerberus_lady_h1","counters":{"power":2}},"magnum_opus"],
+            "servers":[{"id":"remote1","ice":["wall_of_static","reboot_sagittarius","enigma"],
+                "root":[{"id":"offworld_office","counters":{"advancement":1}}]}]
+        }),
+        &[("offworld_office", 3), ("hedge_fund", 3)],
+    );
+    p.game.runner.points = 4;
+    p.game.corp.points = 4;
+    p.game.runner.credits = 0;
+    assert_ne!(p.pick().id, id("tinkering").ok());
+    p.game.runner.credits = 6;
+    assert_eq!(act(&mut p).id, id("tinkering").ok());
+    assert_eq!(act(&mut p).server.as_deref(), Some("remote1"));
+    assert_eq!(p.game.runner.points, 6);
+    assert_eq!(p.game.rig.len(), 3);
+}
+
 // rebootEvents:86
 #[test]
 fn the_known_top_requires_a_top_access_and_payment_before_the_run_ends() {
@@ -390,5 +413,6 @@ fn invest_in_meat_armor_for_a_listed_attack_or_an_unknown_list() {
             .unwrap();
         let s = Seat::new(&v, &p.memory, p.context());
         assert_eq!(s.play(a) > 50, value, "{threat:?}");
+        assert_eq!(s.discard_from_grip(a) < 200, value, "{threat:?}");
     }
 }

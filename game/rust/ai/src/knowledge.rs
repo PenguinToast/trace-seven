@@ -415,6 +415,12 @@ impl Knowledge {
         }
     }
 
+    /// Distinct copies seen at once. This is a lower bound on exposure,
+    /// never an assertion that any of them is still in a particular zone.
+    pub(crate) fn seen_copies(&self, print: PrintId) -> u16 {
+        self.shown.get(&print).copied().unwrap_or_default()
+    }
+
     fn spent_influence(&self) -> u32 {
         self.shown
             .iter()

@@ -325,3 +325,53 @@ fn passing_a_bypassed_layer_still_costs_grip_only_if_the_corp_can_rez_it() {
         assert_eq!(wall.damage, wall.passage);
     }
 }
+
+#[test]
+fn declarations_keep_a_stop_out_of_the_visible_rigs_reach() {
+    for (print, tools, mask) in [
+        ("chimera", ["carmen", "unity"], 1),
+        ("chimera", ["corroder", "carmen"], 4),
+        ("lycian_multi_munition", ["carmen", "unity"], 1),
+    ] {
+        let mut t = Office::standard();
+        for tool in tools {
+            t.rig(tool);
+        }
+        t.game.runner.credits = 10;
+        t.game.corp.credits = 10;
+        let ice = t.put(print, "rd");
+        t.game.active = Runner;
+        t.game.side = Runner;
+        t.game.phase = trace7_rules::Phase::Action;
+        t.apply(Action::Run("rd".to_owned()));
+        for _ in 0..8 {
+            if let Some(rez) = t
+                .game
+                .actions()
+                .into_iter()
+                .find(|a| matches!(a, Action::Rez { uid, .. } if *uid == ice))
+            {
+                t.apply(rez);
+                break;
+            }
+            t.pass();
+        }
+        let mut v = t.observe();
+        v.offers.reverse();
+        let reversed = decide(&v, &t.memory, t.context()).unwrap().index;
+        assert_eq!(
+            v.offers[reversed].ice_types,
+            Some(mask),
+            "{print} {:?}",
+            v.offers
+        );
+        assert_eq!(t.step().ice_types, Some(mask), "{print}");
+        let v = t.observe();
+        let layer = &v.servers.iter().find(|s| s.id == "rd").unwrap().ice[0];
+        let (end, dormant) = layer.subs.split_last().unwrap();
+        assert_eq!(end.effect.end, Some("run"));
+        assert!(dormant.iter().all(|r| r.effect.safe_to_fire));
+        t.ai_both_until(32, |t| t.game.run.is_none());
+        assert!(t.game.successful.is_empty());
+    }
+}

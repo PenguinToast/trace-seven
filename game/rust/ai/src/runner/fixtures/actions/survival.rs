@@ -128,6 +128,38 @@ fn the_runner_refills_before_an_unknown_return_to_rd_can_end_the_game() {
 }
 
 #[test]
+fn an_old_central_exit_does_not_spend_the_two_clicks_needed_for_a_root_toll() {
+    let mut p = listed_position(
+        json!({
+            "clicks": 3, "runner":{"credits":5, "hand":vec!["sure_gamble"; 2]},
+            "rig":["curupira"],
+            "servers":[{"id":"remote1",
+              "ice":[{"id":"hafrun","rezzed":true}],
+              "root":[{"id":"offworld_office","counters":{"advancement":1}},
+                      {"id":"manegarm_skunkworks","rezzed":true}]}]
+        }),
+        &[
+            ("offworld_office", 3),
+            ("manegarm_skunkworks", 1),
+            ("byte", 1),
+            ("hafrun", 1),
+        ],
+    );
+    let mut v = p.observe();
+    v.run_events
+        .push(trace7_rules::observation::RunEvent::Outcome {
+            server: "hq".into(),
+            success: false,
+            stopped_by_ice: false,
+        });
+    let decision = crate::decide(&v, &p.memory, p.context()).unwrap();
+    assert_eq!(v.offers[decision.index].server.as_deref(), Some("remote1"));
+    p.step();
+    settle(&mut p);
+    assert_eq!(p.game.runner.scored.len(), 1);
+}
+
+#[test]
 fn measured_response_changes_the_last_ice_decision_unless_the_steal_ends_the_game() {
     for ice in ["empiricist", "semak_samun"] {
         for wins in [false, true] {
@@ -700,4 +732,30 @@ fn a_seen_success_trace_must_still_fund_the_second_operation() {
     attack(&mut p, "hq");
     assert!(risk(&p, 0));
     assert!(!risk(&p, 11));
+}
+
+#[test]
+fn refill_to_pay_a_blind_damaging_steal_and_survive_a_post_run_reply() {
+    for (grip, reply, reserve) in [(3, true, true), (4, true, false), (3, false, false)] {
+        let op = if reply { "neural_emp" } else { "hedge_fund" };
+        let p = listed_position(
+            json!({
+                "clicks":1, "rig":["r_d_interface"],
+                "corp":{"identity":"jinteki_personal_evolution","credits":3,
+                        "deck":["clone_retirement","fetal_ai","hedge_fund"],"hand":[op]},
+                "runner":{"credits":5,"hand":vec!["unity";grip]}
+            }),
+            &[("fetal_ai", 3), ("clone_retirement", 3), (op, 1)],
+        );
+        let v = p.observe();
+        let m = p.memory.observed(&v);
+        let s = Seat::new(&v, &m, p.context());
+        let run = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))
+            .unwrap();
+        let proposed = s.prepare_blind_steal(run).map(|i| v.offers[i].kind);
+        assert_eq!(proposed, reserve.then_some("draw"), "{grip} {reply}");
+    }
 }

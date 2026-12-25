@@ -4,7 +4,113 @@ mod reactive;
 use super::*;
 use trace7_rules::cards::selection::GripInstall;
 
+/// The bonus belongs to this new copy, not a shared bank of counters.
+pub(super) fn virus_bonus(source: PrintId, target: PrintId) -> i64 {
+    use trace7_rules::cards::{Event, effects_on};
+    effects_on(source, Event::VirusInstalled, Some(0), Some(target))
+        .map(|effect| match effect {
+            Effect::AddVirusToTarget { target: 0, count } => i64::from(count),
+            _ => 0,
+        })
+        .sum()
+}
+
 impl Seat<'_> {
+    pub(super) fn fresh_virus_bonus(&self, id: PrintId) -> i64 {
+        if !id.card().has_subtype("virus") {
+            return 0;
+        }
+        self.rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.id)
+            .map(|source| virus_bonus(source, id))
+            .sum()
+    }
+
+    /// Buy the source before a funded install. Counters matter only
+    /// on later copies with a way to spend them, remove ice or widen
+    /// access. Count the registered stack, never its order.
+    pub(super) fn virus_support(&self, source: PrintId, d: &Definition, price: i64) -> Option<i64> {
+        use trace7_rules::cards::Event;
+        if self.level != ARCHITECT
+            || !d.triggers.iter().any(|t| t.on == Event::VirusInstalled)
+            || self.installed(&source.card().id)
+        {
+            return None;
+        }
+        let useful = |id: PrintId| {
+            id.card().has_subtype("virus")
+                && virus_bonus(source, id) > 0
+                && definition(id).is_some_and(|t| {
+                    t.abilities
+                        .iter()
+                        .any(|a| matches!(a.cost, Cost::Virus(_) | Cost::ClickVirus(_)))
+                        || t.modifiers.contains(&Modifier::AccessTrashWithVirus)
+                        || allocation::host_threshold(t).is_some()
+                        || t.modifiers
+                            .iter()
+                            .any(|m| matches!(m, Modifier::TrashHostAtViruses(_)))
+                        || central::grows_on_return(id, "rd")
+                        || central::grows_on_return(id, "hq")
+                })
+        };
+        let r = &self.view.runner;
+        let free = r.max_memory - r.memory;
+        let memory: i64 = d
+            .modifiers
+            .iter()
+            .map(|m| match m {
+                Modifier::Memory(n) => i64::from(*n),
+                _ => 0,
+            })
+            .sum();
+        let mut count = 0;
+        let mut next = false;
+        let mut unlocks = false;
+        let mut refund = 0;
+        for id in self
+            .hand
+            .iter()
+            .filter_map(|p| p.id)
+            .filter(|&id| useful(id))
+        {
+            count += 1;
+            let size = self.install_memory(id);
+            if size <= free + memory
+                && self.clicks >= 2
+                && let Some(a) = self.view.offers.iter().find(|a| {
+                    a.id == Some(id)
+                        && a.kind == "play"
+                        && !a.play_warning
+                        && !a.secondary
+                        && cost(a) + price <= self.credits
+                })
+            {
+                if let Some(payout) = economy::loaded_payout(id, || {
+                    self.fresh_virus_bonus(id) + virus_bonus(source, id)
+                }) {
+                    refund = refund.max(payout - cost(a));
+                }
+                next = true;
+                unlocks |= size > free;
+            }
+        }
+        if let Some(stack) = self.remaining_stack() {
+            count += stack
+                .iter()
+                .filter(|&(&id, &n)| n > 0 && useful(id))
+                .map(|(_, &n)| i64::from(n))
+                .sum::<i64>();
+        }
+        if count < 2 && !unlocks {
+            return None;
+        }
+        // Charge the full cost. A funded, immediate cash-out can
+        // restore the reserve before the next Corp turn.
+        let restored = refund.min(price);
+        Some(self.priced(if next { 110 } else { 76 }, price - restored) - 2 * restored)
+    }
+
     fn deployed_price(&self, ice: &Seen, id: PrintId, discount: i64) -> Option<LayerCost> {
         let site = self
             .view
@@ -122,6 +228,28 @@ impl Seat<'_> {
                 {
                     return Some(index);
                 }
+            }
+            // The release trashes the host before this menu. Reprice
+            // the actual detached tools at the same discount and budget.
+            if let Some(discount) = v
+                .focus
+                .as_ref()
+                .and_then(rules)
+                .and_then(|d| d.abilities.iter().find_map(|a| a.release_discount()))
+            {
+                return v
+                    .offers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| a.pick_purpose == Some("install") && !a.play_warning)
+                    .filter_map(|(i, a)| {
+                        let price = self
+                            .deployed_price(ice, a.id?, discount.into())?
+                            .ordinary(accounts.program);
+                        (price <= available).then_some((i, price))
+                    })
+                    .min_by_key(|(_, price)| *price)
+                    .map(|(i, _)| i);
             }
             if let Some((id, price)) = self.stored_break(ice)
                 && price.ordinary(accounts.program) <= available

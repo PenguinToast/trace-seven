@@ -23,6 +23,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT.parent / "data"
 SOURCES = "sparringCorp sparringRunner advancedSparring challengers archetypes worlds".split()
+EXTENDED = ["eternalSparring", "rebootPreconstructed", "originalDecks"]
 VARIANTS = {"old": [False, False], "corp": [True, False], "runner": [False, True]}
 
 
@@ -55,6 +56,8 @@ name = "baseline"
 name = "paired"
 path = "main.rs"
 [features]
+default = ["order-audit"]
+order-audit = []
 replay-audit = []
 typescript = ["dep:trace7-live"]
 [dependencies]
@@ -81,7 +84,8 @@ debug = false
 
 def schedule(args):
     decks = {}
-    for source in SOURCES:
+    sources = SOURCES + (EXTENDED if getattr(args, "extended", False) else [])
+    for source in sources:
         decks.update(json.loads((DATA / f"{source}.json").read_text()))
 
     def names(side, picks):
@@ -137,11 +141,22 @@ def audit_summary(games, mode):
     repeats = dict(same_turn=0, later_turn=0, streaks=0, longest_streak=0)
     optional = {}
     roots = {}
+    menus = {}
+    opaque = {}
+    collisions = {}
     for game in games:
         row = game[mode]
         if "audit" not in row:
             continue
         board = row["audit"]
+        if audit := board.get("menus"):
+            totals["menu_probes"] += audit["probes"]
+            totals["menu_changes"] += audit["changed"]
+            totals["probe_errors"] += audit["errors"]
+            for field, table in [("effects", menus), ("opaque", opaque), ("collisions", collisions)]:
+                for key, hit in audit.get(field, {}).items():
+                    count = table.setdefault(key, dict(count=0, seed=game["seed"], step=hit["first"]))
+                    count["count"] += hit["count"]
         ops = board["operations"]
         totals["operations"] += sum(ops["played"].values())
         totals["unresolved"] += ops["unresolved"]
@@ -188,6 +203,7 @@ def audit_summary(games, mode):
             tools[stalls["witness"]["tool"]] += 1
     return dict(**totals, empty_targets=empty, better_income=income, routes=tools,
                 remote_returns=repeats, repeated_stops=stops, optional=optional,
+                order_sensitive_effects=menus, identical_offers=opaque, comparison_collisions=collisions,
                 roots=roots, never_rezzed={key: hit for key, hit in roots.items()
                                            if hit["offered"] >= 4 and not hit["rezzed"]},
                 always_declined={key: count for key, count in no.most_common()
@@ -226,7 +242,7 @@ def compare_typescript(games, minimum):
             print(json.dumps(dict(mode="unused_prints", seat=seat, typescript_counts=omitted)))
 
 
-def report(games, typescript=False, minimum=None):
+def report(games, typescript=False, minimum=None, deck_format=None):
     failed = False
     for mode in variants(typescript):
         rows = [game[mode] for game in games]
@@ -236,6 +252,8 @@ def report(games, typescript=False, minimum=None):
             counts[seat] = sum(row["winner"] == seat for row in rows)
         counts["faults"] = sum(row["error"] is not None for row in rows)
         counts["caps"] = sum(not row["error"] and not row["winner"] for row in rows)
+        if deck_format is not None:
+            counts["format"] = deck_format
         failed |= bool(counts["faults"] or counts["caps"])
         if mode != "old":
             seat = mode.split("_")[-1]
@@ -263,11 +281,13 @@ if __name__ == "__main__":
     parser.add_argument("--seed", default="paired")
     parser.add_argument("--corp", action="append")
     parser.add_argument("--runner", action="append")
+    parser.add_argument("--extended", action="store_true",
+                        help="Include Eternal, Reboot and original decks, reporting each format separately")
     parser.add_argument("--rounds", type=int, default=1)
     parser.add_argument("--level", type=int, choices=[0, 1, 2], default=2)
     parser.add_argument("--manual", action="store_true")
     parser.add_argument("--audit", action="store_true",
-                        help="Review empty targets, declined rewards, income, remote returns, repeated stops and deferred runs")
+                        help="Review order-sensitive choices, empty targets, declined rewards, income, remote returns, repeated stops and deferred runs")
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--output", type=Path, help="Write per-deal JSON lines to a new file")
     parser.add_argument("--typescript", action="store_true",
@@ -279,6 +299,8 @@ if __name__ == "__main__":
         parser.error("Print coverage requires --typescript and a positive minimum count")
     if args.typescript and (args.level != 2 or args.audit):
         parser.error("The TypeScript comparison requires Hard and excludes native-only audit probes")
+    if args.typescript and args.extended:
+        parser.error("Extended formats require two native policies")
     deals = list(schedule(args))
     if args.print_coverage:
         for deal in deals:
@@ -288,8 +310,15 @@ if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         binary = build(args.baseline, Path(tmp), args.jobs, args.typescript)
         games = list(run(binary, deals, args.jobs, args.typescript))
+    groups = {}
+    if args.extended:
+        for game, deal in zip(games, deals):
+            game["format"] = deal["decks"][0]["format"]
+            groups.setdefault(game["format"], []).append(game)
     if args.output:
         with args.output.open("x") as out:
             for game in games:
                 print(json.dumps(game), file=out)
+    if groups:
+        raise SystemExit(max(report(rows, deck_format=name) for name, rows in sorted(groups.items())))
     raise SystemExit(report(games, args.typescript, args.print_coverage))

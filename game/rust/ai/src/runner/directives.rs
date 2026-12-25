@@ -4,12 +4,44 @@ use super::*;
 use trace7_rules::cards::{Event, ability::Encounter, effects, ice::InterfaceCost};
 use trace7_rules::observation::Orientation;
 
+mod valuation;
+
+pub(super) fn click_interface(a: &trace7_rules::cards::Ability) -> Option<(usize, i64)> {
+    let Cost::Click(price) = a.cost else {
+        return None;
+    };
+    let Encounter::Break {
+        count,
+        host_only: false,
+        ..
+    } = a.encounter()?
+    else {
+        return None;
+    };
+    (a.once && a.requirement.is_none() && price > 0 && count > 0)
+        .then_some((usize::from(count), i64::from(price)))
+}
+
 fn click_break(d: &Definition) -> bool {
-    d.abilities.iter().any(|a| {
-        a.once
-            && matches!(a.cost, Cost::Click(n) if n>0)
-            && matches!(a.encounter(), Some(Encounter::Break { .. }))
-    })
+    d.abilities.iter().any(|a| click_interface(a).is_some())
+}
+
+/// A directive is spent for the turn, regardless of which server is
+/// attacked next. During Corp development forecast the refreshed copy.
+pub(crate) fn ready_click_break(tool: &Seen, refresh: bool) -> Option<(usize, i64)> {
+    if tool.suppressed {
+        return None;
+    }
+    rules(tool)?
+        .abilities
+        .iter()
+        .enumerate()
+        .find_map(|(i, a)| {
+            if !refresh && tool.used.get(i) == Some(&true) {
+                return None;
+            }
+            click_interface(a)
+        })
 }
 pub(super) fn sacrifice(d: &Definition) -> bool {
     d.modifiers.iter().any(|m| {
@@ -23,7 +55,9 @@ pub(super) fn sacrifice(d: &Definition) -> bool {
 fn sacrifice_uses(p: &Seen) -> usize {
     if p.orientation == Some(Orientation::Facedown) {
         1
-    } else if !p.suppressed && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::TurnDownOnTrash)) {
+    } else if !p.suppressed
+        && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::TurnDownOnTrash))
+    {
         2
     } else {
         0
@@ -31,6 +65,23 @@ fn sacrifice_uses(p: &Seen) -> usize {
 }
 
 impl Seat<'_> {
+    /// The rebate pays on successful run end. It cannot fund a break
+    /// or a steal during that run.
+    pub(super) fn click_repayment(&self, spent: i64) -> i64 {
+        if spent <= 0 {
+            return 0;
+        }
+        spent
+            * self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(rules)
+                .filter(|d| {
+                    d.ai.iter()
+                        .any(|h| matches!(h, Hint::ReimburseClicksOnSuccess))
+                })
+                .count() as i64
+    }
     fn supplies_sacrifices(&self, a: &trace7_rules::cards::Ability) -> bool {
         matches!(a.cost, Cost::TrashAndPay(0))
             && matches!(a.effects(), [Effect::InstallStackFacedown(n)]
@@ -38,22 +89,27 @@ impl Seat<'_> {
     }
 
     pub(super) fn sacrifice_install(&self, d: &Definition) -> Option<i64> {
-        let supplier = |d: &Definition| {
-            d.abilities.iter().any(|a| self.supplies_sacrifices(a))
-        };
+        let supplier = |d: &Definition| d.abilities.iter().any(|a| self.supplies_sacrifices(a));
         if sacrifice(d) {
             // Grip and installed-card payments can cover disjoint rows.
             return (self.sacrifice_supply() > 0
-                || self.rig().filter(|p| !p.suppressed).filter_map(rules).any(supplier))
-                .then_some(90);
+                || self
+                    .rig()
+                    .filter(|p| !p.suppressed)
+                    .filter_map(rules)
+                    .any(supplier))
+            .then_some(90);
         }
         let refill = supplier(d);
         if !refill && !d.modifiers.contains(&Modifier::TurnDownOnTrash) {
             return None;
         }
-        let live = self.rig().filter(|p| !p.suppressed).filter_map(rules).any(sacrifice);
-        (self.sacrifice_supply() < 2
-            && (live || self.hand.iter().filter_map(rules).any(sacrifice)))
+        let live = self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(rules)
+            .any(sacrifice);
+        (self.sacrifice_supply() < 2 && (live || self.hand.iter().filter_map(rules).any(sacrifice)))
             .then_some(if live { 80 } else { 66 })
     }
 
@@ -69,11 +125,16 @@ impl Seat<'_> {
                 && !a.early_answer
                 && a.click_cost == 0
                 && a.credit_cost == 0
-                && a.direct_ability().is_some_and(|b| self.supplies_sacrifices(b))
+                && a.direct_ability()
+                    .is_some_and(|b| self.supplies_sacrifices(b))
         })?;
         (self.sacrifice_supply() < 2
-            && self.rig().filter(|p| !p.suppressed).filter_map(rules).any(sacrifice))
-            .then_some(offer)
+            && self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(rules)
+                .any(sacrifice))
+        .then_some(offer)
     }
 
     pub(in crate::runner) fn sacrifice_supply(&self) -> usize {
@@ -127,26 +188,25 @@ impl Seat<'_> {
         let Some(i) = site.ice.iter().position(|p| p.uid == ice.uid) else {
             return false;
         };
+        // An inner layer without a matching breaker may still have a
+        // funded bypass. Include this layer so the once-per-turn click
+        // break cannot also cover an otherwise impassable inner stop.
         if site.ice[..i].iter().any(|guard| {
             guard.rezzed
                 && self.breaks_needed(guard) > 0
                 && self.row_price(guard).is_none()
                 && printed_break(guard, &self.view.runner).is_none()
-        }) {
+        }) && self
+            .finish_inner(site, &site.ice[..=i], self.encounter_wallet(site))
+            .is_none()
+        {
             return false;
         }
         if site.id != "hq"
             || self.view.corp.hand_size == 0
             || price <= 1
             || self.access_width(false, Access::None, None) > 1
-            || self
-                .rig()
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
-                .any(|d| {
-                    d.ai.iter()
-                        .any(|h| matches!(h, Hint::ReimburseClicksOnSuccess))
-                })
+            || self.click_repayment(price) > 0
         {
             return true;
         }
@@ -178,9 +238,9 @@ impl Seat<'_> {
         if v.focus.as_ref().and_then(rules).is_some_and(sacrifice) {
             return v.offers.iter().position(|a| {
                 a.kind == "select"
-                    && v.rig.iter().any(|p| {
-                        sacrifice_uses(p) > 0 && a.card.as_ref() == Some(&p.uid)
-                    })
+                    && v.rig
+                        .iter()
+                        .any(|p| sacrifice_uses(p) > 0 && a.card.as_ref() == Some(&p.uid))
             });
         }
         if let Some(trace) = v.focus.as_ref().and_then(rules).and_then(|d| d.trace)
@@ -199,6 +259,25 @@ impl Seat<'_> {
         let offer = v.offers.iter().find(|a| {
             a.kind == "ability" && a.click_cost > 0 && rules(a).is_some_and(click_break)
         })?;
+        // When a newly rezzed wall offers nothing but stops, spending
+        // two clicks for the first row buys nothing unless the rest
+        // can also be covered. Program-only funds cannot pay an
+        // optional hardware trigger.
+        if let Some((width, _)) = offer.direct_ability().and_then(click_interface)
+            && ice
+                .subs
+                .iter()
+                .filter(|r| r.unresolved())
+                .all(|r| r.effect.end == Some("run"))
+            && v.offers
+                .iter()
+                .all(|a| a.kind == "continue" || std::ptr::eq(a, offer))
+            && self
+                .extend_break(self.breaks_needed(ice), width)
+                .is_none_or(|n| n > self.runner_funds(self.server(&run.server)).ordinary)
+        {
+            return v.offers.iter().position(|a| a.kind == "continue");
+        }
         if !self.click_break_value(run, ice, offer.click_cost)
             && self.row_price(ice).is_none()
             && printed_break(ice, &self.view.runner).is_none()
@@ -208,10 +287,73 @@ impl Seat<'_> {
         None
     }
 
+    /// An unaffordable or aborted route normally scores zero because
+    /// a useful basic action beats it. When the only actions are runs,
+    /// zero can beat a cheaper lane with a small projected loss. Count
+    /// the cost of surviving the outer ice before the first exit.
+    pub(super) fn required_attack(&self, menu: &crate::Menu) -> Option<usize> {
+        let v = self.view;
+        if v.phase != "action"
+            || v.run.is_some()
+            || v.active.is_corp()
+            || v.offers
+                .iter()
+                .any(|a| !a.secondary && a.kind != "run" && runs::run_plan(a).is_none())
+        {
+            return None;
+        }
+        let scores = self.menu_scores(menu);
+        if scores.iter().any(|&n| n > 0) {
+            return None;
+        }
+        v.offers
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, a)| a.kind == "run" && !a.secondary)
+            .filter_map(|(i, a)| {
+                let site = self.server(a.server.as_deref()?);
+                let mut value = scores[i];
+                // With no guard or root, the basic run reaches a
+                // movement window before the compulsory pile hits.
+                let early_exit = site.id == "archives"
+                    && site.ice.is_empty()
+                    && site.root.is_empty()
+                    && self.known_access_damage(site) > 0
+                    && self.jack_effects().1 == 0;
+                if value == 0 || early_exit {
+                    let mut loss = cost(a) + self.entry_damage(site);
+                    if let Some(ice) = site.ice.last().filter(|p| p.rezzed && !p.suppressed) {
+                        let grants =
+                            self.encounter_rows(ice, &site.id, self.hand.len(), v.runner.tags);
+                        let ice = grants.as_ref().unwrap_or(ice);
+                        let damage = self.unbroken_damage(ice);
+                        let cover = self.row_price(ice).unwrap_or(damage);
+                        loss += damage.min(cover);
+                    }
+                    value = -100 * loss;
+                }
+                Some((i, value))
+            })
+            .max_by_key(|&(_, value)| value)
+            .map(|(i, _)| i)
+    }
+
     pub(super) fn collect_income(&self) -> Option<usize> {
         let v = self.view;
         if v.phase != "action" || v.run.is_some() || v.active.is_corp() {
             return None;
+        }
+        if self.credits < 4
+            && let Some(i) = v.offers.iter().position(|a| {
+                a.kind == "ability"
+                    && !a.secondary
+                    && !a.play_warning
+                    && a.click_cost == 0
+                    && self.savings_choice(a).is_some_and(|score| score > 0)
+            })
+        {
+            return Some(i);
         }
         let ready = || self.rig().filter(|p| !p.suppressed);
         let find = |hint: fn(&Hint) -> bool| {
@@ -235,9 +377,9 @@ impl Seat<'_> {
             let grip = self.hand.len() as i64;
             if grip + 1 == v.runner.limit
                 && v.runner.deck > 0
-                && ready().filter_map(|p| p.id).any(|id| {
-                    effects(id, Event::DiscardEnded).any(|e| matches!(e, Effect::Draw(1)))
-                })
+                && ready()
+                    .filter_map(|p| p.id)
+                    .any(|id| valuation::discard_draw(id, grip, v.runner.limit) > 0)
             {
                 return v.offers.iter().position(|a| a.kind == "credit");
             }

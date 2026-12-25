@@ -91,3 +91,30 @@ fn take_the_first_rd_trash_reward_without_exposing_a_prize_or_emptying_the_pile(
         assert_eq!(t.game.corp.credits, if trashed { 11 } else { 9 });
     }
 }
+
+#[test]
+fn a_search_during_a_score_cost_keeps_the_winning_agenda_in_place() {
+    for level in [0, 1, 2] {
+        let mut t = Office::standard();
+        t.level = level;
+        t.identity("ob_superheavy_logistics_extract_export_excel");
+        t.game.corp.points = t.game.goal - 2;
+        t.game.corp.clicks = 0;
+        t.game.corp.credits = 0;
+        t.add("sure_gamble");
+        t.add("sure_gamble");
+        let prize = t.put("azef_protocol", "new");
+        t.game.piece_mut(prize).unwrap().advancement = 3;
+        t.live("event_horizon", "hq");
+        t.live("regolith_mining_license", "new");
+        t.top("phat_gioan_baotixita");
+        t.apply(Action::Score(prize));
+        t.choose(|a| a.id == id("regolith_mining_license").ok());
+        t.choose(|a| a.answer == Some(true));
+        t.choose(|a| a.id == id("phat_gioan_baotixita").ok());
+        assert_eq!(t.step().server.as_deref(), Some("new"));
+        t.settle();
+        assert_eq!(t.game.winner, Some(Corp));
+        assert!(t.game.corp.scored.iter().any(|p| p.uid == prize));
+    }
+}

@@ -317,3 +317,59 @@ fn a_recycler_returns_a_fresh_income_engine_in_preference_to_passing() {
     assert!(t.piece(source).rezzed);
     assert!(!t.game.corp.discard.iter().any(|p| p.uid == target));
 }
+
+#[test]
+fn prepare_the_next_income_installment_without_wasting_clicks_on_a_funded_copy() {
+    for (name, load) in [("marked_accounts", 3), ("reboot_marked_accounts", 4)] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 7;
+        t.game.corp.deck.truncate(5);
+        let bank = t.add(name);
+        let install = t.act();
+        assert_eq!(install.id, trace7_rules::id(name).ok(), "{install:?}");
+        assert_eq!(t.act().kind, "rez");
+        assert_eq!(t.act().kind, "ability");
+        assert_eq!(t.game.piece(bank).unwrap().credits, load);
+        assert_ne!(t.pick().kind, "ability");
+    }
+}
+
+#[test]
+fn save_to_the_interest_threshold_without_spending_the_last_liquid_credits() {
+    for (credits, balance, expected) in [(3, 0, 0), (9, 3, 8), (9, 7, 9)] {
+        let mut t = Office::standard();
+        let fund = t.live("c_i_fund", "new");
+        t.game.piece_mut(fund).unwrap().credits = balance;
+        t.game.corp.credits = credits;
+        t.game.side = Runner;
+        t.game.active = Runner;
+        t.game.runner.clicks = 0;
+        t.apply(Action::EndTurn);
+        t.ai_both_until(30, |o| o.game.side == Corp && o.game.phase == Phase::Action);
+        assert_eq!(t.piece(fund).credits, expected, "{credits} {balance}");
+    }
+}
+
+#[test]
+fn retire_a_funded_install_observer_when_the_bank_is_empty() {
+    for name in ["alix_t4lb07", "reboot_alix_t4lb07"] {
+        let mut t = Office::standard();
+        let source = t.live(name, "new");
+        t.game.piece_mut(source).unwrap().power = 3;
+        t.game.corp.credits = 1;
+        assert_eq!(t.act().id, trace7_rules::id(name).ok());
+        assert!(t.game.corp.credits >= 7);
+    }
+}
+
+#[test]
+fn divert_spare_income_to_power_only_when_the_sale_will_return_more() {
+    let mut t = Office::standard();
+    t.game.corp.deck.truncate(5);
+    let asset = t.live("nasx", "new");
+    let income = t.add("hedge_fund");
+    t.game.corp.credits = 6;
+    assert_eq!(t.act().card, t.handle(income));
+    assert_eq!(t.piece(asset).power, 2);
+    assert_eq!(t.game.corp.credits, 8);
+}

@@ -306,7 +306,7 @@ fn retiring_a_projected_tutor_leaves_only_the_original_memory() {
 #[test]
 fn a_stored_decoder_uses_the_discount_and_the_run_credit() {
     let mut p = remote(
-        json!({"runner":{"hand":["street_peddler"],"deck":["reboot_yog_0","corroder","sure_gamble"]},
+        json!({"runner":{"credits":4,"hand":["street_peddler"],"deck":["reboot_yog_0","corroder","sure_gamble"]},
         "corp":{"deck":["project_atlas"]},"servers":[{"id":"rd","ice":[{"id":"enigma","rezzed":true}]}]}),
         &[],
     );
@@ -316,7 +316,7 @@ fn a_stored_decoder_uses_the_discount_and_the_run_credit() {
     let prize = p.game.corp.deck[0].uid;
     p.choose(|a| a.kind == "play" && a.id == id("street_peddler").ok());
     settle(&mut p);
-    p.game.runner.credits = 4;
+    assert!(p.game.rig.iter().any(|p| p.uid == source));
     p.game.bad_pub = 1;
     p.apply(Action::Run("rd".into()));
     settle(&mut p);

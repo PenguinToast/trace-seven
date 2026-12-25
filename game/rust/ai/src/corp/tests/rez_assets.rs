@@ -528,3 +528,56 @@ fn spend_the_full_turn_payout_before_an_ordinary_install_but_keep_a_winning_scor
         }
     }
 }
+
+#[test]
+fn queued_click_losses_share_one_refund_and_cannot_exceed_the_turn() {
+    let mut t = Office::standard();
+    for _ in 0..2 {
+        t.add("load_testing");
+    }
+    let loss = |t: &Office| {
+        t.observe()
+            .offers
+            .iter()
+            .find_map(|a| a.denied_runner_clicks)
+            .unwrap()
+    };
+    assert_eq!(loss(&t), 1);
+    t.rig("adjusted_chronotype");
+    assert_eq!(loss(&t), 0);
+    t.choose(|a| a.id == trace7_rules::id("load_testing").ok());
+    t.settle();
+    assert_eq!(loss(&t), 1);
+    t.game.next_clicks = -3;
+    assert_eq!(loss(&t), 0);
+}
+
+#[test]
+fn batch_install_protects_rd_and_a_scoring_lane_with_one_click() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 8;
+    t.game.corp.clicks = 2;
+    t.add("shipment_from_mirrormorph");
+    let first = t.add("ice_wall");
+    assert_ne!(
+        t.pick().id,
+        trace7_rules::id("shipment_from_mirrormorph").ok()
+    );
+    let second = t.add("enigma");
+    t.add("shipment_from_mirrormorph");
+    t.game.corp.credits = 4;
+    assert_ne!(
+        t.pick().id,
+        trace7_rules::id("shipment_from_mirrormorph").ok()
+    );
+    t.game.corp.credits = 8;
+    assert_eq!(
+        t.step().id,
+        trace7_rules::id("shipment_from_mirrormorph").ok()
+    );
+    t.settle();
+    let mut sites = [t.site(first), t.site(second)];
+    sites.sort();
+    assert_eq!(sites, ["rd", "remote1"]);
+    assert_eq!(t.game.corp.clicks, 1);
+}

@@ -199,23 +199,84 @@ impl Seat<'_> {
             new_server: Server::default(),
             ..*self
         };
-        let finish = |balances| {
-            future
+        let prepared = Preparation {
+            balances: loaded,
+            ..Default::default()
+        };
+        future.prepared_finish(prepared, None)
+            > future.prepared_finish(Preparation::default(), None)
+    }
+
+    fn prepared_finish(&self, prep: Preparation, occupied: Option<&str>) -> Option<(bool, i64)> {
+        self.hand
+            .iter()
+            .filter(agenda)
+            .filter_map(|p| {
+                self.scoring_rooms()
+                    .filter(|site| Some(site.id.as_str()) != occupied)
+                    .filter_map(|site| {
+                        self.completion(p, Location::Hand(site, None), None, Some(0), prep)
+                            .map(|l| (l.wins, l.quality.0))
+                    })
+                    .max()
+            })
+            .max()
+    }
+
+    /// A placement can grow when another protected server has a root.
+    /// Compare banking against completing one more room. Assume no new
+    /// draws, no rez of the new card and no use of its site for the prize.
+    pub(in crate::corp) fn prepare_protected_placement(&self) -> Option<usize> {
+        if self.opponent.is_none()
+            || self.clicks < 1
+            || self.view.corp.deck < 2
+            || !self.hand.iter().any(agenda)
+            || !self.hand.iter().filter_map(rules).any(remotes::placement)
+            || !self.guard(self.server("hq"), self.credits).stop
+        {
+            return None;
+        }
+        let mut rooms = self
+            .view
+            .servers
+            .iter()
+            .filter(|site| remote(site) && site.root.is_empty() && !site.ice.is_empty());
+        let first = rooms.next()?;
+        rooms.next()?;
+        let future = Seat {
+            clicks: 3,
+            credits: self.credits + self.clicks,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let saving = future.prepared_finish(Preparation::default(), None);
+        self.view.offers.iter().position(|a| {
+            if a.kind != "play"
+                || !legal(a)
+                || a.server.as_deref() != Some(first.id.as_str())
+                || !printed(a).is_some_and(|f| matches!(f.kind, Kind::Asset | Kind::Upgrade))
+            {
+                return false;
+            }
+            let hand: Vec<_> = self
                 .hand
                 .iter()
-                .filter(agenda)
-                .filter_map(|p| {
-                    future
-                        .scoring_rooms()
-                        .filter_map(|site| {
-                            future
-                                .completion(p, None, None, Some((site, 0, true)), balances)
-                                .map(|l| (l.wins, l.quality.0))
-                        })
-                        .max()
-                })
-                .max()
-        };
-        finish(loaded) > finish(Balances::default())
+                .filter(|p| Some(&p.uid) != a.card.as_ref())
+                .cloned()
+                .collect();
+            let after = Seat {
+                credits: future.credits - 1 - cost(a),
+                hand: &hand,
+                estimates: Default::default(),
+                new_server: Server::default(),
+                ..future
+            };
+            let prep = Preparation {
+                extra_protected: true,
+                ..Default::default()
+            };
+            after.prepared_finish(prep, Some(&first.id)) > saving
+        })
     }
 }

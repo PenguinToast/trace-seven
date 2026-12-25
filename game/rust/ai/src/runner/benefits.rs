@@ -219,7 +219,7 @@ impl Seat<'_> {
         let v = self.view;
         let menu = &v.offers;
         if v.phase == "action"
-            && let Some(i) = self.open_winning_layer()
+            && let Some(i) = self.open_attack_layer()
         {
             return Some(i);
         }
@@ -283,10 +283,13 @@ impl Seat<'_> {
             return answer(!v.corp.discard.iter().any(agenda));
         }
         if d.decline_archives && v.run.as_ref().is_some_and(|r| r.server == "archives") {
-            return answer(
-                v.before_archive
-                    .is_some_and(|id| id.card().kind != Kind::Agenda),
-            );
+            // Preserve limited removals for cards that actually hit
+            // in Archives, as in the pre-breach damage forecast.
+            let trap = |id| self.single_access_damage(id, AccessSite::Archives, 0) > 0;
+            return answer(v.before_archive.is_some_and(|id| {
+                id.card().kind != Kind::Agenda
+                    && (trap(id) || !v.corp.discard.iter().filter_map(|p| p.id).any(trap))
+            }));
         }
         if let Some(action) = self.event_followup(d) {
             return Some(action);

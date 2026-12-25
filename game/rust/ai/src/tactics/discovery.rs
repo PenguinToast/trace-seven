@@ -318,8 +318,8 @@ impl Seat<'_> {
             let effect = if unpaid || d.has_attack() {
                 possible |= unpaid || d.can_damage();
                 Step::Attack
-            } else if let [Effect::GainClicks(n)] = d.play {
-                Step::ExtraClicks(i64::from(*n))
+            } else if let Some(n) = self.operation_clicks(d).filter(|n| *n > 1) {
+                Step::ExtraClicks(n)
             } else if let Some(terms) = d.refill().filter(|t| !t.lose_click) {
                 Step::Income(self.quote_income(terms, price).credits)
             } else if let [Effect::Gain(n)] = d.play {

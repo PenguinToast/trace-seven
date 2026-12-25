@@ -438,3 +438,130 @@ fn extra_capacity_can_cover_a_temporary_hand_limit_penalty() {
     assert!(p.game.rig.iter().any(|c| c.uid == uid));
     assert_eq!(p.observe().runner.limit, 3);
 }
+
+#[test]
+fn preserve_and_use_link_strength_when_it_saves_a_pump() {
+    let mut p = setup(json!({
+        "runner":{"identity":"sunny_lebeau_security_specialist","credits":6,
+                  "hand":["security_chip","diesel","diesel","diesel"]},
+        "corp":{"hand":["project_atlas"]},
+        "servers":[{"id":"hq","ice":[{"id":"enigma","rezzed":true}]}],
+        "rig":["gs_striker_m1"]
+    }));
+    let chip = id("security_chip").unwrap();
+    decide(&p, |s| {
+        let play = s.view.offers.iter().find(|a| a.id == Some(chip)).unwrap();
+        assert!(s.play(play) > 50);
+        assert!(s.discard_from_grip(play) <= 140);
+    });
+    p.choose(|a| a.kind == "play" && a.id == Some(chip));
+    settle(&mut p);
+    launch(&mut p, "hq");
+    assert!(p.game.runner.discard.iter().any(|q| q.id == chip));
+    assert!(!p.game.runner.scored.is_empty());
+    assert_eq!(p.game.runner.credits, 4);
+}
+
+#[test]
+fn trace_income_has_an_outlet_when_the_runner_initiates_a_bypass() {
+    for nexus in [false, true] {
+        let rig = if nexus {
+            vec!["security_nexus"]
+        } else {
+            vec![]
+        };
+        let mut p = setup(json!({
+            "runner":{"identity":"sunny_lebeau_security_specialist","credits":8,
+                      "hand":["power_tap","diesel","diesel","diesel"]},
+            "rig":rig
+        }));
+        let tap = id("power_tap").unwrap();
+        let floor = decide(&p, |s| {
+            let play = s.view.offers.iter().find(|a| a.id == Some(tap)).unwrap();
+            assert_eq!(s.play(play) > 50, nexus);
+            assert_eq!(s.discard_from_grip(play) <= 140, nexus);
+            s.trace_floor(5)
+        });
+        if nexus {
+            p.choose(|a| a.kind == "play" && a.id == Some(tap));
+            settle(&mut p);
+            assert_eq!(decide(&p, |s| s.trace_floor(5)), floor - 1);
+        }
+    }
+}
+
+#[test]
+fn value_a_basic_draw_upgrade_only_with_a_stack_to_use_it() {
+    for (card, extra, income) in [
+        ("symmetrical_visage", 0, 1),
+        ("laguna_velasco_district", 1, 0),
+    ] {
+        let mut p = setup(json!({
+            "runner":{"credits":14,"hand":[card,"diesel","diesel"],
+                      "deck":vec!["corroder";20]}
+        }));
+        let item = id(card).unwrap();
+        let price = decide(&p, |s| {
+            let play = s.view.offers.iter().find(|a| a.id == Some(item)).unwrap();
+            assert!(s.play(play) > 50);
+            assert!(s.discard_from_grip(play) <= 140);
+            cost(play)
+        });
+        let mut depleted = p.observe();
+        depleted.runner.deck = 0;
+        let s = Seat::new(&depleted, &p.memory, p.context());
+        assert_eq!(s.engine_install(item, definition(item).unwrap(), price), 0);
+        p.choose(|a| a.kind == "play" && a.id == Some(item));
+        settle(&mut p);
+        p.choose(|a| a.kind == "draw");
+        settle(&mut p);
+        assert_eq!(p.game.runner.hand.len(), 3 + extra);
+        assert_eq!(i64::from(p.game.runner.credits), 14 - price + income);
+    }
+}
+
+#[test]
+fn choose_the_attachment_host_that_avoids_a_pump() {
+    let mut p = setup(json!({
+        "runner":{"credits":10,"hand":["the_personal_touch","diesel","diesel","diesel"]},
+        "corp":{"hand":["project_atlas"]},
+        "servers":[{"id":"hq","ice":[{"id":"enigma","rezzed":true}]}],
+        "rig":["corroder","gs_striker_m1"]
+    }));
+    let item = id("the_personal_touch").unwrap();
+    decide(&p, |s| {
+        let play = s.view.offers.iter().find(|a| a.id == Some(item)).unwrap();
+        assert!(s.play(play) > 50);
+    });
+    p.choose(|a| a.kind == "play" && a.id == Some(item));
+    settle(&mut p);
+    let tool = p
+        .game
+        .rig
+        .iter()
+        .find(|q| Some(q.id) == id("gs_striker_m1").ok())
+        .unwrap();
+    assert_eq!(
+        p.game.rig.iter().find(|q| q.id == item).unwrap().host,
+        Some(tool.uid)
+    );
+}
+
+#[test]
+fn recover_a_profitable_hq_transfer_over_an_unusable_virus() {
+    let mut p = setup(json!({
+        "runner":{"credits":8,"hand":["deja_vu","surfer","surfer","surfer"],
+            "discard":["parasite","account_siphon"]},
+        "corp":{"credits":7, "hand":["hedge_fund"]}
+    }));
+    p.opponent = List::from([(id("hedge_fund").unwrap(), 3)]);
+    let source = id("deja_vu").unwrap();
+    let target = id("account_siphon").unwrap();
+    decide(&p, |s| {
+        let play = s.view.offers.iter().find(|a| a.id == Some(source)).unwrap();
+        assert!(s.play(play) > 0);
+    });
+    p.choose(|a| a.kind == "play" && a.id == Some(source));
+    settle(&mut p);
+    assert!(p.game.runner.hand.iter().any(|q| q.id == target));
+}

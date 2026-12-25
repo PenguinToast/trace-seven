@@ -42,6 +42,19 @@ impl Offer {
         let g = b.g;
         let live = g.run.as_ref();
         let ice = live.and_then(|r| r.ice);
+        if let RemoveAccess { uid, .. }
+        | TrashWithStealth { uid, .. }
+        | TrashWithGrip { uid, .. }
+        | TrashToDraw { uid, .. }
+        | FreeTrash(uid)
+        | TrashWithVirus(uid) = c
+            && let Some(source) = g.rig.iter().find(|p| p.uid == uid && p.faceup)
+        {
+            self.alternative = Some(Box::new(crate::observation::Alternative::AccessTool {
+                source: g.handle(source),
+                virus: matches!(c, TrashWithVirus(_)),
+            }));
+        }
         match c {
             FullBreak { uid, .. } => {
                 self.auto_break = true;
@@ -55,13 +68,25 @@ impl Offer {
                     .and_then(crate::definition)
                     .and_then(|d| d.pump_order);
             }
-            KeepSub { uid, .. } => {
+            KeepSub { uid, except } => {
                 self.target(b, uid);
+                self.alternative = Some(Box::new(crate::observation::Alternative::KeepSub(except)));
             }
             Granted { uid, from, grant } => {
                 self.target(b, uid);
-                if let Grant::Ability(index) | Grant::PerRow { index, .. } = grant {
-                    self.encounter_mode(g, uid, from, index);
+                let index = match grant {
+                    Grant::Ability(index) | Grant::PerRow { index, .. } => {
+                        self.encounter_mode(g, uid, from, index);
+                        Some(index)
+                    }
+                    Grant::Boost { amount, .. } => {
+                        self.pump_strength = i64::from(amount);
+                        None
+                    }
+                    _ => None,
+                };
+                if let Some(source) = g.rig.iter().find(|p| p.uid == from && p.faceup) {
+                    self.granted_by = Some(Box::new((g.handle(source), index)));
                 }
             }
             Break { uid, .. } | PerRow { uid, .. } | Alternate { uid, .. } | Interface(uid) => {

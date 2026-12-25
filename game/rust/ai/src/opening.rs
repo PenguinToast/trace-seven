@@ -4,31 +4,55 @@ use super::*;
 use trace7_rules::cards::{Event, effects};
 
 impl Seat<'_> {
-    /// Two install-turn scores can avoid a scoring remote entirely.
-    /// A first score that replaces its credits leaves the second funded.
-    fn consecutive_scores(&self) -> bool {
-        let mut funded = false;
-        for p in self.hand.iter().filter(agenda) {
+    /// Count exposure *after* an available first-turn score. When a
+    /// score restores the opening bank, the Corp can use it to defend
+    /// the remaining agenda, even if that agenda needs a longer setup.
+    fn funded_first_score(&self) -> bool {
+        self.hand.iter().filter(agenda).any(|p| {
             let Some(id) = p.print() else { return false };
-            let Some(need) = id.card().advancement.map(i64::from) else {
+            let Some(bank) = self.opening_score_bank(p) else {
                 return false;
             };
-            if need > 2
-                || need > self.credits
-                || self.blocks_same_turn_score(p)
-                || definition(id).is_none_or(|d| {
-                    d.requirement.is_some()
-                        || d.scoring.is_some_and(|s| s.cost_restriction.is_some())
-                })
-            {
-                return false;
-            }
             let gain: i64 = effects(id, Event::Scored)
                 .filter_map(|e| e.credit_gain().map(i64::from))
                 .sum();
-            funded |= gain >= need;
-        }
-        funded
+            let after = bank + gain;
+            after >= self.credits
+                && self.hand.iter().any(|other| {
+                    printed(other).is_some_and(|c| {
+                        c.kind == Kind::Ice && c.cost.is_some_and(|n| i64::from(n) <= after)
+                    })
+                })
+        })
+    }
+
+    /// Installing a draw engine can also make end-of-turn discards
+    /// safe. Require the *same copy* to buy a refill and a clickless
+    /// recovery, and keep enough to rez an actual central stop.
+    fn can_shelter_two_agendas(&self) -> bool {
+        self.hand.iter().any(|tool| {
+            let Some(id) = tool.print() else { return false };
+            let Some(d) = definition(id) else {
+                return false;
+            };
+            if d.archive_recovery().is_none_or(|(_, slots)| slots < 2) {
+                return false;
+            }
+            let draw = d.abilities.iter().any(|a| {
+                matches!(a.cost, trace7_rules::cards::Cost::Click(1))
+                    && matches!(a.effects(), [Effect::Draw(2..)])
+            }) || effects(id, Event::Rezzed).any(|e| matches!(e, Effect::Draw(2..)));
+            let cash = self.credits - i64::from(id.card().cost.unwrap_or_default());
+            draw && self.hand.iter().filter_map(Seen::print).any(|ice| {
+                ice.card().kind == Kind::Ice
+                    && ice.card().cost.is_some_and(|fee| i64::from(fee) <= cash)
+                    && !definition(ice)
+                        .is_some_and(|d| d.rez_cost.is_some_and(|r| r.requires_forfeit()))
+                    && trace7_rules::observation::row::printed_rows(ice, None)
+                        .iter()
+                        .any(|row| row.effect.end == Some("run") || row.effect.no_steal)
+            })
+        })
     }
 
     /// Draw and conditional income can support an early specialist.
@@ -113,7 +137,10 @@ impl Seat<'_> {
                 .hand
                 .iter()
                 .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Ice))
-                || count == 2 && self.level == ARCHITECT && !self.consecutive_scores();
+                || count == 2
+                    && self.level == ARCHITECT
+                    && !self.funded_first_score()
+                    && !self.can_shelter_two_agendas();
         }
         if self
             .income_purchase()
@@ -251,6 +278,9 @@ mod tests {
             .index
         };
         assert_eq!(pick(&v, ARCHITECT), 1);
+        v.hand[3].id = id("jackson_howard").ok();
+        assert_eq!(pick(&v, ARCHITECT), 0);
+        v.hand[3].id = id("hedge_fund").ok();
         assert_eq!(pick(&v, 1), 0);
         v.servers.push(Server {
             ice: vec![rezzed_ice("enigma", "gate")],
@@ -261,6 +291,9 @@ mod tests {
         for i in 0..2 {
             v.hand[i].id = Some(id("hostile_takeover").unwrap());
         }
+        assert_eq!(pick(&v, ARCHITECT), 0);
+        v.hand[0].id = id("greenmail").ok();
+        v.hand[1].id = id("off_the_books").ok();
         assert_eq!(pick(&v, ARCHITECT), 0);
         v.corp.credits = 1;
         assert_eq!(pick(&v, ARCHITECT), 1);

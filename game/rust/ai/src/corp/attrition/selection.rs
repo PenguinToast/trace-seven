@@ -113,7 +113,7 @@ impl Seat<'_> {
         if !v.corp.net_selection_used
             && self.credits >= 7
             && v.runner.hand_size > 0
-            && self.net_armor() == 0
+            && self.net_guard(1) == 0
         {
             return Some(emp);
         }

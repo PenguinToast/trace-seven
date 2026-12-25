@@ -86,6 +86,79 @@ fn compulsory_runs_choose_the_fresh_double_access_even_after_playing_an_event() 
 }
 
 #[test]
+fn a_compulsory_attack_preserves_the_grip_when_both_piles_would_be_abandoned() {
+    let mut t = adam();
+    t.rig("neutralize_all_threats");
+    t.rig("safety_first");
+    for name in ["hq", "rd"] {
+        t.live("reboot_wall_of_thorns", name);
+    }
+    t.put("ice_wall", "archives");
+    for _ in 0..3 {
+        t.add("sure_gamble");
+    }
+    t.add("hedge_fund");
+    t.opponent = pool(&[
+        ("ice_wall", 2),
+        ("reboot_wall_of_thorns", 2),
+        ("snare", 3),
+        ("project_atlas", 3),
+    ]);
+    assert_eq!(t.pick().server.as_deref(), Some("archives"));
+}
+
+#[test]
+fn protect_the_grip_before_a_stop_when_the_hit_would_force_withdrawal() {
+    let mut t = adam();
+    t.live("reboot_wall_of_thorns", "hq");
+    for _ in 0..3 {
+        t.add("sure_gamble");
+    }
+    t.add("hedge_fund");
+    t.opponent = pool(&[
+        ("reboot_wall_of_thorns", 1),
+        ("snare", 3),
+        ("project_atlas", 3),
+    ]);
+    run(&mut t, "hq");
+    assert_eq!(t.game.runner.hand.len(), 3);
+}
+
+#[test]
+fn count_damage_granted_on_arrival_and_only_the_traps_that_hit_in_archives() {
+    let mut t = adam();
+    t.live("reboot_komainu", "hq");
+    t.add("hedge_fund");
+    t.add("sure_gamble");
+    t.add("sure_gamble");
+    discard(&mut t, "snare", true);
+    for _ in 0..3 {
+        discard(&mut t, "shock", true);
+    }
+    t.opponent = pool(&[
+        ("reboot_komainu", 1),
+        ("shock", 3),
+        ("snare", 1),
+        ("hedge_fund", 3),
+        ("project_atlas", 3),
+    ]);
+    let v = t.observe();
+    let s = Seat::new(&v, &t.memory, t.context());
+    let layer = &s.server("hq").ice[0];
+    for grip in [1, 4] {
+        let ice = s.encounter_rows(layer, "hq", grip, 0).unwrap();
+        assert_eq!(s.unbroken_damage(&ice), grip as i64);
+    }
+    assert_eq!(s.known_access_damage(s.server("archives")), 3);
+    assert!(s.run("archives", 0) <= 0);
+    // Entering Archives via an earlier commitment still leaves a
+    // movement window to decline the lethal breach.
+    run(&mut t, "archives");
+    assert!(t.game.winner.is_none());
+    assert_eq!(t.game.runner.hand.len(), 2);
+}
+
+#[test]
 fn keep_clicks_when_a_second_stop_cannot_be_broken() {
     let mut t = adam();
     t.rig("neutralize_all_threats");
@@ -260,7 +333,11 @@ fn use_the_stack_for_break_payments_without_spending_another_click() {
 
     t.rig("hunting_grounds");
     let view = t.observe();
-    assert!(Seat::new(&view, &t.memory, t.context()).refill_sacrifices().is_none());
+    assert!(
+        Seat::new(&view, &t.memory, t.context())
+            .refill_sacrifices()
+            .is_none()
+    );
 }
 
 #[test]
@@ -382,6 +459,14 @@ fn a_click_break_can_cover_one_stop_but_never_two() {
     assert_eq!(price(4), Some(2));
     t.game.side = Corp;
     t.game.active = Corp;
+    // The Corp has only one click left. The attacker will have a
+    // refreshed directive and a new turn, even against an unrezzed ice.
+    t.game.corp.clicks = 1;
+    t.put("ice_wall", "rd");
+    let view = t.observe();
+    let pilot = Seat::new(&view, &t.memory, t.context());
+    let (tax, stop) = pilot.defense_at("rd", 10);
+    assert!(!stop && tax > 0.);
     for stop in [false, true] {
         if stop {
             t.live("ice_wall", "hq");

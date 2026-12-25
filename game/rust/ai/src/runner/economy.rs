@@ -2,6 +2,7 @@
 //! of drawing each usable event. Unknown extra cards can absorb damage
 //! but cannot contribute income to a continuation.
 use super::*;
+use trace7_rules::cards::economy::Economy;
 
 pub(super) const BASIC_CREDIT: i64 = 35;
 pub(super) const SURPLUS_CREDIT: i64 = 8;
@@ -16,6 +17,10 @@ pub(super) struct Income {
 
 impl Income {
     pub(super) fn from_print(print: PrintId, offer: Option<&Offer>) -> Option<Self> {
+        Self::quote(print, offer, None)
+    }
+
+    fn quote(print: PrintId, offer: Option<&Offer>, seat: Option<&Seat<'_>>) -> Option<Self> {
         let def = definition(print)?;
         if print.card().kind != Kind::Event
             || def.has_play_restrictions()
@@ -25,7 +30,10 @@ impl Income {
         {
             return None;
         }
-        let terms = def.play_economy();
+        let mut terms = def.play_economy();
+        if let Some(s) = seat {
+            terms = s.runner_income(Some(print), terms);
+        }
         if !terms.direct() {
             return None;
         }
@@ -43,11 +51,11 @@ impl Income {
         })
     }
 
-    pub(super) fn from_offer(action: &Offer) -> Option<Self> {
+    pub(super) fn from_offer(s: &Seat<'_>, action: &Offer) -> Option<Self> {
         if action.kind != "play" || action.secondary || action.play_warning || action.early_answer {
             return None;
         }
-        Self::from_print(action.id?, Some(action))
+        Self::quote(action.id?, Some(action), Some(s))
     }
 }
 
@@ -91,6 +99,50 @@ fn value(b: Budget, limit: i64, events: &[Income]) -> i64 {
 }
 
 impl Seat<'_> {
+    /// Price exactly one branch, after the event's card and fee leave
+    /// the hand and pool. Revisit the same trade at the live question.
+    pub(crate) fn choose_refill(&self, credits: i16, cards: u8, fee: Option<i64>) -> Economy {
+        let r = &self.view.runner;
+        let grip = r.hand_size as i64 - i64::from(fee.is_some());
+        let pool = self.credits - fee.unwrap_or(0);
+        let draw = i64::from(cards)
+            .min(r.deck)
+            .min(r.draw_limit.map_or(i64::MAX, |n| n as i64));
+        let risk = self.score_exposure().max(self.tag_damage(r.tags));
+        if draw > 0 && (grip < risk || pool >= 5 && grip + draw <= r.limit || credits <= 0) {
+            Economy {
+                draw,
+                ..Default::default()
+            }
+        } else {
+            Economy {
+                credits: credits.into(),
+                ..Default::default()
+            }
+        }
+    }
+
+    /// Count the same visible cards as resolution. Future copies entering
+    /// the heap and later installs can increase the payout after replanning.
+    pub(crate) fn runner_income(&self, source: Option<PrintId>, mut terms: Economy) -> Economy {
+        use trace7_rules::cards::economy::CreditRule;
+        if let Some(CreditRule::PerRunnerCard { cards, .. }) = terms.variable {
+            terms.credits += cards.count(
+                source,
+                self.view.runner.discard.iter().filter_map(|p| p.id),
+                self.view
+                    .rig
+                    .iter()
+                    .filter(|p| {
+                        p.orientation != Some(trace7_rules::observation::Orientation::Facedown)
+                    })
+                    .filter_map(|p| p.id),
+            ) as i64;
+            terms.variable = None;
+        }
+        terms
+    }
+
     pub(super) fn basic_cards(&self, clicks: i64) -> i64 {
         if clicks <= 0 {
             return 0;
@@ -232,13 +284,19 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
-            .filter(|p| !p.suppressed)
-            .filter_map(|p| {
+            .flat_map(|s| s.root.iter().map(move |p| (p, s.ice.is_empty())))
+            .filter(|(p, _)| !p.suppressed)
+            .filter_map(|(p, open)| {
                 let id = p.id.or_else(|| self.memory.knowledge.known_root(&p.uid))?;
-                definition(id)?.start_damage(p.counters.advancement)
+                definition(id)?.root_start_damage(p.counters.advancement, open)
             })
             .sum()
+    }
+
+    /// Net proceeds from a single card and click, whether paid by the
+    /// play itself or by cashing out its own new counters.
+    pub(crate) fn cash_bid(profit: i64) -> i64 {
+        (70 + 4 * profit).min(99)
     }
 
     pub(crate) fn basic_priority(&self, draw: bool) -> i64 {
@@ -394,7 +452,7 @@ impl Seat<'_> {
                 if offer.is_some_and(|o| o.secondary || o.play_warning) {
                     return None;
                 }
-                let event = Income::from_print(p.id?, offer)?;
+                let event = Income::quote(p.id?, offer, Some(self))?;
                 (event.credits - event.cost > event.clicks).then_some(event)
             })
             .take(62)
@@ -431,17 +489,40 @@ impl Seat<'_> {
 }
 
 /// Counters that can be turned directly into credits without a click.
-fn virus_price(ability: &trace7_rules::cards::Ability) -> Option<i64> {
+fn virus_payment(ability: &trace7_rules::cards::Ability) -> Option<(i64, i64)> {
     match (ability.cost, ability.effects()) {
-        (Cost::Virus(count @ 1..), [Effect::Gain(1..)]) => Some(count.into()),
+        (Cost::Virus(count @ 1..), [Effect::Gain(gain @ 1..)]) => {
+            Some((count.into(), i64::from(*gain)))
+        }
         _ => None,
     }
 }
 
-pub(super) fn loaded_income(id: PrintId) -> bool {
+/// Cash this installation can pay out from its own fresh counters.
+/// A second physical copy supplies a second balance, even under the
+/// same title. Shared counters cannot make either purchase profitable.
+pub(super) fn loaded_payout(id: PrintId, bonus: impl Fn() -> i64) -> Option<i64> {
     use trace7_rules::cards::{Event, effects};
-    definition(id).is_some_and(|d| d.abilities.iter().any(|a| virus_price(a).is_some()))
-        && effects(id, Event::Installed).any(|e| matches!(e, Effect::AddVirus(1..)))
+    let d = definition(id)?;
+    let payout = |a: &trace7_rules::cards::Ability| {
+        if a.once || a.requirement.is_some() || a.extra.is_some() {
+            return None;
+        }
+        let (cost, gain) = virus_payment(a)?;
+        let count: i64 = effects(id, Event::Installed)
+            .map(|e| match e {
+                Effect::AddVirus(n) => i64::from(n),
+                _ => 0,
+            })
+            .sum();
+        let count = count + bonus();
+        (count >= cost).then_some(count / cost * gain)
+    };
+    d.abilities.iter().filter_map(payout).max()
+}
+
+pub(super) fn loaded_income(id: PrintId) -> bool {
+    loaded_payout(id, || 0).is_some()
 }
 
 impl Seat<'_> {
@@ -449,7 +530,7 @@ impl Seat<'_> {
     /// Legality alone is insufficient: a depleted program can still spend
     /// shared viruses that other programs need for access or breaking.
     pub(crate) fn local_virus_income(&self, offer: &Offer) -> bool {
-        let Some(count) = offer.direct_ability().and_then(virus_price) else {
+        let Some((count, _)) = offer.direct_ability().and_then(virus_payment) else {
             return false;
         };
         self.rig().any(|p| {

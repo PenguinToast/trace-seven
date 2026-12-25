@@ -56,12 +56,15 @@ impl Seat<'_> {
             return false;
         };
         let v = self.view;
+        let Some(budget) = self.success_budget(grip) else {
+            return false;
+        };
         if !run.no_access
             && self.ambush_reply(
                 site,
                 grip + self.access_cover(&site.id, 0),
                 self.clicks,
-                v.corp.credits,
+                budget.corp,
             )
         {
             return true;
@@ -90,9 +93,6 @@ impl Seat<'_> {
         if (self.exposed_to_response() && threat == current) || (remote && near_win(&v.corp, 3)) {
             return false;
         }
-        let Some(budget) = self.success_budget(grip) else {
-            return false;
-        };
         if !self.success_damage(budget.funds.cards, budget.bank, threat, false)
             || self.can_recover(
                 budget.funds.cards,

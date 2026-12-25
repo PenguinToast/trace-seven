@@ -45,6 +45,7 @@ fn a_single_expensive_access_can_wait_for_a_wider_breach_unless_points_are_threa
             _ => Access::None,
         };
         let after = Approach {
+            unbroken: false,
             corp_credits: 0,
             risk: 0,
             anonymous: 0,

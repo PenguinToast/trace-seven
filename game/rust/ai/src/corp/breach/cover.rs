@@ -3,6 +3,189 @@
 use super::*;
 
 impl Seat<'_> {
+    /// A visible multi-access engine can convert an unfunded layer into
+    /// several agenda chances before we act again. Compare the current
+    /// route with restoring that layer or buying one from the legal menu.
+    /// Committed scores and an imminent HQ steal have priority.
+    pub(in crate::corp) fn deny_repeated_access(&self) -> Option<usize> {
+        if !self.shared_hard_policy()
+            || self.clicks <= 0
+            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            // Leave the race for a final score to the window planner.
+            || self.hand.iter().any(|p| {
+                agenda(p) && printed(p).and_then(|f| f.points)
+                    .is_some_and(|n| near_win(&self.view.corp, i64::from(n)))
+            })
+        {
+            return None;
+        }
+        let tools = tools::Tools::new(self);
+        let hq = self.server("hq");
+        let width = tools.width(hq, tools::Entry::direct(hq), 1, tools.power);
+        let prizes: usize = self.hand.iter().filter_map(|p| prize(p.id?, false)).sum();
+        let wide_hq = width > 1 || self.growth_value("hq", true) > 0;
+        let mut best = None;
+        if prizes > 0 && (wide_hq || prizes >= self.needed()) {
+            let runs = self.funded_breaches(hq, self.guard(hq, self.credits));
+            if runs > 0 {
+                let (hit, win) = self.hq_odds(runs, None, None);
+                if wide_hq && let Some(i) = self.fund_visible_stop(hq) {
+                    best = Some((i, hit, win));
+                }
+                if win > 0. && best.is_none() {
+                    // Leave an exposed game point to the general defense,
+                    // dilution and immediate placement plans.
+                    return None;
+                }
+            }
+        }
+
+        let rd = self.server("rd");
+        let mill = self.arrival_succeeds("rd") && self.rd_trash_program(None).is_some();
+        let path = tools::Entry::direct(rd);
+        if self.view.corp.deck > 1
+            && (mill || tools.grows(rd) || tools.width(rd, path, 1, tools.power) > 1)
+        {
+            let runs = self.funded_breaches(rd, self.guard(rd, self.credits));
+            if runs > 0 {
+                let depth = tools.width(rd, path, runs, tools.power);
+                let risk = self.rd_risk(depth);
+                let (hit, win) = risk.unwrap_or_default();
+                if (mill || depth > 1 && (hit > 0. || risk.is_none()))
+                    && best.is_none_or(|(_, h, w)| (win, hit) > (w, h))
+                    && let Some(i) = self.fund_visible_stop(rd)
+                {
+                    return Some(i);
+                }
+            }
+        }
+        best.map(|(i, _, _)| i)
+    }
+
+    /// Keep each offered install paired with the physical ice and its
+    /// current surcharge, including any discount the menu quotes.
+    fn central_layers<'a>(
+        &'a self,
+        site: &'a Server,
+    ) -> impl Iterator<Item = (usize, i64, &'a Seen)> {
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, a)| {
+                if a.kind != "play"
+                    || !legal(a)
+                    || a.server.as_deref() != Some(site.id.as_str())
+                    || printed(a)?.kind != Kind::Ice
+                {
+                    return None;
+                }
+                let ice = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref())?;
+                Some((i, cost(a), ice))
+            })
+    }
+
+    fn fund_visible_stop(&self, site: &Server) -> Option<usize> {
+        // Quote one currently available payout and basic credits for
+        // the remaining clicks. Take income first when the install
+        // surcharge would leave too little to play the operation.
+        let income = self
+            .view
+            .offers
+            .iter()
+            .enumerate()
+            .map(|(i, a)| (i, self.cash_gain(a)))
+            .filter(|(_, gain)| *gain > 0)
+            .max_by_key(|&(_, gain)| gain);
+        let bank = |spare: i64| {
+            self.credits
+                + if spare == 0 {
+                    0
+                } else {
+                    income.map_or(0, |(_, gain)| gain + spare - 1)
+                }
+        };
+        let mut best = None;
+        if let Some((i, _)) = income {
+            let paid = self.coverage_after(site, bank(self.clicks), None);
+            if paid.stop {
+                best = Some((paid.paid, i));
+            }
+        }
+        for (i, price, ice) in self.central_layers(site) {
+            let paid = self.coverage_after(site, bank(self.clicks - 1) - price, Some(ice));
+            let spend = price + paid.paid;
+            if paid.stop && best.is_none_or(|(other, _)| spend + 1 < other) {
+                let first = if spend > self.credits { income?.0 } else { i };
+                best = Some((spend + 1, first));
+            }
+        }
+        best.map(|(_, i)| i)
+    }
+
+    /// Spending an entire turn scoring a small agenda can strand a
+    /// profitable operation, then consume the next turn earning back
+    /// its play cost. Reverse the order when we can pay for a central
+    /// defense as well as the same ordinary score next turn.
+    pub(in crate::corp) fn income_before_score(&self, line: &score::Line<'_>) -> Option<usize> {
+        if !self.shared_hard_policy()
+            || !line.installing
+            || line.wins
+            || self.view.corp.deck <= 1
+            || self.clicks != 3
+        {
+            return None;
+        }
+        let target = self.hand.iter().find(|p| p.uid == line.target)?;
+        let id = target.id?;
+        if id.card().points != Some(1)
+            || left(target) != 2
+            || self.score_opportunity(target) > 0
+            || rules(target).is_some_and(|d| d.requirement.is_some() || !d.abilities.is_empty())
+            || self
+                .hand
+                .iter()
+                .filter_map(|p| prize(p.id?, false))
+                .sum::<usize>()
+                >= self.needed()
+        {
+            return None;
+        }
+        let after = schedule::Bank {
+            credits: line.remaining_bank,
+            clicks: 0,
+            ..self.bank()
+        }
+        .scored(id, 0);
+        let floor = after.credits + after.clicks + self.start_income();
+        let (income, gain) = self
+            .view
+            .offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.kind == "play" && cost(a) >= floor + 2)
+            .map(|(i, a)| (i, self.cash_gain(a)))
+            .filter(|(_, gain)| *gain > 1)
+            .max_by_key(|(_, gain)| *gain)?;
+        let available = self.credits + gain - left(target);
+        for name in ["hq", "rd"] {
+            let site = self.server(name);
+            let before = self.guard(site, after.credits);
+            if self.funded_breaches(site, before) == 0 {
+                continue;
+            }
+            let useful = |wall: defense::Guard| wall.stop || wall.tax > before.tax + 1.;
+            if useful(self.coverage_after(site, available, None))
+                || self.central_layers(site).any(|(_, fee, ice)| {
+                    useful(self.coverage_after(site, available - fee, Some(ice)))
+                })
+            {
+                return Some(income);
+            }
+        }
+        None
+    }
+
     fn hq_win(&self, wall: defense::Guard, removed: Option<&Seen>, drawn: Option<usize>) -> f64 {
         let hq = self.server("hq");
         let runs = self.funded_breaches(hq, wall);

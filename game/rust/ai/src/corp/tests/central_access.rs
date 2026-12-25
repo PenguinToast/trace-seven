@@ -297,3 +297,71 @@ fn a_search_to_grip_requires_a_second_setup_click() {
         assert_eq!(hq(&t, &[tool]).win, 1. - 0.75_f64.powi(runs));
     }
 }
+
+#[test]
+fn finance_the_installed_rd_stop_before_starting_another_agenda() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 3;
+    t.rig("medium");
+    t.put("lotus_field", "rd");
+    t.live("wall_of_thorns", "new");
+    t.add("corporate_war");
+    assert_eq!(t.act().kind, "credit");
+    assert_eq!(t.act().kind, "credit");
+    assert_eq!(t.game.corp.credits, 5);
+    let v = t.observe();
+    let seat = Seat::new(&v, &t.memory, t.context());
+    assert!(seat.deny_repeated_access().is_none());
+}
+
+#[test]
+fn repeated_rd_trash_needs_a_stop_even_when_ordinary_access_is_one() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 4;
+    t.rig("keyhole");
+    t.live("pop_up_window", "rd");
+    t.add("enigma");
+    let v = t.observe();
+    let seat = Seat::new(&v, &t.memory, t.context());
+    assert_eq!(seat.installed_accesses("rd"), 1.);
+    assert_eq!(t.pick().server.as_deref(), Some("rd"));
+    t.rig("yog_0");
+    let v = t.observe();
+    let seat = Seat::new(&v, &t.memory, t.context());
+    assert!(seat.deny_repeated_access().is_none());
+}
+
+#[test]
+fn protecting_wide_hq_requires_an_actual_prize() {
+    let mut t = Office::standard();
+    t.rig("docklands_pass");
+    t.game.corp.credits = 4;
+    t.put("lotus_field", "hq");
+    let v = t.observe();
+    assert!(
+        Seat::new(&v, &t.memory, t.context())
+            .deny_repeated_access()
+            .is_none()
+    );
+    t.add("send_a_message");
+    assert_eq!(t.act().kind, "credit");
+    assert_eq!(t.game.corp.credits, 5);
+}
+
+#[test]
+fn take_the_payday_before_a_small_score_if_it_also_finances_a_stop() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 5;
+    let prize = t.add("post_truth_dividend");
+    let payday = t.add("hedge_fund");
+    let wall = t.put("lotus_field", "rd");
+    assert_eq!(t.pick().card, t.handle(payday));
+    t.game.corp.points = t.game.goal - 1;
+    assert_eq!(t.pick().card, t.handle(prize));
+    t.game.corp.points = 0;
+    t.act();
+    t.next_turn();
+    t.ai_both_until(32, |t| t.scored(prize));
+    assert!(t.scored(prize));
+    assert!(t.game.corp.credits >= 5 || t.piece(wall).rezzed);
+}

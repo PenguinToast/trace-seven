@@ -4,7 +4,7 @@ use super::*;
 use std::collections::BTreeMap;
 use trace7_heist::{Contact, Ice, opponent::Plan};
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SystemTarget {
     pub id: PrintId,
     pub lane: &'static str,

@@ -1,4 +1,4 @@
-use crate::behavior::{Count, Decision, when};
+use crate::behavior::{Decision, when};
 use crate::economy::Income;
 use crate::selection::{GripInstall, RunnerPile, StackChoice, ToGrip};
 use crate::shared::prelude::*;
@@ -317,9 +317,7 @@ pub(super) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[
                 on(Event::Played, Effect::Draw(1)),
-                when(Event::Played, |_| {
-                    Decision::Apply(|g| g.gain(Side::Runner, 1 + g.count(Count::CopiesInHeap)))
-                }),
+                crate::economy::RunnerCards::CopiesInHeap.on_play(1),
             ],
             ..Definition::EMPTY
         },

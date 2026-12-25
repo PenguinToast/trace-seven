@@ -52,6 +52,23 @@ fn staged_grid_and_saved_counter_cover_the_four_advance_follow_up() {
 }
 
 #[test]
+fn use_an_exact_debit_only_when_the_ordinary_pool_can_pay_it() {
+    for money in [3, 4] {
+        let mut t = nbn();
+        t.add("economic_warfare");
+        t.game.successful_last_turn = true;
+        t.game.runner.credits = money;
+        t.game.corp.credits = 2;
+        let a = t.step();
+        assert_eq!(
+            a.id == trace7_rules::id("economic_warfare").ok(),
+            money == 4
+        );
+        assert_eq!(t.game.runner.credits, if money == 4 { 0 } else { money });
+    }
+}
+
+#[test]
 fn the_grid_leaves_a_click_for_closed_accounts_before_temporary_tags_expire() {
     let mut t = nbn();
     t.put("sansan_city_grid", "new");

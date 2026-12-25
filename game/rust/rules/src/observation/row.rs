@@ -53,6 +53,8 @@ pub struct Consequence {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_spend: bool,
     #[serde(skip)]
+    pub requires_subtype: Option<&'static str>,
+    #[serde(skip)]
     pub extra_condition: Option<&'static str>,
 }
 
@@ -604,6 +606,9 @@ impl super::Row {
             )
         } else {
             let mut effect = consequence(id, sub).unwrap_or_default();
+            if let Subroutine::IfSubtype(kind, _, _) = sub.instruction {
+                effect.requires_subtype = Some(kind);
+            }
             effect.copy_sub = matches!(sub.instruction, Subroutine::Copy(_));
             if let Subroutine::Resolve(effects) = sub.instruction {
                 use trace7_cards::{CorpEffect, Effect};
@@ -635,6 +640,24 @@ impl super::Row {
         match self.passage {
             Passage::LoseCredits(n) => Some(i64::from(n)),
             _ => self.effect.credit_loss,
+        }
+    }
+
+    /// Apply a known or proposed declaration to an unresolved conditional
+    /// preview. Preserve the displayed row and its slot even when dormant.
+    pub fn resolve_subtype(&mut self, has_type: impl FnOnce(&str) -> bool) {
+        let Some(kind) = self.effect.requires_subtype.take() else {
+            return;
+        };
+        if !has_type(kind) {
+            self.effect = Consequence {
+                safe_to_fire: true,
+                ..Default::default()
+            };
+            self.passage = Passage::Dormant;
+        } else if self.effect.end == Some("conditional") {
+            self.effect.end = Some("run");
+            self.passage = Passage::EndRun;
         }
     }
 

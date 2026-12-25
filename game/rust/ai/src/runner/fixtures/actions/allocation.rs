@@ -16,6 +16,71 @@ pub(super) fn attack(p: &mut Pilot, server: &str) {
     assert!(p.game.run.is_none());
 }
 
+#[test]
+fn a_mid_encounter_exit_prices_only_the_remaining_hit_and_funded_remote() {
+    for (cash, cards, trap, safe, placed, continue_run) in [
+        (8, 5, "byte", 3, 1, true),
+        (7, 5, "byte", 3, 1, false),
+        (8, 3, "byte", 3, 1, false),
+        (8, 5, "urtica_cipher", 3, 1, false),
+        (8, 5, "fujii_asset_retrieval", 3, 1, true),
+        (8, 5, "fujii_asset_retrieval", 1, 1, false),
+        // Even the lethal agenda could now score out before a retry.
+        (8, 5, "fujii_asset_retrieval", 1, 2, true),
+        (7, 5, "fujii_asset_retrieval", 1, 2, false),
+    ] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":2,
+                "runner":{"credits":cash,"hand":vec!["sure_gamble"; cards]},
+                "corp":{"credits":5},
+                "rig":["curupira"],
+                "servers":[{"id":"remote1","root":[
+                    {"id":"offworld_office","counters":{"advancement":placed}},
+                    {"id":"manegarm_skunkworks","rezzed":true}],
+                    "ice":[{"id":"hafrun","rezzed":true},{"id":"karuna","rezzed":true}]}]
+            }),
+            &[
+                ("offworld_office", safe),
+                (trap, 2),
+                ("manegarm_skunkworks", 1),
+            ],
+        );
+        p.game.corp.points = p.game.goal - 1;
+        attack(&mut p, "remote1");
+        assert_eq!(
+            p.game.runner.points > 0,
+            continue_run,
+            "{cash} {cards} {trap}"
+        );
+        assert_eq!(
+            p.game.runner.hand.len(),
+            cards - if continue_run { 4 } else { 2 }
+        );
+    }
+}
+
+#[test]
+fn escape_before_the_second_hit_if_a_successful_transfer_still_funds_an_ambush() {
+    for (bank, stay) in [(7, false), (6, true)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":1,
+                "runner":{"credits":2,"hand":["transfer_of_wealth","sure_gamble",
+                    "sure_gamble","sure_gamble","sure_gamble"]},
+                "corp":{"credits":bank, "hand":["hedge_fund","hedge_fund"]},
+                "servers":[{"id":"hq","ice":[{"id":"karuna","rezzed":true}]}]
+            }),
+            &[("hedge_fund", 3), ("byte", 1), ("karuna", 1)],
+        );
+        p.choose(|a| a.kind == "play" && a.id == id("transfer_of_wealth").ok());
+        settle(&mut p);
+        assert_eq!(p.game.runner.hand.len(), if stay { 0 } else { 2 });
+        assert_eq!(p.game.corp.credits, if stay { bank - 3 } else { bank });
+        assert_eq!(p.game.runner.credits, if stay { 8 } else { 2 });
+    }
+}
+
 fn remote(ice: &[&str], rig: Value, cash: i64) -> Pilot {
     let mut p = access_position(json!({
         "runner":{"credits":cash,"hand":vec!["sure_gamble";5]},
@@ -481,6 +546,121 @@ fn take_net_damage_only_when_saving_the_break_funds_a_surviving_payout() {
 }
 
 #[test]
+fn an_empty_program_row_needs_no_second_directive_break() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":4, "runner":{"credits":4,"hand":["sure_gamble"]},
+            "rig":["always_be_running"],
+            "servers":[{"id":"remote1","root":["napd_contract"],
+                "ice":[{"id":"rototurret","rezzed":true}]}]
+        }),
+        &[("rototurret", 1), ("napd_contract", 1), ("hedge_fund", 8)],
+    );
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    p.game.runner.points = p.game.goal - 2;
+    inspect(&mut p, Corp, |s| assert!(!s.defense_at("remote1", 0).1));
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+    assert_eq!(p.game.runner.clicks, 1);
+}
+
+#[test]
+fn extend_a_native_or_directive_click_break_with_ordinary_funds() {
+    for (ice, clicks, cash, directive) in [("eli_1_0", 2, 5, false), ("curtain_wall", 3, 6, true)] {
+        let mut rig = vec!["e3_feedback_implants", "multithreader"];
+        if directive {
+            rig.push("always_be_running");
+        }
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":clicks, "runner":{"credits":cash, "hand":["sure_gamble"]}, "rig":rig,
+                "servers":[{"id":"remote1","root":["napd_contract"],
+                    "ice":[{"id":ice,"rezzed":true}]}]
+            }),
+            &[(ice, 1), ("napd_contract", 1), ("hedge_fund", 8)],
+        );
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.game.runner.points = p.game.goal - 2;
+        inspect(&mut p, Runner, |s| {
+            let site = s.server("remote1");
+            let quote = |bank| {
+                let entry = crate::runner::routes::Entry {
+                    event: None,
+                    cash: bank,
+                    clicks: clicks - 1,
+                    setup: Default::default(),
+                    pending_install: false,
+                };
+                s.approach_cost("remote1", site.ice.iter(), bank, 1, 0, Some(entry))
+                    .map(|a| (a.credits, a.clicks))
+            };
+            // Two program credits cannot pay the implants.
+            assert_eq!(quote(cash - 1), Some((3, 0)), "{ice}");
+            assert_eq!(quote(cash), Some((4, 0)), "{ice}");
+        });
+        assert_eq!(p.step().server.as_deref(), Some("remote1"));
+        settle(&mut p);
+        assert_eq!(p.game.winner, Some(Runner));
+        assert_eq!(p.game.runner.credits, 0);
+    }
+}
+
+#[test]
+fn save_the_directive_clicks_when_one_credit_still_funds_the_steal() {
+    for (cash, remaining, clicks) in [(14, 9, 3), (4, 0, 1)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":4, "runner":{"credits":cash,"hand":["sure_gamble"]},
+                "rig":["always_be_running","corroder"],
+                "servers":[{"id":"remote1","root":["napd_contract"],
+                    "ice":[{"id":"ice_wall","rezzed":true}]}]
+            }),
+            &[("ice_wall", 1), ("napd_contract", 1), ("hedge_fund", 8)],
+        );
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        inspect(&mut p, Runner, |s| {
+            let site = s.server("remote1");
+            let plan = s
+                .allocate_prepared(
+                    site.ice.iter(),
+                    1,
+                    Some(crate::runner::allocation::Bank::Launch(site, cash)),
+                    3,
+                    None,
+                    crate::encounter::BreakGoal::Access,
+                )
+                .unwrap();
+            assert_eq!(
+                plan.layer(&site.ice[0]).flatten().unwrap().clicks,
+                3 - clicks
+            );
+        });
+        attack(&mut p, "remote1");
+        assert_eq!(p.game.runner.points, 2);
+        assert_eq!(p.game.runner.credits, remaining);
+        assert_eq!(i64::from(p.game.runner.clicks), clicks);
+    }
+}
+
+#[test]
+fn a_click_rebate_earns_credits_only_after_the_breach() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":4, "runner":{"credits":2,"hand":["sure_gamble"]},
+            "rig":["always_be_running","reboot_synaptic_remodulator"],
+            "servers":[{"id":"remote1","root":["napd_contract"],
+                "ice":[{"id":"ice_wall","rezzed":true}]}]
+        }),
+        &[("ice_wall", 1), ("napd_contract", 1), ("hedge_fund", 8)],
+    );
+    attack(&mut p, "remote1");
+    assert_eq!(p.game.runner.points, 0);
+    assert_eq!(p.game.runner.credits, 4);
+    assert_eq!(p.game.runner.clicks, 1);
+}
+
+#[test]
 fn buy_and_mark_the_one_guard_that_unlocks_a_winning_breach() {
     let mut p = super::historical_damage::listed_position(
         json!({
@@ -492,7 +672,12 @@ fn buy_and_mark_the_one_guard_that_unlocks_a_winning_breach() {
                     "ice":[{"id":"ice_wall","rezzed":true}]}
             ]
         }),
-        &[("ice_wall", 1), ("wraparound", 1), ("offworld_office", 1), ("hedge_fund", 8)],
+        &[
+            ("ice_wall", 1),
+            ("wraparound", 1),
+            ("offworld_office", 1),
+            ("hedge_fund", 8),
+        ],
     );
     p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
     p.game.runner.points = p.game.goal - 2;
@@ -550,5 +735,90 @@ fn the_last_steal_can_shuffle_the_rig_that_paid_for_the_approach() {
         inspect(&mut p, Runner, |x| {
             assert_eq!(x.visible_win(x.server("remote1")), wins);
         });
+    }
+}
+
+#[test]
+fn earlier_copies_in_the_heap_can_fund_the_last_steal() {
+    for (print, copies) in [("exclusive_party", 3), ("reboot_exclusive_party", 2)] {
+        for previous in [copies - 1, copies] {
+            let mut p = super::historical_damage::listed_position(
+                json!({
+                    "clicks":2,
+                    "runner":{"credits":1,"hand":[print],"discard":vec![print; previous]},
+                    "servers":[{"id":"remote1","root":["napd_contract"]}]
+                }),
+                &[("napd_contract", 1), ("hedge_fund", 8)],
+            );
+            p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+            p.game.runner.points = p.game.goal - 2;
+            let view = p.observe();
+            let seat = Seat::new(&view, &p.memory, p.context());
+            let offer = view.offers.iter().find(|a| a.kind == "play").unwrap();
+            let quote = crate::runner::economy::Income::from_offer(&seat, offer).unwrap();
+            let enough = previous == copies;
+            assert_eq!(quote.credits - quote.cost, if enough { 3 } else { 2 });
+            assert_eq!(quote.draw, 1);
+            if enough {
+                assert_eq!(p.step().id, id(print).ok());
+                settle(&mut p);
+                assert_eq!(p.game.runner.credits, 4);
+                assert_eq!(p.step().server.as_deref(), Some("remote1"));
+                settle(&mut p);
+                assert_eq!(p.game.winner, Some(Runner));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_known_advanced_asset_can_flatline_even_with_an_empty_corp_bank() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "corp":{"credits":0},
+            "runner":{"hand":["sure_gamble"]},
+            "servers":[{"id":"remote1","root":[{"id":"gene_splicer","rezzed":false,
+                "counters":{"advancement":2}}]}]
+        }),
+        &[("gene_splicer", 1), ("project_atlas", 1), ("hedge_fund", 8)],
+    );
+    for seen in [false, true] {
+        let root = &mut p.game.server_mut("remote1").unwrap().root[0];
+        root.rezzed = seen;
+        root.faceup = seen;
+        let known = inspect(&mut p, Runner, |s| {
+            s.known_access_damage(s.server("remote1"))
+        });
+        assert_eq!(known, if seen { 2 } else { 0 });
+    }
+    assert_ne!(p.step().server.as_deref(), Some("remote1"));
+}
+
+#[test]
+fn a_choice_of_money_or_cards_preserves_low_reserves_and_refills_a_short_grip() {
+    for (cash, draw) in [(4, 0), (15, 4)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"runner":{"credits":cash,"hand":["office_supplies","sure_gamble"]}}),
+            &[("hedge_fund", 8)],
+        );
+        let fee = {
+            let view = p.observe();
+            let s = Seat::new(&view, &p.memory, p.context());
+            let offer = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.kind == "play" && a.id == id("office_supplies").ok())
+                .unwrap();
+            let (credits, cards) = crate::rules(offer).unwrap().runner_gain_or_draw().unwrap();
+            let fee = crate::cost(offer);
+            let terms = s.choose_refill(credits, cards, Some(fee));
+            assert_eq!((terms.credits, terms.draw), (4 - draw, draw));
+            fee
+        };
+        p.choose(|a| a.kind == "play" && a.id == id("office_supplies").ok());
+        settle(&mut p);
+        assert_eq!(p.game.runner.hand.len() as i64, 1 + draw);
+        assert_eq!(i64::from(p.game.runner.credits), cash - fee + (4 - draw));
     }
 }

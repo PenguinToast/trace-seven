@@ -115,6 +115,7 @@ impl<'a> Route<'a> {
                 allocation::shared_price(tool.face, ice, strength, rows).filter(|&n| n <= shared)
             {
                 self.consume_viruses(virus, false);
+                self.unbroken = false;
                 return true;
             }
             let prior = EarlierBreaks {
@@ -151,7 +152,19 @@ impl<'a> Route<'a> {
                 }
             }
         }
+        if let Some(fee) = crate::tolls::row_tolls(&ice.subs)
+            && best.as_ref().is_none_or(|(_, price, _)| {
+                let bill = LayerCost::activations(price.credits, price.ordinary)
+                    .quote(self.left.temporary, self.carry.breaker_bank);
+                fee < bill.pool + bill.temporary
+                    || fee == bill.pool + bill.temporary && price.grip > 0
+            })
+            && self.pay(fee)
+        {
+            return true;
+        }
         if let Some((i, price, used)) = best {
+            self.unbroken = false;
             if price.power + price.virus + price.grip + used == 0
                 && !price.subtype
                 && self.partial_layer(ice, price.credits)
@@ -159,7 +172,7 @@ impl<'a> Route<'a> {
                 return true;
             }
             self.consume_viruses(used, true);
-            if !self.pay_layer(LayerCost::paid().with_break(price.credits)) {
+            if !self.pay_layer(LayerCost::activations(price.credits, price.ordinary)) {
                 return false;
             }
             self.left.hand -= price.grip;
@@ -176,7 +189,26 @@ impl<'a> Route<'a> {
             && self.pay(cash)
         {
             self.left.clicks -= clicks;
+            self.unbroken = false;
             return true;
+        }
+        for i in 0..self.tools.len() {
+            let tool = &self.tools[i];
+            if tool.changed || self.disappeared.contains(&tool.face.uid.as_str()) {
+                continue;
+            }
+            if let Some((width, clicks)) = ready_click_break(tool.face, false)
+                && clicks <= self.left.clicks
+                && self.actor.permits_break_source(ice, Some(tool.face))
+                && let Some(extra) = self.actor.extend_break(rows, width)
+                && self.pay(extra)
+            {
+                // Like an already purchased subtype change, the copy
+                // remains spent on subsequent visits this turn.
+                self.tools[i].changed = true;
+                self.left.clicks -= clicks;
+                return true;
+            }
         }
         false
     }

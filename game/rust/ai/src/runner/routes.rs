@@ -191,6 +191,7 @@ pub(super) fn success_income_at(via: Option<PrintId>, layers: usize) -> i64 {
 /// encounter toll and after passing the ice. End-of-run credits protect
 /// the Runner from responses but cannot fund a steal in this breach.
 pub(super) struct SuccessBudget {
+    pub corp: i64,
     pub funds: access::Funding,
     pub bank: i64,
     pub drawn: i64,
@@ -364,7 +365,10 @@ impl Seat<'_> {
     pub(super) fn success_budget(&self, grip: i64) -> Option<SuccessBudget> {
         let run = self.view.run.as_ref()?;
         let plan = run.instruction.as_ref();
+        let mut corp = self.view.corp.credits;
         let (cash, drawn, reward) = if let Some(server) = self.projected_success() {
+            let swing = self.success_swing(server, run.source, corp);
+            corp -= swing.lost;
             let (first_success, first_cash) = self.first_success_bonus();
             let bonus = Self::mode_draw(run.source);
             let drawn = (first_success + bonus + plan.map_or(0, |p| i64::from(p.draw_on_success)))
@@ -379,6 +383,7 @@ impl Seat<'_> {
                         .min(plan.map_or(0, |r| i64::from(r.take_on_success)))
                 });
             let cash = self.credits
+                + swing.gained
                 + first_cash
                 + self.successful_run_income(server)
                 + self.identity_income(server)
@@ -395,6 +400,7 @@ impl Seat<'_> {
         };
         let after = plan.map_or(0, |p| i64::from(p.gain_after)) + reward;
         Some(SuccessBudget {
+            corp,
             drawn,
             bank: cash + after,
             funds: access::Funding {
@@ -411,6 +417,30 @@ impl Entry<'_> {
     pub(super) fn loss(&self, ice: &Seen, budget: i64) -> Option<i64> {
         let pass = ice.pool_pass()?;
         pass.available(self.cash.min(budget)).then_some(pass.loss)
+    }
+
+    /// Fraction of the entry grip that would stop a random hit.
+    /// Speculative draws have no known printed cost.
+    pub(super) fn odd_share(&self, seat: &Seat<'_>) -> f64 {
+        let mut played = self.event;
+        let mut odd = 0;
+        let mut total = self.setup.draw;
+        for face in seat.hand.iter() {
+            if self.setup.consumes(face) {
+                continue;
+            }
+            if played.is_some() && face.id == played {
+                played = None;
+                continue;
+            }
+            total += 1;
+            odd += i64::from(!even_cost(face));
+        }
+        if total == 0 {
+            1.
+        } else {
+            odd as f64 / total as f64
+        }
     }
 
     pub(super) fn unbroken(
@@ -432,21 +462,7 @@ impl Entry<'_> {
             if break_cost.is_some() {
                 return None;
             }
-            let mut played = self.event;
-            // The reference planner treats a speculative draw as a
-            // card with no printed cost. Never inspect the draw pile.
-            let even = self.setup.draw > 0
-                || seat.hand.iter().any(|face| {
-                    if self.setup.consumes(face) {
-                        return false;
-                    }
-                    if played.is_some() && face.id == played {
-                        played = None;
-                        return false;
-                    }
-                    even_cost(face)
-                });
-            return (grip >= 3 && even).then_some(20);
+            return (grip >= 3 && self.odd_share(seat) < 1.).then_some(20);
         }
         let stops = consequences()
             .filter(|fx| {
@@ -638,11 +654,15 @@ impl Seat<'_> {
 
     /// Printed ice is observed before its encounter trigger grants extra
     /// rows. Once the encounter starts use its actual live row identities.
-    pub(crate) fn project_tag_rows(&self, ice: &Seen, site: &str, counters: i64) -> Option<Seen> {
+    pub(crate) fn encounter_rows(
+        &self,
+        ice: &Seen,
+        site: &str,
+        grip: usize,
+        counters: i64,
+    ) -> Option<Seen> {
         use trace7_rules::observation::Row;
-        let tags = self.view.combat_facts(counters).effective_tags;
-        if tags == 0
-            || ice.suppressed
+        if ice.suppressed
             || self.view.run.as_ref().is_some_and(|r| {
                 r.ice.as_ref().is_some_and(|p| p.uid == ice.uid) && r.phase != "approach-ice"
             })
@@ -654,7 +674,11 @@ impl Seat<'_> {
         if !grant.active(i16::try_from(threat).ok()?) {
             return None;
         }
-        let count = grant.count(None, Some(tags))?;
+        let tags = self.view.combat_facts(counters).effective_tags;
+        let count = grant.count(Some(grip), Some(tags))?;
+        if count == 0 {
+            return None;
+        }
         let id = ice.print()?;
         let mut projected = horizon::possible_layer(ice, id, site);
         projected.rezzed = ice.rezzed;
@@ -670,7 +694,7 @@ impl Seat<'_> {
     /// carry independent uncertainty.
     pub(crate) fn known_access_damage(&self, site: &Server) -> i64 {
         let mut bank = self.view.corp.credits;
-        self.root_hits(site, &mut bank, true).total()
+        self.arrival_hits(site, &mut bank).total()
             + site
                 .root
                 .iter()
@@ -918,6 +942,7 @@ impl Seat<'_> {
         via: Option<PrintId>,
         passage: i64,
         mut reward: i64,
+        sampled: bool,
     ) -> i64 {
         let repeated = site.id == "rd"
             && self.memory.runs.repeated(
@@ -949,7 +974,13 @@ impl Seat<'_> {
             0
         };
         let hard = self.level == ARCHITECT;
-        let access_value = if hard { 145 } else { 190 };
+        let access_value = if sampled {
+            0
+        } else if hard {
+            145
+        } else {
+            190
+        };
         let Some(p) = plan else {
             return reward + access_value * width.min(3);
         };
@@ -991,7 +1022,7 @@ impl Seat<'_> {
         {
             reward += access_value * (extra + 1).min(size) / size;
         }
-        if repeated && extra > 0 {
+        if !sampled && repeated && extra > 0 {
             // A deeper repeat reveals fresh cards but the prefix has
             // already paid out. Do not award it all over again.
             reward = 420;

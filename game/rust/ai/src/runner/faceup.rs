@@ -126,6 +126,23 @@ impl Seat<'_> {
         bank: &mut i64,
         before_agenda: bool,
     ) -> AccessHits {
+        self.known_hits(site, bank, before_agenda, false)
+    }
+
+    /// At arrival every known Archives trap is still ahead. The explicit
+    /// access-order forecast resolves pile cards individually, so only
+    /// reserve root hits there. Share protection across the whole breach.
+    pub(crate) fn arrival_hits(&self, site: &Server, bank: &mut i64) -> AccessHits {
+        self.known_hits(site, bank, true, site.id == "archives")
+    }
+
+    fn known_hits(
+        &self,
+        site: &Server,
+        bank: &mut i64,
+        before_agenda: bool,
+        archives: bool,
+    ) -> AccessHits {
         let mut first = [0; 3];
         if before_agenda
             && open_agenda(site).is_some()
@@ -140,6 +157,37 @@ impl Seat<'_> {
             {
                 all[hit.kind as usize] += i64::from(hit.amount);
                 *bank -= i64::from(hit.credits);
+            }
+        }
+        if archives {
+            let mut removals: usize = self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(|p| p.id)
+                .flat_map(|id| {
+                    trace7_rules::cards::effects_on(id, Event::BeforeArchivesAccess, Some(0), None)
+                })
+                .filter_map(|effect| match effect {
+                    Effect::OfferArchiveRemoval { limit, .. } => Some(usize::from(limit)),
+                    _ => None,
+                })
+                .sum();
+            for trap in self
+                .view
+                .corp
+                .discard
+                .iter()
+                .filter_map(rules)
+                .filter_map(|d| d.ambush(AccessSite::Archives))
+            {
+                if let Some(hit) = trap.affordable_damage(*bank, 0) {
+                    if removals > 0 && hit > 0 {
+                        removals -= 1;
+                        continue;
+                    }
+                    all[trap.kind() as usize] += hit;
+                    *bank -= i64::from(trap.cost);
+                }
             }
         }
         let mut damage = AccessHits::default();
@@ -301,7 +349,7 @@ impl Seat<'_> {
                     let payout = options
                         .iter()
                         .enumerate()
-                        .filter_map(|(slot, a)| Some((slot, Income::from_offer(a)?)))
+                        .filter_map(|(slot, a)| Some((slot, Income::from_offer(self, a)?)))
                         .filter(|(_, p)| {
                             p.clicks <= spare
                                 && p.credits - p.cost > p.clicks

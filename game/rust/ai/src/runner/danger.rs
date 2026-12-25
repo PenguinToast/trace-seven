@@ -69,13 +69,17 @@ impl Seat<'_> {
     }
 
     pub(crate) fn activated_cost(&self, p: &Seen, bank: i64) -> Option<(i64, i64)> {
+        let id = p
+            .print()
+            .or_else(|| self.memory.knowledge.known_root(&p.uid))?;
+        self.activation_on(p, id, bank)
+    }
+
+    fn activation_on(&self, p: &Seen, id: PrintId, bank: i64) -> Option<(i64, i64)> {
         use trace7_rules::cards::{ability::Requirement, behavior::Damage};
         if p.suppressed || self.view.corp.deck == 0 {
             return None;
         }
-        let id = p
-            .print()
-            .or_else(|| self.memory.knowledge.known_root(&p.uid))?;
         let d = definition(id)?;
         d.abilities.iter().find_map(|a| {
             let (
@@ -118,6 +122,82 @@ impl Seat<'_> {
             || ran && self.net_reply(grip, false)
     }
 
+    /// One more card can fund the complete steal of a damaging agenda
+    /// and leave cover for a reply. Only defer a blind, repeatable
+    /// multiaccess. Evaluate a single face, not the sum of worst cases.
+    pub(crate) fn prepare_blind_steal(&self, index: usize) -> Option<usize> {
+        use super::access::{Breach, Funding, Outcome};
+        let v = self.view;
+        let offer = &v.offers[index];
+        if self.corp()
+            || self.clicks != 1
+            || offer.kind != "run"
+            || near_win(&v.runner, 3)
+            || near_win(&v.corp, 3)
+        {
+            return None;
+        }
+        let list = self.opponent?;
+        let name = offer.server.as_deref()?;
+        let known = &self.memory.knowledge;
+        let blind = match name {
+            "rd" => v.corp.deck > 1 && known.depths().iter().all(Option::is_none),
+            "hq" => v.corp.hand_size > 1 && known.known_hq().next().is_none(),
+            _ => false,
+        };
+        let grip = self.hand.len() as i64;
+        let refill = self.grip_after_draws(grip, 1);
+        if !blind
+            || grip >= refill
+            || self.breach_bonus(name, true) == 0
+            || self.breach_reward(name).is_some()
+            || !self.net_exposed(0, true)
+        {
+            return None;
+        }
+        let site = self.server(name);
+        if !site.ice.is_empty() || !site.root.is_empty() || !self.arrival_succeeds(name) {
+            return None;
+        }
+        let draw = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "draw" && !a.secondary)?;
+        let cover = self.access_cover(name, 0);
+        for &id in list.keys() {
+            if id.card().kind != Kind::Agenda
+                || id.card().points.unwrap_or_default() < 2
+                || usize::from(known.copies(Some(list), id))
+                    <= known
+                        .known_hq()
+                        .chain(known.depths().iter().flatten().copied())
+                        .filter(|&p| p == id)
+                        .count()
+            {
+                continue;
+            }
+            let card = Seen {
+                id: Some(id),
+                ..Default::default()
+            };
+            let safe = |cards| {
+                let funds = Funding {
+                    cards: cards + cover,
+                    cash: self.credits - cost(offer),
+                    temporary: v.corp.bad_pub,
+                    ..Default::default()
+                };
+                let mut b = Breach::start(self, funds, 0);
+                b.visit(self, site, &card, false) == Some(Outcome::Steal)
+                    && !self.net_exposed(b.funds.cards, true)
+            };
+            if !safe(grip) && safe(refill) {
+                return Some(draw);
+            }
+        }
+        None
+    }
+
     /// Maximum end-of-turn grip from remaining basic draws. All voluntary
     /// costs use the same draw limits both before and after payment.
     pub(super) fn grip_after_draws(&self, grip: i64, clicks: i64) -> i64 {
@@ -155,6 +235,57 @@ impl Seat<'_> {
             })
     }
 
+    /// A start-of-turn hit can precede either a score or an activation.
+    /// For the final draw clicks only, an advanced unknown may carry a
+    /// still-unaccounted paid ability. Never add a score and activation
+    /// on the same card or treat a speculative print as an access target.
+    fn root_reply_reserve(&self, capacity: i64) -> i64 {
+        let start = self.start_damage();
+        let mut activated = 0;
+        let knowledge = &self.memory.knowledge;
+        for site in self
+            .view
+            .servers
+            .iter()
+            .filter(|s| s.id.starts_with("remote"))
+        {
+            for p in &site.root {
+                if p.print().or_else(|| knowledge.known_root(&p.uid)).is_some() {
+                    activated = activated.max(self.activated_hit(p).unwrap_or_default());
+                } else if p.counters.advancement >= 2
+                    && let Some(list) = self.opponent
+                {
+                    for &id in list.keys() {
+                        if id.card().kind == Kind::Asset
+                            && let Some((hit, _)) =
+                                self.activation_on(p, id, self.view.corp.credits)
+                            && usize::from(knowledge.copies(Some(list), id))
+                                > knowledge
+                                    .known_hq()
+                                    .chain(knowledge.depths().iter().flatten().copied())
+                                    .filter(|&seen| seen == id)
+                                    .count()
+                        {
+                            activated = activated.max(hit);
+                        }
+                    }
+                }
+            }
+        }
+        let raw = start + activated;
+        let score = if start > 0 && self.view.corp.deck > 0 {
+            start - self.net_guard(start) + self.score_exposure()
+        } else {
+            0
+        };
+        let end = self.turn_end_hit();
+        [end + score, end + raw - self.net_guard(raw)]
+            .into_iter()
+            .filter(|&hit| hit <= capacity)
+            .max()
+            .unwrap_or_default()
+    }
+
     /// Do not spend the remaining draw capacity after a nonwinning
     /// attack. A stopped run still enables a previous-run operation.
     pub(super) fn defend_net_reply(&self) -> Option<usize> {
@@ -168,8 +299,13 @@ impl Seat<'_> {
         }
         let ran = self.memory.runs.attempts() > 0 || r.successful_run;
         let reach = |clicks| self.grip_after_draws(hand, clicks);
-        if !self.net_exposed(reach(self.clicks - 1), ran)
-            || self.net_exposed(reach(self.clicks), ran)
+        let now = reach(self.clicks);
+        let later = reach(self.clicks - 1);
+        if later >= now || self.flatline_blocked() {
+            return None;
+        }
+        if later >= self.root_reply_reserve(now)
+            && (!self.net_exposed(later, ran) || self.net_exposed(now, ran))
         {
             return None;
         }

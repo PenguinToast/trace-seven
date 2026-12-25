@@ -136,6 +136,51 @@ fn delay_a_terminal_toll_until_after_jack_out_then_save_the_second_stop() {
 }
 
 #[test]
+fn tax_the_runner_before_spending_cards_to_end_the_run() {
+    for bank in [4, 9] {
+        let mut t = Office::new();
+        let gate = t.live("anoetic_void", "new");
+        let room = t.site(gate);
+        let toll = t.live("manegarm_skunkworks", &room);
+        t.put("off_the_books", &room);
+        t.add("hedge_fund");
+        t.add("palisade");
+        t.game.corp.credits = 5;
+        t.game.runner.clicks = 2;
+        t.game.runner.credits = bank;
+        t.game.active = Runner;
+        t.game.side = Runner;
+        t.game.phase = Phase::Action;
+        t.apply(Action::Run(room));
+        for _ in 0..32 {
+            if t.game.run.is_none() {
+                break;
+            }
+            if t.game.side == Corp {
+                let offer = t.pick();
+                if offer.trigger {
+                    assert_eq!(offer.card, t.handle(toll));
+                }
+                t.step();
+            } else {
+                let v = t.observe();
+                let i = v
+                    .offers
+                    .iter()
+                    .position(|a| a.kind == "continue" || a.mode.as_deref() == Some("pay"))
+                    .unwrap_or_default();
+                let action = t.game.actions()[i].clone();
+                t.apply(action);
+            }
+        }
+        assert!(t.game.run.is_none());
+        assert!(t.game.successful.is_empty());
+        assert_eq!(t.game.corp.credits, if bank < 5 { 5 } else { 3 });
+        assert_eq!(t.game.runner.credits, 4);
+    }
+}
+
+#[test]
 fn require_two_expendable_cards_and_the_activation_budget_before_revealing_the_gate() {
     for (spare, bank) in [(false, 30), (true, 1), (true, 2)] {
         let mut t = Office::new();
@@ -510,4 +555,21 @@ fn price_success_damage_and_contests_where_they_defend_a_prize() {
     assert_eq!(price(&t, "hokusai_grid", "hq"), 0);
     t.put("caprice_nisei", "rd");
     assert_eq!(price(&t, "caprice_nisei", &room), 0);
+}
+
+#[test]
+fn use_a_local_steal_price_or_funded_trace_to_cover_exposed_hq() {
+    for name in ["red_herrings", "ash_2x3zb9cy"] {
+        let mut t = Office::new();
+        t.game.corp.credits = 14;
+        t.game.corp.clicks = 1;
+        t.game.runner.credits = 1;
+        t.game.runner.points = t.game.goal - 1;
+        let support = t.add(name);
+        assert_ne!(t.pick().server.as_deref(), Some("hq"));
+        t.add("send_a_message");
+        let handle = t.handle(support);
+        assert_eq!(t.act().card, handle, "{name}");
+        assert_eq!(t.site(support), "hq");
+    }
 }

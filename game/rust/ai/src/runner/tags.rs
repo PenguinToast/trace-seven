@@ -93,6 +93,12 @@ impl Seat<'_> {
         self.swap_threat(tags) == Some(true)
     }
 
+    /// Quoted even while untagged, using the same identity face and
+    /// hardware modifiers as the Corp's basic action.
+    pub(super) fn forecast_trash_fee(&self) -> i64 {
+        self.view.runner.trash_resource_price.unwrap_or(2)
+    }
+
     /// Do not pay for a partial clear that leaves resources exposed
     /// unless the payment itself shrinks a credible punishment.
     pub(super) fn open_tag_priority(&self, tags: i64) -> Option<i64> {
@@ -103,11 +109,32 @@ impl Seat<'_> {
         if tags > 1 && self.clicks_to_clear_tags(tags, self.credits) > self.clicks {
             return Some(20);
         }
+        (!self.tags_cost_capital(tags)).then_some(10)
+    }
+
+    pub(super) fn tags_cost_capital(&self, tags: i64) -> bool {
         // A resource in the grip cannot be trashed. Keep paying to
         // protect installed capital, but do not sacrifice tempo simply
         // to save a cheap utility card that costs the Corp a click and
         // credits to remove.
+        let fee = self.forecast_trash_fee();
         let exposed = self.rig().any(|p| {
+            if let Some(net) = self.resource_denial(p, fee) {
+                return net > 0;
+            }
+            if !p.suppressed
+                && printed(p).is_some_and(|c| c.kind == Kind::Resource)
+                && rules(p).is_some_and(|d| {
+                    matches!(
+                        d.alternative_breach,
+                        Some(trace7_rules::cards::AlternativeBreach::GainFirstChosen(1..))
+                    )
+                })
+            {
+                // A cheap installation can fund a run every turn.
+                // Losing it also forfeits the subsequent assignments.
+                return true;
+            }
             printed(p).is_some_and(|c| {
                 c.kind == Kind::Resource
                     && i64::from(c.cost.unwrap_or_default()) + p.counters.credit
@@ -118,146 +145,7 @@ impl Seat<'_> {
             .hand
             .iter()
             .any(|p| rules(p).is_some_and(|d| d.requires_untagged()));
-        (!exposed && !restricted).then_some(10)
-    }
-
-    // Some decks attack the size of R&D by spending clicks while
-    // tagged. Protection and a dependable tag make the engine repeatable.
-    fn tagged_mill(d: &Definition) -> bool {
-        use trace7_rules::cards::ability::Requirement;
-        d.abilities.iter().any(|a| {
-            matches!(a.cost, Cost::Click(1))
-                && !a.once
-                && a.extra.is_none()
-                && a.requirement == Some(Requirement::Tagged)
-                && matches!(a.effects(), [Effect::TrashTopRd])
-        })
-    }
-
-    fn mill_installed(&self) -> bool {
-        self.rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
-            .any(Self::tagged_mill)
-    }
-
-    fn end_tag(id: PrintId) -> bool {
-        use trace7_rules::cards::{Event, effects};
-        id.card().kind == Kind::Resource
-            && effects(id, Event::DelayedTurnEnd).any(|e| matches!(e, Effect::Tag(1..)))
-    }
-
-    pub(super) fn mill_install(&self, id: PrintId, d: &Definition) -> Option<i64> {
-        if self.level != ARCHITECT || id.card().kind != Kind::Resource {
-            return None;
-        }
-        let permanent = d.modifiers.contains(&Modifier::AlwaysTagged);
-        let protect = d.modifiers.iter().any(|m| {
-            matches!(
-                m,
-                Modifier::ProtectOtherResources | Modifier::ResourceTrashCredits(1..)
-            )
-        });
-        let source = |p| {
-            definition(p).is_some_and(|d| d.modifiers.contains(&Modifier::AlwaysTagged))
-                || Self::end_tag(p)
-        };
-        if Self::tagged_mill(d) {
-            return (self.view.runner.tagged()
-                || self.rig().chain(self.hand).filter_map(|p| p.id).any(source)
-                || self.own.is_some_and(|l| l.keys().copied().any(source)))
-            .then_some(150);
-        }
-        if !permanent && !protect && !Self::end_tag(id) {
-            return None;
-        }
-        let ready =
-            self.mill_installed() || self.hand.iter().filter_map(rules).any(Self::tagged_mill);
-        if !ready
-            && (permanent
-                || !self.own.is_some_and(|l| {
-                    l.keys()
-                        .copied()
-                        .filter_map(definition)
-                        .any(Self::tagged_mill)
-                }))
-        {
-            return None;
-        }
-        Some(if protect { 140 } else { 130 })
-    }
-
-    pub(super) fn enables_mill(&self, cash: i64) -> bool {
-        use trace7_rules::cards::Condition;
-        self.level == ARCHITECT
-            && self.view.central_runs.is_empty()
-            && self.hand.iter().filter_map(|p| p.id).any(|id| {
-                id.card().kind == Kind::Resource
-                    && cash >= i64::from(id.card().cost.unwrap_or_default())
-                    && definition(id).is_some_and(|d| {
-                        Self::tagged_mill(d)
-                            && self.mill_install(id, d).is_some()
-                            && d.first_unmet(false, |c| !matches!(c, Condition::AnyCentral(_)))
-                                .is_some()
-                    })
-            })
-            && !self.mill_installed()
-    }
-
-    /// Both players draw, even if the Runner's draw is capped. Drawing
-    /// past R&D wins now. Emptying it threatens the next mandatory draw.
-    pub(crate) fn shared_draw(&self, d: &Definition) -> Option<i64> {
-        let [Effect::DrawTogether(n)] = d.play else {
-            return None;
-        };
-        if self.level != ARCHITECT {
-            return None;
-        }
-        let n = i64::from(*n);
-        let deck = self.view.corp.deck;
-        let r = &self.view.runner;
-        let draw = n.min(r.deck).min(r.draw_limit.map_or(n, |cap| cap as i64));
-        Some(if deck < n {
-            500
-        } else if deck == n {
-            460
-        } else if self.mill_installed() && r.tagged()
-            || draw >= 3 && self.hand.len() as i64 <= r.limit
-        {
-            // The first-action window closes with even a basic draw.
-            // Three fresh cards replace the event and two basic clicks.
-            153
-        } else {
-            0
-        })
-    }
-
-    pub(super) fn mill_action(&self, a: &Offer) -> Option<i64> {
-        let ability = a.direct_ability()?;
-        if self.level != ARCHITECT
-            || !matches!(ability.effects(), [Effect::TrashTopRd])
-            || ability.cost.clicks() != Some(1)
-        {
-            return None;
-        }
-        let d = rules(a)?;
-        let deck = self.view.corp.deck;
-        if deck <= 0 {
-            return Some(-1);
-        }
-        if Self::tagged_mill(d) {
-            if deck <= self.clicks {
-                return Some(460);
-            }
-            let tags = self.view.runner.tags;
-            if !self.fatal_tag_swap(tags)
-                && self.tag_damage_at(tags, true) <= self.hand.len() as i64
-            {
-                return Some(124);
-            }
-            return Some(0);
-        }
-        Some(if deck == 1 { 400 } else { 61 })
+        exposed || restricted
     }
 
     fn exposes_point(&self, tags: i64) -> bool {
@@ -279,7 +167,7 @@ impl Seat<'_> {
         if self.view.runner.always_tagged {
             return self.tag_damage_at(tags, true) == self.tag_damage_at(0, true);
         }
-        self.mill_installed()
+        (self.mill_installed() || self.view.runner.tagged() && self.mill_this_turn())
             && self.swap_threat(tags).is_none()
             && self.tag_damage_at(tags, true) == 0
     }
@@ -340,7 +228,7 @@ impl Seat<'_> {
         danger
     }
 
-    fn tag_has_reply(&self, tags: i64) -> bool {
+    pub(super) fn tag_has_reply(&self, tags: i64) -> bool {
         self.memory.knowledge.tag_plan(self.opponent)
             || self.tagged_score_damage() > 0
             || self.swap_threat(tags).is_some()

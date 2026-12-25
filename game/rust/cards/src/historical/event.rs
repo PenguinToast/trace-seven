@@ -1,6 +1,7 @@
 use crate::behavior::{
     Branch, Choice, Count, Damage, Decision, Label as Answer, Price, Prompt, RevealBy, when,
 };
+use crate::economy::RunnerCards;
 use crate::selection::RunInstruction as Instruction;
 use crate::selection::batch::{GripCards, Movement};
 use crate::selection::{GripInstall, Instead, RunnerPile, ToGrip};
@@ -948,17 +949,17 @@ pub(crate) const CARDS: crate::Definitions = &[
         "office_supplies",
         &Definition {
             modifiers: &[Modifier::LinkDiscount(1)],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Choose(Choice {
-                    side: Side::Runner,
-                    prompt: Prompt::Source,
-                    yes: Branch::new(Answer::Choice(Number("Gain {0} credits", 4)), |g| {
-                        g.queue(&[Effect::Gain(4)])
-                    }),
-                    no: Branch::new(Answer::Choice(Number("Draw {0} cards", 4)), |g| {
-                        g.queue(&[Effect::Draw(4)])
-                    }),
-                })
+            triggers: &[crate::Trigger::optional(Event::Played, || Choice {
+                side: Side::Runner,
+                prompt: Prompt::Source,
+                yes: Branch::steps(
+                    Answer::Choice(Number("Gain {0} credits", 4)),
+                    &[Effect::Gain(4)],
+                ),
+                no: Branch::steps(
+                    Answer::Choice(Number("Draw {0} cards", 4)),
+                    &[Effect::Draw(4)],
+                ),
             })],
             ..Definition::EMPTY
         },
@@ -1654,9 +1655,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "calling_in_favors",
         &Definition {
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.gain(Side::Runner, g.count(Count::Connections)))
-            })],
+            triggers: &[RunnerCards::Connections.on_play(0)],
             ..Definition::EMPTY
         },
     ),
@@ -1727,9 +1726,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[
                 on(Event::Played, Effect::Draw(1)),
-                when(Event::Played, |_| {
-                    Decision::Apply(|g| g.gain(Side::Runner, g.count(Count::CopiesInHeap)))
-                }),
+                RunnerCards::CopiesInHeap.on_play(0),
             ],
             ..Definition::EMPTY
         },
@@ -1854,9 +1851,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "notoriety",
         &Definition {
             requires: &[Condition::AllCentrals],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.add_to_score(Side::Runner, 1))
-            })],
+            triggers: &[crate::combat::Instruction::AddToScore(Side::Runner, 1).on(Event::Played)],
             ..Definition::EMPTY
         },
     ),
@@ -1871,9 +1866,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "power_nap",
         &Definition {
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.gain(Side::Runner, 2 + g.count(Count::DoublesInHeap)))
-            })],
+            triggers: &[RunnerCards::DoublesInHeap.on_play(2)],
             ..Definition::EMPTY
         },
     ),

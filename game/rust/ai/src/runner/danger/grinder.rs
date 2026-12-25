@@ -5,43 +5,45 @@ use crate::prizes::SiteTax;
 use trace7_rules::cards::{Event, effects};
 
 impl Seat<'_> {
-    /// An active trash reaction sees its own removal. A hidden copy
-    /// reached through a central is never counted as a live observer.
-    pub(crate) fn observer_trash_hit(id: PrintId) -> usize {
-        effects(id, Event::CorpCardTrashedByRunner)
-            .map(|effect| match effect {
-                Effect::Damage(_, n) => n as usize,
-                _ => 0,
+    /// The installed-only reaction spends a turn limit shared by copies.
+    /// Each active observer, including the one removed, sees the trash.
+    pub(crate) fn observer_trash_hit(id: PrintId, first_installed: bool) -> usize {
+        let rows = effects(id, Event::CorpCardTrashedByRunner);
+        let first = first_installed.then(|| effects(id, Event::FirstInstalledCorpTrash));
+        rows.chain(first.into_iter().flatten())
+            .filter_map(|e| match e {
+                Effect::Damage(_, n) => Some(n as usize),
+                _ => None,
             })
             .sum()
     }
 
-    fn trash_hits(&self) -> usize {
+    pub(in crate::runner) fn trash_hits(&self, installed: bool) -> usize {
         self.view
             .servers
             .iter()
             .flat_map(|s| &s.root)
             .filter(|p| p.rezzed && !p.suppressed)
-            .filter_map(|p| p.id)
-            .map(Self::observer_trash_hit)
+            .filter_map(|p| {
+                let first = installed && !p.used.first().copied().unwrap_or(false);
+                Some(Self::observer_trash_hit(p.id?, first))
+            })
             .sum()
     }
 
     pub(crate) fn anti_retaliation(&self, card: &Seen, installed: bool, grip: i64) -> Option<i64> {
-        if self.level != ARCHITECT || self.opponent.is_none() {
+        if self.level != ARCHITECT || self.finale() {
+            // Finale collection can draw before damage. That branch
+            // quotes the same observers with its own grip at resolution.
             return None;
         }
-        let damage = self.trash_hits()
-            + if installed {
-                self.installed_trash_damage()
-            } else {
-                0
-            };
-        if damage as i64 > grip && !self.flatline_blocked() {
+        let hits = self.trash_hits(installed) as i64;
+        if hits > grip && !self.flatline_blocked() {
             return Some(-60);
         }
+        self.opponent?;
         (installed && self.activated_hit(card).is_some()
-            || Self::observer_trash_hit(card.print()?) > 0)
+            || Self::observer_trash_hit(card.print()?, !installed || hits == 0 || hits < grip) > 0)
             .then_some(145)
     }
 

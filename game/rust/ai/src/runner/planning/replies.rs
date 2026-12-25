@@ -28,11 +28,10 @@ impl Upgrade {
         let mut data = Self::default();
         let d = rules(card)?;
         data.trace = access_trace::restriction(card).unwrap_or_default();
+        data.discount = crate::income::root_discount(d);
         for m in d.modifiers {
-            match *m {
-                Modifier::RootRezDiscountHere(n) => data.discount += i64::from(n),
-                Modifier::TraceStrengthHere(n) => data.bonus += i64::from(n),
-                _ => (),
+            if let Modifier::TraceStrengthHere(n) = *m {
+                data.bonus += i64::from(n);
             }
         }
         Some(data)

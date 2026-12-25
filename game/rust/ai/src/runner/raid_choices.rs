@@ -161,7 +161,14 @@ impl Seat<'_> {
             }
             "choice" if self.view.focus.as_ref().is_some_and(opening::search) => {
                 let need = self.opening_breaker(raid)?;
-                return self.view.offers.iter().position(|a| class(a) == Some(need));
+                // Both answers to the later installation question refer to
+                // the tutored print. Only the selection asks for a class.
+                return self.view.offers.iter().position(|a| {
+                    matches!(a.kind, "select" | "choice")
+                        && a.answer.is_none()
+                        && !a.unselect
+                        && class(a) == Some(need)
+                });
             }
             "action" if self.view.run.is_none() && self.level == ARCHITECT => (),
             _ => return None,

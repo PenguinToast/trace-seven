@@ -18,7 +18,7 @@ pub use trace7_heist::{
     Contact as HeistContact, Ice as HeistIce, Job as HeistJob, opponent::Plan as HeistPlan,
 };
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct InstalledSystems {
     pub owned: [Vec<trace7_heist::System>; 2],
     pub spent: Vec<trace7_heist::System>,
@@ -28,7 +28,7 @@ pub struct InstalledSystems {
 
 /// Public objective of the current raid. This omits all hidden route and
 /// preparation data, including opponents' loadouts and deck registrations.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Raid {
     pub job: HeistJob,
     pub progress: u8,
@@ -122,7 +122,7 @@ impl PublicPool {
     }
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Observation {
     pub pool: PublicPool,
     pub restrictions: Vec<simulation::Restriction>,
@@ -185,7 +185,7 @@ pub struct DistinctActions {
 
 /// A run in progress has already paid the appropriate start costs.
 /// Surcharges here are priced for the next run on each server.
-#[derive(Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct Passage {
     /// The first HQ breach is spent on access, independently of runs begun
     /// or declared successful. Used for newly installed bonuses as well.
@@ -205,14 +205,14 @@ pub struct Passage {
 
 /// Quote a candidate print without exposing the actual defender.
 /// Only a public source and its current area of influence are retained.
-#[derive(Debug, Hash, PartialEq)]
+#[derive(Clone, Debug, Hash, PartialEq)]
 pub struct IceModifier {
     pub source: String,
     pub server: Option<String>,
     pub term: trace7_cards::rez::IceAdjustment,
 }
 
-#[derive(Debug, Hash, PartialEq)]
+#[derive(Clone, Debug, Hash, PartialEq)]
 pub struct RunCharge {
     pub server: String,
     pub credits: i64,
@@ -223,20 +223,21 @@ pub struct RunCharge {
 
 /// Public restrictions on future steals, independent of transcript retention.
 /// Denied titles were announced on reveal or on the Runner's own access.
-#[derive(Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct StealLimits {
     pub all: bool,
     pub outside_archives: bool,
     pub denied: Vec<PrintId>,
 }
 
-#[derive(Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct Player {
     /// Public terms that carry across layer projections and repeat runs.
     pub passage: Passage,
     /// The Runner can plan an action currently out of reach without
     /// guessing at the identity's active face or earlier turn rewards.
     pub remove_tag_price: Option<i64>,
+    pub trash_resource_price: Option<i64>,
     pub basic_draw_rewards: [i64; 2],
     /// Remaining turn allowance independent of the current stack size.
     pub draw_limit: Option<usize>,
@@ -271,6 +272,8 @@ pub struct Player {
     pub scored_this_turn: i64,
     /// Public prerequisite for responses to the previous Runner turn.
     pub last_successful_run: bool,
+    /// Public evidence of a launch during this Runner turn, even after an exit.
+    pub ran_this_turn: bool,
     /// At least one successful run so far, including remotes.
     pub successful_run: bool,
     /// Public continuous modifiers before a particular event's own discount.
@@ -278,6 +281,8 @@ pub struct Player {
     /// Corp-only turn history for advancement costs that depend on
     /// any installation from HQ, including installations of other cards.
     pub installed_hq: bool,
+    /// Corp-only first-install history, even if that copy has left play.
+    pub installed_any: bool,
     pub stolen_last_turn: i64,
     /// Remote names announced on successful steals, without card or slot data.
     pub stolen_from: Vec<String>,
@@ -344,7 +349,7 @@ impl Player {
     }
 }
 
-#[derive(Default, Debug, PartialEq)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub struct Trace {
     pub runner_first: bool,
     /// A visible operation can only affect an absent installed target.
@@ -360,7 +365,7 @@ pub struct Trace {
     pub runner: Option<i64>,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Psi {
     pub id: PrintId,
     pub uid: String,
@@ -370,7 +375,7 @@ pub struct Psi {
     pub limit: i64,
 }
 
-#[derive(Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct Server {
     /// Revealed upgrades whose effect survives access trash until this run ends.
     pub lingering: Vec<PrintId>,
@@ -463,7 +468,7 @@ pub struct Card {
     /// Cards placed on a host without being installed. A facedown back
     /// preserves the slot, but only an authorized seat gets the print.
     pub held: Box<[Card]>,
-    /// Runner-only, inactive faceup programs eligible to be installed
+    /// Runner-only, inactive stored cards eligible to be installed
     /// from this host and their quoted prices. These are not in the rig.
     pub stored: Vec<(PrintId, i16)>,
     /// Inactive cards on this host, visible only to the controlling Runner.
@@ -526,7 +531,7 @@ pub struct Counters {
     pub advancement: i64,
 }
 
-#[derive(Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct Run {
     /// The resolved instruction can identify its source. Both share visibility.
     pub instruction: Option<trace7_cards::Run>,
@@ -569,7 +574,7 @@ pub struct Row {
 
 /// A quote can only use cards that the acting Runner can identify.
 /// Legality and funding are checked again after paying any sacrifice.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Recovery {
     pub card: String,
     pub credits: i64,
@@ -579,7 +584,7 @@ pub struct Recovery {
 
 /// The acting Corp can still identify the specific copies reserved for
 /// the current batch. The R&D remainder never identifies a deck card.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Sabotage {
     PickHq(crate::resource::Losses),
     FinishFromRd {
@@ -590,7 +595,7 @@ pub enum Sabotage {
 
 /// Additional rules terms belonging only to this legal choice. Row numbers
 /// always index the visible encounter. No engine handles cross this boundary.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Interaction {
     /// Offer visible to the seat paying for the additional effect.
     ThreatPurchase(trace7_cards::orders::ThreatOffer),
@@ -688,7 +693,7 @@ pub enum Interaction {
 
 /// What choosing this option would do, independent of its button label.
 /// Monetary and click amounts use the same fields as paid actions.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Toll {
     Pay,
     Spend,
@@ -738,7 +743,7 @@ pub enum IceRez {
 
 /// Terms of one offered rez, visible only to the acting Corp. No zone
 /// pointer, callback, or unfiltered copy crosses the observation boundary.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rez {
     /// Credits already available on other cards for this purchase.
     pub funding: i16,
@@ -758,9 +763,37 @@ pub struct Rez {
     pub with_ice: Option<i64>,
 }
 
+/// Alternatives whose ordinary offer does not identify the destination,
+/// payment source or exact benefit. All sources are visible handles.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Alternative {
+    CorpMode(&'static str),
+    Memory {
+        virus: i16,
+        chess: i16,
+        utility: i16,
+    },
+    IceSlot {
+        server: String,
+        position: usize,
+    },
+    Restrict(Option<&'static str>),
+    Bottom(bool),
+    Shuffle,
+    Branch(bool),
+    AccessTool {
+        source: String,
+        virus: bool,
+    },
+    KeepSub(usize),
+    DeclineCopies(String),
+    /// Local to the otherwise identical anonymous offers in this decision.
+    PrintCopy(usize),
+}
+
 /// A policy receives stable choice terms, independent of translated labels,
 /// display grouping, signed keys, playbacks, or guessed action positions.
-#[derive(Default, Debug, PartialEq)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub struct Offer {
     /// This one-credit allocation earns an unused installed reward in
     /// place of spending from the pool, without a known funding liability.
@@ -772,12 +805,20 @@ pub struct Offer {
     pub question: Option<trace7_cards::TurnQuestion>,
     /// Prior uses this turn, for private Corp action-refund planning only.
     pub prior_actions: usize,
+    /// Incremental loss at the next turn start from this Corp play.
+    pub denied_runner_clicks: Option<u8>,
     pub card_pick: bool,
     /// The printed cost when ordering currently available preventions.
     pub prevention_cost: Option<trace7_cards::prevention::Cost>,
     /// This offer would retract a prior pick from the active batch.
     pub unselect: bool,
     pub trigger: bool,
+    /// Distinguish instructions currently offered by one visible source.
+    /// Never expose an occurrence counter from a private window.
+    pub trigger_part: Option<(Option<trace7_cards::Event>, usize)>,
+    /// Public grantor and optional print-scoped ability on that source.
+    pub granted_by: Option<Box<(String, Option<usize>)>>,
+    pub alternative: Option<Box<Alternative>>,
     pub deck_position: Option<usize>,
     pub kind: &'static str,
     pub id: Option<PrintId>,

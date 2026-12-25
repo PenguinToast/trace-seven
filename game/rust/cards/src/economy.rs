@@ -34,6 +34,21 @@ impl Effect {
 }
 
 impl crate::behavior::Choice {
+    /// A free choice between two mutually exclusive benefits.
+    pub fn gain_or_draw(&self) -> Option<(i16, u8)> {
+        if [&self.yes, &self.no].iter().any(|b| {
+            !matches!(b.payment, crate::behavior::Payment::Ordinary)
+                || b.price.credits != 0
+                || b.price.clicks != 0
+        }) {
+            return None;
+        }
+        match (self.yes.instructions()?, self.no.instructions()?) {
+            ([Effect::Gain(n)], [Effect::Draw(d)]) => Some((*n, *d)),
+            _ => None,
+        }
+    }
+
     /// Read the legal branch, including any draw that resolves before the
     /// Corp chooses its losses. Do not speculate about unrelated effects
     /// or treat paid and compulsory choices as free optional benefits.
@@ -57,10 +72,36 @@ impl crate::behavior::Choice {
     }
 }
 
+/// Debit only the ordinary pool. A fixed debit requires the entire
+/// balance, whereas a per-tag transfer is capped by the current pool.
+#[derive(Clone, Copy, Debug)]
+pub enum Debit {
+    Exact(i16),
+    All,
+    TransferPerTag(i16),
+}
+
+impl Debit {
+    /// Amount lost by the Runner, then amount gained by the Corp.
+    pub fn quote(self, pool: i64, tags: i64) -> (i64, i64) {
+        let pool = pool.max(0);
+        match self {
+            Self::Exact(n) if pool >= i64::from(n) => (i64::from(n), 0),
+            Self::Exact(_) => (0, 0),
+            Self::All => (pool, 0),
+            Self::TransferPerTag(n) => {
+                let amount = tags.max(0).saturating_mul(i64::from(n)).min(pool);
+                (amount, amount)
+            }
+        }
+    }
+}
+
 /// A printed resource instruction. Both execution and planning read the
 /// same values, including the title of any newly created events.
 #[derive(Clone, Copy, Debug)]
 pub enum Income {
+    Debit(Debit),
     Variable(CreditRule),
     TurnStart(start::Payout),
     Transfer(Transfer),
@@ -95,6 +136,17 @@ impl Income {
 
     pub fn apply(self, g: &mut dyn Actions) -> Result {
         match self {
+            Self::Debit(rule) => {
+                let stats = g.context().stats;
+                let (loss, gain) =
+                    rule.quote(stats.runner_credits.into(), stats.effective_tags.into());
+                let debit = Effect::Corp(CorpEffect::LoseRunnerCredits(loss as i16));
+                match rule {
+                    Debit::Exact(_) if loss == 0 => Ok(()),
+                    Debit::TransferPerTag(_) => g.queue(&[debit, Effect::Gain(gain as i16)]),
+                    _ => g.queue(&[debit]),
+                }
+            }
             Self::Variable(rule) => rule.apply(g),
             Self::TurnStart(rule) => rule.apply(g),
             Self::Transfer(rule) => g.credit_transfer(rule),
@@ -124,6 +176,39 @@ impl Income {
     }
 }
 
+/// Counts available both during resolution and from the Runner's own
+/// heap and faceup rig. A card being played has not entered the heap.
+#[derive(Clone, Copy, Debug)]
+pub enum RunnerCards {
+    Connections,
+    DoublesInHeap,
+    CopiesInHeap,
+}
+
+impl RunnerCards {
+    pub fn count(
+        self,
+        source: Option<PrintId>,
+        heap: impl Iterator<Item = PrintId>,
+        rig: impl Iterator<Item = PrintId>,
+    ) -> usize {
+        match self {
+            Self::Connections => rig
+                .filter(|p| {
+                    p.card().kind == trace7_catalog::Kind::Resource
+                        && p.card().has_subtype("connection")
+                })
+                .count(),
+            Self::DoublesInHeap => heap.filter(|p| p.card().has_subtype("double")).count(),
+            Self::CopiesInHeap => heap.filter(|p| Some(*p) == source).count(),
+        }
+    }
+
+    pub(crate) const fn on_play(self, base: i16) -> crate::Trigger {
+        CreditRule::PerRunnerCard { base, cards: self }.on_play()
+    }
+}
+
 /// A variable credit change is priced when its instruction resolves. In
 /// particular, a loss following a gain uses the new pool, including reactions.
 #[derive(Clone, Copy, Debug)]
@@ -131,12 +216,37 @@ pub enum CreditRule {
     PerGripCard,
     LosePerGripCard,
     PerScoredTitle { base: i16 },
+    PerRunnerAgenda(i16),
+    PerArchiveType { base: i16, agenda_bonus: i16 },
+    PerRunnerCard { base: i16, cards: RunnerCards },
 }
 
 impl CreditRule {
+    pub fn runner_agenda_bonus(self, count: usize) -> i64 {
+        match self {
+            Self::PerRunnerAgenda(rate) => i64::from(rate) * count as i64,
+            _ => 0,
+        }
+    }
+
+    pub fn archive_bonus(self, counts: impl FnOnce() -> (usize, usize)) -> i64 {
+        let Self::PerArchiveType { agenda_bonus, .. } = self else {
+            return 0;
+        };
+        let (types, agendas) = counts();
+        types as i64
+            + if agendas > 0 {
+                i64::from(agenda_bonus)
+            } else {
+                0
+            }
+    }
+
     fn base(self) -> i64 {
         match self {
-            Self::PerScoredTitle { base } => i64::from(base),
+            Self::PerArchiveType { base, .. }
+            | Self::PerScoredTitle { base }
+            | Self::PerRunnerCard { base, .. } => i64::from(base),
             _ => 0,
         }
     }
@@ -146,6 +256,9 @@ impl CreditRule {
             Self::PerGripCard => grip,
             Self::LosePerGripCard => -grip.min(pool.max(0)),
             Self::PerScoredTitle { .. } => titles(),
+            Self::PerArchiveType { .. } | Self::PerRunnerCard { .. } | Self::PerRunnerAgenda(_) => {
+                0
+            }
         }
     }
 
@@ -154,8 +267,18 @@ impl CreditRule {
     }
 
     pub fn apply(self, g: &mut dyn Actions) -> Result {
+        if let Self::PerRunnerCard { base, cards } = self {
+            return g.gain(Side::Runner, base + g.count(Count::RunnerCards(cards)));
+        }
         let stats = g.context().stats;
         let amount = self.base()
+            + self.runner_agenda_bonus(g.count(Count::RunnerAgendas) as usize)
+            + self.archive_bonus(|| {
+                (
+                    g.count(Count::FaceupArchiveTypes) as usize,
+                    g.count(Count::FaceupAgendas) as usize,
+                )
+            })
             + self.adjustment(stats.grip as i64, stats.corp_credits.into(), || {
                 g.count(Count::DistinctScoredTitles(Side::Corp)).into()
             });
@@ -257,6 +380,46 @@ impl Economy {
 }
 
 impl Definition {
+    /// Credits and changes to the Runner's next turn on each free
+    /// answer. Both branches are available to the Corp when played.
+    pub fn corp_credit_clicks(&self) -> Option<[(i16, i16); 2]> {
+        let crate::TriggerCallback::Optional(choose) = self.binding(Event::Played)? else {
+            return None;
+        };
+        let choice = choose();
+        if choice.side != Side::Corp || !self.play.is_empty() || self.triggers.len() != 1 {
+            return None;
+        }
+        let terms = |b: &crate::behavior::Branch| {
+            if !matches!(b.payment, crate::behavior::Payment::Ordinary)
+                || b.price.credits != 0
+                || b.price.clicks != 0
+            {
+                return None;
+            }
+            match b.instructions()? {
+                [
+                    Effect::Gain(n),
+                    Effect::Corp(CorpEffect::NextActions(delta)),
+                ] => Some((*n, *delta)),
+                _ => None,
+            }
+        };
+        Some([terms(&choice.yes)?, terms(&choice.no)?])
+    }
+
+    /// The Runner can choose exactly one of these free answers, in order.
+    pub fn runner_gain_or_draw(&self) -> Option<(i16, u8)> {
+        let crate::TriggerCallback::Optional(choose) = self.binding(Event::Played)? else {
+            return None;
+        };
+        let choice = choose();
+        if choice.side != Side::Runner || !self.play.is_empty() || self.triggers.len() != 1 {
+            return None;
+        }
+        choice.gain_or_draw()
+    }
+
     pub fn play_income(&self) -> impl Iterator<Item = Income> + '_ {
         self.income_on(Event::Played)
     }
@@ -300,11 +463,20 @@ impl Definition {
 
     pub fn play_economy(&self) -> Economy {
         let mut out = Economy::instructions(self.play);
+        if let Some([(a, _), (b, _)]) = self.corp_credit_clicks() {
+            out.credits += i64::from(a.min(b));
+        }
         // Some gains precede a conditional loss or an opponent's choice.
         // Only the printed payment to the active player is guaranteed.
         for t in self.triggers.iter().filter(|t| t.on == Event::Played) {
-            if let Some(n) = t.effect(None).and_then(|step| step.credit_gain()) {
-                out.credits += i64::from(n);
+            match t.effect(None) {
+                // A new hand is not additional cards in the current one.
+                Some(Effect::ShuffleHandAndDiscard) => out.follow_up = FollowUp::Other,
+                Some(Effect::Draw(n)) if out.follow_up == FollowUp::None => {
+                    out.draw += i64::from(n);
+                }
+                Some(step) => out.credits += i64::from(step.credit_gain().unwrap_or(0)),
+                None => {}
             }
             if let Some(crate::TriggerCallback::Income(instruction)) = t.body.callback() {
                 match instruction {
@@ -312,7 +484,8 @@ impl Definition {
                         out.credits += rule.base();
                         out.variable = Some(rule);
                     }
-                    Income::TurnStart(_)
+                    Income::Debit(_)
+                    | Income::TurnStart(_)
                     | Income::Accumulate(_)
                     | Income::Transfer(_)
                     | Income::Advancement(_)
@@ -371,6 +544,18 @@ pub fn distinct_titles(prints: impl Iterator<Item = PrintId>) -> usize {
         .map(|id| id.card().title.as_str())
         .collect::<std::collections::HashSet<_>>()
         .len()
+}
+
+/// Count distinct kinds and agenda copies among faceup Archives cards.
+pub fn archive_counts(faceup: impl Iterator<Item = PrintId>) -> (usize, usize) {
+    let mut kinds = 0u16;
+    let mut agendas = 0;
+    for id in faceup {
+        let kind = id.card().kind;
+        kinds |= 1 << kind as u8;
+        agendas += usize::from(kind == trace7_catalog::Kind::Agenda);
+    }
+    (kinds.count_ones() as usize, agendas)
 }
 
 /// A printed source of credits for repeated activation planning. The

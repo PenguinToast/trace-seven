@@ -2,17 +2,9 @@
 //! defenses. Each possible layout has probability mass once, irrespective
 //! of the number of affordable answers available to the Corp.
 use super::*;
+use crate::runner::setup::run_boost;
 use horizon::layers::{assignments, defense};
-use trace7_rules::cards::{Event, effects, selection::RunBoost};
-
-fn bonus(id: PrintId) -> Option<i64> {
-    effects(id, Event::RunStarted).find_map(|fx| match fx {
-        Effect::Runner(RunnerEffect::RunBoost(RunBoost::Strength(amount))) => {
-            Some(i64::from(amount))
-        }
-        _ => None,
-    })
-}
+use trace7_rules::cards::{Event, effects};
 
 struct Commitment {
     tool: Seen,
@@ -66,7 +58,7 @@ impl Seat<'_> {
             self.view
                 .run
                 .is_none()
-                .then(|| installed().find_map(|p| bonus(p.id?)))
+                .then(|| installed().find_map(|p| run_boost(p.id?)))
                 .flatten()
         }) else {
             return vec![];
@@ -103,7 +95,7 @@ impl Seat<'_> {
 
     pub(in crate::runner) fn choose_boost(&self) -> Option<usize> {
         let run = self.view.run.as_ref()?;
-        let amount = bonus(self.view.focus.as_ref()?.id?)?;
+        let amount = run_boost(self.view.focus.as_ref()?.id?)?;
         let site = self.server(&run.server);
         let attack = Attack {
             value: 0,
@@ -180,8 +172,19 @@ impl Seat<'_> {
                                     Some(entry),
                                 )
                                 .filter(|p| !p.pending_install)
-                                .as_ref()
-                                .map(&offer);
+                                .map(|mut path| {
+                                    // Money paid to reveal a layer cannot
+                                    // also fund a hidden upgrade at arrival.
+                                    let paid = reply
+                                        .iter()
+                                        .filter(|p| {
+                                            site.ice.iter().any(|q| q.uid == p.uid && !q.rezzed)
+                                        })
+                                        .map(|p| (defense::fee(p) + attack.tax).max(0))
+                                        .sum::<i64>();
+                                    path.corp_credits = (path.corp_credits - paid).max(0);
+                                    offer(&path)
+                                });
                             if worlds.len() > 1 {
                                 quoted.push((reply, score));
                             }

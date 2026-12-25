@@ -95,7 +95,11 @@ fn candidates(v: &Observation, first: usize, scores: &[f64], width: usize) -> Ve
                 .then_some(i)
         })
         .collect();
-    ranked.sort_by(|&i, &j| scores[j].total_cmp(&scores[i]));
+    ranked.sort_by(|&i, &j| {
+        scores[j]
+            .total_cmp(&scores[i])
+            .then_with(|| trace7_ai::compare_offers(v, &v.offers[i], &v.offers[j]))
+    });
     if v.side == Side::Corp {
         out.extend(ranked.into_iter().take(width - 1));
         return out;

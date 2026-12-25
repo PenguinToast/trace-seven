@@ -90,7 +90,7 @@ impl Seat<'_> {
         let Some(raid) = self.view.heist.as_ref().filter(|_| self.finale()) else {
             return false;
         };
-        let damage = self.installed_trash_damage();
+        let damage = self.trash_hits(true);
         let drawn: usize = raid
             .boons
             .iter()
@@ -100,22 +100,6 @@ impl Seat<'_> {
             })
             .sum();
         damage > self.hand.len() + drawn.min(self.view.runner.deck as usize)
-    }
-
-    pub(super) fn installed_trash_damage(&self) -> usize {
-        use trace7_rules::cards::{Event, effects};
-        self.view
-            .servers
-            .iter()
-            .flat_map(|s| &s.root)
-            .filter(|f| f.rezzed && !f.suppressed && !f.used.first().is_some_and(|used| *used))
-            .filter_map(|f| f.id)
-            .flat_map(|id| effects(id, Event::FirstInstalledCorpTrash))
-            .filter_map(|fx| match fx {
-                Effect::Damage(_, n) => Some(n as usize),
-                _ => None,
-            })
-            .sum()
     }
 
     /// When a known plan threatens core damage, surviving the immediate
@@ -274,7 +258,7 @@ impl Seat<'_> {
                 !a.early_answer
                     && !a.secondary
                     && !a.play_warning
-                    && economy::Income::from_offer(a).is_some_and(|e| e.draw > 1)
+                    && economy::Income::from_offer(self, a).is_some_and(|e| e.draw > 1)
             })
             .or_else(|| {
                 offers

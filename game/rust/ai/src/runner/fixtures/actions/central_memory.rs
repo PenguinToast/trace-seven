@@ -489,3 +489,24 @@ fn price_and_buy_the_added_rd_card_using_only_remembered_positions() {
     }
     assert!(ranks[2] > ranks[1] && ranks[1] > ranks[0], "{ranks:?}");
 }
+
+#[test]
+fn expiring_removal_empties_hq_instead_of_leaving_unpriced_ice() {
+    for wide in [true, false] {
+        let mut p = access_position(json!({
+            "runner":{"credits":12,"hand":["demolition_run"]},
+            "corp":{"hand":["ice_wall","viper","hedge_fund"]},
+            "rig": if wide { vec!["hq_interface","hq_interface"] } else {vec![]}
+        }));
+        let via = id("demolition_run").ok();
+        let found = quote(&p, "hq", via) - quote(&p, "hq", None);
+        if wide {
+            assert!(found > 350, "{found}");
+            assert_eq!(p.step().id, via);
+            settle(&mut p);
+            assert!(p.game.corp.hand.is_empty());
+        } else {
+            assert!(found < 250, "{found}");
+        }
+    }
+}

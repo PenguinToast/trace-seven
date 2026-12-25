@@ -442,3 +442,35 @@ fn denying_a_usable_income_source_can_close_the_scoring_window() {
         assert_eq!(seat.scoring_denial(source) > 0., !iced);
     }
 }
+
+#[test]
+fn a_protected_room_and_one_discounted_double_can_close_from_hq() {
+    let mut t = board(
+        json!([
+            {"id":"remote1","root":[{"id":"synchrocyclotron","rezzed":true}]},
+            {"id":"remote2","ice":["ice_wall"],"root":["nico_campaign"]},
+            {"id":"remote3","ice":["ice_wall"],"root":["nico_campaign"]},
+            {"id":"remote4","ice":["ice_wall"]}
+        ]),
+        6,
+        &[
+            ("synchrocyclotron", 1),
+            ("nico_campaign", 2),
+            ("ice_wall", 3),
+            ("offworld_office", 3),
+            ("flood_the_market", 3),
+        ],
+    );
+    let mut v = t.observe();
+    t.memory
+        .knowledge
+        .remember_public(&["offworld_office"], &["flood_the_market"]);
+    v.corp.hand_size = 1;
+    let room = root(&v, "remote1");
+    for active in [true, false] {
+        v.servers[room].root[0].suppressed = !active;
+        let seat = read(&t, &v);
+        assert_eq!(seat.fast_window().1.ready > 0., active);
+        assert_eq!(seat.scoring_denial(&v.servers[room].root[0]) > 0., active);
+    }
+}

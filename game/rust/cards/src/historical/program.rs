@@ -1420,14 +1420,18 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "bankroll",
         &Definition {
-            triggers: &[when(Event::SuccessfulRun, |_| {
-                Decision::Choose(Choice {
-                    side: Side::Runner,
-                    prompt: Prompt::Message(Text::Nested("+{0}", "{0}₡", Some(1))),
-                    yes: Branch::new(SelectionLabel::Answer, |g| g.queue(&[Effect::Load(1)])),
-                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
-                })
-            })],
+            triggers: &[crate::Trigger::preview(
+                Event::SuccessfulRun,
+                crate::TurnQuestion::Instruction(Effect::Load(1)),
+                |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Text::Nested("+{0}", "{0}₡", Some(1))),
+                        yes: Branch::new(SelectionLabel::Answer, |g| g.queue(&[Effect::Load(1)])),
+                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    })
+                },
+            )],
             abilities: &[crate::ability::cash_out(
                 Cost::TrashAndPay(0),
                 |p| Effect::Gain(p.credits),
@@ -1827,9 +1831,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "lamprey",
         &Definition {
             triggers: &[
-                when(Event::SuccessfulHq, |_| {
-                    Decision::Apply(|g| g.gain(Side::Corp, -1))
-                }),
+                on(Event::SuccessfulHq, Effect::GainFor(Side::Corp, -1)),
                 on(Event::Purged, Effect::TrashSelf),
             ],
             ..Definition::EMPTY

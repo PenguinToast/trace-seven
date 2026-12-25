@@ -350,6 +350,18 @@ impl Offer {
             self.question = Some(trace7_cards::TurnQuestion::Instruction(*effect));
         }
         if self.question.is_none()
+            && let Some((credits, cards)) = choice.gain_or_draw()
+        {
+            self.question = Some(trace7_cards::TurnQuestion::Instruction(
+                Effect::GainOrDraw {
+                    chooser: choice.side,
+                    credits,
+                    cards,
+                    both_if_tagged: false,
+                },
+            ));
+        }
+        if self.question.is_none()
             && [&choice.yes, &choice.no].iter().all(|b| {
                 matches!(b.payment, Payment::Ordinary)
                     && b.price.credits == 0
@@ -358,14 +370,6 @@ impl Offer {
         {
             use trace7_cards::{RunnerEffect, TurnQuestion};
             self.question = match (choice.yes.instructions(), choice.no.instructions()) {
-                (Some([Effect::Gain(credits)]), Some([Effect::Draw(cards)])) => {
-                    Some(TurnQuestion::Instruction(Effect::GainOrDraw {
-                        chooser: choice.side,
-                        credits: *credits,
-                        cards: *cards,
-                        both_if_tagged: false,
-                    }))
-                }
                 (Some([effect @ Effect::DrawFor(side, _)]), Some([])) if *side != choice.side => {
                     Some(TurnQuestion::Instruction(*effect))
                 }
@@ -474,6 +478,8 @@ impl Offer {
                     )
                 {
                     self.mode(id.name());
+                } else {
+                    self.alternative = Some(Box::new(Alternative::CorpMode(id.name())));
                 }
             }
             Subroutine(i) => {
@@ -579,7 +585,28 @@ impl Offer {
             Done => self.mode("done"),
             Decline => self.mode("decline"),
             Revealed(uid) => self.anonymous(g, *uid, None),
-            _ => {}
+            IceSlot { server, position } => {
+                self.alternative = Some(Box::new(Alternative::IceSlot {
+                    server: server.clone(),
+                    position: *position,
+                }))
+            }
+            Memory {
+                virus,
+                chess,
+                utility,
+            } => {
+                self.alternative = Some(Box::new(Alternative::Memory {
+                    virus: *virus,
+                    chess: *chess,
+                    utility: *utility,
+                }))
+            }
+            Restrict(class) => {
+                self.alternative = Some(Box::new(Alternative::Restrict(class.subtype())))
+            }
+            Bottom(bottom) => self.alternative = Some(Box::new(Alternative::Bottom(*bottom))),
+            Shuffle => self.alternative = Some(Box::new(Alternative::Shuffle)),
         }
     }
 

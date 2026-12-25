@@ -138,7 +138,7 @@ impl Seat<'_> {
         Some(50 + i64::from(saved))
     }
 
-    fn hosted_event_value(&self, id: PrintId) -> i64 {
+    pub(super) fn hosted_event_value(&self, id: PrintId) -> i64 {
         let gain = definition(id).map_or(0, |d| d.play_economy().credits);
         if gain > 0 {
             100 + gain
@@ -169,7 +169,8 @@ impl Seat<'_> {
         } else if held().any(|other| other == id) {
             1
         } else if definition(id)
-            .is_some_and(|d| d.play.iter().any(|e| matches!(e, Effect::GainClicks(2..))))
+            .and_then(|d| self.operation_clicks(d))
+            .is_some_and(|n| n > 1)
         {
             if agenda && self.credits >= i64::from(p.cost.unwrap_or(0)) + 3 {
                 16

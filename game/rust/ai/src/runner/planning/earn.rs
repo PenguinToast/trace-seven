@@ -127,7 +127,7 @@ impl Seat<'_> {
                         _ => {}
                     }
                 }
-                return Some((Supply::Event(Income::from_offer(a)?), 1));
+                return Some((Supply::Event(Income::from_offer(self, a)?), 1));
             }
             "ability" => {}
             _ => return None,
@@ -135,14 +135,7 @@ impl Seat<'_> {
         let source = self
             .rig()
             .find(|p| Some(&p.uid) == a.card.as_ref() && !p.suppressed)?;
-        let mut abilities = rules(source)?.abilities.iter().filter(|ability| {
-            ability.mode.and_then(|m| m.id) == a.ability_mode
-                && ability.mode.and_then(|m| m.order) == a.ability_order
-        });
-        let ability = abilities.next()?;
-        if abilities.next().is_some() {
-            return None;
-        }
+        let ability = a.direct_ability()?;
         let uses = if ability.once { 1 } else { i64::MAX };
         if let Some(income) = self.paid_draw(a) {
             return Some((Supply::Ability(income), uses));

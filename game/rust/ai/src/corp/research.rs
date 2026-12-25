@@ -328,7 +328,7 @@ impl Seat<'_> {
                                 .get(i)
                                 .copied()
                                 .flatten()
-                                .is_none_or(|id| self.local_top_score(id, site, clicks, cash))
+                                .is_none_or(|id| self.top_score(id, site, clicks, cash).is_some())
                         }) {
                             return Some(285);
                         }
@@ -363,69 +363,42 @@ impl Seat<'_> {
                 .any(|p| score::local_placement(p, self.view.corp.installed_hq).is_some())
     }
 
-    /// A known agenda can skip HQ. That matters for local advancement
-    /// whose size depends on where the agenda was installed from.
-    pub(super) fn place_known_agenda(&self) -> Option<usize> {
-        if self.level != ARCHITECT || !self.placement_from_top() {
+    /// Within the known part of a legal look, compare funded completions
+    /// with the agenda we could score from hand or board. The actual
+    /// picker and destination menu reprice the same search after payment.
+    pub(super) fn place_known_agenda(&self, current: Option<&score::Line>) -> Option<usize> {
+        use trace7_rules::cards::Origin;
+        if self.level != ARCHITECT || self.memory.knowledge.declined_install(self.view.turn) {
             return None;
         }
-        let id = self.memory.knowledge.top()?;
-        let prize = id.card();
-        if prize.kind != Kind::Agenda
-            || prize.points?
-                <= self
-                    .hand
-                    .iter()
-                    .filter_map(|p| p.id?.card().points)
-                    .max()
-                    .unwrap_or_default()
-        {
-            return None;
-        }
-        let action = self.view.offers.iter().position(|a| {
-            a.kind == "ability" && a.id == self.view.corp.active_identity && legal(a)
-        })?;
-        let a = &self.view.offers[action];
-        self.view
-            .servers
-            .iter()
-            .any(|room| {
-                self.local_top_score(
-                    id,
-                    room,
-                    self.clicks - a.click_cost.max(1),
-                    self.credits - cost(a),
-                )
-            })
-            .then_some(action)
-    }
-
-    /// The identity grant and its subsequent look use the same budget.
-    /// Installing from R&D does not itself count as an install from HQ.
-    pub(super) fn local_top_score(
-        &self,
-        id: PrintId,
-        room: &Server,
-        clicks: i64,
-        cash: i64,
-    ) -> bool {
-        if id.card().kind != Kind::Agenda
-            || !remote(room)
-            || room.root.iter().any(agenda)
-            || self.blocks_same_turn_score(&id)
-        {
-            return false;
-        }
-        let discount = room
-            .root
-            .iter()
-            .filter(|p| p.rezzed)
-            .map(score::discount)
-            .sum();
-        let need = self.estimated_requirement(id, discount);
-        room.root.iter().any(|p| {
-            score::local_placement(p, self.view.corp.installed_hq)
-                .is_some_and(|quote| quote.finishes(need, clicks, cash))
+        let known = self.memory.knowledge.depths();
+        self.view.offers.iter().enumerate().find_map(|(index, a)| {
+            let [Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::Top(n))))] =
+                a.direct_ability()?.effects()
+            else {
+                return None;
+            };
+            if !legal(a) {
+                return None;
+            }
+            known
+                .iter()
+                .take(*n as usize)
+                .flatten()
+                .any(|&id| {
+                    self.scoring_rooms().any(|site| {
+                        self.top_score(
+                            id,
+                            site,
+                            self.clicks - a.click_cost.max(1),
+                            self.credits - cost(a),
+                        )
+                        .is_some_and(|(wins, quality)| {
+                            wins || current.is_none_or(|line| quality.0 > line.quality.0)
+                        })
+                    })
+                })
+                .then_some(index)
         })
     }
 

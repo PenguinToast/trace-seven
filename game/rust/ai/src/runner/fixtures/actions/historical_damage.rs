@@ -540,3 +540,118 @@ fn a_winning_exchange_threat_needs_a_tag_clear_even_at_full_grip() {
         }
     }
 }
+
+#[test]
+fn reserve_ambush_cover_after_both_grip_breaks_before_launching() {
+    // At three credits the Corp needs the encounter gain to arm Snare!.
+    for bank in [0, 3, 9] {
+        let mut p = access_position(json!({
+            "clicks":3,
+            "corp":{"credits":bank,"identity":"reboot_near_earth_hub_broadcast_center",
+                    "deck":["project_beale","project_beale","snare"]},
+            "runner":{"identity":"reboot_whizzard_master_gamer","credits":0,
+                      "hand":["liberated_account","career_fair","reboot_adjusted_chronotype"]},
+            "rig":[{"id":"medium","counters":{"virus":1}},"datasucker","reboot_faust"],
+            "servers":[{"id":"rd","ice":["pop_up_window","reboot_guard"]}]
+        }));
+        p.game.goal = 7;
+        p.opponent = registered("reboot-precon-22");
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        let s = Seat::new(&v, &p.memory, p.context());
+        let site = s.server("rd");
+        let after = s
+            .approach_cost(
+                "rd",
+                site.ice.iter(),
+                0,
+                3,
+                0,
+                Some(routes::Entry {
+                    event: None,
+                    clicks: 2,
+                    cash: 0,
+                    setup: Default::default(),
+                    pending_install: false,
+                }),
+            )
+            .unwrap();
+        assert_eq!(after.grip, 1);
+        assert_eq!(after.corp_credits, bank + 1);
+        assert_eq!(s.run("rd", 0) > 0, bank == 0);
+        if bank > 0 {
+            for _ in 0..2 {
+                assert_eq!(p.step().kind, "draw");
+                settle(&mut p);
+            }
+        }
+        assert_eq!(p.step().server.as_deref(), Some("rd"));
+        settle(&mut p);
+        assert!(claimed(&p, "project_beale"));
+        assert_eq!(p.game.runner.hand.len(), if bank > 0 { 3 } else { 1 });
+    }
+}
+
+#[test]
+fn preserve_draw_clicks_when_an_advanced_remote_can_fund_a_lethal_activation() {
+    let mut p = listed_position(
+        json!({
+            "clicks":2, "runner":{"credits":3,"hand":["fisk_investment_seminar"]},
+            "rig":["paparazzi","data_leak_reversal"],
+            "corp":{"identity":"jinteki_personal_evolution","credits":3},
+            "servers":[
+                {"id":"remote1", "root":[{"id":"house_of_knives","rezzed":false,
+                    "counters":{"advancement":3}}]},
+                {"id":"remote2","root":[{"id":"bio_ethics_association","rezzed":false}]},
+                {"id":"remote3","root":[{"id":"genetics_pavilion","rezzed":true}]}
+            ]
+        }),
+        &[
+            ("house_of_knives", 3),
+            ("bio_ethics_association", 3),
+            ("genetics_pavilion", 3),
+            ("hedge_fund", 8),
+            ("project_junebug", 2),
+        ],
+    );
+    let defend = |p: &Pilot| {
+        let v = p.observe();
+        let m = p.memory.observed(&v);
+        let s = Seat::new(&v, &m, p.context());
+        s.defend_net_reply().map(|i| v.offers[i].kind)
+    };
+    // The unknown installed asset must not count as a known hit.
+    assert_eq!(defend(&p), None);
+    p.opponent.insert(id("ronin").unwrap(), 3);
+    for _ in 0..2 {
+        assert_eq!(defend(&p), Some("draw"));
+        assert_eq!(p.step().kind, "draw");
+        settle(&mut p);
+    }
+    assert_eq!(p.game.runner.hand.len(), 3);
+}
+
+#[test]
+fn a_score_and_visible_start_hit_cannot_spend_the_same_grip_card() {
+    let mut p = listed_position(
+        json!({
+            "clicks":1, "runner":{"credits":0,"hand":["sure_gamble"]},
+            "rig":["paparazzi","data_leak_reversal"],
+            "corp":{"identity":"jinteki_personal_evolution","credits":3},
+            "servers":[
+                {"id":"remote1", "root":[{"id":"house_of_knives","rezzed":false,
+                    "counters":{"advancement":3}}]},
+                {"id":"remote2","root":[{"id":"bio_ethics_association","rezzed":true}]}
+            ]
+        }),
+        &[
+            ("house_of_knives", 3),
+            ("bio_ethics_association", 3),
+            ("hedge_fund", 8),
+            ("project_junebug", 2),
+        ],
+    );
+    assert_eq!(p.step().kind, "draw");
+    settle(&mut p);
+    assert_eq!(p.game.runner.hand.len(), 2);
+}

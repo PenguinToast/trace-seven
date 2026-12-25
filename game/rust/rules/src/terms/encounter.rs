@@ -41,7 +41,7 @@ impl BreakRate {
 /// calculation. Only the type of the identities changes at the seat boundary.
 pub type BreakTerms = BreakQuote<Uid, Option<Uid>, run::RowId>;
 
-#[derive(Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct BreakQuote<Source, Ice, Row> {
     pub counter_pump: Option<&'static str>,
     pub source: Source,

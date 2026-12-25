@@ -100,7 +100,12 @@ impl<'a> Budget<'a> {
             discount: 0,
             alternatives: 0,
             install,
-            income: seat.start_income() - removed.map_or(0, |root| seat.root_income(root)),
+            income: seat.start_income() - removed.map_or(0, |root| seat.root_income(root))
+                + if install {
+                    seat.first_install_income()
+                } else {
+                    0
+                },
             free,
             clicks: 3,
             unseen: (c.deck as usize
@@ -120,12 +125,14 @@ impl<'a> Budget<'a> {
                     .find_map(crate::corp::LocalPlacement::next_turn)
             },
         };
+        let mut double_discount = false;
         for s in &v.servers {
             for p in s
                 .root
                 .iter()
                 .filter(|p| p.rezzed && !p.suppressed && removed.is_none_or(|r| r.uid != p.uid))
             {
+                double_discount |= crate::corp::first_double_discount(p, true);
                 let discount = crate::corp::local_discount(p);
                 if install {
                     result.discount = result.discount.max(discount);
@@ -160,6 +167,11 @@ impl<'a> Budget<'a> {
                     amount_limit,
                     ..
                 }) => amount_limit.map_or(counters, |(n, _)| best.min(i64::from(n))),
+                // A local grid and a vacant room occupy different sites.
+                // Do not credit the extra room as well as the discount.
+                _ if crate::corp::protected_placement(d) => {
+                    seat.protected_roots(removed, install && result.discount == 0) as i64
+                }
                 _ => crate::corp::placement_count(d.play, !install).unwrap_or(0),
             };
             let income = match d.order_rule {
@@ -169,10 +181,7 @@ impl<'a> Budget<'a> {
                 },
                 _ => 0,
             };
-            let extra = match d.play {
-                [Effect::GainClicks(n)] => i64::from(*n),
-                _ => 0,
-            };
+            let extra = seat.operation_clicks(d).unwrap_or_default();
             if amount == 0 && extra == 0 && income == 0 {
                 continue;
             }
@@ -190,7 +199,11 @@ impl<'a> Budget<'a> {
                 income,
                 extra,
                 copies,
-                clicks: play_clicks(id),
+                clicks: if double_discount && face.has_subtype("double") {
+                    1
+                } else {
+                    play_clicks(id)
+                },
                 cost: i64::from(face.cost.unwrap_or(0)),
             });
         }
@@ -248,7 +261,8 @@ impl Seat<'_> {
                 && self.root_income(source) == 0
                 && !(source.rezzed
                     && !source.suppressed
-                    && rules(source).is_some_and(|d| self.tempo_asset(d)))
+                    && (crate::corp::first_double_discount(source, true)
+                        || rules(source).is_some_and(|d| self.tempo_asset(d))))
                 && crate::corp::LocalPlacement::next_turn(source).is_none())
         {
             return 0.;

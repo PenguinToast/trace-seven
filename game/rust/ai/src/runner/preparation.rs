@@ -99,27 +99,6 @@ impl Seat<'_> {
         let best = (0..scores.len()).rev().max_by_key(|&i| scores[i])?;
         let score = scores[best] / 10;
         let best = &offers[best];
-        // Spend a refill charge if this click gets more cards and leaves
-        // the proposed play affordable. Keep a rewarded basic draw.
-        let draw = if r.basic_draw_rewards == [0, 0] && self.basic_cards(1) == 1 {
-            offers
-                .iter()
-                .enumerate()
-                .find(|(i, a)| {
-                    scores[*i] > 0
-                        && !a.early_answer
-                        && !a.secondary
-                        && !a.play_warning
-                        && a.click_cost == 1
-                        && cost(a) + cost(best) <= self.credits
-                        && a.direct_ability().is_some_and(setup::draw_charge)
-                        && r.deck >= 2
-                        && r.draw_limit.is_none_or(|n| n >= 2)
-                })
-                .map_or(draw, |(i, _)| i)
-        } else {
-            draw
-        };
         if best.kind == "run" {
             // One run, even with several destinations, still leaves the
             // remaining clicks free. Draw now when the attack can wait.
@@ -227,7 +206,7 @@ impl Seat<'_> {
             if seen.contains(&id) || id.card().has_subtype("priority") {
                 continue;
             }
-            let payout = economy::Income::from_offer(a);
+            let payout = economy::Income::from_offer(self, a);
             if payout.as_ref().is_some_and(|e| e.draw > 0) {
                 continue;
             }
@@ -271,6 +250,24 @@ impl Seat<'_> {
         }
         if let Some(list) = self.opponent {
             let identity_damage = crate::tolls::retaliation(v.corp.active_identity, 0);
+            // A remote has only one asset/agenda slot. Treat advancement
+            // as evidence about that slot unless an upgrade could hold
+            // the counters instead, or a visible operation could have
+            // installed a nonadvanceable trap with those counters.
+            let advanced_content = placed > 0
+                && !v
+                    .corp
+                    .discard
+                    .iter()
+                    .any(|p| self.locked_counters(p) == Some(placed))
+                && !(site.root.iter().any(|p| {
+                    p.counters.advancement == 0
+                        && p.print().or_else(|| knowledge.known_root(&p.uid)).is_none()
+                }) && list.keys().any(|&id| {
+                    id.card().kind == Kind::Upgrade
+                        && definition(id).is_some_and(|d| d.advanceable)
+                        && knowledge.copies(Some(list), id) > 0
+                }));
             return list
                 .keys()
                 .copied()
@@ -288,8 +285,11 @@ impl Seat<'_> {
                     if id.card().kind != Kind::Asset {
                         return None;
                     }
-                    definition(id)?
-                        .ambush(AccessSite::Installed)?
+                    let d = definition(id)?;
+                    if advanced_content && !d.advanceable {
+                        return None;
+                    }
+                    d.ambush(AccessSite::Installed)?
                         .affordable_damage(bank, placed)
                 })
                 .max()
@@ -346,7 +346,11 @@ impl Seat<'_> {
             return matches!(a.interaction, Some(Interaction::ReleaseProgram(_)));
         }
         let r = &self.view.runner;
-        r.memory + i64::from(print.memory.unwrap_or_default()) > r.max_memory
+        let needed = a.id.map_or_else(
+            || i64::from(print.memory.unwrap_or_default()),
+            |id| self.install_memory(id),
+        );
+        r.memory + needed > r.max_memory
     }
 
     pub(super) fn step(&self, a: &Offer) -> Option<Step<'_>> {

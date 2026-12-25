@@ -613,13 +613,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "laramy_fisk_savvy_investor",
         &Definition {
-            triggers: &[when(Event::FirstCentralSuccess, |_| {
-                Decision::Choose(Choice {
+            triggers: &[crate::Trigger::optional(Event::FirstCentralSuccess, || {
+                Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Force the Corp to draw 1 card?")),
                     yes: Branch::steps(Label::Answer, &[Effect::DrawFor(Side::Corp, 1)]),
                     no: Branch::steps(Label::Answer, &[]),
-                })
+                }
             })],
             ..Definition::EMPTY
         },

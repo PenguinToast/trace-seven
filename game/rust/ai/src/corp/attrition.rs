@@ -140,6 +140,63 @@ impl Seat<'_> {
         None
     }
 
+    /// Small shots normally wait for a lethal sequence. Spend one
+    /// during its legal window if it also mills, or the next turn's
+    /// stack and draw allowance cannot replace both this and recurring
+    /// damage. Use the Runner's public prevention and pressure quotes.
+    pub(super) fn net_pressure(&self, a: &Offer) -> i64 {
+        let r = &self.view.runner;
+        if self.net_guard(1) > 0 || self.breaks_reserve(self.credits - cost(a), None) {
+            return 0;
+        }
+        let replacement = r.deck.min(r.draw_limit.map_or(r.deck, |n| n as i64));
+        if replacement <= self.start_damage() {
+            return 80;
+        }
+        if !self.stack_loss_on_net() {
+            return 0;
+        }
+        // Let the lethal planner pool a hand of shots if a fresh turn's
+        // clicks or bank may convert them into a flatline.
+        let shots = self
+            .hand
+            .iter()
+            .filter(|p| rules(*p).is_some_and(single_net_hit))
+            .count();
+        if shots > 1 && shots > r.hand_size as usize {
+            return 0;
+        }
+        // Productive assets and strong income come first. A real attack
+        // is preferable to repeatedly banking basic credits.
+        70
+    }
+
+    /// A lost click can prevent a refill or an attack. Keep the bank
+    /// needed to defend a scoring lane and prefer developing a lasting
+    /// defense to trading clicks without pressure.
+    pub(super) fn click_denial(&self, a: &Offer, n: u8) -> i64 {
+        let cash = self.credits - cost(a);
+        if n == 0 || self.breaks_reserve(cash, None) {
+            return 0;
+        }
+        let r = &self.view.runner;
+        let hit = self.start_damage();
+        let recovery = hit > 0 && r.deck > 0 && r.hand_size as i64 <= hit + 1;
+        let contested = self.view.servers.iter().any(|s| {
+            let goal = match s.id.as_str() {
+                "hq" => self.hand.iter().any(agenda),
+                "rd" => self.installed_accesses("rd") > 1.,
+                _ => s.root.iter().any(agenda),
+            };
+            goal && {
+                let guard = self.guard(s, cash);
+                !guard.stop && guard.tax <= (r.credits + 3) as f64
+            }
+        });
+        let priority = if recovery || contested { 70 } else { 40 };
+        (priority * i64::from(n) - 10 * cost(a)).max(0)
+    }
+
     fn operation(&self, key: &str) -> Option<usize> {
         self.view
             .offers
@@ -177,26 +234,6 @@ impl Seat<'_> {
             return Some(operation);
         }
         Some(index)
-    }
-
-    fn net_armor(&self) -> i64 {
-        let mut money = self.view.runner.credits;
-        let mut shield = 0;
-        let mut filter = false;
-        for p in self.rig().filter(|p| !p.suppressed) {
-            match name(p) {
-                "net_shield" if money > 0 && p.used.first() != Some(&true) => {
-                    money -= 1;
-                    shield += 1;
-                }
-                "feedback_filter" | "caldera" => filter = true,
-                "deus_x" | "on_the_lam" => shield += 3,
-                "bio_modeled_network" | "biometric_spoofing" => shield += 2,
-                "guru_davinder" => shield += 3 * (1 + money / 4),
-                _ => (),
-            }
-        }
-        shield + if filter { money / 3 } else { 0 }
     }
 
     fn net_finish(&self) -> Option<usize> {
@@ -251,7 +288,7 @@ impl Seat<'_> {
             if a.kind == "credit" {
                 credit = Some(index);
             }
-            if a.kind == "play" && name(a) == EMP && legal(a) {
+            if a.kind == "play" && legal(a) && rules(a).is_some_and(single_net_hit) {
                 hits.push(Attack {
                     first: index,
                     price: cost(a),
@@ -260,12 +297,12 @@ impl Seat<'_> {
                 });
             }
         }
-        if hits.is_empty() {
+        if hits.is_empty() || self.flatline_blocked() {
             return None;
         }
         finish(
             &hits,
-            view.runner.hand_size as i64 + self.net_armor(),
+            view.runner.hand_size as i64 + self.net_guard(hits.iter().map(|h| h.damage).sum()),
             self.clicks,
             self.credits,
             credit,

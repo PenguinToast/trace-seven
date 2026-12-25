@@ -247,7 +247,7 @@ impl<'a> Aid<'a> {
                         .find(|s| s.ice.iter().any(|p| p.uid == ice.uid))
                         .is_some_and(|s| !central::bypass_blocked(ice, s));
                 }
-                if locked(|m| matches!(m, Modifier::OnlyFracter)) {
+                if !seat.permits_break_source(ice, None) {
                     return false;
                 }
                 match restriction {

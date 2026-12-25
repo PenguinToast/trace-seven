@@ -111,26 +111,37 @@ impl Seat<'_> {
         })
     }
 
+    /// Include both sides of a transfer, using the tag count at the
+    /// moment the operation becomes legal. Never count hosted money.
+    fn tagged_debit(&self, d: &Definition, added: i64, fee: i64) -> Option<i64> {
+        let r = &self.view.runner;
+        if !d.requires_tagged() || !r.tagged_with(r.tags + added) {
+            return None;
+        }
+        let tags = r.effective_tags_with(r.tags + added);
+        let (loss, gain) = crate::income::debit(d)?.quote(r.credits, tags);
+        Some(loss + gain - fee)
+    }
+
     pub(super) fn tagged_follow_up(&self, target: &Seen, credits: i64, clicks: i64) -> i64 {
-        if clicks < 1
-            || self.view.runner.credits == 0
-            || !rules(target).is_some_and(|d| d.score_turn_tags().is_some_and(|n| n > 0))
-        {
+        let tags = rules(target)
+            .and_then(|d| d.score_turn_tags())
+            .unwrap_or_default();
+        if clicks < 1 || self.view.runner.credits == 0 || tags == 0 {
             return 0;
         }
         self.hand
             .iter()
             .filter_map(|p| {
-                let price = i64::from(printed(p)?.cost.unwrap_or(0));
-                (rules(p)?
-                    .ai
-                    .iter()
-                    .any(|h| matches!(h, Hint::DrainTaggedCredits))
-                    && price <= credits)
-                    .then_some((self.view.runner.credits - price).max(0))
+                let fee = i64::from(printed(p)?.cost.unwrap_or_default());
+                if fee > credits || play_clicks(p.id?) > clicks {
+                    return None;
+                }
+                self.tagged_debit(rules(p)?, i64::from(tags), fee)
             })
             .max()
             .unwrap_or_default()
+            .max(0)
     }
 
     pub(in crate::corp) fn use_tags_before_expiry(&self) -> Option<usize> {
@@ -138,28 +149,33 @@ impl Seat<'_> {
             return None;
         }
         if !self.view.runner.tagged() {
-            let (first, _, _) = self.stored_tags().next()?;
-            return self
-                .hand
-                .iter()
-                .filter_map(|p| p.id)
-                .any(|id| {
-                    let fee = i64::from(id.card().cost.unwrap_or_default());
-                    play_clicks(id) <= self.clicks
-                        && fee <= self.credits
-                        && fee + 3 < self.view.runner.credits
-                        && definition(id).is_some_and(|d| {
-                            d.ai.iter().any(|h| matches!(h, Hint::DrainTaggedCredits))
-                        })
-                })
-                .then_some(first);
+            return self.stored_tags().find_map(|(first, _, count)| {
+                self.hand
+                    .iter()
+                    .filter_map(|p| p.id)
+                    .any(|id| {
+                        let fee = i64::from(id.card().cost.unwrap_or_default());
+                        play_clicks(id) <= self.clicks
+                            && fee <= self.credits
+                            && definition(id)
+                                .and_then(|d| self.tagged_debit(d, count, fee))
+                                .is_some_and(|net| net > 3)
+                    })
+                    .then_some(first)
+            });
         }
-        self.view.offers.iter().position(|a| {
-            a.kind == "play"
-                && legal(a)
-                && cost(a) < self.view.runner.credits
-                && rules(a)
-                    .is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::DrainTaggedCredits)))
-        })
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                if a.kind != "play" || !legal(a) {
+                    return None;
+                }
+                let net = self.tagged_debit(rules(a)?, 0, cost(a))?;
+                (net > 0).then_some((i, net))
+            })
+            .max_by_key(|(_, net)| *net)
+            .map(|(i, _)| i)
     }
 }

@@ -269,10 +269,7 @@ impl Seat<'_> {
     pub(super) fn print_preservation(&self, id: PrintId) -> i64 {
         let face = id.card();
         if let Some(d) = definition(id) {
-            if d.ai
-                .iter()
-                .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
-            {
+            if remotes::placement(d) {
                 return 100;
             }
             // Retention spans turns. A counter placement restricted to
@@ -280,7 +277,7 @@ impl Seat<'_> {
             if setup_for_damage(d)
                 || placement_count(d.play, true).is_some()
                 || d.tag_placement().is_some()
-                || d.play.iter().any(|e| matches!(e, Effect::GainClicks(1..)))
+                || self.operation_clicks(d).is_some_and(|n| n > 1)
             {
                 return 80;
             }
@@ -333,7 +330,7 @@ impl Seat<'_> {
                 && self.hand.iter().any(|f| {
                     rules(f).is_some_and(|d| {
                         placement_count(d.play, false).is_some()
-                            || d.play.iter().any(|e| matches!(e, Effect::GainClicks(_)))
+                            || self.operation_clicks(d).is_some_and(|n| n > 1)
                     })
                 })
         });
@@ -402,7 +399,7 @@ impl Seat<'_> {
         }
         let d = rules(p)?;
         let accelerates = placement_count(d.play, false).is_some()
-            || d.play.iter().any(|e| matches!(e, Effect::GainClicks(_)))
+            || self.operation_clicks(d).is_some_and(|n| n > 1)
             || recycle::capacity(d).is_some();
         if accelerates && target.is_some() {
             return Some(-15);

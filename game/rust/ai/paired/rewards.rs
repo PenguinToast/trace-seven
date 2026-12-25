@@ -1,7 +1,6 @@
 //! Inspect declined rewards, remote returns and basic income clicks.
 //! Neither observation from a fork is passed to the player.
-#[path = "optional.rs"]
-mod optional;
+use super::optional;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use trace7_rules::{

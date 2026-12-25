@@ -1340,7 +1340,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     detail: Some(Key("Take 1 bad publicity")),
                     ..Offer::new(Number("Gain {0}₡", 7))
                 },
-            )],
+            )
+            .income()],
             ..Definition::EMPTY
         },
     ),

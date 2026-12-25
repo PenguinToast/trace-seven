@@ -1273,9 +1273,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mca_austerity_policy",
         &Definition {
-            triggers: &[when(Event::Activated, |_| {
-                Decision::Apply(|g| g.lose_clicks_at_start(trace7_catalog::Side::Runner, 1))
-            })],
+            triggers: &[crate::behavior::runner_start_loss::<1>(Event::Activated)],
             abilities: &[
                 action(
                     Cost::Click(1),
@@ -2076,12 +2074,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 |_| Offer::new(Key("Score")),
             )],
             triggers: &[
-                when(Event::Activated, |_| {
-                    Decision::Apply(|g| g.add_to_score(Side::Corp, 1))
-                }),
-                when(Event::Accessed, |_| {
-                    Decision::Apply(|g| g.damage(g.context().advancement, Damage::Net))
-                }),
+                crate::combat::Instruction::AddToScore(Side::Corp, 1).on(Event::Activated),
+                crate::combat::Access::Damage {
+                    credits: 0,
+                    hit: crate::combat::ScaledDamage::advanced(Damage::Net, 0, 1),
+                }
+                .on(Event::Accessed),
             ],
             ..Definition::EMPTY
         },
@@ -2145,14 +2143,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 threatens_start: Some(|w| w.unprotected_root),
                 ..Timing::DEFAULT
             },
-            triggers: &[when(Event::TurnStarted, |_| {
-                Decision::Apply(|g| {
-                    if g.in_unprotected_root() {
-                        g.damage(1, Damage::Net)?;
-                    }
-                    Ok(())
-                })
-            })],
+            triggers: &[
+                crate::combat::Instruction::UnprotectedRoot(Damage::Net, 1).on(Event::TurnStarted)
+            ],
             ..Definition::EMPTY
         },
     ),

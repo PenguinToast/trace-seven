@@ -40,6 +40,8 @@ pub enum Hint {
     RemoveForClicks(u8),
     /// Quantity evaluated after paying the play cost.
     DrawBy(crate::behavior::Count),
+    /// An operation grants one action per unit of the public count.
+    ClicksBy(crate::behavior::Count),
     /// Starting power calculated after the program occupies its memory.
     InstallPowerBy(crate::behavior::Count),
     /// The optional pass trigger gives the printed clicks and the hosted
@@ -115,7 +117,6 @@ pub enum Hint {
     /// Forfeit this scored agenda to remove that many remaining Runner
     /// clicks, provided the full amount is available.
     ForfeitToDenyClicks(u8),
-    DrainTaggedCredits,
     TrashPoints(i16),
     /// Meat damage to a tagged Runner when a successful run ends.
     TaggedAfterSuccess(u16),

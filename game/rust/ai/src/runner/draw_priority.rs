@@ -17,6 +17,93 @@ impl economy::Income {
 }
 
 impl Seat<'_> {
+    /// An overflowing grip can still turn a draw into a funded
+    /// purchase. Count only new cash or wider central pressure, never
+    /// a specific top card. A live purchase in hand can go first.
+    pub(crate) fn draw_into_purchase(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        let [Effect::Draw(n) | Effect::DrawTogether(n)] = d.play else {
+            return None;
+        };
+        let r = &self.view.runner;
+        let cards = i64::from(*n).min(r.draw_limit.map_or(r.deck, |n| n as i64));
+        let left = self.clicks - a.click_cost.max(1);
+        let bank = self.credits - cost(a);
+        if self.level != ARCHITECT
+            || left < 1
+            || bank < 0
+            || cards < 3
+            || r.deck < cards
+            || self.hand.len() as i64 > r.limit
+            || cards <= 1 + self.available_draws(1)
+            || !d.pay_extra.is_empty()
+        {
+            return None;
+        }
+        let wider = |target: Target| match runs::fixed(target) {
+            Some("rd") => self.view.corp.deck > self.access_width(true, Access::None, None),
+            Some("hq") => {
+                self.view.corp.hand_size as i64 > self.access_width(false, Access::None, None)
+            }
+            _ => false,
+        };
+        let useful = |id: PrintId, cash: i64| {
+            let Some(d) = definition(id) else {
+                return false;
+            };
+            let Some(price) = id.card().cost.map(i64::from) else {
+                return false;
+            };
+            if price > cash
+                || d.has_play_restrictions()
+                || !d.pay_extra.is_empty()
+                || i64::from(d.extra_play_clicks) >= left
+                || id.card().has_subtype("priority")
+            {
+                return false;
+            }
+            match d.play {
+                [Effect::Gain(n)] => i64::from(*n) > price + 1,
+                [Effect::StartRun(run)] => {
+                    matches!(run.extra_access, Access::Extra(1..))
+                        && wider(run.target)
+                        && runs::fixed(run.target).is_some_and(|name| {
+                            self.arrival_succeeds(name)
+                                && self
+                                    .server(name)
+                                    .ice
+                                    .iter()
+                                    .all(|p| !p.rezzed || self.ice_threat(p) == 0)
+                        })
+                }
+                _ => {
+                    id.card().kind == Kind::Hardware
+                        && !self.installed(id.name())
+                        && d.modifiers.iter().any(|m| {
+                            matches!(m,
+                        Modifier::ExtraBreach(t, 1..) if wider(*t))
+                        })
+                }
+            }
+        };
+        if self
+            .hand
+            .iter()
+            .filter_map(|p| p.id)
+            .any(|id| useful(id, self.credits))
+        {
+            return None;
+        }
+        let hits: i64 = self
+            .remaining_stack()?
+            .into_iter()
+            .filter(|&(id, n)| n > 0 && useful(id, bank))
+            .map(|(_, n)| i64::from(n))
+            .sum();
+        // Require at least one payable target in expectation. Keep the
+        // bid below a direct profitable purchase or an urgent run.
+        (hits * cards >= r.deck).then_some(70)
+    }
+
     pub(in crate::runner) fn draw_for_pressure(&self) -> Option<i64> {
         let list = self.opponent?;
         let runner = &self.view.runner;
@@ -54,6 +141,44 @@ impl Seat<'_> {
             })
         {
             return Some(if grip < 2 { 101 } else { 66 });
+        }
+        // Paying a breaker from grip can expose an otherwise covered
+        // ambush. Ask whether drawing first actually opens a worthwhile
+        // guarded central this turn, with a click left to launch it.
+        if self.clicks > 1 && self.has_grip_breaker() {
+            let draw = self
+                .available_draws(self.clicks - 1)
+                .min(runner.limit - grip);
+            for a in self.view.offers.iter().filter(|a| a.kind == "run") {
+                let Some(name @ ("rd" | "hq")) = a.server.as_deref() else {
+                    continue;
+                };
+                let ice = &self.server(name).ice;
+                if draw <= 0
+                    || ice.is_empty()
+                    || ice.iter().any(|p| !p.rezzed)
+                    || self.run(name, a.credit_cost) > 0
+                {
+                    continue;
+                }
+                for clicks in 1..self.clicks {
+                    let setup = preparation::Step {
+                        draw: self.available_draws(clicks).min(draw),
+                        ..Default::default()
+                    };
+                    let score = self.route(
+                        name,
+                        None,
+                        a.credit_cost,
+                        1 + clicks,
+                        None,
+                        Launch::Prepared(setup),
+                    );
+                    if score >= 50 {
+                        return Some(score.min(66));
+                    }
+                }
+            }
         }
         let clear = self.clicks_to_clear_tags(runner.tags, self.credits);
         if grip <= 3
@@ -126,10 +251,10 @@ impl Seat<'_> {
         })
     }
 
-    /// Drawing two and returning one keeps the same grip size while
-    /// letting us choose the better card. Don't consume a draw limit or
-    /// forfeit rewards from a basic draw.
-    pub(crate) fn filtered_draw(&self, basic: usize) -> Option<usize> {
+    /// Improve a draw requested by either the attack plan or the pilot.
+    /// Preserve basic draw rewards and limits. A stored refill saves the
+    /// click, while a repeatable filter improves the choice of card.
+    pub(crate) fn substitute_draw(&self, basic: usize) -> Option<usize> {
         let v = self.view;
         let a = &v.offers[basic];
         if a.kind != "draw"
@@ -139,10 +264,35 @@ impl Seat<'_> {
             || !self.practice
             || self.level != ARCHITECT
             || v.runner.deck < 2
-            || v.runner.draw_limit.is_some()
+            || v.runner.draw_limit.is_some_and(|n| n < 2)
             || v.runner.basic_draw_rewards != [0, 0]
             || self.basic_cards(1) != 1
         {
+            return None;
+        }
+        if v.runner.limit - self.hand.len() as i64 >= 2 {
+            if v.runner.draw_limit.is_none()
+                && let Some(i) = v.offers.iter().position(|a| self.stored_refill(a))
+            {
+                return Some(i);
+            }
+            // Spend a dedicated draw charge while at least two cards fit.
+            // Keep the click and cash budget of whichever plan asked to draw.
+            if let Some(i) = v.offers.iter().position(|a| {
+                a.kind == "ability"
+                    && a.click_cost == 1
+                    && cost(a) == 0
+                    && !a.early_answer
+                    && !a.secondary
+                    && !a.play_warning
+                    && a.direct_ability()
+                        .is_some_and(|b| b.extra.is_none() && setup::draw_charge(b))
+                    && rules(a).is_some_and(|d| d.abilities.len() == 1 && d.modifiers.is_empty())
+            }) {
+                return Some(i);
+            }
+        }
+        if v.runner.draw_limit.is_some() {
             return None;
         }
         v.offers.iter().position(|a| {
@@ -154,6 +304,69 @@ impl Seat<'_> {
                 && !a.play_warning
                 && a.direct_ability().is_some_and(filters_draw)
         })
+    }
+
+    fn stored_refill(&self, a: &Offer) -> bool {
+        if a.kind != "ability"
+            || a.click_cost != 0
+            || cost(a) != 0
+            || a.play_warning
+            || a.early_answer
+            || a.secondary
+            || !a.direct_ability().is_some_and(|b| {
+                matches!(b.cost, Cost::TrashAndPay(0))
+                    && b.extra.is_none()
+                    && matches!(b.effects(), [Effect::Draw(2..)])
+            })
+        {
+            return false;
+        }
+        let Some(d) = a.id.and_then(definition) else {
+            return false;
+        };
+        if d.abilities.len() != 1
+            || !d.triggers.is_empty()
+            || !self
+                .rig()
+                .any(|p| a.card.as_deref() == Some(&p.uid) && !p.suppressed && p.hosted.is_empty())
+        {
+            return false;
+        }
+        match d.modifiers {
+            [] => true,
+            [Modifier::Link(n)] => !self.needs_link(i64::from(*n)),
+            _ => false,
+        }
+    }
+
+    /// Keep ongoing payouts, waived memory and eligible held installs.
+    /// Losing a spare point of link need not strand a useful refill.
+    fn needs_link(&self, lost: i64) -> bool {
+        use crate::income::rig_income;
+        use trace7_rules::cards::Condition;
+        let r = &self.view.runner;
+        let after = (r.link - lost).max(0);
+        let free = r.max_memory - r.memory;
+        let crosses = |n: i16| after < i64::from(n) && r.link >= i64::from(n);
+        self.rig()
+            .filter(|p| !p.suppressed)
+            .chain(self.hand)
+            .filter_map(|p| p.id)
+            .any(|id| {
+                rig_income(id, r.link, free) > rig_income(id, after, free)
+                    || definition(id).is_some_and(|d| {
+                        d.modifiers
+                            .iter()
+                            .any(|m| matches!(m, Modifier::MemoryWaivedAtLink(n) if crosses(*n)))
+                    })
+            })
+            || self.hand.iter().filter_map(rules).any(|d| {
+                d.first_unmet(
+                    false,
+                    |c| !matches!(c, Condition::MinimumLink(n, _) if crosses(n)),
+                )
+                .is_some()
+            })
     }
 
     /// Preserve the draw count of a prepared attack. Avoid spending a

@@ -549,3 +549,42 @@ fn fund_a_pair_of_counter_sources_only_for_an_eligible_scoring_recipient() {
         }
     }
 }
+
+#[test]
+fn sell_a_nearly_empty_bank_before_spending_a_click_on_the_withdrawal() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 5;
+    t.live("svyatogor_excavator", "new");
+    let full = t.live("regolith_mining_license", "new");
+    t.game.piece_mut(full).unwrap().credits = 12;
+    let empty = t.live("regolith_mining_license", "new");
+    t.game.piece_mut(empty).unwrap().credits = 2;
+    start(&mut t);
+    assert_eq!(t.game.corp.credits, 8);
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == empty));
+    assert_eq!(t.piece(full).credits, 12);
+}
+
+#[test]
+fn install_local_support_with_its_campaign_and_rez_in_discount_order() {
+    for bank in [3, 9] {
+        let mut t = Office::standard();
+        let asset = t.put("eve_campaign", "new");
+        let support = t.add("breaker_bay_grid");
+        t.game.corp.credits = bank;
+        t.game.corp.clicks = 1;
+        let handle = t.handle(support);
+        assert_eq!(t.act().card, handle);
+        assert_eq!(t.site(asset), t.site(support));
+        start(&mut t);
+        assert!(t.piece(asset).rezzed && t.piece(support).rezzed);
+        assert!(t.game.corp.credits > bank);
+    }
+
+    let mut t = Office::standard();
+    t.game.corp.credits = 3;
+    let support = t.put("breaker_bay_grid", "new");
+    t.put("eve_campaign", "new");
+    start(&mut t);
+    assert!(!t.piece(support).rezzed);
+}

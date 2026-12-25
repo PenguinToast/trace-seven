@@ -161,18 +161,21 @@ impl Seat<'_> {
 
     pub(crate) fn central_payoff(&self, d: &Definition) -> bool {
         d.requires_all_centrals()
-            && d.play.iter().any(|fx| match fx {
-                Effect::Aside(Aside::FromTop(_)) => self.view.corp.deck > 0,
-                Effect::RunnerPile(RunnerPile::TrashCorp(n)) => {
-                    self.view
-                        .servers
-                        .iter()
-                        .map(|s| s.ice.len() + s.root.len())
-                        .sum::<usize>()
-                        >= usize::from(*n)
-                }
-                _ => false,
-            })
+            && (d
+                .score_on(Event::Played, trace7_rules::Side::Runner)
+                .is_some_and(|n| n > 0)
+                || d.play.iter().any(|fx| match fx {
+                    Effect::Aside(Aside::FromTop(_)) => self.view.corp.deck > 0,
+                    Effect::RunnerPile(RunnerPile::TrashCorp(n)) => {
+                        self.view
+                            .servers
+                            .iter()
+                            .map(|s| s.ice.len() + s.root.len())
+                            .sum::<usize>()
+                            >= usize::from(*n)
+                    }
+                    _ => false,
+                }))
     }
 
     fn central_reward(&self, target: &Server, funding: i64, fee: i64) -> Option<i64> {
@@ -214,6 +217,19 @@ impl Seat<'_> {
         }
         if remaining < 0 {
             return None;
+        }
+        // The movement budget above pays the cheapest eligible payoff.
+        // Check the actual point event's price before promoting the route.
+        if self.hand.iter().any(|p| {
+            let price = i64::from(printed(p).and_then(|f| f.cost).unwrap_or(0));
+            price <= remaining + reserve
+                && rules(p).is_some_and(|d| {
+                    self.central_payoff(d)
+                        && d.score_on(Event::Played, trace7_rules::Side::Runner)
+                            .is_some_and(|n| near_win(&self.view.runner, n.into()))
+                })
+        }) {
+            return Some(1600);
         }
         // An extra paid access is only valuable if the breach remains
         // affordable after the other centrals and defensive follow-up.
@@ -283,23 +299,6 @@ impl Seat<'_> {
         }) && self.view.corp.deck >= i64::from(n)
         {
             return payoff + 230;
-        }
-        if let Some(terms) = rule.success_transfer() {
-            let (credits, gain) = terms.payout(self.view.corp.credits);
-            let likes_tags = self
-                .rig()
-                .filter_map(rules)
-                .any(|d| d.tagged_central_access().is_some());
-            let premium = if terms.tags == 0 {
-                0
-            } else if likes_tags {
-                100
-            } else if self.clicks <= 1 {
-                -280
-            } else {
-                -100
-            };
-            return payoff + gain * 75 + credits * 35 + premium;
         }
         payoff + 100 * refund
     }

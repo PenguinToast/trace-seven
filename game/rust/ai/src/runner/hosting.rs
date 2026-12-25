@@ -393,6 +393,21 @@ impl Seat<'_> {
             .filter(|site| site.id != "archives")
         {
             let central = matches!(site.id.as_str(), "rd" | "hq");
+            if central
+                && d.bypass.is_some()
+                && self.host_prize(site)
+                && let [ice] = site.ice.as_slice()
+                && !ice.rezzed
+                && !ice.hosted.iter().any(|p| p.id == Some(program))
+            {
+                let share = self.blind_host_gain(program, site, ice, bank);
+                // Discount committing a card to a physical slot that
+                // may never be worth crossing. Prefer a confirmed host.
+                let bid = (112. * share).round() as i64;
+                if bid > 0 && best.is_none_or(|(old, _)| bid > old) {
+                    best = Some((bid, ice));
+                }
+            }
             for ice in site.ice.iter().filter(|ice| ice.rezzed) {
                 if ice.hosted.iter().any(|p| p.id == Some(program))
                     || self.breaks_needed(ice) == 0

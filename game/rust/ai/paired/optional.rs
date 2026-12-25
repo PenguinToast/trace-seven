@@ -16,7 +16,7 @@ pub(super) struct Counts {
     first_choice: Option<u32>,
 }
 
-fn source(g: &Game, v: &Observation) -> Option<PrintId> {
+pub(super) fn source(g: &Game, v: &Observation) -> Option<PrintId> {
     if let Some(prompt) = g.prompt {
         return Some(g.public_piece(prompt.source)?.id);
     }

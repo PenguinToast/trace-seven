@@ -337,6 +337,11 @@ impl Offer {
 
     fn runner_pile(&mut self, g: &Game, uid: Uid, rule: RunnerPile) -> Option<&'static str> {
         use RunnerPile::*;
+        if matches!(rule, ShuffleHeld(_) | TakeHeld | PlayHeld) {
+            self.question = Some(trace7_cards::TurnQuestion::Instruction(Effect::RunnerPile(
+                rule,
+            )));
+        }
         if matches!(
             rule,
             TrashPrefix(_) | TakeProgram(_) | OrderPrefix { .. } | Look(_)

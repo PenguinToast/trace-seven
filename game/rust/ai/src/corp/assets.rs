@@ -29,7 +29,7 @@ fn searches_alliance(id: PrintId) -> bool {
     })
 }
 
-pub(super) fn recycler(id: PrintId) -> bool {
+pub(crate) fn recycler(id: PrintId) -> bool {
     effects(id, Event::TurnStarted)
         .any(|e| matches!(e, Effect::Corp(CorpEffect::RecycleIfChosen(_))))
 }
@@ -178,6 +178,164 @@ impl Seat<'_> {
                     .iter()
                     .all(|(id, &count)| count == 0 || id.card().kind != Kind::Ice)
         })
+    }
+
+    pub(super) fn buy_bank(&self, a: &Offer, site: &Server, d: &Definition) -> Option<i64> {
+        if self.level != ARCHITECT {
+            return None;
+        }
+        let id = a.id?;
+        let kind = id.card().kind;
+        let duplicate = || {
+            self.view
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .any(|p| p.id == Some(id))
+        };
+        if kind == Kind::Upgrade && crate::income::deposit(d).is_some() {
+            return Some(
+                if !site.ice.is_empty() && self.view.corp.deck >= 4 && !duplicate() {
+                    73
+                } else {
+                    0
+                },
+            );
+        }
+        if kind != Kind::Asset || a.server.as_deref() != Some("new") {
+            return None;
+        }
+        if let Some(rank) = self.savings_install(id) {
+            return Some(if duplicate() { 0 } else { rank });
+        }
+        let rank = self.income_install(id)?;
+        Some(if self.exposed_income(site, d) {
+            0
+        } else if rank > 0 && self.swarm_asset(a, site, d) {
+            rank.max(80)
+        } else {
+            rank
+        })
+    }
+
+    fn income_install(&self, id: PrintId) -> Option<i64> {
+        use crate::income::AssetBank;
+        let bank = AssetBank::read(id)?;
+        let load = definition(id)?.credits_loaded_on_rez();
+        let price = i64::from(id.card().cost.unwrap_or_default());
+        let refill = matches!(bank, AssetBank::Refill { .. });
+        let turns = (self.view.corp.deck - i64::from(refill && self.clicks < 2)).max(0);
+        let value = bank.surplus(turns, load) - price;
+        let duplicate = self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
+            p.id == Some(id)
+                && (id.card().unique
+                    || !p.suppressed
+                        && (!p.rezzed || self.remaining_bank_value(p).is_some_and(|v| v > 1)))
+        });
+        if value <= 1
+            || duplicate && (id.card().unique || matches!(bank, AssetBank::Withdrawal { .. }))
+        {
+            return Some(0);
+        }
+        Some(match bank {
+            AssetBank::Withdrawal { .. } => {
+                if self.credits <= 8 {
+                    67
+                } else {
+                    43
+                }
+            }
+            AssetBank::Refill { .. } if self.clicks < 2 || duplicate && self.credits >= 10 => 49,
+            AssetBank::Refill { .. } => 76,
+            _ => 71,
+        })
+    }
+
+    /// A start-of-turn transfer with an empty reservoir needs a click
+    /// *before* the deadline. Refill only the copy due to run dry.
+    pub(super) fn refill_bank(&self, a: &Offer) -> Option<i64> {
+        use crate::income::AssetBank;
+        if self.level != ARCHITECT || !matches!(a.kind, "rez" | "ability") {
+            return None;
+        }
+        let id = a.id?;
+        let bank @ AssetBank::Refill {
+            per_turn,
+            per_click,
+        } = AssetBank::read(id)?
+        else {
+            return None;
+        };
+        let p = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .find(|p| Some(&p.uid) == a.card.as_ref())?;
+        let balance = p.counters.credit;
+        // A reactivated source may still hold counters. Let the normal
+        // turn-start window collect those without spending another click.
+        if a.kind == "rez" && balance >= per_turn {
+            return None;
+        }
+        let price = if a.kind == "rez" {
+            a.rez_pool_cost()
+        } else {
+            0
+        };
+        let turns = self.view.corp.deck;
+        if !self.view.active.is_corp()
+            || self.clicks == 0
+            || p.suppressed
+            || !(self.view.phase == "action" || self.view.window == Some("response"))
+            || balance >= per_turn
+            || (turns * per_turn - balance).min(per_click) <= 1
+            || bank.surplus(turns, balance) <= price
+            || self.breaks_reserve(self.credits - price, None)
+        {
+            return Some(0);
+        }
+        Some(if self.credits < 14 { 85 } else { 45 })
+    }
+
+    pub(super) fn prepare_savings(&self, a: &Offer) -> Option<i64> {
+        use crate::income::{Savings, deposit};
+        if self.level != ARCHITECT || !matches!(a.kind, "ability" | "rez") {
+            return None;
+        }
+        let id = a.id?;
+        let d = definition(id)?;
+        if deposit(d).is_some() {
+            if a.kind == "ability" {
+                let p = self
+                    .view
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.root)
+                    .find(|p| Some(&p.uid) == a.card.as_ref())?;
+                return self.deposit_priority(a, d, p, self.credits < 14);
+            }
+        } else if a.kind != "rez" || Savings::read(id).is_none() {
+            return None;
+        }
+        let timing = if matches!(
+            Savings::read(id),
+            Some(Savings::Interest { .. } | Savings::Income)
+        ) {
+            self.view.window == Some("start-window")
+        } else {
+            self.clicks > 0 && (self.view.phase == "action" || self.view.window == Some("response"))
+        };
+        Some(
+            if self.view.active.is_corp()
+                && timing
+                && !self.breaks_reserve(self.credits - a.rez_pool_cost(), None)
+            {
+                86
+            } else {
+                0
+            },
+        )
     }
 
     fn investment(&self, id: PrintId) -> Option<i64> {

@@ -89,6 +89,31 @@ impl Seat<'_> {
 
     /// The encounter fee has already been paid. Restricted credits may
     /// fund the next activation but cannot pay an agenda's steal cost.
+    pub(super) fn finish_inner(
+        &self,
+        site: &Server,
+        inner: &[Seen],
+        w: BreakWallet,
+    ) -> Option<Approach> {
+        self.approach_from(
+            &site.id,
+            inner.iter(),
+            w.cash + w.temporary,
+            w.grip,
+            0,
+            Some(routes::Entry {
+                event: None,
+                clicks: w.clicks,
+                cash: w.cash,
+                setup: Default::default(),
+                pending_install: false,
+            }),
+            Some(w.held),
+            BreakGoal::Access,
+        )
+        .filter(|path| !path.pending_install)
+    }
+
     pub(super) fn float_finish(
         &self,
         site: &Server,
@@ -97,25 +122,7 @@ impl Seat<'_> {
         steal: planning::Spend,
     ) -> Option<BreakWallet> {
         if !inner.is_empty() || site_tolls(site).next().is_some() || self.success_hit(site) > 0 {
-            let path = self.approach_from(
-                &site.id,
-                inner.iter(),
-                w.cash + w.temporary,
-                w.grip,
-                0,
-                Some(routes::Entry {
-                    event: None,
-                    clicks: w.clicks,
-                    cash: w.cash,
-                    setup: Default::default(),
-                    pending_install: false,
-                }),
-                Some(w.held),
-                BreakGoal::Access,
-            )?;
-            if path.pending_install {
-                return None;
-            }
+            let path = self.finish_inner(site, inner, w)?;
             w.cash = (w.cash - path.drained).clamp(0, path.credits.max(0));
             w.temporary = path.credits - w.cash;
             w.clicks = path.clicks;
@@ -225,6 +232,32 @@ impl Seat<'_> {
             grip: self.view.runner.hand_size as i64,
             clicks: self.clicks,
         }
+    }
+
+    /// At a mid-subroutine escape offer the first hit is already reflected
+    /// in the grip. Price the rest against the same funds and inner layers
+    /// used when considering leaving a row unbroken.
+    pub(crate) fn finish_after_hit(&self, site: &Server, ice: &Seen, grip: i64) -> Option<bool> {
+        let run = self.view.run.as_ref()?;
+        if run.temporary || run.no_access || run.no_steal || run.no_spend {
+            return None;
+        }
+        let slot = site.ice.iter().position(|p| p.uid == ice.uid)?;
+        let inner = &site.ice[..slot];
+        if inner.iter().any(|p| !p.rezzed) || self.access_cover(&site.id, 0) > 0 {
+            return None;
+        }
+        let mut wallet = self.encounter_wallet(site);
+        wallet.grip = grip;
+        Some(
+            self.float_finish(
+                site,
+                inner,
+                wallet,
+                self.known_steal_cost(site).unwrap_or_default(),
+            )
+            .is_some(),
+        )
     }
 
     pub(crate) fn float_live(

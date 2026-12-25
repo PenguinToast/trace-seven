@@ -276,6 +276,16 @@ impl Board<'_> {
         };
         let o = &mut result;
         self.identify(a, o);
+        // A Smart shortcut declines questions for one source, which can
+        // remain active through several more accesses or encounters.
+        if let Encounter(run::Choice::SkipBypasses(uid) | run::Choice::SkipFaceup(uid))
+        | Runner(
+            runner::Choice::SkipEncounterCopies(uid) | runner::Choice::SkipArchiveCopies(uid),
+        ) = a
+            && let Some(source) = g.public_piece(*uid)
+        {
+            o.alternative = Some(Box::new(Alternative::DeclineCopies(g.handle(source))));
+        }
         match a {
             Keep | Mulligan | Continue | EndTurn | Credit | Draw | RemoveTag | Select(_)
             | CorpChoice(_) | Runner(_) => {}
@@ -285,6 +295,11 @@ impl Board<'_> {
                 if let Some(p) = g.piece(*uid)
                     && let Some(d) = definition(p.id)
                 {
+                    if self.seat.is_corp() {
+                        o.denied_runner_clicks = d
+                            .runner_start_loss(crate::Event::Played)
+                            .map(|n| g.denied_runner_clicks(n));
+                    }
                     o.play_warning = lacks_target
                         || g.play_warning(p, d).is_some()
                         || self.seat.is_corp()
@@ -350,9 +365,23 @@ impl Board<'_> {
             Purge => {
                 o.empty_purge = !g.has_purge_effect();
             }
-            Name(id) => o.id = Some(*id),
+            Name(id) => {
+                o.id = Some(*id);
+                use trace7_cards::selection::RunnerPile;
+                if let Some(prompt) = g.prompt
+                    && matches!(
+                        prompt.effect,
+                        Effect::RunnerPile(RunnerPile::OmitStartingCard)
+                    )
+                {
+                    o.question = Some(trace7_cards::TurnQuestion::Instruction(prompt.effect));
+                }
+            }
             Answer(yes) => {
                 o.answer(g, *yes);
+                if o.answer.is_none() && o.mode.is_none() {
+                    o.alternative = Some(Box::new(crate::observation::Alternative::Branch(*yes)));
+                }
                 if self.seat.is_corp()
                     && let Some(prompt) = g.prompt
                     && let Effect::RezOrTrash(cost) = prompt.effect
@@ -367,7 +396,14 @@ impl Board<'_> {
             }
             Both(gain) => o.mode(if *gain { "gain-draw" } else { "draw-gain" }),
             Encounter(c) => o.encounter(self, *c),
-            Funding(amount) | Bid(amount) | Deposit(amount) => o.amount = Some(i64::from(*amount)),
+            Funding(amount) | Bid(amount) => o.amount = Some(i64::from(*amount)),
+            Deposit(amount) => {
+                o.amount = Some(i64::from(*amount));
+                if let Some(prompt) = g.prompt {
+                    o.target(self, prompt.source);
+                    o.question = Some(trace7_cards::TurnQuestion::Instruction(prompt.effect));
+                }
+            }
             Prevent(n) => {
                 o.amount = Some(*n as i64);
                 o.pick_purpose = Some("preventDamage");

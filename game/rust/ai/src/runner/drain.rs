@@ -9,6 +9,51 @@ pub(super) enum Drain {
     Match,
 }
 
+/// Balances changed by mandatory success triggers, before any
+/// breach payment or replacement. A transfer cannot be spent twice.
+#[derive(Default, Clone, Copy)]
+pub(super) struct Swing {
+    pub lost: i64,
+    pub gained: i64,
+    pub tags: i64,
+}
+
+impl Seat<'_> {
+    /// Successful-run losses precede any optional transfer that
+    /// replaces the breach. Multiple installations share one Corp bank.
+    pub(crate) fn success_drain(&self, server: &str, bank: i64) -> i64 {
+        if bank <= 0 || server != "hq" {
+            return 0;
+        }
+        self.rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.id)
+            .map(Self::hq_drain)
+            .sum::<i64>()
+            .min(bank)
+    }
+
+    pub(super) fn success_swing(&self, site: &str, via: Option<PrintId>, bank: i64) -> Swing {
+        let mut swing = Swing::default();
+        if let Some(terms) = via.and_then(definition).and_then(|d| d.success_transfer()) {
+            (swing.lost, swing.gained) = terms.payout(bank);
+            swing.tags = i64::from(terms.tags);
+        }
+        swing.lost += self.success_drain(site, bank - swing.lost);
+        swing
+    }
+
+    pub(super) fn denial_value(&self, before: i64, after: i64) -> i64 {
+        if after >= before {
+            return 0;
+        }
+        (before - after) * 110
+            + self
+                .delayed_score(before, after)
+                .map_or(0, |(_, value)| value)
+    }
+}
+
 impl Drain {
     pub(super) fn from_source(source: Option<PrintId>) -> Option<Self> {
         match definition(source?)?.run_notes.instead? {
@@ -69,24 +114,25 @@ impl Drain {
         }
         match self {
             Self::Take { gain, tags, .. } => {
-                let tags = if seat
-                    .rig()
-                    .filter_map(rules)
-                    .any(|d| d.tagged_central_access().is_some())
+                let total = seat.view.runner.tags + tags;
+                // Match the actual clear policy. In particular, a rig
+                // that runs or mills while tagged need not spend the
+                // transfer's proceeds clearing those same tags.
+                let keeps = seat.opponent.is_some()
+                    && (seat.keep_tag(total)
+                        || !seat.tag_has_reply(total) && !seat.tags_cost_capital(total));
+                if clicks < total
+                    && (seat.tag_damage_at(total, true) > grip
+                        || seat.fatal_tag_swap(total)
+                        || seat.opponent.is_none())
                 {
-                    0
-                } else {
-                    tags
-                };
-                if clicks < tags && (seat.opponent.is_none() || seat.tag_damage(tags) > grip) {
                     return 0;
                 }
+                let tags = if keeps { 0 } else { tags };
                 let income = gain * amount;
-                let delay = seat
-                    .delayed_score(bank, bank - amount)
-                    .map_or(0, |(_, value)| value);
+                let denial = seat.denial_value(bank, bank - amount);
                 // Costs and rewards are in hundredths of a click.
-                (amount * 110 + income.min(3) * 70 + income * 65 + delay
+                (denial + income.min(3) * 70 + income * 65
                     - tags * if clicks >= tags { 250 } else { 350 })
                 .max(0)
             }

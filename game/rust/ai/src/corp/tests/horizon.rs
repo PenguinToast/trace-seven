@@ -128,3 +128,32 @@ fn an_optional_shuffle_keeps_both_prizes_and_returns_the_duplicate() {
     kept.sort_unstable();
     assert_eq!(kept, ["offworld_office", "send_a_message"]);
 }
+
+#[test]
+fn complete_a_protected_room_if_the_counter_gain_alone_funds_a_score() {
+    for bank in [0, 5] {
+        let mut t = Office::standard();
+        t.live("pharos", "hq");
+        for i in 0..4 {
+            let wall = t.live("palisade", "new");
+            if i < 2 {
+                t.put("tiered_subscription", &t.site(wall));
+            }
+        }
+        let root = t.add("nico_campaign");
+        let prize = t.add("offworld_office");
+        t.add("flood_the_market");
+        t.game.corp.credits = bank;
+        t.game.corp.clicks = 1;
+        let v = t.observe();
+        let ai = crate::Seat::new(&v, &t.memory, t.context());
+        assert_eq!(ai.prepare_protected_placement().is_some(), bank != 0);
+        if bank != 0 {
+            let expected = t.handle(root);
+            assert_eq!(t.act().card, expected);
+            t.next_turn();
+            t.turn(3);
+            assert!(t.scored(prize));
+        }
+    }
+}

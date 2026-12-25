@@ -4,6 +4,27 @@ use super::*;
 use trace7_rules::cards::{Event, behavior::Damage, effects};
 use trace7_rules::observation::Toll;
 
+/// Sum an optional payment route only if it covers every live row.
+/// Run credits pay these tolls. Breaker-only credits and pool-loss
+/// reserves have different rules and cannot replace this cost.
+pub(crate) fn row_tolls(rows: &[trace7_rules::observation::Row]) -> Option<i64> {
+    use trace7_rules::{cards::ice::Penalty, observation::row::Passage};
+    let mut total = None;
+    for row in rows.iter().filter(|r| r.unresolved()) {
+        match row.passage {
+            Passage::PayOr {
+                credits,
+                penalty: Penalty::EndRun | Penalty::NetDamage(_),
+            } => {
+                *total.get_or_insert(0) += i64::from(credits);
+            }
+            Passage::Dormant => (),
+            _ => return None,
+        }
+    }
+    total
+}
+
 pub(super) fn suppresses_success(card: &impl Visible) -> bool {
     rules(card).is_some_and(|d| d.modifiers.contains(&Modifier::SuppressSuccess))
 }
@@ -160,7 +181,7 @@ impl Seat<'_> {
         {
             let site = self.server(&run.server);
             let at_access = grip as i64 + self.access_cover(&site.id, 0);
-            if (!more_ice && self.escape_success(site, grip as i64))
+            if (!more_ice && self.exit_before_success(site, grip as i64))
                 || self.dangerous_steal(site, at_access)
                 || self.ambush_shortfall(site, at_access)
             {

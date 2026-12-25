@@ -43,10 +43,10 @@ impl<'a> Attachment<'a> {
                 Effect::AddVirus(n) | Effect::AddVirusToTarget { count: n, .. } => i16::from(n),
                 _ => 0,
             };
-            let initial = installed_bonuses(s, program, Event::VirusInstalled)
-                .chain(effects(program, Event::Installed))
-                .map(counters)
-                .sum::<i16>();
+            let initial = s.fresh_virus_bonus(program) as i16
+                + effects(program, Event::Installed)
+                    .map(counters)
+                    .sum::<i16>();
             let growth = effects(program, Event::TurnStarted)
                 .map(counters)
                 .sum::<i16>();
@@ -291,6 +291,35 @@ impl Seat<'_> {
         if ice.rezzed {
             return if reaches(ice) { 1. } else { 0. };
         }
+        self.host_share(site, ice, |target, affordable| {
+            !affordable || reaches(target)
+        })
+    }
+
+    /// Spending a click or a card to open a lane is different from
+    /// choosing a host after committing. An unaffordable rez or an
+    /// existing cheaper solution contributes no installation benefit.
+    pub(in crate::runner) fn blind_host_gain(
+        &self,
+        program: PrintId,
+        site: &Server,
+        ice: &Seen,
+        bank: i64,
+    ) -> f64 {
+        if site.ice.len() != 1 || !eligible(program, ice) {
+            return 0.;
+        }
+        self.host_share(site, ice, |target, affordable| {
+            if !affordable || self.breaks_needed(target) == 0 {
+                return false;
+            }
+            let mut revealed = site.clone();
+            revealed.ice[0] = target.clone();
+            self.improves_host(program, &revealed, target, 0, bank)
+        })
+    }
+
+    fn host_share(&self, site: &Server, ice: &Seen, accepts: impl Fn(&Seen, bool) -> bool) -> f64 {
         let cards = if let Some(id) = ice.print() {
             List::from([(id, 1)])
         } else {
@@ -305,9 +334,10 @@ impl Seat<'_> {
             fleet += u32::from(n);
             let mut target = possible_layer(ice, id, &site.id);
             target.rezzed = true;
-            if i64::from(id.card().cost.unwrap_or_default()) > self.view.corp.credits
-                || reaches(&target)
-            {
+            let fee = target
+                .rez_cost
+                .unwrap_or(i64::from(id.card().cost.unwrap_or_default()));
+            if accepts(&target, fee <= self.view.corp.credits) {
                 pass += u32::from(n)
             }
         }

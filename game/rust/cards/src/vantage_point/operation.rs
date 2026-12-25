@@ -5,7 +5,7 @@ use crate::orders::{Filter, Install, Rule};
 use crate::shared::prelude::*;
 
 fn reward<const GAIN: i16, const CHANGE: i16>(label: &'static str) -> Branch {
-    Branch::new(
+    Branch::steps(
         ChoiceLabel::Described(
             Key(label),
             const {
@@ -21,9 +21,11 @@ fn reward<const GAIN: i16, const CHANGE: i16>(label: &'static str) -> Branch {
                 }
             },
         ),
-        |g| {
-            g.gain(Side::Corp, GAIN)?;
-            g.change_next_clicks(CHANGE)
+        const {
+            &[
+                Effect::Gain(GAIN),
+                Effect::Corp(crate::CorpEffect::NextActions(CHANGE)),
+            ]
         },
     )
 }
@@ -59,7 +61,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 destination: crate::selection::Destination::ShuffleIntoStack,
                 ..crate::selection::Target::trash(|_| true)
             })),
-            triggers: &[when(Event::Played, |ctx| {
+            triggers: &[crate::Trigger::optional_if(Event::Played, |ctx| {
                 const fn terms(detail: &'static str) -> ModeTerms {
                     ModeTerms {
                         effect: Key("Shuffle 1 installed card into your stack"),
@@ -68,7 +70,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         damage: None,
                     }
                 }
-                let shuffle = if ctx.stats.runner_installed > 0 {
+                let shuffle = if ctx.runner_installed > 0 {
                     ChoiceLabel::Described(
                         Key("Corp picks 1 installed card to shuffle into your stack"),
                         &const { terms("Corp chooses") },
@@ -79,12 +81,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                         &const { terms("No eligible installed card") },
                     )
                 };
-                Decision::Choose(Choice {
+                Some(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Choose what the Corp gets to do")),
                     yes: Branch::named_choice(
                         "publicity",
-                        Number("Remove {0} bad publicity", ctx.stats.bad_pub.min(2).into()),
+                        Number("Remove {0} bad publicity", ctx.bad_pub.min(2).into()),
                         &[Effect::RemoveBadPublicity(2)],
                     ),
                     no: Branch::steps(
@@ -101,9 +103,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "myoshu",
         &Definition {
             requires: &[Condition::ScoredOlderAgenda],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| g.add_to_score(Side::Corp, 2))
-            })],
+            triggers: &[crate::combat::Instruction::AddToScore(Side::Corp, 2).on(Event::Played)],
             ..Definition::EMPTY
         },
     ),
@@ -171,13 +171,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "caveat_emptor",
         &Definition {
-            triggers: &[when(Event::Played, |_| {
-                Decision::Choose(Choice {
-                    side: Side::Corp,
-                    prompt: Prompt::Message(Key("Adjust the Runner’s next turn")),
-                    yes: reward::<6, -1>("Gain 6₡ · Runner gets 1 fewer click").named("lose-click"),
-                    no: reward::<10, 1>("Gain 10₡ · Runner gets 1 extra click").named("gain-click"),
-                })
+            triggers: &[crate::Trigger::optional(Event::Played, || Choice {
+                side: Side::Corp,
+                prompt: Prompt::Message(Key("Adjust the Runner’s next turn")),
+                yes: reward::<6, -1>("Gain 6₡ · Runner gets 1 fewer click").named("lose-click"),
+                no: reward::<10, 1>("Gain 10₡ · Runner gets 1 extra click").named("gain-click"),
             })],
             ..Definition::EMPTY
         },

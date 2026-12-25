@@ -116,6 +116,22 @@ impl Seat<'_> {
         }
         let denial = installed.map_or(0., |(server, source)| self.remote_denial(server, source));
         if a.access_source {
+            // A run permission expires at this access. It spends no
+            // installed charge and is offered even for ice or operations.
+            if self.level == ARCHITECT
+                && a.alternative.is_none()
+                && a.trash_grip == 0
+                && a.return_grip == 0
+                && fee == 0
+                && Self::free_run_trash(self.view.run.as_ref().and_then(|r| r.source)).is_some()
+            {
+                return self.denial_score(
+                    self.trash_value(accessed, site),
+                    0,
+                    self.credits,
+                    denial,
+                );
+            }
             let bid = self.tool_score(accessed, site, fee, a.trash_grip, a.trash_draw, denial);
             // A charge can remove even a card without a printed trash
             // price. A safe steal or a free ordinary trash still wins.
@@ -200,7 +216,8 @@ impl Seat<'_> {
             .any(|h| matches!(h, Hint::TaggedAfterSuccess(_)))
         {
             // Continuing damage can make every later success lethal.
-            240
+            // Without a live tag source, this is only prospective denial.
+            if self.live_tag_pressure() { 240 } else { 114 }
         } else if site
             && self.opponent.is_some()
             && !accessed.suppressed
@@ -421,6 +438,26 @@ impl Seat<'_> {
     }
 
     pub(super) fn choice(&self, a: &Offer) -> Option<i64> {
+        if !self.corp()
+            && let Some(yes) = a.answer
+            && let Some((publicity, removal)) = self
+                .view
+                .focus
+                .as_ref()
+                .and_then(rules)
+                .and_then(|d| self.publicity_or_displacement(d))
+        {
+            return Some(if yes == (publicity <= removal) {
+                120
+            } else {
+                0
+            });
+        }
+        if !self.corp()
+            && let Some(score) = self.starting_card_choice(a)
+        {
+            return Some(score);
+        }
         if self.corp()
             && let Some(Interaction::Sabotage(loss)) = &a.interaction
         {
@@ -468,8 +505,8 @@ impl Seat<'_> {
                         0
                     });
                 }
-                Impact::Damage(Damage::Core, n) if self.finale() => {
-                    let take_hit = self.hand.len() >= n && self.view.runner.limit - n as i64 >= 2;
+                Impact::Damage(Damage::Core, n) => {
+                    let take_hit = self.preserve_point_after_core(n as i64);
                     return Some(if penalty != take_hit { 70 } else { 0 });
                 }
                 _ => {}
@@ -602,12 +639,12 @@ impl Seat<'_> {
         if let Some(i) = a.sub_index {
             // Price conditional stops the same way when picking the
             // row as when committing the credit to break it.
-            let row = if !self.corp() && self.level == ARCHITECT && purpose != "fireSub" {
-                self.ice().and_then(|ice| ice.subs.get(i)).unwrap_or(&a.row)
+            let danger = if !self.corp() && self.level == ARCHITECT && purpose != "fireSub" {
+                self.break_priority(i)
+                    .unwrap_or_else(|| self.threat(&a.row))
             } else {
-                &a.row
+                self.threat(&a.row)
             };
-            let danger = self.threat(row);
             return Some(if danger > 0 { 102 + danger } else { 0 });
         }
         if purpose == "jackOut" && a.answer == Some(true) && self.escape_hit() {
@@ -666,6 +703,11 @@ impl Seat<'_> {
         }
         if purpose == "install" && self.corp() && agenda(a) {
             return Some(117);
+        }
+        if !self.corp()
+            && let Some(score) = self.directive_pick(a)
+        {
+            return Some(score);
         }
         if matches!(purpose, "recover" | "install" | "search") && rules(a).is_some_and(income) {
             return Some(110);

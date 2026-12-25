@@ -198,8 +198,11 @@ impl Board<'_> {
                 if let Some(rebate) =
                     rule.and_then(|d| d.abilities.iter().find_map(|a| a.release_discount()))
                 {
-                    card.stored
-                        .extend(holding::release_offers(g, p.uid, rebate).filter_map(programs));
+                    card.stored.extend(
+                        holding::release_offers(g, p.uid, rebate)
+                            .filter(|(q, _)| q.id.card().side == Runner)
+                            .map(|(q, price)| (q.id, price)),
+                    );
                 }
             }
             card.marked_server = match rule.and_then(|d| d.alternative_breach) {
@@ -343,6 +346,17 @@ impl Board<'_> {
                 row.broken = status.broken;
                 row.fired = status.fired;
             }
+            // Keep the unresolved terms while the Corp is choosing. After
+            // declaration, consult the current subtypes again on each view.
+            if row.effect.requires_subtype.is_some()
+                && g.ice_types.iter().any(|(uid, _)| *uid == p.uid)
+            {
+                row.resolve_subtype(|kind| g.ice_has_type(p, kind));
+                if prevented && row.effect.end.is_some() {
+                    row.effect.end = None;
+                    row.passage = row::Passage::Other;
+                }
+            }
             use trace7_cards::Subroutine::{EndIf, EndRun};
             if *stable
                 && replaces.is_none()
@@ -470,10 +484,13 @@ impl Board<'_> {
                 stats.bad_pub = g.bad_pub.into();
                 stats.scored_this_turn = g.scored_points.into();
                 stats.installed_hq = self.seat == Corp && g.installed_hq;
+                stats.installed_any = self.seat == Corp && g.corp_installed_this_turn();
                 stats.last_successful_run =
                     self.seat == Corp && g.active == Corp && g.successful_last_turn;
             }
             Runner => {
+                stats.ran_this_turn = g.active == Runner && !g.ran.is_empty();
+                stats.trash_resource_price = Some(g.trash_resource_price().into());
                 stats.successful_run = g.active == Runner && !g.successful.is_empty();
                 stats.event_adjustment = crate::runner::event_adjustment(g);
                 stats.trashable_access = g.trashable_access_visible_to(self.seat);
@@ -962,6 +979,9 @@ impl Game {
                 .iter()
                 .map(|a| {
                     let mut offer = b.observed_offer(a);
+                    if offer.trigger && offer.id.is_some() {
+                        offer.trigger_part = self.trigger_part(menu, a);
+                    }
                     offer.funding_bonus = bonus_credit && matches!(a, Action::Funding(1));
                     if matches!(a, Action::Name(_)) {
                         offer.pick_purpose = if self.prompt.is_some_and(|p| {
@@ -1018,11 +1038,58 @@ impl Game {
         if seat == Runner {
             observation.mask_central_access(self, accessed);
         }
+        observation.number_anonymous_copies(self, menu);
         Ok(observation)
     }
 }
 
 impl Observation {
+    /// A sample or search can offer several copies of the same print.
+    /// Number only the tied offers, in the sample or pile traversal. No
+    /// other slot contributes, and the numbers cannot identify a card in
+    /// a later menu. Never expose the physical handle or deck offset.
+    fn number_anonymous_copies(&mut self, g: &Game, menu: &[Action]) {
+        let uid = |i: usize| match menu[i] {
+            Action::Select(uid)
+            | Action::CorpChoice(crate::corp_extra::orders::Choice::Revealed(uid)) => Some(uid),
+            _ => None,
+        };
+        for i in 0..self.offers.len() {
+            let a = &self.offers[i];
+            if !a.card_pick
+                || a.id.is_none()
+                || a.card.is_some()
+                || a.alternative.is_some()
+                || uid(i).is_none()
+            {
+                continue;
+            }
+            let ties =
+                (i + 1..self.offers.len()).filter(|&j| self.offers[j] == *a && uid(j).is_some());
+            let mut ties = ties.peekable();
+            if ties.peek().is_none() {
+                continue;
+            }
+            let player = g.player(a.id.unwrap().card().side);
+            let copies = std::iter::once(i).chain(ties).map(|j| {
+                g.selected
+                    .iter()
+                    .copied()
+                    .chain(g.aside_pieces().map(|p| p.uid))
+                    .chain(player.deck.iter().chain(&player.hand).map(|p| p.uid))
+                    .position(|candidate| Some(candidate) == uid(j))
+                    .map(|position| (position, j))
+            });
+            let Some(mut copies) = copies.collect::<Option<Vec<_>>>() else {
+                continue;
+            };
+            copies.sort_unstable_by_key(|&(position, _)| position);
+            for (n, (_, j)) in copies.into_iter().enumerate() {
+                self.offers[j].alternative = Some(Box::new(Alternative::PrintCopy(n)));
+            }
+        }
+    }
+
     /// A Runner can count distinct revealed prints but cannot track HQ
     /// slots. Keep the current access and the same card in an offer linked
     /// only within this decision. Never give the policy a pile handle.

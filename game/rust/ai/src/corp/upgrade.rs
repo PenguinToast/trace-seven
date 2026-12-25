@@ -38,14 +38,23 @@ impl Seat<'_> {
     /// The install caller has already checked duplicate and unique copies.
     pub(super) fn contested_upgrade(&self, a: &Offer, d: &Definition, s: &Server) -> Option<i64> {
         use trace7_rules::cards::psi::Stakes;
-        if self.level != ARCHITECT || self.opponent.is_none() {
+        if !self.shared_hard_policy() {
             return None;
         }
         let id = a.id?;
         let bid = d.psi.is_some_and(|q| q.stakes == Stakes::EndRun)
             && d.triggers.iter().any(|t| t.on == Event::PassedAllIceHere);
         let hit = self.hit_on_success(std::iter::once(id));
-        if !bid && (hit == 0 || !self.arrival_succeeds(&s.id)) {
+        let source = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref());
+        let trace = source
+            .and_then(crate::runner::access_trace::restriction)
+            .filter(|_| self.arrival_succeeds(&s.id));
+        let cost = crate::prizes::SiteTax::from_print(id);
+        let denial = matches!(s.id.as_str(), "hq" | "rd")
+            && (cost.credits + cost.clicks + cost.grip + cost.net > 0 || trace.is_some());
+        if !denial
+            && (self.opponent.is_none() || !bid && (hit == 0 || !self.arrival_succeeds(&s.id)))
+        {
             return None;
         }
         if id.card().has_subtype("region")
@@ -73,15 +82,45 @@ impl Seat<'_> {
         }
         let draws = self.installed_accesses(&s.id) as usize;
         let (prize, win) = match s.id.as_str() {
-            "hq" => self.hq_risk(
-                self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref()),
-                draws,
-            ),
+            "hq" => self.hq_risk(source, draws),
             "rd" => self.rd_risk(draws)?,
             _ => return None,
         };
         if prize == 0. {
             return None;
+        }
+        if denial {
+            // Reserve the approach and any existing steal cost before
+            // comparing an additional price with a source-only trace.
+            // A second run after trashing the source is still possible.
+            let fees = self.steal_taxes(s);
+            let spare = 3 - fees.clicks;
+            if spare < 0 {
+                return None;
+            }
+            let budget = self.contest_bank(spare) + self.run_funding(s) - guard.toll;
+            if budget < fees.pool {
+                return None;
+            }
+            let mut burden = cost.credits + 2 * cost.clicks + cost.net + cost.grip;
+            let mut denies = cost.clicks > spare
+                || cost.credits > budget - fees.pool
+                || fees.grip + cost.grip + cost.net > self.view.runner.limit;
+            if let Some(base) = trace {
+                let needed = crate::trace::lock_bid(budget, self.trace_floor(base), fees.pool);
+                if needed > bank - guard.paid {
+                    return None;
+                }
+                // The Corp can afford the bid after rezzing this
+                // upgrade and the ice that made the trace winnable.
+                denies = true;
+                burden += (guard.toll + 1).min(4);
+            }
+            return Some(
+                44 + 4 * burden.min(5)
+                    + 8 * i64::from(denies)
+                    + (26. * prize + 24. * win).round() as i64,
+            );
         }
         let tax = if bid {
             guard.tax.min(6.) as i64

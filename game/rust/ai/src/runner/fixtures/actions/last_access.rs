@@ -129,6 +129,7 @@ fn value(
     let score = |path: &Approach| s.closing_pressure(site, access, via, path, income);
     if site.ice.is_empty() {
         score(&Approach {
+            unbroken: false,
             risk: 0,
             anonymous: 0,
             corp_credits: v.corp.credits,

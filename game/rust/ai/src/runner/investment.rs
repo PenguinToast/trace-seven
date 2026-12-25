@@ -312,8 +312,59 @@ impl Seat<'_> {
         power_income(d).is_some() && !self.rig().any(|p| p.id == Some(id) && p.counters.power > 0)
     }
 
+    /// Installing a console discards the old one. Equal memory does
+    /// not add capacity, and replacing recurring earnings with a fresh
+    /// account pays the full installation cost for only the difference.
+    pub(super) fn replaces_run_income(&self, id: PrintId) -> bool {
+        if self.level != ARCHITECT || !id.card().has_subtype("console") {
+            return false;
+        }
+        let Some(d) = definition(id) else {
+            return false;
+        };
+        let income = |t| {
+            effects(t, Event::SuccessfulRun)
+                .any(|e| matches!(e, Effect::Gain(1..) | Effect::Load(1..)))
+        };
+        if !income(id) && runs::run_event_refund(id) == 0 {
+            return false;
+        }
+        let memory = |definition: &Definition| {
+            definition
+                .modifiers
+                .iter()
+                .filter_map(|m| match m {
+                    Modifier::Memory(n) => Some(i64::from(*n)),
+                    _ => None,
+                })
+                .sum::<i64>()
+        };
+        self.rig().filter(|p| !p.suppressed).any(|p| {
+            let Some(old) = p.id else { return false };
+            if !old.card().has_subtype("console")
+                || definition(old).is_none_or(|prior| memory(prior) < memory(d))
+            {
+                return false;
+            }
+            income(old)
+                || runs::run_event_refund(old) > 0
+                    && (self
+                        .hand
+                        .iter()
+                        .filter_map(printed)
+                        .any(|f| f.has_subtype("run"))
+                        || self.remaining_stack().is_some_and(|list| {
+                            list.iter()
+                                .any(|(id, n)| *n > 0 && id.card().has_subtype("run"))
+                        }))
+        })
+    }
+
     pub(super) fn install_investment(&self, a: &Offer, card: &Card, d: &Definition) -> Option<i64> {
         let id = a.id?;
+        if cost(a) > 0 && self.replaces_run_income(id) {
+            return Some(0);
+        }
         let grip = self.hand.len() as i64;
         let r = &self.view.runner;
         let core = self.install_core(id);

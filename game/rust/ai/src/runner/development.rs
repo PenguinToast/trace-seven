@@ -2,6 +2,14 @@
 //! stack or after an installed breaker runs out of counters.
 use super::*;
 
+/// Pool payment for a hypothetical install and the same deployment
+/// value the ordinary play would receive at that price.
+pub(super) struct InstallQuote {
+    pub value: i64,
+    price: i64,
+    saved: i64,
+}
+
 pub(super) fn repeatable(id: PrintId) -> bool {
     crate::income::repeatable_rate(id) > 1
 }
@@ -77,6 +85,16 @@ fn reinstall(d: &Definition) -> bool {
 }
 
 impl Seat<'_> {
+    /// A breach replacement sees a fresh group on each activation. It
+    /// trashes a selection for later Archives access, never a steal here.
+    pub(crate) fn rd_trash_program(&self, retired: Option<&Seen>) -> Option<i64> {
+        self.rig()
+            .filter(|p| !p.suppressed && retired.is_none_or(|old| p.uid != old.uid))
+            .filter_map(rules)
+            .filter_map(routes::rd_trash_width)
+            .max()
+    }
+
     /// Reconsider physical copies at the replacement prompt. Never trade a
     /// powered source of income or the tool covering a visible defense.
     pub(super) fn replaceable_program(&self, uid: &str) -> bool {
@@ -197,8 +215,10 @@ impl Seat<'_> {
         }
         let r = &self.view.runner;
         let old = retired.and_then(printed);
-        let released = old.and_then(|p| p.memory).map_or(0, i64::from);
-        if r.memory + i64::from(card.memory.unwrap_or_default()) > r.max_memory + released {
+        let released = retired
+            .and_then(|p| p.id)
+            .map_or(0, |p| self.install_memory(p));
+        if r.memory + self.install_memory(id) > r.max_memory + released {
             return None;
         }
         let rebate = old.and_then(|p| p.cost).map_or(0, i64::from);
@@ -218,6 +238,17 @@ impl Seat<'_> {
                 {
                     return None;
                 }
+                // A replacement can use a breaker that prevents access.
+                // Ordinary breaches need access through *every* layer.
+                let replacement = rd.then(|| self.rd_trash_program(retired)).flatten();
+                let goal = if replacement.is_some() {
+                    BreakGoal::Pass
+                } else {
+                    BreakGoal::Access
+                };
+                if !goal.allows(&id) {
+                    return None;
+                }
                 let mut uncovered = 0;
                 let mut passage = 0;
                 for ice in site
@@ -225,7 +256,7 @@ impl Seat<'_> {
                     .iter()
                     .filter(|ice| ice.rezzed && horizon::impact(ice) > 0.)
                 {
-                    if let Some(price) = self.row_price(ice) {
+                    if let Some(price) = self.row_price_with_grip(ice, r.hand_size as i64, goal) {
                         passage += price;
                     } else {
                         passage += self.installed_passage(id, ice, site, retired)?;
@@ -237,7 +268,8 @@ impl Seat<'_> {
                 if uncovered == 0 || cash < passage * (1 + i64::from(income)) {
                     return None;
                 }
-                let width = self.access_width(rd, Access::None, None);
+                let width =
+                    replacement.unwrap_or_else(|| self.access_width(rd, Access::None, None));
                 (width > 0).then_some((width * uncovered, -(fee + passage)))
             })
             .max()
@@ -503,6 +535,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn rig_decision(&self) -> Option<usize> {
+        if let Some(i) = self.spend_link_boost().or_else(|| self.attach_strength()) {
+            return Some(i);
+        }
         let menu = &self.view.offers;
         let focus = self.view.focus.as_ref().and_then(rules);
         // The draw filter offers only the newly drawn grip cards.
@@ -641,6 +676,14 @@ impl Seat<'_> {
                 .filter(|p| p.id.is_some_and(|id| id.card().has_subtype("virus")))
                 .find(|p| !menu.iter().any(|a| a.card.as_ref() == Some(&p.uid)))
                 .and_then(|p| p.id);
+            if first.is_none()
+                && let Some((target, _)) = self.heap_target(0, false)
+                && let Some(i) = menu
+                    .iter()
+                    .position(|a| a.kind == "select" && a.id == Some(target))
+            {
+                return Some(i);
+            }
             return menu
                 .iter()
                 .enumerate()
@@ -648,8 +691,14 @@ impl Seat<'_> {
                 .filter(|(_, a)| a.kind == "select")
                 .filter_map(|(i, a)| {
                     let id = a.id.filter(|id| id.card().has_subtype("virus"))?;
-                    let bid = self.virus_recovery(id, self.credits).unwrap_or(0);
-                    Some((i, (Some(id) != first, bid)))
+                    let mut bid = self.virus_recovery(id, self.credits).unwrap_or(0);
+                    if Some(id) == first
+                        && let Some(pair) = self.recover_cash_pair(id, 0, false)
+                    {
+                        bid = bid.max(pair);
+                    }
+                    let useful = Some(id) != first || self.stacks_engine(id, definition(id)?);
+                    Some((i, (useful, bid)))
                 })
                 .max_by_key(|(_, score)| *score)
                 .map(|(i, _)| i);
@@ -857,11 +906,71 @@ impl Seat<'_> {
         self.pressure_tutor_target(a)
     }
 
+    /// An open central can repay part of a purchase before the Corp
+    /// fortifies it. Compare the ordinary breach with the wider one
+    /// at the actual cash, grip and clicks left after each approach.
+    pub(super) fn productive_access(&self, id: PrintId, price: i64) -> bool {
+        if self.level != ARCHITECT || self.opponent.is_none() || self.clicks < 2 {
+            return false;
+        }
+        let Some(d) = definition(id) else {
+            return false;
+        };
+        ["rd", "hq"].into_iter().any(|name| {
+            let r = &self.view.runner;
+            let extra = runs::breach_width(d, name, !r.passage.breached_hq)
+                + d.tagged_central_access()
+                    .filter(|_| r.tagged())
+                    .map_or(0, i64::from);
+            let visits = if extra > 0 {
+                1
+            } else if self.clicks >= 3 && central::grows_on_return(id, name) {
+                // A bonus exhausted on the first visit can make the
+                // extra counter repeat the same width on the second.
+                let rd = name == "rd";
+                if self.central_quota(rd, false).once > 0
+                    || self.stored_access(rd) > 0
+                    || self.breach_bonus(name, true) > self.breach_bonus(name, false)
+                {
+                    return false;
+                }
+                2
+            } else {
+                return false;
+            };
+            if self.breach_reward(name).is_some()
+                || !self.view.offers.iter().any(|a| {
+                    a.kind == "run" && a.server.as_deref() == Some(name) && !a.play_warning
+                })
+            {
+                return false;
+            }
+            let site = self.server(name);
+            let sample = |fee, setup, passes, quota| {
+                let (cash, clicks, cards) =
+                    self.access_bank_after_install(site, fee, setup, passes)?;
+                if self.central_danger(name, cards).is_some() {
+                    return None;
+                }
+                let funds = access::Funding {
+                    cash,
+                    cards,
+                    ..Default::default()
+                };
+                self.central_sample(site, quota, None, funds, clicks)
+            };
+            let before = sample(0, 0, 1, Access::None);
+            // If a growing engine misses on its first attack, the second
+            // reaches one card deeper. Count the prefix just once.
+            let after = sample(price, 1, visits, Access::Extra(extra.max(1) as u8));
+            before.zip(after).is_some_and(|(a, b)| b.hit > a.hit)
+        })
+    }
+
     /// Find a missing program that grows accesses on a reachable pile.
     /// Spending the flexible tutor makes sense if we can collect the
     /// extra card before a purge and still afford an unseen agenda.
     pub(super) fn pressure_tutor_target(&self, a: &Offer) -> Option<PrintId> {
-        use trace7_rules::cards::Event;
         if self.level != ARCHITECT
             || !self.practice
             || self.view.run.is_some()
@@ -884,22 +993,11 @@ impl Seat<'_> {
             };
         let opponent = self.opponent?;
         let cards = self.remaining_stack()?;
-        for (name, event, size) in [
-            ("rd", Event::RdAccessCount, self.view.corp.deck),
-            ("hq", Event::HqAccessCount, self.view.corp.hand_size as i64),
+        for (name, size) in [
+            ("rd", self.view.corp.deck),
+            ("hq", self.view.corp.hand_size as i64),
         ] {
-            let grows = |id| {
-                central::grows_access(id, event)
-                    || name == "rd"
-                        && definition(id).is_some_and(|d| {
-                            d.ai.iter().any(|h| {
-                                matches!(
-                                    h,
-                                    Hint::Setup(trace7_rules::cards::ai::Setup::GrowingAccess)
-                                )
-                            })
-                        })
-            };
+            let grows = |id| central::grows_on_return(id, name);
             if size <= 1 + self.breach_bonus(name, false)
                 || self
                     .rig()
@@ -923,7 +1021,7 @@ impl Seat<'_> {
                     install.then(|| printed(a).and_then(|c| c.cost).map_or(0, i64::from));
                 let (price, _) = self.program_install_price(id, 0, retired, previous)?;
                 let Some((money, clicks, grip)) =
-                    self.repeated_access_bank(site, fee + price, setup)
+                    self.access_bank_after_install(site, fee + price, setup, 2)
                 else {
                     continue;
                 };
@@ -947,23 +1045,8 @@ impl Seat<'_> {
                 a.kind == "play" && !a.secondary && !a.early_answer && !a.play_warning
             })
         };
-        if let Some(mill) = menu.iter().position(|a| {
-            a.kind == "ability"
-                && a.direct_ability()
-                    .is_some_and(|a| matches!(a.effects(), [Effect::TrashTopRd]))
-        }) {
-            if self.view.corp.deck <= self.clicks {
-                return Some(mill);
-            }
-            if let Some((i, _)) = plays().find(|(_, a)| {
-                rules(*a).is_some_and(|d| {
-                    d.modifiers
-                        .iter()
-                        .any(|m| matches!(m, Modifier::ResourceTrashCredits(_)))
-                })
-            }) {
-                return Some(i);
-            }
+        if let Some(i) = self.defend_mill() {
+            return Some(i);
         }
         if let Some(i) = self.funded_tutor() {
             return Some(i);
@@ -1073,18 +1156,28 @@ impl Seat<'_> {
             })
     }
 
-    pub(super) fn extra_break_price(&self) -> Option<i64> {
+    pub(crate) fn extra_break_price(&self) -> Option<i64> {
         self.rig()
             .filter(|p| !p.suppressed)
             .filter_map(|p| p.id)
-            .flat_map(|id| {
-                trace7_rules::cards::effects(id, trace7_rules::cards::Event::PartialBreak)
-            })
+            .filter_map(Self::extra_break_fee)
+            .min()
+    }
+
+    pub(super) fn extra_break_fee(id: PrintId) -> Option<i64> {
+        trace7_rules::cards::effects(id, trace7_rules::cards::Event::PartialBreak)
             .filter_map(|e| match e {
                 Effect::OfferExtraBreak(n) => Some(i64::from(n)),
                 _ => None,
             })
             .min()
+    }
+
+    pub(crate) fn extend_break(&self, rows: usize, width: usize) -> Option<i64> {
+        if rows <= width {
+            return Some(0);
+        }
+        (width > 0).then_some(self.extra_break_price()? * (rows - width) as i64)
     }
 }
 
@@ -1305,10 +1398,32 @@ impl Seat<'_> {
         fee: i64,
         charge: bool,
     ) -> Option<(i64, i64)> {
+        let quote = self.install_quote(id, discount, fee)?;
+        let charged = charge && definition(id)?.install_power().is_some_and(|n| n > 0);
+        // An event consumes another grip card. Only buy a useful
+        // installation, and prefer the event when it saves real money.
+        let value = if quote.value > 0 {
+            quote.value + 6 * (quote.saved + i64::from(charged)) - 4
+        } else {
+            quote.value
+        };
+        Some((value, quote.price))
+    }
+
+    /// Selection offers can have a zero menu price even when returning
+    /// this card to grip still leaves an installation to pay for.
+    pub(super) fn install_quote(
+        &self,
+        id: PrintId,
+        discount: i16,
+        fee: i64,
+    ) -> Option<InstallQuote> {
         let c = id.card();
+        let d = definition(id)?;
         let r = &self.view.runner;
-        if self.installed(&c.id)
-            || i64::from(c.memory.unwrap_or_default()) > (r.max_memory - r.memory).max(0)
+        if !matches!(c.kind, Kind::Program | Kind::Hardware | Kind::Resource)
+            || self.installed(&c.id) && !self.stacks_engine(id, d)
+            || self.install_memory(id) > (r.max_memory - r.memory).max(0)
             || c.has_subtype("console")
                 && self
                     .rig()
@@ -1316,12 +1431,11 @@ impl Seat<'_> {
         {
             return None;
         }
-        let rebate = if c.kind == Kind::Program {
-            self.program_discount(true)
+        let full = if c.kind == Kind::Program {
+            self.program_install_price(id, 0, None, None)?.0
         } else {
-            0
+            i64::from(c.cost?)
         };
-        let full = (i64::from(c.cost?) - rebate).max(0);
         let price = (full - i64::from(discount)).max(0) + fee;
         if price > self.credits {
             return None;
@@ -1332,17 +1446,23 @@ impl Seat<'_> {
             credit_cost: price,
             ..Default::default()
         };
-        let tool = definition(id)?;
-        let score = self.runner_play(&play, c, tool);
-        let charged = charge && tool.install_power().is_some_and(|n| n > 0);
-        // An event consumes another grip card. Only buy a useful
-        // installation, and prefer the event when it saves real money.
-        let value = if score > 0 {
-            score + 6 * (full - price + i64::from(charged)) - 4
+        Some(InstallQuote {
+            value: self.runner_play(&play, c, d),
+            price,
+            saved: full - price,
+        })
+    }
+
+    pub(super) fn install_memory(&self, id: PrintId) -> i64 {
+        if definition(id).is_some_and(|d| {
+            d.modifiers.iter().any(|m| {
+            matches!(m, Modifier::MemoryWaivedAtLink(n) if self.view.runner.link >= i64::from(*n))
+        })
+        }) {
+            0
         } else {
-            score
-        };
-        Some((value, price))
+            i64::from(id.card().memory.unwrap_or_default())
+        }
     }
 
     /// Buying a concealed host is drawing several cards and keeping one
@@ -1361,9 +1481,7 @@ impl Seat<'_> {
         }
         let mut bids = vec![];
         for (id, copies) in self.remaining_stack()? {
-            // The observation quotes only stored programs before release.
             if copies == 0
-                || id.card().kind != Kind::Program
                 || definition(id)
                     .is_none_or(|child| child.storage.is_some() || reserve(child).is_some())
             {
@@ -1465,11 +1583,8 @@ impl Seat<'_> {
     }
 
     fn recovery_bid(&self, id: PrintId, discount: i16, cash: i64) -> Option<i64> {
-        let full = i64::from(id.card().cost?);
-        if (full - i64::from(discount)).max(0) > cash {
-            return None;
-        }
-        self.discounted_install(id, discount, 0, false)
+        let (value, price) = self.discounted_quote(id, discount, 0, false)?;
+        (price <= cash).then_some(value)
     }
 
     fn virus_recovery(&self, id: PrintId, cash: i64) -> Option<i64> {
@@ -1479,33 +1594,112 @@ impl Seat<'_> {
         self.recovery_bid(id, 0, cash).filter(|&bid| bid > 0)
     }
 
-    /// A heap return costs an extra click, but a pair also adds a
-    /// grip card. Price only the better deployment: the two would
-    /// otherwise claim the same credits and memory.
-    pub(super) fn recover_virus_bid(&self, fee: i64) -> Option<i64> {
-        if self.clicks < 2 || self.heap_locked() {
+    /// Two physical payouts, including the extra click for the second
+    /// installation. Only the first can claim the current discounts.
+    /// A sale adds value next turn but never pays either install fee.
+    pub(super) fn recover_cash_pair(&self, id: PrintId, fee: i64, pending: bool) -> Option<i64> {
+        let r = &self.view.runner;
+        if self.level != ARCHITECT
+            || self.clicks < 2 + i64::from(pending)
+            || !id.card().has_subtype("virus")
+            || id.card().unique
+            || 2 * self.install_memory(id) > r.max_memory - r.memory
+            || r.discard.iter().filter(|p| p.id == Some(id)).count() < 2
+        {
             return None;
         }
-        let mut best = 0;
-        let mut useful = std::collections::BTreeSet::new();
-        for p in &self.view.runner.discard {
-            let Some(id) = p.id else { continue };
-            if !useful.contains(&id)
-                && let Some(bid) = self.virus_recovery(id, self.credits - fee)
+        let payout = economy::loaded_payout(id, || self.fresh_virus_bonus(id))?;
+        let first = self.install_quote(id, 0, 0)?.price;
+        let second = first.max(i64::from(id.card().cost?));
+        let cash = self.credits - fee;
+        if cash < first || cash - first + payout < second || payout <= second {
+            return None;
+        }
+        let sale = if r.tags == 0 && !self.rig().any(expendable) {
+            self.rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(rules)
+                .filter_map(setup::sale_yield)
+                .max()
+                .unwrap_or_default()
+        } else {
+            0
+        };
+        let profit = 2 * payout - first - second + sale - fee - 1;
+        (profit > 1).then(|| Self::cash_bid(profit))
+    }
+
+    /// Compare restored coverage, a funded run and a virus pair. A return to grip
+    /// requires the extra click to play the card. A usable second
+    /// virus replaces a draw but cannot spend the first one's cash.
+    fn heap_target(&self, fee: i64, pending: bool) -> Option<(PrintId, i64)> {
+        let clicks = 1 + i64::from(pending);
+        if self.clicks < clicks || self.heap_locked() {
+            return None;
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        let mut best_virus = None;
+        let mut pair = None;
+        let mut useful_viruses = 0;
+        let mut best_event = None;
+        let mut breaker = None;
+        for id in self.view.runner.discard.iter().filter_map(|p| p.id) {
+            if !seen.insert(id) && !definition(id).is_some_and(|d| self.stacks_engine(id, d)) {
+                continue;
+            }
+            if self.level == ARCHITECT
+                && self.clicks > clicks
+                && !self.hand.iter().any(|p| p.id == Some(id))
+                && definition(id).is_some_and(|d| d.breaker.is_some())
+                && self
+                    .recovered_coverage(id, None, self.credits - fee)
+                    .is_some()
+                && let Some(bid) = self.recovery_bid(id, 0, self.credits - fee)
             {
-                best = best.max(bid);
-                useful.insert(id);
+                // Recovery consumes an additional card and click, but
+                // leaves the recovered coverage available for later runs.
+                let bid = self.priced((bid - 10).max(0), fee);
+                if bid > 0 && breaker.is_none_or(|(_, prior)| bid > prior) {
+                    breaker = Some((id, bid));
+                }
+            }
+            if let Some(bid) = self.virus_recovery(id, self.credits - fee) {
+                useful_viruses += 1;
+                if let Some(score) = self.recover_cash_pair(id, fee, pending)
+                    && pair.is_none_or(|(_, prior)| score > prior)
+                {
+                    pair = Some((id, score));
+                }
+                if best_virus.is_none_or(|(_, prior)| bid > prior) {
+                    best_virus = Some((id, bid));
+                }
+            } else if let Some(bid) = self.replay_access(id, fee, clicks, pending) {
+                if best_event.is_none_or(|(_, prior)| bid > prior) {
+                    best_event = Some((id, bid));
+                }
             }
         }
-        if useful.is_empty() {
-            return None;
-        }
-        // Returning, installing and running takes three clicks.
-        if self.clicks < 3 {
-            best = best.min(76);
-        }
-        let delay = if useful.len() > 1 { 0 } else { 10 };
-        Some(self.priced((best - delay).max(0), fee))
+        let virus = best_virus.map(|(id, bid)| {
+            // With no click to run, retain only the setup value.
+            let bid = if self.clicks == clicks {
+                bid.min(76)
+            } else {
+                bid
+            };
+            let delay = if useful_viruses > 1 { 0 } else { 10 };
+            (id, self.priced((bid - delay).max(0), fee))
+        });
+        let event = best_event.map(|(id, bid)| (id, (bid - 10).max(0)));
+        event
+            .into_iter()
+            .chain(virus)
+            .chain(pair)
+            .chain(breaker)
+            .max_by_key(|(_, bid)| *bid)
+    }
+
+    pub(super) fn recover_heap_bid(&self, fee: i64) -> Option<i64> {
+        self.heap_target(fee, true).map(|(_, bid)| bid)
     }
 
     pub(super) fn tagged_recovery(

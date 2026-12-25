@@ -252,10 +252,9 @@ pub(crate) fn adds_to_multiaccess(id: PrintId) -> bool {
 }
 
 impl super::Seat<'_> {
-    /// Use public identity and faceup rig facts only. The Corp covers
-    /// potential bypasses. The Runner can rely on an unbroken approach
-    /// only when there is no ice left to cross.
-    pub(crate) fn central_quota(&self, rd: bool, purged: bool) -> CentralQuota {
+    /// The extra cards belong to the breach, but eligibility belongs to
+    /// the approach. An explicit path can cross ice without breaking it.
+    pub(crate) fn unbroken_bonus(&self, rd: bool, pass: Option<bool>) -> i64 {
         use trace7_rules::cards::Event;
         let (site, event) = if rd {
             ("rd", Event::RdBreach)
@@ -264,22 +263,42 @@ impl super::Seat<'_> {
         };
         let r = &self.view.runner;
         let live = self.view.run.as_ref();
-        let unused =
-            r.identity_used.first() != Some(&true) || self.view.active.is_corp() && live.is_none();
-        let unbroken = live.is_none_or(|run| !run.broke_subroutine)
-            && (self.corp()
+        if live.is_some_and(|run| run.broke_subroutine)
+            || r.identity_used.first() == Some(&true)
+                && !(self.view.active.is_corp() && live.is_none())
+        {
+            return 0;
+        }
+        let Some(n) = r
+            .active_identity
+            .and_then(super::definition)
+            .and_then(|d| d.reaction(event)?.unbroken_access_count())
+        else {
+            return 0;
+        };
+        // Defend against a possible bypass. An attacking seat without
+        // a specific crossing should only rely on an open lane.
+        if pass.unwrap_or_else(|| {
+            self.corp()
                 || live.map_or_else(
                     || self.server(site).ice.is_empty(),
                     |run| run.ice_ahead == 0,
-                ));
-        let mut q = CentralQuota::default();
-        if unused && unbroken {
-            q.once = r
-                .active_identity
-                .and_then(super::definition)
-                .and_then(|d| d.reaction(event)?.unbroken_access_count())
-                .map_or(0, i64::from);
+                )
+        }) {
+            i64::from(n)
+        } else {
+            0
         }
+    }
+
+    pub(crate) fn central_quota(&self, rd: bool, purged: bool) -> CentralQuota {
+        let site = if rd { "rd" } else { "hq" };
+        let r = &self.view.runner;
+        let live = self.view.run.as_ref();
+        let mut q = CentralQuota {
+            once: self.unbroken_bonus(rd, None),
+            ..Default::default()
+        };
         q.once += r.passage.next_pile_access as i64
             + self.discretionary_access()
             + live.map_or(0, |run| i64::from(run.central_access[usize::from(rd)]));

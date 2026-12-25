@@ -8,10 +8,7 @@ impl Seat<'_> {
     /// Runner card. Reuse the card's filter on exposed rig cards.
     /// The actual picker uses rig_removal_value on its legal targets.
     pub(super) fn removal_operation(&self, d: &Definition) -> Option<i64> {
-        use trace7_rules::cards::{
-            CorpEffect, Selection,
-            selection::{Candidate, Destination},
-        };
+        use trace7_rules::cards::{CorpEffect, Selection, selection::Destination};
         if !matches!(
             d.play,
             [Effect::Corp(CorpEffect::SelectCards(
@@ -28,36 +25,81 @@ impl Seat<'_> {
         {
             return None;
         }
+        Some(self.exposed_removal_value(target).unwrap_or_default())
+    }
+
+    /// The Runner chooses between two Corp benefits. An empty option
+    /// can defeat the entire operation even when the other is valuable.
+    pub(crate) fn publicity_or_displacement(&self, d: &Definition) -> Option<(i64, i64)> {
+        use trace7_rules::cards::{
+            CorpEffect, Selection, reactions::ChoiceFacts, selection::Destination,
+        };
+        let target = d.target()?;
+        if !matches!(target.destination, Destination::ShuffleIntoStack)
+            || target.owner != Some(trace7_rules::Side::Runner)
+        {
+            return None;
+        }
+        let publicity = self.view.corp.bad_pub;
+        let choice = d.optional_choice(
+            Event::Played,
+            ChoiceFacts {
+                bad_pub: publicity.try_into().ok()?,
+                runner_installed: self.rig().count(),
+                available: true,
+                ..Default::default()
+            },
+        )?;
+        if choice.side != trace7_rules::Side::Runner {
+            return None;
+        }
+        let [Effect::RemoveBadPublicity(n)] = choice.yes.instructions()? else {
+            return None;
+        };
+        let [Effect::Corp(CorpEffect::SelectCards(Selection::Installed { margin: 0 }))] =
+            choice.no.instructions()?
+        else {
+            return None;
+        };
+        let removal = self.exposed_removal_value(target).map_or(0, |v| 15 + v);
+        Some((65 * publicity.min(i64::from(*n)), removal))
+    }
+
+    fn exposed_removal_value(
+        &self,
+        target: &trace7_rules::cards::selection::Target,
+    ) -> Option<i64> {
+        use trace7_rules::cards::selection::{Candidate, Destination};
         let r = &self.view.runner;
-        Some(
-            self.rig()
-                .filter_map(|p| {
-                    if p.rezzed && rules(p)?.modifiers.contains(&Modifier::ImmuneToTrash) {
-                        return None;
-                    }
-                    let candidate = Candidate {
-                        card: printed(p)?,
-                        rezzed: p.rezzed,
-                        attacked: false,
-                        source: false,
-                        same_print: false,
-                        advanceable: false,
-                        advancement: p.counters.advancement as i16,
-                        can_score: false,
-                        power: p.counters.power as i16,
-                        faceup: true,
-                        runner_faction: &r.identity?.card().faction,
-                        margin: 0,
-                        tags: card_tags(r.effective_tags()),
-                    };
-                    if !(target.eligible)(candidate) {
-                        return None;
-                    }
-                    self.rig_removal_value(p)
-                })
-                .max()
-                .unwrap_or_default(),
-        )
+        self.rig()
+            .filter_map(|p| {
+                if matches!(target.destination, Destination::Trash)
+                    && p.rezzed
+                    && rules(p)?.modifiers.contains(&Modifier::ImmuneToTrash)
+                {
+                    return None;
+                }
+                let candidate = Candidate {
+                    card: printed(p)?,
+                    rezzed: p.rezzed,
+                    attacked: false,
+                    source: false,
+                    same_print: false,
+                    advanceable: false,
+                    advancement: p.counters.advancement as i16,
+                    can_score: false,
+                    power: p.counters.power as i16,
+                    faceup: true,
+                    runner_faction: &r.identity?.card().faction,
+                    margin: 0,
+                    tags: card_tags(r.effective_tags()),
+                };
+                if !(target.eligible)(candidate) {
+                    return None;
+                }
+                self.rig_removal_value(p)
+            })
+            .max()
     }
 
     fn rig_removal_value(&self, target: &Seen) -> Option<i64> {
@@ -93,7 +135,7 @@ impl Seat<'_> {
             value += 2. + target.counters.credit as f64;
         }
         if d.breaker.is_some() && !target.suppressed {
-            let cash = self.credits + 2;
+            let cash = self.view.corp.credits + 2;
             for site in &self.view.servers {
                 let before = self.guard(site, cash);
                 let after = self.prepared_defense(
@@ -278,7 +320,75 @@ impl Seat<'_> {
         })
     }
 
+    /// A subtype can both enable a row and unlock a cheap Runner answer.
+    /// Quote the resulting layer against the visible rig, including bypasses.
+    fn ice_declaration(&self, mask: u8) -> Option<i64> {
+        let source = &self.view.focus.as_ref()?.uid;
+        let (site, ice) = self.view.servers.iter().find_map(|site| {
+            site.ice
+                .iter()
+                .find(|p| p.uid == *source)
+                .map(|p| (site, p))
+        })?;
+        let mut layer = ice.clone();
+        let declared = trace7_rules::cards::ice::declared_types(mask);
+        let mut types: Vec<_> = declared.collect();
+        for kind in trace7_rules::cards::ice::declared_types(7) {
+            if ice.ice_has_type(kind) && !types.contains(&kind) {
+                types.push(kind);
+            }
+        }
+        for row in &mut layer.subs {
+            row.resolve_subtype(|kind| types.contains(&kind) || ice.ice_has_type(kind));
+        }
+        layer.ice_types = Some(types);
+        layer
+            .subs
+            .retain(|row| row.passage != trace7_rules::observation::row::Passage::Dormant);
+        let guard = self.price_defense(site, self.credits, defense::Layer::Alone(&layer), None);
+        let tax = (guard.tax * 10.).round() as i64;
+        // Prefer additional penalties when the same stop remains unanswered.
+        Some(1000 * i64::from(guard.stop) + tax * 4 + layer.subs.len() as i64)
+    }
+
     pub(crate) fn corp_prompt(&self, a: &Offer) -> Option<i64> {
+        if let Some(yes) = a.answer
+            && let Some((take, _)) = self
+                .view
+                .focus
+                .as_ref()
+                .and_then(rules)
+                .and_then(|d| self.credit_click_trade(d, self.credits))
+        {
+            return Some(if yes == take { 120 } else { 0 });
+        }
+        if let Some(trace7_rules::observation::Alternative::CorpMode(mode)) =
+            a.alternative.as_deref()
+        {
+            use trace7_rules::cards::orders::{Rule, modes::Benefit};
+            let Rule::Modes(menu) = self.view.focus.as_ref().and_then(rules)?.order_rule? else {
+                return None;
+            };
+            let (_, benefit) = menu.rows.iter().find(|(key, _)| key.name() == *mode)?;
+            if let Benefit::Labeled(_, steps) = *benefit {
+                return match steps {
+                    [Effect::Gain(n)] if *n > 0 => Some(90),
+                    [Effect::Draw(n)] if self.safe_optional_draw(*n, 0) => {
+                        let room = self.view.corp.limit - self.view.corp.hand_size as i64;
+                        Some(if self.credits >= 5 && room >= i64::from(*n) {
+                            100
+                        } else {
+                            50
+                        })
+                    }
+                    [] => Some(0),
+                    _ => None,
+                };
+            }
+        }
+        if let Some(mask) = a.ice_types {
+            return self.ice_declaration(mask);
+        }
         if self.level == ARCHITECT
             && let Some(value) = self.repeat_encounter(a)
         {
@@ -483,6 +593,14 @@ impl Seat<'_> {
             return Some(if best == -10 && narrows { -9 } else { best });
         }
         if a.pick_purpose == Some("install")
+            && let Some(name) = a.server.as_deref()
+            && let Some(focus) = &self.view.focus
+            && self.overwrites_agenda(focus, self.server(name))
+        {
+            // The simpler tiers also receive searches while a score is pending.
+            return Some(-100);
+        }
+        if a.pick_purpose == Some("install")
             && self.view.accessing.is_some()
             && a.server.is_some()
             && a.server == self.view.access_server
@@ -521,7 +639,33 @@ impl Seat<'_> {
             return Some(-1);
         }
         if a.trigger {
-            return None;
+            let id = a.id?;
+            // Demand a Runner payment before paying to end the run.
+            // A refusal saves the whole stop price. Acceptance taxes
+            // the retry even if a second trigger ends this attack.
+            use trace7_rules::cards::ApproachOffer;
+            if self.view.run.is_some()
+                && effects(id, Event::ApproachServer).any(|e| {
+                    matches!(
+                        e.approach_offer(),
+                        Some(ApproachOffer::Runner { .. } | ApproachOffer::AdvancedIce(_))
+                    )
+                })
+            {
+                return Some(135);
+            }
+            // Resolve a scored agenda's resources before selecting a
+            // recovery or free install that can use the extra actions.
+            return (agenda(a)
+                && self
+                    .view
+                    .corp
+                    .scored
+                    .iter()
+                    .any(|p| Some(&p.uid) == a.card.as_ref())
+                && effects(id, Event::Scored)
+                    .any(|e| matches!(e, Effect::GainClicks(1..) | Effect::Gain(1..))))
+            .then_some(135);
         }
         if let Some(rank) = self.break_stalemate(a) {
             return Some(rank);
@@ -640,7 +784,20 @@ impl Seat<'_> {
             _ => {}
         }
         if self.level == ARCHITECT
-            && a.pick_purpose == Some("trash")
+            && (a.pick_purpose == Some("trash")
+                || a.card_pick
+                    && self
+                        .view
+                        .focus
+                        .as_ref()
+                        .and_then(rules)
+                        .and_then(|d| d.target())
+                        .is_some_and(|t| {
+                            matches!(
+                                t.destination,
+                                trace7_rules::cards::selection::Destination::ShuffleIntoStack
+                            )
+                        }))
             && let Some(target) = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())
         {
             return self.rig_removal_value(target);

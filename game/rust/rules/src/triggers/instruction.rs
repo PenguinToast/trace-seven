@@ -33,6 +33,31 @@ impl Binding {
 }
 
 impl Game {
+    /// Project only the event and its local rank among this source's
+    /// currently offered parts. The global IDs could disclose past windows.
+    pub(crate) fn trigger_part(
+        &self,
+        menu: &[Action],
+        action: &Action,
+    ) -> Option<(Option<Event>, usize)> {
+        fn part(a: &Action) -> Option<(Uid, InstructionId)> {
+            match a {
+                Action::CorpChoice(crate::corp_extra::orders::Choice::OrderPart(uid, id))
+                | Action::Runner(crate::runner::Choice::OrderPart(uid, id))
+                | Action::Encounter(crate::run::Choice::OrderPart(uid, id)) => Some((*uid, *id)),
+                _ => None,
+            }
+        }
+        let (source, id) = part(action)?;
+        let (_, _, event) = self.order_binding(action)?;
+        let rank = menu
+            .iter()
+            .filter_map(part)
+            .filter(|(uid, sibling)| *uid == source && sibling.0 < id.0)
+            .count();
+        Some((event, rank))
+    }
+
     pub(crate) fn bind_instructions<T>(
         &mut self,
         group: &mut [T],

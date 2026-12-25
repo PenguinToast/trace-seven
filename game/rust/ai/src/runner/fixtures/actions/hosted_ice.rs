@@ -230,3 +230,167 @@ fn pay_to_bypass_a_legal_host_before_the_corp_can_score() {
     settle(&mut p);
     assert_eq!(p.game.runner.points, 2);
 }
+
+#[test]
+fn use_the_directive_when_a_hosted_bypass_covers_the_other_stop() {
+    let mut p = pilot(
+        "spar-shaper",
+        json!({
+            "clicks":3,
+            "runner":{"credits":6},
+            "rig":["always_be_running"],
+            "servers":[{"id":"remote1","root":["napd_contract"],"ice":[
+                {"id":"enigma","rezzed":true,"hosted":["physarum_entangler"]},
+                {"id":"ice_wall","rezzed":true}
+            ]}]
+        }),
+    );
+    p.own.clear();
+    p.opponent = List::from([
+        (id("napd_contract").unwrap(), 1),
+        (id("ice_wall").unwrap(), 1),
+        (id("enigma").unwrap(), 1),
+    ]);
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    p.game.runner.points = p.game.goal - 2;
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn an_equal_price_repeatable_bypass_preserves_the_extra_rd_access() {
+    let mut p = pilot(
+        "spar-shaper",
+        json!({
+            "clicks":4,
+            "corp":{"deck":["project_atlas","project_atlas"]},
+            "runner":{"identity":"mercury_chrome_libertador","credits":6},
+            "rig":["gordian_blade"],
+            "servers":[{"id":"rd","ice":[
+                {"id":"enigma","rezzed":true,"hosted":["physarum_entangler"]}
+            ]}]
+        }),
+    );
+    p.own.clear();
+    p.opponent = List::from([
+        (id("project_atlas").unwrap(), 2),
+        (id("enigma").unwrap(), 1),
+    ]);
+    p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("rd"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 4);
+    assert_eq!(p.game.runner.points, 4);
+}
+
+#[test]
+fn tutor_for_the_uncovered_central_even_before_the_first_successful_run() {
+    let mut p = pilot(
+        "spar-shaper",
+        json!({
+            "clicks":4,
+            "corp":{"deck":["project_atlas"],"hand":["project_atlas","hedge_fund"]},
+            "runner":{"credits":12,"hand":["mutual_favor","surfer","surfer","surfer","surfer"],
+                      "deck":["gordian_blade","corroder"]},
+            "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]},
+                       {"id":"hq","ice":[{"id":"enigma","rezzed":true,"hosted":["physarum_entangler"]}]}]
+        }),
+    );
+    p.game.runner.deck.truncate(2);
+    p.own = List::from([
+        (id("mutual_favor").unwrap(), 1),
+        (id("surfer").unwrap(), 4),
+        (id("physarum_entangler").unwrap(), 1),
+        (id("gordian_blade").unwrap(), 1),
+        (id("corroder").unwrap(), 1),
+    ]);
+    p.opponent = List::from([
+        (id("project_atlas").unwrap(), 2),
+        (id("hedge_fund").unwrap(), 2),
+        (id("enigma").unwrap(), 1),
+        (id("ice_wall").unwrap(), 1),
+    ]);
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let tutor = v
+        .offers
+        .iter()
+        .find(|a| a.id == id("mutual_favor").ok())
+        .unwrap();
+    assert_eq!(seat.breaker_tutor(tutor), id("corroder").ok());
+    assert_eq!(p.step().id, id("mutual_favor").ok());
+    settle(&mut p);
+    assert!(p.game.runner.hand.iter().any(|c| c.id.name() == "corroder"));
+}
+
+#[test]
+fn a_pass_reward_uses_the_same_hidden_guard_risk_before_and_after_payment() {
+    for (bank, destination, left) in [(6, "hq", 11), (0, "rd", 14)] {
+        let mut p = pilot(
+            "spar-shaper",
+            json!({
+                "corp":{"credits":bank, "hand":["project_atlas","project_atlas"],
+                        "deck":["project_atlas","project_atlas","hedge_fund"]},
+                "runner":{"identity":"mercury_chrome_libertador","credits":9,
+                          "hand":["bravado","unity","unity","unity"]},
+                "servers":[
+                    {"id":"hq","ice":[{"id":"karuna","rezzed":true,"hosted":["physarum_entangler"]}]},
+                    {"id":"rd","ice":vec![json!({"id":"ice_wall","rezzed":false});2]}
+                ]
+            }),
+        );
+        p.own.clear();
+        p.opponent = List::from([
+            (id("project_atlas").unwrap(), 4),
+            (id("ice_wall").unwrap(), 2),
+            (id("karuna").unwrap(), 1),
+            (id("hedge_fund").unwrap(), 1),
+        ]);
+        let view = p.observe();
+        let mut memory = p.memory.clone();
+        memory.knowledge.observe(&view, p.level, true);
+        let seat = Seat::new(&view, &memory, p.context());
+        let event = view
+            .offers
+            .iter()
+            .find(|a| a.id == id("bravado").ok())
+            .unwrap();
+        let hq = seat.offered_route(event, "hq");
+        let rd = seat.offered_route(event, "rd");
+        assert_eq!(hq > rd, destination == "hq", "{bank}: {hq}/{rd}");
+        p.choose(|a| a.id == id("bravado").ok());
+        assert_eq!(p.step().mode.as_deref(), Some(destination));
+        settle(&mut p);
+        assert_eq!(p.game.runner.credits, left);
+        assert_eq!(p.game.runner.points, 4);
+    }
+}
+
+#[test]
+fn prepare_a_paid_bypass_on_a_blind_guard_only_if_it_can_open_the_lane() {
+    for guard in ["karuna", "palisade"] {
+        let mut p = access_position(json!({
+            "clicks":1, "runner":{"credits":2,"identity":"mercury_chrome_libertador",
+              "hand":["physarum_entangler","transfer_of_wealth","daily_casts","reprise","bravado"]},
+            "corp":{"credits":11,"hand":["hedge_fund","hedge_fund"]},
+            "servers":[{"id":"hq","ice":[{"id":guard,"rezzed":false}]}]
+        }));
+        p.opponent = List::from([
+            (id(guard).unwrap(), 3),
+            (id("hedge_fund").unwrap(), 10),
+            (id("offworld_office").unwrap(), 4),
+        ]);
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let program = id("physarum_entangler").unwrap();
+        assert!(s.server("hq").ice[0].print().is_none());
+        assert_eq!(s.host_investment(program, 2).is_some(), guard == "karuna");
+        if guard == "karuna" {
+            assert_eq!(p.step().id, Some(program));
+            settle(&mut p);
+            let v = p.observe();
+            let hq = v.servers.iter().find(|s| s.id == "hq").unwrap();
+            assert_eq!(hq.ice[0].hosted[0].id, Some(program));
+        }
+    }
+}

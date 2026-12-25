@@ -8,6 +8,19 @@ never receives hidden hands, future draws, deck order, or the random seed.
 For practice actions and psi bids, the server supplies a deterministic
 private sample independent of game randomness.
 
+The [policy](ai/src/order.rs) sorts offers by their typed terms before
+planning, breaking ties, sampling or committing memory. It maps the
+chosen index and scores back to the caller's menu. The offline rollout
+shortlist uses the same comparison. A translated caption, ability display
+order or menu position must never determine a decision. When adding a
+distinct action, expose its source, targets and costs within the seat's
+visibility rules and check reversed menus in the paired decision audit.
+For an anonymous search or sample, the engine numbers copies locally
+within each group of identical offers. Only those offered copies count.
+The number carries no hand or deck offset and no persistent identity.
+For example, two copies of a revealed agenda offer the same pair of
+numbers regardless of the gaps between them or any unoffered duplicates.
+
 Treat revealed HQ cards as a multiset. The [observation builder](rules/src/observation/board.rs)
 orders the visible prints by ID and assigns local slots for that decision.
 The current access, focus, and matching offers share a slot, including when
@@ -38,6 +51,41 @@ refund depends on what that particular copy observed while active.
 [Hints](cards/src/ai.rs) mark strategic uses to explore. Any printed
 quantity or predicate they reference must come from the card's executable
 rule. Strategy weights and difficulty settings belong to the policy.
+The [card inventory](ai/METADATA.md) compares typed declarations,
+callbacks and TypeScript estimates by side and format. Use its flags
+to find gaps worth exercising on real menus.
+
+### Following a decision from planning to resolution
+
+Start with the proposed result and work backwards to the legal click.
+For example, access to a staged agenda requires a route, a surviving
+grip and payment of both the approach toll and the steal cost. A draw
+can make an attack safe and also remove the option to pay with clicks.
+An exit on an earlier turn can inform the estimate of the ice without
+creating a new instruction to draw.
+
+| Question | Shared source | Where the forecast can change |
+| --- | --- | --- |
+| What does this copy do now? | [Card instructions](cards/src/economy.rs), [live offers](rules/src/observation/offers.rs), [remaining balance](ai/src/income/bank.rs) | Balance, counters, active face, legal targets or suppression |
+| Can this line reach and take its reward? | [Layer costs](ai/src/tolls.rs), [passage](ai/src/runner/passage.rs), [arrival](ai/src/runner/passage/arrival.rs), [score search](ai/src/corp/score.rs) | Payment order, one-use effects, declining a rez, bypass, a revealed upgrade or a failed target |
+| What is worth spending? | [Runner follow-ups](ai/src/runner/tradeoffs.rs), [central samples](ai/src/runner/closing.rs), [Corp breach estimates](ai/src/corp/breach.rs), [contested scores](ai/src/runner/contest.rs) | Matchup, observed cards, time to recover, exposed resources, other attainable scores |
+| Does the plan survive its next menu? | [Intention](ai/src/intent.rs), [semantic ordering](ai/src/order.rs), [run memory](ai/src/runs.rs) | Recheck the current legal offer, then confirm the payout or stop before retrying |
+
+A pool debit illustrates which parts to share. The printed rule gives
+both seats the same loss and transfer at a balance and tag count. The
+Corp knows its operations and can compare the attacks funded before
+and after playing one. A last-click Runner can only estimate exposure
+from available copies, likely HQ size after drawing and prerequisites.
+Neither seat counts a hosted credit as money removed by that operation.
+Resource trash uses the basic fee quoted by the rules, the visible
+copy's future income and, at the live Corp menu, additional costs.
+
+When repairing an omission, check acquisition, retention, preparation,
+the live choice and the opponent's forecast. Use a position where only
+one prerequisite changes. Play the resulting plan through the rules
+and check what it achieved. For unusual card sets compare decisions on
+the same board, then test the whole policy on fresh deals. A winning
+example alone cannot establish that the strategy generalizes.
 
 Forecasts are estimates. The Corp may lack the installation turn of an
 opposing card. The Runner prices potential ambushes individually, so a
@@ -378,6 +426,23 @@ chance to win on an open central or contest a likely final score.
 
 ### Keeping a plan executable
 
+For ordinary run events with an open opponent list, compare the same
+[ice forecasts](ai/src/runner/contest.rs) before playing the card and
+when choosing the destination. Value guaranteed income on failure,
+income for ice passed, and the breach separately. Hard estimates each
+unknown guard independently using encounter costs, the remaining prints
+and both banks. This can miss cumulative costs and interactions between
+guards. The risk discount is heuristic. Scoring remotes use their
+existing contest estimate to avoid discounting the same stop twice.
+
+For on-rez subtype declarations, the Corp quotes each offered layer
+against the visible rig. Both seats then see which conditional rows
+apply under the current subtypes. The quote is local to that layer.
+When choosing between core damage and losing a point, Hard checks
+whether basic draws and income leave enough cover for the next Corp
+reply under the reduced grip limit. Special mission choices have
+their own scoring priorities.
+
 Use [public income and scoring effects](ai/src/income.rs) when installing,
 activating, or denying assets. A selective discard can prepare an agenda
 that scores from Archives. A defended remote can finance a multi-mode
@@ -389,7 +454,9 @@ or removing it. A shared payoff does not imply equal bids by the two seats.
 For a granted install, ask for the same eligible destinations that
 a direct install would consider. Price the action and its follow-up
 together, including any clicks returned, required discards, remaining
-slots and income available before scoring. Apply the same principle
+slots and income available before scoring. Keep a pending scoring
+agenda in place when a nested search grants another install.
+Apply the same principle
 to the Runner's [setup](ai/src/runner/setup.rs),
 [program replacement](ai/src/runner/development.rs) and
 [ice hosts](ai/src/runner/hosting.rs). When deciding whether to draw
@@ -403,6 +470,12 @@ the chosen target and live offers after passing the ice. Include
 manual paid breaks even if the engine cannot automate the whole
 encounter. Count committed grip, unavoidable damage and steal
 costs together at launch and when deciding whether to jack out.
+With an authorized Corp list, Hard checks whether paying with cards
+would leave the Runner facing a lethal access, even with spare clicks.
+Unconditional income from an encounter can fund a previously
+unaffordable ambush. For a guarded central with every ice rezzed,
+the Runner tests whether drawing up to its hand limit first would
+open a worthwhile attack this turn.
 
 ### Damage and expiring abilities
 
@@ -594,6 +667,9 @@ the baseline against itself, then replaces one seat at a time. Every game starts
 with empty memory. The deal and independent policy rolls use the same seed
 across all three games. The AI sees its seat observation and registered counts.
 Only fixed Hard practice supplies the opposing registration.
+Add `--extended` for native comparisons that include the Eternal,
+Reboot and original deck registries. This pairs only matching formats,
+records the format on each deal and reports each format separately.
 
 ### Review tactical decisions
 
@@ -607,6 +683,23 @@ one-based decision number to locate a finding.
   an immediate change in the observed board. Review bids, independent
   triggers and delayed effects before concluding the play was wasted.
   Unresolved operations are counted separately.
+* `order_sensitive_effects` probes every native menu with at least
+  two offers, including actions and bids. Reverse the offers with the same
+  private policy sample and memory. If the actual recommendation changes,
+  play both legal commands on independent branches. Record the first
+  differing public consequence, including assignments and board changes,
+  and a seed and decision number for replay. `identical` means the two
+  commands had identical seat projections. `identical_offers` counts
+  menus with another command projecting to the selected offer even when
+  reversal keeps the same command. `comparison_collisions` flags a
+  menu when distinct projected commands compare equal under the
+  candidate's ordering, including unselected offers. Keys omit private sources,
+  target identities and dynamic mode names. Compare `menu_changes` with
+  `menu_probes` for the overall incidence before checking consequences.
+  This single-step screen can miss delayed effects, hidden outcomes and
+  ties that reversal does not expose. A sampled choice can change with
+  ordering even if its distribution does not. A difference cannot establish
+  a better play.
 * The reward check groups unclassified yes/no menus by source, purpose
   and price. It also executes basic Runner clicks and competing repeatable
   income abilities on separate branches, looking for extra cash with the

@@ -21,6 +21,12 @@ impl Pending {
             InterfaceCost(payment) => RunnerOnly(payment.source),
             DiscountCost(payment) => RunnerOnly(payment.source),
             Search { source } | Searched { source, .. } => RunnerOnly(*source),
+            // A paid release trashed this host. Its owner still needs
+            // the source of the discount while picking a detached card.
+            InstallHeld {
+                source,
+                grant: super::holding::Grant::Detached(_),
+            } => RunnerOnly(*source),
 
             // A recording may bind a source even if the observation only
             // presents the targets. Do not grant visibility by association.

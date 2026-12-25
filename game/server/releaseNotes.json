@@ -2180,5 +2180,13 @@
       "In Hard Skirmish, the Corp bot can advance a card, search R&D for an agenda and move the counters to that agenda to score it.",
       "In Hard Skirmish, the Runner bot can plan a second run to access new cards in R&D while keeping enough credits to steal an agenda."
     ]
+  },
+  {
+    "id": "hard-skirmish-ice-and-scores",
+    "title": "Breaking ice and scoring in Hard Skirmish",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can spend clicks to break some subroutines on a piece of ice and credits to break the rest. It can also retrieve a missing icebreaker from the heap before a run.",
+      "In Hard Skirmish, the Corp bot can take credits from an installed asset to advance and score an agenda that turn."
+    ]
   }
 ]

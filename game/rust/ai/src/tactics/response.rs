@@ -132,10 +132,19 @@ impl Seat<'_> {
                 return None;
             }
             if recovering {
-                return v
-                    .offers
-                    .iter()
-                    .position(|a| a.id == Some(id) && a.pick_purpose == Some("recover"));
+                return v.offers.iter().position(|a| {
+                    // The typed recovery ability may grant a plain
+                    // select. Match its physical target in Archives.
+                    a.id == Some(id)
+                        && a.kind == "select"
+                        && !a.unselect
+                        && (a.pick_purpose == Some("recover")
+                            || a.pick_purpose.is_none()
+                                && v.corp
+                                    .discard
+                                    .iter()
+                                    .any(|p| a.card.as_ref() == Some(&p.uid)))
+                });
             }
             if let Some(i) = play {
                 return Some(i);

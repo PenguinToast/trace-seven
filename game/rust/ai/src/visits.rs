@@ -364,7 +364,7 @@ fn fingerprint(v: &Observation, a: &Offer, access: Option<&Reinstall<'_>>) -> u6
         a.pick_purpose,
         &a.mode,
         a.ability_mode,
-        a.ability_order.filter(|_| a.ability_id.is_none()),
+        &a.granted_by,
         a.amount,
         a.sub_index,
         a.credit_cost,

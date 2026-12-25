@@ -48,6 +48,7 @@ pub(super) struct Route<'a> {
     left: Resources,
     ahead: usize,
     encounters: u16,
+    unbroken: bool,
     gains: u8,
     used_basic: bool,
     tools: Vec<Account<'a>>,
@@ -94,6 +95,7 @@ impl<'a> Route<'a> {
             },
             ahead: live.map_or(site.ice.len(), |r| r.ice_ahead),
             encounters: notes.encounters,
+            unbroken: true,
             gains: notes.click_gains,
             used_basic: false,
             disappeared: Vec::new(),
@@ -313,12 +315,13 @@ impl Seat<'_> {
 
     /// Fund each launch separately and carry consumable breakers across
     /// the runs. For a pre-run purchase, do not assume unrezzed ice or
-    /// an active access restriction will allow both passes.
-    pub(super) fn repeated_access_bank(
+    /// an active access restriction will allow passage.
+    pub(super) fn access_bank_after_install(
         &self,
         site: &Server,
         cost: i64,
         setup: i64,
+        visits: usize,
     ) -> Option<(i64, i64, i64)> {
         if !self.arrival_succeeds(&site.id)
             || site.ice.iter().any(|p| !p.rezzed)
@@ -330,10 +333,10 @@ impl Seat<'_> {
         route.left.cash -= cost;
         route.left.clicks -= setup;
         route.left.hand -= setup;
-        if route.left.cash < 0 || route.left.clicks < 1 {
+        if route.left.cash < 0 || route.left.clicks < 0 || route.left.hand < 0 {
             return None;
         }
-        Self::repeat_route(&mut route, 2)?;
+        Self::repeat_route(&mut route, visits)?;
         Some((route.left.cash, route.left.clicks, route.left.hand))
     }
 
@@ -396,6 +399,7 @@ impl Seat<'_> {
             }
         }
         Some(Approach {
+            unbroken: route.unbroken,
             risk: 0,
             anonymous: 0,
             clicks: route.left.clicks,
@@ -521,32 +525,59 @@ impl Seat<'_> {
             .offers
             .iter()
             .position(|a| a.kind == "draw" && !a.secondary)?;
-        let route = Route::launch(self, site, a.id)?;
         let pool = self.available_guards();
-        let funds = self.credits - cost(a) + self.view.corp.bad_pub;
-        let may_die = route
-            .replies(&pool)
-            .filter_map(responses::Reply::payment)
-            .any(|rez| {
-                let mut ice = horizon::possible_layer(outer, rez.id, &site.id);
-                ice.rezzed = true;
-                let mut hit = responses::rez_damage(rez, self.view.corp.hand_size)
-                    + tolls::layer_damage(&ice);
-                let skip = self
-                    .automatic_bypass(a.id)
-                    .is_some_and(|via| self.skips_encounter(site, &ice, via, 1));
-                if !skip {
-                    hit += encounters::encounter_hit(&ice);
-                    if self.unbroken_damage(&ice) > 0
-                        && self.row_price(&ice).is_none_or(|price| price > funds)
-                        && !self.power_bypass(site, &[&ice])
-                    {
-                        hit += self.uncovered_row_hits(site, &ice, rez.fee, funds);
+        let lethal = |a: &Offer, grip: i64, cover: i64| {
+            let route = Route::launch(self, site, a.id)?;
+            let funds = self.credits - cost(a) + self.view.corp.bad_pub;
+            let may_die = route
+                .replies(&pool)
+                .filter_map(responses::Reply::payment)
+                .any(|rez| {
+                    let mut ice = horizon::possible_layer(outer, rez.id, &site.id);
+                    ice.rezzed = true;
+                    let mut hit = responses::rez_damage(rez, self.view.corp.hand_size)
+                        + tolls::layer_damage(&ice);
+                    let skip = self
+                        .automatic_bypass(a.id)
+                        .is_some_and(|via| self.skips_encounter(site, &ice, via, 1));
+                    if !skip {
+                        hit += encounters::encounter_hit(&ice);
+                        if self.unbroken_damage(&ice) > 0
+                            && self.row_price(&ice).is_none_or(|price| price > funds)
+                            && !self.power_bypass(site, &[&ice])
+                        {
+                            hit += self.uncovered_row_hits(site, &ice, rez.fee, funds);
+                        }
                     }
-                }
-                let loss = self.pass_loss(hit, &mut false);
-                loss > grip && loss <= covered
+                    let loss = self.pass_loss(hit, &mut false);
+                    loss > grip && loss <= cover
+                });
+            Some(may_die)
+        };
+        if !lethal(a, grip, covered)? {
+            return None;
+        }
+        // Playing the event spends a grip card. Saving it can supply
+        // the same cover immediately and preserve a click for a root
+        // or steal cost. Compare with the event *after* the draw, with
+        // its actual launch price, refund and success effects.
+        if event
+            && let Some((i, basic)) = self.view.offers.iter().enumerate().find(|(_, o)| {
+                o.kind == "run" && o.server.as_deref() == Some(target) && !o.secondary
+            })
+        {
+            let prepared = Launch::Prepared(preparation::Step {
+                draw: covered - grip,
+                ..Default::default()
             });
-        may_die.then_some(draw)
+            let now = self.offered_route_cents(basic, target);
+            if now > 0
+                && now >= self.prepared_offer(a, target, 1, prepared)
+                && lethal(basic, grip + 1, i64::MAX) == Some(false)
+            {
+                return Some(i);
+            }
+        }
+        Some(draw)
     }
 }

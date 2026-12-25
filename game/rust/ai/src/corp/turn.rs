@@ -44,10 +44,20 @@ fn committed_draws(card: &Seen) -> i64 {
 impl Seat<'_> {
     /// Preserve installations protecting servers and assets still paying
     /// out. A spare asset can be sold for the quoted turn-start credits.
-    fn sale_value(&self, p: &Seen) -> i64 {
+    fn sale_value(&self, p: &Seen, gain: i64) -> i64 {
         let Some(id) = p.id.filter(|id| id.card().kind == Kind::Asset) else {
             return 0;
         };
+        if !p.hosted.is_empty() {
+            return 0;
+        }
+        if self.level == ARCHITECT
+            && let Some(left) = self.remaining_bank_value(p)
+        {
+            // Sale avoids the clicks needed to empty this balance.
+            // Keep the source if its remaining surplus is competitive.
+            return if left < gain { 146 - left } else { 0 };
+        }
         let hold = self.print_preservation(id);
         let pays = rules(p).is_some_and(|d| {
             self.optional_refill(d).is_some_and(|gain| gain > 0)
@@ -101,7 +111,7 @@ impl Seat<'_> {
             .servers
             .iter()
             .flat_map(|s| &s.root)
-            .any(|p| a.card.as_ref() != Some(&p.uid) && self.sale_value(p) > 96)
+            .any(|p| a.card.as_ref() != Some(&p.uid) && self.sale_value(p, gain) > 96)
             .then_some(gain)
     }
     pub(super) fn elective_reward(&self, a: &Offer) -> Option<i64> {
@@ -129,7 +139,9 @@ impl Seat<'_> {
         {
             return Some(if (payout > 0) == yes { 125 } else { 0 });
         }
-        if a.pick_purpose == Some("trash") && sale_payout(d).is_some() {
+        if a.pick_purpose == Some("trash")
+            && let Some(gain) = sale_payout(d)
+        {
             let uid = a.card.as_ref()?;
             return self
                 .view
@@ -137,7 +149,7 @@ impl Seat<'_> {
                 .iter()
                 .flat_map(|s| s.root.iter().chain(&s.ice))
                 .find(|p| p.uid == *uid)
-                .map(|p| self.sale_value(p));
+                .map(|p| self.sale_value(p, gain));
         }
         let mode = a.mode.as_deref()?;
         let row = start_modes(d)?

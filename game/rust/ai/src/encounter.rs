@@ -237,24 +237,45 @@ impl Seat<'_> {
         }
         self.ice().is_some_and(|ice| {
             let hit = self.unbroken_damage(ice);
+            if hit <= 0 {
+                return false;
+            }
             if self.practice
                 && self.level == ARCHITECT
                 && let Some(run) = &self.view.run
             {
                 let after = self.hand.len() as i64 - hit;
+                if after < 0 {
+                    return true;
+                }
                 let site = self.server(&run.server);
-                return hit > 0
-                    && (after < i64::from(run.position > 1)
-                        || after < self.known_access_damage(site)
-                        || self.dangerous_steal(site, after)
-                        || self.ambush_shortfall(site, after + self.access_cover(&site.id, 0)));
+                // Do not pay the hit just to jack out in movement. On
+                // the last layer use that window's own estimate, including
+                // income, draws and the Corp's bank after success effects.
+                if run.position <= 1 && self.opponent.is_some() {
+                    if self.exit_before_success(site, after) {
+                        return true;
+                    }
+                    if matches!(site.id.as_str(), "hq" | "rd") && site.root.is_empty() {
+                        return false;
+                    }
+                }
+                if self.ambush_shortfall(site, after + self.access_cover(&site.id, 0)) {
+                    return !self.last_remote_chance(site, after, run.position.saturating_sub(1));
+                }
+                return after < self.known_access_damage(site)
+                    || self.dangerous_steal(site, after)
+                    || !self
+                        .finish_after_hit(site, ice, after)
+                        .unwrap_or(after >= i64::from(run.position > 1));
             }
-            hit > 0
-                && (hit >= self.hand.len() as i64
-                    || self.level == ARCHITECT
-                        && hit + 1 >= self.hand.len() as i64
-                        && self.clicks == 0)
+            hit >= self.hand.len() as i64
+                || self.level == ARCHITECT && hit + 1 >= self.hand.len() as i64 && self.clicks == 0
         })
+    }
+
+    pub(super) fn exit_before_success(&self, site: &Server, grip: i64) -> bool {
+        self.escape_success(site, grip) || self.last_access_risk(site, grip)
     }
 
     /// An optional damage cost is paid before reaching the server.
@@ -349,6 +370,29 @@ impl Seat<'_> {
             return 7 + row.credit_loss().unwrap_or_default() * 4;
         }
         12
+    }
+
+    /// With a limited break, paying for the stop buys no access if
+    /// taking the hit would make us withdraw. Save the grip first.
+    /// A second funded break can still open the lane.
+    pub(super) fn break_priority(&self, index: usize) -> Option<i64> {
+        let run = self.view.run.as_ref()?;
+        let ice = self.ice()?;
+        let row = ice.subs.get(index)?;
+        let danger = self.threat(row);
+        let damage = self.row_damage(row);
+        if danger > 0
+            && damage > 0
+            && let Some(stop) = ice.subs.iter().find(|s| {
+                s.unresolved() && s.passage == trace7_rules::observation::row::Passage::EndRun
+            })
+            && self.threat(stop) >= danger
+            && !self.reward_without_access(run)
+            && self.exit_before_success(self.server(&run.server), self.hand.len() as i64 - damage)
+        {
+            return Some(self.threat(stop) + damage);
+        }
+        Some(danger)
     }
 
     pub(super) fn ice_threat(&self, ice: &Seen) -> i64 {
@@ -764,6 +808,15 @@ impl Seat<'_> {
     }
 
     fn lethal_encounter(&self, ice: &Seen, cash: i64, grip: i64) -> bool {
+        // With no breaker, a funded toll on every row still
+        // prevents the hit. Do not count breaker-restricted money.
+        if let Some(run) = self.view.run.as_ref().filter(|r| !r.no_spend)
+            && let Some(fee) = tolls::row_tolls(&ice.forecast_rows(None))
+            && fee + LayerCost::enter(ice).ordinary(0)
+                <= cash + self.runner_accounts(self.server(&run.server)).ordinary
+        {
+            return false;
+        }
         self.survival_price(ice, grip)
             .is_none_or(|price| price > cash)
     }
@@ -1000,7 +1053,10 @@ impl Seat<'_> {
         if ahead == 0 && self.breach_reward(&site.id).is_some() && self.payout_beats_jack(site) {
             return 0;
         }
-        if ahead == 0 && self.fatal_open_arrival(site, self.hand.len() as i64) {
+        if ahead == 0
+            && (self.fatal_open_arrival(site, self.hand.len() as i64)
+                || self.last_access_risk(site, self.hand.len() as i64))
+        {
             return 150;
         }
         if ahead == 0 && self.free_archives_access(site) {
@@ -1022,7 +1078,6 @@ impl Seat<'_> {
             // immediate dangers at each movement window as the rig changes.
             let grip = self.hand.len() as i64;
             if self.forced_loss(site, ahead, budget, grip)
-                || (ahead == 0 && self.last_access_risk(site, grip))
                 || (ahead == 0 && self.protect_follow_up(site))
                 || self.preserve_contest(site, ahead)
             {
@@ -1047,7 +1102,10 @@ impl Seat<'_> {
                     });
                 forced && ice.iter().any(|p| self.lethal_encounter(p, budget, grip))
             };
-            return if escape || self.ambush_shortfall(site, grip + self.access_cover(&site.id, 0)) {
+            return if escape
+                || self.ambush_shortfall(site, grip + self.access_cover(&site.id, 0))
+                    && !self.last_remote_chance(site, grip, ahead)
+            {
                 150
             } else {
                 0

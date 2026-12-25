@@ -8,9 +8,11 @@ use trace7_ai::List;
 use trace7_rules::{
     DecisionPoint, Deck, Game, Kind, Occurrence, PrintId, observation::Observation, run,
 };
+mod menus;
 #[cfg(feature = "typescript")]
 mod native;
 mod operations;
+mod optional;
 mod rewards;
 mod stalls;
 
@@ -79,6 +81,7 @@ struct Report {
 
 #[derive(Default, Serialize)]
 struct Audit {
+    menus: menus::Audit,
     operations: operations::Audit,
     rewards: rewards::Audit,
     stalls: stalls::Audit,
@@ -178,7 +181,7 @@ fn play(
         if point.game().is_finished() {
             break;
         }
-        let view = point.observation()?;
+        let mut view = point.observation()?;
         let side = view.side as usize;
         let own = Some(&lists[side]);
         let opponent = (deal.level == 2).then_some(&lists[1 - side]);
@@ -191,6 +194,7 @@ fn play(
         };
         #[cfg(not(feature = "typescript"))]
         let external = None;
+        let mut reversed = None;
         let index = if let Some(index) = external {
             index
         } else if deal.candidate[side] {
@@ -201,6 +205,11 @@ fn play(
                 opponent,
                 roll,
             };
+            if deal.audit {
+                reversed = menus::reverse(&mut view, |v| {
+                    trace7_ai::decide_owned(v, new[side].clone(), ctx).map(|d| d.index)
+                });
+            }
             let choice = trace7_ai::decide_owned(&view, std::mem::take(&mut new[side]), ctx)?;
             new[side] = choice.memory;
             choice.index
@@ -212,6 +221,11 @@ fn play(
                 opponent,
                 roll,
             };
+            if deal.audit {
+                reversed = menus::reverse(&mut view, |v| {
+                    baseline::decide_owned(v, old[side].clone(), ctx).map(|d| d.index)
+                });
+            }
             let choice = baseline::decide_owned(&view, std::mem::take(&mut old[side]), ctx)?;
             old[side] = choice.memory;
             choice.index
@@ -228,6 +242,9 @@ fn play(
                 lists: &lists,
                 seed: &seed,
             };
+            if let Some(other) = reversed {
+                audit.menus.record(&point, &view, step, index, other);
+            }
             audit.stalls.record(&point, &view, step, index, seats);
             audit.rewards.record(&point, &view, step, index);
             audit.operations.record(&point, view, step, index);
