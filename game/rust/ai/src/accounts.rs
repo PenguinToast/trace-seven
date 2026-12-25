@@ -62,6 +62,17 @@ impl Seat<'_> {
             .sum()
     }
 
+    /// Restricted money used *before* this event. These accounts cannot
+    /// also fund entry or an encounter. Never discount an initiation toll.
+    pub(crate) fn event_payment(&self, id: PrintId, charge: i64) -> i64 {
+        if charge <= 0 || id.card().kind != Kind::Event {
+            return 0;
+        }
+        let restricted = self.event_accounts(id.card().has_subtype("run"), false)
+            + self.companion_bank(CompanionSpend::Event);
+        charge.min(restricted)
+    }
+
     /// Quote one immediate program installation. A previous installment
     /// consumes first-use rebates even if it was free. Carry the total
     /// restricted spend forward so two purchases cannot share a balance.

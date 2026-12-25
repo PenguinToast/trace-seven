@@ -57,14 +57,17 @@ impl Seat<'_> {
                 None => economy::Income::from_print(id, None),
             };
             let Some(e) = e else { continue };
-            if e.draw != 0 || e.credits - e.cost <= e.clicks + 1 || self.credits - price >= e.cost {
+            // One event and one installation. Their dedicated
+            // accounts are disjoint. Mixed-use funds stay unspent.
+            let fee = e.cost - self.event_payment(id, e.cost);
+            if e.draw != 0 || e.credits - e.cost <= e.clicks + 1 || self.credits - price >= fee {
                 continue;
             }
             let (first, start) = if let Some(i) = play {
                 (i, budget)
             } else {
                 // One legal wage before an otherwise unrestricted play.
-                if id.card().has_subtype("priority") || e.cost != self.credits + 1 {
+                if id.card().has_subtype("priority") || fee != self.credits + 1 {
                     continue;
                 }
                 let Some(i) = self.view.offers.iter().position(|o| {
@@ -79,7 +82,7 @@ impl Seat<'_> {
                 };
                 (i, start.gain(1))
             };
-            let Some(bank) = start.pay(e.clicks, e.cost).map(|b| b.gain(e.credits)) else {
+            let Some(bank) = start.pay(e.clicks, fee).map(|b| b.gain(e.credits)) else {
                 continue;
             };
             if bank.pay(action_clicks(a), price).is_none() {

@@ -114,6 +114,31 @@ impl Seat<'_> {
             .sum()
     }
 
+    /// The normal quota already counts the power held. Apply only the
+    /// unused first-payment trigger and only up to the breach's limit.
+    pub(super) fn charge_on_spend(&self, rd: bool) -> i64 {
+        self.rig()
+            .filter(|p| !p.suppressed && p.used.first() == Some(&false))
+            .filter_map(|p| {
+                let id = p.id?;
+                let d = definition(id)?;
+                if !matches!(
+                    d.turn_limits.first()?.usage,
+                    trace7_rules::cards::limits::Usage::InstalledSpend
+                ) {
+                    return None;
+                }
+                let extra: i64 = effects(id, Event::FirstInstalledSpend)
+                    .filter_map(|fx| match fx {
+                        Effect::Runner(RunnerEffect::Power(n)) => Some(i64::from(n)),
+                        _ => None,
+                    })
+                    .sum();
+                Some(extra.min(access_limit(id, rd) - p.counters.power).max(0))
+            })
+            .sum()
+    }
+
     // Taking HQ first can load the next R&D breach. Avoid valuing the
     // charge when a rezzed layer prevents spending it or storage is full.
     pub(super) fn loads_rd(&self) -> bool {

@@ -575,7 +575,7 @@ impl Seat<'_> {
             return None;
         }
         let price = i64::from(id.card().cost?);
-        let event_cost = (price - self.event_accounts(id.card().has_subtype("run"), false)).max(0);
+        let event_cost = price - self.event_payment(id, price);
         let v = self.view;
         let quote = |name: &str| {
             let site = self.server(name);
@@ -585,13 +585,11 @@ impl Seat<'_> {
                 return None;
             }
             // Installing the tool spends one grip card, as an event would.
-            let launch = if install {
-                Launch::Now
-            } else {
-                Launch::FromHeap
+            let launch = Launch::FromHeap {
+                purchase: install.then_some(setup),
             };
             let (fee, spent) = if v.phase == "action" {
-                (setup + event_cost, clicks)
+                (setup + price, clicks)
             } else {
                 (fee, tax + clicks)
             };

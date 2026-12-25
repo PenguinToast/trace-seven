@@ -896,6 +896,15 @@ counters when each menu arrives. For an access restriction, estimate
 the bid needed to deny a **funded steal**. A restriction that leaves its
 source accessible may still permit removal followed by a second run.
 
+[Retrieval](ai/src/corp/retrieval.rs) and [cleanup](ai/src/corp/loss.rs)
+ask whether the Corp can still complete a score without one physical
+copy of an operation. At cleanup use the same search before
+discounting a duplicate operation that can add counters or clicks.
+A copy needed to score a held or staged agenda next turn keeps its
+ordinary retention value. Include automatic income and ignore unknown
+draws. The quote assumes that the position and remaining bank survive
+the Runner's turn. Recheck after each selection.
+
 Use the card's power-purchase rule at the projected encounter as well as
 the live installation. Carry the purchased strength forward without
 buying the same counters twice. For conditional income, report spare
@@ -1016,6 +1025,13 @@ Compare the payoff of each installation separately. Leaving one known
 card does not remove another card's value or an independent run reward.
 An access tool and a pool payment share the same target valuation.
 Account separately for a charge, grip cost and draw after removal.
+An empty stack removes the draw payoff, but the tool can still deny
+the Corp a valuable card. Price event sponsors before an attack,
+including replay from the heap. They cannot pay an entry toll or
+install the replay tool. Compare spending a companion balance with
+saving it for one other offered event before or after refresh.
+If the first payment from an installed card charges a breach ability,
+include its unused, capped bonus on paths that make that payment.
 
 When an attack plan needs cash or a card, [the setup click](ai/src/runner/draw_priority.rs)
 can use an unconditional repeatable payout with the same draw and more

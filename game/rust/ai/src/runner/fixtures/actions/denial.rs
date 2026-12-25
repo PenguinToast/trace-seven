@@ -439,3 +439,29 @@ fn take_optional_success_income_and_spend_the_balance_when_liquid_credits_run_ou
     assert_eq!(p.step().id, id("bankroll").ok());
     assert_eq!(p.game.runner.credits, 3);
 }
+
+#[test]
+fn a_draw_tool_still_denies_an_expensive_remote_with_no_cards_left_to_draw() {
+    let mut p = access_position(json!({
+        "runner":{"credits":1,"hand":["gourmand","surfer","tread_lightly"]},
+        "servers":[{"id":"remote1","root":[{"id":"sansan_city_grid","rezzed":true}]}]
+    }));
+    p.opponent.insert(id("sansan_city_grid").unwrap(), 1);
+    p.game.runner.deck.clear();
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let tool = id("gourmand").unwrap();
+    assert!(s.engine_install(tool, definition(tool).unwrap(), 0) > 0);
+    assert_eq!(p.step().id, Some(tool));
+    settle(&mut p);
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 1);
+    assert!(
+        p.game
+            .corp
+            .discard
+            .iter()
+            .any(|card| card.id == id("sansan_city_grid").unwrap())
+    );
+}

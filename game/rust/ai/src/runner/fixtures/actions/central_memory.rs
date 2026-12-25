@@ -510,3 +510,90 @@ fn expiring_removal_empties_hq_instead_of_leaving_unpriced_ice() {
         }
     }
 }
+
+#[test]
+fn an_event_payment_can_restore_the_width_needed_for_a_known_second_prize() {
+    for sponsored in [false, true] {
+        let mut p = access_position(json!({
+            "runner":{"credits":1,"hand":["overclock"]},
+            "corp":{"deck":["viper","reboot_napd_contract"]},
+            "rig":[{"id":"the_twinning","counters":{"power":1}},
+                {"id":"mystic_maemi","counters":{"credit":i16::from(sponsored)}}]
+        }));
+        p.opponent =
+            serde_json::from_value(json!({"reboot_napd_contract":1,"hedge_fund":8,"viper":1}))
+                .unwrap();
+        p.game.runner.points = p.game.goal - 2;
+        breach(&mut p);
+        assert_eq!(
+            p.memory.known_rd(),
+            [id("viper").ok(), id("reboot_napd_contract").ok()]
+        );
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.stored_access(true), 0);
+        let event = v
+            .offers
+            .iter()
+            .find(|a| a.id == id("overclock").ok())
+            .unwrap();
+        let mut visit = None;
+        let price = s.quote_offer(event, "rd", 0, Launch::Now, Some(&mut visit));
+        if !sponsored {
+            assert!(price <= 0);
+            continue;
+        }
+        let arrival = visit.expect("a sponsored event reaches the known second prize");
+        assert_eq!(s.access_width(true, arrival.access.unwrap(), event.id), 2);
+        assert_eq!(p.step().id, id("overclock").ok());
+        settle(&mut p);
+        assert_eq!(p.game.winner, Some(Runner));
+    }
+}
+
+#[test]
+fn a_break_paid_by_the_rig_widens_only_the_first_breach() {
+    let mut p = access_position(json!({
+        "runner":{"credits":2},
+        "corp":{"deck":["viper","offworld_office","offworld_office"]},
+        "rig":["corroder","the_twinning",{"id":"cezve","counters":{"credit":2}}],
+        "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    p.opponent =
+        serde_json::from_value(json!({"offworld_office":2,"hedge_fund":8,"viper":1,"ice_wall":1}))
+            .unwrap();
+    for count in [2, 1] {
+        let v = read(&mut p);
+        let s = Seat::new(&v, &p.memory, p.context());
+        let event = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))
+            .unwrap();
+        let mut visit = None;
+        let price = s.quote_offer(event, "rd", 0, Launch::Now, Some(&mut visit));
+        if count == 1 {
+            assert!(price <= 0, "the second run only reaches a known miss");
+            assert_eq!(s.charge_on_spend(true), 0);
+            continue;
+        }
+        let arrival = visit.expect("first installed spend widens this breach");
+        assert_eq!(s.access_width(true, arrival.access.unwrap(), None), count);
+        breach(&mut p);
+        assert_eq!(p.game.runner.scored.len(), 1);
+    }
+}
+
+#[test]
+fn a_companion_recharges_before_a_deferred_purchase_but_not_before_a_second_attack() {
+    let p = access_position(json!({
+        "runner":{"credits":5,"hand":["overclock","overclock"]},
+        "rig":[{"id":"mystic_maemi","counters":{"credit":1}}]
+    }));
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let event = id("overclock").ok();
+    let setup = Default::default();
+    assert_eq!(s.competing_event(event, setup, 1, 1), 1);
+    assert_eq!(s.competing_event(event, setup, 0, 1), 0);
+}

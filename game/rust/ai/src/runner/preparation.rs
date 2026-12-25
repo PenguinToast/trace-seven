@@ -835,10 +835,9 @@ impl Seat<'_> {
             .filter_map(Visible::print)
             .filter_map(|id| {
                 let plan = followup(id, site)?;
-                matches!(plan.extra_access, Access::Extra(1..)).then_some((
-                    i64::from(id.card().cost.unwrap_or_default()),
-                    i64::from(plan.credits),
-                ))
+                let fee = i64::from(id.card().cost.unwrap_or_default());
+                matches!(plan.extra_access, Access::Extra(1..))
+                    .then_some((fee - self.event_payment(id, fee), i64::from(plan.credits)))
             })
             .peekable();
         prices.peek()?;
@@ -1301,7 +1300,7 @@ impl Seat<'_> {
                 continue;
             };
             let price = i64::from(id.card().cost.unwrap_or_default());
-            if price > self.credits + step.income
+            if price - self.event_payment(id, price) > self.credits + step.income
                 || step.consumes(face)
                 // A marked tool may open an earning run whose payout
                 // comes from triggers rather than the run itself.

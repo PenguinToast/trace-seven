@@ -365,3 +365,49 @@ fn a_pending_loss_keeps_the_last_two_qualifying_attacks() {
             .all(|p| p.id.name() == "measured_response")
     );
 }
+
+#[test]
+fn preserve_two_accelerators_only_when_both_buy_a_funded_score() {
+    use trace7_rules::Action;
+    for (name, staged, cash, needs_both) in [
+        ("the_basalt_spire", true, 3, true),
+        ("the_basalt_spire", true, 2, false),
+        ("offworld_office", true, 3, false),
+        ("offworld_office", false, 12, true),
+    ] {
+        let mut t = Office::standard();
+        t.game.corp.credits = cash;
+        let target = if staged {
+            t.add("the_basalt_spire");
+            t.put(name, "new")
+        } else {
+            t.add(name)
+        };
+        t.add("the_basalt_spire");
+        t.add("the_basalt_spire");
+        let spare = t.add("tree_line");
+        let tool = if staged {
+            "seamless_launch"
+        } else {
+            "biotic_labor"
+        };
+        let first = t.add(tool);
+        let second = t.add(tool);
+        t.game.corp.clicks = 0;
+        t.apply(Action::EndTurn);
+        t.settle();
+        assert_eq!(
+            t.in_hq(first) && t.in_hq(second),
+            needs_both,
+            "{name}, {cash}"
+        );
+        assert_eq!(t.in_hq(spare), !needs_both);
+        if needs_both {
+            t.game.runner.clicks = 0;
+            t.apply(Action::EndTurn);
+            t.settle();
+            t.turn(3);
+            assert!(t.scored(target));
+        }
+    }
+}

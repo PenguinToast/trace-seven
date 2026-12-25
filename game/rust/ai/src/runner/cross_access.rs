@@ -37,7 +37,7 @@ impl Seat<'_> {
                 .is_some_and(|d| d.modifiers.contains(&Modifier::OtherRootAccess))
     }
 
-    pub(super) fn companion_bank(&self, purpose: CompanionSpend) -> i64 {
+    pub(crate) fn companion_bank(&self, purpose: CompanionSpend) -> i64 {
         self.rig()
             .filter(|p| {
                 !p.suppressed
@@ -240,9 +240,15 @@ impl Seat<'_> {
         bank: i64,
         spent: i64,
         after: &super::Approach,
+        installed_spend: bool,
     ) -> (Access, i64, i64) {
         let rd = site.id == "rd";
-        let extra = self.unbroken_bonus(rd, Some(after.unbroken)) - self.unbroken_bonus(rd, None);
+        let extra = self.unbroken_bonus(rd, Some(after.unbroken)) - self.unbroken_bonus(rd, None)
+            + if installed_spend {
+                self.charge_on_spend(rd)
+            } else {
+                0
+            };
         if extra == 0 || access == Access::Bottom {
             return self.price_breach(site, access, via, bank, spent, after.program_spent);
         }

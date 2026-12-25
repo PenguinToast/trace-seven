@@ -182,6 +182,11 @@ impl Seat<'_> {
         if self.rig().any(|p| p.access_tool_grip == Some(0)) {
             return 0;
         }
+        let Some(def) = definition(tool) else {
+            return 0;
+        };
+        let draw = Self::trash_tool_draw(def);
+        let reusable = def.modifiers.contains(&Modifier::AccessTrashWithVirus);
         let mut held = self.hand.to_vec();
         let index = held.iter().position(|p| p.id == Some(tool));
         let mut installed = index.map_or_else(
@@ -210,11 +215,13 @@ impl Seat<'_> {
             {
                 continue;
             }
-            if site.id == "rd" && self.view.corp.deck > 1
-                || site.id == "hq" && self.view.corp.hand_size > 0
+            if reusable
+                && (site.id == "rd" && self.view.corp.deck > 1
+                    || site.id == "hq" && self.view.corp.hand_size > 0)
             {
-                // Repeated opportunities to move past a miss on R&D,
-                // or deny a card the Corp already drew.
+                // Repeatable charges can renew access after a miss.
+                // The draw tool trashes itself. Upgrade its ordinary
+                // install bid only for a specific denial below.
                 value = value.max(self.priced(66, price));
             }
             if self.clicks < 2 + extra {
@@ -242,7 +249,7 @@ impl Seat<'_> {
                     continue;
                 }
                 let bid = self.tactical_trash(card, true, grip).unwrap_or_else(|| {
-                    self.tool_score(card, true, 0, 0, 0, self.remote_denial(site, card))
+                    self.tool_score(card, true, 0, 0, draw, self.remote_denial(site, card))
                 });
                 if bid > 75 {
                     // Buying a charge still needs a worthwhile run.

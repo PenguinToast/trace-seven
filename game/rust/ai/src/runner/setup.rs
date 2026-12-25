@@ -1101,9 +1101,18 @@ impl Seat<'_> {
         {
             return self.access_tool_install(id, price);
         }
-        if Self::trash_tool_draw(d) > 0 && self.view.runner.deck > 0 {
-            // Removing a central miss can both renew access and refill grip.
-            return self.priced(if self.opponent.is_some() { 64 } else { 76 }, price);
+        if Self::trash_tool_draw(d) > 0 {
+            let stock = if self.view.runner.deck > 0 {
+                self.priced(if self.opponent.is_some() { 64 } else { 76 }, price)
+            } else {
+                0
+            };
+            if self.level == ARCHITECT && self.opponent.is_some() {
+                return stock.max(self.access_tool_install(id, price));
+            }
+            if stock > 0 {
+                return stock;
+            }
         }
         if self.opponent.is_some() && self.view.heist.is_none() {
             if central::charges_rd_on_hq(id) {

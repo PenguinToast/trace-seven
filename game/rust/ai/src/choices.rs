@@ -316,11 +316,19 @@ impl Seat<'_> {
             + (20. * denial).round() as i64
     }
 
+    pub(crate) fn outside_spend_risk(site: &Server) -> bool {
+        use trace7_rules::cards::Event;
+        site.root.iter().any(|p| {
+            p.rezzed
+                && rules(p).is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::OutsideSpent))
+        })
+    }
+
     /// Reserve Stealth for another encounter or a live post-ice use.
     /// On the last layer of the last click prefer a restricted recurring
     /// credit to pool money still useful on access or on the Corp turn.
     fn final_break_funds(&self) -> Option<i64> {
-        use trace7_rules::cards::{Event, bonuses::CreditScope};
+        use trace7_rules::cards::bonuses::CreditScope;
         let run = self.view.run.as_ref()?;
         if self.corp()
             || self.clicks > 0
@@ -357,10 +365,7 @@ impl Seat<'_> {
             return None;
         }
         let site = self.server(&run.server);
-        if site.root.iter().any(|p| {
-            p.rezzed
-                && rules(p).is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::OutsideSpent))
-        }) {
+        if Self::outside_spend_risk(site) {
             return None;
         }
         let ice = run.ice.as_ref()?;

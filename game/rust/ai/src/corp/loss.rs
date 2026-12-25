@@ -24,7 +24,7 @@ impl Seat<'_> {
             return 140;
         }
         let retain = self.hq_preservation(id);
-        if copies > 1 && !agenda(offer) {
+        if copies > 1 && !agenda(offer) && !self.needed_for_next_score(offer) {
             retain / 3
         } else {
             retain
@@ -66,6 +66,61 @@ impl Seat<'_> {
             .filter(|o| o.id == a.id && o.pick_purpose == a.pick_purpose && !o.unselect)
             .count();
         DISCARD - self.hand_loss(a, copies)
+    }
+
+    /// During cleanup an extra operation may buy the last counter or
+    /// click. Remove the duplicate discount only if losing that copy
+    /// closes a funded score next turn. Assume the known position
+    /// survives, without assigning a useful card to the mandatory draw.
+    fn needed_for_next_score(&self, a: &Offer) -> bool {
+        if !self.shared_hard_policy()
+            || a.pick_purpose != Some("discard")
+            || self.clicks != 0
+            || !self.view.active.is_corp()
+            || self.view.corp.deck <= 0
+            || !printed(a).is_some_and(|p| p.kind == Kind::Operation)
+            || !(score::placement(a)
+                || rules(a)
+                    .and_then(|d| self.operation_clicks(d))
+                    .is_some_and(|n| n > 1))
+        {
+            return false;
+        }
+        let held: Vec<_> = self
+            .hand
+            .iter()
+            .filter(|p| {
+                self.view.offers.iter().any(|o| {
+                    o.card.as_ref() == Some(&p.uid)
+                        && o.pick_purpose == a.pick_purpose
+                        && !o.unselect
+                })
+            })
+            .cloned()
+            .collect();
+        // Either discard removes a card before the mandatory draw.
+        // Keep the same hand size so costs that trash HQ alone cannot
+        // make a redundant operation look necessary.
+        let mut reduced = held.clone();
+        let Some(copy) = reduced.iter_mut().find(|p| Some(&p.uid) == a.card.as_ref()) else {
+            return false;
+        };
+        *copy = Seen::default();
+        let next = Seat {
+            hand: &held,
+            clicks: 3,
+            credits: self.corp_window_at(self.credits, 3, 1).bank(0),
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let fewer = Seat {
+            hand: &reduced,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..next
+        };
+        fewer.acceleration_value(&next, None) > 0
     }
 
     pub(crate) fn sabotage_rank(&self, a: &Offer, loss: &Sabotage) -> i64 {

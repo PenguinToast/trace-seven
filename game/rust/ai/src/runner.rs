@@ -227,8 +227,11 @@ fn site_tolls(site: &Server) -> impl Iterator<Item = (i64, i64)> + '_ {
 enum Launch<'a> {
     Now,
     AfterCredits(i64),
-    /// The event is in the heap and the replay tool is already installed.
-    FromHeap,
+    /// Only the event charge can use event accounts. A replay from a newly
+    /// purchased tool also expends a grip card and its installation fee.
+    FromHeap {
+        purchase: Option<i64>,
+    },
     Prepared(preparation::Step<'a>),
     /// Price a declined rez or the follow-up whose guard is now unaffordable.
     Clear {
@@ -2274,14 +2277,7 @@ impl Seat<'_> {
         {
             return 0;
         }
-        let mut fee = cost(selected);
-        if selected.kind == "play"
-            && fee > 0
-            && let Some(event) = printed(selected).filter(|c| c.kind == Kind::Event)
-        {
-            let restricted = self.event_accounts(event.has_subtype("run"), false);
-            fee = (fee - restricted).max(0);
-        }
+        let fee = cost(selected);
         let quote = |seat: &Seat<'_>, out: Option<&mut Option<alternatives::Arrival>>| {
             seat.quote_route(
                 name,
@@ -2421,7 +2417,7 @@ impl Seat<'_> {
         let clear = matches!(launch, Launch::Clear { .. });
         let setup = match launch {
             Launch::Prepared(step) | Launch::Clear { step, .. } => step,
-            Launch::Now | Launch::FromHeap => preparation::Step::default(),
+            Launch::Now | Launch::FromHeap { .. } => preparation::Step::default(),
             Launch::AfterCredits(n) => preparation::Step {
                 income: n,
                 ..Default::default()
@@ -2458,11 +2454,18 @@ impl Seat<'_> {
         };
         let recharge = self.first_run_charge(name);
         let cross_access = self.replaces_with_remote_access(success_source);
-        let fee = if cross_access {
-            (fee - self.companion_bank(trace7_rules::cards::CompanionSpend::Event)).max(0)
+        // All launchers supply the gross event price in the action
+        // phase. Later target and confirmation prompts follow payment.
+        let event_spend = if self.view.phase == "action" {
+            let bill = match launch {
+                Launch::FromHeap { purchase } => fee - purchase.unwrap_or_default(),
+                _ => fee,
+            };
+            via.map_or(0, |id| self.event_payment(id, bill))
         } else {
-            fee
+            0
         };
+        let fee = fee - event_spend;
         let (fee, extra, due) = match via {
             Some(id) if self.view.phase == "action" => {
                 let (entry, extra) = runs::card_fees(self.view, target, id, true);
@@ -2515,7 +2518,7 @@ impl Seat<'_> {
         let ordinary = self.runner_accounts(target).ordinary;
         let budget = cash + self.view.corp.bad_pub + funds + raid.temporary + ordinary;
         let event = self.view.phase == "action"
-            && !matches!(launch, Launch::FromHeap)
+            && !matches!(launch, Launch::FromHeap { purchase: None })
             && via.is_some_and(|id| id.card().kind == Kind::Event);
         // Forecasts can ask about a hypothetical event with an empty grip.
         // Never treat a zero-damage entrance as lethal.
@@ -2565,7 +2568,7 @@ impl Seat<'_> {
             pending_install: false,
         });
         let layers = if clear { &[][..] } else { &target.ice[..] };
-        let now = matches!(launch, Launch::Now | Launch::FromHeap);
+        let now = matches!(launch, Launch::Now | Launch::FromHeap { .. });
         let bypass = via
             .filter(|_| now)
             .and_then(|id| self.bypass_passage(target, id));
@@ -2800,11 +2803,30 @@ impl Seat<'_> {
             }
         }
         let bank = after.credits + success;
+        // A payment from the rig before breach can already widen this
+        // attack. Pool losses and temporary run money are not payments
+        // from installed sources. Use the approach, not the redirect's bank.
+        let charge = |spent: i64, path: &Approach| {
+            event_spend > 0
+                || (path.program_spent > 0
+                    || ordinary > 0
+                        && spent
+                            > path.drained.max(0) + self.view.corp.bad_pub + funds + raid.temporary)
+                    && !Self::outside_spend_risk(target)
+        };
         let (quota, left, premium) = if forecast_access
             && self.level == ARCHITECT
             && matches!(breach.id.as_str(), "hq" | "rd")
         {
-            self.price_arrival(breach, access, via, bank, spent, &after)
+            self.price_arrival(
+                breach,
+                access,
+                via,
+                bank,
+                spent,
+                &after,
+                charge(spent, &after),
+            )
         } else {
             (access, bank, 0)
         };
@@ -3089,6 +3111,15 @@ impl Seat<'_> {
         value += denial + 75 * swing.gained;
         let spend = after.drained.max(cash - after.credits);
         let credit_price = if self.level == ARCHITECT { 58 } else { 36 };
+        // Only the permanent debit reduces the approach budget. A
+        // restricted balance can also save money on a later event.
+        let competing = if self.level == ARCHITECT && event_spend > 0 {
+            let spent_card = via.filter(|_| !matches!(launch, Launch::FromHeap { .. }));
+            self.competing_event(spent_card, setup, after.clicks, event_spend)
+        } else {
+            0
+        };
+        let launch_bid = credit_price * (fee + competing);
         let approach_tax = if self.level == ARCHITECT && self.opponent.is_some() && spend > 0 {
             let bank = cash.min(self.credits - fee);
             // Run payouts cannot finance the approach, but can preserve
@@ -3125,7 +3156,7 @@ impl Seat<'_> {
             let removal = self.remote_access_value(name, bank, after.grip);
             return (removal + objective
                 - approach_tax
-                - credit_price * fee
+                - launch_bid
                 - after.risk
                 - 100 * (toll.clicks + toll.credits))
                 .max(0);
@@ -3380,7 +3411,7 @@ impl Seat<'_> {
                     bank: cash,
                     // Hidden assignments change whether the breach works.
                     // Value it against the same quoted price in every world.
-                    tax: (credit_price * fee + approach_tax) as f64 / 100.,
+                    tax: (launch_bid + approach_tax) as f64 / 100.,
                     success,
                     after_run: end_income + plan.map_or(0, |p| i64::from(p.gain_after_success)),
                 };
@@ -3438,6 +3469,7 @@ impl Seat<'_> {
                                 bank,
                                 (budget - path.credits).max(0),
                                 path,
+                                charge((budget - path.credits).max(0), path),
                             );
                             at_access(path, blind, width, bank - left, None)
                         })
@@ -3691,7 +3723,7 @@ impl Seat<'_> {
         };
         let grade = net + 100 * opening_cash + exit_income_bid + recovery + extra
             - risk
-            - credit_price * fee
+            - launch_bid
             - exit_cost
             + tempo;
         if let Some(result) = result {

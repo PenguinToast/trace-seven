@@ -81,7 +81,7 @@ impl Seat<'_> {
                 continue;
             }
             let fee = i64::from(card.cost.unwrap_or_default());
-            let setup = fee - self.credits;
+            let setup = fee - self.event_payment(id, fee) - self.credits;
             let clicks = play_clicks(id);
             if !(1..=1 + i64::from(self.level == ARCHITECT)).contains(&setup)
                 || self.clicks < setup + clicks

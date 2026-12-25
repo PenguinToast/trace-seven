@@ -229,20 +229,22 @@ impl Seat<'_> {
         // A single extra card can merely replace this install.
         let room = r.limit - r.hand_size as i64 + 1;
         let early = room > width && self.clicks > 1;
-        Some(if saved > 1 && (saved > price + 1 || saved == price + 1 && early) {
-            // Extra options are most valuable when we can still
-            // deploy them. Keep the ordinary development bid when
-            // buying the extra draw would consume the reserve.
-            let reserve = self.cash_reserve().min(6);
-            let bid = if self.credits - price < reserve {
-                54
+        Some(
+            if saved > 1 && (saved > price + 1 || saved == price + 1 && early) {
+                // Extra options are most valuable when we can still
+                // deploy them. Keep the ordinary development bid when
+                // buying the extra draw would consume the reserve.
+                let reserve = self.cash_reserve().min(6);
+                let bid = if self.credits - price < reserve {
+                    54
+                } else {
+                    85
+                };
+                self.priced(bid, price)
             } else {
-                85
-            };
-            self.priced(bid, price)
-        } else {
-            0
-        })
+                0
+            },
+        )
     }
 
     pub(crate) fn remaining_stack(&self) -> Option<List> {
@@ -371,6 +373,82 @@ impl Seat<'_> {
                 definition(id)?.root_start_damage(p.counters.advancement, open)
             })
             .sum()
+    }
+
+    /// Pool money saved by one other legal event. Compare the same
+    /// purchase with and without spending the companion now. Don't
+    /// add competing uses of one balance, assume a new draw, or carry
+    /// credits that would force an end-of-turn upkeep choice.
+    pub(super) fn competing_event(
+        &self,
+        mut spent_card: Option<PrintId>,
+        setup: preparation::Step<'_>,
+        clicks: i64,
+        spent: i64,
+    ) -> i64 {
+        use trace7_rules::cards::{CompanionSpend, Event, effects};
+        let spent = (spent - self.event_accounts(true, false)).max(0);
+        if spent == 0 {
+            return 0;
+        }
+        let mut balance = 0;
+        let mut refresh = 0;
+        let mut upkeep = false;
+        for p in self.rig().filter(|p| !p.suppressed) {
+            let Some(id) = p.id else { continue };
+            let limit = rules(p).and_then(|d| {
+                d.modifiers.iter().find_map(|m| match *m {
+                    Modifier::CompanionCredits {
+                        spend: CompanionSpend::Event,
+                        upkeep,
+                    } => Some(i64::from(upkeep)),
+                    _ => None,
+                })
+            });
+            let Some(limit) = limit else { continue };
+            balance += p.counters.credit;
+            upkeep |= limit > 0 && p.counters.credit >= limit;
+            refresh += effects(id, Event::TurnStarted)
+                .filter_map(|e| match e {
+                    Effect::Load(n) => Some(i64::from(n)),
+                    _ => None,
+                })
+                .sum::<i64>();
+        }
+        let mut value = 0;
+        for p in self.hand.iter().filter(|p| !setup.consumes(p)) {
+            let Some(id) = p.id.filter(|p| p.card().kind == Kind::Event) else {
+                continue;
+            };
+            if Some(id) == spent_card {
+                spent_card = None;
+                continue;
+            }
+            let Some(a) = self.view.offers.iter().find(|a| {
+                a.kind == "play"
+                    && !a.secondary
+                    && !a.play_warning
+                    && a.card.as_ref() == Some(&p.uid)
+            }) else {
+                continue;
+            };
+            if cost(a) == 0
+                || a.run_targets.is_empty()
+                    && Income::from_print(id, Some(a))
+                        .is_none_or(|income| income.credits <= income.cost)
+            {
+                continue;
+            }
+            let ready = if action_clicks(a) <= clicks && !id.card().has_subtype("priority") {
+                balance
+            } else if !upkeep {
+                balance + refresh + self.event_accounts(id.card().has_subtype("run"), true)
+            } else {
+                continue;
+            };
+            value = value.max(cost(a).min(ready) - cost(a).min(ready - spent));
+        }
+        value
     }
 
     /// Net proceeds from a single card and click, whether paid by the

@@ -212,6 +212,15 @@ impl Seat<'_> {
             new_server: Server::default(),
             ..*self
         };
+        self.acceleration_value(&ready, Some(first))
+    }
+
+    /// Compare retrieving or retaining one physical copy against
+    /// scoring the same agenda without it. At cleanup evaluate the
+    /// next turn, when today's installations are old enough to target.
+    pub(super) fn acceleration_value(&self, ready: &Seat<'_>, retrieval: Option<usize>) -> i64 {
+        let next_turn = retrieval.is_none();
+        let first = retrieval.unwrap_or_default();
         let mut best = 0;
         let held_targets = self
             .hand
@@ -225,8 +234,21 @@ impl Seat<'_> {
                 .map(move |p| (p, room, false))
         });
         for (p, room, install) in held_targets.chain(staged) {
+            let mut older;
+            let p = if next_turn && !install && p.installed_this_turn {
+                older = p.clone();
+                older.installed_this_turn = false;
+                &older
+            } else {
+                p
+            };
             if let Some(wins) = ready.score_after(p, room, first, install)
                 && self.score_after(p, room, first, install) < Some(wins)
+                && !(next_turn
+                    && install
+                    && self.scoring_rooms().any(|other| {
+                        other.id != room.id && self.score_after(p, other, first, true) >= Some(wins)
+                    }))
             {
                 if wins {
                     return WIN;
