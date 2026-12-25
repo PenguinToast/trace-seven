@@ -209,7 +209,7 @@ Choose **Expert** in the difficulty filter. Any line that reaches the goal count
 
 ## Checking community puzzles before an upgrade
 
-Use a stationary, isolated restore of schema 29 on a trusted machine. First run the [save and archive checks](rust/README.md#existing-live-games) with the matching Rust release and restricted login. Require both to pass and verify the archive counts. The SQL inventory reads the original puzzle definitions from the authenticated archive metadata. It cannot verify signatures itself. Repeat verification if the source changes.
+Use a stationary, isolated restore of schema 29 or 30 on a trusted machine. First run the [save and archive checks](rust/README.md#existing-live-games) with the matching Rust release and restricted login. Require both to pass and verify the archive counts. The SQL inventory reads the original puzzle definitions from the authenticated archive metadata. It cannot verify signatures itself. Repeat verification if the source changes.
 
 From `game/`, point a read-only PostgreSQL client at that same restore. Stream the [inventory](maintenance/community-puzzles.sql) directly to the candidate server. It checks drafts, published editions (including link-only puzzles) and community attempts retained in either store, including withdrawn editions.
 

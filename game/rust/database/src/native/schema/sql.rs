@@ -7,6 +7,7 @@ macro_rules! ddl {
 }
 
 pub const BASELINE: &str = ddl!("baseline");
+pub const NATIVE_SUMMARY: &str = ddl!("native_summary");
 pub const LEDGER: &str = include_str!("../../../sql/ledger.tsv");
 pub const VERIFY_STORAGE: &str = ddl!("retired_store");
 pub const CHECK_ROLE: &str = ddl!("check_role");

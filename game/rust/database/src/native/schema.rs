@@ -7,6 +7,7 @@ mod managed;
 pub(super) use managed::initialize_owner;
 
 mod sql;
+mod summaries;
 
 const PERMISSIONS: &str =
     "Run trace7-init as the schema owner to install the native tables and runtime grants.";
@@ -134,18 +135,25 @@ pub(super) async fn bootstrap(db: &mut Client, public: bool, replica: bool) -> S
     let managed = exists(db, "netrunner_migrations").await?;
     if managed {
         managed::verify_runtime(db).await?;
+        verify_storage(db).await?;
+        summaries::verify(db).await?;
+        return summaries::complete(db).await;
     } else if public {
         return Err(Message(
             "Initialize the managed game database with trace7-init before starting the server.",
         ));
     }
-    if !managed && !replica {
-        let tx = db.transaction().await?;
+    let tx = db.transaction().await?;
+    if replica {
+        // local_replica holds the standalone bootstrap lock. An existing
+        // store needs the same additive upgrade as a single local writer.
+        verify_storage(&tx).await?;
+        summaries::standalone(&tx).await?;
+    } else {
         install_or_verify(&tx).await?;
-        tx.commit().await?;
-        return Ok(());
     }
-    verify_storage(db).await
+    tx.commit().await?;
+    summaries::fill(db).await
 }
 
 // An application table, view or sequence can be the only surviving part
@@ -168,7 +176,8 @@ async fn install_or_verify(db: &Transaction<'_>) -> Setup<()> {
         )
         .await?;
     }
-    verify_storage(db).await
+    verify_storage(db).await?;
+    summaries::standalone(db).await
 }
 
 async fn seed_puzzles(db: &Transaction<'_>) -> Setup<()> {

@@ -14,8 +14,7 @@ SELECT b.page,b.total,a.owner,a.username,p.admin,
     AND coalesce((m.summary).open_expires>$5,true)
     AND NOT EXISTS (SELECT FROM native_matches n WHERE n.id=m.id))
   + (SELECT count(*) FROM native_matches n WHERE n.owners @> ARRAY[a.owner]
-    AND (n.data->>'at')::bigint<=$4
-    AND coalesce((n.data->>'guestExpiresAt')::bigint>$5,true)
-    AND (n.data->>'winner' IS NOT NULL OR coalesce((n.data->>'openExpiresAt')::bigint>$5,true))) AS games
+    AND (n.summary).at<=$4 AND coalesce((n.summary).guest_expires>$5,true)
+    AND coalesce((n.summary).open_expires>$5,true)) AS games
 FROM chosen p JOIN accounts a ON a.owner=p.id
 CROSS JOIN bounds b ORDER BY {order}

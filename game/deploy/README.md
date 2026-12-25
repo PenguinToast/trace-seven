@@ -66,7 +66,8 @@ The [release workflow](../../.github/workflows/production.yml) also runs
 the packaged Rust executables against a separate PostgreSQL 16 database.
 
 * The shipped initializer installs the [native schema](../rust/database/sql/baseline.sql)
-  directly into an empty database. CI verifies the 29 historical stamps,
+  and [native summaries](../rust/database/sql/native_summary.sql)
+  directly into an empty database. CI verifies the 30 migration stamps,
   the runtime floor, absence of the old recording tables and restricted grants.
 * Two Rust replicas reopen synthetic guest games in both directions. The
   [probe](check-native.mjs) checks a pending Corp hand and submits a move
@@ -121,16 +122,24 @@ Release 296 is the last image whose private manifest lacks optional downloads. T
 ## Native database recovery
 
 The [initializer](../rust/database/src/native/schema/managed.rs) installs
-schema 29 directly in an empty database. It seeds the official puzzle catalog
+schema 30 directly in an empty database. It seeds the official puzzle catalog
 and creates a random signing key. A complete standalone store can be adopted
 under an exclusive writer lease. A current managed database keeps serving
 during validation. Rechecking the [ledger](../rust/database/sql/ledger.tsv)
-and grants never replaces an existing key or backfills player records.
+and grants preserves existing keys.
+
+On schema 29, run the new `trace7-init` before admitting the new server.
+The online upgrade keeps the minimum runtime at 29. It adds a nullable
+summary column and a write trigger with a 150 ms lock timeout. After commit
+it fills missing summaries in batches of 128, skipping locked games and
+revisiting them. If interrupted or blocked, rerun the initializer. The old
+writer can keep serving. A new writer checks the trigger and refuses an
+incomplete fill. Keep schema 30 on rollback.
 
 Restore an encrypted backup into an isolated database. Check the recorded
 schema, both signing keys, accounts, archive counts, puzzle data, reports,
 permissions, receipts and active saves against the recovery inventory. On
-schema 29, recheck the role grants with `trace7-init` as owner, then use
+schema 29 or 30, run `trace7-init` as owner after that comparison, then use
 the restricted runtime login for both checks below. The archive check
 requires managed `PUBLIC_ORIGIN` and `GAME_MULTI_ACTIVE=1`.
 

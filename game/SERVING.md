@@ -73,7 +73,7 @@ If the [live decoder](ui/liveMessages.ts) rejects a board, the client keeps the 
 
 See [WebSocket transport](rust/server/src/ws.rs), [command dispatch](rust/server/src/native/commands.rs), [retry receipts](rust/server/src/native/receipts.rs) and [replica notifications](rust/server/src/native/cluster.rs).
 
-On schema 29, `native_rooms`, `native_matches` and `native_steps` hold playable state. The [historical reader](rust/server/src/native/matches/legacy.rs) authenticates retained recordings in `native_archives` and checks access before returning a perspective. It cannot turn a recording into a live game. The recording reader marks historical multiplayer results with `archivedRoom`. These retain both seats and any confirmed replay permissions. Lobby and result views omit unanswered offers because the retired rooms cannot accept votes. See [replay storage](REPLAY.md) and the [recovery procedure](deploy/README.md#native-database-recovery).
+Since schema 29, `native_rooms`, `native_matches` and `native_steps` hold playable state. The [historical reader](rust/server/src/native/matches/legacy.rs) authenticates retained recordings in `native_archives` and checks access before returning a perspective. It cannot turn a recording into a live game. The recording reader marks historical multiplayer results with `archivedRoom`. These retain both seats and any confirmed replay permissions. Lobby and result views omit unanswered offers because the retired rooms cannot accept votes. See [replay storage](REPLAY.md) and the [recovery procedure](deploy/README.md#native-database-recovery).
 
 ## Media inventory
 

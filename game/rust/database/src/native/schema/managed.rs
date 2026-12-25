@@ -1,8 +1,9 @@
 //! Validate the published migration ledger without shipping old converters.
 //! The owner can initialize empty schemas or adopt complete native stores.
-use super::{Client, GenericClient, Message, Setup, Transaction, sql};
+use super::{Client, GenericClient, Message, Setup, Transaction, sql, summaries};
 
-const VERSION: i32 = 29;
+const BASELINE: i32 = 29;
+const VERSION: i32 = 30;
 pub(super) const PRE_BASELINE: &str = "Restore or upgrade to native schema 29 with a compatible archived release before starting the game.";
 
 // Every prefix entry must match a previously published release, even when
@@ -17,7 +18,7 @@ fn baseline() -> impl Iterator<Item = (i32, i32, &'static str)> {
     })
 }
 
-async fn require_native_schema(db: &impl GenericClient) -> Setup<()> {
+async fn ledger_version(db: &impl GenericClient) -> Setup<i32> {
     let rows = db
         .query(
             "SELECT version,minimum_runtime,checksum FROM netrunner_migrations ORDER BY version",
@@ -47,8 +48,17 @@ async fn require_native_schema(db: &impl GenericClient) -> Setup<()> {
         }
         floor = minimum;
     }
-    if rows.len() < VERSION as usize {
+    if rows.len() < BASELINE as usize {
         return Err(Message(PRE_BASELINE));
+    }
+    Ok(rows.len() as i32)
+}
+
+async fn require_native_schema(db: &impl GenericClient) -> Setup<()> {
+    if ledger_version(db).await? < VERSION {
+        return Err(Message(
+            "Run trace7-init to install native match summaries.",
+        ));
     }
     Ok(())
 }
@@ -223,7 +233,9 @@ pub(super) async fn initialize_fixture(db: Client, owner_check: bool) -> Setup<(
 #[cfg(all(test, unix))]
 pub(super) async fn verify_fixture(db: &Client) -> Setup<()> {
     require_native_schema(db).await?;
-    super::verify_storage(db).await
+    super::verify_storage(db).await?;
+    summaries::verify(db).await?;
+    summaries::complete(db).await
 }
 
 async fn initialize(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
@@ -236,10 +248,11 @@ async fn initialize(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
          SELECT pg_advisory_xact_lock(hashtext('netrunner-schema'),hashtext(current_schema()))",
     )
     .await?;
-    let installed = super::exists(&tx, "netrunner_migrations").await?;
-    if installed {
-        require_native_schema(&tx).await?;
-    }
+    let installed = if super::exists(&tx, "netrunner_migrations").await? {
+        Some(ledger_version(&tx).await?)
+    } else {
+        None
+    };
     let serving = match runtime {
         Runtime::Dedicated(login) => {
             let names = Identifiers::lookup(&tx, login).await?;
@@ -249,7 +262,7 @@ async fn initialize(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
         #[cfg(all(test, unix))]
         Runtime::Isolated => None,
     };
-    if installed {
+    if installed.is_some() {
         super::verify_storage(&tx).await?;
     } else {
         initialize_baseline(&tx).await?;
@@ -263,8 +276,20 @@ async fn initialize(mut db: Client, runtime: Runtime<'_>) -> Setup<()> {
         }
         check_role(&tx, login, true).await?;
     }
+    // Finish all role and storage checks before taking the short DDL lock.
+    // A schema 29 writer can keep serving throughout the upgrade.
+    if installed == Some(BASELINE) {
+        tx.batch_execute(sql::NATIVE_SUMMARY).await?;
+        let (version, minimum, checksum) = baseline().last().unwrap();
+        tx.execute(
+            "INSERT INTO netrunner_migrations(version,minimum_runtime,checksum) VALUES ($1,$2,$3)",
+            &[&version, &minimum, &checksum],
+        )
+        .await?;
+    }
+    summaries::verify(&tx).await?;
     tx.commit().await?;
-    Ok(())
+    summaries::fill(&db).await
 }
 
 #[cfg(test)]
@@ -274,11 +299,19 @@ mod tests {
     #[test]
     fn historical_stamps_match_the_published_ledger() {
         use sha2::{Digest, Sha256};
+        let historic: String = sql::LEDGER
+            .split_inclusive('\n')
+            .take(BASELINE as usize)
+            .collect();
         assert_eq!(
-            format!("{:x}", Sha256::digest(sql::LEDGER)),
+            format!("{:x}", Sha256::digest(historic)),
             "2bdb80598af880187d04b40662d5c1061ed9b4126c3b41904672a9fd92f54936"
         );
         let stamps: Vec<_> = baseline().collect();
+        assert_eq!(
+            stamps.last().unwrap().2,
+            format!("{:x}", Sha256::digest(sql::NATIVE_SUMMARY))
+        );
         assert_eq!(stamps.len(), VERSION as usize);
         for (index, (version, minimum, checksum)) in stamps.into_iter().enumerate() {
             assert_eq!(version, index as i32 + 1);

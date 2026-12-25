@@ -8,7 +8,7 @@
 
 Rust stores playable games in `native_matches` and `native_steps`. A [signed checkpoint](rust/README.md#native-checkpoint-format) restores the private position, active abilities and outstanding decision. Playback reads only recorded facts visible to the viewer. Historical games and closed rooms use authenticated `native_archives` recordings, including retained forks, results, puzzle snapshots and original sharing grants. A recording without a playable checkpoint supports authorized history only. The server never invents missing moves or replays inputs to reconstruct that position.
 
-Use the [schema 29 procedure](deploy/README.md#native-database-recovery) for a managed restore. The browser still exchanges [version 3 replay files](#portable-file-format). That version identifies a playback format. TypeScript examples below describe the reference tests and earlier storage layouts.
+Use the [native recovery procedure](deploy/README.md#native-database-recovery) for a managed restore. The browser still exchanges [version 3 replay files](#portable-file-format). That version identifies a playback format. TypeScript examples below describe the reference tests and earlier storage layouts.
 
 New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The log stores structured events. The browser renders them in the selected language. A spelling flag preserves historical English variants when needed.
 
@@ -469,7 +469,7 @@ An addition can stay in v3 when an older reader can safely omit it. The producer
 
 ## Upgrading stored recordings
 
-A fresh schema 29 database needs no conversion. For older backups, keep the original intact and work on an isolated restore. The procedures below prepare historical TypeScript recordings for the next stage. They cannot produce a current playable database on their own.
+A fresh schema 30 database needs no conversion. For older backups, keep the original intact and work on an isolated restore. The procedures below prepare historical TypeScript recordings for the next stage. They cannot produce a current playable database on their own.
 
 For populated original tables, use the [schema 28 tools](rust/README.md#upgrading-an-existing-database) to convert active games, archive the originals and compare the results with their sources. Resolve every missing playable copy and verify the retained forks. Rehearse recovery from an independent encrypted backup before [retiring the original tables](deploy/README.md#native-database-recovery). A digest alone cannot establish recoverability.
 
@@ -513,7 +513,7 @@ Each original TypeScript v3 storage payload has a three-byte prefix (`T7` and ve
 
 The [native server](rust/README.md#native-checkpoint-format) saves authenticated game state, choices and disclosure facts in `native_steps`. It derives boards from the state at each step. Each `T7R` delta uses its actual parent on the active branch. Normal games have one full opening. The writer starts a fresh full frame at the safety limit of 4,096 consecutive patches. Retain every ancestor when copying a recording. Rewinds authenticate branch links even across full frames.
 
-Schema 29 reads [historical recordings](rust/archive/README.md) from signed `native_archives` payloads. The archived T7 v5 frames use Postcard and retain the original logical position digests and parent links. Empty markers stay empty. All playable games already have native checkpoints. Opening a game or browsing history never runs an importer.
+Since schema 29, Rust reads [historical recordings](rust/archive/README.md) from signed `native_archives` payloads. The archived T7 v5 frames use Postcard and retain the original logical position digests and parent links. Empty markers stay empty. All playable games already have native checkpoints. Opening a game or browsing history never runs an importer.
 
 Browsers with native gzip decoding request `compression: 'gzip'`. After checking access and filtering the active path, the [server](rust/server/src/native/matches/playback/tape.rs) compresses that perspective in one gzip stream at level 3. The JSON reply value is `{encoding: 'gzip', data: <base64>}`. A single stream can reuse repeated board data across positions. WebSocket compression remains off. Requests without gzip support, older servers and replies that would grow use the original JSON value.
 

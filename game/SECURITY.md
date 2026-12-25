@@ -84,9 +84,9 @@ The [release ledger](rust/server/src/native/releases.rs) records which build fir
 
 Public lobby chat is for signed-in players subscribed to the directory. It is limited to six messages per account and 32 overall in ten seconds. Only the latest 32 messages under 24 hours old are returned. The transient-data sweep removes expired rows. Room chat follows the viewing permissions below.
 
-### Schema 29 and recovery
+### Native schema and recovery
 
-The [native schema](rust/database/sql/baseline.sql) requires runtime 29. The owner and serving processes refuse partial restores, older ledgers and original recording tables. Existing historical checksums remain mandatory for rollback compatibility.
+The [native schema](rust/database/sql/baseline.sql) requires at least runtime 29. [Schema 30](rust/database/sql/native_summary.sql) keeps that rollback floor. The owner can upgrade a complete schema 29 online. The new game checks the summary trigger and requires all games to have summaries before serving. The owner and serving processes refuse partial restores, pre-29 ledgers and original recording tables. Existing historical checksums remain mandatory for rollback compatibility.
 
 Use the [pinned earlier releases](deploy/README.md#older-backups) on an isolated restore of an older installation. Verify the independent backup, original keys, permissions and converted recordings before adopting the recovered store. Never apply a replacement ledger or generate keys to make an incomplete database start.
 

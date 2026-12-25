@@ -204,8 +204,9 @@ jobs:
               netrunner-native:ci /usr/local/bin/trace7-init
           }
           init_native game
-          test "$(query game "SELECT minimum_runtime FROM netrunner_migrations WHERE version=29
-            AND (SELECT count(*) FROM netrunner_migrations)=29
+          test "$(query game "SELECT minimum_runtime FROM netrunner_migrations WHERE version=30
+            AND (SELECT count(*) FROM netrunner_migrations)=30
+            AND has_column_privilege('native_matches','summary','SELECT')
             AND to_regclass('rooms') IS NULL AND to_regclass('matches') IS NULL
             AND to_regclass('steps') IS NULL AND to_regclass('decisions') IS NULL
             AND to_regclass('puzzle_snapshots') IS NULL

@@ -42,7 +42,73 @@ fn ledger_alone_cannot_admit_a_replica_missing_live_keys_or_summaries() {
         db.batch_execute("ROLLBACK; BEGIN; ALTER VIEW archived_matches RENAME TO missing")
             .await?;
         rejected(verify_fixture(&db).await, "summary");
+        db.batch_execute(
+            "ROLLBACK; BEGIN; ALTER TABLE native_matches DISABLE TRIGGER native_match_summary",
+        )
+        .await?;
+        rejected(verify_fixture(&db).await, "summary");
+        db.batch_execute("ROLLBACK; BEGIN; ALTER TABLE native_matches DROP COLUMN summary")
+            .await?;
+        rejected(verify_fixture(&db).await, "summary");
         db.batch_execute("ROLLBACK").await?;
+        verify_fixture(&db).await
+    });
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
+fn online_summaries_preserve_old_writers_and_resume_after_interruption() {
+    isolated(|config| async move {
+        let db = installed(&config).await?;
+        db.batch_execute(
+            r#"
+            DROP TRIGGER native_match_summary ON native_matches;
+            DROP FUNCTION summarize_native_match();
+            ALTER TABLE native_matches DROP COLUMN summary;
+            DELETE FROM netrunner_migrations WHERE version=30;
+            INSERT INTO native_matches
+              SELECT 'game-'||i,'{"at":3,"openExpiresAt":10,"branch":1,
+                "seats":{"corp":{"owner":"AI"},"runner":{"name":"Guest"}}}'::jsonb,
+                ARRAY['player'],7 FROM generate_series(1,260) i;
+            INSERT INTO native_steps VALUES ('game-1',0,-1,'original')
+        "#,
+        )
+        .await?;
+        super::super::lease(&db, true).await?;
+        rejected(verify_fixture(&db).await, "trace7-init");
+        upgrade(&config).await?;
+        db.query_one(
+            "SELECT 1 WHERE (SELECT count(*) FROM native_matches
+             WHERE (summary).activity=3 AND (summary).kind='solo'
+               AND (summary).open_expires=10 AND updated=7)=260
+             AND EXISTS (SELECT FROM native_steps WHERE frame='original')",
+            &[],
+        )
+        .await?;
+        // Recreate an interrupted fill, then let an old writer finish a game
+        // without touching the new column or changing the activity stamp.
+        db.batch_execute(
+            r#"
+            ALTER TABLE native_matches DISABLE TRIGGER native_match_summary;
+            UPDATE native_matches SET summary=NULL;
+            ALTER TABLE native_matches ENABLE TRIGGER native_match_summary;
+            UPDATE native_matches SET data=data || '{"winner":"runner","replayExpiresAt":99,
+                "scorecard":{"branch":1,"totals":{}}}' WHERE id='game-1'
+        "#,
+        )
+        .await?;
+        rejected(verify_fixture(&db).await, "finish");
+        let snapshot = || {
+            db.query_one(
+                "SELECT xmin::text FROM native_matches WHERE id='game-1' AND updated=7
+             AND (summary).finished AND (summary).open_expires IS NULL
+             AND (summary).replay_expires=99 AND NOT (summary).missing_totals",
+                &[],
+            )
+        };
+        let before: String = snapshot().await?.get(0);
+        upgrade(&config).await?;
+        assert_eq!(before, snapshot().await?.get::<_, String>(0));
         verify_fixture(&db).await
     });
 }
@@ -109,7 +175,7 @@ fn incomplete_ledgers_and_old_recordings_never_trigger_a_conversion() {
             "
            INSERT INTO native_rooms VALUES ('room','{}');
            INSERT INTO native_archives(kind,id,metadata,payload) VALUES('room','old','{}','sealed');
-           DELETE FROM netrunner_migrations WHERE version=29",
+           DELETE FROM netrunner_migrations WHERE version>=29",
         )
         .await?;
         rejected(upgrade(&config).await, "native schema 29");
@@ -174,7 +240,7 @@ fn simultaneous_initializers_install_once_and_recheck_with_writers() {
           AND EXISTS(SELECT FROM native_bootstrap WHERE task='rooms')
           AND EXISTS(SELECT FROM native_rooms WHERE id='room')
           AND EXISTS(SELECT FROM receipts WHERE result='saved')
-          AND (SELECT count(*) FROM netrunner_migrations)=29",
+          AND (SELECT count(*) FROM netrunner_migrations)=30",
             &[&key],
         )
         .await?;

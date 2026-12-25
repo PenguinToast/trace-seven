@@ -142,7 +142,7 @@ const compiler = at('native-compiler', 'cargo build')
 // From a checkout also follow every Cargo source, SQL and embedded catalog.
 check('Native compiler', compiler, [
   'rust/assets/browser.json',
-  ...['baseline.sql', 'check_role.sql', 'grants.sql', 'ledger.tsv', 'retired_store.sql'].map(f => 'rust/database/sql/' + f),
+  ...['baseline.sql', 'check_role.sql', 'grants.sql', 'ledger.tsv', 'native_summary.sql', 'retired_store.sql'].map(f => 'rust/database/sql/' + f),
   ...files.filter(file => /^rust\/(?:Cargo\.lock|(?:.*\/)?(?:Cargo\.toml|build\.rs|src\/.*\.rs))$/.test(file)),
 ])
 if ([...compiler.files].some(file => script.test(file)) || /\b(?:bun|node)\b/.test(compiler.command))

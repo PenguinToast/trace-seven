@@ -285,7 +285,9 @@ including changes made while a replica is delayed.
   from this directory. It takes the owner `DATABASE_URL` and the name of
   an existing unprivileged login in `GAME_RUNTIME_ROLE`. The owner checks
   the public schema, [published ledger](database/sql/ledger.tsv) and grants
-  in one transaction. Schema 29 is the baseline. Runtime credentials allow reads, guest claims,
+  in one transaction. Schema 29 is the baseline. [Schema 30](database/sql/native_summary.sql)
+  adds directory summaries on every match write and fills older rows after
+  releasing the schema lock. Runtime credentials allow reads, guest claims,
   Heist abandonment and replay grants. Only the owner can replace a signed payload.
   Never supply the owner's credentials to the game.
   Keep the signing key, match records, owner metadata and frames in the same

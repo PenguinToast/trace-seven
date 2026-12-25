@@ -25,6 +25,7 @@
 !game/rust/database/sql/check_role.sql
 !game/rust/database/sql/grants.sql
 !game/rust/database/sql/ledger.tsv
+!game/rust/database/sql/native_summary.sql
 !game/rust/database/sql/retired_store.sql
 # The local training workspace must stay out of every build stage.
 game/rust/recurrent

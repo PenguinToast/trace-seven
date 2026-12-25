@@ -79,8 +79,8 @@ function checkLedger() {
       const [version, floor, , , checksum] = line.split('\t')
       return [version, floor, checksum].join('|')
     })
-  assert.equal(ledger.length, 29)
-  assert.match(ledger.at(-1), /^29\|29\|[a-f0-9]{64}$/)
+  assert.equal(ledger.length, 30)
+  assert.match(ledger.at(-1), /^30\|29\|[a-f0-9]{64}$/)
   assert.equal(sql(ledgerQuery, runtime), ledger.join('\n'), 'Fresh install differs from the reviewed ledger')
 }
 
@@ -98,7 +98,7 @@ function checkIncompatibleLedgers() {
     assert.deepEqual([inspect(ledgerQuery), inspect(signingRow)], before)
     assert.equal(sql("SELECT has_table_privilege('native_steps','UPDATE')", runtime, db), 'f')
   }
-  inspect("INSERT INTO netrunner_migrations VALUES (30,30,'future')")
+  inspect("INSERT INTO netrunner_migrations VALUES (31,31,'future')")
   refuse(/requires a newer game release/)
   // The previous writer could add recordings. Give recovery guidance
   // before checking current grants, and leave that login untouched.
