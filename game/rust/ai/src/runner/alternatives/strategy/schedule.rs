@@ -458,15 +458,15 @@ impl Pressure {
             let width = s.access_width(v.site == "rd", access, v.source).max(1) as usize;
             Some((v, paid, width))
         });
-        let tagged = r.tagged_with(w.tags);
-        let tagged_reserve = if !tagged {
+        let due = s.tags_at_corp_action(w.tags);
+        let tagged_reserve = if !r.tagged_with(due) {
             0
         } else if s.fatal_tag_swap(w.tags) {
             r.limit + 1
         } else {
             s.tag_reply(w.tags, false, Some(w.corp)) + s.turn_end_hit()
         };
-        let clear = if r.tagged_with(0) { 0 } else { w.tags };
+        let clear = if r.tagged_with(0) { 0 } else { due };
         let start = State {
             bank,
             first,
@@ -479,7 +479,7 @@ impl Pressure {
             missed_hq: 1.,
             next_rd: 0,
             next_hq: 0,
-            tagged,
+            tagged: r.tagged_with(w.tags),
             left: 2,
         };
         let mut schedule = Schedule {

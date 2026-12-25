@@ -279,9 +279,10 @@ impl Seat<'_> {
         // pool cost against the public price of removal plus one click.
         let r = &v.runner;
         let lethal = t.single_tag
-            && (v.active.is_corp() || self.clicks_to_clear_tags(r.tags + 1, r.credits) > r.clicks)
+            && (v.active.is_corp()
+                || self.clicks_before_tag_reply(r.tags + 1, r.credits) > r.clicks)
             && (self.tag_damage_at(r.tags + 1, true) > r.hand_size as i64
-                || r.tags == 0 && self.fatal_tag_swap(1));
+                || !self.fatal_tag_swap(r.tags) && self.fatal_tag_swap(r.tags + 1));
         let paid = (bid - restricted - shared - purse).max(0);
         // Compare the permanent funding lost on each side. Keep the
         // tactical override for lethal hits and the access/steal ledger.

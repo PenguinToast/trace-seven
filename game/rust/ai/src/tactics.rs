@@ -132,6 +132,17 @@ struct Race {
     used: [Option<usize>; 3],
 }
 impl Race {
+    /// Charge the same click, credit, prevention and tag balances for
+    /// a real HQ attack and for the Runner's possible follow-up.
+    fn play(&mut self, seat: &Seat<'_>, hit: Strike, clicks: i64, price: i64, fund: bool) -> bool {
+        self.clicks -= clicks;
+        self.funds -= price;
+        self.apply(seat, hit);
+        self.clicks >= 0
+            && self.physical_tags >= 0
+            && self.funds + if fund { self.clicks } else { 0 } >= 0
+    }
+
     fn apply(&mut self, seat: &Seat<'_>, hit: Strike) {
         let blocked = self.shield.min(hit.meat);
         self.shield -= blocked;
@@ -615,6 +626,51 @@ impl Seat<'_> {
         }
     }
 
+    /// The Runner supplies a pair consistent with public sightings.
+    /// Recheck each play with the counters remaining after the last.
+    pub(crate) fn projected_attacks(
+        &self,
+        tags: i64,
+        funds: i64,
+        line: [PrintId; 2],
+    ) -> Option<i64> {
+        if self.flatline_blocked() {
+            return None;
+        }
+        let mut state = Race {
+            physical_tags: tags,
+            grip: 0,
+            funds,
+            clicks: 3,
+            ..self.race()
+        };
+        for (i, id) in line.into_iter().enumerate() {
+            let face = id.card();
+            let d = definition(id)?;
+            if face.kind != Kind::Operation
+                || i == 0 && face.has_subtype("terminal")
+                || !self.conditions(d, state.physical_tags, false)
+            {
+                return None;
+            }
+            let p = Seen {
+                id: Some(id),
+                ..Default::default()
+            };
+            let hit = self.shot(&p, d, state.physical_tags);
+            if !state.play(
+                self,
+                hit,
+                play_clicks(id),
+                i64::from(face.cost.unwrap_or(0)),
+                true,
+            ) {
+                return None;
+            }
+        }
+        Some(-state.grip)
+    }
+
     fn hits(&self, state: Race, depth: usize, fund: bool) -> Option<usize> {
         if state.clicks <= 0 || depth >= if self.level == ARCHITECT { 3 } else { 2 } {
             return None;
@@ -649,10 +705,7 @@ impl Seat<'_> {
             }
             let mut next = state;
             next.used[depth] = Some(i);
-            next.clicks -= clicks;
-            next.funds -= price;
-            next.apply(self, hit);
-            if next.physical_tags < 0 || next.funds + if fund { next.clicks } else { 0 } < 0 {
+            if !next.play(self, hit, clicks, price, fund) {
                 continue;
             }
             let lethal = if next.grip < 0 {

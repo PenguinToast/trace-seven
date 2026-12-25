@@ -148,7 +148,10 @@ enum Move {
     Advance(Option<fn(usize) -> i16>),
     Place(i64),
     FundedPlacement(i64, i64),
-    Expend(i64),
+    Expend {
+        amount: i64,
+        shelter: Option<usize>,
+    },
     TrashHq {
         amount: i64,
         minimum: usize,
@@ -213,6 +216,7 @@ struct Progress {
     donor_target: Option<usize>,
     hq: usize,
     discarded_agenda: bool,
+    sheltered: usize,
     recycle: u8,
     played_double: bool,
     installed: bool,
@@ -352,13 +356,13 @@ impl Search<'_, '_, '_> {
             }
             if let Some(index) = state.first {
                 // Operations and installs spend other cards. Whole-hand costs
-                // and recycling may also consume the reserved agenda. Agenda
-                // expends are only offered when the printed score already wins.
+                // and agenda expenditures may consume the reserved copy.
                 let bonus = self
                     .held_award
                     .filter(|&(uid, _)| {
                         state.hq > 0
                             && !state.discarded_agenda
+                            && state.sheltered == 0
                             && (state.recycle == 0
                                 || !self
                                     .seat
@@ -411,8 +415,11 @@ impl Search<'_, '_, '_> {
                         recycle: state.recycle,
                         remaining_bank: state.credits,
                         // Do not let a later forecast reuse the added agenda.
-                        hq: (bonus == 0 && !state.discarded_agenda && state.balances.unchanged())
-                            .then_some(state.hq),
+                        hq: (bonus == 0
+                            && !state.discarded_agenda
+                            && state.sheltered == 0
+                            && state.balances.unchanged())
+                        .then_some(state.hq),
                         #[cfg(test)]
                         sequence: self.path.clone(),
                         #[cfg(test)]
@@ -463,7 +470,7 @@ impl Search<'_, '_, '_> {
             // Installing, playing, or expending a card removes it
             // before later steps can count it toward an HQ minimum.
             if matches!(step.category, ActionType::Install | ActionType::Operation)
-                || matches!(step.movement, Move::Expend(_))
+                || matches!(step.movement, Move::Expend { .. })
             {
                 let Some(remaining) = next.hq.checked_sub(1) else {
                     continue;
@@ -514,7 +521,16 @@ impl Search<'_, '_, '_> {
                     next.credits += gain;
                     n
                 }
-                Move::Place(n) | Move::Expend(n) if state.installed => n,
+                Move::Place(n) if state.installed => n,
+                Move::Expend { amount, shelter } if state.installed => {
+                    if let Some(slots) = shelter {
+                        next.sheltered += 1;
+                        if next.sheltered > slots || next.recycle > 0 {
+                            continue;
+                        }
+                    }
+                    amount
+                }
                 Move::TrashHq { amount, minimum } if state.installed && next.hq >= minimum => {
                     next.spent += next.hq as i64;
                     next.hq = 0;
@@ -525,7 +541,7 @@ impl Search<'_, '_, '_> {
                         .any(|c| agenda(c) && c.uid != self.target.uid);
                     amount
                 }
-                Move::Recycle(n) if state.installed => {
+                Move::Recycle(n) if state.installed && state.sheltered == 0 => {
                     next.recycle = n as u8;
                     n
                 }
@@ -595,7 +611,7 @@ impl Search<'_, '_, '_> {
                         step.movement,
                         Move::Boost(_)
                             | Move::Place(_)
-                            | Move::Expend(_)
+                            | Move::Expend { .. }
                             | Move::Recycle(_)
                             | Move::Withdraw(..)
                     ) =>
@@ -733,14 +749,33 @@ impl Seat<'_> {
         }
     }
 
-    /// Expending an agenda gives Archives a live prize. Put points there
-    /// for acceleration only if the score ends the game before a reply.
-    fn can_expend_for_score(&self, tool: &Seen, target: &Seen) -> bool {
-        tool.uid != target.uid
-            && (!agenda(tool)
-                || printed(target)
-                    .and_then(|p| p.points)
-                    .is_some_and(|points| near_win(&self.view.corp, i64::from(points))))
+    /// A live, free recycler can retrieve expended agendas before
+    /// Archives is breached. Reserve its slots for existing prizes
+    /// first. Installing over the source would lose the protection.
+    fn expend_shelter(&self, location: Location<'_>) -> usize {
+        if !self.shared_hard_policy() || self.opponent.is_none() {
+            return 0;
+        }
+        let c = &self.view.corp;
+        let slots = self
+            .view
+            .servers
+            .iter()
+            .filter(|s| !location.fresh() || s.id != location.room().id)
+            .flat_map(|s| &s.root)
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.archive_recovery)
+            .filter(|r| {
+                r.rez == 0
+                    && (r.draws == 0
+                        || c.deck > r.draws as i64 + 2
+                            && !self.spends_last_turns(r.draws as i64)
+                            && !self.exposes_top(r.draws))
+            })
+            .map(|r| usize::from(r.slots))
+            .max()
+            .unwrap_or_default();
+        slots.saturating_sub(c.discard.iter().filter(agenda).count())
     }
 
     /// At mulligan there are no action offers yet. Project the known
@@ -1119,8 +1154,9 @@ impl Seat<'_> {
                 }
             }
         }
+        let mut available = None;
         for p in self.hand {
-            if self.can_expend_for_score(p, target)
+            if p.uid != target.uid
                 && let Some(d) = rules(p)
             {
                 for ability in d.abilities {
@@ -1130,11 +1166,27 @@ impl Seat<'_> {
                     let Some(count) = placement_count(ability.effects(), older) else {
                         continue;
                     };
+                    let shelter = if agenda(p)
+                        && !printed(target)
+                            .and_then(|f| f.points)
+                            .is_some_and(|n| near_win(&self.view.corp, i64::from(n)))
+                    {
+                        let slots = *available.get_or_insert_with(|| self.expend_shelter(location));
+                        if slots == 0 {
+                            continue;
+                        }
+                        Some(slots)
+                    } else {
+                        None
+                    };
                     let index = self.offer("expend", p);
                     if index.is_some() || installing {
                         steps.push(Step {
                             index,
-                            movement: Move::Expend(count),
+                            movement: Move::Expend {
+                                amount: count,
+                                shelter,
+                            },
                             category: ActionType::Ability,
                             price: i64::from(credits),
                             clicks: i64::from(clicks),
@@ -1587,7 +1639,7 @@ impl Seat<'_> {
                 Move::Recycle(n)
                 | Move::Place(n)
                 | Move::FundedPlacement(n, _)
-                | Move::Expend(n)
+                | Move::Expend { amount: n, .. }
                 | Move::TrashHq { amount: n, .. }
                 | Move::DoublePlacement { amount: n, .. }
                 | Move::Boost(n)
@@ -1756,6 +1808,7 @@ impl Seat<'_> {
             donor_target: None,
             hq: self.hand.len() + usize::from(draw.is_some()),
             discarded_agenda: false,
+            sheltered: 0,
             recycle: 0,
             played_double: false,
             installed: !installing,

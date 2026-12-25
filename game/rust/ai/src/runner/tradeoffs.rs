@@ -121,7 +121,7 @@ impl Seat<'_> {
             };
             let key = purchases.iter().map(|p| p.cash).max().unwrap_or_default();
             let clear = if r.tags > 0 && !self.minor_tag(r.tags) {
-                r.basic_remove_tag_cost() * r.tags
+                r.basic_remove_tag_cost() * self.tags_at_corp_action(r.tags)
             } else {
                 0
             };
@@ -472,14 +472,15 @@ impl Seat<'_> {
         if self.minor_tag(self.view.runner.tags + tags) {
             return 0.25 * tags as f64;
         }
-        let fee = self.view.runner.basic_remove_tag_cost() * tags;
-        let clear = tags as f64
-            + self.cash_price(cash, fee)
-            + self.funded_followup(cash, fee, grip, clicks);
+        let due = self.tags_at_corp_action(self.view.runner.tags + tags)
+            - self.tags_at_corp_action(self.view.runner.tags);
+        let fee = self.view.runner.basic_remove_tag_cost() * due;
+        let clear =
+            due as f64 + self.cash_price(cash, fee) + self.funded_followup(cash, fee, grip, clicks);
         let runner = &self.view.runner;
         if runner.always_tagged
-            || self.clicks_to_clear_tags(runner.tags, cash) > clicks
-            || self.clicks_to_clear_tags(runner.tags + tags, cash) <= clicks
+            || self.clicks_before_tag_reply(runner.tags, cash) > clicks
+            || self.clicks_before_tag_reply(runner.tags + tags, cash) <= clicks
         {
             return clear;
         }
@@ -554,10 +555,10 @@ impl Seat<'_> {
             let minor = self.minor_tag(tagged);
             harm += self.tag_price(cash, clicks, grip, tags);
             if !minor {
-                let clear = self.clicks_to_clear_tags(tagged, cash);
+                let clear = self.clicks_before_tag_reply(tagged, cash);
                 let fee = r.basic_remove_tag_cost();
                 if clear <= left {
-                    budget = (cash - fee * tagged).max(0);
+                    budget = (cash - fee * self.tags_at_corp_action(tagged)).max(0);
                     left -= clear;
                 } else if self.fatal_tag_swap(tagged)
                     || self.tag_damage_at(tagged, true) > grip.min(r.limit)

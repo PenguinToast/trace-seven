@@ -606,7 +606,7 @@ impl Seat<'_> {
     /// A click allocated to removing a tag is unavailable for either
     /// drawing or paying for a defense. Partial clears can lower scaled
     /// damage, even when there is no way to clear every tag.
-    fn reply_reachable(
+    pub(super) fn reply_reachable(
         &self,
         w: Wallet,
         drawn: i64,

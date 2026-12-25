@@ -270,7 +270,7 @@ struct Budget<'a> {
     run_event: bool,
     aids: Vec<Aid<'a>>,
     pool: Pool,
-    tools: Vec<&'a Seen>,
+    tools: Vec<(&'a Seen, Option<Box<Seen>>)>,
 }
 
 impl<'a> Budget<'a> {
@@ -478,7 +478,8 @@ impl<'a> Budget<'a> {
                 });
                 continue;
             }
-            for (tool, piece) in self.tools.iter().enumerate() {
+            for (tool, (source, updated)) in self.tools.iter().enumerate() {
+                let piece = updated.as_deref().unwrap_or(*source);
                 if assistance
                     .spend
                     .iter()
@@ -536,7 +537,7 @@ impl<'a> Budget<'a> {
             .filter(|t| !t.reduction() && t.trash().is_none() && t.grant().is_none())
             .min_by_key(|t| t.conditional());
         Payment {
-            tool: p.tool.map(|i| self.tools[i].uid.as_str()),
+            tool: p.tool.map(|i| self.tools[i].0.uid.as_str()),
             retire: p.price.retire,
             tool_power: p.price.power,
             grant: p.assistance.grant.map(|g| (self.aids[g.aid].uid, g.name)),
@@ -796,6 +797,13 @@ impl Seat<'_> {
             budget.aids.push(aid);
         }
         let mut sacrifice = false;
+        let added = match bank {
+            Some(Bank::Defense { site, .. } | Bank::Launch(site, _)) => install
+                // A changed attack face with the same UID is not an installation.
+                .filter(|p| p.uid.is_empty() || !self.view.rig.iter().any(|q| q.uid == p.uid))
+                .and_then(|p| Some((p, p.id?, site))),
+            _ => None,
+        };
         for piece in rig().filter(|p| !p.suppressed) {
             let Some(d) = rules(piece) else {
                 continue;
@@ -842,7 +850,14 @@ impl Seat<'_> {
                         || matches!(b.payment, BreakPayment::Power(_) | BreakPayment::Virus(_))
                 })
                 || uses_grip(d);
-            budget.tools.push(piece);
+            let updated =
+                added
+                    .filter(|(p, _, _)| !std::ptr::eq(*p, piece))
+                    .and_then(|(_, id, site)| {
+                        self.companion_after_install(piece, id, retired.or(self.retired), site)
+                    });
+            limited |= updated.is_some();
+            budget.tools.push((piece, updated.map(Box::new)));
             budget.pool.remaining.push(Balance {
                 ending,
                 retired: false,
@@ -997,7 +1012,7 @@ impl Seat<'_> {
                     let p = p.as_ref()?;
                     p.price
                         .retire
-                        .then(|| (ice, budget.tools[p.tool.unwrap()].uid.as_str()))
+                        .then(|| (ice, budget.tools[p.tool.unwrap()].0.uid.as_str()))
                 }))
                 .collect(),
             layers: steps

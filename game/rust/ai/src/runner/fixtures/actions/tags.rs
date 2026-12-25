@@ -358,3 +358,112 @@ fn last_click_draw_credit_and_install_leave_no_time_to_clear_a_lethal_tag() {
         (0, 2, 0)
     );
 }
+
+#[test]
+fn clear_only_the_balance_that_survives_to_the_corp_action() {
+    for active in [true, false] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":1,
+                "runner":{"credits":17,"tags":2,"hand":["unity","unity"]},
+                "corp":{"credits":6,"hand":["end_of_the_line"],
+                    "deck":["hedge_fund","hedge_fund"]},
+                "servers":[{"id":"remote1","root":[{"id":"nihilo_agent","rezzed":active,
+                         "counters":{"power":2}}]}]
+            }),
+            &[
+                ("nihilo_agent", 1),
+                ("end_of_the_line", 1),
+                ("hedge_fund", 9),
+            ],
+        );
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.clicks_to_clear_tags(2, 17), 2);
+        assert_eq!(s.clicks_before_tag_reply(2, 17), if active { 1 } else { 2 });
+        assert_eq!(s.tag_damage_at(1, true), if active { 0 } else { 4 });
+        assert_eq!(s.tag_damage_at(2, true), 4);
+        if active {
+            // Keep the very copy we need at the next turn start.
+            let quote = crate::runner::access::TrashQuote {
+                cash: 17,
+                fee: 2,
+                grip: 2,
+                committed: 0,
+                hits: 0,
+                left: 1,
+            };
+            assert!(
+                s.checked_trash(&s.server("remote1").root[0], true, &quote)
+                    .is_some_and(|value| value <= 0)
+            );
+            assert_eq!(p.step().kind, "remove-tag");
+            settle(&mut p);
+            assert_eq!(p.game.runner.tags, 1);
+            for _ in 0..24 {
+                if p.game.active == trace7_rules::Side::Corp && p.game.phase == Phase::Action {
+                    break;
+                }
+                if p.game.side == Runner {
+                    p.step();
+                } else if p.game.actions().contains(&Action::Continue) {
+                    p.pass();
+                } else {
+                    panic!(
+                        "unexpected Corp choice before mandatory cleanup: {:?}",
+                        p.game.phase
+                    );
+                }
+            }
+            assert_eq!(p.game.active, trace7_rules::Side::Corp);
+            assert_eq!(p.game.phase, Phase::Action);
+            assert_eq!(p.game.runner.tags, 0);
+            // At this point a new tag enables a same-turn play. Looking
+            // through the next Runner turn, only the last counter leaves
+            // an additional tag with no matching removal.
+            let mut corp = p.observe();
+            for (power, carry) in [(2, 1), (1, 2)] {
+                let card = corp
+                    .servers
+                    .iter_mut()
+                    .flat_map(|s| &mut s.root)
+                    .find(|p| p.id == id("nihilo_agent").ok())
+                    .unwrap();
+                card.counters.power = power;
+                let s = Seat::new(&corp, &p.memory, p.context());
+                assert_eq!(s.tags_at_corp_action(1), 1);
+                assert_eq!(s.tags_at_next_corp_start(1), carry);
+            }
+            assert!(
+                !p.observe()
+                    .offers
+                    .iter()
+                    .any(|a| a.kind == "play" && a.id == id("end_of_the_line").ok())
+            );
+        }
+    }
+}
+
+#[test]
+fn a_second_operation_needs_a_second_counter_copy_and_payment() {
+    for (copies, bank, hand, hit) in [(2, 5, 1, 8), (2, 4, 1, 4), (1, 8, 1, 4), (2, 8, 0, 4)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":1,"runner":{"tags":2,"credits":3,"hand":["cezve","unity","unity","unity","unity","unity"]},
+                "corp":{"credits":bank,"hand":vec!["hedge_fund";hand],"deck":["hedge_fund","hedge_fund"]}}),
+            &[("end_of_the_line", copies), ("hedge_fund", 4)],
+        );
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.tag_damage_at(1, true), 4);
+        assert_eq!(
+            s.tag_damage_at(2, true),
+            hit,
+            "{copies} copies and {bank} credits, {hand} in HQ"
+        );
+        assert_eq!(s.tag_damage_at(2, false), 4);
+        if hit == 8 {
+            assert_eq!(p.pick().kind, "remove-tag");
+        }
+    }
+}

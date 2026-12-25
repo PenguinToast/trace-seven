@@ -263,6 +263,73 @@ impl Seat<'_> {
         clicks >= self.clicks_to_clear_tags(total, credits)
     }
 
+    pub(crate) fn start_tag_removal(root: &Seen) -> i64 {
+        if !root.rezzed || root.suppressed {
+            return 0;
+        }
+        let Some(d) = rules(root) else {
+            return 0;
+        };
+        d.ai.iter()
+            .filter_map(|h| match h {
+                Hint::MandatoryTurnStart(start) => Some(*start),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|e| match e {
+                Effect::RemoveTags(n) => Some(i64::from(*n)),
+                _ => None,
+            })
+            .sum()
+    }
+
+    /// Physical tags carried through the next Corp turn start. Discount
+    /// only compulsory removals on active, visible copies. A Runner is
+    /// still tagged for the run, access and the rest of the current turn.
+    pub(crate) fn tags_at_corp_action(&self, tags: i64) -> i64 {
+        // A mid-turn trace can enable an operation on this very turn.
+        if self.view.active.is_corp() || tags <= 0 {
+            return tags.max(0);
+        }
+        self.tags_at_next_corp_start(tags)
+    }
+
+    /// Cross a real turn boundary even if the Corp still has actions.
+    /// A source with compulsory relief may first give a tag at Corp end.
+    /// Its final counter gives the tag but retires it before the removal.
+    pub(crate) fn tags_at_next_corp_start(&self, mut tags: i64) -> i64 {
+        use trace7_rules::cards::{Event, effects};
+        for p in self.view.servers.iter().flat_map(|s| &s.root) {
+            let remove = Self::start_tag_removal(p);
+            if remove == 0 {
+                continue;
+            }
+            if self.view.active.is_corp()
+                && let Some(id) = p.id
+            {
+                for e in effects(id, Event::TurnEnded) {
+                    if let Effect::Tag(n) = e {
+                        tags += i64::from(n);
+                    }
+                }
+                if p.counters.power == 1
+                    && effects(id, Event::TurnEnded).any(|e| matches!(e, Effect::Countdown))
+                    && effects(id, Event::Emptied).any(|e| matches!(e, Effect::TrashSelf))
+                {
+                    continue;
+                }
+            }
+            tags -= remove;
+        }
+        tags.max(0)
+    }
+
+    /// Clearing for the next Corp action is a different deadline from
+    /// becoming untagged for an immediate play or a live encounter.
+    pub(crate) fn clicks_before_tag_reply(&self, tags: i64, credits: i64) -> i64 {
+        self.clicks_to_clear_tags(self.tags_at_corp_action(tags), credits)
+    }
+
     /// Assume basic actions only, with no run credits after the run ends.
     /// The Runner can take one credit for each missing credit.
     pub(crate) fn clicks_to_clear_tags(&self, tags: i64, credits: i64) -> i64 {

@@ -11,6 +11,7 @@ struct Installation<'a> {
     target: &'a Server,
     retired: Option<&'a Seen>,
     guard: Option<&'a Seen>,
+    added: Option<PrintId>,
     grip: i16,
     core: i16,
 }
@@ -21,7 +22,7 @@ impl Installation<'_> {
             .iter()
             .filter(|p| self.retired.is_none_or(|gone| gone.uid != p.uid))
             .filter_map(|p| p.id)
-            .chain(self.guard.is_none().then_some(self.id))
+            .chain(self.added)
     }
     fn program(&self, seat: &Seat<'_>) -> Seen {
         let bonus = definition(self.id)
@@ -94,7 +95,10 @@ impl Strength for Installation<'_> {
                 .and_then(printed)
                 .and_then(|f| f.memory)
                 .map_or(0, i64::from)
-            - i64::from(self.id.card().memory.unwrap_or_default()))
+            - self
+                .added
+                .and_then(|id| id.card().memory)
+                .map_or(0, i64::from))
         .max(0) as i16
     }
     fn tags(&self) -> u16 {
@@ -241,6 +245,7 @@ fn forecast_guard_strength_distinguishes_tagged_status_from_tag_amounts() {
                 id,
                 target: &target,
                 retired: None,
+                added: None,
                 guard: Some(&guard),
                 grip: 0,
                 core: 0,
@@ -274,6 +279,7 @@ impl Seat<'_> {
             id,
             target: site,
             retired: None,
+            added: None,
             guard: Some(ice),
             grip: self.view.runner.hand_size as i16,
             core: i16::from(self.view.runner.core),
@@ -297,6 +303,7 @@ impl Seat<'_> {
                 board: self.view,
                 id,
                 target,
+                added: None,
                 guard: Some(guard),
                 retired: None,
                 grip: self.view.runner.hand_size as i16,
@@ -386,6 +393,7 @@ impl Seat<'_> {
             id: p.id?,
             target,
             retired: None,
+            added: None,
             guard: Some(p),
             grip: self.view.runner.hand_size as i16,
             core: i16::from(self.view.runner.core),
@@ -439,6 +447,39 @@ impl Seat<'_> {
         tool.counters.virus += self.fresh_virus_bonus(id);
     }
 
+    /// Installing one program can also change a different breaker's
+    /// strength. Keep its observed modifiers and apply only the change
+    /// in its printed bonus from the rig and remaining memory.
+    pub(in crate::runner) fn companion_after_install(
+        &self,
+        original: &Seen,
+        added: PrintId,
+        retired: Option<&Seen>,
+        target: &Server,
+    ) -> Option<Seen> {
+        let id = original.id?;
+        let bonus = definition(id)?.strength?;
+        let old = original.strength?;
+        let mut context = Installation {
+            board: self.view,
+            id,
+            target,
+            retired: None,
+            guard: Some(original),
+            added: None,
+            grip: self.view.runner.hand_size as i16,
+            core: i16::from(self.view.runner.core),
+        };
+        let before = bonus(&context);
+        context.added = Some(added);
+        context.retired = retired;
+        let change = bonus(&context) - before;
+        (change != 0).then(|| Seen {
+            strength: Some(old + i64::from(change)),
+            ..original.clone()
+        })
+    }
+
     /// Forecast from public Runner state after the search program has
     /// been trashed and the new tool receives its installation bonus.
     pub(crate) fn search_install(&self, id: PrintId, target: &Server, retired: &Seen) -> Seen {
@@ -456,6 +497,7 @@ impl Seat<'_> {
             id,
             target,
             retired,
+            added: Some(id),
             guard: None,
             grip: self.view.runner.hand_size as i16,
             core: i16::from(self.view.runner.core),
@@ -526,6 +568,7 @@ impl Seat<'_> {
                 id: tool.id,
                 target: site,
                 retired: None,
+                added: Some(tool.id),
                 guard: None,
                 grip,
                 core: i16::from(r.core) + core,

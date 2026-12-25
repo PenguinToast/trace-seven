@@ -1,6 +1,8 @@
 use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, when};
 use crate::shared::prelude::*;
 
+const NIHILO_START: &[Effect] = &[Effect::RemoveTags(1), Effect::RemoveBadPublicity(1)];
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "luana_campos",
@@ -38,6 +40,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nihilo_agent",
         &Definition {
+            ai: &[crate::ai::Hint::MandatoryTurnStart(NIHILO_START)],
             timing: crate::eligibility::Timing {
                 smart_rez: Some(|w| w.name == "end-window" && w.active == Side::Corp),
                 ..crate::eligibility::Timing::DEFAULT
@@ -46,9 +49,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(Event::Rezzed, Effect::Corp(CorpEffect::LoadPower(3))),
                 when(Event::TurnStarted, |_| {
-                    Decision::Apply(|g| {
-                        g.queue(&[Effect::RemoveTags(1), Effect::RemoveBadPublicity(1)])
-                    })
+                    Decision::Apply(|g| g.queue(NIHILO_START))
                 }),
                 on(Event::TurnEnded, Effect::Tag(1)),
                 on(Event::TurnEnded, Effect::BadPublicity(1)),

@@ -405,7 +405,7 @@ impl Seat<'_> {
                 let cash = c.credits + self.start_income()
                     - i64::from(tag.card().cost.unwrap_or_default())
                     - bid;
-                let tags = self.view.runner.tags + extra;
+                let tags = self.tags_at_corp_action(self.view.runner.tags) + extra;
                 if self.payable_tag_kill(grip, tags, |attack, fee| {
                     let bank = left - i64::from(trace7_rules::printed_play_clicks(attack));
                     if bank < 0 || fee > cash + bank || self.incoming_copies(attack) == 0 {
@@ -444,7 +444,7 @@ impl Seat<'_> {
         let tags = r.tags + extra;
         if !r.tagged_with(tags)
             || self.view.corp.deck == 0
-            || (!r.tagged_with(0) && self.clicks_to_clear_tags(tags, credits.max(0)) <= clicks)
+            || (!r.tagged_with(0) && self.clicks_before_tag_reply(tags, credits.max(0)) <= clicks)
         {
             return false;
         }
@@ -456,6 +456,7 @@ impl Seat<'_> {
     /// and a known transaction. For the Runner a title located deeper
     /// in R&D cannot also be in HQ after the mandatory draw.
     fn next_tag_kill(&self, grip: i64, tags: i64, cash: i64) -> bool {
+        let tags = self.tags_at_corp_action(tags);
         self.payable_tag_kill(grip, tags, |id, fee| {
             let spare = 3 - i64::from(trace7_rules::printed_play_clicks(id));
             spare >= 0

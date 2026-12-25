@@ -737,3 +737,51 @@ fn preserve_score_clicks_when_replacing_a_recycler_with_two_abilities() {
     assert!(t.scored(prize));
     assert!(t.game.corp.removed.iter().any(|p| p.uid == source));
 }
+
+#[test]
+fn score_with_two_expended_agendas_only_if_both_can_be_rescued() {
+    for waiting in [false, true] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 14;
+        t.put("spin_doctor", "new");
+        if waiting {
+            archived(&mut t, "offworld_office");
+        }
+        let copies: Vec<_> = (0..3)
+            .map(|_| t.add("slash_and_burn_agriculture"))
+            .collect();
+        t.turn(3);
+        assert_eq!(copies.iter().any(|&p| t.scored(p)), !waiting);
+        if !waiting {
+            approach(&mut t, "archives");
+            assert_eq!(copies.iter().filter(|&&p| pile(&t, p)).count(), 2);
+            assert!(
+                t.game
+                    .corp
+                    .discard
+                    .iter()
+                    .all(|p| p.id.card().kind != Kind::Agenda)
+            );
+        }
+    }
+}
+
+#[test]
+fn spend_both_expends_on_the_larger_score_across_archive_handle_changes() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 8;
+    t.game.corp.clicks = 2;
+    t.live("spin_doctor", "new");
+    let small = t.put("off_the_books", "new");
+    let large = t.put("send_a_message", "new");
+    t.game.piece_mut(large).unwrap().advancement = 1;
+    t.add("slash_and_burn_agriculture");
+    t.add("slash_and_burn_agriculture");
+    // One expend plus an ordinary advance would finish only the smaller
+    // prize. Two expends can finish the three-point agenda immediately.
+    assert_eq!(t.act().kind, "expend");
+    assert_eq!(t.piece(large).advancement, 3);
+    assert_eq!(t.piece(small).advancement, 0);
+    t.turn(1);
+    assert!(t.scored(large));
+}

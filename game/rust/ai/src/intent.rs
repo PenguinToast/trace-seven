@@ -18,6 +18,8 @@ pub(super) struct Intent {
     boundary: Option<Boundary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reinstall: Option<Reinstall>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expend: Option<Expend>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -47,6 +49,64 @@ pub(crate) enum Parameter {
     Ice(String),
     Server(String),
     Power(i64),
+}
+
+/// An expend rotates its source handle. The Corp can follow this one
+/// placement if exactly the chosen HQ copy moved into Archives.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Expend {
+    title: PrintId,
+    recipient: String,
+    hand: Vec<String>,
+    discard: Vec<String>,
+}
+
+impl Expend {
+    fn copies(cards: &[Seen], title: PrintId) -> Vec<String> {
+        let mut copies: Vec<_> = cards
+            .iter()
+            .filter(|p| p.id == Some(title))
+            .map(|p| p.uid.clone())
+            .collect();
+        copies.sort_unstable();
+        copies
+    }
+
+    fn plan(s: &Seat<'_>, a: &Offer) -> Option<Self> {
+        if !s.corp() || a.kind != "expend" || !a.direct_ability()?.is_expend() {
+            return None;
+        }
+        let recipient = s.corp_target(a)?;
+        let title = a.id?;
+        let mut hand = Self::copies(&s.view.hand, title);
+        hand.remove(hand.binary_search(a.card.as_ref()?).ok()?);
+        Some(Self {
+            title,
+            recipient,
+            hand,
+            discard: Self::copies(&s.view.corp.discard, title),
+        })
+    }
+
+    fn resolve(self, v: &Observation) -> Option<Goal> {
+        let source = focus(v)?;
+        if !v.side.is_corp()
+            || v.focus.as_ref()?.id != Some(self.title)
+            || !v.offers.iter().any(|o| o.advances_target())
+            || Self::copies(&v.hand, self.title) != self.hand
+        {
+            return None;
+        }
+        let mut discard = Self::copies(&v.corp.discard, self.title);
+        let i = discard
+            .binary_search_by(|uid| uid.as_str().cmp(source))
+            .ok()?;
+        let source = discard.remove(i);
+        (discard == self.discard).then_some(Goal {
+            source,
+            want: Want::Advance(self.recipient),
+        })
+    }
 }
 
 /// An accessed upgrade can spend itself to force an encounter. Its
@@ -792,6 +852,11 @@ impl Intent {
                 ..Self::default()
             };
         }
+        if v.suggested_funding.is_none()
+            && let Some(moved) = self.expend.take()
+        {
+            self.goal = moved.resolve(v);
+        }
         if self.boundary.as_ref().is_some_and(|b| !b.current(v)) {
             self.boundary = None;
         }
@@ -959,6 +1024,11 @@ impl Intent {
             if b.choices.is_empty() {
                 self.boundary = None;
             }
+        }
+        if let Some(plan) = Expend::plan(s, a) {
+            self.expend = Some(plan);
+            self.goal = None;
+            return;
         }
         if let Some(new) = Goal::plan(s, a) {
             self.goal = Some(new);

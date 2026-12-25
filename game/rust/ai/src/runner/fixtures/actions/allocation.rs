@@ -1201,3 +1201,55 @@ fn at_stack_exhaustion_trade_income_for_a_funded_route_without_losing_inner_cove
         }
     }
 }
+
+#[test]
+fn a_new_fracter_can_make_the_installed_killer_affordable_too() {
+    use crate::runner::allocation::Bank;
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":2, "runner":{"credits":5,"hand":["propeller","sure_gamble"]},
+            "rig":["euler","gauss","echelon"],
+            "servers":[{"id":"remote1","root":["project_atlas"],
+                "ice":[{"id":"ballista","rezzed":true},{"id":"pharos","rezzed":true}]}]
+        }),
+        &[
+            ("ballista", 1),
+            ("pharos", 1),
+            ("project_atlas", 1),
+            ("hedge_fund", 8),
+        ],
+    );
+    p.game.runner.points = p.game.goal - 2;
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    inspect(&mut p, Runner, |s| {
+        let site = s.server("remote1");
+        let (killer, decoder) = (
+            s.rig().find(|q| q.id == id("echelon").ok()).unwrap(),
+            s.rig().find(|q| q.id == id("euler").ok()).unwrap(),
+        );
+        let fresh = id("propeller").unwrap();
+        assert!(
+            s.companion_after_install(killer, fresh, Some(decoder), site)
+                .is_none()
+        );
+        let program = s.project_install(fresh, site, None);
+        let plan = s
+            .allocate_prepared(
+                site.ice.iter().rev(),
+                1,
+                Some(Bank::Launch(site, 4)),
+                0,
+                Some(&program),
+                crate::encounter::BreakGoal::Access,
+            )
+            .unwrap();
+        assert_eq!(plan.layer(&site.ice[0]).flatten().unwrap().credits, 1);
+        assert_eq!(plan.layer(&site.ice[1]).flatten().unwrap().credits, 3);
+    });
+    assert_eq!(p.step().id, id("propeller").ok());
+    settle(&mut p);
+    let run = p.step();
+    assert_eq!(run.server.as_deref(), Some("remote1"), "{run:?}");
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}

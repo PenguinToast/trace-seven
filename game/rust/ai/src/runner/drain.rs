@@ -225,7 +225,7 @@ impl Drain {
         // clicks remain, funding the tag removals may take another click.
         let left = change.apply(after);
         if left.cash < 0
-            || (seat.clicks_to_clear_tags(left.tags, left.cash) > clicks
+            || (seat.clicks_before_tag_reply(left.tags, left.cash) > clicks
                 && (seat.tag_reply(left.tags, true, Some(left.corp)) > grip
                     || seat.fatal_tag_swap(left.tags)
                     || seat.opponent.is_none() && matches!(self, Self::Take { .. })))

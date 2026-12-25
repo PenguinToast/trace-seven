@@ -101,6 +101,8 @@ pub enum Hint {
     ReturnWithCredits(i16),
     /// Instructions offered by the optional turn-start refill.
     StartRefill(&'static [crate::Effect]),
+    /// The exact unconditional instructions queued by a turn-start callback.
+    MandatoryTurnStart(&'static [crate::Effect]),
     /// Each copy pays out independently, even with another copy installed.
     IndependentIncome,
     FlexibleIncome,

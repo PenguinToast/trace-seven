@@ -1714,9 +1714,10 @@ impl Seat<'_> {
     /// Money needed to remove a fatal tag cannot also buy equipment.
     fn tag_install_bank(&self, cash: i64, clicks: i64, grip: i64, tags: i64) -> i64 {
         if self.fatal_tag_swap(tags) || self.tag_damage_at(tags, true) > grip {
-            if self.clicks_to_clear_tags(tags, cash) > clicks {
+            if self.clicks_before_tag_reply(tags, cash) > clicks {
                 return -1;
             }
+            let tags = self.tags_at_corp_action(tags);
             let reserve =
                 (self.view.runner.basic_remove_tag_cost() * tags - (clicks - tags)).max(0);
             cash - reserve

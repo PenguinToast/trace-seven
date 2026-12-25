@@ -175,7 +175,7 @@ impl Seat<'_> {
             && !self.minor_tag(w.tags)
             && (self.fatal_tag_swap(w.tags) || self.tag_damage_at(w.tags, true) > w.grip)
         {
-            w.tags
+            self.tags_at_corp_action(w.tags)
         } else {
             0
         };

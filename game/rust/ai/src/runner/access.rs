@@ -459,7 +459,12 @@ impl Seat<'_> {
             && self.net_uncovered(grip, cash, left)
             && !self.net_uncovered(q.grip, q.cash, left);
         let response = chosen.is_none() && self.spends_response_defense(grip, q.cash, q.fee, left);
-        if !net && !response {
+        // A paid trash can also remove a compulsory clear that the
+        // approach already counted. Reprice the very same reply with
+        // this particular copy missing, retaining other live copies.
+        let loses_clear =
+            installed && self.view.runner.tags > 0 && Self::start_tag_removal(card) > 0;
+        if !net && !response && !loses_clear {
             return chosen;
         }
         if !installed || !card.rezzed {
@@ -475,6 +480,25 @@ impl Seat<'_> {
             new_server: Default::default(),
             ..*self
         };
+        if loses_clear {
+            let survives = |s: &Seat<'_>, cash, grip| {
+                let mut wallet = s.balances();
+                wallet.cash = cash;
+                wallet.grip = grip;
+                wallet.clicks = left;
+                s.reply_reachable(
+                    wallet,
+                    0,
+                    0,
+                    s.exposed_to_response(),
+                    s.steal_threat(),
+                    false,
+                )
+            };
+            if !survives(&after, cash, grip) && survives(self, q.cash, q.grip) {
+                return Some(-1);
+            }
+        }
         if net && after.net_uncovered(grip, cash, left)
             || response
                 && !after.can_recover(

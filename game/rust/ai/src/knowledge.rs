@@ -592,7 +592,15 @@ impl Knowledge {
         &'a self,
         list: Option<&'a List>,
     ) -> impl Iterator<Item = PrintId> + 'a {
-        let likely = (list.is_none() && self.threat(None, "end_of_the_line", false))
+        self.tag_candidates(list, false)
+    }
+
+    pub(super) fn tag_candidates<'a>(
+        &'a self,
+        list: Option<&'a List>,
+        precaution: bool,
+    ) -> impl Iterator<Item = PrintId> + 'a {
+        let likely = (list.is_none() && self.threat(None, "end_of_the_line", precaution))
             .then(|| id("end_of_the_line").ok())
             .flatten();
         list.unwrap_or(&self.shown)

@@ -233,7 +233,7 @@ impl Seat<'_> {
         let grip = w.grip.min(r.limit);
         let threat = (r.goal - 1).max(self.view.corp.points);
         if self.view.corp.deck == 0
-            || r.tagged_with(w.tags)
+            || r.tagged_with(self.tags_at_corp_action(w.tags))
             || self.response_risk(grip - self.turn_end_hit(), 0, threat)
             || !self.reply_reachable(
                 Wallet {

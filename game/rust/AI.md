@@ -783,6 +783,15 @@ transferring those same counters if taking the payout leaves them in
 place. A second transfer needs counters left on a real donor. Cards spent
 from HQ reduce the hand available for subsequent fees and effects.
 
+An agenda can pay an expend cost for a winning score. For an earlier
+score, reserve enough [Archives recovery](ai/src/corp/score.rs) for
+the agendas already there and the new expenditures. Count the capacity
+of one available, free source that survives the proposed install.
+Recheck the draw and deck risks. The plan assumes that source remains
+available until the retrieval window. When the expend changes the
+card's handle, [validate the move](ai/src/intent.rs) from HQ to
+Archives before applying its advancement to the planned recipient.
+
 [Searches and recovery](ai/src/corp/retrieval.rs), decisions to preload
 ice and decisions to keep an agenda in HQ use that same scoring query.
 Price the resulting hand, legal room, clicks and credits after the first
@@ -872,6 +881,13 @@ reinstall itself. Its fresh balance only counts after installation.
 For a blind central attack, releasing memory must preserve the rig's
 known coverage. A breaker that loads on access has prospective setup
 value but contributes no counters until a trash actually resolves.
+
+For a proposed program purchase on a [funded route](ai/src/runner/allocation.rs),
+both seats re-evaluate the strength of existing breakers using the
+[projected rig](ai/src/runner/planning/install.rs). Count the newcomer
+and remove a program that would leave play. Apply the change in the
+printed bonus to observed strength so unrelated modifiers survive.
+A temporary substitution with the same identity does not add a program.
 
 The [alternate route](ai/src/runs/central.rs) for both seats includes
 central bonuses that a mandatory tag activates before the breach.
@@ -994,6 +1010,25 @@ in the rig can switch the income off. Public score-area abilities that
 cost a removable tag are part of the same tag threat used for bidding,
 subroutine choices and clearing tags. A tagged status alone cannot
 pay that cost.
+
+Tag forecasts use [the next Corp action](ai/src/optional.rs) as the
+deadline for operation damage, exchange and resource loss. Keep every
+physical tag for the current encounter, breach and immediate abilities.
+For an unconditional turn-start callback, share its queued instructions
+through `MandatoryTurnStart`. A rezzed, active copy can supply a clear.
+Recheck the reply without it before paying to trash it. During the
+Corp's action phase that removal has already happened, so a fresh tag
+can still enable an attack this turn. A later operation adds its tags
+after any automatic removal. Reassess if a source leaves play.
+
+For two possible tag attacks, [the damage sequence](ai/src/tactics.rs)
+charges clicks, funding, physical tags and prevention from one balance
+for both seats. Corp uses real cards in HQ. Runner allows a second
+listed hit only if the pair could reach HQ by the mandatory draw.
+Outside a last-chance decision, require evidence of at least one
+location. Paying off just one tag can deny the second hit even if the
+first remains affordable. This bounds possible damage without estimating
+the probability of holding the pair.
 
 The [funding menu](rules/src/pay/accounts.rs) exposes a one-credit
 substitution when a hosted source earns an otherwise missed reward.

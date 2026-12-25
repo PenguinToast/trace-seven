@@ -85,7 +85,7 @@ impl Seat<'_> {
                     return None;
                 }
                 let need = action_clicks(a)
-                    + self.clicks_to_clear_tags((tags - q.tags).max(0), self.credits + q.cash);
+                    + self.clicks_before_tag_reply((tags - q.tags).max(0), self.credits + q.cash);
                 Some((i, need, q.cash, q.cards))
             })
             .min_by_key(|&(_, clicks, cash, cards)| (clicks, -cash, -cards))
@@ -199,7 +199,10 @@ impl Seat<'_> {
     /// Check both public score areas and copies reachable by the next draw.
     fn swap_threat(&self, tags: i64) -> Option<bool> {
         let v = self.view;
-        if tags <= 0 || v.corp.scored.is_empty() || v.runner.scored.is_empty() {
+        if self.tags_at_corp_action(tags) == 0
+            || v.corp.scored.is_empty()
+            || v.runner.scored.is_empty()
+        {
             return None;
         }
         self.memory
@@ -229,8 +232,11 @@ impl Seat<'_> {
     /// unless the payment itself shrinks a credible punishment.
     pub(super) fn open_tag_priority(&self, tags: i64) -> Option<i64> {
         self.opponent?;
+        if tags > 0 && self.tags_at_corp_action(tags) == 0 {
+            return Some(10);
+        }
         if tags > 1
-            && self.clicks_to_clear_tags(tags, self.credits) > self.clicks
+            && self.clicks_before_tag_reply(tags, self.credits) > self.clicks
             && self
                 .compound_clear(tags)
                 .is_none_or(|(_, need)| need > self.clicks)
@@ -355,6 +361,17 @@ impl Seat<'_> {
     /// operations that can reach HQ on the mandatory draw. General
     /// threat estimates can look further ahead.
     pub(super) fn tag_reply(&self, tags: i64, last_chance: bool, after: Option<i64>) -> i64 {
+        self.project_tag_damage(tags, last_chance, after, false)
+    }
+
+    fn project_tag_damage(
+        &self,
+        tags: i64,
+        last_chance: bool,
+        after: Option<i64>,
+        precaution: bool,
+    ) -> i64 {
+        let tags = self.tags_at_corp_action(tags);
         let know = &self.memory.knowledge;
         if !self.view.runner.tagged_with(tags) {
             return 0;
@@ -364,7 +381,7 @@ impl Seat<'_> {
             return danger;
         }
         let cash = after.unwrap_or(self.view.corp.credits);
-        for id in know.tag_finishers(self.opponent) {
+        for id in know.tag_candidates(self.opponent, precaution) {
             let Some(d) = definition(id) else {
                 continue;
             };
@@ -379,28 +396,33 @@ impl Seat<'_> {
             }
             let hit = self.tag_attack(id, d, tags);
             danger = danger.max(hit);
-            // Price a scalable hit before a second operation spends its tags.
-            // Away from the last decision require evidence of one location.
-            if hit > 0
+            // A second operation can consume another physical tag.
+            // Price it at a deadline or with evidence of one location.
+            // A hidden hand slot, payment or shield cannot be used twice.
+            if (d.damage_mode().is_some() || d.tag_cost_damage().is_some())
                 && self.opponent.is_some()
                 && self.view.corp.hand_size > 0
                 && self.view.corp.deck > 0
-                && d.damage_mode().is_some()
+                && self.incoming_copies(id) > 0
             {
                 let known = |p| know.top() == Some(p) || know.known_hq().any(|id| id == p);
-                let budget = cash + self.start_income() + 1 - fee;
                 for spend in know.tag_finishers(self.opponent) {
-                    if spend.card().kind != Kind::Operation
-                        || after.is_some() && self.incoming_copies(spend) <= i64::from(spend == id)
-                        || i64::from(spend.card().cost.unwrap_or(0)) > budget
-                        || !(last_chance || known(id) || known(spend))
+                    if !(last_chance || known(id) || known(spend))
+                        || !definition(spend).is_some_and(|op| op.tag_cost_damage().is_some())
+                        || self.incoming_copies(spend) <= i64::from(spend == id)
                     {
                         continue;
                     }
-                    if let Some(d) = definition(spend)
-                        && d.tag_cost_damage().is_some()
+                    let other = know
+                        .known_hq()
+                        .chain(know.top())
+                        .filter(|&p| p != id && p != spend)
+                        .count();
+                    if other < self.view.corp.hand_size
+                        && let Some(hit) =
+                            self.projected_attacks(tags, cash + self.start_income(), [id, spend])
                     {
-                        danger = danger.max(hit + self.tag_attack(spend, d, tags));
+                        danger = danger.max(hit);
                     }
                 }
             }
@@ -417,7 +439,8 @@ impl Seat<'_> {
 
     pub(super) fn event_clears_threat(&self, n: i64) -> bool {
         let tags = self.view.runner.tags;
-        tags > 0 && n >= tags && self.tag_has_reply(tags)
+        let need = self.tags_at_corp_action(tags);
+        need > 0 && n >= need && self.tag_has_reply(tags)
     }
 
     /// If this is the last safe opportunity to clear the tags, do not
@@ -425,8 +448,8 @@ impl Seat<'_> {
     /// still be present and include the Corp's ability to bank before them.
     pub(super) fn clear_tags(&self) -> Option<usize> {
         let tags = self.view.runner.tags;
-        let know = &self.memory.knowledge;
-        if tags <= 0 {
+        let need = self.tags_at_corp_action(tags);
+        if need == 0 {
             return None;
         }
         let choices = &self.view.offers;
@@ -460,27 +483,27 @@ impl Seat<'_> {
             ready(a)
                 && a.kind == "play"
                 && a.click_cost <= 1
-                && (tags > 1 || alt.is_none() && remove.is_none_or(|i| cost(a) < cost(&choices[i])))
+                && (need > 1 || alt.is_none() && remove.is_none_or(|i| cost(a) < cost(&choices[i])))
                 && rules(a)
                     .and_then(Definition::clear_or_draw)
                     .is_some_and(|(n, _)| self.event_clears_threat(n))
         }) {
             return Some(i);
         }
-        if self.clicks == 1 && tags == 1 && (alt.is_some() || remove.is_some()) {
+        if self.clicks == 1 && need == 1 && (alt.is_some() || remove.is_some()) {
             return alt.or(remove);
         }
         let price = remove.map_or_else(
             || self.view.runner.basic_remove_tag_cost(),
             |i| cost(&choices[i]),
         );
-        let clears = compound.map_or(tags + (tags * price - self.credits).max(0), |(_, need)| {
+        let clears = compound.map_or(need + (need * price - self.credits).max(0), |(_, need)| {
             need
         });
         if swap == Some(true) {
             if let Some((_, action)) = self.earn(super::planning::Spend {
-                credits: tags * price,
-                clicks: tags,
+                credits: need * price,
+                clicks: need,
                 cards: 0,
             }) {
                 return Some(action);
@@ -494,14 +517,15 @@ impl Seat<'_> {
         if clears < self.clicks {
             return None;
         }
-        // Weak evidence justifies a last-click draw to survive a
-        // possible finisher when a partial clear leaves resources exposed.
+        // On a demonstrated tag plan with an unknown list, one draw
+        // against a possible splash can be worthwhile. Keep that weaker
+        // evidence out of committed route and economy forecasts.
+        let grip = self.hand.len() as i64;
         if self.clicks == 1
-            && self.hand.len() == 3
-            && self.view.runner.deck > 0
             && clears > 1
-            && know.tag_plan(self.opponent)
-            && know.possible(self.opponent, "end_of_the_line") > 0
+            && (grip + 1..=self.grip_after_draws(grip, 1))
+                .contains(&self.project_tag_damage(tags, true, None, true))
+            && !self.partial_clear_helps(tags)
             && let Some(draw) = choices
                 .iter()
                 .position(|a| a.kind == "draw" && !a.early_answer)
@@ -512,11 +536,20 @@ impl Seat<'_> {
         if danger <= self.hand.len() as i64 {
             return None;
         }
+        // A partial clear can deny an entire hit, even with no time
+        // to remove the rest. Compare the surviving grip after discard.
+        if self.clicks == 1
+            && need > 1
+            && remove.is_some()
+            && self.tag_damage_at(tags - 1, true) <= grip.min(self.view.runner.limit)
+        {
+            return remove;
+        }
         if clears > self.clicks
             && tags > 1
             && let Some((_, action)) = self.earn(super::planning::Spend {
-                credits: tags * price,
-                clicks: tags,
+                credits: need * price,
+                clicks: need,
                 cards: 0,
             })
         {
@@ -553,6 +586,7 @@ impl Seat<'_> {
         if self.reserve_for_steal() {
             return if self.credits >= 7 { 40 } else { 12 };
         }
+        let tags = self.tags_at_corp_action(tags);
         if self.level == ARCHITECT && tags > 0 && tags <= self.clicks {
             // Reserve the last window in which every tag can be cleared.
             return if self.clicks == tags { 110 } else { 80 };

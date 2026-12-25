@@ -180,7 +180,7 @@ impl Seat<'_> {
                 }
             }
         }
-        let clear = self.clicks_to_clear_tags(runner.tags, self.credits);
+        let clear = self.clicks_before_tag_reply(runner.tags, self.credits);
         if grip <= 3
             && runner.tags > 0
             && self.credits < runner.basic_remove_tag_cost()

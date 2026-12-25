@@ -18,7 +18,11 @@ struct Clear {
 impl Seat<'_> {
     fn clear_window(&self, count: i64, next: bool, mut bank: i64) -> Clear {
         let mut clicks = if next { 4 } else { self.view.runner.clicks };
-        let mut left = count;
+        let mut left = if next {
+            self.tags_at_next_corp_start(count)
+        } else {
+            self.tags_at_corp_action(count)
+        };
         if next {
             for p in self.rig().filter(|p| !p.suppressed && p.counters.power > 0) {
                 if left > 0
