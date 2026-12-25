@@ -113,6 +113,16 @@ all the other ways to spend the click. An installation parameter
 such as a specific ice or server belongs to the chosen physical
 copy. Carry it to the targeting prompt and check the legal choices
 again. Continue to reassess the attack after setup.
+[Clickless funding](ai/src/runner/investment.rs) uses the offered ability's
+power cost, fixed credit gain and the balance on the installed copy. For
+a remote attack, Hard Skirmish can compare one withdrawal or the full
+payout from a dedicated source, with an optional credit click before
+launch. A withdrawal is still possible with only the run click left.
+Carry the reduced balance into the next contest. If a new encounter
+exceeds the break budget, check whether the offered sources together
+can fund an access-preserving break against a stop or lethal damage.
+Count each copy once and reassess after each withdrawal. This recovery
+check covers the current ice only.
 [Project the consequences](ai/src/runner/alternatives.rs) using the
 same route and access quotes as the live decision. Check how many
 clicks are left to recover from damage, pay for prevention or clear

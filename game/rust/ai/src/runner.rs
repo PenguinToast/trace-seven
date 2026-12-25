@@ -334,6 +334,7 @@ impl Seat<'_> {
             .or_else(|| self.remove_or_open())
             .or_else(|| self.kill_host())
             .or_else(|| self.use_allocation())
+            .or_else(|| self.fund_encounter())
             && !self.sacrifices_access(&self.view.offers[i])
         {
             return Some(i);
@@ -770,6 +771,54 @@ impl Seat<'_> {
     /// to check coverage. For an upcoming layer use layer_cost.
     pub(super) fn row_price(&self, ice: &Seen) -> Option<i64> {
         self.row_price_with_grip(ice, self.view.runner.hand_size as i64, BreakGoal::Pass)
+    }
+
+    /// A fresh rez can exhaust the bank after launch. Withdraw one
+    /// charge only if live, dedicated sources cover the shortfall
+    /// on an access-preserving answer to this layer. Reprice when paid.
+    fn fund_encounter(&self) -> Option<usize> {
+        let run = self.view.run.as_ref()?;
+        if self.view.phase != "encounter-ice" || run.no_spend || run.no_access {
+            return None;
+        }
+        let ice = run.ice.as_ref()?;
+        let mut payouts = self
+            .view
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| self.power_income_terms(a).map(|income| (i, income)));
+        let first = payouts.next()?;
+        let grip = self.hand.len() as i64;
+        if !ice
+            .subs
+            .iter()
+            .any(|r| r.unresolved() && r.effect.end == Some("run"))
+            && self.unbroken_damage(ice) <= grip
+        {
+            return None;
+        }
+        let price = self.row_price_with_grip(ice, grip, BreakGoal::Access)?;
+        let due = price - self.current_break_budget()?;
+        if due <= 0 {
+            return None;
+        }
+        // A menu can describe several ways to act with one physical copy.
+        // Count its balance once and commit only the first withdrawal.
+        let mut sources = Vec::new();
+        let mut available = 0;
+        for (i, income) in std::iter::once(first).chain(payouts) {
+            let source = self.view.offers[i].card.as_deref()?;
+            if sources.contains(&source) {
+                continue;
+            }
+            available += income.gain * income.uses;
+            if available >= due {
+                return Some(first.0);
+            }
+            sources.push(source);
+        }
+        None
     }
 
     fn row_price_with_grip(&self, ice: &Seen, grip: i64, goal: BreakGoal) -> Option<i64> {
@@ -3335,12 +3384,10 @@ impl Seat<'_> {
         if matches!(ability.cost, Cost::ClickPower(_)) && offered_click_gain(action).is_some() {
             return 110;
         }
-        if let Cost::Power(n) = ability.cost
-            && n > 0
+        if investment::power_payout(ability).is_some()
             && self.opponent.is_some()
             && self.view.phase == "action"
             && self.credits < self.money_goal()
-            && matches!(ability.effects(),[Effect::Gain(n)] if *n>0)
         {
             return 101;
         }

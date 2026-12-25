@@ -114,14 +114,15 @@ impl Seat<'_> {
             } else if let Some(step) = self.step(a) {
                 after.cash += step.income;
                 drawn = step.draw;
-                if a.kind == "ability"
-                    && matches!(
-                        a.direct_ability().and_then(|p| p.payout),
-                        Some(Payout::FromCounters(_))
-                    )
+                if self.power_income_terms(a).is_some()
+                    || a.kind == "ability"
+                        && matches!(
+                            a.direct_ability().and_then(|p| p.payout),
+                            Some(Payout::FromCounters(_))
+                        )
                 {
                     consumed.extend(a.card.as_deref());
-                    installed = self.withdrawal_remnant(a);
+                    installed = self.withdrawal_remnant(a, 1);
                 }
             } else {
                 return value;
@@ -141,9 +142,16 @@ impl Seat<'_> {
 
     /// Project a partially emptied source. A separate handle keeps
     /// the real copy excluded at its pre-withdrawal balance.
-    pub(super) fn withdrawal_remnant(&self, a: &Offer) -> Option<Seen> {
+    pub(super) fn withdrawal_remnant(&self, a: &Offer, count: i64) -> Option<Seen> {
         let payout = a.direct_ability()?.payout?;
         let source = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))?;
+        if let Some(terms) = self.power_income_terms(a) {
+            debug_assert!((1..=terms.uses).contains(&count));
+            let mut remnant = source.clone();
+            remnant.uid.clear();
+            remnant.counters.power -= count * terms.cost;
+            return Some(remnant);
+        }
         let credit = source.counters.credit;
         let left = credit - payout.amount(credit);
         if left <= 0 {

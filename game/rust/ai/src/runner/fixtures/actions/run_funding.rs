@@ -800,3 +800,96 @@ fn buy_off_damage_on_both_layers_with_an_empty_grip_to_win() {
     settle(&mut p);
     assert_eq!(p.game.winner, Some(Runner));
 }
+
+#[test]
+fn withdraw_power_in_the_encounter_only_when_it_can_pay_the_break() {
+    for charges in [&[1][..], &[2][..], &[1, 1][..]] {
+        let paid = charges.iter().sum::<i64>() >= 2;
+        let mut rig = vec![json!("corroder")];
+        rig.extend(
+            charges
+                .iter()
+                .map(|n| json!({"id":"coalescence","counters":{"power":n}})),
+        );
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "runner":{"credits":0},
+                "corp":{"hand":["offworld_office"]},
+                "rig":rig,
+                "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true,"counters":{"advancement":3}}]}]
+            }),
+            &[("ice_wall", 1), ("offworld_office", 1), ("hedge_fund", 8)],
+        );
+        p.apply(Action::Run("hq".into()));
+        for _ in 0..20 {
+            if p.game.side != Corp && p.observe().phase == "encounter-ice" {
+                break;
+            }
+            p.pass();
+        }
+        let v = p.observe();
+        assert_eq!(v.phase, "encounter-ice");
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.row_price(s.ice().unwrap()), Some(3));
+        assert_eq!(s.fund_encounter().is_some(), paid);
+        if paid {
+            assert_eq!(p.step().id, id("coalescence").ok());
+            settle(&mut p);
+            assert_eq!(p.game.runner.points, 2);
+        }
+    }
+}
+
+#[test]
+fn free_withdrawals_can_fund_the_whole_last_click_attack() {
+    for (cash, clicks) in [(3, 1), (2, 2)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+               "clicks":clicks+1,
+               "runner":{"credits":cash-1,"hand":vec!["surfer";4], "scored":["project_atlas","project_atlas"]},
+               "rig":["corroder",{"id":"coalescence","counters":{"power":2}}],
+               "servers":[{"id":"remote1","ice":[{"id":"hadrians_wall","rezzed":true}],
+                           "root":[{"id":"offworld_office","counters":{"advancement":3}}]}]
+            }),
+            &[
+                ("hadrians_wall", 1),
+                ("offworld_office", 1),
+                ("project_atlas", 2),
+                ("hedge_fund", 8),
+            ],
+        );
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        // Establish the normal between-click paid window.
+        p.choose(|a| a.kind == "credit");
+        p.game.combine().unwrap();
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let mut attacks = crate::runner::preparation::Proposals::default();
+        seat.contest_line(None, &crate::Menu::default(), Some(&mut attacks));
+        assert!(
+            attacks
+                .0
+                .iter()
+                .any(|line| v.offers[line.first].id == id("coalescence").ok()
+                    && line.value >= crate::plans::Value::new(0.).win(true))
+        );
+        // Two withdrawals cost no clicks. Corroder needs five credits
+        // for strength and two more to break both stops.
+        for _ in 0..clicks + 1 {
+            let a = p.step();
+            assert!(
+                a.kind == "credit" || a.id == id("coalescence").ok(),
+                "{a:?}"
+            );
+            if p.game.can_combine() {
+                p.game.combine().unwrap();
+            }
+            settle(&mut p);
+        }
+        assert_eq!((p.game.runner.credits, p.game.runner.clicks), (7, 1));
+        assert_eq!(p.step().server.as_deref(), Some("remote1"));
+        settle(&mut p);
+        assert_eq!(p.game.winner, Some(Runner));
+    }
+}

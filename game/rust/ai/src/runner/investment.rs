@@ -170,22 +170,75 @@ impl Seat<'_> {
     }
 }
 
-pub(super) fn power_income(d: &Definition) -> Option<i64> {
+/// Clickless withdrawals still available on this particular installed copy.
+#[derive(Clone, Copy)]
+pub(crate) struct PowerIncome {
+    pub cost: i64,
+    pub gain: i64,
+    pub uses: i64,
+}
+
+impl Seat<'_> {
+    /// Only a dedicated, actually offered payout can be repeated here.
+    /// Power on a breaker or shared with another mode is not cash.
+    pub(crate) fn power_income_terms(&self, a: &Offer) -> Option<PowerIncome> {
+        if self.level != ARCHITECT
+            || self.opponent.is_none()
+            || a.kind != "ability"
+            || action_clicks(a) != 0
+            || cost(a) != 0
+            || a.early_answer
+            || a.play_warning
+            || a.secondary
+        {
+            return None;
+        }
+        let ability = a.direct_ability()?;
+        let (n, gain) = repeated_power(ability)?;
+        let d = rules(a)?;
+        if d.abilities.len() != 1
+            || d.breaker.is_some()
+            || !matches!(ability.payout, Some(Payout::Fixed(amount)) if i64::from(amount) == gain)
+            || d.triggers
+                .iter()
+                .any(|t| t.on != trace7_rules::cards::Event::Installed)
+        {
+            return None;
+        }
+        let source = self
+            .rig()
+            .find(|p| !p.suppressed && Some(&p.uid) == a.card.as_ref())?;
+        let uses = source.counters.power / n;
+        (uses > 0).then_some(PowerIncome {
+            cost: n,
+            gain,
+            uses,
+        })
+    }
+}
+
+/// Counter price and payout of a single legal activation.
+pub(super) fn power_payout(a: &trace7_rules::cards::Ability) -> Option<(i64, i64)> {
+    match (a.cost, a.effects()) {
+        (Cost::Power(n @ 1..), [Effect::Gain(value @ 1..)]) => {
+            Some((i64::from(n), i64::from(*value)))
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn repeated_power(a: &trace7_rules::cards::Ability) -> Option<(i64, i64)> {
     use trace7_rules::cards::ability::Requirement;
+    if a.once || a.extra.is_some() || !matches!(a.requirement, None | Some(Requirement::OwnTurn)) {
+        return None;
+    }
+    power_payout(a)
+}
+
+pub(super) fn power_income(d: &Definition) -> Option<i64> {
     let initial = i64::from(d.install_power()?);
-    d.abilities
-        .iter()
-        .filter(|a| {
-            !a.once
-                && a.extra.is_none()
-                && matches!(a.requirement, None | Some(Requirement::OwnTurn))
-        })
-        .find_map(|a| match (a.cost, a.effects()) {
-            (Cost::Power(n @ 1..), [Effect::Gain(value @ 1..)]) => {
-                Some((initial / i64::from(n)) * i64::from(*value))
-            }
-            _ => None,
-        })
+    let (price, gain) = d.abilities.iter().find_map(repeated_power)?;
+    Some((initial / price) * gain)
 }
 
 /// Some hosts automatically pay part of a staged installation each turn.

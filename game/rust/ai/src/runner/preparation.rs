@@ -5,7 +5,7 @@ mod discovery;
 use super::*;
 use crate::intent::Parameter;
 use trace7_rules::{
-    cards::{Target, ai::Setup},
+    cards::{Run, Target, ai::Setup},
     observation::Interaction,
 };
 
@@ -77,7 +77,7 @@ impl Proposals {
 }
 
 struct SetupLine<'a> {
-    payout: Option<usize>,
+    payout: Option<(usize, i64)>,
     first: usize,
     clicks: i64,
     tax: i64,
@@ -463,7 +463,7 @@ impl Seat<'_> {
         proposals: Option<&mut Proposals>,
     ) -> Option<(usize, i64)> {
         if self.opponent.is_none()
-            || self.clicks < 2
+            || !self.can_prepare_attack()
             || !self.view.servers.iter().any(|s| self.has_setup_target(s))
         {
             return None;
@@ -593,6 +593,26 @@ impl Seat<'_> {
             let Some(step) = self.step(action) else {
                 continue;
             };
+            // Funds available before launch preserve the last click. Keep
+            // one withdrawal and the complete balance as separate attacks.
+            if let Some(payout) = self.power_income_terms(action) {
+                let uses = payout.uses;
+                for count in [Some(1), (uses > 1).then_some(uses)].into_iter().flatten() {
+                    for bank in 0..=i64::from(can_bank && self.clicks > 1) {
+                        lines.push(SetupLine {
+                            first: i,
+                            payout: Some((i, count)),
+                            clicks: 1 + bank,
+                            tax: 95 * bank,
+                            step: Step {
+                                income: payout.gain * count + bank,
+                                ..step
+                            },
+                        });
+                    }
+                }
+                continue;
+            }
             if action_clicks(action) != 1 {
                 continue;
             }
@@ -601,7 +621,7 @@ impl Seat<'_> {
                     action.direct_ability().and_then(|a| a.payout),
                     Some(Payout::FromCounters(_))
                 ))
-            .then_some(i);
+            .then_some((i, 1));
             let tax = if step.income > 1 { 55 } else { 95 };
             let mut add = |first, extra: bool, income, draw| {
                 let step = Step {
@@ -679,6 +699,16 @@ impl Seat<'_> {
         lines
     }
 
+    fn can_prepare_attack(&self) -> bool {
+        self.clicks >= 2
+            || self.clicks == 1
+                && self
+                    .view
+                    .offers
+                    .iter()
+                    .any(|a| self.power_income_terms(a).is_some())
+    }
+
     fn has_setup_target(&self, site: &Server) -> bool {
         match site.id.as_str() {
             "hq" | "rd" => {
@@ -704,7 +734,7 @@ impl Seat<'_> {
         mut score: i64,
         mut proposals: Option<&mut Proposals>,
     ) -> Option<(usize, i64)> {
-        if self.level == APPRENTICE || self.clicks < 2 || self.view.phase != "action" {
+        if self.level == APPRENTICE || !self.can_prepare_attack() || self.view.phase != "action" {
             return None;
         }
         let mut best = None;
@@ -989,9 +1019,7 @@ impl Seat<'_> {
         }
         let next = Launch::Prepared(step);
         let mut inert = None;
-        let mut quote = |event: Option<&Seen>,
-                         price: i64,
-                         plan: Option<&trace7_rules::cards::Run>| {
+        let mut quote = |event: Option<&Seen>, price: i64, plan: Option<&Run>| {
             let via = event.and_then(|p| p.id);
             let mut result = None;
             let raw = self.quote_route(
@@ -1039,14 +1067,16 @@ impl Seat<'_> {
             if let Some(p) = step.used {
                 visit.spent.push(p.uid.clone());
             }
-            if let Some(i) = line.payout
+            if let Some((i, count)) = line.payout
                 && let Some(uid) = &self.view.offers[i].card
             {
                 // Conservatively omit the whole balance in a line that
                 // already has a new tool to project.
                 visit.spent.push(uid.clone());
                 if visit.installed.is_none() {
-                    visit.installed = self.withdrawal_remnant(&self.view.offers[i]).map(Box::new);
+                    visit.installed = self
+                        .withdrawal_remnant(&self.view.offers[i], count)
+                        .map(Box::new);
                 }
             }
             let attack = event.map(|p| Offer {
