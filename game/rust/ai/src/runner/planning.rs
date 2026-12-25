@@ -41,7 +41,7 @@ impl Seat<'_> {
     /// Compare the offered credit click with other immediate moves. Project
     /// at most two basic credits and a plain run event already in the grip.
     /// Re-evaluate the actual offer and board on every following click.
-    pub(super) fn fund_remote(&self) -> i64 {
+    pub(super) fn fund_attack(&self) -> i64 {
         use trace7_rules::cards::Target;
         if self.level == APPRENTICE
             || self.clicks < 2
@@ -79,7 +79,8 @@ impl Seat<'_> {
                 }
             }
         }
-        for id in self.hand.iter().filter_map(|p| p.id) {
+        for piece in self.hand {
+            let Some(id) = piece.id else { continue };
             let card = id.card();
             if card.kind != Kind::Event || card.has_subtype("priority") {
                 continue;
@@ -97,17 +98,20 @@ impl Seat<'_> {
                 continue;
             };
             if d.has_play_restrictions()
+                || !d.pay_extra.is_empty()
                 || (run.gain_after == 0 && run.credits == 0 && run.rez_tax == 0)
             {
                 continue;
             }
             for site in &self.view.servers {
-                if matches!(site.id.as_str(), "hq" | "rd" | "archives")
-                    || !site.root.iter().any(|p| {
-                        agenda(p)
-                            || p.print().is_none()
-                                && self.memory.knowledge.known_root(&p.uid).is_none()
-                    })
+                let central = matches!(site.id.as_str(), "hq" | "rd" | "archives");
+                if central && (self.level != ARCHITECT || run.gain_after == 0)
+                    || !central
+                        && !site.root.iter().any(|p| {
+                            agenda(p)
+                                || p.print().is_none()
+                                    && self.memory.knowledge.known_root(&p.uid).is_none()
+                        })
                     || !self.view.offers.iter().any(|o| {
                         o.kind == "run"
                             && o.server.as_deref() == Some(site.id.as_str())
@@ -117,19 +121,45 @@ impl Seat<'_> {
                     continue;
                 }
                 match run.target {
-                    Target::Any | Target::Remote => (),
+                    Target::Any => (),
+                    Target::Remote if !central => (),
+                    t if runs::attacks(t, &site.id) => (),
                     Target::Protected if !site.ice.is_empty() => (),
                     Target::WithUnrezzedIce if site.ice.iter().any(|p| !p.rezzed) => (),
                     _ => continue,
                 }
-                let line = self.route(
+                let mut arrival = None;
+                let line = route_rank(self.quote_route(
                     &site.id,
                     Some(id),
                     fee,
-                    clicks,
+                    clicks + setup,
                     Some(run),
                     Launch::AfterCredits(setup),
-                );
+                    central.then_some(&mut arrival),
+                ));
+                if central {
+                    // Funding a central must earn more than banking.
+                    // Playing the event spends a grip card. Only the
+                    // clicks left after setup and passage can replace it.
+                    let Some(visit) = arrival else { continue };
+                    if site.ice.iter().any(|p| !p.rezzed)
+                        || site.root.iter().any(|p| p.print().is_none())
+                        || visit.wallet.cash + visit.income <= self.credits + setup + clicks
+                    {
+                        continue;
+                    }
+                    let event = Offer {
+                        kind: "play",
+                        id: Some(id),
+                        card: Some(piece.uid.clone()),
+                        ..Default::default()
+                    };
+                    let even = crate::plans::Value::new(0.);
+                    if self.arrival_value(&event, &visit, even, false, false) < even {
+                        continue;
+                    }
+                }
                 // The TS planner charges 0.95 for setup and 1 for an extra
                 // basic click. Route priorities are in tenths of a point.
                 best = best.max(line - 10 * setup);

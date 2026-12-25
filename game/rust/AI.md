@@ -104,6 +104,15 @@ piece when available. An older search that reports only a first click
 enters at the ordinary action's value. It receives no priority over
 another search by virtue of being called earlier. Equivalent means of
 paying for an action preserve its destination.
+[Prepared attacks](ai/src/runner/preparation.rs) can return up to
+eight distinct first steps. Quote the arrival after paying for setup
+and passage, and reprice the other contests from there. Compare
+alternatives to attacking now, including drawing, funding, clearing
+tags and installing. Copies of a strong play should not displace
+all the other ways to spend the click. An installation parameter
+such as a specific ice or server belongs to the chosen physical
+copy. Carry it to the targeting prompt and check the legal choices
+again. Continue to reassess the attack after setup.
 [Project the consequences](ai/src/runner/alternatives.rs) using the
 same route and access quotes as the live decision. Check how many
 clicks are left to recover from damage, pay for prevention or clear
@@ -131,6 +140,16 @@ saving. It uses the same [staged agenda deadlines](ai/src/runner/race.rs)
 as the Runner. Run credits can pay for the current steal and expire
 before a contest on another server.
 
+The [scoring search](ai/src/corp/score/frontier.rs) keeps up to
+six alternatives by score quality and six by remaining money and
+clicks. Merge the two sets. When the ending budget is
+known, compare a funded follow-up score or protected installation
+and the strongest plausible breach on the Runner's turn. Preserve
+the physical scoring target. When [defending](ai/src/corp/development.rs),
+compare funding existing defenses with buying another layer. Check
+whether the Runner could still contest that objective with its
+visible tools. Budget rezzes and advances from the same pool.
+
 When adding a plan, describe the reusable effect on the card or
 offer. Return its legal first action and the payoff from the search
 that verified the budget. Keep the assumptions about uncertain
@@ -152,6 +171,10 @@ quote a sequence but project recovery
 only after the first irrevocable step. Projections of ice capture
 consumed sources and one surviving emergency install. They can miss
 partially depleted counters, conditional effects and unknown replies.
+The post-score estimate covers one immediate Runner breach. It
+can miss a newly drawn breaker or repeated runs. Some changes to
+the hand or room on score require a specialized search in place of
+the ordinary post-score budget.
 Within a specialized search, pruning can still discard an alternative
 before the comparison. Lower difficulties and prompts resolving an
 already chosen ability retain their separate policies.

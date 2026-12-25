@@ -100,6 +100,18 @@ fn acceleration_requires_an_older_target_and_retains_its_physical_identity() {
     let ai = seat(&v, &memory);
     assert_eq!(ai.corp_target(&v.offers[1]).as_deref(), Some("B"));
     assert!(ai.fast_score().unwrap().wins);
+    // With equally executable targets, a room iteration order change
+    // cannot redirect the physical placement registered in memory.
+    let mut tied = v.clone();
+    tied.servers[0].root[0].installed_this_turn = false;
+    for _ in 0..2 {
+        let ai = seat(&tied, &memory);
+        assert_eq!(ai.corp_target(&tied.offers[1]).as_deref(), Some("A"));
+        let mut other = tied.offers[1].clone();
+        other.credit_cost += 1;
+        assert_eq!(ai.corp_target(&other), None);
+        tied.servers.reverse();
+    }
 
     // Only the action actually taken should leave an intent for a later
     // target prompt. Replaying a credit choice must drop the proposed plan.

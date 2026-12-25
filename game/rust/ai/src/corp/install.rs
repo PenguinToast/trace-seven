@@ -959,14 +959,14 @@ impl Seat<'_> {
     }
 
     /// Separate a score this turn from one facing an intervening breach.
-    pub(super) fn advanced_prize(&self, i: usize) -> Option<(i64, bool)> {
+    pub(super) fn advanced_prize(&self, i: usize) -> Option<(i64, bool, &Seen)> {
         let a = &self.view.offers[i];
         let route = self.install_route(a)?;
         let clicks = self.clicks - a.click_cost;
         let (target, guard) = self.best_install(route, self.credits - cost(a), clicks)?;
         let points = i64::from(printed(target)?.points?);
         let now = matches!(route, Route::Recover(n) if left(target)<=n) && guard.is_none();
-        Some((points, now))
+        Some((points, now, target))
     }
 
     pub(super) fn advanced_install(&self) -> Option<usize> {

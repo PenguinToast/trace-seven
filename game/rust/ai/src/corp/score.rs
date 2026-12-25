@@ -4,8 +4,10 @@
 use super::*;
 mod balances;
 mod distinct;
+mod frontier;
 pub(crate) use balances::transfer_all;
 use balances::{Balances, installed};
+use frontier::Frontier;
 use resources::{Dividend, dividend};
 use trace7_rules::cards::selection::{Destination, Target as CardTarget};
 const MAX_DEPTH: u8 = 9;
@@ -56,6 +58,7 @@ struct Preparation {
 
 type Quality = (i64, i64, i64, i64, i64);
 
+#[derive(Clone)]
 pub(super) struct Line<'a> {
     pub action: usize,
     pub donor_target: Option<String>,
@@ -65,6 +68,7 @@ pub(super) struct Line<'a> {
     /// Only the chosen scoring line can remove agendas from Archives.
     pub recycle: u8,
     pub remaining_bank: i64,
+    hq: Option<usize>,
     /// The review lane records the exact physical offers in the search,
     /// without increasing the live scoring loop's allocation cost.
     #[cfg(test)]
@@ -72,6 +76,14 @@ pub(super) struct Line<'a> {
     #[cfg(test)]
     pub reward: Option<Bonus>,
     pub(super) quality: Quality,
+}
+
+impl Line<'_> {
+    // Both the planning menu and the subsequent picker must agree
+    // even when two physical copies yield exactly the same score.
+    fn intent(&self) -> (usize, &str, Option<&str>) {
+        (self.action, self.target, self.donor_target.as_deref())
+    }
 }
 
 pub(super) fn placement(action: &Offer) -> bool {
@@ -276,7 +288,8 @@ pub(crate) fn placement_payment(v: &Observation, p: &Seen, limit: i64) -> i64 {
     )
 }
 
-struct Search<'a, 's> {
+struct Search<'a, 's, 'o> {
+    frontier: Option<&'o mut Frontier<'a>>,
     seat: &'s Seat<'s>,
     target: &'a Seen,
     installing: bool,
@@ -293,7 +306,7 @@ struct Search<'a, 's> {
     path: Vec<usize>,
 }
 
-impl Search<'_, '_> {
+impl Search<'_, '_, '_> {
     /// Some plays discard HQ directly. A credit-based hand limit can
     /// do the same indirectly after scoring. Count spare clicks as cash.
     fn archives_cost(&self, state: Progress) -> Option<i64> {
@@ -359,12 +372,12 @@ impl Search<'_, '_> {
                     state.clicks,
                     -i64::from(depth),
                 );
-                if self
+                let improves = self
                     .best
                     .as_ref()
-                    .is_none_or(|l| (wins, quality) > (l.wins, l.quality))
-                {
-                    self.best = Some(Line {
+                    .is_none_or(|l| (wins, quality) > (l.wins, l.quality));
+                if improves || self.frontier.is_some() {
+                    let line = Line {
                         donor_target: state
                             .donor_target
                             .and_then(|ix| installed(self.seat.view).nth(ix))
@@ -375,12 +388,20 @@ impl Search<'_, '_> {
                         wins,
                         recycle: state.recycle,
                         remaining_bank: state.credits,
+                        hq: (!state.discarded_agenda && state.balances.unchanged())
+                            .then_some(state.hq),
                         #[cfg(test)]
                         sequence: self.path.clone(),
                         #[cfg(test)]
                         reward: state.reward,
                         quality,
-                    })
+                    };
+                    if let Some(frontier) = &mut self.frontier {
+                        frontier.offer(&line);
+                    }
+                    if improves {
+                        self.best = Some(line);
+                    }
                 }
             }
             return;
@@ -1257,8 +1278,25 @@ impl Seat<'_> {
         source: Option<&Server>,
         draw: Option<(usize, PrintId)>,
     ) -> Option<Line<'a>> {
+        self.finish_into(p, source, draw, None)
+    }
+
+    fn finish_into<'a>(
+        &self,
+        p: &'a Seen,
+        source: Option<&Server>,
+        draw: Option<(usize, PrintId)>,
+        mut frontier: Option<&mut Frontier<'a>>,
+    ) -> Option<Line<'a>> {
         if let Some(site) = source {
-            return self.completion(p, Location::Board(site), draw, None, Preparation::default());
+            return self.completion_into(
+                p,
+                Location::Board(site),
+                draw,
+                None,
+                Preparation::default(),
+                frontier,
+            );
         }
         // Compare executable lines. Two upgrades can differ in price,
         // clicks, usage limits or counters. Keep the first equal offer.
@@ -1286,12 +1324,13 @@ impl Seat<'_> {
             {
                 continue;
             }
-            let Some(line) = self.completion(
+            let Some(line) = self.completion_into(
                 p,
                 Location::Hand(site, Some(index)),
                 draw,
                 None,
                 Preparation::default(),
+                frontier.as_deref_mut(),
             ) else {
                 continue;
             };
@@ -1380,6 +1419,18 @@ impl Seat<'_> {
         origin: Option<usize>,
         prep: Preparation,
     ) -> Option<Line<'a>> {
+        self.completion_into(p, location, draw, origin, prep, None)
+    }
+
+    fn completion_into<'a>(
+        &self,
+        p: &'a Seen,
+        location: Location<'_>,
+        draw: Option<(usize, PrintId)>,
+        origin: Option<usize>,
+        prep: Preparation,
+        frontier: Option<&mut Frontier<'a>>,
+    ) -> Option<Line<'a>> {
         let face = printed(p)?;
         let d = rules(p)?;
         let points = i64::from(face.points?);
@@ -1412,27 +1463,35 @@ impl Seat<'_> {
             {
                 action = rez;
             }
+            let mut bank = self.bank();
             if !lethal
                 && !near_win(me, points)
                 && self.level == ARCHITECT
                 && let Some(before) = self.improve_score(p, d)
             {
-                action = before;
+                (action, bank) = before;
             }
-            return Some(Line {
+            let ready = Line {
+                // An optional operation can draw, move, or discard
+                // other cards. Never reuse those uncertain follow-ups.
+                hq: (self.view.offers[action].kind != "play").then_some(self.hand.len()),
                 donor_target: None,
                 action,
                 target: &p.uid,
                 installing: false,
                 wins: near_win(me, points) || lethal,
                 recycle: 0,
-                remaining_bank: self.credits,
+                remaining_bank: bank.credits,
                 #[cfg(test)]
                 sequence: vec![action],
                 #[cfg(test)]
                 reward: None,
-                quality: (points, self.credits + 2 * self.clicks, 0, self.clicks, 0),
-            });
+                quality: (points, bank.credits + 2 * bank.clicks, 0, bank.clicks, 0),
+            };
+            if let Some(frontier) = frontier {
+                frontier.offer(&ready);
+            }
+            return Some(ready);
         }
         if !location.fresh() && left(p) == 0 {
             return None;
@@ -1600,6 +1659,7 @@ impl Seat<'_> {
             }
         }
         let mut search = Search {
+            frontier,
             fills_room: location.fresh() && site.root.is_empty(),
             seat: self,
             target: p,
@@ -1650,12 +1710,16 @@ impl Seat<'_> {
     }
 
     pub(super) fn fast_score(&self) -> Option<Line<'_>> {
+        self.score_into(None)
+    }
+
+    fn score_into<'a>(&'a self, mut frontier: Option<&mut Frontier<'a>>) -> Option<Line<'a>> {
         self.view
             .servers
             .iter()
             .flat_map(|s| s.root.iter().filter(agenda).map(move |p| (p, Some(s))))
             .chain(self.hand.iter().filter(agenda).map(|p| (p, None)))
-            .filter_map(|(p, s)| self.finish(p, s, None))
+            .filter_map(|(p, s)| self.finish_into(p, s, None, frontier.as_deref_mut()))
             .fold(None, |best, line| {
                 let key = |candidate: &Line| {
                     let remove_winner = self.opponent.is_some()
@@ -1686,7 +1750,20 @@ impl Seat<'_> {
                     )
                 };
                 match best {
-                    Some(prior) if key(&prior) >= key(&line) => Some(prior),
+                    Some(prior)
+                        if key(&prior)
+                            .cmp(&key(&line))
+                            .then_with(|| {
+                                if self.compare_corp_plans() {
+                                    line.intent().cmp(&prior.intent())
+                                } else {
+                                    std::cmp::Ordering::Equal
+                                }
+                            })
+                            .is_ge() =>
+                    {
+                        Some(prior)
+                    }
                     _ => Some(line),
                 }
             })

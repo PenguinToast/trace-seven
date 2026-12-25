@@ -343,15 +343,34 @@ impl Seat<'_> {
         installed: Option<&Seen>,
         evaluate: impl FnOnce(&Seat<'_>, f64) -> T,
     ) -> T {
+        self.with_rig(after, consumed, installed, |next| {
+            evaluate(next, self.contest_delta(next, after, except))
+        })
+    }
+
+    pub(super) fn contest_delta(
+        &self,
+        next: &Seat<'_>,
+        after: Wallet,
+        except: Option<&str>,
+    ) -> f64 {
         let before = self.balances();
+        if before == after && std::ptr::eq(self, next) {
+            return 0.;
+        }
         let sign = if self.corp() { 1. } else { -1. };
+        sign * self.corp_race_gain(except, before, next, after)
+    }
+
+    pub(super) fn with_rig<T>(
+        &self,
+        after: Wallet,
+        consumed: &[&str],
+        installed: Option<&Seen>,
+        evaluate: impl FnOnce(&Seat<'_>) -> T,
+    ) -> T {
         if consumed.is_empty() && installed.is_none() {
-            let delta = if before == after {
-                0.
-            } else {
-                sign * self.corp_race_gain(except, before, self, after)
-            };
-            return evaluate(self, delta);
+            return evaluate(self);
         }
         let spent = |p: &Seen| {
             consumed.contains(&p.uid.as_str()) || installed.is_some_and(|q| q.uid == p.uid)
@@ -384,10 +403,7 @@ impl Seat<'_> {
             new_server: Server::default(),
             ..*self
         };
-        evaluate(
-            &next,
-            sign * self.corp_race_gain(except, before, &next, after),
-        )
+        evaluate(&next)
     }
 
     /// Only the strongest conflicting contest counts. An advanced unknown

@@ -439,7 +439,7 @@ impl Seat<'_> {
         } else {
             24
         };
-        basic.max(self.credit_for_play()).max(self.fund_remote())
+        basic.max(self.credit_for_play()).max(self.fund_attack())
     }
 
     pub(super) fn economy_search(&self) -> Option<usize> {

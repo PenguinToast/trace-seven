@@ -3,6 +3,7 @@
 //! actual outcome, including the identity of any card drawn.
 mod discovery;
 use super::*;
+use crate::intent::Parameter;
 use trace7_rules::{
     cards::{Target, ai::Setup},
     observation::Interaction,
@@ -42,7 +43,41 @@ fn passage_tool(d: &Definition) -> bool {
         || directives::sacrifice(d)
 }
 
+/// Retain the best complete continuation per legal first step. The
+/// canonical menu index breaks a tie regardless of search order.
+#[derive(Default)]
+pub(super) struct Proposals(pub Vec<Proposal>);
+
+pub(super) struct Proposal {
+    pub first: usize,
+    pub value: crate::plans::Value,
+    /// Only the nested choice on the installed copy is committed.
+    pub parameter: Option<Parameter>,
+}
+
+impl Proposals {
+    fn retain(&mut self, proposal: Proposal) {
+        if let Some(prior) = self.0.iter_mut().find(|p| p.first == proposal.first) {
+            if (proposal.value, &proposal.parameter) > (prior.value, &prior.parameter) {
+                *prior = proposal;
+            }
+            return;
+        }
+        self.0.push(proposal);
+        if self.0.len() > 8 {
+            let (ix, _) = self
+                .0
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, p)| (p.value, std::cmp::Reverse(p.first)))
+                .unwrap();
+            self.0.swap_remove(ix);
+        }
+    }
+}
+
 struct SetupLine<'a> {
+    payout: Option<usize>,
     first: usize,
     clicks: i64,
     tax: i64,
@@ -418,13 +453,14 @@ impl Seat<'_> {
     // the winning run selected before this pass. Only compare real moves.
     #[cfg(test)]
     pub(super) fn contest_server(&self, planned: Option<i64>, menu: &crate::Menu) -> Option<usize> {
-        self.contest_line(planned, menu).map(|(i, _)| i)
+        self.contest_line(planned, menu, None).map(|(i, _)| i)
     }
 
     pub(super) fn contest_line(
         &self,
         planned: Option<i64>,
         menu: &crate::Menu,
+        proposals: Option<&mut Proposals>,
     ) -> Option<(usize, i64)> {
         if self.opponent.is_none()
             || self.clicks < 2
@@ -440,7 +476,7 @@ impl Seat<'_> {
                 .unwrap_or_default()
                 * 10
         });
-        self.prepare_route(score)
+        self.prepare_route(score, proposals)
     }
 
     /// A grip install already quotes the exact memory requirement,
@@ -545,9 +581,10 @@ impl Seat<'_> {
         let draw = offers
             .iter()
             .position(|p| p.kind == "draw" && !p.early_answer);
-        let one_draw = self.basic_cards(1);
+        let can_bank = offers.iter().any(|p| p.kind == "credit" && !p.early_answer);
+        let one_draw = self.available_draws(1);
         let two_draws = if two && draw.is_some() {
-            self.basic_cards(2)
+            self.available_draws(2)
         } else {
             0
         };
@@ -556,6 +593,15 @@ impl Seat<'_> {
             let Some(step) = self.step(action) else {
                 continue;
             };
+            if action_clicks(action) != 1 {
+                continue;
+            }
+            let payout = (action.kind == "ability"
+                && matches!(
+                    action.direct_ability().and_then(|a| a.payout),
+                    Some(Payout::FromCounters(_))
+                ))
+            .then_some(i);
             let tax = if step.income > 1 { 55 } else { 95 };
             let mut add = |first, extra: bool, income, draw| {
                 let step = Step {
@@ -566,9 +612,13 @@ impl Seat<'_> {
                 let clicks = 2 + i64::from(extra);
                 let tax = tax + if extra { 100 } else { 0 };
                 if !lines.iter().any(|prior| {
-                    prior.clicks == clicks && prior.tax <= tax && prior.step.same_setup(&step)
+                    prior.clicks == clicks
+                        && prior.payout == payout
+                        && prior.tax <= tax
+                        && prior.step.same_setup(&step)
                 }) {
                     lines.push(SetupLine {
+                        payout,
                         first,
                         clicks,
                         tax,
@@ -585,7 +635,9 @@ impl Seat<'_> {
             add(i, false, step.income, drawn);
             if two {
                 // A second setup click cannot fund the preceding install.
-                add(i, true, step.income + 1, drawn);
+                if can_bank {
+                    add(i, true, step.income + 1, drawn);
+                }
                 if let Some(first) = draw
                     && after_draw != drawn
                 {
@@ -611,6 +663,7 @@ impl Seat<'_> {
                         continue;
                     }
                     lines.push(SetupLine {
+                        payout: prior.payout,
                         first: prior.first,
                         clicks: prior.clicks + 1,
                         tax: prior.tax + 95,
@@ -643,10 +696,14 @@ impl Seat<'_> {
     }
 
     pub(super) fn prepare_run(&self, score: i64) -> Option<usize> {
-        self.prepare_route(score).map(|(i, _)| i)
+        self.prepare_route(score, None).map(|(i, _)| i)
     }
 
-    fn prepare_route(&self, mut score: i64) -> Option<(usize, i64)> {
+    fn prepare_route(
+        &self,
+        mut score: i64,
+        mut proposals: Option<&mut Proposals>,
+    ) -> Option<(usize, i64)> {
         if self.level == APPRENTICE || self.clicks < 2 || self.view.phase != "action" {
             return None;
         }
@@ -681,7 +738,16 @@ impl Seat<'_> {
                 if central && !line.step.install.and_then(rules).is_some_and(passage_tool) {
                     continue;
                 }
-                let value = self.prepared_route(site, fee, line.clicks, line.step) - line.tax;
+                // Reserve any additional run click even on a held event.
+                let clicks = line.clicks + (a.click_cost - 1).max(0);
+                if clicks > self.clicks {
+                    continue;
+                }
+                if let Some(candidates) = proposals.as_deref_mut() {
+                    self.price_prepared(site, fee, clicks, line.step, Some((candidates, line, a)));
+                    continue;
+                }
+                let value = self.prepared_route(site, fee, clicks, line.step) - line.tax;
                 if value > score {
                     if central {
                         // Charge the same clicks and credits in both forecasts.
@@ -690,7 +756,7 @@ impl Seat<'_> {
                             install: None,
                             ..line.step
                         };
-                        if value + line.tax <= self.prepared_route(site, fee, line.clicks, inert) {
+                        if value + line.tax <= self.prepared_route(site, fee, clicks, inert) {
                             continue;
                         }
                     }
@@ -883,6 +949,17 @@ impl Seat<'_> {
     }
 
     fn prepared_route(&self, site: &Server, fee: i64, clicks: i64, step: Step<'_>) -> i64 {
+        self.price_prepared(site, fee, clicks, step, None)
+    }
+
+    fn price_prepared(
+        &self,
+        site: &Server,
+        fee: i64,
+        clicks: i64,
+        step: Step<'_>,
+        mut report: Option<(&mut Proposals, &SetupLine<'_>, &Offer)>,
+    ) -> i64 {
         let name = &site.id;
         let mut step = step;
         let projected = step.install.and_then(|p| {
@@ -891,6 +968,9 @@ impl Seat<'_> {
                 let mut ready = self.charged_tool(id, site, self.retired);
                 ready.uid.clone_from(&p.uid);
                 ready.declared = self.declaration(id);
+                if crate::intent::site_bound(id) {
+                    ready.marked_server = Some(site.id.clone());
+                }
                 ready.marked_ice = self
                     .bypass_mark(id, self.credits + step.income, clicks)
                     .map(|ice| ice.uid.clone());
@@ -908,7 +988,98 @@ impl Seat<'_> {
             step.install = Some(p);
         }
         let next = Launch::Prepared(step);
-        let mut line = self.route_cents(name, None, fee, clicks, None, next);
+        let mut inert = None;
+        let mut quote = |event: Option<&Seen>,
+                         price: i64,
+                         plan: Option<&trace7_rules::cards::Run>| {
+            let via = event.and_then(|p| p.id);
+            let mut result = None;
+            let raw = self.quote_route(
+                name,
+                via,
+                price,
+                clicks,
+                plan,
+                next,
+                report.as_ref().map(|_| &mut result),
+            );
+            let Some((choices, line, basic)) = report.as_mut() else {
+                return raw;
+            };
+            let Some(mut visit) = result else { return raw };
+            // Rebate the coarse contest charge before any pruning. A
+            // lower positive bid can preserve the only surviving reply.
+            if raw + visit.contest_cost <= line.tax {
+                return raw;
+            }
+            if matches!(name.as_str(), "hq" | "rd")
+                && raw
+                    <= *inert.get_or_insert_with(|| {
+                        self.prepared_route(
+                            site,
+                            fee,
+                            clicks,
+                            Step {
+                                install: None,
+                                ..line.step
+                            },
+                        )
+                    })
+            {
+                return raw;
+            }
+            visit.drawn += step.draw;
+            if let Some(tool) = step.install {
+                // A one-use answer can disappear during this attack.
+                if visit.installed.is_none() && !visit.spent.contains(&tool.uid) {
+                    visit.installed = Some(Box::new(tool.clone()));
+                }
+                visit.spent.push(tool.uid.clone());
+            }
+            if let Some(p) = step.used {
+                visit.spent.push(p.uid.clone());
+            }
+            if let Some(i) = line.payout
+                && let Some(uid) = &self.view.offers[i].card
+            {
+                // Conservatively omit the whole balance in a line that
+                // already has a new tool to project.
+                visit.spent.push(uid.clone());
+                if visit.installed.is_none() {
+                    visit.installed = self.withdrawal_remnant(&self.view.offers[i]).map(Box::new);
+                }
+            }
+            let attack = event.map(|p| Offer {
+                kind: "play",
+                id: via,
+                card: Some(p.uid.clone()),
+                ..Default::default()
+            });
+            let value = self.arrival_value(
+                attack.as_ref().unwrap_or(basic),
+                &visit,
+                crate::plans::Value::new((raw - line.tax) as f64 / 100.),
+                true,
+                step.draw > 0,
+            );
+            let first = &self.view.offers[line.first];
+            let parameter = step
+                .install
+                .filter(|tool| first.kind == "play" && first.card.as_ref() == Some(&tool.uid))
+                .and_then(|tool| {
+                    tool.marked_ice
+                        .clone()
+                        .map(Parameter::Ice)
+                        .or_else(|| tool.marked_server.clone().map(Parameter::Server))
+                });
+            choices.retain(Proposal {
+                first: line.first,
+                value,
+                parameter,
+            });
+            raw
+        };
+        let mut line = quote(None, fee, None);
         for (i, face) in self.hand.iter().enumerate() {
             let Some(id) = face.id else { continue };
             let Some(d) = definition(id) else { continue };
@@ -944,7 +1115,7 @@ impl Seat<'_> {
             {
                 continue;
             }
-            line = line.max(self.route_cents(name, Some(id), price, clicks, Some(plan), next));
+            line = line.max(quote(Some(face), price, Some(plan)));
         }
         line
     }

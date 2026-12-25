@@ -265,7 +265,7 @@ fn the_last_hq_agenda_cannot_be_left_as_a_winning_steal_after_covering_another()
 // advancedInstall:178
 #[test]
 fn the_second_install_accounts_for_hq_dilution_after_the_covering_ice_leaves_hand() {
-    for mode in ["exposed", "protected", "nonlethal"] {
+    for mode in ["cover", "exposed", "protected", "nonlethal"] {
         let mut t = start();
         if mode == "protected" {
             t.put("palisade", "hq");
@@ -280,8 +280,30 @@ fn the_second_install_accounts_for_hq_dilution_after_the_covering_ice_leaves_han
         let target = t.add("send_a_message");
         let prize = t.add("offworld_office");
         let income = t.add("regolith_mining_license");
-        let a = turn(&mut t, 12, 3);
-        assert_eq!(name(&a[0]), "mitosis", "{mode}: {:?}", names(&a));
+        if mode == "cover" {
+            // At four of six points either agenda wins. Even keeping
+            // one blank after Mitosis leaves a winning card in half
+            // of HQ, open to repeated runs. Test the actual defense.
+            let a = turn(&mut t, 12, 3);
+            assert_eq!(name(&a[0]), "palisade");
+            assert_eq!(t.site(ice), "hq");
+            super::secure::run(&mut t, "hq");
+            assert!(t.piece(ice).rezzed);
+            assert!(t.in_hq(prize) && t.in_hq(target));
+            continue;
+        }
+        if mode == "exposed" {
+            // If committed to the operation, keep the last blank.
+            t.game.corp.credits = 12;
+            t.game.corp.clicks = 3;
+            t.choose(|a| a.kind == "play" && name(a) == "mitosis");
+            t.settle();
+            let (cash, clicks) = (t.game.corp.credits, t.game.corp.clicks);
+            turn(&mut t, cash, clicks);
+        } else {
+            let a = turn(&mut t, 12, 3);
+            assert_eq!(name(&a[0]), "mitosis", "{mode}: {:?}", names(&a));
+        }
         assert_eq!(t.site(target), t.site(ice));
         assert!(t.in_hq(prize));
         if mode == "exposed" {

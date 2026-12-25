@@ -66,6 +66,7 @@ struct Setup {
 }
 
 struct Attack<'a, 'v> {
+    bank: i64,
     seat: &'a Seat<'v>,
     target: &'a Server,
     placed: Option<Placement<'a>>,
@@ -224,12 +225,8 @@ impl Attack<'_, '_> {
             .view
             .opening_run_price(id, self.placed.map(|p| p.site.id.as_str()))?;
         let wall = if once {
-            self.seat.guard_for_run_after(
-                path.site,
-                self.seat.credits - self.placed.map_or(0, Placement::price),
-                id,
-                self.proposed(path.site),
-            )
+            self.seat
+                .guard_for_run_after(path.site, self.bank, id, self.proposed(path.site))
         } else {
             wall
         };
@@ -324,11 +321,10 @@ impl Attack<'_, '_> {
             let tools = old.map_or(defense::Tools::Install(&tool), |spare| {
                 defense::Tools::Swap { tool: &tool, spare }
             });
-            let (change, fee) = match self.placed {
-                Some(placed) => (placed.change(path.site), placed.price()),
-                None => (defense::Layer::Current, 0),
-            };
-            let guard = x.prepared_defense(path.site, x.credits - fee, change, tools, 0);
+            let change = self
+                .placed
+                .map_or(defense::Layer::Current, |p| p.change(path.site));
+            let guard = x.prepared_defense(path.site, self.bank, change, tools, 0);
             let setup = Setup {
                 price: cost,
                 clicks,
@@ -412,6 +408,39 @@ impl Seat<'_> {
         draw: Option<PrintId>,
         placed: Option<Placement<'_>>,
     ) -> Option<Exposure> {
+        self.forecast_central(
+            target,
+            wall,
+            [removed, None],
+            draw,
+            placed,
+            self.credits - placed.map_or(0, Placement::price),
+        )
+    }
+
+    pub(in crate::corp) fn funded_central_win(
+        &self,
+        target: &Server,
+        wall: Guard,
+        bank: i64,
+        outer: Option<&Seen>,
+        played: Option<&Seen>,
+    ) -> Option<f64> {
+        let placed = outer.map(|ice| Placement { site: target, ice });
+        let played = played.filter(|p| outer.is_none_or(|ice| ice.uid != p.uid));
+        self.forecast_central(target, wall, [outer, played], None, placed, bank)
+            .map(|risk| risk.win)
+    }
+
+    fn forecast_central(
+        &self,
+        target: &Server,
+        wall: Guard,
+        removed: [Option<&Seen>; 2],
+        draw: Option<PrintId>,
+        placed: Option<Placement<'_>>,
+        bank: i64,
+    ) -> Option<Exposure> {
         let rd = target.id == "rd";
         let drawn = usize::from(draw.is_some());
         let size = if rd {
@@ -419,7 +448,7 @@ impl Seat<'_> {
         } else {
             self.hand
                 .len()
-                .saturating_sub(usize::from(removed.is_some()))
+                .saturating_sub(removed.iter().flatten().count())
                 + drawn
         };
         if size == 0 {
@@ -430,7 +459,7 @@ impl Seat<'_> {
         } else {
             self.hand
                 .iter()
-                .filter(|p| !removed.is_some_and(|r| r.uid == p.uid))
+                .filter(|p| !removed.iter().flatten().any(|r| r.uid == p.uid))
                 .filter_map(|p| prize(p.id?, false))
                 .chain(draw.and_then(|id| prize(id, false)))
                 .collect()
@@ -450,6 +479,7 @@ impl Seat<'_> {
         };
         let attack = Attack {
             seat: self,
+            bank,
             target,
             placed,
             drawn,
@@ -467,14 +497,9 @@ impl Seat<'_> {
                     if p.direct {
                         wall
                     } else if let Some(placed) = placed {
-                        self.price_defense(
-                            p.site,
-                            self.credits - placed.price(),
-                            placed.change(p.site),
-                            None,
-                        )
+                        self.price_defense(p.site, bank, placed.change(p.site), None)
                     } else {
-                        self.guard(p.site, self.credits)
+                        self.guard(p.site, bank)
                     },
                 )
             })

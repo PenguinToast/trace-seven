@@ -243,7 +243,7 @@ impl Seat<'_> {
         wall
     }
 
-    fn can_contest(&self, site: &Server, id: PrintId, wall: Guard, race: bool) -> bool {
+    pub(super) fn can_contest(&self, site: &Server, id: PrintId, wall: Guard, race: bool) -> bool {
         let Some(text) = definition(id) else {
             return false;
         };

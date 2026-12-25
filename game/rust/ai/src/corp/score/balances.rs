@@ -20,6 +20,9 @@ pub(super) struct Balances {
 }
 
 impl Balances {
+    pub(super) fn unchanged(&self) -> bool {
+        self.used == 0 && !self.drained
+    }
     fn count(&self, index: usize, card: &Seen) -> i64 {
         for &(slot, n) in self.writes[..self.used as usize].iter().rev() {
             if index == usize::from(slot) {
@@ -49,7 +52,7 @@ pub(crate) fn transfer_all(d: &Definition) -> bool {
     )
 }
 
-impl Search<'_, '_> {
+impl Search<'_, '_, '_> {
     pub(super) fn donor_step(
         &self,
         movement: Move,

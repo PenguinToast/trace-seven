@@ -2,6 +2,50 @@
 use super::*;
 
 #[test]
+fn fund_a_profitable_breach_over_a_partial_clear_only_with_time_to_restore_grip() {
+    for clicks in [2, 3] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":clicks,
+                "runner":{"credits":2,"tags":3,"hand":["bravado","unity","unity","unity"]},
+                "corp":{"credits":5,"hand":["end_of_the_line"],"deck":["hedge_fund","project_atlas"]},
+                "servers":[{"id":"hq","ice":[{"id":"virtual_service_agent","rezzed":true}]},
+                           {"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+            }),
+            &[
+                ("end_of_the_line", 1),
+                ("virtual_service_agent", 1),
+                ("ice_wall", 1),
+                ("hedge_fund", 9),
+                ("project_atlas", 1),
+            ],
+        );
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.fund_attack() > 0, clicks == 3);
+        if clicks == 3 {
+            assert_eq!(p.step().kind, "credit");
+            settle(&mut p);
+            let mut drew = false;
+            let mut ran = false;
+            for _ in 0..2 {
+                let next = p.step();
+                drew |= next.kind == "draw";
+                ran |= next.id == id("bravado").ok();
+                assert!(
+                    next.kind == "draw" || next.id == id("bravado").ok(),
+                    "{next:?}"
+                );
+                settle(&mut p);
+            }
+            assert!(drew && ran && p.game.runner.credits >= 7);
+            assert_eq!(p.game.runner.hand.len(), 4);
+        }
+    }
+}
+
+#[test]
 fn fund_the_whole_clear_before_spending_an_events_entry_cost_on_one_tag() {
     let mut p = access_position(json!({
         "clicks":3,"runner":{"tags":3,"credits":2,"hand":["strike_fund","carmen","mutual_favor"]},

@@ -103,7 +103,7 @@ impl Seat<'_> {
                         <= (self.contest_funds(available, purged) + self.run_funding(site)) as f64
             })
     }
-    fn purge_hq(&self) -> Option<i64> {
+    pub(super) fn purge_hq(&self) -> Option<i64> {
         if !self.hand.iter().any(|p| {
             p.id.and_then(|id| crate::prizes::prize(id, false))
                 .is_some_and(|n| near_win(&self.view.runner, n as i64))

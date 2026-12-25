@@ -832,6 +832,30 @@ fn buy_and_mark_the_one_guard_that_unlocks_a_winning_breach() {
 }
 
 #[test]
+fn designate_the_guarded_prize_even_when_another_server_has_more_matching_ice() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":2,
+            "runner":{"credits":8, "hand":["cyber_cypher"]},
+            "servers":[
+                {"id":"hq","ice":[{"id":"enigma","rezzed":true},{"id":"enigma","rezzed":true}]},
+                {"id":"remote1","root":["offworld_office"],
+                    "ice":[{"id":"enigma","rezzed":true}]}
+            ]
+        }),
+        &[("enigma", 3), ("offworld_office", 1), ("hedge_fund", 8)],
+    );
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    p.game.runner.points = p.game.goal - 2;
+    assert_eq!(p.step().id, id("cyber_cypher").ok());
+    settle(&mut p);
+    assert_eq!(p.observe().rig[0].marked_server.as_deref(), Some("remote1"));
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
 fn a_paid_bypass_stays_on_the_marked_copy_after_a_steal() {
     let mut p = access_position(json!({
         "runner":{"credits":1,"hand":vec!["sure_gamble";5]},

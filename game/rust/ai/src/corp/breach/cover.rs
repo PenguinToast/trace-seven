@@ -291,6 +291,10 @@ impl Seat<'_> {
         Some(total)
     }
 
+    pub(in crate::corp) fn dilution(&self, wall: defense::Guard) -> Option<f64> {
+        Some(self.hq_win(wall, None, None) - self.drawn_win(wall)?)
+    }
+
     pub(in crate::corp) fn keep_cover(&self, best: &Offer, score: f64) -> Option<usize> {
         let c = &self.view.corp;
         if self.opponent.is_none()

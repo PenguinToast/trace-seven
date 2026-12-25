@@ -194,3 +194,34 @@ fn removing_an_opponents_point_competes_with_a_lethal_tag_payment() {
         }
     }
 }
+
+#[test]
+fn choose_the_score_that_can_still_defend_the_winning_prize_in_hq() {
+    for (credits, match_point, income_first) in
+        [(5, false, true), (8, false, false), (5, true, false)]
+    {
+        let mut t = Office::standard();
+        let income = t.add("hostile_takeover");
+        let points = t.add("project_beale");
+        t.put("lotus_field", "hq");
+        t.game.runner.points = t.game.goal - 1;
+        if match_point {
+            t.game.corp.points = t.game.goal - 2;
+        }
+        t.game.corp.credits = credits;
+        t.own = super::office::pool(&[
+            ("hedge_fund", 8),
+            ("lotus_field", 1),
+            ("hostile_takeover", 1),
+            ("project_beale", 1),
+        ]);
+        t.turn(4);
+        // One score pays for the ice; the other takes two points
+        // and leaves an undefended game point when the bank is small.
+        assert!(t.scored(if income_first { income } else { points }));
+        assert_eq!(t.game.winner.is_some(), match_point);
+        if !match_point {
+            assert!(t.game.corp.credits >= 5);
+        }
+    }
+}

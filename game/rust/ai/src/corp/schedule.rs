@@ -110,6 +110,19 @@ impl Bank {
                 self.clicks += i64::from(n);
             }
         }
+        for income in definition(id)
+            .into_iter()
+            .flat_map(|d| d.income_on(Event::Scored))
+        {
+            if let trace7_rules::cards::economy::Income::BonusOrLosePool { minimum, bonus } = income
+            {
+                self.credits = if self.credits >= i64::from(minimum) {
+                    self.credits + i64::from(bonus)
+                } else {
+                    0
+                };
+            }
+        }
         self
     }
 

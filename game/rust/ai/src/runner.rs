@@ -258,8 +258,8 @@ impl Seat<'_> {
             && !self.view.active.is_corp()
             && self.view.run.is_none()
         {
-            let choice = self.compare_runner_plans(menu)?;
-            let _ = menu.turn.set(choice);
+            let (choice, parameter) = self.compare_runner_plans(menu)?;
+            let _ = menu.turn.set((choice, parameter));
             return Some(choice.index);
         }
         if self.level == ARCHITECT

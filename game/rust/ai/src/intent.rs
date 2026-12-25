@@ -42,7 +42,7 @@ pub(super) struct Install {
     pub(super) finish: Option<Parameter>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 pub(crate) enum Parameter {
     Ice(String),
     Server(String),
@@ -283,10 +283,18 @@ impl Boundary {
     }
 }
 
+pub(crate) fn site_bound(id: PrintId) -> bool {
+    definition(id).is_some_and(|d| {
+        d.modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::BreakAtDesignation(_)))
+    })
+}
+
 impl Seat<'_> {
     // A stale server choice is replanned from the current menu. Exclude
     // this unassigned copy when finding holes in the existing rig.
-    fn best_designation(&self, id: PrintId, unassigned: Option<&str>) -> Option<String> {
+    pub(crate) fn best_designation(&self, id: PrintId, unassigned: Option<&str>) -> Option<String> {
         let tool = Seen {
             id: Some(id),
             ..Default::default()
@@ -336,10 +344,7 @@ impl Seat<'_> {
             .offers
             .iter()
             .any(|a| a.pick_purpose == Some("targetServer"))
-            || !definition(id)?
-                .modifiers
-                .iter()
-                .any(|m| matches!(m, Modifier::BreakAtDesignation(_)))
+            || !site_bound(id)
         {
             return None;
         }
@@ -393,11 +398,7 @@ fn prepare(s: &Seat<'_>, id: PrintId, credits: i64) -> Option<Parameter> {
     if triggers().any(|e| matches!(e, Effect::Runner(RunnerEffect::DesignateServer(_)))) {
         // Coverage is meaningful only for a designated breaker. A
         // payout or delayed run compares the post-install legal menu.
-        if !definition
-            .modifiers
-            .iter()
-            .any(|m| matches!(m, Modifier::BreakAtDesignation(_)))
-        {
+        if !site_bound(id) {
             return None;
         }
         return s.best_designation(id, None).map(Parameter::Server);
@@ -883,6 +884,17 @@ impl Intent {
     pub(crate) fn installing(&self) -> Option<&str> {
         let goal = self.goal.as_ref()?;
         matches!(goal.want, Want::Install(_)).then_some(goal.source.as_str())
+    }
+
+    /// A priced installation names this copy's nested parameter. Keep
+    /// the funding or memory release and replan any subsequent run.
+    pub(super) fn bind_install(&mut self, a: &Offer, parameter: &Parameter) {
+        if let Some(g) = &mut self.goal
+            && a.card.as_ref() == Some(&g.source)
+            && let Want::Install(w) = &mut g.want
+        {
+            w.finish = Some(parameter.clone());
+        }
     }
 
     pub(super) fn bind_run(&mut self, a: &Offer, site: &str) {

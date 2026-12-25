@@ -41,8 +41,86 @@ impl Line {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Objective {
+    Remote,
+    Central,
+    RunAbility,
+    Install,
+    Cards,
+    Income,
+    Clear,
+}
+
 impl Seat<'_> {
-    pub(super) fn compare_runner_plans(&self, menu: &crate::Menu) -> Option<RunnerChoice> {
+    fn rebuild_objective(&self, a: &Offer) -> Option<Objective> {
+        use Objective::{Cards, Clear, Income};
+        match a.kind {
+            "remove-tag" => Some(Clear),
+            "draw" if self.available_draws(1) > 0 => Some(Cards),
+            "credit" => Some(Income),
+            "play" | "ability" if a.ability_mode == Some("remove-tag") => Some(Clear),
+            "play" | "ability" => {
+                if let Some(e) = economy::Income::from_offer(self, a).or_else(|| self.paid_draw(a))
+                {
+                    if e.draw > 0 && self.view.runner.deck > 0 {
+                        return Some(Cards);
+                    }
+                    return (e.credits > e.cost).then_some(Income);
+                }
+                self.step(a).filter(|s| s.income > 0).map(|_| Income)
+            }
+            _ => None,
+        }
+    }
+
+    /// Keep different ways of improving the position until the *after*
+    /// states have been priced. Two copies of the highest-ranked attack
+    /// should not crowd out the income or installation it would preclude.
+    fn ordinary_lines(&self, lines: &mut Vec<Line>, scores: &[i64], ordinary: usize) {
+        use std::cmp::Reverse;
+        let mut best = [None; Objective::Clear as usize + 1];
+        for (i, a) in self.view.offers.iter().enumerate() {
+            if scores[i] <= 0 || a.secondary || a.early_answer || a.play_warning {
+                continue;
+            }
+            let group = match a.kind {
+                "run" if a.server.as_deref().is_some_and(|s| s.starts_with("remote")) => {
+                    Objective::Remote
+                }
+                "run" => Objective::Central,
+                "play" | "ability" if runs::run_plan(a).is_some() => Objective::RunAbility,
+                "play"
+                    if printed(a).is_some_and(|p| {
+                        matches!(p.kind, Kind::Program | Kind::Hardware | Kind::Resource)
+                            && !self.needs_release(a, p)
+                    }) =>
+                {
+                    Objective::Install
+                }
+                "credit" if self.credits >= self.cash_reserve() && !self.exposed_to_response() => {
+                    continue;
+                }
+                _ => match self.rebuild_objective(a) {
+                    Some(o) => o,
+                    None => continue,
+                },
+            } as usize;
+            // Preserve the seeded closed-list choice among tied targets.
+            let key = (scores[i], i == ordinary, Reverse(i));
+            best[group] = Some(best[group].map_or(key, |old| key.max(old)));
+        }
+        for (score, _, Reverse(i)) in best.into_iter().flatten() {
+            if !lines.iter().any(|l| l.choice.index == i) {
+                lines.push(Line::start(i, score as f64 / 100.));
+            }
+        }
+    }
+
+    pub(super) fn compare_runner_plans(
+        &self,
+        menu: &crate::Menu,
+    ) -> Option<(RunnerChoice, Option<crate::intent::Parameter>)> {
         let ordinary = self.route_menu(menu)?;
         let scores = self.menu_scores(menu);
         let bid = |i: usize| scores[i] as f64 / 100.;
@@ -78,7 +156,10 @@ impl Seat<'_> {
             nominate(Some(d.action), floor.max(48. * d.probability), false);
         }
         let prepared = self.prepare_breakers(menu);
-        if let Some((i, score)) = self.contest_line(prepared.as_ref().map(|p| p.score), menu) {
+        let mut attacks = preparation::Proposals::default();
+        if let Some((i, score)) =
+            self.contest_line(prepared.as_ref().map(|p| p.score), menu, Some(&mut attacks))
+        {
             nominate(Some(i), score as f64 / 100., false);
         }
         if let Some(p) = prepared {
@@ -158,6 +239,9 @@ impl Seat<'_> {
                 }
             }
         }
+        if !lines.iter().any(|l| l.finish) {
+            self.ordinary_lines(&mut lines, scores, ordinary);
+        }
         // Expand only equivalent ways of paying the first step. A
         // refund is tied to the original destination, never the menu's
         // highest-ranked destination on a different server.
@@ -220,6 +304,14 @@ impl Seat<'_> {
                 );
             plans.add(slot, value.immediate(bid(l.choice.index)));
         }
+        // Setup lines are already priced at arrival, including the
+        // resources committed to the attack and the surviving tools.
+        for p in &attacks.0 {
+            plans.add(
+                lines.len() + p.first,
+                p.value.improved(1).immediate(bid(p.first)),
+            );
+        }
         // The ordinary ranking can nominate an attack even when its
         // last payment gives up the only defense against a live reply.
         // Widen an exposed shortlist, including a sole nomination.
@@ -238,20 +330,9 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                let recovery = match a.kind {
-                    "remove-tag" => true,
-                    "credit" => bank,
-                    "draw" => self.available_draws(1) > 0,
-                    "play" | "ability" => {
-                        a.ability_mode == Some("remove-tag")
-                            || economy::Income::from_offer(self, a)
-                                .or_else(|| self.paid_draw(a))
-                                .is_some_and(|e| {
-                                    e.draw > 0 && self.view.runner.deck > 0
-                                        || bank && e.credits > e.cost
-                                })
-                            || bank && self.step(a).is_some_and(|step| step.income > 0)
-                    }
+                let recovery = match self.rebuild_objective(a) {
+                    Some(Objective::Income) => bank,
+                    Some(Objective::Cards | Objective::Clear) => true,
                     _ => false,
                 };
                 if recovery {
@@ -261,13 +342,22 @@ impl Seat<'_> {
             }
         }
         let best = plans.best()?;
-        Some(match lines.get(best) {
-            Some(line) => line.choice,
-            None => RunnerChoice {
-                index: best - lines.len(),
+        if let Some(line) = lines.get(best) {
+            return Some((line.choice, None));
+        }
+        let index = best - lines.len();
+        let parameter = attacks
+            .0
+            .into_iter()
+            .find(|p| p.first == index)
+            .and_then(|p| p.parameter);
+        Some((
+            RunnerChoice {
+                index,
                 goal: None,
                 via: None,
             },
-        })
+            parameter,
+        ))
     }
 }

@@ -19,6 +19,7 @@ pub(crate) use combo::free_placement;
 mod contest;
 mod decoy;
 mod defense;
+mod development;
 mod draw_count;
 mod exhaustion;
 mod follow_up;
@@ -316,7 +317,14 @@ impl Seat<'_> {
         {
             return None;
         }
-        let choice = self.fast_score()?;
+        let choice = if self.compare_corp_plans() {
+            self.competing_scores()
+                .into_iter()
+                .map(|(l, _)| l)
+                .find(|l| &self.view.offers[l.action] == action)?
+        } else {
+            self.fast_score()?
+        };
         if self.view.offers[choice.action].card != action.card {
             return None;
         }
@@ -1056,7 +1064,6 @@ impl Seat<'_> {
     }
 
     fn development(&self, menu: &crate::Menu) -> Option<usize> {
-        let actions = &self.view.offers;
         let ranks = menu.corp.get_or_init(|| self.development_scores());
         let best = (0..ranks.len())
             .rev()
@@ -1064,6 +1071,12 @@ impl Seat<'_> {
         if ranks[best] <= 0. {
             return None;
         }
+        self.development_setup(best, ranks)
+            .or_else(|| Some(self.vary_scored(best, |i| ranks[i])))
+    }
+
+    fn development_setup(&self, best: usize, ranks: &[f64]) -> Option<usize> {
+        let actions = &self.view.offers;
         if let Some(free) = self.refunded_income(&actions[best]) {
             return Some(free);
         }
@@ -1078,10 +1091,7 @@ impl Seat<'_> {
         {
             return Some(draw);
         }
-        Some(
-            self.next_window(best)
-                .unwrap_or_else(|| self.vary_scored(best, |i| ranks[i])),
-        )
+        self.next_window(best)
     }
 
     /// When one spare click will become a draw, draw before committing

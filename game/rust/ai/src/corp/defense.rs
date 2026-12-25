@@ -1312,7 +1312,13 @@ impl Seat<'_> {
     /// Reprice a scoring attempt after installing the proposed outer
     /// layer. Account for its click, the surcharge and the entire rez
     /// budget, including any existing ice and root tolls.
-    fn secure_install(&self, ice: &Seen, site: &Server, bank: i64, agendas: usize) -> Option<f64> {
+    pub(super) fn secure_install(
+        &self,
+        ice: &Seen,
+        site: &Server,
+        bank: i64,
+        agendas: usize,
+    ) -> Option<f64> {
         let surcharge = site.ice.len() as i64;
         let route = self.coverage_after(site, bank - surcharge, Some(ice));
         let after = if route.stop {

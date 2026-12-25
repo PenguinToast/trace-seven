@@ -40,7 +40,11 @@ impl Seat<'_> {
     }
 
     /// Spend spare clicks only when they can unlock the entire reward.
-    pub(super) fn improve_score(&self, p: &Seen, d: &Definition) -> Option<usize> {
+    pub(super) fn improve_score(
+        &self,
+        p: &Seen,
+        d: &Definition,
+    ) -> Option<(usize, schedule::Bank)> {
         if self.clicks <= 0 {
             return None;
         }
@@ -66,7 +70,15 @@ impl Seat<'_> {
                         .then_some((gain, i))
                 })
                 .max()
-                .map(|(_, i)| i);
+                .map(|(gain, i)| {
+                    let extra = (goal - self.credits - gain).max(0);
+                    let bank = schedule::Bank {
+                        credits: self.credits + gain + extra,
+                        clicks: self.clicks - self.view.offers[i].click_cost.max(1) - extra,
+                        ..self.bank()
+                    };
+                    (i, bank)
+                });
         }
         if !d
             .modifiers
@@ -93,7 +105,18 @@ impl Seat<'_> {
         if useful <= needed || self.credits < needed || self.clicks < needed {
             return None;
         }
-        self.offer("advance", p)
+        let first = self.offer("advance", p)?;
+        let a = &self.view.offers[first];
+        let credits = self.credits - needed * cost(a);
+        let clicks = self.clicks - needed * a.click_cost.max(1);
+        (credits >= 0 && clicks >= 0).then_some((
+            first,
+            schedule::Bank {
+                credits,
+                clicks,
+                ..self.bank()
+            },
+        ))
     }
 
     /// A negative limit loses at discard even if the Runner cannot

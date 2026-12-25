@@ -156,7 +156,7 @@ fn card_tags(total: i64) -> u16 {
 struct Menu {
     corp: std::cell::OnceCell<Vec<f64>>,
     runner: runner::Scores,
-    turn: std::cell::OnceCell<runner::RunnerChoice>,
+    turn: std::cell::OnceCell<(runner::RunnerChoice, Option<intent::Parameter>)>,
 }
 
 struct Seat<'a> {
@@ -687,7 +687,7 @@ fn ordered_choice(
         }
         .ok_or("Missing acting menu")?,
     };
-    let turn = menu.turn.get();
+    let turn = menu.turn.get().map(|(p, _)| p);
     let pilot = if replay.is_none() && seat.corp() && !seat.compare_corp_plans() {
         let pilot = seat.fund_corp_action(pilot).unwrap_or(pilot);
         seat.asset_setup(pilot).unwrap_or(pilot)
@@ -769,6 +769,11 @@ fn ordered_choice(
         && let Some(site) = &view.offers[basic].server
     {
         intent.bind_run(selected, site);
+    }
+    if let Some((p, Some(parameter))) = menu.turn.get()
+        && p.index == index
+    {
+        intent.bind_install(selected, parameter);
     }
     memory.intent = intent;
     memory.knowledge.remember(view, level, selected);

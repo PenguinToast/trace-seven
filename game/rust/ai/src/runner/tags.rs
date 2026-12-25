@@ -146,13 +146,54 @@ impl Seat<'_> {
     /// unless the payment itself shrinks a credible punishment.
     pub(super) fn open_tag_priority(&self, tags: i64) -> Option<i64> {
         self.opponent?;
+        if tags > 1
+            && self.clicks_to_clear_tags(tags, self.credits) > self.clicks
+            && !self.partial_clear_helps(tags)
+        {
+            return Some(20);
+        }
         if self.tag_has_reply(tags) {
             return None;
         }
-        if tags > 1 && self.clicks_to_clear_tags(tags, self.credits) > self.clicks {
-            return Some(20);
-        }
         (!self.tags_cost_capital(tags)).then_some(10)
+    }
+
+    /// The last basic clear is a deadline only if it changes a payable
+    /// reply. Include clicks needed to bank the fee, and look past the
+    /// first payment when several removals cross a damage threshold.
+    fn partial_clear_helps(&self, tags: i64) -> bool {
+        let price = self.view.runner.basic_remove_tag_cost();
+        let affordable = self.clicks.min((self.clicks + self.credits) / (price + 1));
+        let left = tags - affordable;
+        let cash = self.view.corp.credits;
+        if left <= 0
+            || self.tag_reply(left, true, Some(cash)) < self.tag_reply(tags, true, Some(cash))
+        {
+            return true;
+        }
+        // An opponent short of the fee this turn can bank for the next.
+        // Begin working down to a nonzero safe threshold if neglecting
+        // it would leave more than a turn of removals to fund.
+        let next = self.clicks + 4;
+        let later = (tags - next.min((next + self.credits) / (price + 1))).max(1);
+        if later < tags
+            && self.clicks_to_clear_tags(tags - later, self.credits) > 4
+            && self.tag_reply(later, true, Some(cash + 3))
+                < self.tag_reply(tags, true, Some(cash + 3))
+        {
+            return true;
+        }
+        // Preserve the bidding window for tag-funded scoring. A binary
+        // resource trash or exchange remains available at any positive count.
+        self.memory
+            .knowledge
+            .tag_finishers(self.opponent)
+            .any(|id| {
+                definition(id).is_some_and(|d| {
+                    d.tag_placement().is_some()
+                        || (!self.view.runner.scored.is_empty() && d.agenda_recovery().is_some())
+                }) && self.incoming_copies(id) > 0
+            })
     }
 
     pub(super) fn tags_cost_capital(&self, tags: i64) -> bool {
@@ -394,6 +435,9 @@ impl Seat<'_> {
             return choices
                 .iter()
                 .position(|a| a.kind == "draw" && !a.early_answer);
+        }
+        if self.opponent.is_some() && clears > self.clicks && !self.partial_clear_helps(tags) {
+            return None;
         }
         alt.or(remove)
             .or_else(|| choices.iter().position(|a| self.profitable_ability(a)))

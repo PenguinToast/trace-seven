@@ -37,20 +37,16 @@ impl Seat<'_> {
         uses_bid: bool,
     ) -> Value {
         let a = &self.view.offers[index];
-        let mut value = Value::new(baseline);
+        let value = Value::new(baseline);
         if a.early_answer || a.secondary || a.play_warning {
             return value;
         }
         let mut after = self.balances();
         let r = &self.view.runner;
         let mut consumed = Vec::new();
-        let spent;
         let mut installed = None;
-        let mut except = None;
-        let mut prior = 0.;
-        let mut win = false;
-        let mut exposed = self.exposed_to_response();
-        let mut threat = r.points.max(self.view.corp.points);
+        let exposed = self.exposed_to_response();
+        let threat = r.points.max(self.view.corp.points);
         let mut drawn = 0;
         after.clicks -= action_clicks(a);
         if a.kind == "play" {
@@ -69,65 +65,7 @@ impl Seat<'_> {
                 // the very same route's survival and access checks.
                 return value.loss(score == -1000);
             };
-            exposed |= visit.succeeds;
-            after = visit.wallet;
-            after.tags += i64::from(a.run_start().is_some_and(|s| s.takes_tag()));
-            drawn = visit.drawn;
-            // The same attack can still win this turn after a draw.
-            // Without one it exposes a lethal card before the steal.
-            // Only compare when the alternative removes the danger.
-            let cover = self
-                .available_draws(after.clicks)
-                .min((r.deck - drawn).max(0))
-                .min(r.draw_limit.map_or(i64::MAX, |n| (n as i64 - drawn).max(0)));
-            if visit.access.is_some()
-                && after.clicks > 0
-                && !self.flatline_blocked()
-                && cover > 0
-                && self.central_loss(&visit.site, after.grip, after.corp, false)
-                    == Some(danger::Danger::Access)
-                && self
-                    .central_loss(&visit.site, after.grip + cover, after.corp, false)
-                    .is_none()
-            {
-                value = value.loss(true);
-            }
-            let reachable = self.installation_finish(self.server(&visit.site), a.id) != Some(false);
-            let mut removes_objective = reachable && visit.access.is_some();
-            if reachable && let Some((breach, tags)) = self.public_steals(a, &visit) {
-                after.cash = breach.funds.cash;
-                after.clicks = breach.clicks;
-                after.grip = breach.funds.cards;
-                // Access penalties fire even when the agenda is left.
-                // The breach already paid the faceup damage in cards.
-                let added = tags + self.faceup_tags(self.server(&visit.site));
-                after.tags += added;
-                // Exposure has an economic price even without a
-                // registered finisher. Don't invent a lethal operation.
-                if added > 0 && after.clicks + visit.refund == 0 {
-                    value = value.contest(-self.tag_price(
-                        after.cash + visit.income,
-                        0,
-                        after.grip,
-                        added,
-                    ));
-                }
-                threat = threat.max(breach.points);
-                removes_objective = breach.taken > 0;
-                win = visit.certain && breach.points >= r.goal;
-            }
-            after.cash += visit.income;
-            after.clicks += visit.refund;
-            after.grip -= routes::exit_damage(a.id).against(self, after.grip).cards;
-            installed = visit.installed.map(|p| *p);
-            spent = visit.spent;
-            consumed.extend(spent.iter().map(String::as_str));
-            except = removes_objective.then_some(visit.site);
-            // Replace the route bid's original contest charge. A
-            // sequence valuation prices its own objective separately.
-            if uses_bid {
-                prior = visit.contest_cost as f64 / 100.;
-            }
+            return self.arrival_value(a, &visit, value, uses_bid, false);
         } else {
             if let Some(e) = economy::Income::from_offer(self, a).or_else(|| self.paid_draw(a)) {
                 after.clicks = self.clicks - e.clicks;
@@ -166,7 +104,11 @@ impl Seat<'_> {
                     cost(a)
                 };
                 after.cash -= price;
-                installed = Some(self.charged_tool(id, self.server("rd"), None));
+                let mut tool = self.charged_tool(id, self.server("rd"), None);
+                if crate::intent::site_bound(id) {
+                    tool.marked_server = self.best_designation(id, None);
+                }
+                installed = Some(tool);
             } else if a.kind == "ability" && self.mill_action(a).is_some() {
                 after.cash -= cost(a);
             } else if let Some(step) = self.step(a) {
@@ -179,16 +121,7 @@ impl Seat<'_> {
                     )
                 {
                     consumed.extend(a.card.as_deref());
-                    if !step.drains_source
-                        && let Some(source) = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))
-                    {
-                        // Keep the unspent balance, without retaining
-                        // the original copy at its pre-withdrawal value.
-                        let mut remnant = source.clone();
-                        remnant.uid.clear();
-                        remnant.counters.credit -= step.income + cost(a);
-                        installed = Some(remnant);
-                    }
+                    installed = self.withdrawal_remnant(a);
                 }
             } else {
                 return value;
@@ -198,15 +131,114 @@ impl Seat<'_> {
                 .min(r.draw_limit.map_or(i64::MAX, |n| n as i64));
             after.grip += drawn;
         }
-        self.price_projection(
-            after,
-            except.as_deref(),
+        self.price_projection(after, None, &consumed, installed.as_ref(), |next, race| {
+            let loss = after.grip < 0
+                || next.concedes_known_score(after, None)
+                || !next.reply_reachable(after, drawn, exposed, threat, a.kind == "draw");
+            value.loss(loss).contest(1.16 * race)
+        })
+    }
+
+    /// Project a partially emptied source. A separate handle keeps
+    /// the real copy excluded at its pre-withdrawal balance.
+    pub(super) fn withdrawal_remnant(&self, a: &Offer) -> Option<Seen> {
+        let payout = a.direct_ability()?.payout?;
+        let source = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))?;
+        let credit = source.counters.credit;
+        let left = credit - payout.amount(credit);
+        if left <= 0 {
+            return None;
+        }
+        let mut remnant = source.clone();
+        remnant.uid.clear();
+        remnant.counters.credit = left;
+        Some(remnant)
+    }
+
+    /// Price the arrival once, regardless of which earlier click
+    /// brought the Runner here. Access and the following contest
+    /// share the tools which survived passage.
+    pub(super) fn arrival_value(
+        &self,
+        a: &Offer,
+        visit: &Arrival,
+        mut value: Value,
+        uses_bid: bool,
+        basic_draw: bool,
+    ) -> Value {
+        let mut consumed: Vec<_> = visit.spent.iter().map(String::as_str).collect();
+        if a.kind == "play" {
+            consumed.extend(a.card.as_deref());
+        }
+        self.with_rig(
+            visit.wallet,
             &consumed,
-            installed.as_ref(),
-            |next, race| {
+            visit.installed.as_deref(),
+            |next| {
+                let r = &self.view.runner;
+                let mut win = false;
+                let mut threat = r.points.max(self.view.corp.points);
+                let exposed = self.exposed_to_response() || visit.succeeds;
+                let mut after = visit.wallet;
+                after.tags += i64::from(a.run_start().is_some_and(|s| s.takes_tag()));
+                let drawn = visit.drawn;
+                // The same attack can still win this turn after a draw.
+                // Without one it exposes a lethal card before the steal.
+                // Only compare when the alternative removes the danger.
+                let cover = self
+                    .available_draws(after.clicks)
+                    .min((r.deck - drawn).max(0))
+                    .min(r.draw_limit.map_or(i64::MAX, |n| (n as i64 - drawn).max(0)));
+                if visit.access.is_some()
+                    && after.clicks > 0
+                    && !self.flatline_blocked()
+                    && cover > 0
+                    && self.central_loss(&visit.site, after.grip, after.corp, false)
+                        == Some(danger::Danger::Access)
+                    && self
+                        .central_loss(&visit.site, after.grip + cover, after.corp, false)
+                        .is_none()
+                {
+                    value = value.loss(true);
+                }
+                let reachable =
+                    self.installation_finish(self.server(&visit.site), a.id) != Some(false);
+                let mut removes_objective = reachable && visit.access.is_some();
+                if reachable && let Some((breach, tags)) = next.public_steals(a, visit) {
+                    after.cash = breach.funds.cash;
+                    after.clicks = breach.clicks;
+                    after.grip = breach.funds.cards;
+                    // Access penalties fire even when the agenda is left.
+                    // The breach already paid the faceup damage in cards.
+                    let added = tags + self.faceup_tags(self.server(&visit.site));
+                    after.tags += added;
+                    // Exposure has an economic price even without a
+                    // registered finisher. Don't invent a lethal operation.
+                    if added > 0 && after.clicks + visit.refund == 0 {
+                        value = value.contest(-self.tag_price(
+                            after.cash + visit.income,
+                            0,
+                            after.grip,
+                            added,
+                        ));
+                    }
+                    threat = threat.max(breach.points);
+                    removes_objective = breach.taken > 0;
+                    win = visit.certain && breach.points >= r.goal;
+                }
+                after.cash += visit.income;
+                after.clicks += visit.refund;
+                after.grip -= routes::exit_damage(a.id).against(self, after.grip).cards;
+                let except = removes_objective.then_some(visit.site.as_str());
+                let prior = if uses_bid {
+                    visit.contest_cost as f64 / 100.
+                } else {
+                    0.
+                };
+                let race = self.contest_delta(next, after, except);
                 let loss = after.grip < 0
-                    || next.concedes_known_score(after, except.as_deref())
-                    || !next.reply_reachable(after, drawn, exposed, threat, a.kind == "draw");
+                    || next.concedes_known_score(after, except)
+                    || !next.reply_reachable(after, drawn, exposed, threat, basic_draw);
                 value.win(win).loss(loss).contest(1.16 * race + prior)
             },
         )

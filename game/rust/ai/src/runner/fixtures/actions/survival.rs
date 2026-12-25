@@ -1106,3 +1106,71 @@ fn retain_a_funded_reply_after_success_instead_of_paying_for_a_second_room() {
         assert_eq!(p.game.runner.points, if contest { 2 } else { 0 });
     }
 }
+
+#[test]
+fn an_install_and_attack_must_leave_the_same_defense_as_immediate_passage() {
+    for (cash, funded) in [(19, false), (20, true)] {
+        let mut p = listed_position(
+            json!({
+                "clicks":2,
+                "runner":{"credits":cash,"hand":["corroder","corroder","surfer","surfer"]},
+                "corp":{"credits":8,"hand":["hedge_fund"],"deck":["measured_response"]},
+                "servers":[{"id":"remote1",
+                    "ice":[{"id":"ice_wall","rezzed":true,"counters":{"advancement":10}}],
+                    "root":[{"id":"offworld_office","rezzed":false}]}]
+            }),
+            &[
+                ("hedge_fund", 9),
+                ("measured_response", 1),
+                ("offworld_office", 1),
+                ("ice_wall", 1),
+            ],
+        );
+        p.game.runner.core = 2;
+        p.game.corp.points = 5;
+        attack(&mut p, "rd");
+        let v = p.observe();
+        let m = p.memory.observed(&v);
+        let s = Seat::new(&v, &m, p.context());
+        let install = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "play" && a.id == id("corroder").ok())
+            .unwrap();
+        let credit = v.offers.iter().position(|a| a.kind == "credit").unwrap();
+        let mut attacks = crate::runner::preparation::Proposals::default();
+        s.contest_line(None, &crate::Menu::default(), Some(&mut attacks));
+        // Installing alone leaves a safe reserve on either board. A
+        // complete proposal must also pay ten credits for the wall.
+        let bank = s.runner_forecast(credit, 1., None, false);
+        let price = attacks
+            .0
+            .iter()
+            .find(|p| p.first == install)
+            .map(|p| p.value);
+        assert_eq!(
+            price.is_some_and(|v| v > bank),
+            funded,
+            "{price:?} {bank:?}"
+        );
+        if funded {
+            // The two physical copies can produce the same finish.
+            assert_eq!(
+                attacks.0.iter().filter(|p| Some(p.value) == price).count(),
+                2
+            );
+        }
+        for _ in 0..2 {
+            let mut plans = crate::plans::Plans::default();
+            plans.add(credit, bank);
+            for p in &attacks.0 {
+                plans.add(p.first, p.value);
+            }
+            assert_eq!(plans.best() == Some(install), funded);
+            attacks.0.reverse();
+        }
+        finish(&mut p);
+        assert!(p.game.runner.credits >= 8);
+        assert_eq!(p.game.runner.points, if funded { 2 } else { 0 });
+    }
+}

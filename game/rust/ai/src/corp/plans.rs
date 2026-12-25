@@ -10,6 +10,7 @@ pub(super) struct Award {
     gain: i64,
     denied: i64,
     position: i64,
+    continuation: Option<f64>,
     wins: bool,
 }
 
@@ -20,6 +21,7 @@ impl Award {
             gain,
             denied: 0,
             position: 0,
+            continuation: None,
             wins,
         }
     }
@@ -31,7 +33,11 @@ impl Award {
         self.denied = points;
         self
     }
-    fn value(self) -> Value {
+    pub(super) fn contest(mut self, change: f64) -> Self {
+        self.continuation = Some(change);
+        self
+    }
+    pub(super) fn value(self) -> Value {
         // For equal point swings prefer a score the Corp keeps,
         // then the largest remaining budget on the complete line.
         Value::new(
@@ -40,6 +46,10 @@ impl Award {
                 + self.position.clamp(-20, 20) as f64 * 0.004,
         )
         .win(self.wins)
+        .contest(self.continuation.unwrap_or(0.))
+        // Equal projected scores keep the search's original tie-break
+        // (including resources consumed and secondary score effects).
+        .immediate(if self.continuation.is_some() { -1. } else { 0. })
     }
 }
 
@@ -79,12 +89,11 @@ impl Seat<'_> {
         let c = &self.view.corp;
         let actions = &self.view.offers;
         let goal = (c.goal - c.points).max(1);
-        let score = self.fast_score();
-        let mut awards = Vec::new();
+        let lines = self.competing_scores();
+        let mut awards: Vec<_> = lines.iter().map(|(_, award)| *award).collect();
+        let score = lines.into_iter().next().map(|(line, _)| line);
         if let Some(line) = &score {
-            let award =
-                Award::score(line.action, line.quality.0, line.wins).position(line.quality.1);
-            awards.push(award);
+            let award = awards[0];
             if !line.wins {
                 if let Some(action) = self.tag_before_scoring(line) {
                     awards.push(Award {
@@ -124,12 +133,12 @@ impl Seat<'_> {
         let advanced = self.advanced_install();
         let mut delayed = None;
         if let Some(i) = advanced
-            && let Some((gain, now)) = self.advanced_prize(i)
+            && let Some((gain, now, target)) = self.advanced_prize(i)
         {
             if now {
                 awards.push(Award::score(i, gain, near_win(c, gain)));
             } else {
-                delayed = Some((i, gain));
+                delayed = Some((i, gain, target));
             }
         }
         let mut plans = Plans::default();
@@ -207,6 +216,34 @@ impl Seat<'_> {
         // Menu values are priorities, not points. Bound their influence
         // below a single confirmed score or returned stolen point.
         let grade = |rank: f64| rank.clamp(0., 15.) / 20.;
+        let first = self
+            .development(menu)
+            .or_else(|| actions.iter().position(|a| a.kind == "end-turn"));
+        if let Some(first) = first {
+            self.development_lines(ranks, first, |i, rank| {
+                let cost = self.development_exposure(&actions[i]);
+                let value = Value::new(grade(rank) - cost)
+                    .loss(exposed && rescue != Some(i))
+                    .improved(u8::from(i == first))
+                    .immediate(grade(ranks[i]));
+                self.propose(&mut plans, i, value, true);
+            });
+        }
+        if score.is_none() {
+            self.defend_development(ranks, first, delayed, |i, denied| {
+                let incumbent = Some(i) == first;
+                let rank = if incumbent {
+                    ranks.iter().copied().fold(0., f64::max)
+                } else {
+                    ranks[i]
+                };
+                let value = Value::new(grade(rank) + denied)
+                    .loss(exposed && rescue != Some(i))
+                    .improved(u8::from(incumbent))
+                    .immediate(grade(ranks[i]));
+                self.propose(&mut plans, i, value, false);
+            });
+        }
         let mut add = |i: usize, utility: f64, delay: bool| {
             self.propose(
                 &mut plans,
@@ -217,14 +254,6 @@ impl Seat<'_> {
                 delay,
             )
         };
-        if let Some(i) = self
-            .development(menu)
-            .or_else(|| actions.iter().position(|a| a.kind == "end-turn"))
-        {
-            // The first action may be a draw or a free play before the
-            // highest valued installation. Retain that continuation.
-            add(i, grade(ranks.iter().copied().fold(0., f64::max)), true);
-        }
         if let Some((i, hit, win)) = self.cover_repeated_access() {
             let loss = (self.view.runner.goal - self.view.runner.points).max(1) as f64;
             add(i, grade(ranks[i]) + hit + win * loss, false);
@@ -245,7 +274,7 @@ impl Seat<'_> {
             add(action, grade(ranks[action]) + chance * goal as f64, false);
         }
 
-        if let Some((i, points)) = delayed {
+        if let Some((i, points, _)) = delayed {
             add(i, 0.5 * points as f64, false);
         }
         if let Some((i, turn)) = self.finish_horizon() {

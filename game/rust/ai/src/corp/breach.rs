@@ -42,7 +42,7 @@ pub(super) struct Exposure {
 }
 
 impl Exposure {
-    fn random(size: usize, draws: usize, prizes: &[usize], needed: usize) -> Self {
+    pub(super) fn random(size: usize, draws: usize, prizes: &[usize], needed: usize) -> Self {
         let (hit, win) = sample(size, draws, prizes, needed);
         // Every copy has the same marginal probability in a sample
         // without replacement, including copies worth zero points.
