@@ -4,6 +4,7 @@ pub(crate) mod browser;
 pub(crate) mod capture;
 pub(super) mod position;
 mod probe;
+pub(crate) mod socket;
 #[cfg(test)]
 pub(in crate::native) mod tests;
 mod wire;
@@ -184,6 +185,7 @@ enum Root {
     },
     Opponent,
     Browser(browser::BrowserError),
+    Socket(socket::Event),
 }
 
 struct Request {

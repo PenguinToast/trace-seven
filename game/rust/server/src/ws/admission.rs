@@ -12,6 +12,7 @@ struct Name<'a>(#[serde(borrow)] Cow<'a, str>);
 pub(super) enum Route<'a> {
     Pointer,
     BrowserError,
+    BoardSeen,
     Command(Option<Cow<'a, str>>),
     Unknown,
 }
@@ -38,6 +39,7 @@ impl<'de> serde::de::Visitor<'de> for Envelope {
 
     fn visit_map<M: serde::de::MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
         let (mut op, mut pointer, mut command, mut report) = (None, false, false, false);
+        let mut seen = false;
         while let Some(Name(key)) = map.next_key()? {
             let value: &RawValue = map.next_value()?;
             match key.as_ref() {
@@ -49,6 +51,7 @@ impl<'de> serde::de::Visitor<'de> for Envelope {
                 }
                 "id" => command = true,
                 "browserError" => report = true,
+                "boardSeen" => seen = true,
                 "pointer" | "pointerWatch" => pointer = true,
                 _ => {}
             }
@@ -57,6 +60,8 @@ impl<'de> serde::de::Visitor<'de> for Envelope {
             Route::Pointer
         } else if report && !command {
             Route::BrowserError
+        } else if seen && !command {
+            Route::BoardSeen
         } else {
             Route::Command(op)
         })
@@ -85,6 +90,11 @@ pub(super) struct Pending {
 }
 
 impl Pending {
+    #[cfg(feature = "native-metrics")]
+    pub fn count(&self, id: u32) -> usize {
+        self.queues.get(&id).map_or(0, VecDeque::len)
+    }
+
     pub fn contains(&self, id: u32) -> bool {
         self.queues.contains_key(&id)
     }
@@ -139,6 +149,11 @@ mod tests {
     #[test]
     fn browser_errors_never_steal_game_commands() {
         assert_eq!(Route::parse(r#"{"browserError":{}}"#), Route::BrowserError);
+        assert_eq!(Route::parse(r#"{"boardSeen":null}"#), Route::BoardSeen);
+        assert_eq!(
+            Route::parse(r#"{"boardSeen":{},"op":"log"}"#),
+            Route::Command(Some("log".into()))
+        );
         assert_eq!(
             Route::parse(r#"{"id":"a","browserError":{}}"#),
             Route::Command(None)

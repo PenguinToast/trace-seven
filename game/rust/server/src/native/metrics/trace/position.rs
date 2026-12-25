@@ -14,7 +14,7 @@ pub(super) struct Position {
     head: Option<i32>,
 }
 
-fn shaped(id: &str) -> bool {
+pub(super) fn shaped(id: &str) -> bool {
     id.len() == 24 && commands::valid_id(id)
 }
 

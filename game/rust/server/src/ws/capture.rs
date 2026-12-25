@@ -27,6 +27,8 @@ impl Sockets {
             restart: None,
             #[cfg(feature = "native-metrics")]
             prior: None,
+            #[cfg(feature = "native-metrics")]
+            trace: None,
             outgoing,
             abort: None,
             closing: false,

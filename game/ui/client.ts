@@ -9,6 +9,7 @@ import { browserErrors, RequestError } from './browserErrors.ts'
 import { retryConnection } from './reconnect.ts'
 import { decodeLiveFrame, failedBoard } from './liveMessages.ts'
 import { receiveBoard, rememberPrintings } from './seatBoards.ts'
+import { socketTraces } from './socketTraces.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
 import {
@@ -159,17 +160,18 @@ export function useConnection({ session, handshake }: SessionControl) {
   const inspection = useRef<{ room: string; receive: (value?: RoomInfo) => void }>(undefined)
   const spectators = useRef<{ room: string; receive: (feed: SpectatorRoom) => void }>(undefined)
   const watched = useRef<string>(undefined)
+  const traces = useRef<ReturnType<typeof socketTraces>>(undefined)
   const subscriptions = useRef(new Set<() => Promise<void>>())
   // A subscription belongs to an active screen. Restore only those still
   // mounted, and never deliver a response to a route the player has left.
-  function follow<T>(op: string, body: object, receive: (value: T) => void, fail: (error: Error) => void) {
+  function follow<T>(op: string, body: object, receive: (value: T, ws: WebSocket) => void, fail: (error: Error) => void) {
     const active = subscriptions.current
     async function renew() {
       const ws = authenticated
       if (!ws) return
       try {
         const result = await request<T>(op, body, 'socket')
-        if (ws === authenticated && active.has(renew)) receive(result)
+        if (ws === authenticated && active.has(renew)) receive(result, ws)
       } catch (error) {
         if (ws === authenticated && active.has(renew)) fail(error as Error)
       }
@@ -177,6 +179,18 @@ export function useConnection({ session, handshake }: SessionControl) {
     active.add(renew)
     void renew()
     return () => { active.delete(renew) }
+  }
+  function followBoard(op: 'watch' | 'spectate' | 'adminSpectate', target: { match: string },
+    receive: (board: Snapshot) => void, fail: (error: Error) => void) {
+    const feed = traces.current?.follow(op, target.match)
+    const stop = follow<Snapshot>(op, target, (board, ws) => {
+      receive(board)
+      feed?.opened(ws, board)
+    }, fail)
+    return () => {
+      stop()
+      feed?.stop()
+    }
   }
   // Sending chat requires a subscription on this exact socket. Restore the
   // open conversation before releasing any messages typed during a handoff.
@@ -190,6 +204,9 @@ export function useConnection({ session, handshake }: SessionControl) {
   const [snaps, set] = useState<Record<string, Snapshot>>({})
   const [observed, observe] = useState<Snapshot>()
   const [closed, close] = useState<string>()
+  useLayoutEffect(() => {
+    traces.current?.committed(snaps, observed)
+  }, [snaps, observed])
   useEffect(() => {
     speed.current = animation.speed
     if (online && ready && socket.readyState === WebSocket.OPEN && speed.current !== sentSpeed.current) {
@@ -213,6 +230,10 @@ export function useConnection({ session, handshake }: SessionControl) {
   }
   useEffect(() => {
     let stopped = false
+    const trace = traces.current = socketTraces(() => pending.size)
+    document.addEventListener('visibilitychange', trace.visibility)
+    window.addEventListener('pagehide', trace.page)
+    window.addEventListener('pageshow', trace.page)
     let delay = 1200
     let cancelRetry: (() => void) | undefined
     let deadline: number | undefined
@@ -254,13 +275,14 @@ export function useConnection({ session, handshake }: SessionControl) {
         handshake('rejected')
       }
       ws.onopen = () => {
-        if (stopped) return
+        if (stopped || socket !== ws) return
         sentSpeed.current = speed.current
-        ws.send(JSON.stringify({ op: 'hello', protocol: 1, handoff: true, user, accountId, token, playSpeed: speed.current }))
+        ws.send(JSON.stringify({ op: 'hello', protocol: 1, handoff: true, ...trace.hello(), user, accountId, token, playSpeed: speed.current }))
       }
       ws.onclose = (e) => {
         browserErrors.disconnected(ws)
-        if (stopped) return
+        if (stopped || socket !== ws) return
+        trace.disconnected(ws)
         const restart = e.code === 1012 && ready
         if (restart) pause()
         authenticated = pointerSocket = undefined
@@ -342,6 +364,7 @@ export function useConnection({ session, handshake }: SessionControl) {
       function receive(msg: any) {
         if (msg.restart === true && authenticated === ws && ws.readyState === WebSocket.OPEN) {
           retiring = true
+          trace.pause(ws)
           pause()
           browserErrors.disconnected(ws)
           // WS ordering places the fence after every already sent command.
@@ -361,13 +384,20 @@ export function useConnection({ session, handshake }: SessionControl) {
         if (msg.profileVersion !== undefined) setVersion(msg.profileVersion)
         if (msg.hello || msg.role) setAdmin(msg.role === 'admin')
         const feed = adminFeed.current
-        if (feed && msg.adminBoard?.brief.id === feed.match) feed.receive(msg.adminBoard)
-        if (feed && msg.adminClosed === feed.match) feed.receive()
+        if (feed && msg.adminBoard?.brief.id === feed.match) {
+          feed.receive(msg.adminBoard)
+          trace.pushed(ws, msg.adminBoard)
+        }
+        if (feed && msg.adminClosed === feed.match) {
+          feed.receive()
+          trace.closed('adminSpectate', feed.match)
+        }
         if (msg.hello) {
           browserErrors.connected(ws, msg.browserErrors === true)
           handshake('accepted')
           authenticated = ws
           connectionId = msg.connectionId
+          trace.connected(ws, msg)
           setRelease(msg.release)
           setHeistProblem(msg.heistEdition === heistEdition ? undefined :
             (msg.heistEdition ?? 0) < heistEdition && msg.release?.live.number === 0
@@ -392,8 +422,12 @@ export function useConnection({ session, handshake }: SessionControl) {
           const event = { ...msg.spectatorEvent, key: 'activity-' + nextEvent.current++ }
           setChatEvents(history => [...history.slice(-63), event])
         }
-        if (msg.snapshot) update(msg.snapshot)
+        if (msg.snapshot) {
+          update(msg.snapshot)
+          trace.pushed(ws, msg.snapshot)
+        }
         if (msg.viewingClosed) {
+          trace.closed('spectate', msg.viewingClosed)
           observe(undefined)
           close(msg.viewingClosed)
         }
@@ -429,6 +463,10 @@ export function useConnection({ session, handshake }: SessionControl) {
     connect()
     return () => {
       stopped = true
+      document.removeEventListener('visibilitychange', trace.visibility)
+      window.removeEventListener('pagehide', trace.page)
+      window.removeEventListener('pageshow', trace.page)
+      traces.current = undefined
       endPause()
       ready = false
       authenticated = pointerSocket = undefined
@@ -453,7 +491,7 @@ export function useConnection({ session, handshake }: SessionControl) {
     admin,
     followAdmin: (match: string, receive: (board?: Snapshot) => void, fail: (error: Error) => void) => {
       adminFeed.current = { match, receive }
-      const stop = follow<Snapshot>('adminSpectate', { match }, receive, fail)
+      const stop = followBoard('adminSpectate', { match }, receive, fail)
       return () => {
         stop()
         adminFeed.current = undefined
@@ -507,11 +545,11 @@ export function useConnection({ session, handshake }: SessionControl) {
     observed, closed,
     followTable: (match: string, fail: (error: Error) => void) => {
       watched.current = match
-      return follow<Snapshot>('watch', { match }, update, fail)
+      return followBoard('watch', { match }, update, fail)
     },
     spectate: (target: WatchTarget, fail: (error: Error) => void) => {
       close(undefined)
-      return follow<Snapshot>('spectate', target, board => { if (board) update(board) }, fail)
+      return followBoard('spectate', target, board => { if (board) update(board) }, fail)
     },
     unfollow: (match: string) => {
       observe(undefined)
@@ -520,7 +558,10 @@ export function useConnection({ session, handshake }: SessionControl) {
     },
     watch: async (match: string) => {
       watched.current = match
-      update(await rpc<Snapshot>('watch', { match }))
+      const ws = authenticated
+      const board = await rpc<Snapshot>('watch', { match })
+      update(board)
+      if (ws) traces.current?.pushed(ws, board)
     },
   }
 }

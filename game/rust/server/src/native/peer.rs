@@ -141,12 +141,17 @@ impl Peer {
             super::receipts::connection_id(&identity).map_err(|_| HelloFailure::Connection)?;
         greeting["connectionId"] = json!(connection);
         #[cfg(feature = "native-metrics")]
-        if state
+        if let Some(metrics) = state
             .telemetry
             .as_ref()
-            .is_some_and(|m| m.browser_reports_enabled())
+            .filter(|m| m.browser_reports_enabled())
         {
             greeting["browserErrors"] = json!(true);
+            greeting["socketTraces"] = json!(true);
+            state.sockets.trace_socket(
+                id,
+                super::metrics::SocketTrace::open(metrics, &connection, &identity, &frame),
+            );
         }
         if frame["handoff"] == true {
             state.sockets.enable_handoff(id);
@@ -220,6 +225,14 @@ impl Peer {
         registry::board(&self.state, self.id, board);
     }
 
+    #[cfg(feature = "native-metrics")]
+    fn sent(&mut self, board: &Board) {
+        self.deliveries.sent(&board.id, board.revision);
+        if self.state.telemetry.is_some() {
+            self.state.sockets.trace_board(self.id, |t| t.sent(board));
+        }
+    }
+
     fn client(&self) -> commands::Client<'_> {
         commands::Client {
             hello: &self.state.hello,
@@ -271,14 +284,14 @@ impl Peer {
                     if board.revision > self.revision {
                         self.revision = board.revision;
                         #[cfg(feature = "native-metrics")]
-                        self.deliveries.sent(&board.id, board.revision);
+                        self.sent(&board);
                         self.state
                             .send(self.id, &json!({"adminBoard":update.value}));
                     }
                 } else if board.revision >= self.revision {
                     self.board(&board);
                     #[cfg(feature = "native-metrics")]
-                    self.deliveries.sent(&board.id, board.revision);
+                    self.sent(&board);
                     self.state.send(self.id, &json!({"snapshot":update.value}));
                 }
                 true
@@ -531,7 +544,7 @@ impl Peer {
             self.board(board);
         }
         #[cfg(feature = "native-metrics")]
-        self.deliveries.sent(&board.id, board.revision);
+        self.sent(board);
         self.state.send(self.id, output);
     }
 
@@ -673,6 +686,12 @@ impl Peer {
                 return true;
             }
         };
+        #[cfg(feature = "native-metrics")]
+        if self.state.telemetry.is_some() && matches!(op, "watch" | "spectate" | "adminSpectate") {
+            self.state
+                .sockets
+                .trace_board(self.id, |t| t.watch(update.board.as_ref(), op != "watch"));
+        }
         match op {
             commands::DECODE_FAILURE => {
                 self.state.send(

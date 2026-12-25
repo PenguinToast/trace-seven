@@ -6,6 +6,8 @@ mod admission;
 pub(crate) mod capture;
 mod wire;
 
+#[cfg(feature = "native-metrics")]
+use crate::native::metrics::SocketTrace;
 use crate::{
     app::{App, Input, Request as Admission},
     empty,
@@ -41,6 +43,8 @@ struct Peer {
     // Meaningful only while Pending still holds a ticket on this socket.
     #[cfg(feature = "native-metrics")]
     prior: Option<crate::native::metrics::Operation>,
+    #[cfg(feature = "native-metrics")]
+    trace: Option<Box<SocketTrace>>,
     hello: Option<OwnedSemaphorePermit>,
     handoff: Handoff,
     restart: Option<oneshot::Sender<()>>,
@@ -119,6 +123,8 @@ struct State {
     pointers: Budget,
     #[cfg(feature = "native-metrics")]
     browser: crate::native::browser::Limits,
+    #[cfg(feature = "native-metrics")]
+    acknowledgements: Budget,
     next: u32,
     peers: HashMap<u32, Peer>,
     pending: Pending,
@@ -145,6 +151,8 @@ impl Sockets {
                 pointers: Budget::new(180, 90),
                 #[cfg(feature = "native-metrics")]
                 browser: Default::default(),
+                #[cfg(feature = "native-metrics")]
+                acknowledgements: Budget::new(120, 60),
                 next: 0,
                 peers: HashMap::new(),
                 pending: Pending::default(),
@@ -221,6 +229,8 @@ impl Sockets {
                         restart: None,
                         #[cfg(feature = "native-metrics")]
                         prior: None,
+                        #[cfg(feature = "native-metrics")]
+                        trace: None,
                         outgoing,
                         abort: Some(abort),
                         closing: false,
@@ -235,11 +245,21 @@ impl Sockets {
             };
             // Even a saturated queue must see this disconnect. Retain the
             // id until its close has entered the same FIFO as its commands.
+            #[cfg(feature = "native-metrics")]
+            let evidence;
             {
                 let mut state = sockets.state.lock().unwrap();
                 let peer = state.peers.get_mut(&id).unwrap();
                 peer.closing = true;
                 peer.restart = None;
+                #[cfg(feature = "native-metrics")]
+                {
+                    evidence = (peer.trace.take(), state.pending.count(id));
+                }
+            }
+            #[cfg(feature = "native-metrics")]
+            if let Some(metrics) = &app.telemetry {
+                metrics.socket_closed(evidence.0, reason, evidence.1);
             }
             app.closed(id, reason).await;
             let mut state = sockets.state.lock().unwrap();
@@ -254,6 +274,27 @@ impl Sockets {
     #[cfg(feature = "native-metrics")]
     pub(crate) fn admit_browser(&self, address: &str) -> bool {
         self.state.lock().unwrap().browser.admit(address)
+    }
+
+    #[cfg(feature = "native-metrics")]
+    pub(crate) fn trace_socket(&self, id: u32, trace: SocketTrace) {
+        if let Some(peer) = self.state.lock().unwrap().peers.get_mut(&id) {
+            peer.trace = Some(Box::new(trace));
+        }
+    }
+
+    #[cfg(feature = "native-metrics")]
+    pub(crate) fn trace_board(&self, id: u32, update: impl FnOnce(&mut SocketTrace)) {
+        if let Some(trace) = self
+            .state
+            .lock()
+            .unwrap()
+            .peers
+            .get_mut(&id)
+            .and_then(|p| p.trace.as_mut())
+        {
+            update(trace);
+        }
     }
 
     fn input(&self, app: &App, id: u32, address: &str, text: Utf8Bytes) -> Result<(), End> {
@@ -274,6 +315,24 @@ impl Sockets {
             peer.restart = None;
             peer.handoff = Handoff::Paused;
             peer.restart_if_idle(pending);
+            return Ok(());
+        }
+        if route == Route::BoardSeen {
+            // Optional receipts are lossy and independent of command admission.
+            #[cfg(feature = "native-metrics")]
+            if peer.trace.is_some()
+                && text.len() <= 256
+                && let Some(metrics) = &app.telemetry
+                && state.acknowledgements.take(address, 1)
+                && let Some(event) = state
+                    .peers
+                    .get_mut(&id)
+                    .and_then(|p| p.trace.as_mut())
+                    .and_then(|trace| trace.seen(&text))
+            {
+                drop(state);
+                metrics.socket_event(event);
+            }
             return Ok(());
         }
         if route == Route::BrowserError {

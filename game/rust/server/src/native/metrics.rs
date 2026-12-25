@@ -14,6 +14,7 @@ mod storage;
 mod tests;
 mod trace;
 pub(crate) use trace::browser::{BrowserError, BrowserFrame, BrowserParent};
+pub(crate) use trace::socket::SocketTrace;
 pub(crate) use trace::capture;
 pub(super) use trace::position::match_lookup;
 #[cfg(test)]

@@ -41,6 +41,63 @@ does not gate startup.
 
 The **Long-term trends** section of Service health uses five-minute service rollups. All other panels, including gameplay, depend on raw Prometheus retention.
 
+### Did a player lose a live board?
+
+Use **Service health → WebSocket closes per minute** to choose a time range. Run the
+[recovery summary](socket_recovery.py) from the repository root in a POSIX
+shell with SSH access to the mini. Replace these UTC times with the start
+and exclusive end of the incident.
+
+```sh
+ssh -T penguintoast-mini python3 -B - 2026-12-25T22:15:00Z 2026-12-25T22:22:00Z < game/monitoring/socket_recovery.py
+```
+
+On the Windows desktop, use a WSL shell for the trusted SSH host entry.
+The script runs on the mini and reads its private [Tempo search API](https://grafana.com/docs/tempo/latest/api_docs/#searching-traces).
+Only aggregate JSON comes back over SSH. Keep the endpoint private. The
+script splits full searches into shorter time ranges and stops if it cannot
+obtain complete search results. Check [trace delivery](#is-tempo-caught-up)
+for upstream gaps before interpreting counts.
+
+`closes_by_state` counts sockets, including normal exits. Only `playing`
+identifies a player on a live board. In `playing`, read each UTC minute and
+close reason separately. Keep planned `restart` and `normal` apart from
+`abnormal`, `heartbeat_timeout` and other interruptions. Multiple closes can
+belong to a single tab. Missing counts are zero. A separate row with
+`page_exit: true` means the browser sent `pagehide` before the close. That
+can mean navigation, reload, tab closure or entry into the back/forward cache.
+The browser clears the flag on `pageshow`. Absence of the signal is inconclusive.
+
+| Outcome | Evidence seen by the end of follow-up |
+| --- | --- |
+| `same_board` | The same tab acknowledged a server-authorized revision on the same verified match, possibly after several reconnects. |
+| `reconnected_only` | A replacement socket connected, but there is no confirmed return to this board. The tab may have opened another match. |
+| `no_link` | No linked replacement was observed. Closing a tab, reloading, returning later or losing telemetry can all give this result. |
+| `unknown` | The observation period is too short, evidence is missing or the link is ambiguous. |
+
+The four outcomes add up to the playing closes. `with_pending` counts the
+subset with pending server work at close. `hidden` counts tabs last seen
+in the background. `recent_visible` counts tabs last seen in the foreground
+that acknowledged a fresh revision within the prior minute. A visibility
+change alone does not reset this clock. A player may be thinking for longer,
+and a visible tab can be unattended. `within_10s` and `over_10s` split board
+returns with a measured browser delay. The timing covers the entire
+interruption through board acknowledgement, including any intermediate
+reconnects. A hello only times its own connection. Board recovery alone
+cannot confirm a pending write. Check [receipt retries](#rejected-writes-and-reconnects)
+separately.
+
+The search follows `ws.close` to `ws.reconnect` across releases and replicas
+using the previous socket link. It starts looking 90 seconds early because a
+browser can recover before the old server notices a loss. It follows returns
+until `observed_until` (now or one hour past the end, whichever comes first).
+Add `--through 2026-12-26T02:00:00Z` after the end time to look longer, up to
+one day from the start. Allow two minutes of follow-up plus 90 seconds for
+delivery before interpreting missing returns. Rerun after a backlog clears.
+`unlinked_reconnect_spans` counts reconnect records missing a usable previous
+socket in the wider search. Older releases and dropped or filtered traces
+can leave gaps. Unobserved returns cannot establish player failure rates.
+
 ## WebSocket commands by operation
 
 [Commands and recovery](https://grafana.home.penguintoast.net/d/trace7-commands) opens on the last six hours. **Release** filters the entire dashboard. **Operation** narrows the two charts at the top and the table. Queue and recovery measurements cover all operations on the selected releases.
@@ -380,7 +437,7 @@ sum by (path, reason) (
 
 The [counter](../rust/server/src/native/metrics.rs) separates `move`, `solo`, `rewind` and `abandonHeist`. Less frequent operations and reasons outside each operation's fixed list use `other`. For individual attempts, search Tempo for `{ resource.service.name = "trace7" && name = "ws.command" && span.kind = "write" && span.outcome = "rejected" }`. Inspect `operation`, `rejection` and `error_type`. Checks without a specific rejection code use `validation`. A rejected solo start can have `solo_mode` even when no match exists. Browser decoding failures count under the read operation `boardDecodeFailure` and have their own [diagnostic](#reproducing-a-failure).
 
-To check recoveries, replace the outcome condition with `(span.reconnect = "retry" || span.write_result = "replayed")`. A retry with `write_result=committed` applied the request after reconnect. A replay returned a saved receipt. Successful recoveries omit player and match identifiers.
+To check recoveries, replace the outcome condition with `(span.reconnect = "retry" || span.write_result = "replayed")`. A retry with `write_result=committed` applied the request after reconnect. A replay returned a saved receipt. Successful command retries omit player and match identifiers. Check [live board recovery](#did-a-player-lose-a-live-board) separately.
 
 ### Slow game commits
 
@@ -487,13 +544,18 @@ and rejected submissions. Never use individual keys as Prometheus labels.
 
 Decisions use completed timings. The game selects every command with a handler error, over 250 ms of handling or over 100 ms of queue wait, plus every validated `history`, `log` and `rewind` request. It selects every rejected or disconnected recognized game operation, failed post-commit delivery, reconnect retry and receipt replay. Background jobs such as bot moves appear as `game.job` on failure. A game commit of at least 100 ms also selects the enclosing command or job.
 
+The game also selects socket closes and linked reconnects for the
+[recovery summary](#did-a-player-lose-a-live-board). Older clients can lack
+the board acknowledgements and reconnect links needed for attribution.
+
 The game selects all 5xx and aborted HTTP requests and non-health HTTP requests over 250 ms. Other health probes are skipped. Rust keeps one example per quick hello rejection reason per batch while capacity allows. Malformed command rejections and HTTP 4xx responses have a 1% sample rate. Other traffic has a 0.5% sample rate. Use Prometheus for traffic volume and percentiles because these traces deliberately favor slower requests.
 
 Set the full `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, a lowercase UUID `POD_UID`,
 positive `GAME_RELEASE_NUMBER` and `deployment.environment.name=production`
 in `OTEL_RESOURCE_ATTRIBUTES`. The metrics endpoint is independent.
-Only failed root spans carry reproduction keys. The server sends fixed
-diagnostics. Keep credentials, headers, raw commands, SQL and private
+Only failed commands carry command reproduction details. Private connection
+traces can include socket correlation keys and verified match IDs.
+Keep credentials, headers, raw commands, SQL and private
 links out of traces. Inspect a trace before sharing it.
 
 Each request can contribute up to 32 spans. A `truncated=1` root indicates omitted child spans. Every five seconds the exporter can send one batch of up to 256 spans (512 KiB). Ordinary samples leave 64 spans free. Rejected or disconnected writes, retries, replays and slow commits can use the first 32 of those. The last 32 are reserved for errors and failed deliveries. At most one batch can be in flight while the next fills. Full queues discard whole traces. Exports have a 1.8-second deadline and no retries. The shutdown flush runs in parallel with metrics, with up to 400 ms to finish.

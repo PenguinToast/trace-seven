@@ -3,7 +3,7 @@
 use super::{Client, Duration, Instant, Label, Pending, Request, Root, Traces, Write, export};
 use serde_json::{Value, json};
 
-fn id<const N: usize>() -> Option<String> {
+pub(super) fn id<const N: usize>() -> Option<String> {
     let mut bytes = [0; N];
     getrandom::fill(&mut bytes).ok()?;
     if bytes.iter().all(|&b| b == 0) {
@@ -180,6 +180,7 @@ impl Request {
                 ("ws.command", fields)
             }
             Root::Browser(report) => ("browser.error", report.fields()),
+            Root::Socket(event) => event.fields(),
             Root::Opponent => {
                 let mut fields = vec![attr("operation", "bot")];
                 if self.error {

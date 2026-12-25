@@ -154,7 +154,7 @@ fn verify(
     ] {
         assert!(exported.contains(expected), "missing {expected}");
     }
-    // Allow correlation only on failed commands and browser errors. Scan everything else,
+    // Allow correlation on failed commands, browser errors and socket lifecycle roots. Scan everything else,
     // including resource attributes, child spans and metrics, for leaks.
     let mut redacted = traces.to_vec();
     for span in redacted
@@ -163,7 +163,17 @@ fn verify(
         .flat_map(|r| r["scopeSpans"].as_array_mut().unwrap())
         .flat_map(|s| s["spans"].as_array_mut().unwrap())
     {
-        if span["name"] == "browser.error" {
+        if matches!(span["name"].as_str(), Some("ws.close" | "ws.reconnect")) {
+            assert!(span["parentSpanId"].is_null());
+            assert_eq!(span["kind"], 2);
+            span["attributes"].as_array_mut().unwrap().retain(|a| {
+                if a["key"] != "match_id" {
+                    return true;
+                }
+                assert_eq!(a["value"]["stringValue"], game);
+                false
+            });
+        } else if span["name"] == "browser.error" {
             span["attributes"].as_array_mut().unwrap().retain(|a| {
                 match a["key"].as_str() {
                     Some("match_id") => assert_eq!(a["value"]["stringValue"], game),
@@ -229,6 +239,32 @@ fn verify(
         );
         spans.extend(group["scopeSpans"][0]["spans"].as_array().unwrap().iter());
     }
+    let closed = spans
+        .iter()
+        .find(|s| s["name"] == "ws.close" && attrs(s)["board_state"] == "playing")
+        .unwrap();
+    let old = attrs(closed);
+    assert_eq!(old["match_id"], game);
+    assert_eq!(old["close_reason"], "abnormal");
+    assert_eq!(old["ack_revision"], old["match_revision"]);
+    assert_eq!(old["socket_id"].as_str().unwrap().len(), 20);
+    let resumes: Vec<_> = spans
+        .iter()
+        .filter(|s| s["name"] == "ws.reconnect")
+        .map(|s| attrs(s))
+        .collect();
+    assert_eq!(resumes.len(), 2);
+    assert_eq!(resumes[0]["previous_socket"], old["socket_id"]);
+    assert_eq!(resumes[0]["phase"], "hello");
+    assert_eq!(resumes[0]["pending_count"], "1");
+    assert!(resumes[0].get("match_id").is_none());
+    assert_eq!(resumes[1]["previous_socket"], old["socket_id"]);
+    assert_eq!(resumes[1]["socket_id"], resumes[0]["socket_id"]);
+    assert_ne!(resumes[1]["socket_id"], old["socket_id"]);
+    assert_eq!(resumes[1]["phase"], "board");
+    assert_eq!(resumes[1]["match_id"], game);
+    assert_eq!(resumes[1]["ack_revision"], old["ack_revision"]);
+    assert_eq!(resumes[1]["elapsed_ms"], "1456");
     let browser: Vec<_> = spans
         .iter()
         .filter(|s| s["name"] == "browser.error")
@@ -438,10 +474,15 @@ async fn command_stream(db: Client, mut left: Node) {
     let token = "w".repeat(43);
     proof(&db, &api, &headers, &token).await;
     let mut player = api.ws(&headers).await;
-    send(&mut player, json!({"op":"hello","protocol":1})).await;
+    send(
+        &mut player,
+        json!({"op":"hello","protocol":1,"socketTraces":true}),
+    )
+    .await;
     let hello = recv(&mut player).await;
     assert!(hello["connectionId"].is_string());
     assert_eq!(hello["browserErrors"], true);
+    assert_eq!(hello["socketTraces"], true);
     ok(&mut player, "playSpeed", "speed", json!({"speed":1})).await;
     rejected(
         &mut player,
@@ -485,6 +526,25 @@ async fn command_stream(db: Client, mut left: Node) {
         .unwrap()
         .get(0);
     let opening = ok(&mut player, "watch", "watch", json!({"match":game})).await;
+    let mut seen = json!({"match":game,"revision":opening["brief"]["revision"],"hidden":false});
+    send(&mut player, json!({"boardSeen":seen})).await;
+    ok(&mut player, "playSpeed", "flush", json!({"speed":1})).await;
+    drop(player); // TCP loss without a WebSocket close handshake.
+    let mut player = api.ws(&headers).await;
+    send(
+        &mut player,
+        json!({"op":"hello","protocol":1,"socketTraces":true,"resumeSocket":{
+            "previous":hello["connectionId"],"elapsedMs":1234,"pending":1,"hidden":false
+        }}),
+    )
+    .await;
+    let replacement = recv(&mut player).await;
+    assert_eq!(replacement["socketTraces"], true);
+    let reopened = ok(&mut player, "watch", "renew", json!({"match":game})).await;
+    assert_eq!(reopened["brief"]["revision"], seen["revision"]);
+    seen["elapsedMs"] = json!(1456);
+    seen["pending"] = json!(0);
+    send(&mut player, json!({"boardSeen":seen})).await;
     let mut keep = Socket::stamp(&opening);
     keep["key"] = opening["view"]["actions"]
         .as_array()
@@ -595,6 +655,12 @@ async fn command_stream(db: Client, mut left: Node) {
         &owner,
         &stale,
         &board,
-        &[&token, cookie, &browser_request],
+        &[
+            &token,
+            cookie,
+            &browser_request,
+            hello["connectionId"].as_str().unwrap(),
+            replacement["connectionId"].as_str().unwrap(),
+        ],
     );
 }

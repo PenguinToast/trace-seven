@@ -85,6 +85,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Live board recovery · December 25, 2026
+
+The [socket tests](tests/ui/socketTraces.test.ts) cover signed predecessor links across retries, delayed replies, inactive subscriptions, duplicate revisions, visibility and spectator feeds. The built client also passed a routed disconnect in 45 Chromium and 35 WebKit layouts, including short landscape and every iPhone Duo profile. After a simulated abnormal close it waited for the renewed watch before acknowledging the same revision. Stale and unrelated pushes produced no receipt. Returning Home cleared the table.
+
+Both engines also passed controls for a rolling restart, tracing disabled, backgrounding and synthetic page exits and returns. A simulated return from the back/forward cache on an established table rechecked the account without fabricating a recovery. These browser checks used fixtures, simulated lifecycle events and no outstanding commands. They did not exercise a physical device or an actual cache eviction.
+
 ### Runner access animations · December 25, 2026
 
 The [access history](tests/ui/accessHistory.test.ts), [public pool](tests/ui/publicPileBatches.test.ts) and [HQ order](tests/ui/hqOrder.test.ts) checks cover private receipts, duplicate copies, partial updates and the difference between taking a card and leaving it. Nine signed native-server sequences included HQ, R&D, installed cards and set-aside effects. Replaying those projections through the board preserved distinct HQ placeholders after rotating with two identical copies visible.
