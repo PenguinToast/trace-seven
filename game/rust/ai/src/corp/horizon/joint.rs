@@ -355,6 +355,7 @@ impl Seat<'_> {
         let mut base = None::<f64>;
         let mut best = None::<(f64, bool, Reverse<usize>)>;
         let mut viable = false;
+        let mut incumbent = None;
         let mut defended = None;
         for (stage, pair) in std::iter::once((stage, primary)).chain(reverse) {
             self.paired_steps(ranks, first, stage, pair, side, |index, line| {
@@ -382,14 +383,20 @@ impl Seat<'_> {
                             [&choice, &next],
                             &mut prices,
                         );
-                        // The Runner may decline either visit. Measure
-                        // the improvement over declining both rezzes on
-                        // this same hand, so a change in HQ size alone
-                        // can never earn a defense premium.
+                        // With no priced score, we cannot value what
+                        // it costs to postpone staging or a new wall.
+                        // Compare central plans on the same exposure
+                        // and measure how much each optional rez adds.
                         if !line.stage && line.wall.buy.is_none() {
-                            let saved = value - choice.pass.min(next.pass);
-                            if saved > 0. {
-                                let key = (value, index == first, Reverse(index), saved);
+                            let size = self.reply_hq_size(self.hand.len() - line.removed);
+                            let saved = (value - choice.pass.min(next.pass)).max(0.);
+                            if index == first {
+                                let key = (value, saved, size);
+                                if incumbent.is_none_or(|k| key > k) {
+                                    incumbent = Some(key);
+                                }
+                            } else if saved > 0. {
+                                let key = (value, saved, Reverse(index), size);
                                 if defended.is_none_or(|k| key > k) {
                                     defended = Some(key);
                                 }
@@ -408,12 +415,13 @@ impl Seat<'_> {
             });
         }
         if !viable {
-            // No profitable remote yet. A central-only line must
-            // still beat every priced continuation of the incumbent.
-            // Limit its advantage to what the funded reply saves.
-            let (value, _, Reverse(index), saved) = defended?;
-            let gain = (value - base?).min(saved);
-            return (gain > 0.).then_some((index, gain));
+            // Credit only the *additional* denial over the best
+            // incumbent defense. Earning while already able to rez
+            // must not borrow the value of that same rez again.
+            let (_, prior, before) = incumbent?;
+            let (value, saved, Reverse(index), after) = defended?;
+            let gain = (value - base?).min(saved - prior);
+            return (before == after && gain > 0.).then_some((index, gain));
         }
         let (value, _, Reverse(index)) = best?;
         // After a score the rollout may already have priced the

@@ -760,3 +760,36 @@ fn protect_hq_from_repeat_visits_even_when_no_remote_score_survives() {
         }
     }
 }
+
+#[test]
+fn retaining_the_same_paid_wall_is_not_a_reason_to_delay_the_campaign() {
+    let mut t = Office::listed(&[("sure_gamble", 8), ("corroder", 1)]);
+    t.live("ice_wall", "new");
+    t.rig("corroder");
+    t.put("wall_of_static", "hq");
+    let campaign = t.add("nico_campaign");
+    t.add("project_atlas");
+    t.add("hedge_fund");
+    t.add("hedge_fund");
+    t.own = pool(&[
+        ("hedge_fund", 10),
+        ("ice_wall", 1),
+        ("wall_of_static", 1),
+        ("nico_campaign", 1),
+        ("project_atlas", 1),
+    ]);
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 3;
+    t.game.runner.credits = 0;
+    let v = t.observe();
+    let s = crate::Seat::new(&v, &t.memory, t.context());
+    let first = v
+        .offers
+        .iter()
+        .position(|a| a.card == t.handle(campaign) && a.server.as_deref() == Some("new"))
+        .unwrap();
+    // An extra wage dilutes HQ but changes neither the defense
+    // available nor the number of funded visits. Rezzing the
+    // campaign itself can wait until after the Runner's turn.
+    assert!(s.compare_joint(&s.development_scores(), first).is_none());
+}

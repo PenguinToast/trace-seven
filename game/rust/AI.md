@@ -360,9 +360,11 @@ payment only in the successful branch.
   possible theft from the first exposed turn even when the scoring
   payment arrives later. After installing a stop, count spare clicks
   available to fund both its rez and the next score. Even without
-  a profitable score, compare a defense with declining both rezzes
-  while holding the same hand. It must improve on the incumbent's
-  best continuation, and the gain cannot exceed what paying saves.
+  a profitable score, compare defenses that keep the same number
+  of cards in HQ and leave the remote alone. In each plan, measure
+  the gain over declining both rezzes. Require an improvement on
+  the incumbent's best continuation. Cap it at the extra protection
+  the change buys, excluding any defense both plans can afford.
   The simultaneous two-central case covers only simple stops. Use the
   [tactical comparison](ai/src/corp/horizon/central.rs) when the
   joint forecast cannot price a reply.
