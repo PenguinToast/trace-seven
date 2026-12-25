@@ -154,6 +154,14 @@ impl Seat<'_> {
         &self,
         menu: &crate::Menu,
     ) -> Option<(RunnerChoice, Option<crate::intent::Parameter>)> {
+        self.rank_runner_turn(menu, true)
+    }
+
+    pub(in crate::runner) fn rank_runner_turn(
+        &self,
+        menu: &crate::Menu,
+        reorder: bool,
+    ) -> Option<(RunnerChoice, Option<crate::intent::Parameter>)> {
         let ordinary = self.route_menu(menu)?;
         let scores = self.menu_scores(menu);
         let bid = |i: usize| scores[i] as f64 / 100.;
@@ -347,7 +355,7 @@ impl Seat<'_> {
         });
         lines.dedup_by_key(|l| (l.choice.index, l.choice.destination));
         let mut plans = Plans::default();
-        // Include every financed attack before looking for spare clicks.
+        // Include each financed attack in the same comparison.
         for l in &lines {
             if !l.finish && l.uses_bid && l.choice.destination.is_none() {
                 self.finance_install(l.choice.index, l.payoff, &mut attacks);
@@ -390,23 +398,6 @@ impl Seat<'_> {
             );
             let immediate = visit.map_or_else(|| bid(action), |r| r.cents as f64 / 100.);
             plans.add(slot, value.immediate(immediate));
-            // A dedicated line can already have committed every later
-            // click. Only reverse an ordinary play and a spare refill.
-            if !l.finish
-                && l.uses_bid
-                && l.improvements == 0
-                && site.is_none()
-                && l.choice.goal.is_none()
-                // Funding a different line does not commit this
-                // click unless that sequence actually wins the bid.
-                && !attacks.0.iter().any(|p| p.first == action && p.value >= value)
-                && let Some(draw) = self.draw_on_spare_click(action, menu)
-            {
-                plans.add(
-                    lines.len() + draw,
-                    value.follow(None).improved(1).immediate(bid(draw)),
-                );
-            }
         }
         // Setup lines are already priced at arrival, including the
         // resources committed to the attack and the surviving tools.
@@ -447,6 +438,17 @@ impl Seat<'_> {
         }
         let best = plans.best()?;
         if let Some(line) = lines.get(best) {
+            // Only transpose the winning line, never a competing
+            // nomination that happens to start with the same play.
+            if reorder
+                && line.uses_bid
+                && !line.finish
+                && line.choice.destination.is_none()
+                && line.choice.goal.is_none()
+                && let Some(draw) = self.draw_on_spare_click(line.choice.index)
+            {
+                return Some((Line::start(draw, bid(draw)).choice, None));
+            }
             return Some((line.choice, None));
         }
         let index = best - lines.len();

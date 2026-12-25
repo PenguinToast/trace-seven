@@ -171,19 +171,27 @@ projected grip and prevention. Use the share of remaining copies that
 can do this. A hidden installation is a choice, so this estimate can
 differ from how the opponent selected its ice.
 
-A [spare draw](ai/src/runner/preparation/refill.rs) can precede a
-funded play. Price both actions together. Check timing restrictions,
-draw modifiers, available grip and the actual proceeds of the chosen
-draw. Leave room for a follow-up that keeps the original card. A
-transaction can fund a second purchase absent from today's menu. An installation can enable [a run or wider breach](ai/src/runner/preparation/activation.rs)
-that needs a further click for tag removal. Compare reachable contests
-before and after the refill and check for lethal replies or a winning
-Corp score. Compare with the same time and payments but without the
-purchase's benefits. An unrelated speculative run competes on its own
-merits. A funded attack reserves a click only if it can compete with
-the ordinary line. Replan after seeing the card, even if that means choosing
-a different play. These checks can miss a follow-up outside the modeled
-routes or reserve time for a possible answer the Corp never plays.
+The open-list Runner considers a [spare draw](ai/src/runner/preparation/refill.rs)
+only after selecting a funded play. For routine ordering, ask the
+same turn planner for two more decisions, with reordering disabled.
+After paying for the play, would it draw next? After drawing a blank,
+would it still choose that play? The blank fills grip without revealing
+a title or adding an offer. The real menu after the draw may justify
+a different plan. Neither projection changes the live intention.
+The separate cover decision can still precede a purchase that leaves
+fewer than two cards in grip when the Runner is untagged.
+
+Price both steps together. Check timing, draw modifiers, grip space,
+lethal replies and winning scores. A transaction can fund a second
+purchase absent from today's menu. An installation can enable
+[a wider breach](ai/src/runner/preparation/activation.rs) that needs
+a further click for tag removal. Compare contests with and without
+the refill. Check that the purchase actually enables the contest by
+removing its benefit while keeping its time and payments. These
+projections filter current offers. Skip reordering for newly enabled
+run or stack-search abilities and other effects that could change
+the next action. The projection can miss a sequence outside the
+modeled routes or reserve time for an answer the Corp never plays.
 
 The [Corp](ai/src/corp/race.rs) can also move a likely draw ahead of
 income if hand space and defenses are preserved. Keep known R&D cover

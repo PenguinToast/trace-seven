@@ -317,8 +317,7 @@ fn a_funded_central_activation_uses_a_click_even_with_a_short_grip() {
                 .iter()
                 .position(|a| a.id == Some(print("red_team")))
                 .unwrap();
-            s.draw_on_spare_click(buy, &crate::Menu::default())
-                .is_some()
+            s.compatible_draw(buy).is_some()
         });
         assert_eq!(draw_first, clicks == 3);
     }
@@ -341,8 +340,7 @@ fn a_wider_breach_reserves_a_clear_only_if_the_covered_tag_is_payable() {
                 .iter()
                 .position(|a| a.id == Some(print("docklands_pass")))
                 .unwrap();
-            s.draw_on_spare_click(buy, &crate::Menu::default())
-                .is_some()
+            s.compatible_draw(buy).is_some()
         });
         assert_eq!(draw_first, bank == 4);
     }
@@ -367,8 +365,7 @@ fn keep_both_clicks_for_a_wider_return_to_rd() {
             let id = print("conduit");
             assert!(s.durable_option(id));
             let buy = s.view.offers.iter().position(|a| a.id == Some(id)).unwrap();
-            s.draw_on_spare_click(buy, &crate::Menu::default())
-                .is_some()
+            s.compatible_draw(buy).is_some()
         });
         assert_eq!(draw_first, !wall || clicks == 4, "{clicks} clicks, {held}");
     }
@@ -390,7 +387,7 @@ fn leave_room_to_choose_a_followup_that_uses_no_grip_card() {
                 .iter()
                 .position(|a| a.id == Some(print("easy_mark")))
                 .unwrap();
-            s.draw_on_spare_click(i, &crate::Menu::default()).is_some()
+            s.compatible_draw(i).is_some()
         })
     };
     assert!(!can_refill(&p));
@@ -422,7 +419,7 @@ fn a_purchase_absent_from_the_menu_can_already_claim_the_last_click() {
                         && a.kind == "play"
                         && !a.play_warning)
             );
-            s.draw_on_spare_click(i, &crate::Menu::default()).is_some()
+            s.compatible_draw(i).is_some()
         });
         assert_eq!(draw_first, clicks == 3);
         if clicks == 2 {

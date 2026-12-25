@@ -923,9 +923,10 @@ fn buy_an_alternative_route_when_hq_is_closed() {
 
 #[test]
 fn buy_a_breach_payout_only_with_a_profitable_assignment() {
-    let make = |ice: &[&str]| {
+    let make = |ice: &[&str], draw: &str| {
         let mut p = access_position(json!({
-            "runner":{"credits":5,"hand":["security_testing","security_testing","security_testing"]},
+            "runner":{"credits":5,"hand":["security_testing","security_testing","security_testing"],
+                      "deck":[draw,draw,draw]},
             "corp":{"credits":5,"hand":["hedge_fund"],"deck":["offworld_office","hedge_fund"]},
             "servers":[
                 {"id":"rd","ice":["vanilla"]},
@@ -939,7 +940,7 @@ fn buy_a_breach_payout_only_with_a_profitable_assignment() {
     // The first assignment is next turn. Inspect the extra card first,
     // but keep the profitable installation before this turn ends.
     for can_collect in [true, false] {
-        let mut p = make(if can_collect { &[] } else { &["vanilla"] });
+        let mut p = make(if can_collect { &[] } else { &["vanilla"] }, "femme_fatale");
         if can_collect {
             assert_eq!(step(&mut p).kind, "draw");
         } else {
@@ -952,6 +953,13 @@ fn buy_a_breach_payout_only_with_a_profitable_assignment() {
         }
         assert_eq!(piece(&p, "security_testing"), can_collect);
     }
+    // Immediate income on both refills beats a delayed payout.
+    let mut p = make(&[], "sure_gamble");
+    for _ in 0..2 {
+        assert_eq!(step(&mut p).kind, "draw");
+        assert_eq!(step(&mut p).id, Some(print("sure_gamble")));
+    }
+    assert_eq!(p.game.runner.credits, 13);
 }
 
 #[test]

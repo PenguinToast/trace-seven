@@ -14,17 +14,135 @@ struct Refill {
 }
 
 impl Seat<'_> {
-    pub(in crate::runner) fn draw_on_spare_click(
+    /// Rank the two possible continuations with new, private menus.
+    /// Neither projection can ask for another ordering comparison.
+    fn next_click(&self, mut view: crate::Observation) -> Option<Offer> {
+        let r = &view.runner;
+        view.offers.retain(|a| {
+            action_clicks(a) <= r.clicks
+                && cost(a) <= r.credits
+                && !(a.kind == "play"
+                    && (printed(a).is_some_and(|p| p.has_subtype("priority"))
+                        || rules(a).is_some_and(|d| d.requires_first_action())))
+                && (a.kind != "draw" || r.deck > 0 && r.draw_limit != Some(0))
+        });
+        let next = Seat {
+            view: &view,
+            hand: &view.hand,
+            credits: r.credits,
+            clicks: r.clicks,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let (choice, _) = next.rank_runner_turn(&crate::Menu::default(), false)?;
+        Some(view.offers[choice.index].clone())
+    }
+
+    /// Model a miss with cover in grip and no playable new title.
+    /// If merely moving the click dislodges the winning play, the
+    /// apparent spare click belongs to a different plan.
+    fn keeps_play(&self, play: usize, draw: usize) -> Option<bool> {
+        let source = &self.view.offers[draw];
+        let mut view = self.view.clone();
+        let r = &mut view.runner;
+        let n = if source.kind == "draw" {
+            let count = self.available_draws(1);
+            r.credits += r.basic_draw_rewards[0];
+            r.basic_draw_rewards[0] = r.basic_draw_rewards[1];
+            count
+        } else {
+            let refill = self.refill_yield(source)?;
+            r.credits += refill.credits;
+            view.offers
+                .retain(|a| a.card != source.card || a.ability_id != source.ability_id);
+            if refill.returned > 0 {
+                // A filter can return a held card. The fallback has
+                // to keep the original, so return the unknown card.
+                r.draw_limit = r
+                    .draw_limit
+                    .map(|l| l.saturating_sub(refill.returned as usize));
+            }
+            refill.kept
+        };
+        r.clicks -= 1;
+        r.deck -= n;
+        r.draw_limit = r.draw_limit.map(|l| l.saturating_sub(n as usize));
+        r.hand_size += n as usize;
+        view.hand.resize_with(r.hand_size, Seen::default);
+        let original = &self.view.offers[play];
+        let fallback = self.next_click(view)?;
+        Some(fallback.kind == original.kind && fallback.id == original.id)
+    }
+
+    pub(in crate::runner) fn draw_on_spare_click(&self, play: usize) -> Option<usize> {
+        let (draw, after, tool) = self.compatible_draw(play)?;
+        // The actual menu can gain a new attack or an immediate
+        // stack search. Its absence in a projected menu is not
+        // evidence that the planner would draw next.
+        if let Some(p) = &tool
+            && rules(p)?.abilities.iter().any(|a| {
+                a.effects().iter().any(|e| {
+                    matches!(
+                        e,
+                        Effect::StartRun(_) | Effect::Runner(RunnerEffect::ReserveTop { .. })
+                    )
+                })
+            })
+        {
+            return None;
+        }
+        // Cover is itself a reason to draw when the play would
+        // leave a short grip. While tagged we can instead need
+        // every available click to use or protect the rig.
+        if after.grip < 2 && !self.view.runner.tagged() {
+            return Some(draw);
+        }
+        let uid = self.view.offers[play].card.as_deref()?;
+        let mut view = self.view.clone();
+        view.runner.clicks = after.clicks;
+        view.runner.credits = after.cash;
+        let slot = view.hand.iter().position(|p| p.uid == uid)?;
+        let card = view.hand.remove(slot);
+        view.runner.hand_size = view.hand.len();
+        if let Some(mut tool) = tool {
+            let used = self.install_memory(tool.id?);
+            view.runner.memory += used;
+            if used > 0
+                && view
+                    .hand
+                    .iter()
+                    .filter_map(|p| p.id)
+                    .any(|id| self.install_memory(id) > view.runner.max_memory - view.runner.memory)
+            {
+                return None;
+            }
+            tool.uid = card.uid;
+            view.rig.push(tool);
+        } else {
+            view.runner.discard.push(card);
+        }
+        view.offers.retain(|a| a.card.as_deref() != Some(uid));
+        let planned = self.next_click(view)?;
+        let source = &self.view.offers[draw];
+        let refill = planned.kind == "draw"
+            || (planned.kind == "ability"
+                && source.kind == "ability"
+                && planned.card == source.card
+                && planned.ability_id == source.ability_id);
+        (refill && self.keeps_play(play, draw)?).then_some(draw)
+    }
+
+    pub(in crate::runner) fn compatible_draw(
         &self,
         play: usize,
-        menu: &crate::Menu,
-    ) -> Option<usize> {
+    ) -> Option<(usize, Wallet, Option<Seen>)> {
         let offers = &self.view.offers;
         let a = &offers[play];
         let r = &self.view.runner;
         let grip = self.hand.len() as i64;
         if self.opponent.is_none()
-            || r.tags > 0
+            || r.tags > 0 && !self.keep_tag(r.tags)
             || grip > r.limit
             || a.kind != "play"
             || a.early_answer
@@ -70,17 +188,19 @@ impl Seat<'_> {
             let q = self.refill_yield(&offers[i])?;
             (count <= q.kept
                 && q.kept <= room
-                && self.spare_refill(menu, after, uid, tool.as_ref(), before, q))
+                && self.spare_refill(after, uid, tool.as_ref(), before, q))
             .then_some(i)
         };
-        self.substitute_draw(draw)
+        let chosen = self
+            .substitute_draw(draw)
             .and_then(eligible)
             .or_else(|| self.better_income(draw).and_then(eligible))
             .or_else(|| self.efficient_draw(draw).and_then(eligible))
             .or_else(|| {
-                self.spare_refill(menu, after, uid, tool.as_ref(), before, basic)
+                self.spare_refill(after, uid, tool.as_ref(), before, basic)
                     .then_some(draw)
-            })
+            })?;
+        Some((chosen, after, tool))
     }
 
     /// Do not postpone a protected first click, a draw engine, or a
@@ -135,6 +255,14 @@ impl Seat<'_> {
             || central::pays_designated(id)
             || d.program_host.is_some_and(|h| h.search.is_some())
             || economy::loaded_income(id)
+            || development::repeatable(id)
+            || d.abilities.iter().any(|a| {
+                matches!(a.cost, Cost::Click(_))
+                    && matches!(
+                        a.payout,
+                        Some(Payout::FromCounters(_) | Payout::TakeAllPlus(_))
+                    )
+            })
             || d.modifiers
                 .iter()
                 .any(|m| matches!(m, Modifier::TrashToAccessTrashDraw(_)))
@@ -162,6 +290,7 @@ impl Seat<'_> {
             }
             Kind::Program | Kind::Hardware | Kind::Resource => {
                 if self.needs_release(a, id.card())
+                    || self.install_payment(id, cost(a), None, 0).1 > 0
                     || self.install_damage(id) > 0
                     || self.enables_immediate_play(id, d)
                 {
@@ -180,7 +309,6 @@ impl Seat<'_> {
 
     fn spare_refill(
         &self,
-        menu: &crate::Menu,
         after: Wallet,
         uid: &str,
         tool: Option<&Seen>,
@@ -191,51 +319,22 @@ impl Seat<'_> {
         both.clicks -= 1;
         both.grip += refill.kept;
         both.cash += refill.credits;
-        let Some((refill, mut attack)) = self.with_rig(after, &[uid], tool, |next| {
+        self.with_rig(after, &[uid], tool, |next| {
             let attack = tool.map_or(0, |p| next.new_attack_clicks(p));
-            if attack >= after.clicks
-                || next.unlocks_last_play(before)
-                || !next.safe_development(
+            attack < after.clicks
+                && !next.unlocks_last_play(before)
+                && next.safe_development(
                     both,
                     refill.kept + refill.returned,
                     refill.returned,
                     self.exposed_to_response(),
                     refill.basic,
                 )
-                || !self.preserves_schedule(next, uid, after, both, refill.kept)
-            {
-                return None;
-            }
-            if after.grip < 2 {
-                return Some((None, attack));
-            }
-            let refill = next.basic_priority(true);
-            (refill > 0 && refill >= next.basic_priority(false)).then_some((Some(refill), attack))
-        }) else {
-            return false;
-        };
-        let Some(refill) = refill else { return true };
-        let mut left = after.clicks;
-        let mut committed = Vec::new();
-        for (a, &score) in self.view.offers.iter().zip(self.menu_scores(menu)) {
-            let card = a.card.as_deref();
-            if a.early_answer
-                || a.secondary
-                || a.play_warning
-                || action_clicks(a) == 0
-                || card == Some(uid)
-                || score < 10 * refill
-            {
-                continue;
-            }
-            if a.kind == "run" || runs::run_plan(a).is_some() {
-                attack = attack.max(action_clicks(a));
-            } else if matches!(a.kind, "play" | "ability") && !committed.contains(&card) {
-                committed.push(card);
-                left -= action_clicks(a);
-            }
-        }
-        left > attack
+                // The follow-up planner sees one action. A compound
+                // return visit can require two even when each individual
+                // attack would lose to drawing on its own.
+                && (after.clicks < 2 || self.preserves_schedule(next, uid, after, both, refill.kept))
+        })
     }
 
     /// Keep the same budget and installed sources as the basic click.
