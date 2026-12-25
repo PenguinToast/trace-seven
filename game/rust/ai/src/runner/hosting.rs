@@ -337,10 +337,27 @@ impl Seat<'_> {
         program: PrintId,
         bank: i64,
     ) -> Option<(i64, &Seen)> {
-        self.opponent?;
+        if self.view.run.is_some() {
+            return None;
+        }
+        self.retained_host(program, bank)
+    }
+
+    /// A grip payment can preserve an installation for after the run.
+    /// During a run, require visible ice removed immediately on install
+    /// and a cheaper, funded approach, never a way past this encounter.
+    pub(in crate::runner) fn retained_host(
+        &self,
+        program: PrintId,
+        bank: i64,
+    ) -> Option<(i64, &Seen)> {
+        let after_run = self.view.run.is_some();
+        if !after_run {
+            self.opponent?;
+        }
         let d = definition(program)?;
         let r = &self.view.runner;
-        if self.view.run.is_some()
+        if bank < 0
             || !d.modifiers.contains(&Modifier::HostIce)
             || i64::from(program.card().memory.unwrap_or_default()) + r.memory > r.max_memory
         {
@@ -349,7 +366,7 @@ impl Seat<'_> {
         // A click refund wants the cheapest repeatable route, not the
         // hardest guard. Bind to the outermost layer so an inner stop
         // cannot prevent the rebate. Value only usable central piles.
-        if let Some((gain, _)) = passage::click_refund(d) {
+        if !after_run && let Some((gain, _)) = passage::click_refund(d) {
             return self
                 .view
                 .servers
@@ -381,7 +398,7 @@ impl Seat<'_> {
                 Modifier::TrashHostAtStrength(_) | Modifier::TrashHostAtViruses(_)
             )
         });
-        if !breaks && !removes && d.bypass.is_none() && !alters_host(d) {
+        if !removes && (after_run || !breaks && d.bypass.is_none() && !alters_host(d)) {
             return None;
         }
 
@@ -393,7 +410,11 @@ impl Seat<'_> {
             .filter(|site| site.id != "archives")
         {
             let central = matches!(site.id.as_str(), "rd" | "hq");
-            if central
+            if after_run && !self.host_prize(site) {
+                continue;
+            }
+            if !after_run
+                && central
                 && d.bypass.is_some()
                 && self.host_prize(site)
                 && let [ice] = site.ice.as_slice()
@@ -411,7 +432,10 @@ impl Seat<'_> {
             for ice in site.ice.iter().filter(|ice| ice.rezzed) {
                 if ice.hosted.iter().any(|p| p.id == Some(program))
                     || self.breaks_needed(ice) == 0
-                    || self.row_price(ice).is_some_and(|price| price < 2)
+                    || self
+                        .row_price_with_grip(ice, 0, BreakGoal::Pass)
+                        .is_some_and(|price| price < 2)
+                    || after_run && !self.removes_on_install(program, ice)
                     || breaks
                         && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::OnlyFracter))
                 {
@@ -426,7 +450,7 @@ impl Seat<'_> {
                     } else {
                         128
                     }
-                } else if reaches(if removes { 3 } else { 2 }) {
+                } else if !after_run && reaches(if removes { 3 } else { 2 }) {
                     119
                 } else {
                     continue;

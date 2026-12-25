@@ -76,6 +76,7 @@ pub(super) struct Tool {
     pub(super) id: PrintId,
     pub(super) held: Option<usize>,
     pub(super) price: i64,
+    committed: i64,
     count: u16,
     gaps: Vec<Gap>,
 }
@@ -251,10 +252,12 @@ impl Seat<'_> {
             {
                 continue;
             }
+            let (price, committed) = self.install_payment(id, price, None, 0);
             tools.push(Tool {
                 id,
                 held: hand,
                 price,
+                committed,
                 count,
                 gaps: vec![],
             });

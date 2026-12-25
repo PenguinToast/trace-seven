@@ -232,6 +232,11 @@ impl<'a> Attachment<'a> {
 }
 
 impl Seat<'_> {
+    pub(in crate::runner) fn removes_on_install(&self, program: PrintId, ice: &Seen) -> bool {
+        eligible(program, ice)
+            && Attachment::project(self, program, ice, 0).is_some_and(|a| a.removed)
+    }
+
     /// A reachable site on its own does not justify an attachment.
     /// Require a cheaper crossing if we already have an answer.
     pub(in crate::runner) fn improves_host(
@@ -273,7 +278,14 @@ impl Seat<'_> {
         let Some(price) = price else {
             return false;
         };
-        if self.row_price(ice).is_some_and(|old| {
+        // Destroying the host also saves grip. A break paid with
+        // cards is not a free crossing just because it costs no credits.
+        let prior = if a.removed {
+            self.row_price_with_grip(ice, 0, crate::runner::BreakGoal::Pass)
+        } else {
+            self.row_price(ice)
+        };
+        if prior.is_some_and(|old| {
             let prior = LayerCost::enter(ice).with_break(old);
             (prior.ordinary(held), prior.restricted(held))
                 <= (price.ordinary(held), price.restricted(held))

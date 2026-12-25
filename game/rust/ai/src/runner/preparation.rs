@@ -540,10 +540,7 @@ impl Seat<'_> {
     /// surcharges. Only dedicated install money reduces its pool
     /// debit without also promising those credits to the approach.
     pub(super) fn install_debit(&self, a: &Offer, id: PrintId) -> i64 {
-        if cost(a) <= 0 {
-            return 0;
-        }
-        (cost(a) - self.install_accounts(id, None)).max(0)
+        self.install_payment(id, cost(a), None, 0).0
     }
 
     /// A grip install already quotes the exact memory requirement,

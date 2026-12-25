@@ -7,6 +7,98 @@ use super::{
 use trace7_rules::Side::Corp;
 
 #[test]
+fn a_toll_saves_the_last_card_unless_it_would_cost_the_steal() {
+    for (cash, agenda, retained) in [
+        (16, "napd_contract", 1),
+        (4, "napd_contract", 0),
+        (0, "project_vitruvius", 0),
+    ] {
+        let mut p = listed_position(
+            json!({
+                "clicks":2,"rig":["reboot_faust"],
+                "runner":{"credits":cash,"hand":["sure_gamble"]},
+                "servers":[{"id":"remote1",
+                    "ice":[{"id":"pop_up_window","rezzed":true}],
+                    "root":[agenda]}]
+            }),
+            &[("pop_up_window", 1), (agenda, 1)],
+        );
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let site = seat.server("remote1");
+        assert_eq!(seat.known_steal_cost(site).unwrap().credits, cash.min(4));
+        let quote = seat
+            .approach_cost(
+                &site.id,
+                site.ice.iter(),
+                cash,
+                1,
+                0,
+                Some(routes::Entry {
+                    event: None,
+                    cash,
+                    clicks: 2,
+                    setup: Default::default(),
+                    pending_install: false,
+                }),
+            )
+            .unwrap();
+        assert_eq!((quote.grip, quote.credits), (retained, cash - retained));
+        attack(&mut p, "remote1");
+        assert_eq!(p.game.runner.points, 2);
+        assert_eq!(p.game.runner.hand.len() as i64, retained);
+        assert_eq!(
+            i64::from(p.game.runner.credits),
+            cash - retained - cash.min(4)
+        );
+    }
+}
+
+#[test]
+fn paying_the_outer_toll_frees_the_grip_for_an_inner_stop() {
+    let mut p = listed_position(
+        json!({
+            "clicks":2,"rig":["reboot_faust"],
+            "runner":{"credits":1,"hand":["sure_gamble"]},
+            "servers":[{"id":"remote1",
+                "ice":[{"id":"ice_wall","rezzed":true},{"id":"pop_up_window","rezzed":true}],
+                "root":["project_vitruvius"]}]
+        }),
+        &[
+            ("ice_wall", 1),
+            ("pop_up_window", 1),
+            ("project_vitruvius", 1),
+        ],
+    );
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let site = seat.server("remote1");
+    let quote = seat
+        .approach_cost(
+            &site.id,
+            site.ice.iter(),
+            1,
+            1,
+            0,
+            Some(routes::Entry {
+                event: None,
+                cash: 1,
+                clicks: 2,
+                setup: Default::default(),
+                pending_install: false,
+            }),
+        )
+        .unwrap();
+    assert_eq!((quote.grip, quote.credits), (0, 0));
+    attack(&mut p, "remote1");
+    assert_eq!(p.game.runner.points, 2);
+    assert!(p.game.runner.hand.is_empty());
+    assert_eq!(p.game.runner.credits, 0);
+}
+
+#[test]
 fn accept_a_clean_stop_before_spending_the_grip_to_reach_a_forced_retreat() {
     for (grip, known_win) in [(2, false), (3, false), (2, true)] {
         let mut p = listed_position(
@@ -69,6 +161,34 @@ fn a_break_paid_from_grip_keeps_income_and_one_copy_of_the_permanent_answer() {
                     .iter()
                     .any(|c| Some(c.id) == id(name).ok())
             );
+        }
+    }
+}
+
+#[test]
+fn a_grip_payment_preserves_an_affordable_immediate_ice_removal() {
+    for (console, cash, target) in [(true, 6, true), (false, 6, false), (true, 0, false)] {
+        let mut rig = vec!["reboot_faust"];
+        if console {
+            rig.push("grimoire");
+        }
+        let mut p = listed_position(
+            json!({
+                "clicks":3,"rig":rig,
+                "runner":{"credits":cash,"hand":["reboot_parasite","forked","spooned"]},
+                "corp":{"deck":["project_vitruvius","hedge_fund"]},
+                "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+            }),
+            &[("ice_wall", 1), ("project_vitruvius", 1), ("hedge_fund", 1)],
+        );
+        attack(&mut p, "rd");
+        assert_eq!(p.game.runner.points, 2);
+        let card = id("reboot_parasite").unwrap();
+        assert_eq!(p.game.runner.hand.iter().any(|c| c.id == card), target);
+        if target {
+            p.choose(|a| a.id == Some(card));
+            settle(&mut p);
+            assert!(p.game.server("rd").unwrap().ice.is_empty());
         }
     }
 }

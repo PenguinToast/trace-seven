@@ -158,6 +158,21 @@ impl<'a> Route<'a> {
                     .quote(self.left.temporary, self.carry.breaker_bank);
                 fee < bill.pool + bill.temporary
                     || fee == bill.pool + bill.temporary && price.grip > 0
+                    || price.grip > 0
+                        && self.actor.toll_saves_grip(
+                            self.site,
+                            ice,
+                            BreakWallet {
+                                cash: self.left.cash,
+                                temporary: self.left.temporary,
+                                held: self.carry.breaker_bank,
+                                grip: self.left.hand,
+                                clicks: self.left.clicks,
+                            },
+                            LayerCost::activations(price.credits, price.ordinary),
+                            price.grip,
+                            fee,
+                        )
             })
             && self.pay(fee)
         {

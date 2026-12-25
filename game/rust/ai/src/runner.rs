@@ -337,6 +337,7 @@ impl Seat<'_> {
         }
         if let Some(i) = self
             .retain_breaker()
+            .or_else(|| self.let_toll_fire())
             .or_else(|| self.prepare_break())
             .or_else(|| self.selective_break())
             .or_else(|| self.selective_pump())
@@ -1465,33 +1466,45 @@ impl Seat<'_> {
                 });
             Some((ice, skip, dormant))
         });
-        let allocation = self.allocate_prepared(
-            encounters.clone().filter_map(|(ice, skip, dormant)| {
-                let overpriced = !ice.rezzed
-                    && rez_tax > 0
-                    && ice.print().is_some_and(|id| {
-                        ice.rez_cost
-                            .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)))
-                            + rez_tax
-                            > self.opening_bank()
-                    });
-                (!skip && !overpriced && !dormant).then_some(ice)
-            }),
+        let launch = approach.is_some();
+        let allocate = |passed, grip, funds, clicks| {
+            self.allocate_prepared(
+                encounters
+                    .clone()
+                    .skip(passed)
+                    .filter_map(|(ice, skip, dormant)| {
+                        let overpriced = !ice.rezzed
+                            && rez_tax > 0
+                            && ice.print().is_some_and(|id| {
+                                ice.rez_cost
+                                    .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)))
+                                    + rez_tax
+                                    > self.opening_bank()
+                            });
+                        (!skip && !overpriced && !dormant).then_some(ice)
+                    }),
+                grip,
+                launch.then(|| allocation::Bank::Launch(self.server(site), funds)),
+                clicks,
+                install,
+                goal,
+            )
+        };
+        let mut planned = allocate(
+            0,
             grip,
-            approach.map(|_| allocation::Bank::Launch(self.server(site), budget + held)),
+            budget + held,
             approach.as_ref().map_or(self.clicks, |a| a.clicks),
-            install,
-            goal,
         );
-        if let Some(plan) = &allocation {
+        if let Some(plan) = &planned {
             consumed_removals.extend(plan.trashes());
         }
-        let mut emergency = self.reactive_route(install, allocation.as_ref());
+        let mut emergency = self.reactive_route(install, planned.as_ref());
         let mut projected_tags = self.view.runner.tags;
         let mut slid = false;
         let mut pass_hit = false;
         let passed = tolls::passing(self.server(site));
-        for (position, (ice, skip, dormant)) in encounters.enumerate() {
+        for (position, (ice, skip, dormant)) in encounters.clone().enumerate() {
             if passed > 0 {
                 budget -= passed;
                 drained += passed;
@@ -1615,7 +1628,7 @@ impl Seat<'_> {
             let grants = self.encounter_rows(ice, site, grip.max(0) as usize, projected_tags);
             let ice = grants.as_ref().unwrap_or(ice);
             let allocation = if grants.is_none() {
-                allocation.as_ref()
+                planned.as_ref()
             } else {
                 None
             };
@@ -1954,13 +1967,40 @@ impl Seat<'_> {
             // restricted breaker funds and any unbroken-row triggers.
             if let Some(fee) = tolls::row_tolls(&ice.subs)
                 && fee <= budget
-                && quote.is_none_or(|paid| fee < paid || fee == paid && cards > 0)
+                && (quote.is_none_or(|paid| fee < paid || fee == paid && cards > 0)
+                    || cards > 0
+                        && carried.is_none()
+                        && activation.as_ref().is_some_and(|(bill, _, _)| {
+                            let wallet = BreakWallet {
+                                cash: budget - temporary,
+                                temporary,
+                                held,
+                                grip,
+                                clicks: approach.as_ref().map_or(self.clicks, |e| e.clicks),
+                            };
+                            self.toll_saves_grip(self.server(site), ice, wallet, *bill, cards, fee)
+                        }))
             {
                 budget -= fee;
                 if let Some(entry) = &mut approach {
                     entry.cash = entry.cash.min(budget);
                 } else {
                     penalty += 40 * fee;
+                }
+                // Paying the outer toll releases cards reserved for
+                // its break. No activations have consumed counters yet.
+                if position == 0 && cards > 0 && self.level == ARCHITECT {
+                    planned = allocate(
+                        1,
+                        grip,
+                        budget + held,
+                        approach.as_ref().map_or(self.clicks, |a| a.clicks),
+                    );
+                    consumed_removals.clear();
+                    if let Some(plan) = &planned {
+                        consumed_removals.extend(plan.trashes());
+                    }
+                    emergency = self.reactive_route(install, planned.as_ref());
                 }
                 continue;
             }

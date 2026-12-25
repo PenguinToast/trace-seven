@@ -438,7 +438,15 @@ impl Seat<'_> {
                     if i == 0 {
                         t.price
                     } else {
-                        t.price.max(i64::from(t.id.card().cost.unwrap_or(0)))
+                        // The first install can consume both a temporary
+                        // price reduction and the same restricted funds.
+                        let gross =
+                            (t.price + t.committed).max(i64::from(t.id.card().cost.unwrap_or(0)));
+                        if t.committed == 0 {
+                            gross
+                        } else {
+                            self.install_payment(t.id, gross, None, kit[0].committed).0
+                        }
                     }
                 })
                 .sum::<i64>();

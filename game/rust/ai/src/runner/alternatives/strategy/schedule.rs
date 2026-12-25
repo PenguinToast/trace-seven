@@ -43,7 +43,7 @@ struct Schedule<'a> {
     model: &'a Pressure,
     time: &'a Timeline<'a>,
     live: &'a Path,
-    upgrade: Option<&'a Path>,
+    upgrade: Option<(&'a Path, i64)>,
     draw: bool,
     wait: bool,
     limit: i64,
@@ -273,13 +273,13 @@ impl Schedule<'_> {
                 }
             }
         }
-        if let Some(path) = self.upgrade
+        if let Some((path, purchase)) = self.upgrade
             && !at.bank.used(INSTALL)
             && at.grip >= path.tool.as_ref().unwrap().grip
             && (t > 0 || !self.wait)
             && let Some(paid) = self
                 .time
-                .pay(at.bank, 1, path.tool.as_ref().unwrap().install)
+                .pay(at.bank, 1, purchase)
                 .and_then(|b| b.once(INSTALL))
         {
             best = best.max(self.continue_from(State {
@@ -292,7 +292,7 @@ impl Schedule<'_> {
             return best;
         }
         let path = if at.bank.used(INSTALL) {
-            self.upgrade.unwrap()
+            self.upgrade.unwrap().0
         } else {
             self.live
         };
@@ -344,13 +344,14 @@ impl Schedule<'_> {
                     } else {
                         planning::Spend::default()
                     };
-                    let fee = theft.credits;
+                    let passage = crate::accounts::run_charge(cap, lane.grant);
+                    let fee = crate::accounts::run_charge(theft.credits, passage.left).pool;
                     // Buy any missing cover before the attack. The
                     // post-steal defense can use only the draws left.
                     let Some(after) = after.fill(theft.cards) else {
                         continue;
                     };
-                    let price = lane.cost + cap + (fee - income).max(0) + at.first.0;
+                    let price = lane.cost + passage.pool + (fee - income).max(0) + at.first.0;
                     let Some(bank) =
                         self.time
                             .pay(after.bank, lane.actions + at.first.1 + theft.clicks, price)
@@ -538,7 +539,12 @@ impl Pressure {
                 if !held && (drawn + extra == 0 || tool.stack == 0) {
                     continue;
                 }
-                schedule.upgrade = Some(p);
+                let purchase = if s.projected_install.is_none() && s.spent_rig.is_empty() {
+                    tool.debit
+                } else {
+                    tool.install
+                };
+                schedule.upgrade = Some((p, purchase));
                 schedule.wait = !held && extra > 0;
                 let v = schedule.start(start, visit);
                 if held {

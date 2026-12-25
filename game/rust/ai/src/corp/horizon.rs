@@ -91,10 +91,23 @@ struct Commitment {
     delta: i64,
     earned: i64,
     hosted: i64,
+    /// Remaining grant for this probe's theft only, never the next room.
+    temporary: i64,
     event: Option<PrintId>,
 }
 
 impl Commitment {
+    fn passage(toll: i64, grant: i64, accounts: i64) -> Self {
+        let charge = crate::accounts::run_charge(toll, grant);
+        let hosted = accounts.min(charge.pool);
+        Self {
+            delta: hosted - charge.pool,
+            hosted,
+            temporary: charge.left,
+            ..Default::default()
+        }
+    }
+
     fn clicks(clicks: i64) -> Self {
         Self {
             clicks,
@@ -431,6 +444,7 @@ impl Seat<'_> {
                     0
                 })
             .max(0);
+            let price = self.install_payment(id, price, None, 0).0;
             if hosted {
                 // One prospective card can be attached to only one layer.
                 // Its host and subtype changes must enable the *same* route.

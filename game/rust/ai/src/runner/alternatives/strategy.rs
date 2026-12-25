@@ -15,6 +15,7 @@ struct Guard {
 struct Tool {
     id: PrintId,
     install: i64,
+    debit: i64,
     grip: i64,
     stack: usize,
 }
@@ -23,6 +24,7 @@ struct Tool {
 struct Lane {
     width: usize,
     cost: i64,
+    grant: i64,
     actions: i64,
     income: i64,
     // One-time bonuses and virus growth before the next purge.
@@ -199,6 +201,7 @@ impl Pressure {
             let tool = Tool {
                 id,
                 install,
+                debit: s.install_payment(id, install, None, 0).0,
                 grip: 1 + s.install_damage(id),
                 stack: usize::from(*stack.get(&id).unwrap_or(&0)),
             };

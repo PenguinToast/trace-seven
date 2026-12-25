@@ -379,6 +379,7 @@ impl Lane {
                 }
             }
         }
+        let passage = crate::accounts::run_charge(pass.credits, s.view.corp.bad_pub);
         Some(Self {
             once,
             tagged: if rd || site.id == "hq" {
@@ -396,7 +397,8 @@ impl Lane {
             next_rd,
             income: s.successful_run_income(&site.id),
             width,
-            cost: entry + (pass.credits - s.view.corp.bad_pub).max(0),
+            cost: entry + passage.pool,
+            grant: passage.left,
             actions: pass.clicks + extra,
             tolls,
         })

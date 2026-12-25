@@ -276,8 +276,10 @@ impl Seat<'_> {
             86
         } else if d.modifiers.contains(&Modifier::HostIce)
             && a.id.is_some_and(|id| {
-                let bank = self.credits - i64::from(card.cost.unwrap_or_default());
-                bank >= 0 && self.host_investment(id, bank).is_some()
+                let fee = i64::from(card.cost.unwrap_or_default());
+                let bank = self.credits - self.install_payment(id, fee, None, 0).0;
+                (self.view.run.is_none() || self.pays_with_grip(a))
+                    && self.retained_host(id, bank).is_some()
             })
         {
             // A copy on another ice cannot cover this host. Retain it

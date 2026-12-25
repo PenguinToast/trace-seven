@@ -576,6 +576,25 @@ fn installment_from_a_companion_keeps_the_pool_for_the_encounter() {
         let purchase = v.offers.iter().find(|a| a.id == Some(breaker)).unwrap();
         assert_eq!(s.install_debit(purchase, breaker), 2 - balance);
         assert_eq!(s.install_accounts(id("dr_nuka_vrolyck").unwrap(), None), 0);
+        let reaches_now = |seat: &Seat<'_>| {
+            let room = seat.server("remote1");
+            seat.contest_timing(room, &room.root[0], seat.balances())
+                .unwrap()
+                .contest
+                == Some(0)
+        };
+        assert_eq!(reaches_now(&s), balance == 2);
+        let mut answering = p.game.clone();
+        answering.side = Corp;
+        let corp = answering.observe(Corp, &[]).unwrap();
+        let mut public = Memory::default();
+        let ctx = Context {
+            level: ARCHITECT,
+            ..Default::default()
+        };
+        assert!(!reaches_now(&Seat::new(&corp, &public, ctx)));
+        public.knowledge.remember_public(&[], &["corroder"]);
+        assert_eq!(reaches_now(&Seat::new(&corp, &public, ctx)), balance == 2);
         if balance == 2 {
             assert_eq!(p.step().id, Some(breaker));
             settle(&mut p);

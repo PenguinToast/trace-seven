@@ -1474,7 +1474,7 @@ impl Seat<'_> {
         let full = if c.kind == Kind::Program {
             self.program_install_price(id, 0, None, None)?.0
         } else {
-            (i64::from(c.cost?) - self.install_accounts(id, None)).max(0)
+            self.install_payment(id, i64::from(c.cost?), None, 0).0
         };
         let price = (full - i64::from(discount)).max(0) + fee;
         if price > self.credits {

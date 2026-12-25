@@ -109,12 +109,31 @@ impl Seat<'_> {
             (id, target.counters.advancement),
             prizes::SiteTax::forecast(site, w.corp),
         )?;
-        let use_hand = !self.corp() && w.grip >= self.hand.len() as i64;
+        // The same deadline applies from both seats. The Corp may
+        // only rely on still-located public reveals. A projected
+        // random loss invalidates certainty about a particular copy.
+        let public;
+        let held: &[Seen] = if self.corp() && w.grip >= r.hand_size as i64 {
+            public = self
+                .memory
+                .known_hand()
+                .iter()
+                .map(|&id| Seen {
+                    id: Some(id),
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>();
+            &public
+        } else if !self.corp() && w.grip >= self.hand.len() as i64 {
+            self.hand
+        } else {
+            &[]
+        };
         let mut lines = Vec::new();
         if let Some(pass) = self.return_crossing(site) {
             lines.push((pass, 0, 0));
         }
-        if use_hand && !site.ice.is_empty() {
+        if !held.is_empty() && !site.ice.is_empty() {
             let freed: i64 = self
                 .view
                 .rig
@@ -128,7 +147,7 @@ impl Seat<'_> {
                     .projected_install
                     .and_then(|p| p.id)
                     .map_or(0, |id| self.install_memory(id));
-            for tool in self.hand.iter().filter(|p| {
+            for tool in held.iter().filter(|p| {
                 BreakGoal::Access.allows(p) && rules(*p).is_some_and(|d| d.breaker.is_some())
             }) {
                 let Some(id) = tool.id else {
@@ -145,7 +164,15 @@ impl Seat<'_> {
                     .price_layers(site, Some(tool), true, &mut pass)
                     .is_some()
                 {
-                    lines.push((pass, 1, i64::from(id.card().cost.unwrap_or_default())));
+                    let fee = i64::from(id.card().cost.unwrap_or_default());
+                    // A preceding install may have exhausted the same
+                    // sponsor. Do not reuse it without a spend ledger.
+                    let price = if self.projected_install.is_none() {
+                        self.install_payment(id, fee, None, 0).0
+                    } else {
+                        fee
+                    };
+                    lines.push((pass, 1, price));
                 }
             }
         }
@@ -158,10 +185,8 @@ impl Seat<'_> {
         } else {
             0
         };
-        let events: Vec<_> = self
-            .hand
+        let events: Vec<_> = held
             .iter()
-            .filter(|_| use_hand)
             .filter_map(|p| economy::Income::from_print(p.id?, None))
             .filter(|e| e.credits - e.cost > e.clicks && e.draw == 0)
             .collect();
@@ -184,10 +209,9 @@ impl Seat<'_> {
                 if run > available {
                     return false;
                 }
-                let price = install
-                    + entry
-                    + (pass.credits + (due.credits - success).max(0) - self.view.corp.bad_pub)
-                        .max(0);
+                let passage = crate::accounts::run_charge(pass.credits, self.view.corp.bad_pub);
+                let steal = crate::accounts::run_charge(due.credits, passage.left);
+                let price = install + entry + passage.pool + (steal.pool - success).max(0);
                 let grip = if turn == 0 {
                     w.grip
                 } else {

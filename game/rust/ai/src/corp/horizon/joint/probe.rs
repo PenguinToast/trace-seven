@@ -21,19 +21,21 @@ impl Seat<'_> {
             // the smaller debit of one with the speed of the other.
             g.passages()
                 .filter_map(|(spent, toll)| {
-                    let due = (toll.ceil() as i64 - self.view.corp.bad_pub - grant).max(0);
-                    let hosted = self.runner_accounts(site).ordinary.min(due);
-                    let debit = price + due - hosted;
+                    let path = Commitment::passage(
+                        toll.ceil() as i64,
+                        self.view.corp.bad_pub + grant,
+                        self.runner_accounts(site).ordinary,
+                    );
+                    let debit = price - path.delta;
                     let duration = 1 + extra + spent;
                     let free = income.draw_limit(debit, duration)? as i64;
                     let earned = clicks - duration - free;
                     Some(Commitment {
-                        cards: 0,
                         clicks: duration + earned,
                         delta: -debit,
                         earned,
-                        hosted,
                         event,
+                        ..path
                     })
                 })
                 .min_by_key(|c| (c.clicks, -c.delta, c.hosted))
@@ -73,8 +75,9 @@ impl Seat<'_> {
             clicks,
             usize::from(self.view.active.is_corp()),
         );
-        let wages = (0..=if live { 0 } else { spare })
-            .find(|&n| receipts.bank(path.earned + n) >= cost.credits)?;
+        let fee = crate::accounts::run_charge(cost.credits, path.temporary).pool;
+        let wages =
+            (0..=if live { 0 } else { spare }).find(|&n| receipts.bank(path.earned + n) >= fee)?;
         let prepared = Commitment {
             clicks: path.clicks + wages,
             earned: path.earned + wages,
@@ -82,7 +85,8 @@ impl Seat<'_> {
         };
         let hit = Commitment {
             clicks: prepared.clicks + cost.clicks,
-            delta: prepared.delta - cost.credits,
+            delta: prepared.delta - fee,
+            temporary: 0,
             cards: cost.cards,
             ..prepared
         };
@@ -222,6 +226,19 @@ mod tests {
         };
         assert_eq!(s.lane_reply(score, 0, 0, target, 0, miss), 1.);
         assert_eq!(s.lane_reply(score, 0, 0, target, 0, hit), 0.);
+
+        // One credit of the grant pays Ice Wall. One more pays part
+        // of the contract. It cannot be spent again in the remote.
+        let mut v = t.observe();
+        v.corp.bad_pub = 2;
+        let s = crate::Seat::new(&v, &t.memory, t.context());
+        let hq = s.server("hq");
+        let crossing = s
+            .probe_commitment(hq, Layer::Current, 0, s.guard(hq, 0))
+            .unwrap();
+        let (_, hit) = s.probe_theft(crossing, fee, true).unwrap();
+        assert_eq!((hit.delta, hit.clicks, hit.temporary), (-3, 1, 0));
+        assert_eq!(s.lane_reply(score, 0, 0, target, 0, hit), 1.);
     }
 
     #[test]

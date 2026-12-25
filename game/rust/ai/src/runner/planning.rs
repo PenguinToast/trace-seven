@@ -632,15 +632,15 @@ impl Seat<'_> {
         }
         for (price, clicks) in site_tolls(run.server) {
             let paid = spend.credits - run.prize.spend.credits;
-            let hosted = (self.view.corp.bad_pub - paid).max(0);
-            let cash = self.credits - cost(offer) - (paid - self.view.corp.bad_pub).max(0);
+            let charge = crate::accounts::run_charge(paid, self.view.corp.bad_pub);
+            let cash = self.credits - cost(offer) - charge.pool;
             if self.pay_approach_toll(
                 run.server,
                 price,
                 clicks,
                 self.clicks - spend.clicks + run.prize.spend.clicks,
                 cash,
-                hosted,
+                charge.left,
             ) {
                 spend.credits += price;
             } else {

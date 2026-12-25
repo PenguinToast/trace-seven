@@ -165,6 +165,87 @@ impl Seat<'_> {
         Some(w)
     }
 
+    /// Compare two ways through an optional stop. Only the break can
+    /// use program credits. Reuse the inner approach and steal quote
+    /// before pricing the permanent cash saved by discarding cards.
+    pub(super) fn toll_saves_grip(
+        &self,
+        site: &Server,
+        ice: &Seen,
+        wallet: BreakWallet,
+        bill: LayerCost,
+        cards: i64,
+        fee: i64,
+    ) -> bool {
+        use trace7_rules::cards::ice::Penalty;
+        if self.level != ARCHITECT
+            || self.corp()
+            || cards == 0
+            || !ice.subs.iter().filter(|r| r.unresolved()).all(|r| {
+                matches!(
+                    r.passage,
+                    Passage::PayOr {
+                        penalty: Penalty::EndRun,
+                        ..
+                    } | Passage::Dormant
+                )
+            })
+            || self.encounter_funds(ice, &site.id, None).unbroken > 0
+            || self
+                .view
+                .run
+                .as_ref()
+                .is_some_and(|r| r.no_spend || r.temporary || r.no_access || r.no_steal)
+        {
+            return false;
+        }
+        let Some(slot) = site.ice.iter().position(|p| p.uid == ice.uid) else {
+            return false;
+        };
+        let inner = &site.ice[..slot];
+        if inner.iter().any(|p| !p.rezzed) {
+            return false;
+        }
+        let steal = self.known_steal_cost(site).unwrap_or_default();
+        let finish = |price: LayerCost, lost| {
+            let mut w = wallet;
+            price.pay_from(&mut w.cash, &mut w.temporary, &mut w.held)?;
+            w.grip -= lost;
+            self.float_finish(site, inner, w, steal)
+        };
+        let Some(toll) = finish(LayerCost::paid().with_pool(fee), 0) else {
+            return false;
+        };
+        let Some(broken) = finish(bill, cards) else {
+            return true;
+        };
+        let saved = broken.cash - toll.cash;
+        let preserved = toll.grip - broken.grip;
+        preserved > 0
+            && (saved <= 0
+                || self
+                    .trade_price(site, broken, 0, preserved, Some(saved))
+                    .is_none())
+    }
+
+    /// Decline the break now. Re-evaluate the actual payment prompt
+    /// when the row resolves, including any intervening changes.
+    pub(super) fn let_toll_fire(&self) -> Option<usize> {
+        if self.level != ARCHITECT || self.view.phase != "encounter-ice" {
+            return None;
+        }
+        let run = self.view.run.as_ref()?;
+        let ice = run.ice.as_ref()?;
+        let fee = tolls::row_tolls(&ice.subs)?;
+        let pay = self.encounter_payment(ice, BreakGoal::Access)?;
+        let site = self.server(&run.server);
+        let bill = LayerCost::activations(pay.credits, pay.ordinary);
+        if !self.toll_saves_grip(site, ice, self.encounter_wallet(site), bill, pay.grip, fee) {
+            return None;
+        }
+        self.view.offers.iter().position(|a| a.kind == "continue")
+    }
+
     fn compare_subset(
         &self,
         site: &Server,

@@ -148,6 +148,7 @@ impl Seat<'_> {
             || site.ice.len() != 1
             || run.source.is_some()
             || run.no_access
+            || run.no_spend
             || run.no_steal
             || site.id == "hq" && self.hq_income()
             || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
@@ -174,13 +175,12 @@ impl Seat<'_> {
             },
             removed: 0,
         };
-        let off_bank = (self.runner_funds(site).ordinary - self.view.runner.credits).max(0);
         let probe = Probe {
             price,
             through: if denial { 0. } else { 1. },
             crossing: Some(Commitment {
-                delta: -(toll - off_bank).max(0),
-                ..Commitment::clicks((self.runner_turn_clicks() - self.view.runner.clicks).max(0))
+                clicks: (self.runner_turn_clicks() - self.view.runner.clicks).max(0),
+                ..Commitment::passage(toll, run.credits, self.runner_accounts(site).ordinary)
             }),
             repeated: (0, 0),
         };

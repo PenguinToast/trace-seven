@@ -265,6 +265,14 @@ also replace today's wage with a larger withdrawal.
   limited to one point in either direction.
 
 Both seats use the same [cost and value of an agenda](ai/src/plans/goal.rs).
+Split passage and theft against a single [run grant](ai/src/accounts.rs).
+Only the remainder after reaching the prize can pay for it. Success
+income arrives after passage. An unused grant expires on exit and
+bad publicity supplies a fresh grant on the next run. A mandatory
+installation competes for cash before the run and uses only eligible
+sponsors. Reserve prior sponsor spending when buying two tools.
+If a changed rig leaves the source uncertain, the longer schedule
+quotes the next installation without the sponsor.
 Pay access damage before a steal and apply retaliation only if play
 continues. The joint forecasts conservatively reserve cards for retaliation
 without assuming reusable prevention. Runner continuations try each distinct
@@ -1046,6 +1054,11 @@ as for discarding. Recognize an unlabeled interface payment only
 when the focused breaker has a printed grip cost and all eligible
 choices are physical cards in hand. A staged multi-card payment
 compares the copies still available in the menu.
+The same attachment forecast can preserve an affordable tool that
+immediately removes a visible guard after the run. Compare a toll
+with a card-funded break through the remaining known ice and theft
+before deciding to let the row fire. Paying the outer toll frees
+cards reserved for its break. Reallocate those cards to inner ice.
 
 [Runner tradeoffs](ai/src/runner/tradeoffs.rs) price a delayed purchase
 through the end of the next Runner turn. A held income event or a breaker
@@ -1061,8 +1074,9 @@ funded score with the earliest affordable contest, including the needed
 clicks, grip and time to clear a dangerous tag. Hard uses this comparison
 on discretionary central runs, certain exits after a reveal, break
 subsets, trash payments, bids and the Corp's choice to rez elsewhere.
-The Corp considers the Runner saving their money by retreating. Each
-seat knows its own hand. An advanced unknown single root is weighted
+The Corp considers the Runner saving their money by retreating. Use
+still-located public reveals for a specific card in the other hand.
+A projected random loss invalidates that certainty. An advanced unknown single root is weighted
 over remaining listed agendas and the public probability of an agenda.
 
 The forecast holds defenses fixed, skips unrezzed ice and approach

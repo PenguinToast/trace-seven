@@ -23,6 +23,20 @@ pub(crate) struct RunnerAccounts {
     pub program: i64,
 }
 
+/// Split an eligible payment. Carry the unused grant forward only
+/// inside this run. Entry fees and installations precede the grant.
+pub(crate) struct RunCharge {
+    pub pool: i64,
+    pub left: i64,
+}
+
+pub(crate) fn run_charge(fee: i64, grant: i64) -> RunCharge {
+    RunCharge {
+        pool: (fee - grant).max(0),
+        left: (grant - fee).max(0),
+    }
+}
+
 impl Seat<'_> {
     /// Only event-specific balances reduce the price before a run.
     /// They cannot also pay for entry, breaking or stealing. Quote
@@ -63,13 +77,24 @@ impl Seat<'_> {
             previous.is_none() && !p.used.first().copied().unwrap_or(false)
         });
         let due = (i64::from(id.card().cost?) - discount - rebate).max(0);
-        let used = previous.unwrap_or_default();
-        if due == 0 {
-            return Some((due, used));
+        Some(self.install_payment(id, due, retired, previous.unwrap_or_default()))
+    }
+
+    /// Portion of a quoted purchase due from the pool and total
+    /// installation funds committed so far. Reserve earlier payments
+    /// against every eligible source if we cannot identify which paid.
+    pub(crate) fn install_payment(
+        &self,
+        id: PrintId,
+        due: i64,
+        retired: Option<&Seen>,
+        used: i64,
+    ) -> (i64, i64) {
+        if due <= 0 {
+            return (0, used);
         }
-        let funds = self.install_accounts(id, retired);
-        let paid = (funds - used).clamp(0, due);
-        Some((due - paid, used + paid))
+        let paid = (self.install_accounts(id, retired) - used).clamp(0, due);
+        (due - paid, used + paid)
     }
 
     /// Dedicated installation balances cannot also pay for the approach.

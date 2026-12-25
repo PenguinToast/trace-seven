@@ -53,7 +53,6 @@ impl Seat<'_> {
             };
             if spend != crate::plans::budget::Spend::default() {
                 if width != 1
-                    || self.view.corp.bad_pub > 0
                     || !site.root.is_empty()
                     || self.runner_accounts(site).ordinary > 0
                     || spend.cards > 0 && self.net_guard(spend.cards) > 0
