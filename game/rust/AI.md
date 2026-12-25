@@ -398,13 +398,17 @@ payment only in the successful branch.
   Value a defensive investment by the attack it prevents, the
   scoring window it gives up and the future use of that installation.
   Putting the same ice on a different server changes future coverage,
-  so each location keeps its own development value. A receipt that
-  funds an existing defense leaves the proposed installation available
-  later. Compare that use of money on equal terms with protecting a
-  central, taxing thefts or shielding a staged agenda. The receipt must
-  reduce exposure even if we keep the current hand and leave the click
-  unused instead. A plan that depends on a second purchase must also
-  improve on buying that second card on its own.
+  so each location keeps its own development value. Keeping a card
+  in HQ can reduce the chance of a steal. Price that benefit on the
+  actual hand remaining after the play and any required discard.
+
+  A receipt can also fund a defense already on the table, leaving
+  the proposed card available for later. Compare that use of money
+  on equal terms with protecting a central, taxing thefts or shielding
+  a staged agenda. Only the reduction in exposure beyond keeping the
+  same hand and leaving a click unused counts toward funding. Take the
+  better of the two estimates for the receipt. A plan that depends on
+  a second purchase must improve on buying that second card on its own.
 
   For each resulting board, the [Runner reply](ai/src/corp/breach/split/replies.rs)
   compares staying home, repeat accesses and two different destinations.

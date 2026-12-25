@@ -474,11 +474,6 @@ impl Seat<'_> {
         let Some(baseline) = plans_by_action[base] else {
             return;
         };
-        // Money can defend the board by switching on an existing
-        // purchase. Its blank-hand income rank misses that use.
-        // Price holding the click empty, keeping the same HQ. Earning
-        // a credit must buy a concrete improvement over that position,
-        // not merely keep a blank in hand to dilute an HQ sample.
         let mut hold = None;
         let financing = steps[base].protects_existing_target(self);
         for (k, (p, risk)) in steps.iter().zip(plans_by_action).enumerate() {
@@ -494,29 +489,28 @@ impl Seat<'_> {
             let alone = singles[k].map_or(0., |s| s.gain(baseline));
             let gain = risk.gain(baseline);
             let paired = continuation[k].map_or(0., |other| gain.min(risk.gain(other)));
-            let alone = if !p.defense() && alone > 0. {
-                let held = *hold.get_or_insert_with(|| {
-                    self.setup_reply(&mut view, &[], Budget::new(self.credits, self.clicks - 1))
-                });
-                alone.min(singles[k].unwrap().gain(held))
-            } else {
-                alone
-            };
             let delta = paired.max(alone);
             if delta <= 0. {
                 continue;
             }
-            // Funding a stop delays installation but leaves the
-            // same card and location available. Buying another card
-            // or putting that copy elsewhere changes future coverage.
-            // Retain each such investment's own development value.
-            let basis = if financing && !p.defense() && alone >= paired {
-                incumbent
-            } else {
-                i
-            };
-            let value = (grade(ranks[basis]) + delta).min(0.95);
-            plans.add(i, Value::new(value).immediate(grade(ranks[i])));
+            // Each investment retains its own future coverage. Even
+            // keeping a card in HQ can reduce the risk of a steal.
+            let raw = grade(ranks[i]);
+            let mut value = raw + delta;
+            // Money can also activate a defense already on the table.
+            // That alternative delays the installation and preserves
+            // its location. Award only the improvement that survives
+            // comparison with keeping the same hand for no income.
+            if financing && !p.defense() && alone > 0. {
+                let held = *hold.get_or_insert_with(|| {
+                    self.setup_reply(&mut view, &[], Budget::new(self.credits, self.clicks - 1))
+                });
+                let funded = alone.min(singles[k].unwrap().gain(held));
+                if funded > 0. {
+                    value = value.max(grade(ranks[incumbent]) + funded);
+                }
+            }
+            plans.add(i, Value::new(value.min(0.95)).immediate(raw));
         }
     }
 }
