@@ -93,24 +93,7 @@ impl Seat<'_> {
         if self.net_guard(1) > 0 || self.net_prevention(1, true) > 0 || self.meat_shield() > 0 {
             return None;
         }
-        // return_crossing excludes consumable breakers. A credit quote can
-        // still depend on one subtype change, a discard pump or a required
-        // stealth payment. Keep open rooms, but never repeat that quote.
-        let variable_breaks = r.active_identity.and_then(definition).is_some_and(|d| {
-            d.modifiers
-                .iter()
-                .any(|m| matches!(m, Modifier::FirstEncounterSubtype(_)))
-        }) || self.rig().filter_map(rules).any(|d| {
-            d.breaker.is_some()
-                && (d.encounter_subtype_fee.is_some()
-                    || d.alternate_break.is_some()
-                    || d.modifiers
-                        .iter()
-                        .any(|m| matches!(m, Modifier::StealthPump(_)))
-                    || d.abilities
-                        .iter()
-                        .any(|a| matches!(a.cost, Cost::TrashGrip) || a.stealth_break().is_some()))
-        });
+        let variable_breaks = self.variable_crossing();
         let mut rooms = Vec::new();
         let mut awards = Vec::new();
         let mut urgent = 0u8;
@@ -259,6 +242,7 @@ impl Seat<'_> {
                     ..w
                 },
                 0,
+                0,
                 true,
                 threat,
                 false,
@@ -266,13 +250,31 @@ impl Seat<'_> {
         {
             return None;
         }
-        let lost = self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(Visible::print)
-            .flat_map(|id| effects(id, Event::TurnStarted))
-            .filter(|e| matches!(e, Effect::LoseClick))
-            .count();
-        Some(4 - lost as i64)
+        Some(self.runner_turn_clicks())
+    }
+    pub(super) fn variable_crossing(&self) -> bool {
+        // return_crossing excludes consumable breakers. A credit quote can
+        // still depend on one subtype change, a discard pump or a required
+        // stealth payment. Keep open rooms, but never repeat that quote.
+        self.view
+            .runner
+            .active_identity
+            .and_then(definition)
+            .is_some_and(|d| {
+                d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::FirstEncounterSubtype(_)))
+            })
+            || self.rig().filter_map(rules).any(|d| {
+                d.breaker.is_some()
+                    && (d.encounter_subtype_fee.is_some()
+                        || d.alternate_break.is_some()
+                        || d.modifiers
+                            .iter()
+                            .any(|m| matches!(m, Modifier::StealthPump(_)))
+                        || d.abilities.iter().any(|a| {
+                            matches!(a.cost, Cost::TrashGrip) || a.stealth_break().is_some()
+                        }))
+            })
     }
 }

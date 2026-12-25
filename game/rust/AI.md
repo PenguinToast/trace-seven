@@ -160,6 +160,67 @@ compare funding existing defenses with buying another layer. Check
 whether the Runner could still contest that objective with its
 visible tools. Budget rezzes and advances from the same pool.
 
+In fixed Hard Skirmish, both seats can compare plans before locating
+enough agendas to win. Keep three questions separate.
+
+1. [When can a player pay?](ai/src/plans/window.rs) Reserve actions
+   for installation, passage, scoring and access. Spare clicks can earn
+   credits or draw cards. Reprice automatic income, finite sources and
+   visible click losses at each turn start. A known profitable operation
+   can fund a Corp reply if its initial price fits. The same budget is
+   used to forecast a staged score. A later window starts with the
+   original inventory, so only the increase is new income.
+2. [Which answers can arrive in time?](ai/src/corp/horizon/answers.rs)
+   A costly answer may expire a draw earlier than a cheap one. For a
+   single-card answer, count each eligible copy once at its latest
+   affordable draw. The hidden hand and draws are one ordered sample
+   without replacement. For overlapping combinations of a tool and
+   funding, take the strongest supported lower bound.
+3. [What would winning the prize change?](ai/src/plans/goal.rs)
+   Remove scored, removed and contested copies from the registered
+   agenda supply. Use each seat's award on each remaining print.
+   Count how many additional successful scores or steals this prize
+   saves on average, using equally likely subsets of the other
+   positive prizes. Express the difference in points of an average
+   prize. For example, if all other agendas give two, the first point
+   toward seven saves a whole contest. Going from six needed to five
+   saves none. Use actual points for terminal checks and when the pool
+   cannot support this estimate. The calculation stops at the goal
+   and caches identical award pairs. It estimates progress conditional
+   on captures. It does not predict win probability, the split of
+   future prizes between players, or how long a contest takes.
+
+Use these estimates in the ordinary comparison of legal actions.
+
+* The [Corp](ai/src/corp/horizon/lane.rs) compares two preparations
+  of a scoring remote, starting from up to two held agenda profiles
+  or a possible next mandatory draw. Quote the other seat's answers
+  after earlier turns spent earning, drawing or splitting those
+  actions. Keep an agenda in HQ when a protected fast score is
+  available. For [bare centrals](ai/src/corp/horizon/central.rs)
+  compare the first guard's immediate denial, then a delayed attack
+  if the guards tie. To switch destinations with one click left
+  requires a full estimate of the originally protected prizes.
+* The [Runner](ai/src/runner/alternatives/strategy.rs) reuses prices
+  for the rig and up to five held or drawable tools. Compare the
+  [seven attack schedules](ai/src/runner/alternatives/strategy/schedule.rs)
+  over this turn and the next two. Budget one installation, an
+  optional future draw and a fee for each attack. Count fresh R&D
+  positions once as mandatory draws advance the top. A filtered
+  draw sees more cards than it adds to the grip. Estimate when the
+  Corp can install and rez one new stopper, or activate a single
+  identified guard. If the Corp has already chosen among several
+  possible hidden guards, leave the attack to the tactical forecast.
+  Each offer receives only its change from the unspent position,
+  limited to one point in either direction.
+
+Recompute after every observed action. The short schedules include
+only a few replies and omit many triggered effects, optional draws,
+reshuffles and multi-card combinations. The longer estimate retains
+the agenda distribution and score deficits without assuming that
+today's ice, rig or income persists to game end. Neither estimate
+certifies an outcome.
+
 When enough distinct agendas are known, both seats can
 [chain paid outcomes to the point goal](ai/src/plans/chain.rs).
 Each step starts with the previous step's turn, bank, clicks, points

@@ -48,10 +48,11 @@ impl Group {
 pub(super) struct Answers {
     events: Vec<Funding>,
     groups: [Group; 4],
+    last: [usize; 4],
 }
 
 impl Answers {
-    pub(super) fn new(seat: &Seat<'_>, list: &List, room: &Server) -> Self {
+    pub(super) fn new(seat: &Seat<'_>, list: &List, room: &Server, change: Layer<'_>) -> Self {
         let mut events = Vec::new();
         for &id in list.keys().filter(|id| id.card().kind == Kind::Event) {
             let Some(d) = definition(id) else {
@@ -59,9 +60,13 @@ impl Answers {
             };
             let (gain, setup) = if let Some(step) = d.play_runs().next()
                 && step.run.credits > 0
-                && (matches!(step.run.target, Target::Any | Target::Remote)
-                    || step.run.target == Target::Protected && !room.ice.is_empty())
-            {
+                && match step.run.target {
+                    Target::Any => true,
+                    Target::Remote => remote(room),
+                    Target::Protected => change.layers(room).next().is_some(),
+                    Target::WithUnrezzedIce => change.layers(room).any(|p| !p.rezzed),
+                    target => crate::runs::attacks(target, &room.id),
+                } {
                 (i64::from(step.run.credits), 0)
             } else if let [Effect::Gain(n)] = d.play
                 && d.pay_extra.is_empty()
@@ -91,7 +96,11 @@ impl Answers {
             paired: vec![0; events.len()],
             solo_events: vec![false; events.len()],
         });
-        Self { events, groups }
+        Self {
+            events,
+            groups,
+            last: [0; 4],
+        }
     }
 
     // Return true if all the required cards are known to be held.
@@ -181,6 +190,7 @@ impl Answers {
     ) -> bool {
         let install = i64::from(tool.is_some() && (!program || !attack.install_during_run));
         let copies = tool.unwrap_or(0);
+        let mut last = None;
         for (draws, group) in self.groups.iter_mut().enumerate().take(1 + attack.draws) {
             let setup = draws as i64 + install;
             let grip = attack.grip + draws as i64 - i64::from(tool.is_some());
@@ -192,6 +202,7 @@ impl Answers {
                     return true;
                 }
                 group.singles += copies;
+                last = Some(draws);
                 continue;
             }
             for (i, event) in self.events.iter().enumerate() {
@@ -218,6 +229,7 @@ impl Answers {
                         return true;
                     }
                     group.singles += copies;
+                    last = Some(draws);
                     break;
                 } else if copies == 0 {
                     group.solo_events[i] = true;
@@ -225,6 +237,9 @@ impl Answers {
                     group.paired[i] += copies;
                 }
             }
+        }
+        if let Some(at) = last {
+            self.last[at] += copies;
         }
         false
     }
@@ -234,12 +249,27 @@ impl Answers {
     }
 
     pub(super) fn risk(&self, pool: usize, seen: usize) -> f64 {
+        // A Runner can stop drawing early if an expensive breaker
+        // arrives. If it doesn't, they can keep looking for a cheaper
+        // answer. Count each copy once, at its latest payable draw.
+        let mut deadlines = self.last;
+        for (i, event) in self.events.iter().enumerate() {
+            if let Some(last) = self.groups.iter().rposition(|g| g.solo_events[i]) {
+                deadlines[last] += event.copies;
+            }
+        }
+        let mut singles = crate::plans::window::Chances::new(pool);
+        for (draws, copies) in deadlines.into_iter().enumerate() {
+            singles.add(copies, seen + draws);
+        }
+        // Pairs and singles can use the same physical cards. Take the
+        // strongest lower bound without assuming independent samples.
         self.groups
             .iter()
             .enumerate()
             .take(1 + pool.saturating_sub(seen))
             .map(|(draws, group)| group.chance(&self.events, pool, seen + draws))
-            .fold(0., f64::max)
+            .fold(singles.hit(), f64::max)
     }
 }
 

@@ -302,3 +302,83 @@ fn a_remembered_top_closes_a_remote_line_only_before_the_draw() {
     let s = Seat::new(&view, &p.memory, p.context());
     assert!(s.known_finish(wallet, points, None, true).is_none());
 }
+
+#[test]
+fn a_funded_steal_today_competes_with_drawing_coverage_for_tomorrow() {
+    for (agenda, bank) in [("project_atlas", false), ("napd_contract", true)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":2,"runner":{"credits":3,"deck":["corroder","corroder"]}, "rig":["mr_li",{"id":"dr_nuka_vrolyck","counters":{"power":1}}],
+                "corp":{"credits":3,"deck":[agenda,agenda,agenda,"ice_wall"]}}),
+            &[(agenda, 3), ("hedge_fund", 8), ("ice_wall", 1)],
+        );
+        p.own = serde_json::from_value(
+            json!({"corroder":2,"sure_gamble":8,"mr_li":1,"dr_nuka_vrolyck":1}),
+        )
+        .unwrap();
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        let s = Seat::new(&v, &p.memory, p.context());
+        let value = |kind| {
+            let i = v.offers.iter().position(|a| a.kind == kind).unwrap();
+            s.runner_forecast(i, 5., None, false)
+        };
+        // With a free prize both clicks leave today's attack possible;
+        // a draw may also answer tomorrow's guard. When stealing costs
+        // four, banking three to four secures today's extra fresh card.
+        let earn = value("credit");
+        let draw = value("draw");
+        let filter = v
+            .offers
+            .iter()
+            .position(|a| a.id == id("mr_li").ok() && a.kind == "ability")
+            .unwrap();
+        let filtered = s.runner_forecast(filter, 5., None, false);
+        assert!(filtered >= draw);
+        if !bank {
+            assert!(filtered > draw);
+            let charge = v
+                .offers
+                .iter()
+                .position(|a| a.kind == "ability" && a.id == id("dr_nuka_vrolyck").ok())
+                .unwrap();
+            assert!(s.runner_forecast(charge, 5., None, false) > filtered);
+            p.apply(p.game.actions()[charge].clone());
+            settle(&mut p);
+            assert_eq!(p.game.runner.hand.len(), 3);
+            assert!(
+                !p.observe()
+                    .offers
+                    .iter()
+                    .any(|a| a.kind == "ability" && a.id == id("dr_nuka_vrolyck").ok())
+            );
+        }
+        assert_ne!(earn, draw, "{agenda}");
+        assert_eq!(earn > draw, bank, "{agenda}: {earn:?} {draw:?}");
+    }
+}
+
+#[test]
+fn an_installed_unknown_stop_uses_only_the_ice_pool_and_todays_rig() {
+    let mut p = super::historical_damage::listed_position(
+        json!({"clicks":2,"runner":{"credits":4,"hand":["corroder"]},
+               "corp":{"credits":5,"deck":["project_atlas","project_atlas","project_atlas"]},
+               "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":false}]}]}),
+        &[("project_atlas", 3), ("hedge_fund", 8), ("ice_wall", 1)],
+    );
+    p.own = serde_json::from_value(json!({"corroder":1,"sure_gamble":8})).unwrap();
+    let view = p.observe();
+    p.memory.knowledge.observe(&view, ARCHITECT, true);
+    let s = Seat::new(&view, &p.memory, p.context());
+    assert!(s.server("rd").ice[0].print().is_none());
+    let attack = view
+        .offers
+        .iter()
+        .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))
+        .unwrap();
+    let tool = view
+        .offers
+        .iter()
+        .position(|a| a.kind == "play" && a.id == id("corroder").ok())
+        .unwrap();
+    assert!(s.runner_forecast(tool, 5., None, false) > s.runner_forecast(attack, 5., None, false));
+}

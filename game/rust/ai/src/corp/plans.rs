@@ -241,6 +241,20 @@ impl Seat<'_> {
             });
         }
         if score.is_none() {
+            if let Some(incumbent) = first
+                && let Some((i, gain)) = self
+                    .compare_lane(ranks, incumbent)
+                    .or_else(|| self.compare_central_walls(ranks, incumbent))
+            {
+                // Reprice this offer's own development value. A
+                // speculative gain must overcome any tactical deficit,
+                // and must remain below a confirmed point.
+                let initial = grade(ranks[i]);
+                let value =
+                    Value::new((initial + gain).min(0.95) - self.development_exposure(&actions[i]))
+                        .loss(exposed && rescue != Some(i));
+                self.propose(&mut plans, i, value, false);
+            }
             self.defend_development(ranks, first, delayed, |i, denied| {
                 let incumbent = Some(i) == first;
                 let rank = if incumbent {

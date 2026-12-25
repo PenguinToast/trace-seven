@@ -193,18 +193,8 @@ impl Seat<'_> {
         {
             return None;
         }
-        let ability = a.direct_ability()?;
-        let (n, gain) = repeated_power(ability)?;
-        let d = rules(a)?;
-        if d.abilities.len() != 1
-            || d.breaker.is_some()
-            || !matches!(ability.payout, Some(Payout::Fixed(amount)) if i64::from(amount) == gain)
-            || d.triggers
-                .iter()
-                .any(|t| t.on != trace7_rules::cards::Event::Installed)
-        {
-            return None;
-        }
+        a.direct_ability()?;
+        let (n, gain) = dedicated_power(rules(a)?)?;
         let source = self
             .rig()
             .find(|p| !p.suppressed && Some(&p.uid) == a.card.as_ref())?;
@@ -215,6 +205,17 @@ impl Seat<'_> {
             uses,
         })
     }
+}
+
+/// An exclusive balance may fund a future action. A power counter
+/// shared with another mode or a breaker is not unrestricted cash.
+pub(crate) fn dedicated_power(d: &Definition) -> Option<(i64, i64)> {
+    let [ability] = d.abilities else { return None };
+    let (cost, gain) = repeated_power(ability)?;
+    (d.breaker.is_none()
+        && matches!(ability.payout, Some(Payout::Fixed(amount)) if i64::from(amount) == gain)
+        && d.triggers.iter().all(|t| t.on == Event::Installed))
+    .then_some((cost, gain))
 }
 
 /// Counter price and payout of a single legal activation.

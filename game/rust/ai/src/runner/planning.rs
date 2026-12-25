@@ -168,7 +168,7 @@ impl Seat<'_> {
         best
     }
 
-    pub(super) fn future_steal(&self, site: &Server, id: PrintId) -> Option<(i64, i64, i64)> {
+    pub(crate) fn future_steal(&self, site: &Server, id: PrintId) -> Option<(i64, i64, i64)> {
         let p = self.steal_cost(site, Some(id));
         (p.points > 0).then_some((p.spend.credits, p.spend.clicks, p.spend.cards))
     }
@@ -746,6 +746,10 @@ impl Seat<'_> {
             spend.cards += pass.cards;
         }
         self.power_bypass(site, &uncovered).then_some(())
+    }
+
+    pub(super) fn repeatable_layer(&self, ice: &Seen) -> Option<Spend> {
+        self.cross_layer(ice, None, true)
     }
 
     fn cross_layer(&self, ice: &Seen, breaker: Option<&Seen>, repeatable: bool) -> Option<Spend> {

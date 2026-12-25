@@ -2202,5 +2202,12 @@
     "changes": [
       "The home screen no longer goes blank if a browser tool changes the page during an update."
     ]
+  },
+  {
+    "id": "hard-skirmish-ice-and-run-timing",
+    "title": "Choosing ice and timing runs",
+    "changes": [
+      "In Hard Skirmish, the Corp bot can choose ice based on which icebreakers the Runner could draw and afford to install before the Corp scores its next agenda. The Runner bot may put off building its rig to run on R&D before the Corp can afford to defend it."
+    ]
   }
 ]

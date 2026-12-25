@@ -1,5 +1,6 @@
 //! Value permanent resources by the plays that remain available.
 //! Exact rules quotes and lethal replies take precedence over these prices.
+pub(crate) use super::alternatives::Pressure;
 use super::*;
 
 struct Purchase {

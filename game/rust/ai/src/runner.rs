@@ -126,6 +126,7 @@ mod rig;
 mod routes;
 pub(crate) use routes::printed_break;
 mod investment;
+pub(crate) use investment::dedicated_power;
 pub(crate) mod race;
 mod setup;
 mod sweep;

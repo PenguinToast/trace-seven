@@ -1,7 +1,9 @@
 //! Compare protected scoring lanes only in practice games where deck
 //! composition is public. Card order is never a policy input.
 mod answers;
+mod central;
 mod finish;
+mod lane;
 mod next;
 mod reply;
 use super::*;
@@ -83,7 +85,15 @@ pub(super) fn sample(size: usize, good: usize, draws: f64) -> f64 {
 /// budget draws before and during the prospective attack turn.
 enum Search {
     Grip,
-    Draw { turns: i64, extra: i64 },
+    Draw {
+        turns: i64,
+        extra: i64,
+    },
+    /// Allocate earlier actions between drawing and income.
+    Prepared {
+        turns: i64,
+        drawn: usize,
+    },
 }
 
 impl Seat<'_> {
@@ -191,17 +201,23 @@ impl Seat<'_> {
     ) -> f64 {
         let Some(list) = self.opponent else { return 0. };
         let runner = &self.view.runner;
-        let (turns, extra) = match search {
-            Search::Grip => (0, 0),
-            Search::Draw { turns, extra } => (turns, extra),
-        };
-        // In each intervening turn budget two clicks for money and two
-        // for cards. Preparation fills the grip, never draws past its
-        // limit, and moves unknown cards out of the same stack we sample.
-        let saved = 2 * turns;
         let stack = runner.deck.max(0) as usize;
         let space = (runner.limit.max(0) as usize).saturating_sub(runner.hand_size);
-        let drawn = (saved as usize).min(space).min(stack);
+        let clicks = self.runner_turn_clicks();
+        let (turns, drawn, extra) = match search {
+            Search::Grip => (0, 0, 0),
+            Search::Draw { turns, extra } => (turns, (clicks * turns / 2) as usize, extra),
+            Search::Prepared { turns, drawn } => (turns, drawn, 0),
+        };
+        let preparation = clicks * turns;
+        let drawn = drawn.min(stack).min(preparation as usize);
+        let receipts = self.runner_window_at(
+            runner.credits + extra,
+            preparation + clicks,
+            turns as usize + usize::from(self.view.active.is_corp()),
+        );
+        let bank = [0, 1, 2, 3].map(|n| receipts.bank(preparation - drawn as i64 + n));
+        let saved = bank[0] - self.contest_bank(0);
         let unknown = runner.hand_size.saturating_sub(runner.visible_hand.len());
         let pool = unknown + stack;
         let text = rules(agenda);
@@ -230,14 +246,14 @@ impl Seat<'_> {
         };
         let attack = Attack {
             installs: if turns == 0 { text.map_or(0, |d| self.steal_rig_shortfall(d)) } else { 0 },
-            grip: (runner.hand_size+drawn) as i64,
+            grip: (runner.hand_size+drawn.min(space)) as i64,
             reserve: buffer+text.map_or(0, crate::prizes::steal_cards),
             draws,
             install_during_run:runner.active_identity.and_then(definition).is_some_and(|d|
                 d.abilities.iter().any(|a|matches!(a.effects(),[Effect::Runner(trace7_rules::cards::RunnerEffect::DiscountInstall{
                     cards:trace7_rules::cards::selection::GripInstall::ProgramsDuringRun,..})]))),
-            bank: [0, 1, 2, 3].map(|n| self.contest_bank(n) + saved + extra),
-            spare: 3 - text.map_or(0, |d| i64::from(d.steal_clicks)),
+            bank,
+            spare: clicks - 1 - text.map_or(0, |d| i64::from(d.steal_clicks)),
             funding: self.run_funding(room) - text.map_or(0, |d| self.access_and_steal(room, d)),
         };
         let launch = defense::Launch {
@@ -266,7 +282,7 @@ impl Seat<'_> {
                 .toll;
             attack.funding -= price;
         }
-        let mut answers = answers::Answers::new(self, list, room);
+        let mut answers = answers::Answers::new(self, list, room, change);
         if answers.consider(&attack, public, 0, None) {
             return 1.;
         }
@@ -430,7 +446,7 @@ impl Seat<'_> {
         }
         match search {
             Search::Grip => answers.grip_risk(pool, unknown),
-            Search::Draw { .. } => answers.risk(pool, unknown + drawn),
+            Search::Draw { .. } | Search::Prepared { .. } => answers.risk(pool, unknown + drawn),
         }
     }
 

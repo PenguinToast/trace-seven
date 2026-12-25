@@ -101,6 +101,10 @@ pub(crate) fn steal_cards(d: &super::Definition) -> i64 {
 }
 
 pub(super) fn prize(id: PrintId, from_archives: bool) -> Option<usize> {
+    award(id, Side::Runner, from_archives)
+}
+
+pub(crate) fn award(id: PrintId, side: Side, from_archives: bool) -> Option<usize> {
     if id.card().kind != Kind::Agenda {
         return None;
     }
@@ -109,10 +113,10 @@ pub(super) fn prize(id: PrintId, from_archives: bool) -> Option<usize> {
         .and_then(|d| d.scoring)
         .map_or(points, |rule| {
             let counters = (rule.added_counters)(ScoreEntry {
-                side: Side::Runner,
+                side,
                 from_archives,
             });
-            rule.value(Side::Runner, counters, points)
+            rule.value(side, counters, points)
         });
     Some(value.max(0) as usize)
 }

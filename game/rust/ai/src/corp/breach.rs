@@ -485,6 +485,17 @@ impl Seat<'_> {
         &self,
         points_for: impl Fn(PrintId) -> Option<usize>,
     ) -> Option<(usize, Vec<usize>)> {
+        let (unseen, pool) = self.unseen_pool()?;
+        let mut prizes = Vec::new();
+        for (id, copies) in pool {
+            if let Some(points) = points_for(id) {
+                prizes.extend(std::iter::repeat_n(points, usize::from(copies)));
+            }
+        }
+        Some((unseen, prizes))
+    }
+
+    pub(super) fn unseen_pool(&self) -> Option<(usize, List)> {
         let size = self.view.corp.deck.max(0) as usize;
         // A known card deeper than the access window is also unavailable
         // as a random draw. If the registered pool is inconsistent, abstain.
@@ -495,13 +506,7 @@ impl Seat<'_> {
             *count = count.checked_sub(1)?;
             unseen = unseen.checked_sub(1)?;
         }
-        let mut prizes = Vec::new();
-        for (id, copies) in pool {
-            if let Some(points) = points_for(id) {
-                prizes.extend(std::iter::repeat_n(points, usize::from(copies)));
-            }
-        }
-        Some((unseen, prizes))
+        Some((unseen, pool))
     }
 }
 

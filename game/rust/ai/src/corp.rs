@@ -62,11 +62,17 @@ mod windows;
 /// None of these estimates are persisted in the player's memory.
 #[derive(Default)]
 pub(crate) struct Estimates {
+    pub(crate) stakes: OnceCell<Option<crate::plans::goal::Stakes>>,
     pub(crate) runner_options: OnceCell<crate::runner::tradeoffs::Options>,
+    pub(crate) runner_pressure: OnceCell<Option<crate::runner::tradeoffs::Pressure>>,
+
     pub(crate) live_guard: OnceCell<Option<Box<Seen>>>,
     ice_profile: OnceCell<defense::IceProfile>,
     central_risk: OnceCell<f64>,
-    income: OnceCell<contest::Income>,
+    pub(crate) income: OnceCell<crate::plans::window::Income>,
+    pub(crate) later_income: OnceCell<Box<[OnceCell<crate::plans::window::Income>; 4]>>,
+    pub(crate) transactions: OnceCell<Vec<crate::plans::window::Transaction>>,
+    pub(crate) corp_receipts: OnceCell<[i64; 4]>,
     guards: Quotes<defense::Position, defense::Guard>,
     ice: Quotes<usize, f64>,
 }

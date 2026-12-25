@@ -186,19 +186,20 @@ fn a_later_scoring_window_splits_setup_between_savings_and_cards() {
     // missing all three, independently of the planner's draw simulation.
     use crate::prizes::combinations;
     let chance = |seen| 1. - combinations(17, seen) / combinations(20, seen);
-    // All three breakers are affordable with no extra draws. Waiting
-    // adds two unknown cards and two credits for attack-turn draws.
-    assert!((risk(&v, 0) - chance(2)).abs() < 1e-9);
+    // If no breaker is held, both extra draws can still find the
+    // cheap singleton. On a miss it remains in the pool of eighteen.
+    let late = |seen, draws: f64| chance(seen) + (1. - chance(seen)) * draws / (20 - seen) as f64;
+    assert!((risk(&v, 0) - late(2, 2.)).abs() < 1e-9);
     assert!((risk(&v, 1) - chance(6)).abs() < 1e-9);
-    // Only one more preparation draw fits. On the following turn the
-    // visible bank alone can satisfy both conditional stops.
-    assert!((risk(&v, 2) - chance(7)).abs() < 1e-9);
+    // A hand at the limit can still draw and retain a useful breaker
+    // through discard. Two preparation turns see four more cards.
+    assert!((risk(&v, 2) - chance(8)).abs() < 1e-9);
     assert_eq!(risk(&v, 3), 1.);
     v.rig.clear();
-    // Without a discount only the cheaper breaker fits the budget.
-    // The Runner can afford to use one click to look for it.
+    // Without the discount only the singleton fits today. After one
+    // preparation turn the other two expire one draw earlier than it.
     assert!((risk(&v, 0) - 3. / 20.).abs() < 1e-9);
-    assert!((risk(&v, 1) - chance(5)).abs() < 1e-9);
+    assert!((risk(&v, 1) - late(5, 1.)).abs() < 1e-9);
 }
 
 #[test]

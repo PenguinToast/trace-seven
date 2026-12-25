@@ -3,106 +3,10 @@
 //! and a bioroid can trade otherwise unused clicks for passage.
 use super::*;
 use defense::Guard;
-use trace7_rules::cards::{Cost, Event, RunnerEffect, effects};
-
-/// Turn income and the ordered net returns from spending spare clicks.
-/// Independent of which site the Runner is considering.
-pub(super) struct Income {
-    base: i64,
-    rate: i64,
-    payouts: Vec<i64>,
-}
-
-impl Income {
-    fn available(&self, spare: i64) -> i64 {
-        self.base + spare * self.rate + self.payouts.iter().take(spare.max(0) as usize).sum::<i64>()
-    }
-}
 
 impl Seat<'_> {
     pub(super) fn run_funding(&self, site: &Server) -> i64 {
         self.view.corp.bad_pub + self.runner_accounts(site).ordinary
-    }
-
-    pub(crate) fn contest_bank(&self, spare: i64) -> i64 {
-        self.contest_funds(spare, false)
-    }
-
-    pub(super) fn contest_funds(&self, spare: i64, purged: bool) -> i64 {
-        if purged {
-            return self.contest_income(true).available(spare);
-        }
-        self.estimates
-            .income
-            .get_or_init(|| self.contest_income(false))
-            .available(spare)
-    }
-
-    fn contest_income(&self, purged: bool) -> Income {
-        let mut bank = self.view.runner.credits;
-        let mut payouts = Vec::new();
-        let rate = self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(|p| p.id.map(crate::income::repeatable_rate))
-            .max()
-            .unwrap_or(1);
-        for p in self.rig().filter(|p| !p.suppressed) {
-            let Some(id) = p.id else { continue };
-            let Some(d) = definition(id) else { continue };
-            let mut viruses = if purged { 0 } else { p.counters.virus };
-            if self.view.active.is_corp() {
-                bank += crate::income::rig_income(
-                    id,
-                    self.view.runner.link,
-                    self.view.runner.max_memory - self.view.runner.memory,
-                );
-                for effect in effects(id, Event::TurnStarted) {
-                    match effect {
-                        Effect::Take(n) => bank += p.counters.credit.min(i64::from(n)),
-                        Effect::AddVirus(n) => viruses += i64::from(n),
-                        _ => (),
-                    }
-                }
-            }
-            // Do not withdraw the same balance twice through two
-            // different modes or a start-of-turn trigger.
-            if let [a] = d.abilities
-                && matches!(a.cost, Cost::Click(1))
-                && a.extra.is_none()
-                && !a.once
-                && let [Effect::Take(amount)] = a.effects()
-                && i64::from(*amount) > rate
-                && !d.triggers.iter().any(|t| t.on == Event::TurnStarted)
-            {
-                let mut left = p.counters.credit;
-                for _ in 0..16 {
-                    if left <= rate {
-                        break;
-                    }
-                    let drawn = left.min(i64::from(*amount));
-                    payouts.push(drawn - rate);
-                    left -= drawn;
-                }
-            }
-            for ability in d.abilities {
-                match (ability.cost, ability.effects()) {
-                    (Cost::Power(1), [Effect::Gain(amount)]) => {
-                        bank += p.counters.power * i64::from(*amount)
-                    }
-                    (_, [Effect::Runner(RunnerEffect::CashInVirus(amount))]) if viruses > 0 => {
-                        payouts.push((viruses * i64::from(*amount) - rate).max(0));
-                    }
-                    _ => (),
-                }
-            }
-        }
-        payouts.sort_unstable_by(|a, b| b.cmp(a));
-        Income {
-            base: bank,
-            rate,
-            payouts,
-        }
     }
 
     /// Account for both wallets at the next contest. Use only visible

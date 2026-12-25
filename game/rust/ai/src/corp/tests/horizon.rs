@@ -195,3 +195,165 @@ fn reinvest_a_costlier_score_only_if_the_remaining_prizes_fit_before_exhaustion(
     t.ai_both_until(200, |o| o.game.winner.is_some());
     assert_eq!(t.game.corp.points, 7);
 }
+
+#[test]
+fn build_for_the_answer_the_runner_can_draw_before_a_delayed_score() {
+    let mut changed = false;
+    for (answer, expected) in [("corroder", "enigma"), ("gordian_blade", "palisade")] {
+        let mut t = Office::listed(&[(answer, 3), ("sure_gamble", 5)]);
+        for card in t.game.runner.deck.iter_mut().take(3) {
+            card.id = trace7_rules::id(answer).unwrap();
+        }
+        t.live("palisade", "hq");
+        t.live("palisade", "rd");
+        t.game.corp.clicks = 2;
+        t.game.corp.credits = 10;
+        t.add("offworld_office");
+        t.add("enigma");
+        t.add("palisade");
+        let v = t.observe();
+        let seat = crate::Seat::new(&v, &t.memory, t.context());
+        let initial = seat.development(&crate::Menu::default()).unwrap();
+        assert_eq!(v.runner.hand_size, 0);
+        let choice = t.pick();
+        changed |= v.offers[initial].id != choice.id;
+        assert_eq!(
+            choice.server.as_deref(),
+            Some("new"),
+            "{answer} {:?} initial {:?}",
+            choice.id,
+            v.offers[initial].id
+        );
+        assert_eq!(
+            choice.id,
+            Some(trace7_rules::id(expected).unwrap()),
+            "{answer} initial {:?}",
+            v.offers[initial].id
+        );
+    }
+    assert!(
+        changed,
+        "the funded reply can overturn the ordinary ice choice"
+    );
+}
+
+#[test]
+fn compare_scoring_walls_for_a_possible_draw_only_from_a_registered_pool() {
+    let mut t = Office::listed(&[("corroder", 3), ("sure_gamble", 5)]);
+    t.game.corp.credits = 10;
+    t.add("palisade");
+    t.add("enigma");
+    t.game.corp.deck[0].id = trace7_rules::id("offworld_office").unwrap();
+    let observe = |o: &Office| {
+        let v = o.observe();
+        let s = crate::Seat::new(&v, &o.memory, o.context());
+        let first = v
+            .offers
+            .iter()
+            .position(|a| {
+                a.server.as_deref() == Some("new") && a.id == trace7_rules::id("palisade").ok()
+            })
+            .unwrap();
+        s.compare_lane(&s.development_scores(), first)
+            .and_then(|(i, _)| v.offers[i].id)
+    };
+    assert_eq!(observe(&t), None);
+    t.own = pool(&[
+        ("offworld_office", 1),
+        ("hedge_fund", 7),
+        ("palisade", 1),
+        ("enigma", 1),
+    ]);
+    assert_eq!(observe(&t), trace7_rules::id("enigma").ok());
+    t.game.corp.deck.reverse();
+    assert_eq!(observe(&t), trace7_rules::id("enigma").ok());
+}
+
+#[test]
+fn keep_the_finishing_accelerator_and_prize_in_hq_when_the_remote_can_be_answered() {
+    let mut t = Office::listed(&[("atman", 1), ("sure_gamble", 7)]);
+    t.game.goal = 7;
+    t.game.corp.points = 2;
+    t.game.runner.points = 5;
+    t.game.corp.credits = 18;
+    t.game.corp.clicks = 1;
+    t.game.runner.deck[0].id = trace7_rules::id("atman").unwrap();
+    t.live("ice_wall", "hq");
+    t.live("ice_wall", "new");
+    let target = t.add("project_atlas");
+    t.add("biotic_labor");
+    let v = t.observe();
+    let s = crate::Seat::new(&v, &t.memory, t.context());
+    let bank = v.offers.iter().position(|a| a.kind == "credit").unwrap();
+    assert!(s.compare_lane(&s.development_scores(), bank).is_none());
+    assert_ne!(t.pick().card, t.handle(target));
+    t.next_turn();
+    t.turn(3);
+    assert!(t.scored(target));
+}
+
+#[test]
+fn a_later_affordable_breaker_distinguishes_equal_opening_hq_stops() {
+    let mut t = Office::listed(&[("corroder", 3), ("sure_gamble", 5)]);
+    t.game.runner.credits = 0;
+    for p in t.game.runner.deck.iter_mut().take(3) {
+        p.id = trace7_rules::id("corroder").unwrap();
+    }
+    t.add("palisade");
+    t.add("enigma");
+    let compare = |o: &Office| {
+        let v = o.observe();
+        let s = crate::Seat::new(&v, &o.memory, o.context());
+        let first = v
+            .offers
+            .iter()
+            .position(|a| {
+                a.id == trace7_rules::id("palisade").ok() && a.server.as_deref() == Some("hq")
+            })
+            .unwrap();
+        s.compare_central_walls(&s.development_scores(), first)
+            .and_then(|(i, _)| v.offers[i].id)
+    };
+    // No known HQ stake. Both walls remain available.
+    assert_eq!(compare(&t), None);
+    t.add("offworld_office");
+    // Neither answer is affordable now. One can be drawn, installed
+    // and paid after a turn earning credits.
+    assert_eq!(compare(&t), trace7_rules::id("enigma").ok());
+    t.game.corp.deck.clear();
+    // No further Corp turn to benefit from that protection.
+    assert_eq!(compare(&t), None);
+}
+
+#[test]
+fn change_centrals_only_for_accessible_cards_and_a_fully_priced_hand() {
+    let mut t = Office::standard();
+    t.game.corp.clicks = 1;
+    t.add("palisade");
+    t.game.corp.deck[0].id = trace7_rules::id("offworld_office").unwrap();
+    t.own = pool(&[("offworld_office", 1), ("hedge_fund", 7), ("palisade", 1)]);
+    let change = |o: &Office, top: &[&str]| {
+        let v = o.observe();
+        let mut memory = crate::Memory::default();
+        memory.knowledge.remember_public(top, &[]);
+        let s = crate::Seat::new(&v, &memory, o.context());
+        let first = v
+            .offers
+            .iter()
+            .position(|a| {
+                a.id == trace7_rules::id("palisade").ok() && a.server.as_deref() == Some("hq")
+            })
+            .unwrap();
+        s.compare_central_walls(&s.development_scores(), first)
+            .and_then(|(i, _)| v.offers[i].server.clone())
+    };
+    assert_eq!(change(&t, &["offworld_office"]).as_deref(), Some("rd"));
+    t.game.corp.deck.swap(0, 1);
+    assert_eq!(change(&t, &["hedge_fund", "offworld_office"]), None);
+    t.game.corp.deck.swap(0, 1);
+    t.add("obokata_protocol");
+    t.own
+        .insert(trace7_rules::id("obokata_protocol").unwrap(), 1);
+    // Excluding a grip payment makes the estimated HQ stake incomplete.
+    assert_eq!(change(&t, &["offworld_office"]), None);
+}

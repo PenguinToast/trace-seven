@@ -40,26 +40,8 @@ impl Seat<'_> {
     /// finite payout first and use the repeatable ability on spare clicks.
     pub(crate) fn rebuild_cash(&self, initial: i64, clicks: i64, turns: usize) -> i64 {
         let spare = clicks.clamp(0, 16);
-        let mut gain = self.contest_bank(spare) - self.view.runner.credits;
-        if turns > 0 && !self.view.active.is_corp() {
-            for p in self.rig().filter(|p| !p.suppressed) {
-                if let Some(id) = p.id {
-                    gain += turns as i64
-                        * crate::income::rig_income(
-                            id,
-                            self.view.runner.link,
-                            self.view.runner.max_memory - self.view.runner.memory,
-                        );
-                    for effect in trace7_rules::cards::effects(id, trace7_rules::Event::TurnStarted)
-                    {
-                        if let Effect::Take(n) = effect {
-                            gain += (turns as i64 * i64::from(n)).min(p.counters.credit);
-                        }
-                    }
-                }
-            }
-        }
-        initial + gain
+        let starts = turns + usize::from(self.view.active.is_corp());
+        self.runner_window_at(initial, spare, starts).bank(spare)
     }
 
     /// Accumulate advances or income across at most three Corp turns.
@@ -85,30 +67,6 @@ impl Seat<'_> {
             .unwrap_or_else(|| self.estimated_requirement(id, discount))
             - target.counters.advancement)
             .max(0);
-        let early = self.start_income();
-        let mut operations = Vec::new();
-        for card in self
-            .hand
-            .iter()
-            .filter(|_| self.corp())
-            .filter_map(Visible::print)
-            .chain(self.memory.knowledge.known_hq().filter(|_| !self.corp()))
-        {
-            let Some(d) = definition(card) else { continue };
-            if card.card().kind != Kind::Operation
-                || d.has_play_restrictions()
-                || !d.pay_extra.is_empty()
-                || card.card().has_subtype("terminal")
-            {
-                continue;
-            }
-            let t = d.play_economy();
-            let fee = i64::from(card.card().cost.unwrap_or(0));
-            let time = i64::from(trace7_rules::printed_play_clicks(card));
-            if t.direct() && t.credits - fee > time && time <= 3 {
-                operations.push((time, fee, t.credits));
-            }
-        }
         if !self.corp()
             && self.opponent.is_some()
             && site.root.iter().any(|p| p.print() == Some(id))
@@ -122,22 +80,19 @@ impl Seat<'_> {
             if c.deck < turn as i64 {
                 return false;
             }
+            let window = self.corp_reply_at(w.corp, turn as i64 * 3, turn);
             if site
                 .root
                 .iter()
                 .filter_map(crate::corp::LocalPlacement::next_turn)
-                .any(|q| q.finishes(need, turn as i64 * 3, w.corp + early))
+                .any(|q| q.finishes(need, turn as i64 * 3, window.bank(0)))
             {
                 return true;
             }
             if spare < 0 {
                 return false;
             }
-            let cash = w.corp + early + spare;
-            cash >= need
-                || operations.iter().any(|&(clicks, fee, gain)| {
-                    spare >= clicks && cash - clicks >= fee && cash - clicks - fee + gain >= need
-                })
+            window.bank(spare) >= need
         })
     }
 

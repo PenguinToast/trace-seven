@@ -3,6 +3,8 @@
 //! units within a decision, with the acting seat's sign.
 use std::cmp::Reverse;
 mod chain;
+pub(crate) mod goal;
+pub(crate) mod window;
 pub(crate) use chain::{Finish, Position, chain};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]

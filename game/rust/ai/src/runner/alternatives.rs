@@ -2,9 +2,11 @@
 //! The bid already prices the chosen objective. Compare what remains
 //! possible in the other rooms and whether there is a surviving reply.
 mod continuation;
+mod strategy;
 use super::*;
 use crate::plans::Value;
 use race::Wallet;
+pub(crate) use strategy::Pressure;
 use trace7_rules::cards::{Event, effects};
 
 #[derive(Default)]
@@ -48,6 +50,9 @@ impl Seat<'_> {
         let mut installed = None;
         let exposed = self.exposed_to_response();
         let threat = r.points.max(self.view.corp.points);
+        let filtered =
+            a.kind == "ability" && a.direct_ability().is_some_and(draw_priority::filters_draw);
+        let mut draw_charge = false;
         let mut drawn = 0;
         after.clicks -= action_clicks(a);
         if a.kind == "play" {
@@ -81,6 +86,29 @@ impl Seat<'_> {
             } else if a.kind == "remove-tag" || a.ability_mode == Some("remove-tag") {
                 after.cash -= cost(a);
                 after.tags = (after.tags - 1).max(0);
+            } else if a.kind == "ability"
+                && let Some(b) = a
+                    .direct_ability()
+                    .filter(|b| setup::draw_charge(b) && b.extra.is_none())
+                && let (Cost::ClickPower(n), [Effect::Draw(cards)]) = (b.cost, b.effects())
+                && let Some(source) = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())
+            {
+                drawn = i64::from(*cards);
+                after.cash -= cost(a);
+                let mut remnant = source.clone();
+                remnant.uid.clear();
+                remnant.counters.power -= i64::from(n);
+                if remnant.counters.power > 0
+                    || !source.print().is_some_and(|id| {
+                        effects(id, Event::Emptied).any(|e| matches!(e, Effect::TrashSelf))
+                    })
+                {
+                    installed = Some(remnant);
+                }
+                consumed.extend(a.card.as_deref());
+                draw_charge = true;
+            } else if filtered {
+                drawn = 2;
             } else if a.kind == "draw" {
                 drawn = self.basic_cards(1);
             } else if a.kind == "play"
@@ -131,22 +159,25 @@ impl Seat<'_> {
             drawn = drawn
                 .min(r.deck)
                 .min(r.draw_limit.map_or(i64::MAX, |n| n as i64));
-            after.grip += drawn;
         }
+        // A filtered draw inspects both cards but puts one back.
+        // Only the net gain is available against retaliation.
+        let returned = i64::from(filtered && drawn > 0);
+        after.grip += drawn - returned;
         self.price_projection(after, None, &consumed, installed.as_ref(), |next, race| {
             let loss = after.grip < 0
                 || next.concedes_known_score(after, None)
-                || !next.reply_reachable(after, drawn, exposed, threat, a.kind == "draw");
+                || !next.reply_reachable(after, drawn, returned, exposed, threat, a.kind == "draw");
             value
                 .loss(loss)
-                .contest(1.16 * race)
+                .contest(1.16 * race + self.pressure_delta(next, after, drawn, None))
                 // A triggered install, event or ability can move a card
                 // between Corp piles. Re-observe before claiming that card.
                 .follow(next.known_finish(
                     after,
                     r.points,
                     None,
-                    matches!(a.kind, "credit" | "draw" | "remove-tag"),
+                    filtered || draw_charge || matches!(a.kind, "credit" | "draw" | "remove-tag"),
                 ))
         })
     }
@@ -259,7 +290,7 @@ impl Seat<'_> {
                 let race = self.contest_delta(next, after, except);
                 let loss = after.grip < 0
                     || next.concedes_known_score(after, except)
-                    || !next.reply_reachable(after, drawn, exposed, threat, basic_draw);
+                    || !next.reply_reachable(after, drawn, 0, exposed, threat, basic_draw);
                 let finish = claimed.and_then(|(points, taken)| {
                     let intact = a.kind == "run"
                         && visit.site.starts_with("remote")
@@ -270,7 +301,9 @@ impl Seat<'_> {
                 value
                     .win(win)
                     .loss(loss)
-                    .contest(1.16 * race + prior)
+                    .contest(
+                        1.16 * race + prior + self.pressure_delta(next, after, drawn, Some(visit)),
+                    )
                     .follow(finish)
             },
         )
@@ -404,6 +437,7 @@ impl Seat<'_> {
         &self,
         w: Wallet,
         drawn: i64,
+        returned: i64,
         exposed: bool,
         threat: i64,
         basic: bool,
@@ -431,7 +465,9 @@ impl Seat<'_> {
             }
         }
         let left = w.clicks.clamp(0, 16);
-        let deck = (r.deck - drawn).max(0);
+        // Returned cards refill the stack but still consumed a draw
+        // allowance when they were inspected.
+        let deck = (r.deck - drawn + returned).max(0);
         let capacity = self.grip_after_draws(r.hand_size as i64, r.clicks);
         let reserve = self.root_reply_reserve(capacity);
         for clear in 0..=w.tags.min(left) {

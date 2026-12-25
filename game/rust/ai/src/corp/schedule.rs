@@ -154,12 +154,30 @@ impl Bank {
     /// uses basic credits and another compulsory draw, never a guessed
     /// income card. Return the whole scored budget for the next window.
     pub(super) fn window(
+        self,
+        target: &Seen,
+        rez: i64,
+        turn: i64,
+        horizon: i64,
+    ) -> Option<(Self, Window)> {
+        self.funded_window(target, rez, turn, horizon, |_, spare| {
+            (self.credits + spare, 0)
+        })
+    }
+
+    /// Quote a stage with a finite income inventory. The callback
+    /// receives the installation turn and the total number of clicks
+    /// available for income up to then. Return that balance and *only*
+    /// the additional payout between the install and the score.
+    pub(super) fn funded_window(
         mut self,
         target: &Seen,
         rez: i64,
         mut turn: i64,
         horizon: i64,
+        mut income: impl FnMut(i64, i64) -> (i64, i64),
     ) -> Option<(Self, Window)> {
+        let mut accrued = 0;
         let id = target.id?;
         let exposed = Advances::early(left(target), 0);
         let value = i64::from(id.card().points.unwrap_or_default());
@@ -167,12 +185,17 @@ impl Bank {
         let draws = 1 + if wins { 0 } else { mandatory_draw(target) };
         while turn < horizon && self.deck >= draws {
             let spare = self.clicks - 1 - exposed;
-            let available = self.credits + spare;
+            let (available, refresh) = income(turn, (accrued + spare).max(0));
             let early = if exposed > 0 { self.refund } else { 0 };
             let at_install = available - exposed + early;
             let reserve = at_install - rez;
-            let next = reserve + (self.refund - early);
-            if spare >= 0 && (exposed == 0 || available >= 1) && reserve >= 1 && next >= 3 {
+            let next = reserve + refresh + (self.refund - early);
+            if spare >= 0
+                && (exposed == 0 || available >= 1)
+                && reserve >= 0
+                && reserve + refresh >= 1
+                && next >= 3
+            {
                 self.credits = next - 3;
                 self.clicks = 0;
                 self = self.scored(id, draws);
@@ -186,7 +209,7 @@ impl Bank {
                 };
                 return Some((self, window));
             }
-            self.credits += self.clicks;
+            accrued += self.clicks;
             self.clicks = 3;
             self.deck -= 1;
             turn += 1;
