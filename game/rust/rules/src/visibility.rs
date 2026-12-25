@@ -174,12 +174,31 @@ impl<'a> Board<'a> {
     pub fn hand(&self, owner: Side) -> impl Iterator<Item = Option<&'a Piece>> {
         let reserved = self.reserved(owner).map(|r| r.piece().uid);
         let visible = (self.seat != owner).then(|| self.hand_visible(owner));
-        self.g
+        let mut hand = self
+            .g
             .player(owner)
             .hand
             .iter()
-            .filter(move |p| Some(p.uid) != reserved)
-            .map(move |p| visible.as_ref().is_none_or(|shown| shown(p)).then_some(p))
+            .filter(move |p| Some(p.uid) != reserved);
+        // Only a grip fully disclosed to the Corp needs sorting here. Break
+        // print ties by opaque handle so duplicate copies stay addressable
+        // without preserving their original positions. HQ has its own
+        // access aliases and the owner always keeps the physical order.
+        let mut grip = Vec::new();
+        if owner == Side::Runner
+            && let Some(shown) = &visible
+            && hand.clone().all(shown)
+        {
+            grip.extend(hand.by_ref());
+            grip.sort_unstable_by(|a, b| {
+                hand_order(a.id)
+                    .cmp(hand_order(b.id))
+                    .then_with(|| self.g.handle(a).cmp(&self.g.handle(b)))
+            });
+        }
+        grip.into_iter()
+            .map(Some)
+            .chain(hand.map(move |p| visible.as_ref().is_none_or(|shown| shown(p)).then_some(p)))
     }
 
     /// Answering early is a choice inside paid priority. Only its owner

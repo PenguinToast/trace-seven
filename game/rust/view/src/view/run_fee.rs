@@ -166,6 +166,9 @@ pub(super) fn prompt(g: &Game, id: &str) -> Message {
     let Some(site) = g.server(id) else {
         return msg("Run");
     };
+    if let Some(reason) = fees::prohibition(g, site) {
+        return warning(reason);
+    }
     let price = fees::quote(g, site);
     let time = number(
         if price.clicks == 1 {

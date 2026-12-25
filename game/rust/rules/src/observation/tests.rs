@@ -101,6 +101,67 @@ fn only_the_revealed_agenda_gets_its_current_requirement_during_access() {
 }
 
 #[test]
+fn open_grip_discloses_the_same_copies_without_the_runners_private_order() {
+    for scored in [false, true] {
+        let mut g = table();
+        g.side = Corp;
+        g.active = Corp;
+        g.corp.clicks = 3;
+        g.runner.hand[1].id = id("cleaver").unwrap();
+        g.runner.hand[2].id = id("cleaver").unwrap();
+        if scored {
+            let mut agenda = g.corp.deck.pop().unwrap();
+            agenda.id = id("reboot_oddly_specific_horoscope").unwrap();
+            agenda.faceup = true;
+            g.corp.scored.push(agenda);
+        } else {
+            g.corp.identity.id = id("harishchandra_ent_where_youre_the_star").unwrap();
+            assert!(
+                g.observe(Corp, &g.actions())
+                    .unwrap()
+                    .runner
+                    .visible_hand
+                    .is_empty()
+            );
+            g.runner.tags = 1;
+        }
+        let menu = g.actions();
+        let owner = crate::view::view(&g, Runner, &menu);
+        let corp = crate::view::view(&g, Corp, &menu);
+        let observed = g.observe(Corp, &menu).unwrap();
+        let mut expected: Vec<_> = g
+            .runner
+            .hand
+            .iter()
+            .map(|p| (p.id.name(), g.handle(p)))
+            .collect();
+        expected.sort_unstable();
+        let copies: Vec<_> = observed
+            .runner
+            .visible_hand
+            .iter()
+            .map(|p| (p.id.unwrap().name(), p.uid.clone()))
+            .collect();
+        assert_eq!(copies, expected);
+        for (i, (id, uid)) in expected.iter().enumerate() {
+            assert_eq!(corp["runner"]["hand"][i]["id"], *id);
+            assert_eq!(corp["runner"]["hand"][i]["uid"], *uid);
+        }
+        g.runner.hand.reverse();
+        let g = restore(&g);
+        assert_eq!(g.actions(), menu);
+        assert!(observed == g.observe(Corp, &menu).unwrap());
+        assert_eq!(corp, crate::view::view(&g, Corp, &menu));
+        let reversed = crate::view::view(&g, Runner, &menu);
+        let own = owner["runner"]["hand"].as_array().unwrap();
+        assert_eq!(
+            reversed["runner"]["hand"],
+            serde_json::json!(own.iter().rev().collect::<Vec<_>>())
+        );
+    }
+}
+
+#[test]
 fn only_accesses_of_a_visible_slot_share_its_handle_with_the_board() {
     use crate::run::Choice;
     for rooted in [false, true] {

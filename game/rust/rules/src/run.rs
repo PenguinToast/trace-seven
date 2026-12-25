@@ -1126,6 +1126,22 @@ pub fn combined_movement(g: &Game) -> bool {
         })
 }
 
+fn confirm_initiation(
+    g: &mut Game,
+    server: &str,
+    source: Uid,
+    spec: trace7_cards::Run,
+) -> Result<()> {
+    crate::runner::ask(
+        g,
+        crate::runner::Pending::RunToll {
+            source,
+            server: server.to_owned(),
+            spec,
+        },
+    )
+}
+
 pub fn start(
     g: &mut Game,
     server: &str,
@@ -1159,6 +1175,15 @@ pub fn start(
             return begin(g, server, position, source, spec);
         }
     } else if !crate::runner::targets(g, spec.target).any(|id| id == server) {
+        // A card can name a destination without going through the server
+        // picker (the mark, a designated server or the site of chosen ice).
+        // Accept that instruction only for a printed target. A prohibition
+        // still stops the run before any initiation costs are charged.
+        if let Some(source) = source
+            && g.prohibited_runs(spec.target).any(|(id, _)| id == server)
+        {
+            return confirm_initiation(g, server, source, spec);
+        }
         return Err("Invalid run target");
     }
     if source.is_none() && g.funding.is_none() {
@@ -1181,14 +1206,7 @@ pub fn start(
     }
     if !fee.free() {
         if let Some(source) = source {
-            return crate::runner::ask(
-                g,
-                crate::runner::Pending::RunToll {
-                    source,
-                    server: server.to_owned(),
-                    spec,
-                },
-            );
+            return confirm_initiation(g, server, source, spec);
         }
         fee.pay(g, server, true)?;
     }

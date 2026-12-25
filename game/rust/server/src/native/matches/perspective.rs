@@ -660,6 +660,16 @@ mod tests {
             v["runner"]["hand"] = grip.clone();
         }
         assert_eq!(project(&views, "public").unwrap()["runner"]["hand"], grip);
+        // Native playback rebuilds both seats from the checkpoint. Only
+        // the Runner and full replay can retain its original grip order.
+        let owned = json!([grip[1], grip[0]]);
+        views[1]["runner"]["hand"] = owned.clone();
+        for mode in ["public", "corp"] {
+            assert_eq!(project(&views, mode).unwrap()["runner"]["hand"], grip);
+        }
+        for mode in ["runner", "omni"] {
+            assert_eq!(project(&views, mode).unwrap()["runner"]["hand"], owned);
+        }
         for masked in [json!({"uid":"hidden-1"}), json!({"uid":"g1","id":"unity"})] {
             views[0]["runner"]["hand"][1] = masked;
             assert_eq!(

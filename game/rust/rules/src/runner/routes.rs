@@ -222,6 +222,7 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
         ),
         Pending::RunToll { server, .. } => {
             if let Some(site) = g.server(server)
+                && run::fees::prohibition(g, site).is_none()
                 && run::fees::quote(g, site).can_pay(g, false)
             {
                 out.extend([true, false].map(|yes| Action::Runner(Choice::Confirm(yes))));
@@ -329,6 +330,11 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             run::enter(g, &server, position, Some(source), spec)
         }
         (Pending::RunToll { source, server, .. }, Choice::Confirm(false) | Choice::Pass) => {
+            if g.server(&server)
+                .is_some_and(|site| run::fees::prohibition(g, site).is_some())
+            {
+                return without_run(g, None);
+            }
             run::fees::refused(g, &server);
             without_run(g, Some(source))
         }

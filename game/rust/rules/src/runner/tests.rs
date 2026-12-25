@@ -1228,6 +1228,107 @@ fn damage_trash_draw_resolves_before_the_next_name_is_requested() {
     assert!(g.corp.resolving.is_empty());
 }
 
+fn continue_without_run(g: &Game, reason: &str) -> Game {
+    let mut game = restore(g);
+    let menu = game.actions();
+    assert_eq!(menu, [Action::Runner(Choice::Pass)]);
+    let v = crate::view::view(&game, Runner, &menu);
+    assert_eq!(v["promptMessage"]["key"], reason);
+    assert_eq!(
+        v["actions"][0]["labelMessage"]["key"],
+        "Continue without running"
+    );
+    assert!(crate::view::view(&game, Side::Corp, &menu)["promptMessage"].is_null());
+    game.begin_recording();
+    game.apply(menu[0].clone()).unwrap();
+    assert!(game.run.is_none() && game.runner_pending.is_none() && game.ran.is_empty());
+    assert!(
+        !game
+            .activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::RunRefused { .. }))
+    );
+    game
+}
+
+#[test]
+fn blocked_destination_does_not_override_a_card_target_or_allow_a_basic_run() {
+    let mut g = table();
+    g.runner_state.runs_blocked = true;
+    let source = g.runner.hand[0].uid;
+    let spec = trace7_cards::Run {
+        target: trace7_cards::Target::Hq,
+        ..trace7_cards::Run::ANY
+    };
+    assert_eq!(
+        run::start(&mut g, "rd", Some(source), spec),
+        Err("Invalid run target")
+    );
+    assert_eq!(
+        run::start(&mut g, "hq", None, spec),
+        Err("Invalid run target")
+    );
+    assert!(g.run.is_none() && g.runner_pending.is_none());
+}
+
+#[test]
+fn blocked_destination_on_a_saved_mark_keeps_both_answers_and_the_income() {
+    let mut g = table();
+    g.runner_state.runs_blocked = true;
+    let before = g.runner.credits;
+    let event = play(&mut g, "carpe_diem");
+    let mut g = restore(&g);
+    let answer = |yes| Action::Runner(Choice::Confirm(yes));
+    assert_eq!(g.actions(), [answer(true), answer(false)]);
+    assert_eq!(
+        g.runner.credits,
+        before - id("carpe_diem").unwrap().card().cost.unwrap() + 4
+    );
+    let mut declined = g.clone();
+    declined.apply(answer(false)).unwrap();
+    g.apply(answer(true)).unwrap();
+    let continued = continue_without_run(&g, "No more runs this turn.");
+    assert_eq!(continued.runner.credits, declined.runner.credits);
+    assert_eq!(continued.runner.clicks, declined.runner.clicks);
+    assert_eq!(continued.runner_state.mark, declined.runner_state.mark);
+    assert!(continued.runner.discard.iter().any(|p| p.uid == event));
+}
+
+#[test]
+fn blocked_destination_on_a_designated_server_never_redirects_or_charges_a_toll() {
+    let mut g = table();
+    let program = install(&mut g, "tracker");
+    g.trigger(program, crate::Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Runner(Choice::Assign(Some("hq".into()))))
+        .unwrap();
+    g.runner_state.blocked_servers.push("hq".into());
+    g.apply(Action::Ability {
+        uid: program,
+        index: 0,
+    })
+    .unwrap();
+    let continued = continue_without_run(&g, "Cannot run this server again this turn.");
+    assert_eq!((continued.runner.clicks, continued.runner.credits), (3, 10));
+}
+
+#[test]
+fn blocked_destination_on_a_selected_ice_keeps_the_bid_spent() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    g.runner_state.runs_blocked = true;
+    let event = play(&mut g, "rigged_results");
+    let before = g.runner.credits;
+    g.apply(Action::Runner(Choice::Amount(1))).unwrap();
+    g.apply(Action::Runner(Choice::Amount(0))).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Select(ice)).unwrap();
+    let continued = continue_without_run(&g, "No more runs this turn.");
+    assert_eq!(continued.runner.credits, before - 1);
+    assert!(continued.runner.discard.iter().any(|p| p.uid == event));
+}
+
 #[test]
 fn repeated_mark_is_public_reused_and_consumes_only_one_random_draw() {
     let mut g = table();

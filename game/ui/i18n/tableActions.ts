@@ -45,6 +45,25 @@ export const tableActions = messages({
     'Pode encerrar a corrida', 'Забег может завершиться', '可能结束潜袭', '可能結束潛襲',
   ],
   // Release notes
+  'Blocked runs': [
+    'Incursions bloquejades', 'Blockierte Runs', 'Incursiones bloqueadas', 'Piratages bloqués',
+    'Incursioni bloccate', '開始できないラン', '차단된 런', 'Zablokowane włamania',
+    'Corridas bloqueadas', 'Заблокированные забеги', '受阻的潜袭', '受阻的潛襲',
+  ],
+  'If a restriction prevents a card from starting a run, the game now explains why and lets you continue.': [
+    'Si una restricció impedeix que una carta iniciï una incursió, ara el joc t’explica per què i et deixa continuar.',
+    'Wenn eine Einschränkung verhindert, dass du mit einer Karte einen Run startest, erklärt dir das Spiel jetzt den Grund und du kannst weiterspielen.',
+    'Si una restricción impide que una carta inicie una incursión, ahora el juego te explica el motivo y te deja continuar.',
+    'Si une restriction empêche une carte de lancer un piratage, le jeu vous en explique désormais la raison et vous laisse continuer.',
+    'Se una restrizione impedisce a una carta di avviare un’incursione, ora il gioco ti spiega il motivo e ti permette di continuare.',
+    '制限によりカードの効果でランを開始できない場合、理由が表示され、そのままゲームを続けられるようになりました。',
+    '제한 때문에 카드 효과로 런을 시작할 수 없을 때, 이제 그 이유가 표시되며 게임을 계속할 수 있습니다.',
+    'Jeśli ograniczenie uniemożliwia rozpoczęcie włamania za pomocą karty, gra wyjaśnia teraz powód i pozwala grać dalej.',
+    'Se uma restrição impedir que uma carta inicie uma corrida, o jogo agora explica o motivo e deixa você continuar.',
+    'Если из-за ограничения нельзя начать забег с помощью карты, игра теперь объясняет причину и позволяет продолжить партию.',
+    '如果受到限制，无法通过卡牌效果发起潜袭，游戏现在会说明原因，并让你继续游戏。',
+    '如果受到限制，無法透過卡牌效果發起潛襲，遊戲現在會說明原因，並讓你繼續遊戲。',
+  ],
   'Encounters and payouts': [
     'Enfrontaments i cobraments', 'Begegnungen und Auszahlungen', 'Encuentros y cobros',
     'Rencontres et gains de crédits', 'Incontri e incassi', 'エンカウントとクレジットの受け取り',

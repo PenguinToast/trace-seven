@@ -305,7 +305,7 @@ impl Recovery {
             return Err(Error::Invalid);
         }
         let hand = self.player["hand"].as_array().ok_or(Error::Invalid)?;
-        seat::public_grip(shown, hand).ok_or(Error::Invalid)
+        seat::recorded_grip(shown, hand).ok_or(Error::Invalid)
     }
 }
 

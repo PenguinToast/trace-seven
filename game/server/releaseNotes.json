@@ -2238,5 +2238,19 @@
     "changes": [
       "In Hard Skirmish, the Corp bot can set aside credits to defend a second server in case you switch targets after it stops your first run."
     ]
+  },
+  {
+    "id": "private-grip-order",
+    "title": "Grip order",
+    "changes": [
+      "When the Corp can see the Runner’s grip, the order of the cards now stays private."
+    ]
+  },
+  {
+    "id": "blocked-card-runs",
+    "title": "Blocked runs",
+    "changes": [
+      "If a restriction prevents a card from starting a run, the game now explains why and lets you continue."
+    ]
   }
 ]

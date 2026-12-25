@@ -531,6 +531,10 @@ For [run abilities](rules/src/runner/routes.rs), distinguish whether a
 server satisfies the printed condition from whether a run can start.
 An unvisited central can qualify even when further runs are prohibited.
 The paid action then carries a warning and an empty list of destinations.
+A card can also name the destination by its mark, a previous choice or
+selected ice. Keep the original choices, including on a restored prompt.
+If a prohibition blocks that destination, show the reason and **Continue
+without running**. Keep completed effects and costs and skip the run toll.
 When a follow-up fails, let the enclosing run finish its remaining
 reactions and resume its suspended effects. Only an actual toll can
 produce a payment refusal.
@@ -876,6 +880,15 @@ the renderer. Keep the one-way map from this exact board for late controls.
 It covers both the focus card and the signed options that refer to it.
 A public card name does not imply that its position or previous handle
 is public. Keep the original order for the owner and authenticated recovery.
+
+When the Corp can see the Runner's entire grip, the [seat inventory](rules/src/visibility.rs)
+orders those cards by print name and breaks ties with the opaque copy
+handle. The Corp board and its typed observation use the same order.
+For a public spectator, [verify each copy](archive/src/seat.rs) against
+the corresponding sorted copy of the owner's hand. Older recordings
+require the exact original order for verification. Sort their disclosed
+faces only after that check. Neither path changes the owner's hand or
+the handles used to select a card.
 
 When the Corp reveals a copy and then chooses where to install it, carry
 that reveal in the [pending effect](rules/src/corp_extra/dividends.rs).

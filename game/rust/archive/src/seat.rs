@@ -176,9 +176,34 @@ fn pile(value: &mut Value, viewer: Viewer) -> Result<(), Error> {
     Ok(())
 }
 
-/// An open grip is one disclosure. Check all physical copies, in order,
-/// without joining any of their private annotations into the public cards.
+fn grip_order(a: &Value, b: &Value) -> std::cmp::Ordering {
+    fn face(card: &Value) -> (Option<&str>, Option<&str>) {
+        (card["id"].as_str(), card["uid"].as_str())
+    }
+    face(a).cmp(&face(b))
+}
+
+/// Native Corp projections already use the public order. Check them
+/// against a sorted copy of the Runner's hand, never altering that hand.
 pub fn public_grip(shown: &[Value], owned: &[Value]) -> Option<Value> {
+    let mut expected: Vec<_> = owned.iter().collect();
+    expected.sort_unstable_by(|a, b| grip_order(a, b));
+    checked_grip(shown, expected.into_iter()).map(Value::Array)
+}
+
+/// Older recordings use the physical order as part of the disclosure
+/// proof. Verify it exactly before ordering the authorized faces.
+pub(crate) fn recorded_grip(shown: &[Value], owned: &[Value]) -> Option<Value> {
+    let mut cards = checked_grip(shown, owned.iter())?;
+    cards.sort_unstable_by(grip_order);
+    Some(Value::Array(cards))
+}
+
+/// Never join private annotations into the public cards.
+fn checked_grip<'a>(
+    shown: &[Value],
+    owned: impl ExactSizeIterator<Item = &'a Value>,
+) -> Option<Vec<Value>> {
     if shown.len() != owned.len() {
         return None;
     }
@@ -197,7 +222,7 @@ pub fn public_grip(shown: &[Value], owned: &[Value]) -> Option<Value> {
         }
         cards.push(json!({"uid":uid,"id":id}));
     }
-    Some(Value::Array(cards))
+    Some(cards)
 }
 
 pub(crate) fn sanitize(mut board: Value, audience: Audience, state: &Node) -> Result<Value, Error> {
@@ -643,6 +668,51 @@ mod tests {
             redact(input, Viewer::Runner, &Node::Null),
             Err(Error::Invalid)
         );
+    }
+
+    #[test]
+    fn open_grip_checks_physical_copies_and_keeps_the_owners_order_private() {
+        let owned = json!([
+            {"uid":"z","id":"sure_gamble","selected":true},
+            {"uid":"b","id":"diesel"},
+            {"uid":"a","id":"diesel"}
+        ]);
+        let shown = json!([
+            {"uid":"a","id":"diesel"},
+            {"uid":"b","id":"diesel"},
+            {"uid":"z","id":"sure_gamble"}
+        ]);
+        let hand = owned.as_array().unwrap();
+        let grip = shown.as_array().unwrap();
+        assert_eq!(public_grip(grip, hand), Some(shown.clone()));
+        for bad in [
+            json!([grip[0], grip[0], grip[2]]),
+            json!([grip[1], grip[0], grip[2]]),
+            json!([grip[0], grip[1], {"uid":"z","id":"diesel"}]),
+            json!([grip[0], grip[1], {"uid":"z"}]),
+        ] {
+            assert_eq!(public_grip(bad.as_array().unwrap(), hand), None);
+        }
+        let mut input = board();
+        input["side"] = json!({"$v":[1,"corp",14,"runner"]});
+        input["runner"]["hand"] = owned.clone();
+        let open = crate::Position {
+            rev: 0,
+            parent: -1,
+            state: serde_json::from_value(json!({"facts":{"audience":15,"board":input}})).unwrap(),
+            playback: Node::Null,
+            offer: None,
+        };
+        for viewer in [Viewer::Spectator, Viewer::Corp] {
+            assert_eq!(open.project(viewer).unwrap()["runner"]["hand"], shown);
+        }
+        let runner = open.project(Viewer::Runner).unwrap();
+        let full = open.full_replay(Viewer::Corp).unwrap();
+        for view in [runner, full] {
+            assert_eq!(view["runner"]["hand"][0]["uid"], "z");
+            assert_eq!(view["runner"]["hand"][1]["uid"], "b");
+            assert_eq!(view["runner"]["hand"][2]["uid"], "a");
+        }
     }
 
     #[test]

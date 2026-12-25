@@ -85,6 +85,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Revealed grip and blocked runs · December 25, 2026
+
+Reversing the Runner’s private hand preserved the Corp’s board and observation for both full-grip grants. Native spectator and recorded-board checks covered duplicate handles and the original order for owners and full replays. The frozen interrupted-choice test passed all 126 cases.
+
+Two recorded choice sequences reproduced an offered run failing after further runs were prohibited. The repaired [run start](rust/rules/src/run.rs) preserved the choice hashes through decisions 143 and 672. Each could continue without a run. Both reached a result with simulated subsequent moves.
+
+The browser showed the restriction and accepted **Continue without running** once for the mark, a named server and selected ice. All three Rust projections passed with both hand settings in 45 Chromium and 35 WebKit layouts (480 transitions). The same layouts also passed a synthetic revealed-grip walkthrough with inspection, replacement, hiding and restoration. Seven profiles additionally dismissed an inspection when the tag disappeared. After a local resource stall, 17 WebKit profiles passed on retry with the same assets on Linux and a longer input deadline. These checks used simulated sockets and emulated devices.
+
 ### Live board recovery · December 25, 2026
 
 The [socket tests](tests/ui/socketTraces.test.ts) cover signed predecessor links across retries, delayed replies, inactive subscriptions, duplicate revisions, visibility and spectator feeds. The built client also passed a routed disconnect in 45 Chromium and 35 WebKit layouts, including short landscape and every iPhone Duo profile. After a simulated abnormal close it waited for the renewed watch before acknowledging the same revision. Stale and unrelated pushes produced no receipt. Returning Home cleared the table.
