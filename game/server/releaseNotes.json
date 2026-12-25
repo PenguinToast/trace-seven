@@ -2195,5 +2195,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot may clear tags after stealing an agenda if the Corp could deal lethal damage next turn. The Corp bot may delay scoring to protect R&D against repeated runs."
     ]
+  },
+  {
+    "id": "home-screen-updates",
+    "title": "Home screen",
+    "changes": [
+      "The home screen no longer goes blank if a browser tool changes the page during an update."
+    ]
   }
 ]

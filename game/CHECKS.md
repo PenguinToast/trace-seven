@@ -72,7 +72,7 @@ npm run build
 ./with-bun ./postgres run node --experimental-strip-types --test tests/audit/replaySharing.mjs
 ```
 
-Call `responsive(name, walk)` with the interactions for the feature you changed. Each layout gets its own server and disposable database schema. Use `open(path, peer)` for a signed-in player, `open(path)` for a guest and `press(locator)` for taps or clicks. Pass a locale as the third argument to `open` to set the initial language. Set `WALK_WORKERS=1` to run the live profiles serially. The runner checks the viewport and display overrides. Include assertions for the visible result and layout of your own controls. Keep the sizes here and in the runner in sync.
+Call `responsive(name, walk)` with the interactions for the feature you changed. Each layout gets its own server and disposable database schema. Use `open(path, peer)` for a signed-in player, `open(path)` for a guest and `press(locator)` for taps or clicks. Pass a locale as the third argument to `open` to set the initial language. An optional fourth argument, `beforeNavigate(page)`, can intercept the first connection without reloading. Set `WALK_WORKERS=1` to run the live profiles serially. The runner checks the viewport and display overrides. Include assertions for the visible result and layout of your own controls. Keep the sizes here and in the runner in sync.
 
 The two mixed-input runs bring the total to 80. In both, `press` clicks with the mouse and `mixedPrimary` identifies the primary device. Check that moving the mouse still reveals controls and previews. For a hand card, check both its lift and the matching preview. To switch inputs in the same session, use Chromium’s `Input.dispatchTouchEvent` and then move the mouse again. Enabling Playwright’s `hasTouch` here would turn off mouse hover.
 
@@ -83,6 +83,16 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Home screen updates · December 25, 2026
+
+On build 318, wrapping the score text before switching the resume button from a solo game to a multiplayer game left a blank page. The first five stack locations matched one production trace. Both traces pointed to React inserting a node. They could not identify what had moved the original node.
+
+The [Home walkthrough](tests/audit/homeRecovery.mjs) wraps or replaces real nodes during lobby updates and changes to favorites. It checks that the score updates, the selected mode and favorite survive rotation, and the account stays connected. Moving a whole section exercises automatic recovery. Another failure within five seconds offers **Try again** in place. Both browsers also recovered automatically from two failures more than five seconds apart in separate desktop checks.
+
+Turning a 568 × 320 WebKit window upright with animated skies sometimes kept the landscape layout. The page extended beyond the viewport even though the portrait media query matched. Using the existing frame for the sky's scale removed a nested size container. Both browsers then switched layouts in both directions on the introduction and all five modes. On the introduction, Campaign and Heist, the calculated width matched the painting in both orientations.
+
+All 45 Chromium and 35 WebKit profiles passed with motion enabled and reduced, including every Duo layout, short landscape phones, safe areas, hinges and mixed input. The first test setup interrupted two WebKit account reads on reload. Installing the socket handler before navigation removed that extra reload. We used isolated guest and signed-in sessions, simulated lobby updates and browser edits, and emulated devices. No physical devices or third-party extensions were tested.
 
 ### Subroutines in the opponent’s move · December 24, 2026
 

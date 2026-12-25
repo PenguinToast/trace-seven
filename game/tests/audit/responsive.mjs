@@ -57,7 +57,7 @@ export async function walkLayout(t, browser, layout, walk, mixedPrimary) {
   const touch = width < 1280
   const server = await localServer(t)
   const errors = []
-  async function open(path, peer, locale) {
+  async function open(path, peer, locale, beforeNavigate) {
     const context = await browser.newContext({
       viewport, screen: viewport, hasTouch: touch, isMobile: touch,
       reducedMotion: process.env.WALK_MOTION === '1' ? 'no-preference' : 'reduce',
@@ -76,6 +76,7 @@ export async function walkLayout(t, browser, layout, walk, mixedPrimary) {
     page.setDefaultTimeout(10000)
     page.on('pageerror', e => errors.push(e.message))
     await emulate(page, layout)
+    await beforeNavigate?.(page)
     await page.goto(new URL(path, server.url()).href)
     await checkLayout(page, layout, mixedPrimary)
     return page

@@ -3,7 +3,8 @@ import { opaque } from '../engine/messageFormat.ts'
 import { pending } from './disabled.ts'
 import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { reportBrowserError } from './browserErrors.ts'
 import { english } from '../engine/messages.ts'
 import { LessonContent, LessonText } from './table/LessonText.tsx'
 import { cards } from '../catalog.ts'
@@ -192,11 +193,41 @@ function ReturnToGame({ game, frame }: { game: Brief; frame: SessionFrame }) {
   const opponent = game.opponent && playerName(game.opponent)
   return <button className="homeReturn" disabled={pending(!frame.conn.online)} onClick={() => frame.nav.watch(game.id)}>
     <Glyph name="play" />
-    <span><b>{t(game.room ? 'Rejoin' : 'Resume')} {mode ? t(labels[mode]) : matchTitle(game)}</b>
-      <span>{opponent && <><bdi>{opponent}</bdi> · </>}{score(game, t)}</span>
+    <span key={game.id}><b>{t(game.room ? 'Rejoin' : 'Resume')} {mode ? t(labels[mode]) : matchTitle(game)}</b>
+      {/* Never insert before translated text. Give the live score its own
+          element so updates also replace any wrappers around its text. */}
+      <span key={opponent}>{opponent && <><bdi>{opponent}</bdi> · </>}<span>{score(game, t)}</span></span>
     </span>
     <Glyph name="arrow" />
   </button>
+}
+
+// A browser tool can move a node between renders. Rebuild only Home's DOM,
+// keeping its state, the connection and any dialogs outside the repair.
+class HomeRecovery extends Component<{ children: ReactNode; retry: string }> {
+  state = { broken: false }
+  private retryAfter = 0
+
+  static getDerivedStateFromError(error: unknown) {
+    if (!(error instanceof DOMException && error.name === 'NotFoundError')) throw error
+    return { broken: true }
+  }
+
+  componentDidCatch(error: Error) {
+    reportBrowserError(error, 'react')
+    // A tool that rewrites every new tree must not start a remount loop.
+    const now = performance.now()
+    if (now < this.retryAfter) return
+    this.retryAfter = now + 5000
+    this.setState({ broken: false })
+  }
+
+  render() {
+    if (!this.state.broken) return this.props.children
+    return <main className="onlineGate" role="alert">
+      <button onClick={() => this.setState({ broken: false })}>{this.props.retry}</button>
+    </main>
+  }
 }
 
 export function Home({ frame, heist, selected, selectMode }: {
@@ -229,7 +260,7 @@ export function Home({ frame, heist, selected, selectMode }: {
   const more = focus.more ?? (first ? {
     label: 'I know the game', run: () => { skipIntro(true); select('practice') },
   } : undefined)
-  return <main className="home">
+  return <HomeRecovery retry={t('Try again')}><main className="home">
     {conn.online && conn.lobbyReady && conn.lobby.games.length > 0 && !activity.online && !nav.popup && !profile.conflicts.length &&
       <HomeScreenTip guestGames={guest} canRegister={canRegister} />}
     {!waiting && <HomeBackdrop mode={mode} backward={backward} />}
@@ -276,8 +307,8 @@ export function Home({ frame, heist, selected, selectMode }: {
             if (!e.detail) requestAnimationFrame(() => start.current?.focus())
           }}>
           <img alt="" src={homeArt[id].tile} />
-          {id === favorite && <Glyph name="star" />}
           <span>{t(labels[id])}</span>
+          {id === favorite && <Glyph name="star" />}
         </button>)}
     </section>
     <footer className="homeTools">
@@ -294,5 +325,5 @@ export function Home({ frame, heist, selected, selectMode }: {
         {canRegister && ' ' + t('Create an account to keep your progress.')}
       </span></p>}
     </footer>
-  </main>
+  </main></HomeRecovery>
 }

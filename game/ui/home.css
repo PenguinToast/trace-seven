@@ -148,7 +148,7 @@
 .homeReturn .glyph { color: var(--c); flex: none; }
 .homeReturn .glyph:last-child { margin-left: auto; }
 .homeReturn b { display: block; font: 1.19rem cond; color: var(--c); }
-.homeReturn span span { display: block; color: #deeaee; font-size: .9rem; overflow-wrap: anywhere; }
+.homeReturn > span > span { display: block; color: #deeaee; font-size: .9rem; overflow-wrap: anywhere; }
 .homeModes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(8px, 1vw, 18px); }
 .homeMode {
   isolation: isolate;
@@ -299,7 +299,7 @@
   .homeMessage strong { font-size: clamp(1.2rem, 3.5vw, 1.5rem); }
   .homeReturn { max-width: 100%; padding: 8px 12px; gap: 8px; top: .85dvh; }
   .homeReturn b { font-size: 1.04rem; }
-  .homeReturn span span { font-size: .82rem; }
+  .homeReturn > span > span { font-size: .82rem; }
 }
 @media (max-width: 760px) and (max-aspect-ratio: 5/4) {
   .home { padding-inline: 4.2%; --home-gap: clamp(11px, 2.1dvh, 22px); }
@@ -368,7 +368,7 @@
   .guestProgress { font-size: .75rem; }
   .homeReturn { gap: 7px; padding: 7px 10px; max-width: 34%; }
   .homeReturn b { font-size: 1rem; }
-  .homeReturn span span { font-size: .8rem; }
+  .homeReturn > span > span { font-size: .8rem; }
 }
 @media (aspect-ratio > 5/4) and (max-width: 730px) {
   .homeTools .bare { font-size: .9rem; padding: 0; }

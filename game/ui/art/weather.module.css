@@ -1,5 +1,7 @@
 .sky, .upper, .valley { position: absolute; inset: 0; }
-.sky { container-type: size; --unit: calc(100cqw / 836); }
+/* Match SceneFrame's cover crop in the 836 × 470 artwork. A nested size
+   container here can leave WebKit using landscape styles after rotation. */
+.sky { --unit: max(100cqw / 836, 100cqh / 470); }
 .sky .definitions { position: absolute; width: 0; height: 0; }
 .shower, .cirrus, .wisp, .mist { position: absolute; }
 .shower { top: 0; transform-origin: top left; }
