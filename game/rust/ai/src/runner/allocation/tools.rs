@@ -24,6 +24,7 @@ enum Benefit<'a> {
         restriction: Restriction,
     },
     Reduce(i64),
+    Grant(i64),
 }
 
 pub(super) struct Aid<'a> {
@@ -43,7 +44,27 @@ pub(crate) fn reduction(d: &Definition) -> Option<i64> {
     })
 }
 
+pub(crate) fn grant_fee(d: &Definition) -> Option<(usize, i64)> {
+    d.abilities
+        .iter()
+        .enumerate()
+        .find_map(|(i, a)| match (a.encounter(), a.cost) {
+            (Some(Encounter::GrantSubtype), Cost::Virus(n))
+                if a.once && n > 0 && a.requirement.is_none() =>
+            {
+                Some((i, i64::from(n)))
+            }
+            _ => None,
+        })
+}
+
 impl<'a> Aid<'a> {
+    pub fn grant(&self) -> Option<i64> {
+        match self.benefit {
+            Benefit::Grant(fee) => Some(fee),
+            _ => None,
+        }
+    }
     pub fn identity(player: &'a Player) -> Option<Self> {
         let d = definition(player.active_identity?)?;
         d.abilities.iter().enumerate().find_map(|(index, a)| {
@@ -118,6 +139,29 @@ impl<'a> Aid<'a> {
             });
         }
 
+        if let Some((index, fee)) = grant_fee(d) {
+            // At the subtype prompt the cost and the turn limit have
+            // already been paid. Requote the live ice, even at zero stock.
+            let prepaid = seat.view.phase == "choice"
+                && seat
+                    .view
+                    .focus
+                    .as_ref()
+                    .is_some_and(|f| f.uid == source.uid)
+                && seat.view.run.as_ref().is_some_and(|r| r.ice.is_some());
+            if !prepaid && (source.used.get(index) == Some(&true) || source.counters.virus < fee) {
+                return None;
+            }
+            return Some(Self {
+                uid: &source.uid,
+                mark: None,
+                power: 0,
+                pump: None,
+                uses: 1,
+                clicks: 0,
+                benefit: Benefit::Grant(if prepaid { 0 } else { fee }),
+            });
+        }
         if disrupt::removes_ice(d) {
             return Some(Self {
                 uid: &source.uid,
@@ -257,7 +301,7 @@ impl<'a> Aid<'a> {
         };
         match self.benefit {
             // A trash only combines with reductions, never partial breaks.
-            Benefit::Trash(_) => false,
+            Benefit::Trash(_) | Benefit::Grant(_) => false,
             Benefit::Reduce(_) => !locked(|m| matches!(m, Modifier::CannotLower)),
             Benefit::Break { restriction, .. } => {
                 if let Restriction::TraceBypass(_) = restriction {
@@ -291,6 +335,7 @@ impl<'a> Aid<'a> {
 #[derive(Default, Clone)]
 pub(super) struct Assist {
     pub spend: Vec<(usize, usize)>,
+    pub grant: Option<Grant>,
     pub reduction: i64,
     pub tags: i64,
     pub clicks: i64,
@@ -328,7 +373,7 @@ impl Assist {
                     continue;
                 }
                 let (uses, width) = match t.benefit {
-                    Benefit::Trash(_) => continue,
+                    Benefit::Trash(_) | Benefit::Grant(_) => continue,
                     Benefit::Reduce(_) => (
                         usize::from(ice.strength.unwrap_or(0) > options[j].reduction),
                         0,
@@ -359,7 +404,7 @@ impl Assist {
                 for n in 1..=uses {
                     let mut added = options[j].clone();
                     match t.benefit {
-                        Benefit::Trash(_) => continue,
+                        Benefit::Trash(_) | Benefit::Grant(_) => continue,
                         Benefit::Reduce(strength) => added.reduction += strength,
                         Benefit::Break { .. } if t.conditional() => added.following += n * width,
                         Benefit::Break { .. } => added.any += n * width,

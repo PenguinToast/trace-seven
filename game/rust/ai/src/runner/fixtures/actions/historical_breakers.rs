@@ -391,6 +391,108 @@ fn a_subtype_change_covers_one_wrong_class_layer_this_turn() {
 }
 
 #[test]
+fn buy_a_subtype_grant_only_with_a_funded_matching_break() {
+    for (tool, bank, win) in [("unity", 1, false), ("unity", 2, true), ("mimic", 2, true)] {
+        let mut p = access_position(json!({
+            "clicks":2, "runner":{"credits":bank,"hand":["pelangi"]}, "rig":[tool],
+            "servers":[{"id":"remote1","root":["offworld_office"],
+                "ice":[{"id":"ice_wall","rezzed":true}]}]
+        }));
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.game.runner.points = 4;
+        let install = p.step();
+        assert_eq!(install.id == id("pelangi").ok(), win);
+        if win {
+            settle(&mut p);
+            assert_eq!(p.step().server.as_deref(), Some("remote1"));
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+            assert_eq!(p.game.runner.credits, 0);
+        }
+    }
+}
+
+#[test]
+fn two_walls_need_two_distinct_subtype_grants_even_with_two_counters() {
+    for copies in [1, 2] {
+        let mut rig = vec![json!("unity")];
+        for _ in 0..copies {
+            rig.push(json!({"id":"pelangi","counters":{"virus":2/copies}}));
+        }
+        let mut p = access_position(json!({
+            "clicks":1,"runner":{"credits":2},"rig":rig,
+            "servers":[{"id":"remote1","root":["offworld_office"],
+                "ice":vec![json!({"id":"ice_wall","rezzed":true});2]}]
+        }));
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.game.runner.points = 4;
+        assert_eq!(
+            inspect(&mut p, Corp, |s| s.defense_at("remote1", 0).1),
+            copies == 1
+        );
+        assert_eq!(p.step().server.as_deref() == Some("remote1"), copies == 2);
+        if copies == 2 {
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+            assert_eq!(p.game.runner.credits, 0);
+        }
+    }
+}
+
+#[test]
+fn a_subtype_grant_saves_cash_but_is_not_spent_on_an_equal_native_break() {
+    for (paid, keep) in [("engolo", 0), ("corroder", 1)] {
+        let mut p = access_position(json!({
+            "runner":{"credits":4},
+            "rig":["unity",paid,{"id":"pelangi","counters":{"virus":1}}],
+            "servers":[{"id":"remote1","root":["offworld_office"],
+                "ice":[{"id":"ice_wall","rezzed":true}]}]
+        }));
+        attack(&mut p, "remote1");
+        assert_eq!(p.game.runner.points, 2);
+        assert_eq!(p.game.runner.credits, 3);
+        let grant = p
+            .game
+            .rig
+            .iter()
+            .find(|p| p.id.name() == "pelangi")
+            .unwrap();
+        assert_eq!(grant.virus, keep);
+    }
+}
+
+#[test]
+fn a_last_click_grant_and_counter_pump_need_only_the_stopping_row() {
+    for (power, bank, won, kept) in [(0, 2, false, 2), (1, 2, true, 0), (1, 3, true, 1)] {
+        let mut p = access_position(json!({
+            "clicks":2, "runner":{"credits":bank,"hand":["pelangi"]},
+            "rig":[{"id":"propeller","counters":{"power":power}}],
+            "servers":[{"id":"remote1","root":["offworld_office"],
+                "ice":[{"id":"enigma","rezzed":true}]}]
+        }));
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.game.runner.points = 4;
+        assert_eq!(p.step().id == id("pelangi").ok(), won);
+        if won {
+            settle(&mut p);
+            assert_eq!(p.step().server.as_deref(), Some("remote1"));
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+            assert_eq!(p.game.runner.credits, kept);
+            assert_eq!(
+                p.game
+                    .rig
+                    .iter()
+                    .find(|r| r.id.name() == "propeller")
+                    .unwrap()
+                    .power,
+                0
+            );
+        }
+    }
+}
+
+#[test]
 fn consecutive_purchases_share_install_credits_and_the_first_program_rebate() {
     let p = access_position(json!({
         "rig":["dzmz_optimizer", "reboot_subsidized_processor", {"id":"reboot_sahasrara", "counters":{"credit":2}}]

@@ -4,6 +4,7 @@
 mod tools;
 mod viruses;
 use super::*;
+pub(crate) use tools::grant_fee;
 pub(crate) use tools::reduction;
 use tools::{Aid, Assist};
 use trace7_rules::cards::ability::Encounter;
@@ -20,6 +21,7 @@ fn grip_boost(a: &trace7_rules::cards::Ability) -> bool {
 /// The allocation still checks charges, strength and each eligible row.
 pub(crate) fn manual_answer(d: &Definition) -> bool {
     disrupt::removes_ice(d)
+        || grant_fee(d).is_some()
         || reduction(d).is_some()
         || d.modifiers
             .iter()
@@ -79,12 +81,27 @@ pub(crate) struct Payment<'a> {
     pub(crate) weaken: i64,
     tool: Option<&'a str>,
     opener: Option<&'a str>,
+    pub(crate) grant: Option<(&'a str, &'static str)>,
     remove: Option<&'a str>,
     pub(crate) trash: Option<&'a str>,
     pub(crate) tags: i64,
     partial: bool,
     retire: bool,
     tool_power: i64,
+}
+
+impl Payment<'_> {
+    /// Keep counters reserved for inner ice. An offered pump spends
+    /// only the account the whole approach assigned to this layer.
+    pub(crate) fn funds_boost(&self, offer: &Offer, kind: &str, pumps: usize) -> bool {
+        self.tool.is_some()
+            && self.tool == offer.card.as_deref()
+            && match kind {
+                "power" => self.tool_power >= pumps as i64,
+                "virus" => self.virus >= pumps as i64,
+                _ => false,
+            }
+    }
 }
 
 #[derive(Default)]
@@ -116,6 +133,10 @@ impl<'a> Plan<'a> {
         let Some(p) = self.layer(layer).flatten() else {
             return;
         };
+        if let Some((uid, _)) = p.grant {
+            // This copy cannot help another attack this turn.
+            result.spent.push(uid.to_owned());
+        }
         let Some(uid) = p.tool else { return };
         if !p.retire && p.virus == 0 && p.tool_power == 0 {
             return;
@@ -157,6 +178,13 @@ impl<'a> Plan<'a> {
             .find(|(uid, _)| *uid == ice.uid)
             .map(|(_, p)| *p)
     }
+}
+
+#[derive(Clone, Copy)]
+struct Grant {
+    aid: usize,
+    name: &'static str,
+    virus: i64,
 }
 
 #[derive(Clone)]
@@ -238,6 +266,7 @@ struct Pool {
     weaken: i64,
 }
 struct Budget<'a> {
+    launch_clicks: Option<i64>,
     run_event: bool,
     aids: Vec<Aid<'a>>,
     pool: Pool,
@@ -246,6 +275,51 @@ struct Budget<'a> {
 
 impl<'a> Budget<'a> {
     fn options(&self, seat: &Seat<'_>, ice: &Seen, cash: i64) -> Vec<Purchase> {
+        let mut out = self.purchases(seat, ice, cash);
+        for (aid, source) in self.aids.iter().enumerate() {
+            let Some(virus) = source.grant() else {
+                continue;
+            };
+            let prepaid = virus == 0;
+            if prepaid
+                && seat
+                    .view
+                    .run
+                    .as_ref()
+                    .and_then(|r| r.ice.as_ref())
+                    .is_none_or(|p| p.uid != ice.uid)
+            {
+                continue;
+            }
+            for name in hosting::PRIMARY.into_iter().filter_map(Class::subtype) {
+                if ice.ice_has_type(name)
+                    || prepaid
+                        && !seat
+                            .view
+                            .offers
+                            .iter()
+                            .any(|a| a.mode.as_deref() == Some(name))
+                {
+                    continue;
+                }
+                let mut changed = ice.clone();
+                hosting::grant_class(&mut changed, name);
+                // The grant doesn't answer any rows alone. Require a full
+                // purchase under the modified types, with the same target
+                // restrictions, strength and finite accounts as usual.
+                for mut p in self.purchases(seat, &changed, cash) {
+                    if p.tool.is_none() || p.price.subtype {
+                        continue;
+                    }
+                    p.assistance.grant = Some(Grant { aid, name, virus });
+                    p.assistance.spend.push((aid, 1));
+                    out.push(p);
+                }
+            }
+        }
+        out
+    }
+    fn purchases(&self, seat: &Seat<'_>, ice: &Seen, cash: i64) -> Vec<Purchase> {
         let mut out = Vec::new();
         let strength = seat.encounter_strength(ice);
         let n = if !ice.suppressed
@@ -274,7 +348,7 @@ impl<'a> Budget<'a> {
                 assistance: Assist::default(),
             });
         }
-        let rows = seat.breaks_needed(ice);
+        let rows = seat.breaks_needed_after(ice, self.launch_clicks);
         let mut options = Assist::options(ice, rows, &self.aids, seat);
         // Destroying the ice replaces all its rows. Only reductions may
         // precede it. Debit each single-use source in the same finite pool.
@@ -459,12 +533,13 @@ impl<'a> Budget<'a> {
     fn payment(&self, p: &Purchase, focus: Option<&str>) -> Payment<'a> {
         let support = || p.assistance.spend.iter().map(|(i, _)| &self.aids[*i]);
         let opener = support()
-            .filter(|t| !t.reduction() && t.trash().is_none())
+            .filter(|t| !t.reduction() && t.trash().is_none() && t.grant().is_none())
             .min_by_key(|t| t.conditional());
         Payment {
             tool: p.tool.map(|i| self.tools[i].uid.as_str()),
             retire: p.price.retire,
             tool_power: p.price.power,
+            grant: p.assistance.grant.map(|g| (self.aids[g.aid].uid, g.name)),
             opener: opener
                 .filter(|t| !t.conditional() || p.tool.is_none())
                 .map(|t| t.uid),
@@ -503,7 +578,7 @@ impl Pool {
         }
         (p.assistance.clicks <= self.clicks
             && p.weaken <= self.weaken
-            && price.virus + p.weaken <= self.viruses
+            && price.virus + p.weaken + p.assistance.grant.map_or(0, |g| g.virus) <= self.viruses
             && price.grip <= self.grip
             && p.tool.is_none_or(|i| {
                 (self.remaining[i].shared || price.virus <= self.remaining[i].virus)
@@ -520,7 +595,8 @@ impl Pool {
         self.grip -= direction * p.price.grip;
         self.clicks -= direction * p.assistance.clicks;
         self.weaken -= direction * p.weaken;
-        self.viruses -= direction * (p.weaken + p.price.virus);
+        self.viruses -=
+            direction * (p.weaken + p.price.virus + p.assistance.grant.map_or(0, |g| g.virus));
         if let Some(i) = p.tool {
             if !self.remaining[i].shared {
                 self.remaining[i].virus -= direction * p.price.virus;
@@ -699,6 +775,9 @@ impl Seat<'_> {
                 .filter(|p| retired.is_none_or(|q| p.uid != q.uid))
         };
         let mut budget = Budget {
+            // Only launch carries the true post-setup click count. Other
+            // callers may reserve clicks they still stand to lose.
+            launch_clicks: matches!(bank, Some(Bank::Launch(..))).then_some(clicks),
             run_event: matches!(bank, Some(Bank::Defense { event: true, .. })),
             aids: Vec::new(),
             tools: Vec::new(),
@@ -779,6 +858,7 @@ impl Seat<'_> {
         let mut menus = Vec::new();
         let mut entry = 0;
         let removal = budget.aids.iter().any(|t| t.trash().is_some());
+        let grant = budget.aids.iter().any(|a| a.grant().is_some());
         for layer in layers {
             let mut projected;
             let ice = if layer.rezzed && layer.id.is_some() {
@@ -799,7 +879,7 @@ impl Seat<'_> {
                 projected.strength = self.guard_strength(layer, site);
                 projected.rezzed = true;
                 &projected
-            } else if removal
+            } else if (removal || grant)
                 && !self.corp()
                 && !layer.rezzed
                 && let Some(Bank::Live(site, _) | Bank::Launch(site, _)) = bank
@@ -825,7 +905,7 @@ impl Seat<'_> {
             {
                 entry += LayerCost::enter(ice).ordinary(0);
             }
-            if self.breaks_needed(ice) == 0 {
+            if self.breaks_needed_after(ice, budget.launch_clicks) == 0 {
                 continue;
             }
             if ordinary
@@ -845,7 +925,10 @@ impl Seat<'_> {
             // when a trash row has no target. Include a planned install
             // before deciding whether that row can safely resolve.
             let exposed = self.targetless_trashes(ice, install);
-            if exposed.as_ref().is_some_and(|p| self.breaks_needed(p) == 0) {
+            if exposed
+                .as_ref()
+                .is_some_and(|p| self.breaks_needed_after(p, budget.launch_clicks) == 0)
+            {
                 continue;
             }
             let mut options = budget.options(
@@ -995,6 +1078,21 @@ impl Seat<'_> {
                 .offers
                 .iter()
                 .position(|a| a.kind == "ability" && rules(a).is_some_and(weakener));
+        }
+        if let Some((source, name)) = pay.grant {
+            if self.view.phase == "choice"
+                && self.view.focus.as_ref().is_some_and(|f| f.uid == source)
+            {
+                return menu.iter().position(|a| a.mode.as_deref() == Some(name));
+            }
+            if run.phase != "encounter-ice" || pay.credits > self.current_break_budget()? {
+                return None;
+            }
+            return menu.iter().position(|a| {
+                a.card.as_deref() == Some(source)
+                    && a.direct_ability()
+                        .is_some_and(|b| matches!(b.encounter(), Some(Encounter::GrantSubtype)))
+            });
         }
         if let Some(source) = pay.opener {
             if run.phase != "encounter-ice" {

@@ -387,3 +387,40 @@ fn a_counter_charge_competes_with_income_before_two_encounters() {
         assert_eq!(risk, if cash == 6 { 1. } else { 0. });
     }
 }
+
+#[test]
+fn a_funded_second_turn_reply_can_close_the_window_for_a_larger_score() {
+    for (cash, wait) in [(0, true), (1, false)] {
+        let mut t = Office::listed(&[("diesel", 3), ("corroder", 1)]);
+        t.game.turn = 3;
+        t.game.corp.credits = 4;
+        t.game.corp.clicks = 1;
+        t.game.runner.credits = cash;
+        t.rig("corroder");
+        for s in ["hq", "rd"] {
+            t.live("enigma", s);
+        }
+        // Eight credits to break through. After a full turn of wages,
+        // the next approach has three more clicks free to earn the fare.
+        let wall = t.live("wall_of_static", "new");
+        let room = t.site(wall);
+        for name in ["wall_of_static", "bastion", "ice_wall"] {
+            t.live(name, &room);
+        }
+        let short = t.add("superconducting_hub");
+        t.add("send_a_message");
+        let v = t.observe();
+        t.memory.knowledge.observe(&v, 2, true);
+        t.game.turn += 1;
+        let handle = t.handle(short);
+        let first = t.act();
+        if wait {
+            assert_eq!(first.kind, "credit");
+        } else {
+            assert_eq!(first.card, handle);
+            t.next_turn();
+            t.turn(3);
+            assert!(t.scored(short));
+        }
+    }
+}

@@ -1101,6 +1101,15 @@ impl Seat<'_> {
         {
             return self.access_tool_install(id, price);
         }
+        if self.level == ARCHITECT
+            && self.opponent.is_some()
+            && on_install == 0
+            && accounts::trash_endowment(id, d) > price
+            && let bid = self.access_tool_install(id, price)
+            && bid > 0
+        {
+            return bid;
+        }
         if Self::trash_tool_draw(d) > 0 {
             let stock = if self.view.runner.deck > 0 {
                 self.priced(if self.opponent.is_some() { 64 } else { 76 }, price)

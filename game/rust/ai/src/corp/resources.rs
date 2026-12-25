@@ -340,6 +340,49 @@ impl Seat<'_> {
         Some(self.hq_preservation(id))
     }
 
+    /// With no clicks left, another operation or ice won't protect the
+    /// pile this turn. Move a match point into HQ only if that changes
+    /// the risk across both sites. Restrict the trigger to direct access
+    /// and free steals so one payment cannot buy multiple prizes.
+    fn rescue_after_score(&self, a: &Offer) -> Option<i64> {
+        let v = self.view;
+        if !self.shared_hard_policy()
+            || !agenda(a)
+            || !v.active.is_corp()
+            || self.clicks > 0
+            || self.hand.len() as i64 >= v.corp.limit
+            || !near_win(&v.runner, self.archive_points(None))
+            || near_win(&v.runner, self.archive_points(a.card.as_deref()))
+            || self.steal_once(true)
+        {
+            return None;
+        }
+        let site = self.server("archives");
+        let free = |id| matches!(self.attack_stake(site, id), Some((0, _)));
+        if self.steal_taxes(site).points > 0
+            || self.breach_risk(site, 1, free)?.1 < 1.
+            || !self.can_contest(site, a.id?, self.guard(site, self.credits))
+        {
+            return None;
+        }
+        let mut next = v.clone();
+        let n = next
+            .corp
+            .discard
+            .iter()
+            .position(|p| Some(&p.uid) == a.card.as_ref())?;
+        next.hand.push(next.corp.discard.remove(n));
+        next.corp.hand_size += 1;
+        let held = Seat {
+            view: &next,
+            hand: &next.hand,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let risk = held.central_exposure_risk();
+        (risk < 1.).then(|| 200 + (100. * (1. - risk)).round() as i64)
+    }
     pub(super) fn restore_priority(&self, a: &Offer) -> Option<i64> {
         let v = self.view;
         if a.kind != "select"
@@ -354,6 +397,9 @@ impl Seat<'_> {
             })
         {
             return None;
+        }
+        if let Some(rank) = self.rescue_after_score(a) {
+            return Some(rank);
         }
         let built = self.protected_rooms();
         // Recover a missing guard while building. With enough rooms,

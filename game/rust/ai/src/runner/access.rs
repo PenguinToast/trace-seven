@@ -177,7 +177,7 @@ impl Seat<'_> {
     }
 
     /// An exposed threat can repay the credit and click cost of a
-    /// charged tool on its first use. Price only actual trash savings.
+    /// charge or dedicated account on its first use.
     pub(super) fn access_tool_install(&self, tool: PrintId, price: i64) -> i64 {
         if self.rig().any(|p| p.access_tool_grip == Some(0)) {
             return 0;
@@ -196,7 +196,12 @@ impl Seat<'_> {
             },
             |i| held.remove(i),
         );
-        installed.access_tool_grip = Some(0);
+        let credit = accounts::trash_endowment(tool, def);
+        if credit > 0 {
+            installed.counters.credit = credit;
+        } else {
+            installed.access_tool_grip = Some(0);
+        }
         let ready = Seat {
             hand: &held,
             projected_install: Some(&installed),
@@ -227,13 +232,19 @@ impl Seat<'_> {
             if self.clicks < 2 + extra {
                 continue;
             }
+            if credit > 0 {
+                if self.sponsored_removal(&ready, site, price) {
+                    value = value.max(ready.run(&site.id, cash).min(85));
+                }
+                continue;
+            }
             for card in &site.root {
                 let Some(id) = card.print() else { continue };
                 let Some(fee) = self.trash_price(card, id, true) else {
                     continue;
                 };
                 if card.trash_blocked
-                    || fee - self.trash_credits(id) - self.view.corp.bad_pub <= price + 1
+                    || fee - self.trash_credits(id, true) - self.view.corp.bad_pub <= price + 1
                 {
                     continue;
                 }
@@ -260,6 +271,35 @@ impl Seat<'_> {
             }
         }
         value
+    }
+
+    /// Would a reachable trash use enough of the new account to
+    /// repay the purchase? Check entry fees before any trash subsidy.
+    fn sponsored_removal(&self, ready: &Seat<'_>, site: &Server, price: i64) -> bool {
+        let run =
+            self.view.offers.iter().find(|a| {
+                a.kind == "run" && !a.early_answer && a.server.as_deref() == Some(&site.id)
+            });
+        let Some(funds) = run.and_then(|a| ready.open_arrival(site, a)) else {
+            return false;
+        };
+        site.root.iter().filter(|p| !p.trash_blocked).any(|p| {
+            let Some(id) = p
+                .print()
+                .or_else(|| self.memory.knowledge.known_root(&p.uid))
+            else {
+                return false;
+            };
+            let mut card = p.clone();
+            card.id = Some(id);
+            let Some(fee) = ready.trash_price(&card, id, true) else {
+                return false;
+            };
+            let before = self.trash_credits(id, true);
+            let saving =
+                (ready.trash_credits(id, true) - before).min(fee - funds.temporary - before);
+            saving > price && ready.root_investment(&card, funds).is_some()
+        })
     }
 
     pub(super) fn trash_tool_draw(d: &Definition) -> u8 {
@@ -460,8 +500,8 @@ impl Seat<'_> {
         let hits = prior.damage(self, installed);
         let cards = extra + self.trash_damage(card, installed, hits);
         let temporary = price.min(funds.temporary);
-        let restricted =
-            (price - temporary).min((self.trash_credits(id) - funds.restricted_spent).max(0));
+        let restricted = (price - temporary)
+            .min((self.trash_credits(id, installed) - funds.restricted_spent).max(0));
         let cash = price - temporary - restricted;
         if cash > funds.cash || cards > funds.cards {
             return None;

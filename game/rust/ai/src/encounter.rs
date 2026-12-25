@@ -361,7 +361,14 @@ impl Seat<'_> {
     }
 
     pub(super) fn no_clicks_to_lose(&self, row: &Row) -> bool {
-        !self.corp() && row.loses_clicks && self.clicks <= i64::from(self.view.phase == "action")
+        self.inert_click_loss(row, None)
+    }
+
+    /// A prepared run may have spent extra clicks buying its tools.
+    pub(super) fn inert_click_loss(&self, row: &Row, clicks: Option<i64>) -> bool {
+        !self.corp()
+            && row.loses_clicks
+            && clicks.unwrap_or_else(|| self.clicks - i64::from(self.view.phase == "action")) <= 0
     }
 
     pub(super) fn threat(&self, row: &Row) -> i64 {
@@ -562,6 +569,7 @@ impl Seat<'_> {
         if unbroken.is_empty() && floats.is_empty() {
             return None;
         }
+        let plan = self.encounter_payment(ice, BreakGoal::Access);
         let cheapest = |rows: &[usize]| {
             if rows.is_empty() {
                 return v
@@ -580,7 +588,6 @@ impl Seat<'_> {
                         || a.auto_break
                         || q.ice != ice.uid
                         || q.pump.is_some_and(|(n, _, _, _)| n <= 0)
-                        || q.counter_pump.is_some()
                         || q.rate.payment != BreakPayment::Credits
                         || q.rate.clicks > 0
                         || q.rate.grip > 0
@@ -590,7 +597,13 @@ impl Seat<'_> {
                     {
                         return None;
                     }
-                    Some((i64::from(q.cost(rows)?.credits), i))
+                    let cost = q.cost(rows)?;
+                    if let Some((kind, n)) = cost.counter_boost
+                        && !plan.is_some_and(|p| p.funds_boost(a, kind, n))
+                    {
+                        return None;
+                    }
+                    Some((i64::from(cost.credits), i))
                 })
                 .min()
         };
@@ -603,17 +616,21 @@ impl Seat<'_> {
         let normal = cheapest(&required);
         // A sequence of weakens, discards or counter payments may
         // preserve more cash than any single shortcut in this menu.
-        let allocated = self
-            .encounter_payment(ice, BreakGoal::Access)
-            .map(|p| p.credits);
+        let allocated = plan.map(|p| p.credits);
         let full = auto
             .into_iter()
             .chain(normal.map(|(p, _)| p))
             .chain(allocated)
             .min();
-        let safe = normal.filter(|(p, _)| {
+        let safe = normal.filter(|(p, i)| {
+            // With only enough cash for the stops, a full shortcut
+            // disappears. The offered counter pump still quotes a subset.
+            let manual = v.offers[*i]
+                .break_quote
+                .as_ref()
+                .is_some_and(|q| q.counter_pump.is_some());
             !unbroken.is_empty()
-                && auto.is_some_and(|n| *p < n)
+                && auto.map_or(manual, |n| *p < n)
                 && allocated.is_none_or(|n| *p <= n)
         });
 

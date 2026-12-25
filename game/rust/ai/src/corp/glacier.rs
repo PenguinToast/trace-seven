@@ -177,7 +177,7 @@ impl Seat<'_> {
                             .print()
                             .and_then(|id| {
                                 self.trash_price(source, id, true)
-                                    .map(|fee| (fee - self.trash_credits(id)).max(0))
+                                    .map(|fee| (fee - self.trash_credits(id, true)).max(0))
                             })
                             .unwrap_or_default()
                     };

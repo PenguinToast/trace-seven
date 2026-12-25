@@ -2,6 +2,10 @@
 //! first action must be in the current menu. Replan after seeing its
 //! actual outcome, including the identity of any card drawn.
 mod discovery;
+
+/// Ordinary cost of preparing a run, in hundredths of the action bid.
+pub(super) const SETUP_CLICK: i64 = 95;
+
 use super::*;
 use crate::intent::Parameter;
 use trace7_rules::{
@@ -52,6 +56,7 @@ impl Step<'_> {
 fn passage_tool(d: &Definition) -> bool {
     d.breaker.is_some()
         || d.bypass.is_some()
+        || allocation::grant_fee(d).is_some()
         || disrupt::removes_ice(d)
         || reduction(d).is_some()
         || directives::sacrifice(d)
@@ -514,7 +519,13 @@ impl Seat<'_> {
         menu: &crate::Menu,
         proposals: Option<&mut Proposals>,
     ) -> Option<(usize, i64)> {
+        // A visible guard and a possible subtype grant need no deck read.
         if self.opponent.is_none()
+            && !self
+                .hand
+                .iter()
+                .filter_map(rules)
+                .any(|d| allocation::grant_fee(d).is_some())
             || !self.can_prepare_attack()
             || !self.view.servers.iter().any(|s| self.has_setup_target(s))
                 && !self.hand.iter().filter_map(rules).any(|d| {
@@ -621,7 +632,9 @@ impl Seat<'_> {
                 if d.breaker.is_some()
                     || directives::sacrifice(d)
                     || self.level == ARCHITECT
-                        && (disrupt::removes_ice(d) || reduction(d).is_some())
+                        && (disrupt::removes_ice(d)
+                            || reduction(d).is_some()
+                            || allocation::grant_fee(d).is_some())
                     || d.bypass.is_some_and(|b| {
                         matches!(
                             b.cost,
@@ -637,6 +650,9 @@ impl Seat<'_> {
                     // earlier attack. Admit it to the route comparison,
                     // without assigning value to a redundant install.
                     if self.installed(&print.id)
+                        && !(self.level == ARCHITECT
+                            && !print.unique
+                            && allocation::grant_fee(d).is_some())
                         && !(self.level == ARCHITECT
                             && !print.unique
                             && d.breaker
@@ -695,7 +711,7 @@ impl Seat<'_> {
                             first: i,
                             payout: Some((i, count)),
                             clicks: 1 + bank,
-                            tax: 95 * bank,
+                            tax: SETUP_CLICK * bank,
                             step: Step {
                                 income: payout.gain * count + bank,
                                 ..step
@@ -709,7 +725,7 @@ impl Seat<'_> {
                 continue;
             }
             let payout = investment::limited_payout(action).then_some((i, 1));
-            let tax = if step.income > 1 { 55 } else { 95 };
+            let tax = if step.income > 1 { 55 } else { SETUP_CLICK };
             let mut add = |first, extra: bool, income, draw| {
                 let step = Step {
                     income,
@@ -773,7 +789,7 @@ impl Seat<'_> {
                         payout: prior.payout,
                         first: prior.first,
                         clicks: prior.clicks + 1,
-                        tax: prior.tax + 95,
+                        tax: prior.tax + SETUP_CLICK,
                         step: Step {
                             income: prior.step.income - tool.price,
                             install: Some(&self.hand[index]),
@@ -1140,7 +1156,7 @@ impl Seat<'_> {
         let mut step = step;
         let projected = step.install.and_then(|p| {
             let id = p.id?;
-            if self.opponent.is_some() {
+            if self.opponent.is_some() || definition(id).and_then(allocation::grant_fee).is_some() {
                 let mut ready = self.project_install(id, site, self.retired);
                 ready.uid.clone_from(&p.uid);
                 ready.declared = self.declaration(id);

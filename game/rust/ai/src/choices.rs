@@ -100,7 +100,7 @@ impl Seat<'_> {
             });
             // A recurring trash credit cannot pay the later steal. Reserve
             // only the portion of this fee that consumes shared funds.
-            let spend = (cost(a) - self.trash_credits(id)).max(fee);
+            let spend = (cost(a) - self.trash_credits(id, site)).max(fee);
             if reserve > 0 && purse >= reserve && purse - spend < reserve {
                 return -1;
             }

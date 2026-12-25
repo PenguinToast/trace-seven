@@ -7,7 +7,7 @@ mod allocation;
 mod alternatives;
 mod retention;
 mod selection;
-pub(crate) use allocation::{Bank, manual_answer, reduction};
+pub(crate) use allocation::{Bank, grant_fee, manual_answer, reduction};
 pub(crate) use selection::RunnerChoice;
 mod bankhar;
 mod benefits;
@@ -762,6 +762,17 @@ impl Seat<'_> {
         let cash = self.current_break_budget()?;
         let quote = |tool: &Seen| self.breaker_quote_at(tool, ice, strength, rows);
         let tool = self.rig().find(|p| p.uid == source.uid)?;
+        // An optional credit-paid change resolves before the paid window.
+        // Keep the money if the selected route instead uses a counter.
+        if self
+            .rig()
+            .any(|p| rules(p).and_then(allocation::grant_fee).is_some())
+            && self
+                .encounter_payment(ice, BreakGoal::Pass)
+                .is_some_and(|p| p.grant.is_some())
+        {
+            return Some(false);
+        }
         Some(
             rows > 0
                 && quote(tool).is_some_and(|bid| {
@@ -1005,7 +1016,7 @@ impl Seat<'_> {
                 let funded = self.credits >= 3
                     || known.is_some_and(|id| {
                         self.trash_price(p, id, true)
-                            .is_some_and(|fee| fee <= self.trash_credits(id))
+                            .is_some_and(|fee| fee <= self.trash_credits(id, true))
                     });
                 if remote
                     && site.root.len() == 1

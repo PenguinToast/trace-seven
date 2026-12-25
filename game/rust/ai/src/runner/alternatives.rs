@@ -59,6 +59,11 @@ impl Seat<'_> {
         if a.early_answer || a.secondary || a.play_warning {
             return value;
         }
+        if a.kind == "play"
+            && let Some(value) = self.altered_arrival(a)
+        {
+            return value;
+        }
         let mut after = self.balances();
         let r = &self.view.runner;
         let mut consumed = Vec::new();

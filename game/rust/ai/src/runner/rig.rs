@@ -407,7 +407,7 @@ impl Seat<'_> {
                     !p.trash_blocked
                         && p.print().is_some_and(|id| {
                             self.trash_price(p, id, true)
-                                .is_some_and(|fee| fee <= cash + self.trash_credits(id))
+                                .is_some_and(|fee| fee <= cash + self.trash_credits(id, true))
                         })
                 })
         });
@@ -425,7 +425,7 @@ impl Seat<'_> {
             if id
                 .card()
                 .trash
-                .is_some_and(|fee| i64::from(fee) <= cash + self.trash_credits(id))
+                .is_some_and(|fee| i64::from(fee) <= cash + self.trash_credits(id, false))
             {
                 targets += n;
             }

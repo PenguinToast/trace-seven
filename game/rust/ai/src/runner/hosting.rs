@@ -10,6 +10,22 @@ pub(crate) fn alters_host(d: &Definition) -> bool {
             .any(|m| matches!(m, Modifier::HostGrantsSubtype(_) | Modifier::SuppressHost))
 }
 
+pub(super) const PRIMARY: [Class; 3] = [Class::Barrier, Class::CodeGate, Class::Sentry];
+
+/// Adding a primary type keeps every original subtype and printed restriction.
+pub(super) fn grant_class(layer: &mut Seen, name: &'static str) {
+    if layer.ice_types.is_none() {
+        layer.ice_types = Some(
+            PRIMARY
+                .into_iter()
+                .filter(|&class| matches_class(layer, class))
+                .filter_map(Class::subtype)
+                .collect(),
+        );
+    }
+    layer.ice_types.as_mut().unwrap().push(name);
+}
+
 /// Both seats forecast the same public layer. Change only the chosen
 /// guard and keep its printed subroutines when its text is blanked.
 pub(crate) fn altered_host(ice: &Seen, program: PrintId, server: &str) -> Option<Seen> {
@@ -41,14 +57,7 @@ pub(crate) fn altered_host(ice: &Seen, program: PrintId, server: &str) -> Option
             && let Some(name) = class.subtype()
             && !layer.ice_has_type(name)
         {
-            let primary = layer.ice_types.get_or_insert_with(|| {
-                [Class::Barrier, Class::CodeGate, Class::Sentry]
-                    .into_iter()
-                    .filter(|&class| matches_class(ice, class))
-                    .filter_map(|class| class.subtype())
-                    .collect()
-            });
-            primary.push(name);
+            grant_class(&mut layer, name);
         }
     }
     Some(layer)

@@ -43,7 +43,8 @@ impl Seat<'_> {
         let site = self.server(basic.server.as_deref()?);
         let asset = self.exposed_asset(site)?;
         let price = self.trash_price(asset, asset.print()?, true)?;
-        let fee = (price - self.trash_credits(asset.print()?) - self.view.corp.bad_pub).max(0);
+        let fee =
+            (price - self.trash_credits(asset.print()?, true) - self.view.corp.bad_pub).max(0);
         let value = self.trash_value(asset, true);
         if value == 0 || fee == 0 {
             return None;
@@ -243,7 +244,7 @@ impl Seat<'_> {
             if count == 0 {
                 continue;
             }
-            let paid = (i64::from(price) - self.trash_credits(id)).max(0);
+            let paid = (i64::from(price) - self.trash_credits(id, false)).max(0);
             if paid > later {
                 continue;
             }

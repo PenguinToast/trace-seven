@@ -4,8 +4,34 @@
 use crate::*;
 use trace7_rules::cards::{
     CompanionSpend,
-    bonuses::{Balance, Spend},
+    bonuses::{Balance, CreditScope, Spend, TrashReason},
 };
+
+/// Dedicated money available immediately after installing a trash
+/// sponsor. A finite load and a recurring allowance can each fund the
+/// next purchase. Neither pays for the sponsor itself.
+pub(crate) fn trash_endowment(id: PrintId, d: &Definition) -> i64 {
+    if !trash_scope(d) {
+        return 0;
+    }
+    match d.bonuses.recurring.map(|r| r.amount) {
+        Some(Balance::Fixed(n)) => i64::from(n),
+        None if d.hosted_credits.is_some() => {
+            use trace7_rules::cards::{Event, effects};
+            effects(id, Event::Installed)
+                .filter_map(|e| match e {
+                    Effect::Load(n) => Some(i64::from(n)),
+                    _ => None,
+                })
+                .sum()
+        }
+        _ => 0,
+    }
+}
+
+fn trash_scope(d: &Definition) -> bool {
+    d.credit_scope == CreditScope::Trash || d.credit_scope.narrower_than(CreditScope::Trash)
+}
 
 /// The printed encounter can offer an installation straight from the
 /// heap. Memory, the heap lock and payment still apply at use.
@@ -38,6 +64,41 @@ pub(crate) fn run_charge(fee: i64, grant: i64) -> RunCharge {
 }
 
 impl Seat<'_> {
+    /// Only dedicated accounts enter this sum. General run money
+    /// belongs to the approach and must not pay twice at the breach.
+    pub(crate) fn trash_credits(&self, target: PrintId, installed: bool) -> i64 {
+        let spend = Spend::Trash {
+            target: Some(target),
+            reason: if installed {
+                TrashReason::Installed
+            } else {
+                TrashReason::Other
+            },
+        };
+        let r = &self.view.runner;
+        let identity = r.active_identity.map(|id| (id, r.identity_counters.credit));
+        let rig = self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| Some((p.id?, p.counters.credit)));
+        identity
+            .into_iter()
+            .chain(rig)
+            .filter(|&(id, n)| {
+                n > 0
+                    && definition(id).is_some_and(|d| {
+                        trash_scope(d)
+                            && d.bonuses
+                                .recurring
+                                .map(|b| b.accepts)
+                                .or(d.hosted_credits)
+                                .is_some_and(|accepts| accepts(spend))
+                    })
+            })
+            .map(|(_, n)| n)
+            .sum()
+    }
+
     /// Only event-specific balances reduce the price before a run.
     /// They cannot also pay for entry, breaking or stealing. Quote
     /// the refreshed balance only when valuing another recurring source.

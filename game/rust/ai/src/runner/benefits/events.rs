@@ -3,6 +3,12 @@
 use super::*;
 use trace7_rules::cards::selection::RunnerPile;
 
+struct GuardLine<'a> {
+    raw: i64,
+    ice: &'a Seen,
+    arrival: Option<alternatives::Arrival>,
+}
+
 impl Seat<'_> {
     /// Select from the same spare programs at launch and while filling
     /// the batch. A selected copy can still appear in the observed grip.
@@ -107,9 +113,31 @@ impl Seat<'_> {
             .map(|_| i)
     }
 
+    pub(in crate::runner) fn altered_arrival(&self, a: &Offer) -> Option<crate::plans::Value> {
+        if !matches!(
+            rules(a)?.play,
+            [Effect::RunnerPile(RunnerPile::AddPrimarySubtypes)]
+        ) {
+            return None;
+        }
+        let line = self.plan_guard(Some(a), RunnerPile::AddPrimarySubtypes, true)?;
+        let bid = crate::plans::Value::new((line.raw - preparation::SETUP_CLICK) as f64 / 100.);
+        Some(self.arrival_value(a, &line.arrival?, bid, true, 0))
+    }
+
+    fn alter_guard(&self, event: Option<&Offer>, change: RunnerPile) -> Option<(i64, &Seen)> {
+        self.plan_guard(event, change, false)
+            .map(|p| (route_rank(p.raw), p.ice))
+    }
+
     /// Project the turn-long change on one physical layer. Use the ordinary
     /// route planner again when picking the target, after paying the event.
-    fn alter_guard(&self, event: Option<&Offer>, change: RunnerPile) -> Option<(i64, &Seen)> {
+    fn plan_guard(
+        &self,
+        event: Option<&Offer>,
+        change: RunnerPile,
+        compare: bool,
+    ) -> Option<GuardLine<'_>> {
         let derez = change == RunnerPile::DerezIce;
         if self.clicks <= event.map_or(0, |a| a.click_cost.max(1))
             || !derez
@@ -129,7 +157,7 @@ impl Seat<'_> {
             view.hand.retain(|p| Some(&p.uid) != a.card.as_ref());
             view.runner.hand_size = view.hand.len();
         }
-        let mut best = None;
+        let mut best: Option<GuardLine<'_>> = None;
         for (s, site) in self.view.servers.iter().enumerate() {
             let attack = self
                 .view
@@ -166,7 +194,7 @@ impl Seat<'_> {
                     layer.id = None;
                 } else {
                     layer.ice_types = Some(
-                        [Class::Barrier, Class::CodeGate, Class::Sentry]
+                        hosting::PRIMARY
                             .into_iter()
                             .filter_map(|c| c.subtype())
                             .collect(),
@@ -195,16 +223,30 @@ impl Seat<'_> {
                     let plain = *plain.get_or_insert_with(|| {
                         self.route(&site.id, None, fee, clicks, None, Launch::Now)
                     });
-                    let score = projected.route(&site.id, None, fee, clicks, None, Launch::Now);
+                    let mut visit = None;
+                    let raw = projected.quote_route(
+                        &site.id,
+                        None,
+                        fee,
+                        clicks,
+                        None,
+                        Launch::Now,
+                        compare.then_some(&mut visit),
+                    );
+                    let score = route_rank(raw);
                     // Even a passable trace can destroy the paid-for rig.
                     let preserve = !derez
                         && plain >= 100
                         && ice.subs.iter().any(|r| r.effect.trash)
                         && score >= plain - 45;
                     if ((derez || score >= 85) && score >= plain.max(0) + 15 || preserve)
-                        && best.is_none_or(|(value, _)| score > value)
+                        && best.as_ref().is_none_or(|p| score > route_rank(p.raw))
                     {
-                        best = Some((score, ice));
+                        best = Some(GuardLine {
+                            raw,
+                            ice,
+                            arrival: visit,
+                        });
                     }
                 }
                 view.servers[s].ice[i].clone_from(ice);

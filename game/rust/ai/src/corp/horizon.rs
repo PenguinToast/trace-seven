@@ -528,6 +528,19 @@ impl Seat<'_> {
         if !guard.stop && guard.tax < 1.3 {
             return None;
         }
+        // A Runner holding the answer can spend every preparation
+        // click earning money. Use the same replies as other stages,
+        // including draws for missing tools and exposed counter fees.
+        let reply_risk = |target: &Seen, w: schedule::Window| {
+            self.lane_reply(
+                start,
+                guard.paid,
+                w.install,
+                target,
+                w.exposed,
+                Commitment::default(),
+            )
+        };
         let mut best = None;
         for &first in agendas {
             if start.first.is_some_and(|f| f.uid != first.uid) {
@@ -539,7 +552,7 @@ impl Seat<'_> {
             if w.install > if start.first.is_some() { 0 } else { 2 } {
                 continue;
             }
-            let risk = self.reveal_risk(start.room, change, guard.paid, w.install, first);
+            let risk = reply_risk(first, w);
             if risk >= 0.99 {
                 continue;
             }
@@ -567,9 +580,7 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                let later = windows[1].map_or(0., |w| {
-                    self.reveal_risk(start.room, change, guard.paid, w.install, second)
-                });
+                let later = windows[1].map_or(0., |w| reply_risk(second, w));
                 let reward = schedule::reward(
                     start.bank,
                     windows,

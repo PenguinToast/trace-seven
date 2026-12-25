@@ -465,3 +465,44 @@ fn a_draw_tool_still_denies_an_expensive_remote_with_no_cards_left_to_draw() {
             .any(|card| card.id == id("sansan_city_grid").unwrap())
     );
 }
+
+#[test]
+fn fund_removal_before_the_breach_only_if_the_account_accepts_this_target() {
+    for (tool, paid) in [("azimat", true), ("paricia", false)] {
+        let mut p = access_position(json!({
+            "clicks":2,
+            "rig":["dzmz_optimizer"], "runner":{"credits":3,"hand":[tool, "unity", "unity"]},
+            "servers":[{"id":"remote1","root":[{"id":"sansan_city_grid","rezzed":true}]}]
+        }));
+        p.opponent = List::from([
+            (id("sansan_city_grid").unwrap(), 1),
+            (id("project_beale").unwrap(), 3),
+            (id("hedge_fund").unwrap(), 6),
+        ]);
+        let installed = p.step().id == id(tool).ok();
+        assert_eq!(installed, paid, "{tool}");
+        if paid {
+            settle(&mut p);
+            assert_eq!(p.step().server.as_deref(), Some("remote1"));
+            settle(&mut p);
+            assert!(
+                p.game
+                    .corp
+                    .discard
+                    .iter()
+                    .any(|p| p.id == id("sansan_city_grid").unwrap())
+            );
+        }
+    }
+}
+
+#[test]
+fn money_for_trashing_an_installation_does_not_pay_for_the_same_print_from_rd() {
+    let mut p = access_position(json!({"rig":["miss_bones"]}));
+    p.game.rig[0].credits = 3;
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let target = id("sansan_city_grid").unwrap();
+    assert_eq!(s.trash_credits(target, true), 3);
+    assert_eq!(s.trash_credits(target, false), 0);
+}

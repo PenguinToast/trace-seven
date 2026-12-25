@@ -1577,7 +1577,8 @@ impl Seat<'_> {
         let free = runner.max_memory - runner.memory;
         for &print in list.keys() {
             if !self.memory.knowledge.held(print.name())
-                || definition(print).and_then(|d| d.breaker).is_none()
+                || definition(print)
+                    .is_none_or(|d| d.breaker.is_none() && crate::runner::grant_fee(d).is_none())
                 || i64::from(print.card().memory.unwrap_or_default()) > free
             {
                 continue;
@@ -1936,7 +1937,8 @@ impl Seat<'_> {
                 // to raise money, get through another ice, or steal.
                 payment = step.map(|price| (price.credits, price.grip));
                 ordinary = step.map_or(0, |price| price.ordinary);
-                single_use |= step.is_some_and(|p| p.power + p.virus + p.weaken > 0);
+                single_use |=
+                    step.is_some_and(|p| p.power + p.virus + p.weaken > 0 || p.grant.is_some());
                 removed_for = step
                     .filter(|p| p.trash.is_some())
                     .map(|p| (p.credits, p.tags));

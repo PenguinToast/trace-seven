@@ -172,6 +172,33 @@ fn an_announced_fracter_changes_scoring_defense_until_damage_removes_it() {
     assert!(!t.memory.knowledge.held("cleaver"));
 }
 
+#[test]
+fn a_disclosed_subtype_grant_needs_an_installed_breaker() {
+    for armed in [false, true] {
+        let mut t = Office::listed(&[("sure_gamble", 8), ("pelangi", 1), ("unity", 1)]);
+        let u = t.live("ice_wall", "new");
+        let site = t.site(u);
+        if armed {
+            t.rig("unity");
+        }
+        t.add("pelangi");
+        let mut v = t.observe();
+        let guard = |v: &Observation, t: &mut Office| {
+            learn(&mut t.memory, v);
+            let seat = Seat::new(v, &t.memory, t.context());
+            seat.coverage_after(seat.server(&site), 5, None)
+        };
+        assert!(guard(&v, &mut t).stop);
+        v.reveals.push(trace7_rules::observation::Card {
+            id: id("pelangi").ok(),
+            ..Default::default()
+        });
+        let announced = guard(&v, &mut t);
+        assert_eq!(announced.stop, !armed);
+        assert_eq!(announced.single_use, armed);
+    }
+}
+
 fn prepare(cards: &[&str]) -> Office {
     let mut t = Office::listed(&[("sure_gamble", 8)]);
     t.identity("epiphany_analytica_nations_undivided");

@@ -242,7 +242,10 @@ also replace today's wage with a larger withdrawal.
   of a scoring remote, starting from up to two held agenda profiles
   or a possible next mandatory draw. Quote the other seat's answers
   after earlier turns spent earning, drawing or splitting those
-  actions. Keep an agenda in HQ when a protected fast score is
+  actions. The schedule for scoring two agendas when HQ repeatedly
+  holds several uses those same replies at each staging date. A
+  Runner with the right tools can spend every spare click earning.
+  Keep an agenda in HQ when a protected fast score is
   available. The [joint comparison](ai/src/corp/horizon/joint.rs)
   includes the installation and contingent rez of first layers on
   HQ and R&D alongside scoring in either order. Paying for one probe
@@ -905,6 +908,13 @@ ordinary retention value. Include automatic income and ignore unknown
 draws. The quote assumes that the position and remaining bank survive
 the Runner's turn. Recheck after each selection.
 
+For a last-click score with optional recovery and room in HQ,
+test whether moving one physical agenda out of Archives interrupts a
+funded, freely stealable win. Compare the new HQ, R&D and split
+attacks with the same central exposure calculation used to place
+guards. Prefer a rescue only when it reduces that risk. This bounded
+comparison cannot price every future on-steal effect.
+
 Use the card's power-purchase rule at the projected encounter as well as
 the live installation. Carry the purchased strength forward without
 buying the same counters twice. For conditional income, report spare
@@ -1026,7 +1036,12 @@ card does not remove another card's value or an independent run reward.
 An access tool and a pool payment share the same target valuation.
 Account separately for a charge, grip cost and draw after removal.
 An empty stack removes the draw payoff, but the tool can still deny
-the Corp a valuable card. Price event sponsors before an attack,
+the Corp a valuable card. For a known card on an unguarded server,
+also try buying a dedicated trash account before paying for removal.
+Include only an allowance or load available on installation. Both
+seats check the same target and location restrictions on the current
+balance. Money only usable against installed cards cannot clear R&D.
+Price event sponsors before an attack,
 including replay from the heap. They cannot pay an entry toll or
 install the replay tool. Compare spending a companion balance with
 saving it for one other offered event before or after refresh.
@@ -1147,6 +1162,21 @@ existing contest estimate to avoid discounting the same stop twice.
 For on-rez subtype declarations, the Corp quotes each offered layer
 against the visible rig. Both seats then see which conditional rows
 apply under the current subtypes. The quote is local to that layer.
+
+For the Runner's once-per-turn virus payment to add an ice subtype,
+try each missing primary class before quoting the available breakers.
+The same allocation applies to installation, passage, the Corp's
+defense forecast and the live encounter. Charge the counter and use
+on the granting copy, in addition to the breaker's bill. At the
+subtype prompt the counter is already spent. Choose a legal typed
+mode on the current ice. Another layer needs another unused grant.
+When an event adds the primary subtypes for the whole turn,
+compare the resulting breach and surviving rig at arrival with
+the other prepared attacks. Recheck the layer when selecting it.
+The live choice of rows can use a counter-funded strength boost
+only from the matching account allocated to this layer. At launch,
+check click loss after paying for setup and starting the attack.
+Clicks reserved for later expenses are still vulnerable to loss.
 When choosing between core damage and losing a point, Hard checks
 whether basic draws and income leave enough cover for the next Corp
 reply under the reduced grip limit. Special mission choices have

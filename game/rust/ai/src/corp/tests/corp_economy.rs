@@ -186,3 +186,35 @@ fn an_optional_credit_break_limits_ice_placement_value_to_the_live_stops() {
         }
     }
 }
+
+#[test]
+fn recover_a_winning_archives_prize_only_if_the_move_reduces_exposure() {
+    for (cover, room, rescue) in [
+        (false, true, true),
+        (true, true, false),
+        (false, false, false),
+    ] {
+        let mut t = Office::listed(&[("diesel", 3)]);
+        t.identity(IDENTITY);
+        t.game.runner.points = t.game.goal - 3;
+        if cover {
+            t.live("enigma", "archives");
+        }
+        if room {
+            t.live("enigma", "hq");
+        }
+        t.live("enigma", "rd");
+        let p = t.copy("send_a_message");
+        let goal = p.uid;
+        t.game.corp.discard.push(p);
+        let p = t.copy("hedge_fund");
+        let cash = p.uid;
+        t.game.corp.discard.push(p);
+        let scoring = t.put("offworld_office", "new");
+        t.game.piece_mut(scoring).unwrap().advancement = 4;
+        t.game.corp.clicks = 0;
+        t.apply(Action::Score(scoring));
+        t.settle();
+        assert!(t.in_hq(if rescue { goal } else { cash }), "{cover} {room}");
+    }
+}

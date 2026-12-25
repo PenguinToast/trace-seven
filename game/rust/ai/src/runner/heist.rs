@@ -224,8 +224,10 @@ impl Seat<'_> {
             let Some(price) = id.card().trash else {
                 continue;
             };
-            let short =
-                i64::from(price) - self.credits - self.trash_credits(id) - self.view.corp.bad_pub;
+            let short = i64::from(price)
+                - self.credits
+                - self.trash_credits(id, true)
+                - self.view.corp.bad_pub;
             if short > 0
                 && short < self.clicks
                 && self

@@ -564,6 +564,10 @@ impl Seat<'_> {
     }
 
     pub(crate) fn breaks_needed(&self, ice: &Seen) -> usize {
+        self.breaks_needed_after(ice, None)
+    }
+
+    pub(super) fn breaks_needed_after(&self, ice: &Seen, spare: Option<i64>) -> usize {
         if Self::incomplete_damage(ice) > 0 {
             return ice.subs.iter().filter(|r| r.unresolved()).count();
         }
@@ -571,7 +575,7 @@ impl Seat<'_> {
         ice.subs
             .iter()
             .filter(|s| {
-                if s.broken || s.fired || s.effect.safe_to_fire || self.no_clicks_to_lose(s) {
+                if s.broken || s.fired || s.effect.safe_to_fire || self.inert_click_loss(s, spare) {
                     return false;
                 }
                 if !s.granted {
@@ -909,36 +913,6 @@ impl Seat<'_> {
         runs::destinations(a, plan.target)
             .map(|site| self.offered_route_cents(a, site))
             .max()
-    }
-
-    /// Only the current balance can be used here. A spent or suppressed
-    /// source cannot pay for a later purchase on the same turn.
-    pub(crate) fn trash_credits(&self, target: PrintId) -> i64 {
-        use trace7_rules::cards::bonuses::{Spend, TrashReason};
-        let runner = &self.view.runner;
-        let identity = runner
-            .active_identity
-            .map(|id| (id, runner.identity_counters.credit));
-        let rig = self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(|p| Some((p.id?, p.counters.credit)));
-        identity
-            .into_iter()
-            .chain(rig)
-            .filter(|&(id, n)| {
-                n > 0
-                    && definition(id)
-                        .and_then(|d| d.bonuses.recurring)
-                        .is_some_and(|b| {
-                            (b.accepts)(Spend::Trash {
-                                target: Some(target),
-                                reason: TrashReason::Installed,
-                            })
-                        })
-            })
-            .map(|(_, n)| n)
-            .sum()
     }
 
     /// A blind card can reveal information. A known non-agenda
