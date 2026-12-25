@@ -1163,7 +1163,7 @@ impl Game {
         // Both seats learn that R&D was shuffled, never its new order or
         // which private card caused it. Opening deals are not public events.
         if seat == Side::Corp && self.phase != Phase::Mulligan {
-            self.observed.corp_shuffles = self.observed.corp_shuffles.saturating_add(1);
+            self.observed.rd_reordered();
         }
         let mut deck = std::mem::take(self.edit_deck(seat));
         let rng = self.chance.as_mut().expect("bound position");

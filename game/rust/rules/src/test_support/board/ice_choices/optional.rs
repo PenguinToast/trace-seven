@@ -257,6 +257,7 @@ fn reordering_a_single_card_preserves_its_privacy() {
         for bottom in [true, false] {
             let (mut g, ice) = setup(print, 0);
             let top = zone(&mut g, "project_atlas", "deck");
+            let before = g.observe(Runner, &[]).unwrap();
             let mut expected = ids(&g.corp.deck);
             if bottom {
                 expected.rotate_left(1);
@@ -271,6 +272,12 @@ fn reordering_a_single_card_preserves_its_privacy() {
                 })
             });
             assert_eq!(ids(&g.corp.deck), expected);
+            let after = g.observe(Runner, &[]).unwrap();
+            assert_eq!(
+                after.corp_shuffles,
+                before.corp_shuffles + u64::from(bottom)
+            );
+            assert_eq!(after.hq_changes, before.hq_changes);
             assert!(!g.revealed.contains(&g.piece(top).unwrap().id));
             assert!(g.looks[Runner as usize].is_empty());
             let runner = crate::view::view(&g, Runner, &g.actions());

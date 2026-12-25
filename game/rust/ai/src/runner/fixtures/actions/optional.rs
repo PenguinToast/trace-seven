@@ -662,6 +662,45 @@ fn first_rd_charge_can_open_a_guard_or_replenish_the_extra_access() {
 }
 
 #[test]
+fn a_refill_on_success_can_target_either_side_but_only_fund_our_own_tools() {
+    for spent in [true, false] {
+        let mut p = probe(
+            json!({
+                "corp":{"identity":"nbn_making_news", "deck":["offworld_office"]},
+                "rig":["mirror", "lockpick", "gordian_blade"]
+            }),
+            json!({"offworld_office":3}),
+        );
+        let slot = p
+            .game
+            .rig
+            .iter()
+            .position(|p| p.id == id("lockpick").unwrap())
+            .unwrap();
+        p.game.rig[slot].credits = i16::from(!spent);
+        p.game.corp.identity.credits = 0;
+        enter(&mut p, "rd");
+        play(&mut p);
+        assert_eq!(p.game.rig[slot].credits, 1);
+        assert_eq!(p.game.corp.identity.credits, 0);
+    }
+    let mut p = probe(
+        json!({
+            "corp":{"identity":"nbn_making_news", "deck":["offworld_office"]},
+            "runner":{"identity":"ele_smoke_scovak_cynosure_of_the_net"},
+            "rig":["mirror","gordian_blade"]
+        }),
+        json!({"offworld_office":3}),
+    );
+    p.game.runner.identity.credits = 0;
+    p.game.corp.identity.credits = 0;
+    enter(&mut p, "rd");
+    play(&mut p);
+    assert_eq!(p.game.runner.identity.credits, 1);
+    assert_eq!(p.game.corp.identity.credits, 0);
+}
+
+#[test]
 fn a_free_exchange_can_both_replace_the_card_and_collect_its_trash_reward() {
     for (card, draws, cash) in [
         ("steelskin_scarring", 2, 0),

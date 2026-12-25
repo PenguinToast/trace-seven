@@ -186,6 +186,18 @@ pub(crate) struct History {
 }
 
 impl History {
+    /// The same revealed copy can stay in HQ or leave for R&D.
+    /// Only record a departure after the public destination resolves.
+    pub(crate) fn revealed_left_hq(&mut self, id: PrintId) {
+        self.hq.push(self.corp_draws, HqChange::Left(id));
+    }
+
+    /// A public change of order invalidates prior looks, even if the
+    /// new order happens to show the same titles. Do not reveal a pick.
+    pub(crate) fn rd_reordered(&mut self) {
+        self.corp_shuffles = self.corp_shuffles.saturating_add(1);
+    }
+
     pub(crate) fn inspected_rd(
         &mut self,
         viewer: crate::Side,

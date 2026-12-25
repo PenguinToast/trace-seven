@@ -67,7 +67,7 @@ pub(crate) fn arrange_rd(
     if n > 1 {
         // Do this even when the chosen permutation left the top unchanged.
         // Conditioning invalidation on the outcome would disclose a pick.
-        g.observed.corp_shuffles = g.observed.corp_shuffles.saturating_add(1);
+        g.observed.rd_reordered();
         let known = g.corp.deck[..n]
             .iter()
             .map(|p| (Corp, p.id))

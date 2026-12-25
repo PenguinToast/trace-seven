@@ -30,6 +30,10 @@ two revealed cards have the same title. A slot carries no identity into the
 next decision. Consumers that need card backs append the difference between
 the hand size and the number of visible cards. Reconstructing the gaps from
 the physical hand would disclose positions even with every hidden title removed.
+When a publicly revealed card moves from HQ to the bottom of R&D, record
+its departure after the destination resolves. When a private look moves
+the top card, invalidate old depth estimates before attributing the next
+draw to HQ. The observation omits the identity of that private card.
 
 The policy observes the public decision and scores the legal offers.
 Its result includes a proposed next memory. The server plans without
@@ -904,7 +908,12 @@ turn-start runs and on-score damage. A free run that prohibits paid
 abilities has a different set of routes from an ordinary run.
 
 For an [optional run reward](ai/src/runner/benefits/grants.rs),
-use the legal target and the observed source's sole printed trigger.
+use the typed instruction on the legal target when available. A recurring
+credit refill can go to either side. Choose a depleted Runner account,
+including an identity, and prefer credits that can pay more of the
+installed abilities. This estimates flexibility without forecasting which
+payment will come first. For an untyped target, require the observed
+source's sole printed trigger.
 A power counter can open a visible R&D guard, pay a dedicated ability
 or replace a counter spent on access. Compare one layer at a time.
 Raising exact-match strength can strand a breaker. A grip exchange can

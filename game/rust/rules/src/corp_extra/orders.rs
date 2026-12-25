@@ -1466,8 +1466,13 @@ pub(super) fn apply(
         (RevealAgenda(Deck), Some(Answer(false))) => g.shuffle(Corp),
         (PlaceRevealed, Some(CorpChoice(Choice::HandOrBottom(bottom)))) => {
             if bottom {
+                let from = g.location_before_move(source);
                 let p = g.take(source)?;
+                let id = p.id;
                 g.place_in_deck(p, true);
+                if from == crate::Location::Hand {
+                    g.observed.revealed_left_hq(id);
+                }
             } else {
                 g.accept_revealed_to_hq(source)?;
             }
@@ -1556,12 +1561,8 @@ pub(super) fn apply(
             let mut card = g.take(source)?;
             g.rotate(&mut card);
             g.corp.deck.push(card);
-            g.record_occurrence(crate::Occurrence::DeckOrder {
-                side: Corp,
-                actor: Corp,
-                bottom: true,
-                public: None,
-            });
+            g.observed.rd_reordered();
+            g.ordered_placement(Corp, Corp, true, None);
         }
         (MuteResource(n), Some(Select(uid))) => {
             let from = crate::Source::from(g.piece(source).ok_or("Missing source")?);

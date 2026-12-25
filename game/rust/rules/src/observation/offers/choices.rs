@@ -810,6 +810,15 @@ impl Offer {
             }
             Pick(uid) => {
                 let purpose = match pending {
+                    Some(Pending::Replenish { .. }) => {
+                        // Share the effect attached to these legal targets.
+                        // The chooser needs no handle for the source.
+                        use trace7_cards::{RunnerEffect, TurnQuestion};
+                        self.question = Some(TurnQuestion::Instruction(Effect::Runner(
+                            RunnerEffect::ReplenishRecurring,
+                        )));
+                        None
+                    }
                     Some(Pending::SpendVirus(payment)) if payment.shared_pool() => {
                         self.interaction = Some(Interaction::VirusPayment {
                             on_source: *uid == payment.source,

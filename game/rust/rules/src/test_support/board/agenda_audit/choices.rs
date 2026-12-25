@@ -327,6 +327,20 @@ fn dream_distinguishes_all_origins_and_destinations_when_revealing() {
             assert_eq!(piece(&b, witness).handle != handle, zone == "rd");
             assert_eq!(b.game.corp.deck.last().unwrap().uid == target, bottom);
             assert_eq!(has(&b.game.corp.hand, target), !bottom);
+            act(&mut b, Runner);
+            let view = b.game.observe(Runner, &b.game.actions()).unwrap();
+            let id = piece(&b, target).id;
+            use crate::observation::HqChange;
+            let changes: Vec<_> = view.hq_changes.recent.iter().map(|(_, c)| *c).collect();
+            if zone == "hq" {
+                let mut expected = vec![HqChange::Seen(id)];
+                if bottom {
+                    expected.push(HqChange::Left(id));
+                }
+                assert!(changes.ends_with(&expected));
+            } else {
+                assert!(!changes.contains(&HqChange::Left(id)));
+            }
         }
     }
 }

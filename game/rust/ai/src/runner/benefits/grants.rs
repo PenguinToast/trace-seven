@@ -1,7 +1,9 @@
 //! Some optional run rewards expose a physical target without
 //! restating the effect. Only interpret a unique printed trigger.
 use super::*;
-use trace7_rules::cards::{Response, RunnerEffect, economy::TrashReward, ice::StrengthRule};
+use trace7_rules::cards::{
+    Response, RunnerEffect, TurnQuestion, bonuses::Spend, economy::TrashReward, ice::StrengthRule,
+};
 
 impl Seat<'_> {
     pub(crate) fn run_reward(&self, a: &Offer) -> Option<i64> {
@@ -10,7 +12,6 @@ impl Seat<'_> {
             || self.view.ordering
             || a.kind != "select"
             || a.interaction.is_some()
-            || a.question.is_some()
             || a.credit_cost != 0
             || a.click_cost != 0
             || a.early_answer
@@ -19,6 +20,29 @@ impl Seat<'_> {
             return None;
         }
         let run = self.view.run.as_ref()?;
+        if let Some(terms) = a.question {
+            // A refill has no exposed source. Only its own typed
+            // terms permit taking it. Opposing accounts can be legal
+            // targets. The engine offers only active depleted copies,
+            // including the Runner's identity and current outside the rig.
+            if !matches!(
+                terms,
+                TurnQuestion::Instruction(Effect::Runner(RunnerEffect::ReplenishRecurring))
+            ) {
+                return None;
+            }
+            if printed(a).is_none_or(|p| p.side.is_corp()) {
+                return Some(0);
+            }
+            let accepts = rules(a)?.bonuses.recurring?.accepts;
+            let uses = self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(|p| p.id)
+                .filter(|&id| accepts(Spend::Ability(id)))
+                .count();
+            return Some(110 + uses as i64);
+        }
         let source = self.view.focus.as_ref()?.id?;
         let d = definition(source)?;
         let [trigger] = d.triggers else { return None };
