@@ -74,7 +74,20 @@ fn diversion_only_delays_an_agenda_when_the_shared_bank_cannot_refill() {
             s.delayed_score(4, 2).map(|(site, _)| site),
             (!refill).then_some(REMOTE)
         );
-        let value = |bank| action.quoted(2).value(&s, s.server("hq"), bank, 30, 1, 4);
+        let value = |bank| {
+            action.quoted(2).value(
+                &s,
+                s.server("hq"),
+                race::Wallet {
+                    corp: bank,
+                    cash: 30,
+                    clicks: 1,
+                    grip: 4,
+                    ..s.balances()
+                },
+                0,
+            )
+        };
         if !refill {
             assert!(value(4) > value(5));
         }

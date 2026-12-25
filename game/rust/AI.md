@@ -824,11 +824,39 @@ once. A marked layer can allow a paid bypass on successive runs.
 Purging counters delays a recurring attack only until the Runner can
 replace them. Check installed-card payments as well as cash for a steal.
 
+For an attack on an unknown guard, [installation
+planning](ai/src/runner/preparation.rs) uses the same physical host
+choice and per-row payment as the live bypass. Compare the proposed
+attack with the identical payment and no mark. A lucrative success
+by itself does not justify buying a tool for the wrong layer.
+Both seats check whether the Corp can [sacrifice a local
+guard](ai/src/encounter.rs) after it is passed. An ordinary run can
+still pressure the Corp to consume that defense. The Runner cannot
+count on a contingent event receipt for the return visit.
+
+For an [optional breach replacement](ai/src/runner/drain.rs), compare
+the funded access with the transfer, including tags and the strongest
+contest lost in another room. Use the same comparison at launch and
+on the replacement menu. Apply the chosen change to the pools once.
+A stop removes success receipts and preserves the Corp's balance
+after its encounter expenses. Run-only funds can pay for a theft
+or drain and expire before the follow-up. For a variable paid drain
+also compare the smallest payment that denies as much of the next
+score window as the maximum affordable payment. This assumes score
+affordability increases monotonically with available cash. Other
+partial payments and arbitrary counterplay are outside this comparison.
+Check the time and money to clear tags and the Corp's affordable
+punishment with the resulting balances. The fallback estimate for
+optional transfers still prices nonlethal exposure in click units.
+
 Use `program_install_price` in [hosted accounts](ai/src/accounts.rs)
 for an immediate purchase or an install through a tutor. Carry the
 restricted spend from the first purchase to the next. First-use
 rebates expire, persistent discounts remain, and a retired source
-cannot pay. A live lethal encounter can justify recovering a tutor
+cannot pay. Dedicated companion balances respect the subtype of the
+purchase. An installed bank that pays at run initiation must reach
+its printed threshold. Its payout arrives after the event and entry
+charges and can fund the encounter. A live lethal encounter can justify recovering a tutor
 from the heap before buying the breaker. Recheck after releasing memory.
 Check the Corp's ability to intercept a trashed program before relying
 on reinstalling it. A search for a growing central access program can
@@ -1013,6 +1041,11 @@ inner ice and steal. Admit typed damage, tags or credit loss only within
 the supported cases. Protect against lethal damage and effects that
 prevent the intended access. Conditional harm, unrevealed inner ice,
 finite activations and unresolved trigger order limit this forecast.
+For a mandatory payment from the grip, use the same retention bids
+as for discarding. Recognize an unlabeled interface payment only
+when the focused breaker has a printed grip cost and all eligible
+choices are physical cards in hand. A staged multi-card payment
+compares the copies still available in the menu.
 
 [Runner tradeoffs](ai/src/runner/tradeoffs.rs) price a delayed purchase
 through the end of the next Runner turn. A held income event or a breaker

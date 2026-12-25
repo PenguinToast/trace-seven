@@ -1098,6 +1098,16 @@ mod tests {
         });
         let mut intent = Intent::default();
         remember(&mut intent, &v, 0);
+        // Paying the approach alone leaves an optional replacement open.
+        // A plan that needs the breach can explicitly reserve it.
+        let mut open = intent.clone();
+        intent.plan_exit(
+            &v,
+            vec![
+                ("toll".into(), Payment::Clicks(2)),
+                ("event".into(), Payment::Breach),
+            ],
+        );
         v.phase = "choice";
         v.focus = Some(Seen {
             uid: "toll".into(),
@@ -1115,6 +1125,8 @@ mod tests {
             },
         ];
         assert_eq!(intent.follow(&v, ARCHITECT), Some(1));
+        assert_eq!(open.follow(&v, ARCHITECT), Some(1));
+        remember(&mut open, &v, 1);
         remember(&mut intent, &v, 1);
         v.runner.clicks -= 2;
         v.focus.as_mut().unwrap().uid = "event".into();
@@ -1131,6 +1143,8 @@ mod tests {
             },
         ];
         assert_eq!(intent.follow(&v, ARCHITECT), Some(1));
+        assert_eq!(open.follow(&v, ARCHITECT), None);
+        assert_eq!(crate::choose(&v, ARCHITECT).unwrap(), 1);
     }
 
     #[test]

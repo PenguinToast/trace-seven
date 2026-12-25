@@ -266,6 +266,34 @@ impl Seat<'_> {
         total == 0 || 2 * payable > total || near_win(&self.view.runner, 3)
     }
 
+    /// An interface payment exposes the source and the remaining physical
+    /// picks, without restating the cost on each pick. Only interpret a
+    /// forced grip menu. A pump can require several picks before any card
+    /// leaves the hand, so retention uses the remaining offers for copies.
+    pub(crate) fn pays_with_grip(&self, a: &Offer) -> bool {
+        if a.kind != "select" || a.question.is_some() || self.view.ordering {
+            return false;
+        }
+        let trash = match a.pick_purpose {
+            Some("trash") => true,
+            None if self.view.run.as_ref().is_some_and(|r| r.ice.is_some()) => {
+                self.view.focus.as_ref().and_then(rules).is_some_and(|d| {
+                    d.modifiers.iter().any(|m| {
+                        matches!(m, Modifier::ManualBreak(t) | Modifier::ManualPump(t)
+                        if matches!(t.cost, InterfaceCost::TrashGrip(_)))
+                    })
+                })
+            }
+            _ => false,
+        };
+        trash
+            && self.view.offers.iter().all(|o| {
+                o.kind == "select"
+                    && o.pick_purpose == a.pick_purpose
+                    && self.hand.iter().any(|p| Some(&p.uid) == o.card.as_ref())
+            })
+    }
+
     /// Both a paid break and damage prevention can request an
     /// installed card. The latter can happen outside a run. Keep
     /// the source when disposable cards can pay for further uses.

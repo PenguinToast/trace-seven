@@ -141,6 +141,7 @@ impl<'a> Arrival<'a> {
             && !s.view.central_runs.iter().any(|n| n == server);
         let central = |n: &str| matches!(n, "hq" | "rd" | "archives");
         let swing = s.success_swing(server, r.via, r.left.corp);
+        self.tags += swing.tags;
         r.left.corp -= swing.lost;
         r.left.cash += swing.gained
             + s.successful_run_income(server)
@@ -182,16 +183,15 @@ impl<'a> Arrival<'a> {
         if first && let Some(n) = s.breach_reward(server) {
             self.at_end += n;
             self.kind = End::Reward;
-        } else if let Some(drain::Drain::Take { cap, gain, tags }) =
-            drain::Drain::from_source(r.via)
+        } else if let Some(offer @ drain::Drain::Take { .. }) = drain::Drain::from_source(r.via)
             && let Some(source) = r.source
         {
-            let take = cap.min(r.left.corp);
+            let take = offer.outcome(r.left.corp, 0);
             let mut reward = self.clone();
             reward.kind = End::Reward;
-            reward.route.left.corp -= take;
-            reward.at_end += take * gain;
-            reward.tags = tags;
+            reward.route.left.corp -= take.lost;
+            reward.at_end += take.gained;
+            reward.tags += take.tags;
             out.push(reward);
             self.choices.push((source.to_owned(), Payment::Breach));
         }
@@ -350,9 +350,9 @@ impl Seat<'_> {
         if self.unproductive_toll(site, budget.cash + budget.temporary) {
             return None;
         }
-        if let Some(reward) = options.iter().find(|x| x.kind == End::Reward)
-            && (reward.tags <= budget.clicks || self.view.corp.hand_size == 0)
-        {
+        // Paying the approach does not commit us to either result.
+        // Price the actual offer and tag reply after success triggers.
+        if options.iter().any(|x| x.kind == End::Reward) {
             access.choices.retain(|(_, p)| *p != Payment::Breach);
         }
         Some(access.choices)

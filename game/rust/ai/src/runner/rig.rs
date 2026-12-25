@@ -239,7 +239,7 @@ impl Seat<'_> {
         layer: Option<&Seen>,
         prospective: Option<Class>,
     ) -> Option<f64> {
-        self.uncovered_after(budget, layer, prospective, None)
+        self.uncovered_after(budget, layer, prospective, None, None)
     }
 
     pub(super) fn uncovered_after(
@@ -248,6 +248,7 @@ impl Seat<'_> {
         layer: Option<&Seen>,
         prospective: Option<Class>,
         installed: Option<&Seen>,
+        arrival: Option<(&Server, i64)>,
     ) -> Option<f64> {
         let list = self.opponent?;
         let mut possible = Seen::default();
@@ -262,6 +263,16 @@ impl Seat<'_> {
                 ..Default::default()
             }));
         }
+        // A bypass assigned to this guard can cover the matching
+        // prints. Charge the passage from the arriving cash, including
+        // any purchase above, never from a future success payment.
+        let bypass = arrival.zip(layer).filter(|(_, ice)| {
+            !ice.hosted.is_empty()
+                || self.rig().chain(installed).any(|p| {
+                    p.marked_ice.as_ref() == Some(&ice.uid)
+                        && rules(p).is_some_and(|d| d.bypass.is_some())
+                })
+        });
         let mut uncovered = 0u32;
         let mut total = 0u32;
         for (&id, &count) in list {
@@ -285,6 +296,20 @@ impl Seat<'_> {
                     .and_then(|p| self.breaker_price(p, &possible))
                     .is_none()
             {
+                if let Some(((site, cash), slot)) = bypass {
+                    let layer = horizon::possible_layer(slot, id, &site.id);
+                    if paid_bypass(
+                        &layer,
+                        site,
+                        layer.subs.len(),
+                        self.rig().chain(installed),
+                        true,
+                    )
+                    .is_some_and(|fee| fee <= cash)
+                    {
+                        continue;
+                    }
+                }
                 uncovered += remaining;
             }
         }

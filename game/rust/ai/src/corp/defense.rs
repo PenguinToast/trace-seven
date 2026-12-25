@@ -1408,9 +1408,7 @@ impl Seat<'_> {
         let mut delayed: Option<f64> = None;
         for p in self.hand.iter().filter(agenda) {
             let face = printed(p)?;
-            if !tomorrow
-                && let Some(value) = probe.prepare_scoring_room(site, ice, p, after)
-            {
+            if !tomorrow && let Some(value) = probe.prepare_scoring_room(site, ice, p, after) {
                 delayed = Some(delayed.unwrap_or(0.).max(value as f64 / 10.));
             }
             let rescue = !tomorrow
@@ -1820,7 +1818,7 @@ impl Seat<'_> {
             // to approach the prize. Breaking or bypassing its rows
             // still requires a new run. Destroying the layer does not.
             let local = self.level == ARCHITECT
-                && pressure::local_stop(ice)
+                && crate::encounter::local_stop(ice)
                 && self.sacrifice_protects(site);
             retries += i64::from(local);
             // Pay for each activation with a different card from HQ.

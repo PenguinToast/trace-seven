@@ -555,3 +555,34 @@ fn install_a_fresh_power_balance_only_if_the_old_copy_cannot_close() {
         assert_eq!(p.game.winner, Some(Runner));
     }
 }
+
+#[test]
+fn installment_from_a_companion_keeps_the_pool_for_the_encounter() {
+    for balance in [1, 2] {
+        let mut p = access_position(json!({
+            "clicks":2,
+            "runner":{"credits":1,"hand":["corroder"]},
+            "rig":[{"id":"paladin_poemu","counters":{"credit":balance}}],
+            "servers":[{"id":"remote1","ice":[{"id":"ice_wall","rezzed":true}],
+              "root":["offworld_office"]}]
+        }));
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.game.runner.points = p.game.goal - 2;
+        p.opponent =
+            List::from(["offworld_office", "hedge_fund", "ice_wall"].map(|n| (id(n).unwrap(), 3)));
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let breaker = id("corroder").unwrap();
+        let purchase = v.offers.iter().find(|a| a.id == Some(breaker)).unwrap();
+        assert_eq!(s.install_debit(purchase, breaker), 2 - balance);
+        assert_eq!(s.install_accounts(id("dr_nuka_vrolyck").unwrap(), None), 0);
+        if balance == 2 {
+            assert_eq!(p.step().id, Some(breaker));
+            settle(&mut p);
+            assert_eq!(p.game.runner.credits, 1);
+            assert_eq!(p.step().server.as_deref(), Some("remote1"));
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+        }
+    }
+}

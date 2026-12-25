@@ -19,6 +19,26 @@ fn price(p: &Pilot, card: &str) -> i64 {
         .unwrap();
     seat.menu_score(offer)
 }
+fn transfer_forecast(p: &Pilot, card: &str) -> alternatives::Arrival {
+    let v = p.observe();
+    let memory = p.memory.observed(&v);
+    let seat = Seat::new(&v, &memory, p.context());
+    let event = v
+        .offers
+        .iter()
+        .find(|a| a.kind == "play" && a.id == id(card).ok())
+        .unwrap();
+    let mut arrival = None;
+    seat.quote_offer(
+        event,
+        "hq",
+        0,
+        crate::runner::Launch::Now,
+        Some(&mut arrival),
+    );
+    arrival.unwrap()
+}
+
 fn play(p: &mut Pilot, card: &str) {
     p.choose(|a| a.kind == "play" && a.id == Some(id(card).unwrap()));
     settle(p);
@@ -169,24 +189,43 @@ fn rook_taxes_each_layer_of_the_deeper_server_while_xanadu_applies_everywhere() 
 // creditDenial:59
 #[test]
 fn draining_the_bank_reserves_a_clear_tag_click_and_a_follow_up() {
-    for (credits, expected) in [(14, (8, 0, 1)), (7, (7, 6, 0))] {
+    for (cash, bad_pub, take) in [
+        (4, 0, false),
+        (7, 0, false),
+        (14, 0, true),
+        (7, 4, true),
+        (4, 6, false),
+    ] {
         let mut p = position(
             json!({
                 "corp":{"credits":6,"hand":["hedge_fund"]},
-                "runner":{"credits":credits,"hand":["vamp"]},
+                "runner":{"credits":cash,"hand":["vamp"]},
                 "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":false}]}]
             }),
             &[("ice_wall", 1)],
         );
+        p.game.bad_pub = bad_pub;
+        let visit = transfer_forecast(&p, "vamp");
+        let w = visit.wallet;
+        assert_eq!(visit.access.is_none(), take);
+        assert_eq!(
+            (w.cash, w.corp, w.tags),
+            if take {
+                (cash - 6 + i64::from(bad_pub), 0, 1)
+            } else {
+                (cash, 6, 0)
+            }
+        );
         play(&mut p, "vamp");
         assert_eq!(
             (
-                p.game.runner.credits,
-                p.game.corp.credits,
-                p.game.runner.tags
+                i64::from(p.game.runner.credits),
+                i64::from(p.game.corp.credits),
+                i64::from(p.game.runner.tags)
             ),
-            expected
+            (w.cash, w.corp, w.tags)
         );
+        assert_eq!(p.game.breached.is_empty(), take);
     }
 }
 
@@ -385,11 +424,173 @@ fn a_transfer_can_fund_tagged_milling_but_must_not_expose_a_lethal_reply() {
         let memory = p.memory.observed(&v);
         let seat = Seat::new(&v, &memory, p.context());
         let siphon = drain::Drain::from_source(id("account_siphon").ok()).unwrap();
-        let value = siphon.value(&seat, seat.server("hq"), 15, 5, 0, 3);
+        let value = siphon.value(
+            &seat,
+            seat.server("hq"),
+            race::Wallet {
+                corp: 15,
+                cash: 5,
+                clicks: 0,
+                grip: 3,
+                ..seat.balances()
+            },
+            0,
+        );
         if allow {
             assert!(value >= 1000, "{value}");
         } else {
             assert_eq!(value, 0);
         }
+    }
+}
+
+#[test]
+fn a_successful_transfer_and_a_declined_transfer_have_different_replies() {
+    for known in [false, true] {
+        let mut p = position(
+            json!({
+                "clicks":2,
+                "corp":{"credits":6,"hand":["project_atlas"]},
+                "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"hand":["account_siphon","corroder","surfer","surfer"]}
+            }),
+            &[("project_atlas", 1), ("hedge_fund", 8)],
+        );
+        if known {
+            let mut prior = p.observe();
+            prior
+                .corp
+                .visible_hand
+                .push(trace7_rules::observation::Card {
+                    id: id("project_atlas").ok(),
+                    ..Default::default()
+                });
+            p.memory.knowledge.observe(&prior, p.level, true);
+        }
+        let visit = transfer_forecast(&p, "account_siphon");
+        let wallet = visit.wallet;
+        assert_eq!(visit.access.is_some(), known);
+        assert_eq!(
+            (wallet.cash, wallet.corp, wallet.tags),
+            if known { (5, 6, 0) } else { (15, 1, 2) }
+        );
+        play(&mut p, "account_siphon");
+        assert_eq!(
+            (
+                i64::from(p.game.runner.credits),
+                i64::from(p.game.corp.credits),
+                i64::from(p.game.runner.tags)
+            ),
+            (wallet.cash, wallet.corp, wallet.tags)
+        );
+        assert_eq!(
+            p.game
+                .runner
+                .scored
+                .iter()
+                .any(|c| Some(c.id) == id("project_atlas").ok()),
+            known
+        );
+    }
+}
+
+#[test]
+fn a_stopped_credit_attack_has_no_transfer_or_tag_for_either_seat() {
+    for card in ["account_siphon", "transfer_of_wealth"] {
+        let mut p = position(
+            json!({
+                "corp":{"credits":9,"hand":["hedge_fund"]},
+                "runner":{"credits":12,"hand":[card,"surfer","surfer","surfer"]},
+                "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":false}]}]
+            }),
+            &[("ice_wall", 3), ("project_atlas", 3), ("hedge_fund", 3)],
+        );
+        let visit = transfer_forecast(&p, card);
+        let (chance, miss) = visit.stopped.unwrap();
+        assert!(chance > 0.);
+        let value = if card == "account_siphon" { 5 } else { 3 };
+        assert_eq!(visit.wallet.corp + value, miss.corp);
+        assert_eq!(visit.wallet.cash, miss.cash + 2 * value);
+        assert!(visit.wallet.tags > 0);
+        assert_eq!(miss.tags, 0);
+        p.choose(|a| a.kind == "play" && a.id == id(card).ok());
+        for _ in 0..80 {
+            if p.game.phase == Phase::Action {
+                break;
+            }
+            if p.game.side == Runner {
+                p.step();
+            } else if p.observe().offers.iter().any(|a| a.kind == "rez") {
+                p.choose(|a| a.kind == "rez");
+            } else {
+                p.pass()
+            }
+        }
+        assert_eq!(p.game.phase, Phase::Action);
+        assert_eq!(i64::from(p.game.runner.credits), miss.cash);
+        assert_eq!(p.game.runner.tags, 0);
+        // The real rez costs the Corp one credit. No other credits vanish.
+        assert_eq!(p.game.corp.credits, 8);
+    }
+}
+
+#[test]
+fn one_credit_after_the_drain_can_fund_a_lethal_tagged_reply() {
+    // A Corp starting from one can take two credits and spend the
+    // third click on the damage. From zero it cannot reach the price.
+    for (bank, take) in [(5, true), (6, false)] {
+        let mut p = position(
+            json!({
+                "clicks":1, "corp":{"credits":bank,"hand":["scorched_earth"]},
+                "runner":{"credits":6,"hand":["account_siphon","surfer","surfer","surfer"]}
+            }),
+            &[("scorched_earth", 1), ("hedge_fund", 8)],
+        );
+        let visit = transfer_forecast(&p, "account_siphon");
+        assert_eq!(visit.access.is_none(), take);
+        play(&mut p, "account_siphon");
+        assert_eq!(p.game.runner.tags > 0, take);
+        assert_eq!(i64::from(p.game.corp.credits), visit.wallet.corp);
+    }
+}
+
+#[test]
+fn pay_only_enough_to_push_a_score_beyond_the_next_corp_turn() {
+    for income in [false, true] {
+        let mut servers = vec![
+            json!({"id":"remote1","root":["project_vitruvius"],"ice":[{"id":"ice_wall","rezzed":true}]}),
+        ];
+        if income {
+            servers.push(json!({"id":"remote2","root":[{"id":"adonis_campaign","rezzed":true,"counters":{"credit":12}}]}));
+        }
+        let mut p = position(
+            json!({
+                "clicks":1, "corp":{"credits":4,"hand":["hedge_fund"]},
+                "runner":{"credits":3,"hand":["vamp","surfer","surfer"]},
+                "servers":servers
+            }),
+            &[
+                ("project_vitruvius", 3),
+                ("ice_wall", 1),
+                ("hedge_fund", 5),
+                ("adonis_campaign", u16::from(income)),
+            ],
+        );
+        p.game.corp.points = p.game.goal - 2;
+        let visit = transfer_forecast(&p, "vamp");
+        let w = visit.wallet;
+        assert_eq!(visit.access.is_some(), income);
+        assert_eq!(
+            (w.corp, w.cash, w.tags),
+            if income { (4, 3, 0) } else { (2, 1, 1) }
+        );
+        play(&mut p, "vamp");
+        assert_eq!(
+            (
+                i64::from(p.game.corp.credits),
+                i64::from(p.game.runner.credits),
+                i64::from(p.game.runner.tags)
+            ),
+            (w.corp, w.cash, w.tags)
+        );
     }
 }

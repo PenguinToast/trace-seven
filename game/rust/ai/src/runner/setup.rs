@@ -719,7 +719,9 @@ impl Seat<'_> {
             || !face.unique
                 && d.modifiers.contains(&Modifier::ProtectOtherResources)
                 && self.mill_component(id, d).is_some()
-            || self.level == ARCHITECT && !face.unique && economy::loaded_income(id)
+            || self.level == ARCHITECT
+                && !face.unique
+                && (economy::loaded_income(id) || Self::run_bank(d).is_some())
             || !face.unique
                 && (self.level == ARCHITECT || d.hosted_credits.is_some())
                 && matches!(
@@ -739,9 +741,7 @@ impl Seat<'_> {
     /// Printed cost measures long-term value. The actual offer and any
     /// companion money determine how much of the reserve we spend now.
     fn delayed_setup(&self, face: &Card, price: i64, value: i64) -> i64 {
-        let reserve = self.level == ARCHITECT
-            && self.credits - price < 3
-            && self.companion_bank(trace7_rules::cards::CompanionSpend::NonConnectionInstall) == 0;
+        let reserve = self.level == ARCHITECT && self.credits - price < 3;
         let value = value - 14 * i64::from(face.cost.unwrap_or(0));
         self.priced((value + 5) / 10 - 14 * i64::from(reserve), price)
     }
@@ -819,8 +819,7 @@ impl Seat<'_> {
         } else {
             return None;
         };
-        let short = self.credits - price < 3
-            && self.companion_bank(trace7_rules::cards::CompanionSpend::NonConnectionInstall) == 0;
+        let short = self.credits - price < 3;
         Some(self.priced(grade - 14 * i64::from(short), price))
     }
 
@@ -1426,6 +1425,38 @@ impl Seat<'_> {
         Some(load * (equipment.len() as i64 + unknown))
     }
 
+    /// An accumulating run bank pays on initiation, after event
+    /// and entry charges but before the first encounter. Read the
+    /// threshold and payout from the same instructions as the engine.
+    fn run_bank(d: &Definition) -> Option<(trace7_rules::cards::economy::Bank, i64)> {
+        use trace7_rules::cards::{Event, economy::Income};
+        d.income_on(Event::RunStarted).find_map(|income| {
+            let Income::Accumulate(bank) = income else {
+                return None;
+            };
+            match bank.payout {
+                [Effect::TakeAll, Effect::TrashSelf] => Some((bank, 0)),
+                [Effect::TakeAll, Effect::TrashSelf, Effect::Draw(n)] => {
+                    Some((bank, i64::from(*n)))
+                }
+                _ => None,
+            }
+        })
+    }
+
+    pub(super) fn mature_run_banks(&self) -> impl Iterator<Item = (&Seen, i64, i64)> {
+        self.rig()
+            .filter(|p| !p.suppressed && p.counters.credit > 0)
+            .filter_map(|p| {
+                let (bank, draw) = Self::run_bank(rules(p)?)?;
+                bank.pays(p.counters.credit.try_into().ok()?).then_some((
+                    p,
+                    p.counters.credit + i64::from(bank.load),
+                    draw,
+                ))
+            })
+    }
+
     /// A loaded campaign may let us spend its balance on a purchase
     /// before the scheduled payouts. The two uses share one balance.
     pub(super) fn campaign_income(&self, id: PrintId, d: &Definition, price: i64) -> Option<i64> {
@@ -1434,13 +1465,32 @@ impl Seat<'_> {
         if self.level != ARCHITECT || id.card().kind != Kind::Resource {
             return None;
         }
-        let bank @ AssetBank::Campaign { .. } = AssetBank::read(id)? else {
-            return None;
-        };
         let load = effects(id, Event::Installed).find_map(|e| match e {
             Effect::Load(n) if n > 0 => Some(i64::from(n)),
             _ => None,
         })?;
+        let horizon = || {
+            self.view
+                .corp
+                .deck
+                .min(if self.corp_match_point() { 2 } else { 5 })
+        };
+        if let Some((bank, _)) = Self::run_bank(d) {
+            // Allow one run per turn for an investment, not a
+            // guaranteed receipt. Only a mature copy funds passage.
+            let target = i64::from(bank.target);
+            return Some(
+                if load + horizon() * i64::from(bank.load) >= target && target - price > 1 {
+                    71
+                } else {
+                    0
+                },
+            );
+        }
+        let bank @ AssetBank::Campaign { .. } = AssetBank::read(id)? else {
+            return None;
+        };
+        let turns = horizon();
         let early = d.hosted_credits.map_or(0, |spend| {
             self.hand
                 .iter()
@@ -1451,11 +1501,7 @@ impl Seat<'_> {
                 .unwrap_or(0)
                 .min(load)
         });
-        let turns = self
-            .view
-            .corp
-            .deck
-            .min(if self.corp_match_point() { 2 } else { 5 });
+
         let profit = early + bank.surplus(turns, load - early) - price;
         Some(if profit <= 1 {
             0

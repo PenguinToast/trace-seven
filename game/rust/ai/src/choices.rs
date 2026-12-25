@@ -798,7 +798,7 @@ impl Seat<'_> {
             // Preserve the one that would be most expensive to reinstall.
             return Some(100 + a.id.and_then(|p| p.card().cost).map_or(0, i64::from));
         }
-        if purpose == "discard" || a.kind == "discard" {
+        if purpose == "discard" || a.kind == "discard" || !self.corp() && self.pays_with_grip(a) {
             return Some(if self.corp() {
                 self.discard_from_hq(a)
             } else {

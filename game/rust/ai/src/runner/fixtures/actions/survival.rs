@@ -46,6 +46,33 @@ fn accept_a_clean_stop_before_spending_the_grip_to_reach_a_forced_retreat() {
     }
 }
 
+#[test]
+fn a_break_paid_from_grip_keeps_income_and_one_copy_of_the_permanent_answer() {
+    for breaker in ["faust", "reboot_faust"] {
+        let mut p = listed_position(
+            json!({
+                "clicks":3,"rig":[breaker],
+                "runner":{"credits":5,"hand":["sure_gamble","corroder","corroder"]},
+                "corp":{"deck":["project_vitruvius","hedge_fund"]},
+                "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+            }),
+            &[("ice_wall", 2), ("project_vitruvius", 1), ("hedge_fund", 1)],
+        );
+        attack(&mut p, "rd");
+        assert_eq!(p.game.runner.points, 2);
+        assert_eq!(p.game.runner.hand.len(), 2);
+        for name in ["corroder", "sure_gamble"] {
+            assert!(
+                p.game
+                    .runner
+                    .hand
+                    .iter()
+                    .any(|c| Some(c.id) == id(name).ok())
+            );
+        }
+    }
+}
+
 fn finish(p: &mut Pilot) {
     for _ in 0..24 {
         if p.game.winner.is_some() || p.game.runner.clicks == 0 {

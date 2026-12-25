@@ -136,3 +136,35 @@ fn spend_restricted_stealth_on_the_final_break_to_leave_cash_for_the_root() {
         );
     }
 }
+
+#[test]
+fn a_mature_bank_can_pay_for_an_encounter_on_its_last_run() {
+    for held in [4, 5] {
+        let mut p = access_position(json!({
+            "clicks":1,"runner":{"credits":0},
+            "rig":["corroder",{"id":"side_hustle","counters":{"credit":held}}],
+            "servers":[{"id":"remote1","ice":[{"id":"ice_wall","rezzed":true}],
+              "root":["offworld_office"]}]
+        }));
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.game.runner.points = p.game.goal - 2;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let event = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "run" && a.server.as_deref() == Some("remote1"))
+            .unwrap();
+        let mut visit = None;
+        s.quote_offer(event, "remote1", 0, Launch::Now, Some(&mut visit));
+        if held == 5 {
+            assert!(visit.is_some());
+            assert_eq!(p.step().server.as_deref(), Some("remote1"));
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+            assert_eq!(p.game.runner.credits, 5);
+        } else {
+            assert_ne!(p.pick().server.as_deref(), Some("remote1"));
+        }
+    }
+}

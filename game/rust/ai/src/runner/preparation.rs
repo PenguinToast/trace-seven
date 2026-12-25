@@ -57,6 +57,21 @@ fn passage_tool(d: &Definition) -> bool {
         || directives::sacrifice(d)
 }
 
+/// A repeatable bypass pays on one specific ice.
+fn markable(d: &Definition) -> bool {
+    use trace7_rules::cards::ice::{BypassCost, BypassTarget};
+    d.bypass.is_some_and(|b| {
+        matches!(
+            b.target,
+            BypassTarget::ChosenIce | BypassTarget::HostExcept(_)
+        ) && matches!(b.cost, BypassCost::PerSubroutine(_))
+    })
+}
+
+fn enhanced_attack(plan: &Run) -> bool {
+    plan.extra_access != Access::None || plan.credits > 0 || plan.gain_after_success > 0
+}
+
 /// Events worth spending after a setup click. A location the card
 /// cannot attack or a priority event needing the first click cannot
 /// pay for a forecasted purchase.
@@ -525,13 +540,10 @@ impl Seat<'_> {
     /// surcharges. Only dedicated install money reduces its pool
     /// debit without also promising those credits to the approach.
     pub(super) fn install_debit(&self, a: &Offer, id: PrintId) -> i64 {
-        let paid = if id.card().kind == Kind::Program {
-            self.program_install_price(id, 0, None, None)
-                .map_or(0, |(_, used)| used)
-        } else {
-            0
-        };
-        (cost(a) - paid).max(0)
+        if cost(a) <= 0 {
+            return 0;
+        }
+        (cost(a) - self.install_accounts(id, None)).max(0)
     }
 
     /// A grip install already quotes the exact memory requirement,
@@ -619,6 +631,7 @@ impl Seat<'_> {
                             trace7_rules::cards::ice::BypassCost::Alternatives(_)
                         )
                     })
+                    || self.opponent.is_some() && markable(d)
                     || self.opponent.is_some() && d.program_search_fee().is_some()
                     || p.id.and_then(|id| self.declaration(id)).is_some()
                     || self.level == ARCHITECT && self.pays_known_sacrifice(p, print.kind)
@@ -800,9 +813,9 @@ impl Seat<'_> {
                             && site.ice[0].print().is_none()
                             && self.hand.iter().filter_map(Visible::print).any(|id| {
                                 followup(id, site).is_some_and(|plan| {
-                                    plan.extra_access != Access::None
-                                        || plan.credits > 0
-                                        || plan.gain_after_success > 0
+                                    enhanced_attack(plan)
+                                        || self.opening_run_funding(id)
+                                            && self.hand.iter().filter_map(rules).any(markable)
                                 })
                             }))
             }
@@ -891,9 +904,9 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                // With one unknown guard, compare immediate breaker
+                // With one unknown guard, compare immediate passage
                 // installs before risking a valuable event. The event
-                // forecast prices actual breaks against the listed ice.
+                // forecast prices breaks and bypasses against the listed ice.
                 // Keep longer searches for concrete, observed threats.
                 if central
                     && !funded
@@ -903,7 +916,7 @@ impl Seat<'_> {
                             .step
                             .install
                             .and_then(rules)
-                            .is_none_or(|d| d.breaker.is_none()))
+                            .is_none_or(|d| d.breaker.is_none() && !markable(d)))
                 {
                     continue;
                 }
@@ -1138,9 +1151,16 @@ impl Seat<'_> {
                 if crate::intent::site_bound(id) {
                     ready.marked_server = Some(site.id.clone());
                 }
-                ready.marked_ice = self
-                    .bypass_mark(id, self.credits + step.income, clicks)
-                    .map(|ice| ice.uid.clone());
+                // Use the same physical target as the subsequent host prompt.
+                let bank = self.credits + step.income;
+                ready.marked_ice = match definition(id).and_then(|d| d.bypass).map(|b| b.target) {
+                    Some(trace7_rules::cards::ice::BypassTarget::HostExcept(_)) => {
+                        self.host_investment(id, bank).map(|(_, p)| p.uid.clone())
+                    }
+                    _ => self
+                        .bypass_mark(id, bank, clicks)
+                        .map(|ice| ice.uid.clone()),
+                };
                 return Some(ready);
             }
             Some(Seen {
@@ -1153,6 +1173,21 @@ impl Seat<'_> {
         });
         if let Some(p) = projected.as_ref() {
             step.install = Some(p);
+        }
+        let marked = step.install.is_some_and(|p| {
+            rules(p).is_some_and(markable)
+                && site
+                    .ice
+                    .iter()
+                    .any(|ice| p.marked_ice.as_ref() == Some(&ice.uid))
+        });
+        if !marked
+            && step
+                .install
+                .and_then(rules)
+                .is_some_and(|d| d.breaker.is_none() && markable(d))
+        {
+            return -1000;
         }
         let next = Launch::Prepared(step);
         let mut inert = None;
@@ -1176,6 +1211,22 @@ impl Seat<'_> {
                 next,
                 report.as_ref().map(|_| &mut result),
             );
+            // Keep the event and its payment fixed when comparing
+            // a mark with no mark. Unrelated income cannot justify it.
+            if marked
+                && via.is_some()
+                && raw
+                    <= self.route_cents(
+                        name,
+                        via,
+                        price,
+                        spent,
+                        plan,
+                        Launch::Prepared(step.inert()),
+                    )
+            {
+                return -1000;
+            }
             let Some((choices, line, basic)) = report.as_mut() else {
                 return raw;
             };
@@ -1255,11 +1306,12 @@ impl Seat<'_> {
             let price = i64::from(id.card().cost.unwrap_or_default());
             if price > self.credits + step.income
                 || step.consumes(face)
-                || plan.extra_access == Access::None
-                    && plan.credits <= 0
+                // A marked tool may open an earning run whose payout
+                // comes from triggers rather than the run itself.
+                || !enhanced_attack(plan)
+                    && !(marked && self.opening_run_funding(id))
                     && plan.rez_tax <= 0
                     && plan.gain_after == 0
-                    && plan.gain_after_success == 0
                     && self.automatic_bypass(Some(id)).is_none()
             {
                 continue;

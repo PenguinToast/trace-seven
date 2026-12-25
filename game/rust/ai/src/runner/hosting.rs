@@ -456,6 +456,13 @@ pub(crate) fn paid_bypass<'a>(
         .filter_map(|p| {
             let bypass = rules(p)?.bypass?;
             match (bypass.target, bypass.cost) {
+                (BypassTarget::HostExcept(_), _)
+                    if hosted
+                        && !rules(ice)
+                            .is_some_and(|d| d.modifiers.contains(&Modifier::SuppressHosted)) =>
+                {
+                    hosted_bypass(ice, rows, Some(p))
+                }
                 (BypassTarget::ChosenIce, BypassCost::PerSubroutine(n))
                     if !bypass.once && bypass.subtypes.is_empty() =>
                 {

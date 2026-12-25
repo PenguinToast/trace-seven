@@ -8,17 +8,6 @@ use trace7_rules::cards::{
 };
 use trace7_rules::observation::Row;
 
-pub(super) fn local_stop(ice: &Seen) -> bool {
-    !ice.suppressed
-        && rules(ice).is_some_and(|d| {
-            d.abilities.iter().any(|a| {
-                matches!(a.cost, Cost::TrashAndAdvance(0))
-                    && matches!(a.requirement, Some(Requirement::DuringLocalRun))
-                    && matches!(a.effects(), [Effect::Corp(CorpEffect::EndRun)])
-            })
-        })
-}
-
 pub(super) fn encounter_income(ice: &Seen) -> i64 {
     if ice.suppressed {
         return 0;
@@ -180,7 +169,8 @@ impl Seat<'_> {
             recurring += gain.min(cheapest.map_or(gain, |p| (p - tax).max(0)));
         }
         let r = &self.view.runner;
-        let mut once = i64::from(remote(site) && local_stop(ice)) + self.exchange_income(ice);
+        let mut once = i64::from(remote(site) && crate::encounter::local_stop(ice))
+            + self.exchange_income(ice);
         if !ice.rezzed
             && !r.tagged()
             && effects(id, Event::RezzedAgainstThisServer).any(|e| matches!(e, Effect::Tag(1..)))

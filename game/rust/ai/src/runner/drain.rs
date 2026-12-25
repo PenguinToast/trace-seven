@@ -6,16 +6,27 @@ use trace7_rules::cards::selection::{Instead, breach::Outcome};
 #[derive(Clone, Copy)]
 pub(super) enum Drain {
     Take { cap: i64, gain: i64, tags: i64 },
-    Match,
+    Match { cap: i64 },
 }
 
-/// Balances changed by mandatory success triggers, before any
-/// breach payment or replacement. A transfer cannot be spent twice.
+/// Change to the spendable pools and tag count. Mandatory success
+/// effects happen before the optional breach replacement.
 #[derive(Default, Clone, Copy)]
 pub(super) struct Swing {
     pub lost: i64,
     pub gained: i64,
     pub tags: i64,
+}
+
+impl Swing {
+    pub(super) fn apply(self, wallet: race::Wallet) -> race::Wallet {
+        race::Wallet {
+            cash: wallet.cash + self.gained,
+            corp: wallet.corp - self.lost,
+            tags: wallet.tags + self.tags,
+            ..wallet
+        }
+    }
 }
 
 impl Seat<'_> {
@@ -43,6 +54,26 @@ impl Seat<'_> {
         swing
     }
 
+    /// Among affordable payments that deny the largest projected score
+    /// window, keep the cheapest. The scoring forecast assumes additional
+    /// cash never makes a score less affordable.
+    fn denial_threshold(&self, bank: i64, cap: i64) -> Option<i64> {
+        let (_, target) = self.delayed_score(bank, bank - cap)?;
+        let (mut lo, mut hi) = (1, cap);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if self
+                .delayed_score(bank, bank - mid)
+                .is_some_and(|(_, v)| v >= target)
+            {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        Some(lo)
+    }
+
     pub(super) fn denial_value(&self, before: i64, after: i64) -> i64 {
         if after >= before {
             return 0;
@@ -57,7 +88,7 @@ impl Seat<'_> {
 impl Drain {
     pub(super) fn from_source(source: Option<PrintId>) -> Option<Self> {
         match definition(source?)?.run_notes.instead? {
-            Instead::PayToDrain => Some(Self::Match),
+            Instead::PayToDrain => Some(Self::Match { cap: i64::MAX }),
             Instead::Transfer {
                 limit,
                 multiplier,
@@ -73,9 +104,19 @@ impl Drain {
 
     fn amount(self, bank: i64) -> i64 {
         match self {
-            Self::Match => bank,
-            Self::Take { cap, .. } => bank.min(cap),
+            Self::Match { cap } | Self::Take { cap, .. } => bank.min(cap),
         }
+    }
+
+    /// Consequences at the replacement window. The paid drain spends
+    /// Runner credits; neither outcome can also purchase an HQ steal.
+    pub(super) fn outcome(self, bank: i64, temporary: i64) -> Swing {
+        let lost = self.amount(bank);
+        let (gained, tags) = match self {
+            Self::Take { gain, tags, .. } => (gain * lost, tags),
+            Self::Match { .. } => (-(lost - temporary).max(0), 1),
+        };
+        Swing { lost, gained, tags }
     }
 
     pub(super) fn quoted(self, amount: i64) -> Self {
@@ -85,28 +126,117 @@ impl Drain {
                 gain,
                 tags,
             },
-            Self::Match => self,
+            Self::Match { cap } => Self::Match {
+                cap: cap.min(amount),
+            },
         }
+    }
+
+    /// The Runner may keep the breach. Compare the same two available
+    /// outcomes in the route quote and again with the actual balances
+    /// after all success effects. Never price both as receipts.
+    pub(super) fn preferred(
+        self,
+        seat: &Seat<'_>,
+        site: &Server,
+        after: race::Wallet,
+        temporary: i64,
+    ) -> Option<(Swing, i64)> {
+        let listed = seat.level == ARCHITECT && seat.opponent.is_some();
+        let partial = if listed && matches!(self, Self::Match { .. }) {
+            let limit = self.amount(after.corp).min(after.cash + temporary);
+            seat.denial_threshold(after.corp, limit)
+                .map(|n| self.quoted(n))
+        } else {
+            None
+        };
+        let (change, value, net) = std::iter::once(self)
+            .chain(partial)
+            .filter_map(|payment| {
+                let value = payment.value(seat, site, after, temporary);
+                if value <= 0 {
+                    return None;
+                }
+                let change = payment.outcome(after.corp, temporary);
+                let cost = if listed {
+                    seat.lost_contest(Some(&site.id), after, change.apply(after))
+                } else {
+                    0.
+                };
+                Some((change, value, value - (100. * cost).round() as i64))
+            })
+            .max_by_key(|(s, _, v)| (*v, s.gained))?;
+        if listed {
+            let funds = access::Funding {
+                cash: after.cash,
+                cards: after.grip,
+                temporary,
+                ..Default::default()
+            };
+            let sample = seat.central_sample(site, Access::None, None, funds, after.clicks);
+            let alternative = seat.reward(
+                site,
+                Access::None,
+                None,
+                BreachEstimate {
+                    arrival: Some(funds),
+                    sample,
+                    grip: after.grip,
+                    clicks: after.clicks,
+                    hq_denial: seat.hq_denial(
+                        site,
+                        Access::None,
+                        None,
+                        funds,
+                        after.clicks,
+                        sample,
+                    ),
+                    ..Default::default()
+                },
+            );
+            if net <= alternative {
+                return None;
+            }
+        }
+        Some((change, value))
     }
 
     pub(super) fn value(
         self,
         seat: &Seat<'_>,
         site: &Server,
-        bank: i64,
-        cash: i64,
-        clicks: i64,
-        grip: i64,
+        after: race::Wallet,
+        temporary: i64,
     ) -> i64 {
-        let amount = self.amount(bank);
+        let race::Wallet {
+            corp: bank,
+            cash,
+            clicks,
+            grip,
+            ..
+        } = after;
+        let change = self.outcome(bank, temporary);
+        let amount = change.lost;
         if amount <= 0 {
+            return 0;
+        }
+        // Both forms replace the breach. Test recovery and the strongest
+        // affordable reply with both *resulting* balances. Even if the
+        // clicks remain, funding the tag removals may take another click.
+        let left = change.apply(after);
+        if left.cash < 0
+            || (seat.clicks_to_clear_tags(left.tags, left.cash) > clicks
+                && (seat.tag_reply(left.tags, true, Some(left.corp)) > grip
+                    || seat.fatal_tag_swap(left.tags)
+                    || seat.opponent.is_none() && matches!(self, Self::Take { .. })))
+        {
             return 0;
         }
         if site.id == "hq"
             && seat.memory.knowledge.known_hq().any(|id| {
                 seat.future_steal(site, id)
                     .is_some_and(|(fee, actions, lost)| {
-                        fee <= cash && actions <= clicks && lost <= grip
+                        fee <= cash + temporary && actions <= clicks && lost <= grip
                     })
             })
         {
@@ -114,20 +244,13 @@ impl Drain {
         }
         match self {
             Self::Take { gain, tags, .. } => {
-                let total = seat.view.runner.tags + tags;
+                let total = left.tags;
                 // Match the actual clear policy. In particular, a rig
                 // that runs or mills while tagged need not spend the
                 // transfer's proceeds clearing those same tags.
                 let keeps = seat.opponent.is_some()
                     && (seat.keep_tag(total)
                         || !seat.tag_has_reply(total) && !seat.tags_cost_capital(total));
-                if clicks < total
-                    && (seat.tag_damage_at(total, true) > grip
-                        || seat.fatal_tag_swap(total)
-                        || seat.opponent.is_none())
-                {
-                    return 0;
-                }
                 let tags = if keeps { 0 } else { tags };
                 let income = gain * amount;
                 let denial = seat.denial_value(bank, bank - amount);
@@ -136,7 +259,14 @@ impl Drain {
                     - tags * if clicks >= tags { 250 } else { 350 })
                 .max(0)
             }
-            Self::Match => {
+            Self::Match { .. } => {
+                let delay = seat
+                    .delayed_score(bank, left.corp)
+                    .map_or(0, |(_, denied)| {
+                        let cost = seat.cash_price(cash, -change.gained)
+                            + seat.tag_price(left.cash, clicks, grip, change.tags);
+                        (denied - (100. * cost).round() as i64).max(0)
+                    });
                 // Keep a click to clear the tag, a follow-up run and cash
                 // for both. A derezzed route must open outside HQ.
                 let opens = seat.view.servers.iter().any(|s| {
@@ -144,10 +274,10 @@ impl Drain {
                         || !matches!(s.id.as_str(), "hq" | "archives") && !s.root.is_empty())
                         && s.ice.iter().any(|p| !p.rezzed)
                 });
-                if amount >= 3 && clicks >= 2 && cash >= amount + 5 && opens {
-                    500
+                if left.corp == 0 && amount >= 3 && clicks >= 2 && left.cash >= 5 && opens {
+                    delay.max(500)
                 } else {
-                    0
+                    delay
                 }
             }
         }
@@ -179,18 +309,20 @@ impl Seat<'_> {
         if let Some(index) = self.receipt_choice() {
             return Some(index);
         }
-        let bank = self.view.corp.credits;
-        let (drain, take) = match actions.iter().find_map(|a| a.breach).map(|q| q.outcome) {
+        let drain = match actions.iter().find_map(|a| a.breach).map(|q| q.outcome) {
             Some(Outcome::RandomTrash { .. }) => return self.trash_from_hq(),
             Some(Outcome::InstallProgram { .. }) => return None,
             Some(Outcome::Drain { .. }) => {
-                // The forecast can assume a full drain. The actual decision
-                // must have an affordable quote for that exact loss.
-                let index = actions.iter().position(|a| {
-                    matches!(a.breach.map(|q| q.outcome), Some(Outcome::Drain { credits, loss, .. })
-                        if credits == loss && i64::from(loss) == bank)
-                });
-                (Drain::Match, index)
+                let cap = actions
+                    .iter()
+                    .filter_map(|a| match a.breach?.outcome {
+                        Outcome::Drain { loss, credits, .. } if loss == credits => {
+                            Some(i64::from(loss))
+                        }
+                        _ => None,
+                    })
+                    .max()?;
+                Drain::Match { cap }
             }
             None => {
                 let drain @ Drain::Take { .. } = Drain::from_source(run.source)? else {
@@ -201,22 +333,22 @@ impl Seat<'_> {
                     .filter(|a| a.pick_purpose == Some("replace"))
                     .filter_map(|a| a.amount)
                     .max()?;
-                let drain = drain.quoted(offered);
-                let index = actions.iter().position(|a| {
-                    a.pick_purpose == Some("replace") && a.amount == Some(drain.amount(bank))
-                });
-                (drain, index)
+                drain.quoted(offered)
             }
         };
-        if drain.value(
-            self,
-            self.server(&run.server),
-            bank,
-            self.credits,
-            self.clicks,
-            self.hand.len() as i64,
-        ) > 0
-            && let Some(index) = take
+        let site = self.server(&run.server);
+        let after = self.balances();
+        let temporary = (self.runner_funds(site).ordinary - after.cash).max(0);
+        if let Some((change, _)) = drain.preferred(self, site, after, temporary)
+            && let Some(index) = actions.iter().position(|a| match drain {
+                Drain::Match { .. } => {
+                    matches!(a.breach.map(|q|q.outcome),Some(Outcome::Drain {credits,loss,..})
+                    if credits==loss && i64::from(loss)==change.lost)
+                }
+                Drain::Take { .. } => {
+                    a.pick_purpose == Some("replace") && a.amount == Some(change.lost)
+                }
+            })
         {
             return Some(index);
         }

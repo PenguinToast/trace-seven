@@ -435,3 +435,96 @@ fn prepare_a_paid_bypass_on_a_blind_guard_only_if_it_can_open_the_lane() {
         }
     }
 }
+
+#[test]
+fn compare_installing_a_paid_bypass_before_a_success_transfer_on_a_blind_guard() {
+    let program = id("physarum_entangler").unwrap();
+    for hidden in ["karuna", "palisade"] {
+        let mut p = access_position(json!({
+            "clicks":4, "runner":{"credits":5,"identity":"mercury_chrome_libertador",
+              "hand":["physarum_entangler","transfer_of_wealth","daily_casts","reprise","reprise"]},
+            "corp":{"credits":11,"hand":["hedge_fund","offworld_office","hedge_fund"]},
+            "servers":[{"id":"hq","ice":[{"id":hidden,"rezzed":false}]}]
+        }));
+        p.opponent = List::from([
+            (id("karuna").unwrap(), 3),
+            (id("palisade").unwrap(), 2),
+            (id("enigma").unwrap(), 3),
+            (id("hedge_fund").unwrap(), 10),
+            (id("offworld_office").unwrap(), 4),
+        ]);
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let hq = s.server("hq");
+        let layer = &hq.ice[0];
+        assert!(layer.print().is_none());
+        let mut tool = s.project_install(program, hq, None);
+        tool.marked_ice = Some(layer.uid.clone());
+        let uncovered =
+            |tool: &_, cash| s.uncovered_after(11, Some(layer), None, Some(tool), Some((hq, cash)));
+        assert_eq!(uncovered(&tool, 1), Some(1.));
+        assert_eq!(uncovered(&tool, 2), Some(0.25));
+        tool.marked_ice = Some("other".into());
+        assert_eq!(uncovered(&tool, 2), Some(1.));
+
+        assert_eq!(p.step().id, Some(program));
+        settle(&mut p);
+        assert_eq!(p.pick().id, Some(id("transfer_of_wealth").unwrap()));
+    }
+}
+
+#[test]
+fn a_local_sacrifice_can_deny_success_after_payment_but_leaves_a_return_route() {
+    let mut p = access_position(json!({
+        "clicks":3,
+        "runner":{"credits":14,"hand":["transfer_of_wealth","sure_gamble","sure_gamble","sure_gamble"]},
+        "rig":["corroder"],
+        "corp":{"credits":12,"hand":["offworld_office"]},
+        "servers":[{"id":"hq","ice":[{"id":"border_control","rezzed":true}]}]
+    }));
+    p.opponent = List::from([
+        (id("offworld_office").unwrap(), 3),
+        (id("border_control").unwrap(), 2),
+        (id("hedge_fund").unwrap(), 3),
+    ]);
+    let v = p.observe();
+    p.memory.knowledge.observe(&v, ARCHITECT, true);
+    p.memory
+        .knowledge
+        .remember_public(&[], &["offworld_office"]);
+    let score = |v: &trace7_rules::observation::Observation| {
+        let seat = Seat::new(v, &p.memory, p.context());
+        let event = v
+            .offers
+            .iter()
+            .find(|a| a.id == id("transfer_of_wealth").ok())
+            .unwrap();
+        let mut arrival = None;
+        let bid = seat.quote_offer(
+            event,
+            "hq",
+            0,
+            crate::runner::Launch::Now,
+            Some(&mut arrival),
+        );
+        let plain = seat.route_cents("hq", None, 0, 1, None, crate::runner::Launch::Now);
+        (bid, arrival.unwrap(), plain)
+    };
+    let (held, visit, plain) = score(&v);
+    assert!(!visit.certain);
+    let (_, miss) = visit.stopped.unwrap();
+    assert_eq!((miss.corp, miss.tags), (12, 0));
+    assert!(plain > held && plain > 0, "{plain} {held}");
+    let mut after = v.clone();
+    after
+        .servers
+        .iter_mut()
+        .find(|s| s.id == "hq")
+        .unwrap()
+        .ice
+        .clear();
+    let (free, visit, retry) = score(&after);
+    assert!(visit.certain);
+    assert!(visit.stopped.is_none());
+    assert!(free > held && retry > plain);
+}

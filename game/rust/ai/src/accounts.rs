@@ -59,7 +59,6 @@ impl Seat<'_> {
         retired: Option<&Seen>,
         previous: Option<i64>,
     ) -> Option<(i64, i64)> {
-        use trace7_rules::cards::bonuses::CreditScope;
         let rebate = self.program_rebate(retired, |p| {
             previous.is_none() && !p.used.first().copied().unwrap_or(false)
         });
@@ -68,17 +67,38 @@ impl Seat<'_> {
         if due == 0 {
             return Some((due, used));
         }
-        let funds: i64 = self
-            .rig()
+        let funds = self.install_accounts(id, retired);
+        let paid = (funds - used).clamp(0, due);
+        Some((due - paid, used + paid))
+    }
+
+    /// Dedicated installation balances cannot also pay for the approach.
+    /// The sponsor may fund a purchase only when its printed restriction
+    /// allows this equipment. Exclude the source retired to pay for it.
+    pub(crate) fn install_accounts(&self, id: PrintId, retired: Option<&Seen>) -> i64 {
+        use trace7_rules::cards::bonuses::CreditScope;
+        self.rig()
             .filter(|p| {
                 !p.suppressed && p.counters.credit > 0 && retired.is_none_or(|old| p.uid != old.uid)
             })
             .filter(|p| {
                 rules(p).is_some_and(|d| {
+                    if d.modifiers.iter().any(|m| {
+                        matches!(
+                            m,
+                            Modifier::CompanionCredits {
+                                spend: CompanionSpend::NonConnectionInstall,
+                                ..
+                            }
+                        )
+                    }) {
+                        return !id.card().has_subtype("connection");
+                    }
                     matches!(
                         d.credit_scope,
                         CreditScope::Install
                             | CreditScope::NonConnectionInstall
+                            | CreditScope::ResourceInstall
                             | CreditScope::ProgramOrHardwareInstall
                     ) && d
                         .bonuses
@@ -89,9 +109,7 @@ impl Seat<'_> {
                 })
             })
             .map(|p| p.counters.credit)
-            .sum();
-        let paid = (funds - used).clamp(0, due);
-        Some((due - paid, used + paid))
+            .sum()
     }
 
     /// Credits actually available on the current run. Temporary credits
