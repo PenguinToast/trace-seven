@@ -120,6 +120,9 @@ enum Placement {
 fn placement(v: &Observation) -> Option<Placement> {
     use trace7_rules::cards::orders::Rule;
     let d = rules(v.focus.as_ref()?)?;
+    if let Some(n) = crate::corp::recycling_capacity(d) {
+        return Some(Placement::Distribution(i64::from(n)));
+    }
     // Repeated placements can be on the play instruction itself
     // instead of a distribution rule. Retain the chosen recipient.
     let Some(rule) = d.order_rule else {
@@ -797,6 +800,21 @@ impl Intent {
         }
     }
 
+    /// The resource payment and later placement need the same recipient.
+    pub(super) fn advance_recipient<'v>(&self, v: &'v Observation) -> Option<&'v Seen> {
+        let g = self.goal.as_ref()?;
+        if self.turn != v.turn || g.source != focus(v)? {
+            return None;
+        }
+        let Want::Advance(uid) = &g.want else {
+            return None;
+        };
+        v.servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .find(|p| &p.uid == uid && crate::agenda(*p) && !p.cannot_score)
+    }
+
     pub(super) fn follow(&self, v: &Observation, level: u8) -> Option<usize> {
         if level == APPRENTICE || self.turn != v.turn {
             return None;
@@ -815,14 +833,10 @@ impl Intent {
             return Some(i);
         }
         let g = self.goal.as_ref().filter(|g| g.source == source)?;
-        if let Want::Advance(uid) = &g.want
+        if matches!(g.want, Want::Advance(_))
             && let Some(plan) = placement(v)
         {
-            let recipient = v
-                .servers
-                .iter()
-                .flat_map(|s| &s.root)
-                .find(|p| &p.uid == uid && crate::agenda(*p) && !p.cannot_score)?;
+            let recipient = self.advance_recipient(v)?;
             if let Placement::Mode(row) = plan {
                 for mode in row.into_iter().flatten() {
                     if let Some(i) = v
@@ -968,6 +982,15 @@ impl Intent {
                     .flatten()
                     .any(|id| a.mode.as_deref() == Some(id.name())),
                 Some(Placement::Payment) => a.amount.is_some(),
+                // Intermediate batch payments are not placement decisions.
+                // Keep the recipient through both pickers and confirmation.
+                Some(Placement::Distribution(_))
+                    if v.offers
+                        .iter()
+                        .any(|o| matches!(o.pick_purpose, Some("trash" | "recycle"))) =>
+                {
+                    true
+                }
                 Some(_) => g.want.matches(v, a) == Some(true),
                 None => false,
             }

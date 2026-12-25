@@ -613,6 +613,17 @@ impl Seat<'_> {
             );
         }
         if a.pick_purpose == Some("addAgenda") {
+            if let Some(limit) = self
+                .view
+                .focus
+                .as_ref()
+                .and_then(rules)
+                .and_then(Definition::draw_for_agenda)
+            {
+                return Some(
+                    120 + agenda_rewards::hand_award(a.id?, i64::from(limit)).unwrap_or(0),
+                );
+            }
             return Some(120 + i64::from(printed(a)?.points?));
         }
         if let Some(n) = self.draw_count(a) {

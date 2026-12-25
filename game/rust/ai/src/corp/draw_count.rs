@@ -21,12 +21,7 @@ impl Seat<'_> {
             .and_then(Definition::draw_for_agenda)
             .map(i64::from);
         if let Some(limit) = bonus {
-            let eligible = |id: PrintId| {
-                id.card()
-                    .points
-                    .map(i64::from)
-                    .filter(|&n| n > 0 && n <= limit)
-            };
+            let eligible = |id| agenda_rewards::hand_award(id, limit);
             if let Some(n) = self.hand.iter().filter_map(|p| eligible(p.id?)).max() {
                 return score(if c.points + n >= c.goal { 0 } else { room + 1 });
             }

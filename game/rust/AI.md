@@ -431,6 +431,18 @@ certifies an outcome.
 
 #### Combining known prizes
 
+The [Corp score planner](ai/src/corp/score.rs) can earn a second
+award at the first score. Check the card's free zero-draw option
+for [adding an eligible agenda from HQ](ai/src/corp/agenda_rewards.rs).
+Reserve a distinct held copy through the entire advancement payment.
+Use its printed points to check eligibility and its actual value on
+entering the score area to price the award. It does not trigger a
+second score effect. The recycling prompt checks the same recipient
+as the subsequent placement, even with two agendas installed.
+If the payment consumes the copy, a later draw cannot guarantee the
+award. Replan after receiving it so it cannot count again toward a
+future finish from HQ.
+
 When enough distinct agendas are known, both seats can
 [chain paid outcomes to the point goal](ai/src/plans/chain.rs).
 Each step starts with the previous step's turn, bank, clicks, points

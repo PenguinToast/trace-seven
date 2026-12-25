@@ -3,7 +3,7 @@
 //! use the same plan without storing additional private information.
 use super::*;
 
-pub(super) fn capacity(d: &Definition) -> Option<u8> {
+pub(crate) fn capacity(d: &Definition) -> Option<u8> {
     use trace7_rules::cards::{CorpEffect::Batch, orders::Batch::RevealFacedownAndShuffle};
     d.abilities
         .iter()
@@ -114,7 +114,11 @@ impl Seat<'_> {
                 && self.rescue_from_hq(limit).contains(&card.as_str());
             return Some(if keep_out { 180 } else { -20 });
         }
-        let target = self.view.servers.iter().flat_map(|s| &s.root).find(agenda);
+        let target = self
+            .memory
+            .intent
+            .advance_recipient(self.view)
+            .or_else(|| self.view.servers.iter().flat_map(|s| &s.root).find(agenda));
         if self.view.active.is_corp()
             && self.view.run.is_none()
             && let Some(target) = target
@@ -189,16 +193,7 @@ impl Seat<'_> {
             let hide = hand.iter().any(|p| prize(p, false) >= need)
                 && self.exposure("hq", size)
                     > self.exposure("rd", self.view.corp.deck as usize + count);
-            let keep = rules(target)
-                .and_then(Definition::draw_for_agenda)
-                .and_then(|bonus| {
-                    hand.iter()
-                        .find(|p| {
-                            p.id.and_then(|id| id.card().points)
-                                .is_some_and(|n| n <= bonus)
-                        })
-                        .map(|p| p.uid.as_str())
-                });
+            let keep = self.held_score_award(target).map(|(uid, _)| uid);
             hand.sort_by_key(|p| {
                 let value = prize(p, false);
                 (

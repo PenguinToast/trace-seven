@@ -297,6 +297,7 @@ struct Search<'a, 's, 'o> {
     installing: bool,
     points: i64,
     goal: i64,
+    held_award: Option<(&'s str, i64)>,
     refund: i64,
     fills_room: bool,
     lethal: bool,
@@ -350,7 +351,24 @@ impl Search<'_, '_, '_> {
                 return;
             }
             if let Some(index) = state.first {
-                let points = self.points + self.batch.map_or(0, |b| b.at(state.counters));
+                // Operations and installs spend other cards. Whole-hand costs
+                // and recycling may also consume the reserved agenda. Agenda
+                // expends are only offered when the printed score already wins.
+                let bonus = self
+                    .held_award
+                    .filter(|&(uid, _)| {
+                        state.hq > 0
+                            && !state.discarded_agenda
+                            && (state.recycle == 0
+                                || !self
+                                    .seat
+                                    .recycling_plan(self.target, state.recycle)
+                                    .from_hand
+                                    .iter()
+                                    .any(|p| p.uid == uid))
+                    })
+                    .map_or(0, |(_, n)| n);
+                let points = self.points + bonus + self.batch.map_or(0, |b| b.at(state.counters));
                 let wins = points >= self.goal
                     || self.lethal && self.seat.lethal_score_after(self.target, state.credits);
                 // A score that gives up another prize in Archives may
@@ -392,7 +410,8 @@ impl Search<'_, '_, '_> {
                         wins,
                         recycle: state.recycle,
                         remaining_bank: state.credits,
-                        hq: (!state.discarded_agenda && state.balances.unchanged())
+                        // Do not let a later forecast reuse the added agenda.
+                        hq: (bonus == 0 && !state.discarded_agenda && state.balances.unchanged())
                             .then_some(state.hq),
                         #[cfg(test)]
                         sequence: self.path.clone(),
@@ -1454,12 +1473,18 @@ impl Seat<'_> {
         {
             return None;
         }
+        let held_award = if self.shared_hard_policy() && !near_win(me, points) {
+            self.held_score_award(p)
+        } else {
+            None
+        };
         let lethal = self.lethal_score(p);
         let setup = p.id.map_or(0, |id| self.score_setup(id));
         if origin.is_none()
             && !location.fresh()
             && let Some(mut action) = self.offer("score", p)
         {
+            let points = points + held_award.map_or(0, |(_, n)| n);
             // An asset included in our score forecast must actually be
             // rezzed before the score. Pay for one, then price the rest
             // again on the next seat observation.
@@ -1487,7 +1512,8 @@ impl Seat<'_> {
             let ready = Line {
                 // An optional operation can draw, move, or discard
                 // other cards. Never reuse those uncertain follow-ups.
-                hq: (self.view.offers[action].kind != "play").then_some(self.hand.len()),
+                hq: (held_award.is_none() && self.view.offers[action].kind != "play")
+                    .then_some(self.hand.len()),
                 donor_target: None,
                 action,
                 target: &p.uid,
@@ -1714,6 +1740,7 @@ impl Seat<'_> {
             installing,
             points,
             goal: me.goal - me.points,
+            held_award,
             refund: delivered.refund,
             lethal,
             setup,

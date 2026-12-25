@@ -36,6 +36,7 @@ mod plans;
 mod purge;
 mod race;
 mod recycle;
+pub(crate) use recycle::capacity as recycling_capacity;
 mod remotes;
 pub(crate) use remotes::{first_double_discount, grants_install, placement as protected_placement};
 mod rescue;

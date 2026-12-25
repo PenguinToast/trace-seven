@@ -4,7 +4,44 @@ use super::*;
 use trace7_rules::cards::{CorpEffect, Event, effects, orders::Rule};
 mod followthrough;
 
+/// Eligibility uses the printed points. The actual award is for entering
+/// the Corp score area from HQ, with no printed on-score effects.
+pub(super) fn hand_award(id: PrintId, limit: i64) -> Option<i64> {
+    if i64::from(id.card().points.unwrap_or_default()) > limit {
+        return None;
+    }
+    let value = crate::prizes::award(id, trace7_rules::Side::Corp, false)?;
+    (value > 0).then_some(value as i64)
+}
+
 impl Seat<'_> {
+    /// Only count a distinct agenda already in HQ. The printed zero-draw
+    /// choice lets the Corp add it without relying on a favorable draw.
+    pub(super) fn held_score_award(&self, target: &Seen) -> Option<(&str, i64)> {
+        use trace7_rules::cards::Orders;
+        let d = rules(target)?;
+        // The live draw and the advancement search use the same cap.
+        // Proving points in advance also requires a free path with
+        // no intervening expenses or unknown card movements.
+        let limit = i64::from(d.draw_for_agenda()?);
+        let q = d.amount?.quote_for(Default::default(), 0)?;
+        if target.suppressed
+            || q.pay.unwrap_or_default() != 0
+            || q.remove_tags != 0
+            || !matches!(q.then.as_slice(), [Effect::Draw(0), _])
+            || d.triggers.iter().filter(|t| t.on == Event::Scored).count() != 1
+            || !effects(target.id?, Event::Scored)
+                .any(|e| matches!(e, Effect::Corp(CorpEffect::Orders(Orders::ChooseAmount))))
+        {
+            return None;
+        }
+        self.hand
+            .iter()
+            .filter(|p| p.uid != target.uid)
+            .filter_map(|p| Some((p.uid.as_str(), hand_award(p.id?, limit)?)))
+            .min_by_key(|&(_, points)| -points)
+    }
+
     /// The initial offer reveals no card identities. Preserve a mandatory
     /// draw and avoid putting a winning agenda into unprotected Archives.
     /// Once committed the cards left over will be trashed even on decline.

@@ -139,3 +139,51 @@ fn both_payment_questions_agree_and_leave_no_excess_facedown_agenda() {
         assert_eq!(t.game.corp.discard.len(), 1);
     }
 }
+
+#[test]
+fn a_held_score_award_must_survive_the_advancement_payment() {
+    for (copies, score, wins) in [(1, 4, false), (2, 2, false), (2, 4, true)] {
+        let mut t = Office::standard();
+        t.game.goal = 7;
+        t.game.corp.points = score;
+        t.game.corp.credits = 12;
+        t.live("moon_pool", "new");
+        if wins {
+            // The first installed agenda isn't the recipient of this
+            // payment. Its award must not govern which cards we shuffle.
+            t.put("government_takeover", "new");
+        }
+        t.add("kingmaking");
+        t.add("oracle_thinktank");
+        for _ in 0..copies {
+            t.add("let_them_dream");
+        }
+        let view = t.observe();
+        let seat = Seat::new(&view, &t.memory, t.context());
+        let best = seat.fast_score().expect("funded two-counter placement");
+        assert_eq!(best.wins, wins);
+        if copies == 1 {
+            // Recycling the potential award can enable the score, but
+            // finding that same card on the optional draw is uncertain.
+            assert_eq!(best.quality.0, 2);
+            continue;
+        }
+        assert_eq!(best.quality.0, 3);
+        assert_eq!(t.act().id, trace7_rules::id("kingmaking").ok());
+        for _ in 0..8 {
+            if t.game.corp.points > score {
+                break;
+            }
+            t.act();
+        }
+        assert_eq!(t.game.corp.points, score + 3);
+        assert!(
+            t.game
+                .corp
+                .scored
+                .iter()
+                .any(|p| p.id.name() == "oracle_thinktank")
+        );
+        assert_eq!(t.game.winner.is_some(), wins);
+    }
+}
