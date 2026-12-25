@@ -62,6 +62,23 @@ def install(arch, root, destination):
     subprocess.run([destination / "kache", "--version"], check=True)
 
 
+def compiler_wrapper(runtime):
+    # Cargo passes rustc and its arguments to RUSTC_WRAPPER. Kache normally
+    # strips -C incremental, and its preserve mode uses a separate directory.
+    # Keep Cargo's single incremental graph even across low-space builds.
+    wrapper = Path(runtime) / "ci-rustc"
+    wrapper.write_text("""#!/bin/sh
+for arg do
+    case "$arg" in
+        incremental=*|-Cincremental=*|--codegen=incremental=*) exec "$@" ;;
+    esac
+done
+exec kache "$@"
+""", encoding="ascii", newline="\n")
+    wrapper.chmod(0o700)
+    return str(wrapper)
+
+
 def compile_with_cache(command, build):
     free = shutil.disk_usage(build).free
     threshold = RESERVE + BUDGET
@@ -76,7 +93,8 @@ def compile_with_cache(command, build):
             return
         print(f"Using local Kache with a {BUDGET // MIB} MiB target", flush=True)
         with tempfile.TemporaryDirectory() as runtime:
-            env = dict(os.environ, RUSTC_WRAPPER="kache", KACHE_LOCAL_ONLY="1",
+            env = dict(os.environ, RUSTC_WRAPPER=compiler_wrapper(runtime),
+                       KACHE_CLEAN_INCREMENTAL="0",
                        KACHE_CACHE_DIR=str(build / "kache"),
                        KACHE_RUNTIME_DIR=runtime, XDG_CACHE_HOME=runtime,
                        KACHE_MAX_SIZE=str(BUDGET), KACHE_AUTO_RECOVER_MIN_FREE_BYTES=str(RESERVE),

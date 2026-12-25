@@ -5,6 +5,7 @@ auto_recover_min_free_bytes = "18GiB"
 modified_input_guard = true
 
 # Leave each worktree's own Cargo files and cleanup to its owner.
+clean_incremental = false
 auto_clean_orphaned_targets = false
 auto_clean_outdated_units = false
 auto_clean_unused_units_days = 0

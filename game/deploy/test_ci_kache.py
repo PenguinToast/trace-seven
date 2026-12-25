@@ -1,3 +1,4 @@
+import os
 import subprocess
 import tempfile
 import unittest
@@ -44,6 +45,25 @@ class CompilerCacheTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["env"]["RUSTC_WRAPPER"], "")
         self.assertTrue(run.call_args.kwargs["check"])
 
+    @unittest.skipUnless(os.name == "posix", "Linux build wrapper")
+    def test_incremental_compiles_use_cargos_original_directory_and_arguments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wrapper = cache.compiler_wrapper(root)
+            rustc, kache = root / "my rustc", root / "kache"
+            for tool in (rustc, kache):
+                tool.write_text('#!/bin/sh\nprintf "%s\\n" "$0" "$@"\n')
+                tool.chmod(0o700)
+
+            def invoked(args):
+                return subprocess.check_output([wrapper, *args], env={"PATH": tmp}, text=True).splitlines()
+
+            args = [str(rustc), "--crate-name", "example", "with spaces/lib.rs"]
+            self.assertEqual(invoked(args), [str(kache), *args])
+            for flags in (["-C", "incremental=target dir"], ["-Cincremental=target dir"],
+                          ["--codegen", "incremental=target dir"], ["--codegen=incremental=target dir"]):
+                self.assertEqual(invoked(args + flags), args + flags)
+
     def test_cargo_failure_stops_the_daemon_and_still_fails_the_build(self):
         command = ["cargo", "build", "--release"]
         disk = SimpleNamespace(free=cache.RESERVE + cache.BUDGET)
@@ -55,4 +75,6 @@ class CompilerCacheTests(unittest.TestCase):
         self.assertIs(caught.exception, failure)
         self.assertEqual([call.args[0] for call in run.call_args_list],
                          [["kache", "daemon", "start"], command, ["kache", "daemon", "stop"]])
+        for call in run.call_args_list:
+            self.assertEqual(call.kwargs["env"]["KACHE_CLEAN_INCREMENTAL"], "0")
         self.assertFalse(Path(run.call_args.kwargs["env"]["KACHE_RUNTIME_DIR"]).exists())

@@ -63,10 +63,15 @@ artifacts automatically. Keep the existing SSD mounts and Cargo target.
 Release and test compilation use the [local cache settings](../rust/kache.toml)
 with a 512 MiB soft limit in `/build/kache`, beside `/build/target` in
 the same locked mount. The limit excludes blocks shared with Cargo targets.
-CI disables remote caching, incremental seeding,
-target cleanup and build script result caching. Cargo still runs build
-scripts when their inputs change. Each compile logs free space before and
-afterwards. Below 16,896 MiB free, Cargo runs without Kache to leave room
+The [compiler wrapper](ci_kache.py) passes incremental units directly to
+rustc so they share Cargo's existing dependency graph across builds.
+Non-incremental dependencies use Kache. Keep incremental cleanup disabled
+for the daemon, compiler and garbage collector. Kache 2.5.1 can otherwise
+remove every unit's incremental data in the profile after a single build.
+Its preserve mode would maintain a second directory. CI also disables remote
+caching, incremental seeding, target cleanup and build script result caching.
+Cargo reruns build scripts when their inputs change. Each compile logs free
+space before and afterwards. Below 16,896 MiB free, Cargo runs without Kache to leave room
 for the 16 GiB reserve. Otherwise the helper runs garbage collection,
 prints cache statistics and stops the daemon before releasing the mount.
 

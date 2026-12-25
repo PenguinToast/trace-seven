@@ -77,14 +77,16 @@ private incremental state for later edits. Build scripts run locally so
 generated card data comes from the current checkout. On macOS the store
 lives in the user's temporary directory so sandboxed agents can share it.
 The OS can reclaim it. The 4 GiB budget applies to the store only. Kache
-can evict cache entries below 18 GiB free and leaves worktree cleanup to
-the owner.
+can evict cache entries below 18 GiB free. The configuration disables
+cleanup of Cargo's shared incremental directory, including when a developer
+alternates between wrapped and ordinary Cargo builds.
 
 Release CI pins the same compiler and verifies the Linux Kache download
 against the lockfile. Its [builder cache](../deploy/README.md) shares a
-locked volume with the existing Cargo target. CI targets a 512 MiB local
-store, leaves incremental files with Cargo and skips the wrapper when
-the volume has less than 16.5 GiB free.
+locked volume with the existing Cargo target. CI sends incremental units
+straight to rustc with their original Cargo arguments. Other units use
+a local Kache store with a 512 MiB target. Below 16.5 GiB free, every
+unit goes straight to rustc.
 
 ## Building a native image
 
