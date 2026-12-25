@@ -39,6 +39,17 @@ pub(crate) fn rez_balance(d: &Definition, card: PrintId) -> i64 {
     }
 }
 
+/// Cashing in one installed program trashes it. Quote the same rate
+/// for an offered action, for later funding and for a Corp purge.
+pub(crate) fn virus_sale_rate(a: &trace7_rules::cards::Ability) -> Option<i64> {
+    use trace7_rules::cards::RunnerEffect;
+    let [Effect::Runner(RunnerEffect::CashInVirus(n))] = a.effects() else {
+        return None;
+    };
+    (a.cost == Cost::Click(1) && a.requirement.is_none() && a.extra.is_none())
+        .then_some(i64::from(*n))
+}
+
 pub(crate) fn rig_income(id: PrintId, link: i64, unused: i64) -> i64 {
     use trace7_rules::cards::RunnerEffect;
     effects(id, Event::TurnStarted)

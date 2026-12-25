@@ -415,6 +415,16 @@ pub(super) struct Guard {
 }
 
 impl Guard {
+    /// A Runner can accept optional hits to keep reaching cards. Count
+    /// actual credit and click payments when deciding whether a layer
+    /// can stop those visits or slow a virus rebuilding its counters.
+    pub(super) fn mandatory_cost(self) -> Self {
+        Self {
+            tax: self.toll as f64,
+            ..self
+        }
+    }
+
     /// Price the ice separately from the approach toll. A bioroid
     /// without a breaker requires clicks even when cash is abundant.
     pub(super) fn passages(self) -> impl Iterator<Item = (i64, f64)> {
@@ -464,9 +474,6 @@ pub(super) enum Tools<'a> {
     Current,
     Install(&'a Seen),
     Without(&'a Seen),
-    Purged {
-        recovery: i64,
-    },
     Swap {
         spare: &'a Seen,
         tool: &'a Seen,
@@ -1401,8 +1408,7 @@ impl Seat<'_> {
         let mut delayed: Option<f64> = None;
         for p in self.hand.iter().filter(agenda) {
             let face = printed(p)?;
-            if !route.stop
-                && !tomorrow
+            if !tomorrow
                 && let Some(value) = probe.prepare_scoring_room(site, ice, p, after)
             {
                 delayed = Some(delayed.unwrap_or(0.).max(value as f64 / 10.));
@@ -1664,7 +1670,6 @@ impl Seat<'_> {
         site: &'a Server,
         budget: i64,
         change: Layer<'a>,
-        purged: bool,
     ) -> (Vec<FundedLayer<'a>>, i64) {
         let mut layers = Vec::new();
         let mut recurring = RezFunds::default();
@@ -1672,7 +1677,7 @@ impl Seat<'_> {
         let available = || {
             change
                 .approaches(site)
-                .filter(|ice| !self.host_expires(ice, purged))
+                .filter(|ice| !self.host_expires(ice, false))
         };
         for (pos, ice) in available().enumerate() {
             if std::mem::take(&mut slid) {
@@ -1747,8 +1752,8 @@ impl Seat<'_> {
             Tools::Without(tool) => (Some(tool), None),
             _ => (None, None),
         };
-        let mut purged = matches!(tools, Tools::Purged { .. });
-        let (layers, shift) = self.funded_layers(site, budget, change, purged);
+        let mut purged = false;
+        let (layers, shift) = self.funded_layers(site, budget, change);
         guard.tax += shift as f64;
         guard.toll += shift;
         let allocation = (self.level == ARCHITECT
@@ -1896,11 +1901,7 @@ impl Seat<'_> {
                 })
                 .filter_map(|tool| {
                     let reset = if purged {
-                        let recovery = match tools {
-                            Tools::Purged { recovery } => recovery,
-                            _ => 0,
-                        };
-                        self.breaker_after_purge(tool, site, recovery)
+                        self.breaker_after_purge(tool, site, 0)
                     } else {
                         None
                     };
@@ -2012,13 +2013,7 @@ impl Seat<'_> {
             {
                 consider(entry.with_pool(price), 0, true);
             }
-            if let Some(price) = crate::runner::paid_bypass(
-                ice,
-                site,
-                rows,
-                attack_tools(),
-                !matches!(tools, Tools::Purged { .. }),
-            ) {
+            if let Some(price) = crate::runner::paid_bypass(ice, site, rows, attack_tools(), true) {
                 consider(LayerCost::bypass(price), 0, false);
             }
             // A funded breaker may buy only the stopping rows. Cover

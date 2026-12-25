@@ -177,7 +177,12 @@ impl Bank {
         }
         let at_install = b.cash;
         b = b.pay(0, rez)?;
-        for score in 1..=2 {
+        // A defended room can shelter an unadvanced agenda while
+        // the first later turn replenishes the bank. Reserve enough
+        // R&D and reprice every intervening Runner turn.
+        let can_wait = exposed == 0
+            && rules(target).is_some_and(|d| !d.modifiers.contains(&Modifier::InstallFaceup));
+        for score in 1..=2 + i64::from(can_wait) {
             b = timeline
                 .next(b)?
                 .gain(receipts[score as usize] - receipts[score as usize - 1]);

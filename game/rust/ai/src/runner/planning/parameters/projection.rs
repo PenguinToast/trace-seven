@@ -48,6 +48,19 @@ fn removes_host(program: PrintId, strength: Option<i64>, viruses: i16) -> bool {
 }
 
 impl Seat<'_> {
+    /// Observed ice strength includes its hosted programs. Preserve other
+    /// modifiers when projecting a change to just those attachments.
+    pub(crate) fn hosted_strength(ice: &Seen) -> i64 {
+        let Some(face) = ice.print() else { return 0 };
+        let fixed = !ice.suppressed
+            && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotLower));
+        ice.hosted
+            .iter()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| Some(offset(p.print()?, face, p.counters.virus as i16, fixed)))
+            .sum()
+    }
+
     /// An installed virus may destroy its ice before the first Runner click.
     /// Observed strength includes the current counters. Apply only their
     /// change and count only unconditional turn-start growth.

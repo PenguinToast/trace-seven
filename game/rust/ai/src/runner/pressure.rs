@@ -380,7 +380,18 @@ impl Seat<'_> {
                 continue;
             }
             let direct = scores[action];
-            if from.hidden && direct < 0 {
+            // A plain wall can make the isolated attack worth less
+            // than zero by denying every access. If every possible
+            // guard is just such a stop, its paid reply is exactly
+            // what the second attack exploits. Keep the veto for
+            // negative approaches with any unpriced encounter risk.
+            let plain = from
+                .stops
+                .iter()
+                .filter(|s| s.plain)
+                .map(|s| u32::from(s.copies))
+                .sum::<u32>();
+            if from.hidden && direct < 0 && plain != total {
                 continue;
             }
             let fallback = direct.max(0) as f64;

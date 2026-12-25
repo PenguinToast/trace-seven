@@ -80,10 +80,14 @@ fn refill_before_two_hq_attempts_when_the_contract_leaves_a_spare_click() {
             },
             "corp": {
                 "credits": 4,
-                "deck": vec!["hedge_fund";12],
+                "deck": vec!["hedge_fund";4],
                 "scored": ["superconducting_hub"],
                 "hand": ["seamless_launch", "hedge_fund", "palisade", "offworld_office"],
-                "discard": ["hedge_fund", "nico_campaign", "seamless_launch"]
+                // The visible non-agendas leave enough prizes unlocated
+                // to justify two attacks even on the less guarded pile.
+                "discard": ["hedge_fund", "nico_campaign", "seamless_launch",
+                    "hedge_fund", "nico_campaign", "regolith_mining_license", "regolith_mining_license",
+                    "government_subsidy", "government_subsidy", "urtica_cipher", "manegarm_skunkworks"]
             },
             "rig": [
                 {"id": "telework_contract", "counters": {"credit": 6}},

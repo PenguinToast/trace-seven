@@ -583,7 +583,14 @@ impl Seat<'_> {
                 if tags::change(a).is_some_and(|q| q.tags < 0) {
                     return None;
                 }
-                let payout = a.direct_ability()?.payout?;
+                let ability = a.direct_ability()?;
+                if let Some(rate) = crate::income::virus_sale_rate(ability) {
+                    // Use only this program’s own counters.
+                    step.income = rate * p.counters.virus - cost(a);
+                    step.drains_source = true;
+                    return (step.income > 0).then_some(step);
+                }
+                let payout = ability.payout?;
                 let gain = payout.amount(p.counters.credit);
                 step.drains_source =
                     matches!(payout, Payout::FromCounters(_)) && gain == p.counters.credit;

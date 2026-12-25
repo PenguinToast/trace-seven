@@ -27,6 +27,38 @@ fn bank(stack: &[&str], credits: i16) -> Pilot {
 }
 
 #[test]
+fn withdraw_before_banking_when_each_cashout_also_pays_the_wage() {
+    for (account, stock, opus, better) in [
+        ("pennyshaver", 1, false, true),
+        ("pennyshaver", 0, false, false),
+        ("pennyshaver", 1, true, false),
+        ("zona_sul_shipping", 2, false, false),
+    ] {
+        let mut rig = vec![json!({"id":account,"counters":{"credit":stock}})];
+        if opus {
+            rig.push(json!("magnum_opus"));
+        }
+        let mut p = access_position(json!({
+            "clicks":2, "runner":{"credits":3,"hand":["sure_gamble","inti","inti","inti"]},
+            "rig": rig
+        }));
+        p.opponent.insert(id("hedge_fund").unwrap(), 3);
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let bank = v.offers.iter().position(|a| a.kind == "credit").unwrap();
+        assert_eq!(s.withdraw_instead(bank).is_some(), better);
+        if better {
+            assert_eq!(p.step().id, id(account).ok());
+            settle(&mut p);
+            assert_eq!(p.game.runner.credits, 5);
+            assert_eq!(p.step().id, id("sure_gamble").ok());
+            settle(&mut p);
+            assert_eq!(p.game.runner.credits, 9);
+        }
+    }
+}
+
+#[test]
 fn either_shortcut_funds_the_held_payout_regardless_of_the_unseen_order() {
     let mut stack = vec!["easy_mark", "strike_fund"];
     stack.extend(BLANKS);

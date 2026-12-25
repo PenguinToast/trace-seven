@@ -292,13 +292,14 @@ impl Seat<'_> {
             || quota == Access::Bottom
             || self.access_width(false, quota, via) < size as i64
             || !prizes::SiteTax::may_steal(&self.view.runner, false)
-            || self.memory.runs.repeated(
-                self.view,
-                "hq",
-                self.level,
-                self.opponent.is_some(),
-                false,
-            )
+            || sample.is_none()
+                && self.memory.runs.repeated(
+                    self.view,
+                    "hq",
+                    self.level,
+                    self.opponent.is_some(),
+                    false,
+                )
         {
             return 0;
         }
@@ -614,47 +615,6 @@ impl Seat<'_> {
         pool().map_or(0., |p| p.win(hq, 1))
     }
 
-    /// ICE concentrating on HQ suggests a hand worth protecting.
-    /// A deeper scoring remote can absorb those agendas instead. Recent
-    /// public HQ sightings refine that read until enough new draws pass.
-    fn hq_agenda_odds(&self) -> f64 {
-        use trace7_rules::observation::HqChange;
-        let v = self.view;
-        if self.corp() || self.opponent.is_none() {
-            return 1.;
-        }
-        let guards = self.server("hq").ice.len();
-        let priority = guards.cmp(&self.server("rd").ice.len()) as i32;
-        let remote = v
-            .servers
-            .iter()
-            .filter(|s| !matches!(s.id.as_str(), "rd" | "hq" | "archives"))
-            .map(|s| s.ice.len())
-            .max()
-            .unwrap_or(0);
-        let depth = guards.min(3) as i32 - remote.min(3) as i32;
-        let mut sample = 0i32;
-        let mut installed = false;
-        for &(at, change) in v.hq_changes.recent.iter().rev() {
-            if v.corp_draws.saturating_sub(at) >= 8 {
-                break;
-            }
-            installed |= matches!(change, HqChange::HiddenIce);
-            if let HqChange::Seen(id) = change {
-                sample += if id.card().kind == Kind::Agenda {
-                    2
-                } else {
-                    -1
-                };
-            }
-        }
-        // Treat this as limited evidence. Two sightings can be the
-        // same copy, and a server's defenses can outlast its prize.
-        let defense = if installed { 2 * priority + depth } else { 0 };
-        let read = defense + sample.clamp(-4, 4);
-        (f64::from(read) * 0.25).clamp(-1.1, 1.1).exp()
-    }
-
     /// A run and its HQ density premium spend the same credits, clicks
     /// and cards. Build one eligible prize pool for this particular path.
     pub(super) fn access_pressure(
@@ -771,7 +731,10 @@ impl Seat<'_> {
         } else {
             0.
         };
-        if self.memory.runs.repeated(v, name, self.level, true, false) {
+        // The HQ pool already includes the chance of revisiting
+        // every known miss. An earlier breach does not rule out a
+        // distinct payable win or block on this crossing.
+        if name != "hq" && self.memory.runs.repeated(v, name, self.level, true, false) {
             return race;
         }
         let win = pool.win(pile, width);
@@ -929,7 +892,12 @@ impl Seat<'_> {
             placed_payable: placed(hidden_payable),
             placement,
             hq_odds: if site.id == "hq" {
-                self.hq_agenda_odds()
+                memory.hq_odds(
+                    v,
+                    list,
+                    slots.saturating_sub(usize::from(placement.is_some())),
+                    agendas as f64 - placement.unwrap_or_default(),
+                )
             } else {
                 1.
             },
@@ -987,7 +955,7 @@ impl Pool {
         // is there. Preserve the share that pays or wins at access.
         let any = pile.central_hit(self.slots, self.agendas, width, self.placement);
         let estimate = (any / fresh).min(1.);
-        chance / ((1. - estimate) / self.hq_odds + estimate)
+        chance * crate::knowledge::likelihood(estimate, self.hq_odds)
     }
 }
 
@@ -1054,6 +1022,74 @@ mod tests {
     }
 
     #[test]
+    fn choosing_nonagendas_out_of_hq_and_scoring_the_surplus_reverse_the_central_read() {
+        use crate::tests::pilot::{deck, registered};
+        let list = registered("starter-corp");
+        let mut v = position(Runner, "action");
+        v.corp.identity = Some(deck("starter-corp").identity);
+        v.corp.hand_size = 5;
+        v.corp.deck = 18;
+        for name in ["hq", "rd"] {
+            v.servers.push(Server {
+                id: name.into(),
+                ..Default::default()
+            });
+        }
+        for (name, n) in [
+            ("government_subsidy", 2),
+            ("seamless_launch", 2),
+            ("tithe", 2),
+            ("palisade", 2),
+            ("hedge_fund", 3),
+        ] {
+            for i in 0..n {
+                let mut p = card(name);
+                p.uid = format!("{name}-{i}");
+                v.corp.discard.push(p);
+            }
+        }
+        let hits = |v: &Observation| {
+            let m = Memory::default().observed(v);
+            let s = Seat::new(
+                v,
+                &m,
+                Context {
+                    level: ARCHITECT,
+                    practice: true,
+                    opponent: Some(&list),
+                    ..Default::default()
+                },
+            );
+            ["hq", "rd"].map(|name| {
+                s.central_sample(
+                    s.server(name),
+                    Access::None,
+                    None,
+                    super::super::access::Funding {
+                        cash: 8,
+                        cards: 4,
+                        ..Default::default()
+                    },
+                    1,
+                )
+                .unwrap()
+                .hit
+            })
+        };
+        let [hq, rd] = hits(&v);
+        assert!(hq > rd);
+        v.corp.discard.truncate(8);
+        v.corp
+            .scored
+            .extend([card("offworld_office"), card("superconducting_hub")]);
+        v.corp.points = 3;
+        v.runner.scored.push(card("send_a_message"));
+        v.runner.points = 3;
+        let [hq, rd] = hits(&v);
+        assert!(hq < rd);
+    }
+
+    #[test]
     fn ordinary_central_access_uses_the_same_funding_threshold_as_a_winning_steal() {
         let mut v = position(Runner, "action");
         v.corp.deck = 8;
@@ -1108,6 +1144,59 @@ mod tests {
             assert!(!sample(4, 1).possible);
             assert!(sample(5, 0).possible);
             assert!(sample(5, 1).reward > sample(5, 0).reward);
+        }
+    }
+
+    #[test]
+    fn a_blind_central_prize_is_nearly_worthless_behind_a_payable_unanswerable_wall() {
+        let mut v = position(Runner, "action");
+        v.runner.credits = 6;
+        v.runner.clicks = 4;
+        v.hand = vec![card("sure_gamble"); 4];
+        v.corp.hand_size = 4;
+        v.corp.deck = 6;
+        v.servers = vec![Server {
+            id: "hq".into(),
+            ice: vec![Seen {
+                uid: "guard".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }];
+        let list = List::from([
+            (id("offworld_office").unwrap(), 3),
+            (id("project_atlas").unwrap(), 1),
+            (id("hedge_fund").unwrap(), 3),
+            (id("government_subsidy").unwrap(), 3),
+            (id("ice_wall").unwrap(), 1),
+        ]);
+        for name in ["rd", "hq"] {
+            v.servers[0].id = name.into();
+            let quote = |v: &Observation| {
+                let m = Memory::default().observed(v);
+                Seat::new(
+                    v,
+                    &m,
+                    Context {
+                        practice: true,
+                        level: ARCHITECT,
+                        opponent: Some(&list),
+                        ..Default::default()
+                    },
+                )
+                .run(name, 0)
+            };
+            v.corp.credits = 0;
+            let open = quote(&v);
+            v.corp.credits = 1;
+            let closed = quote(&v);
+            v.rig.push(card("corroder"));
+            let covered = quote(&v);
+            v.rig.clear();
+            assert!(
+                closed * 2 < open && closed * 2 < covered,
+                "{name} {open} {closed} {covered}"
+            );
         }
     }
 
@@ -1199,6 +1288,64 @@ mod tests {
         assert_eq!(certain, 15.5);
         assert!((single / certain - 1. / 40.).abs() < 1e-9);
         assert!((triple / certain - 3. / 40.).abs() < 1e-9);
+    }
+
+    #[test]
+    fn after_a_miss_a_second_hq_breach_can_still_win_if_the_fee_is_funded() {
+        let mut v = position(Runner, "action");
+        v.runner.points = 4;
+        v.corp.hand_size = 2;
+        v.corp.deck = 8;
+        v.central_runs.push("hq".into());
+        let list = List::from([
+            (id("bellona").unwrap(), 3),
+            (id("hedge_fund").unwrap(), 6),
+            (id("ice_wall").unwrap(), 1),
+        ]);
+        let site = Server {
+            id: "hq".into(),
+            ..Default::default()
+        };
+        let value = |cash, known: &[&str]| {
+            let mut m = Memory::default().observed(&v);
+            m.knowledge.remember_public(&[], known);
+            let s = Seat::new(
+                &v,
+                &m,
+                Context {
+                    level: ARCHITECT,
+                    practice: true,
+                    opponent: Some(&list),
+                    ..Default::default()
+                },
+            );
+            let path = Approach {
+                unbroken: false,
+                credits: cash,
+                grip: 4,
+                clicks: 1,
+                corp_credits: 0,
+                drained: 0,
+                pending_install: false,
+                program_spent: 0,
+                anonymous: 0,
+                discard_stop: 0.,
+                risk: 0,
+            };
+            s.closing_pressure(
+                &site,
+                Access::None,
+                None,
+                &path,
+                Receipts {
+                    bank: cash,
+                    ..Default::default()
+                },
+            )
+        };
+        assert!(value(5, &["hedge_fund"]) > 0.);
+        assert_eq!(value(4, &["hedge_fund"]), 0.);
+        assert_eq!(value(5, &["hedge_fund", "ice_wall"]), 0.);
     }
 
     #[test]

@@ -618,3 +618,36 @@ fn two_central_probes_cannot_pay_both_stops_with_the_same_credits() {
         }
     }
 }
+
+#[test]
+fn stage_a_long_agenda_concealed_if_three_funded_turns_can_shelter_it() {
+    for decoder in [false, true] {
+        let mut t = Office::listed(&[("sure_gamble", 8), ("corroder", 1)]);
+        let prize = t.add("offworld_office");
+        let gate = t.live("enigma", "new");
+        let room = t.site(gate);
+        t.live("palisade", &room);
+        t.rig("corroder");
+        if decoder {
+            t.rig("gordian_blade");
+            t.opponent
+                .insert(trace7_rules::id("gordian_blade").unwrap(), 1);
+        }
+        t.own = pool(&[
+            ("hedge_fund", 8),
+            ("offworld_office", 1),
+            ("enigma", 1),
+            ("palisade", 1),
+        ]);
+        t.game.corp.clicks = 1;
+        t.game.corp.credits = 1;
+        // From one credit, four advances and three wages require
+        // seven more clicks. An open HQ loses the only held prize.
+        let card = t.handle(prize);
+        let offer = t.act();
+        assert_eq!(offer.card == card, !decoder, "{offer:?}");
+        if !decoder {
+            t.ai_both_until(210, |o| o.scored(prize));
+        }
+    }
+}

@@ -462,3 +462,107 @@ fn a_purge_only_defends_hq_if_the_breaker_cannot_regrow_before_the_run() {
         assert_eq!(x.purge() > 0, protected);
     }
 }
+
+#[test]
+fn a_purge_leaves_the_runners_disposable_breaks_available() {
+    for counters in [0, 1] {
+        let mut t = Office::listed(&[
+            ("endless_hunger", 1),
+            ("data_folding", 1),
+            ("leech", 1),
+            ("sure_gamble", 8),
+        ]);
+        t.live("kakugo", "hq");
+        t.add("offworld_office");
+        t.rig("endless_hunger");
+        let sacrifice = t.rig("data_folding");
+        t.game.piece_mut(sacrifice).unwrap().faceup = false;
+        if counters > 0 {
+            virus(&mut t, "leech", counters);
+        }
+        for _ in 0..3 {
+            t.add("sure_gamble");
+        }
+        t.game.runner.points = t.game.goal - 2;
+        t.game.runner.credits = 9;
+        t.game.corp.credits = 7;
+        assert_ne!(t.pick().kind, "purge");
+    }
+}
+
+#[test]
+fn close_rd_with_ice_that_stops_the_breach_or_outpaces_regrowth() {
+    let setup = |fracter: bool| {
+        let mut t = Office::listed(&[
+            ("conduit", 1),
+            ("sure_gamble", 8),
+            ("rising_tide", u16::from(fracter)),
+        ]);
+        let ice = t.add("ablative_barrier");
+        t.own = pool(&[
+            ("offworld_office", 2),
+            ("hedge_fund", 8),
+            ("ablative_barrier", 1),
+        ]);
+        t.top("offworld_office");
+        t.top("offworld_office");
+        t.game.turn = 7;
+        t.game.runner.points = t.game.goal - 4;
+        t.game.runner.credits = 0;
+        t.game.corp.credits = t.piece(ice).id.card().cost.unwrap();
+        virus(&mut t, "conduit", 4);
+        if fracter {
+            t.rig("rising_tide");
+        }
+        (t, ice)
+    };
+    // A permanent stop needs no follow-up purge.
+    let (mut t, ice) = setup(false);
+    t.act();
+    assert_eq!(t.site(ice), "rd");
+    t.game.corp.clicks = 3;
+    assert_ne!(t.pick().kind, "purge");
+
+    // Recharging four counters on open R&D is free. With one credit
+    // per visit and no money, the Runner can only add two per turn.
+    let (mut t, ice) = setup(true);
+    let price = t.game.corp.credits;
+    t.game.corp.credits = price - 1;
+    assert_eq!(t.pick().kind, "purge");
+    t.game.corp.credits = price;
+    let chosen = t.pick();
+    assert_eq!(chosen.card, t.handle(ice));
+    assert_eq!(chosen.server.as_deref(), Some("rd"));
+
+    // Drafter's subroutines have value, but the Runner can let them
+    // resolve and still reach R&D without paying to break them.
+    let (mut other, held) = setup(true);
+    other.game.piece_mut(held).unwrap().id = id("drafter").unwrap();
+    other.own.remove(&id("ablative_barrier").unwrap());
+    other.own.insert(id("drafter").unwrap(), 1);
+    other.game.corp.credits = 7;
+    assert_eq!(other.pick().kind, "purge");
+
+    // Prefer the reset if a single theft can win, or the Runner
+    // can already afford all four visits through the same ice.
+    t.game.runner.points += 2;
+    assert_eq!(t.pick().kind, "purge");
+    t.game.runner.points -= 2;
+    t.game.runner.credits = 4;
+    assert_eq!(t.pick().kind, "purge");
+}
+
+#[test]
+fn a_host_preserves_part_of_a_programs_payout_through_a_purge() {
+    let mut t = table();
+    let tool = virus(&mut t, "fermenter", 3);
+    assert_eq!(t.pick().kind, "purge");
+    let host = t.rig("progenitor");
+    t.opponent.insert(id("progenitor").unwrap(), 1);
+    t.game.piece_mut(tool).unwrap().host = Some(host);
+    // One protected counter drops the denied payout from six to four.
+    assert_ne!(t.pick().kind, "purge");
+    t.game.piece_mut(tool).unwrap().virus += 1;
+    assert_eq!(t.act().kind, "purge");
+    assert_eq!(t.piece(tool).virus, 1);
+}

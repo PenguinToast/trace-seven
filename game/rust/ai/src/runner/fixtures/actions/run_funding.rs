@@ -172,6 +172,35 @@ fn losses_after_the_last_break_reduce_cash_for_access_only() {
     }
 }
 
+#[test]
+fn sell_a_virus_to_fund_a_winning_theft_before_the_next_growth() {
+    let mut p = pilot(
+        "spar-shaper",
+        json!({"clicks":2,"runner":{"credits":0,"hand":["sure_gamble"]},
+             "rig":[{"id":"fermenter","counters":{"virus":2}}],
+             "servers":[{"id":"remote1","root":["napd_contract"]}]}),
+    );
+    p.game.runner.points = p.game.goal - 2;
+    p.game.server_mut("remote1").unwrap().root[0].faceup = true;
+    p.own = List::from([
+        (id("sure_gamble").unwrap(), 9),
+        (id("fermenter").unwrap(), 1),
+    ]);
+    p.opponent = List::from([
+        (id("napd_contract").unwrap(), 1),
+        (id("hedge_fund").unwrap(), 8),
+    ]);
+    let sale = p.step();
+    assert_eq!((sale.kind, sale.id), ("ability", id("fermenter").ok()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 4);
+    assert!(p.game.rig.is_empty());
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+    assert_eq!(p.game.runner.credits, 0);
+}
+
 // runFunding:74
 #[test]
 fn deferred_fermenter_income_cannot_pay_for_a_run_this_turn() {

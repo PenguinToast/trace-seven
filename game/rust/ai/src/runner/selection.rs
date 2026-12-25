@@ -187,6 +187,11 @@ impl Seat<'_> {
         if let Some(p) = prepared {
             nominate(Some(p.action), p.score as f64 / 100., false);
         }
+        // The probe already compares decline with the funded follow-up
+        // after a rez. Preserve that quote when other plans compete.
+        if let Some(p) = self.rez_pressure(menu) {
+            nominate(Some(p.action), p.value / 100., false);
+        }
         for i in [
             self.refill_for_turn_end(),
             self.refill_for_retry(),
@@ -214,7 +219,6 @@ impl Seat<'_> {
             self.denial_target(),
             self.restricted_remote(),
             self.bound_install().map(|p| p.action),
-            self.rez_pressure(menu).map(|p| p.action),
             self.triggered_benefit(),
             self.move_program(),
             self.central_pick(),

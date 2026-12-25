@@ -337,9 +337,7 @@ impl super::Seat<'_> {
             + self.stored_access(rd)
             + q.once
             + i64::from(r.passage.turn_pile_access);
-        if !purged {
-            q.cards += self.width_from_viruses(rd);
-        }
+        q.cards += self.virus_width(rd, purged);
         if r.tagged() {
             q.cards += i64::from(self.tagged_access_bonus());
         }

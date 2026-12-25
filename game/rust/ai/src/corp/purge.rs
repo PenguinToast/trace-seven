@@ -1,25 +1,25 @@
 //! Estimate what removing counters prevents on the next turn. An answer
 //! that regrows in time still belongs to the Runner's projected rig.
 use super::*;
-use defense::{Guard, Layer, Tools};
+use defense::Guard;
 use trace7_rules::cards::{
     CorpEffect, Event, RunnerEffect, effects,
     orders::{Rule, modes::ModeId},
 };
 
-fn payout(p: &Seen) -> i64 {
+fn payout(p: &Seen, counters: i64) -> i64 {
     if p.suppressed {
         return 0;
     }
     let rate = rules(p)
         .and_then(|d| {
-            d.abilities.iter().find_map(|a| match a.effects() {
-                [Effect::Runner(RunnerEffect::CashInVirus(n))] => Some(i64::from(*n)),
-                _ => None,
-            })
+            d.abilities
+                .iter()
+                .filter_map(crate::income::virus_sale_rate)
+                .max()
         })
         .unwrap_or(0);
-    rate * p.counters.virus
+    rate * counters
 }
 
 pub(super) fn purge_upgrade(d: &Definition) -> bool {
@@ -34,17 +34,20 @@ fn offers_purge(d: &Definition) -> bool {
         .any(|ability| matches!(ability.effects(), [Effect::Corp(CorpEffect::Purge)]))
 }
 
-fn purgeable_lock(p: &Seen) -> bool {
+fn trashed_by_purge(p: &Seen) -> bool {
     !p.suppressed
-        && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::BlockFastScore))
         && p.id
             .is_some_and(|id| effects(id, Event::Purged).any(|e| matches!(e, Effect::TrashSelf)))
+}
+
+fn purgeable_lock(p: &Seen) -> bool {
+    rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::BlockFastScore)) && trashed_by_purge(p)
 }
 
 impl Seat<'_> {
     pub(super) fn local_purge(&self, site: &Server, rez: bool) -> i64 {
         if self.rig().any(|p| {
-            p.counters.virus >= 2
+            p.counters.virus - self.virus_stock(p, true) >= 2
                 || purgeable_lock(p)
                     && (self.hand.iter().any(agenda)
                         || self.view.servers.iter().any(|s| s.root.iter().any(agenda)))
@@ -67,6 +70,11 @@ impl Seat<'_> {
 }
 
 impl Seat<'_> {
+    fn purge_cash(&self) -> i64 {
+        self.rig()
+            .map(|p| payout(p, p.counters.virus - self.virus_stock(p, true)))
+            .sum()
+    }
     fn purge_income(&self) -> i64 {
         self.view
             .corp
@@ -94,7 +102,42 @@ impl Seat<'_> {
             .sum::<i64>();
         bill.min(self.hand.len() as i64) * if self.hand.iter().any(agenda) { 5 } else { 2 }
     }
-    fn can_enter(&self, site: &Server, wall: Guard, purged: bool) -> bool {
+    /// Price the same public route before and after a basic purge. It
+    /// changes counters and purge-sensitive attachments, never the
+    /// Runner's ability to allocate grip, power or disposable programs.
+    fn purged_guard(&self, site: &Server, recovery: i64) -> Guard {
+        let mut view = self.view.clone();
+        let clear = |p: &mut Seen| {
+            if trashed_by_purge(p) {
+                return false;
+            }
+            if let Some(reset) = self.breaker_after_purge(p, site, recovery) {
+                *p = reset;
+            }
+            true
+        };
+        view.rig.retain_mut(|p| {
+            p.hosted.retain_mut(clear);
+            clear(p)
+        });
+        for ice in view.servers.iter_mut().flat_map(|s| &mut s.ice) {
+            if !ice.hosted.is_empty() {
+                let previous = Self::hosted_strength(ice);
+                ice.hosted.retain_mut(clear);
+                ice.strength = ice
+                    .strength
+                    .map(|n| n + Self::hosted_strength(ice) - previous);
+            }
+        }
+        let next = Seat {
+            view: &view,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        next.guard(next.server(&site.id), self.credits)
+    }
+    pub(super) fn can_enter(&self, site: &Server, wall: Guard, purged: bool) -> bool {
         !wall.stop
             && wall.passages().any(|(clicks, cost)| {
                 let available = 3 - clicks;
@@ -110,19 +153,16 @@ impl Seat<'_> {
         }) {
             return None;
         }
+        if !self.resets_rig() {
+            return Some(0);
+        }
         let hq = self.server("hq");
         let before = self.guard(hq, self.credits);
         if !self.can_enter(hq, before, false) {
             return Some(0);
         }
         // Three setup clicks before the threatened breach.
-        let cleared = self.prepared_defense(
-            hq,
-            self.credits,
-            Layer::Current,
-            Tools::Purged { recovery: 3 },
-            0,
-        );
+        let cleared = self.purged_guard(hq, 3);
         if self.can_enter(hq, cleared, true) {
             return Some(0);
         }
@@ -132,20 +172,24 @@ impl Seat<'_> {
     /// A permanent closure is better than repeating the same purge on
     /// every turn. Include the installation tax as well as the rez.
     pub(super) fn cover_instead_of_purge(&self, ranks: &[f64]) -> Option<usize> {
-        if self.opponent.is_none()
-            || self.view.corp.discard.iter().any(agenda)
-            || self.purge_hq() != Some(86)
-        {
+        if self.opponent.is_none() || self.view.corp.discard.iter().any(agenda) {
             return None;
         }
-        let hq = self.server("hq");
+        let hq = self.purge_hq() == Some(86) || self.purge_access("hq").is_some();
+        let rd = self.purge_access("rd").is_some();
+        // Preserve resets that cover both threats at once.
+        let site = match (hq, rd) {
+            (true, false) => self.server("hq"),
+            (false, true) => self.server("rd"),
+            _ => return None,
+        };
         self.view
             .offers
             .iter()
             .enumerate()
             .filter_map(|(i, a)| {
                 if a.kind != "play"
-                    || a.server.as_deref() != Some("hq")
+                    || a.server.as_deref() != Some(site.id.as_str())
                     || !legal(a)
                     || !printed(a).is_some_and(|c| c.kind == Kind::Ice)
                 {
@@ -153,12 +197,16 @@ impl Seat<'_> {
                 }
                 let ice = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref())?;
                 let funds = self.credits - cost(a);
-                (funds >= defense::fee(ice)
-                    && !self.can_enter(hq, self.coverage_after(hq, funds, Some(ice)), false))
-                .then_some(i)
+                if funds < defense::fee(ice) {
+                    return None;
+                }
+                let wall = self.coverage_after(site, funds, Some(ice)).mandatory_cost();
+                let stop = !self.can_enter(site, wall, false);
+                (stop || self.slows_regrowth(site, wall)).then_some((i, stop))
             })
             .rev()
-            .max_by(|&i, &j| ranks[i].total_cmp(&ranks[j]))
+            .max_by(|&(i, a), &(j, b)| a.cmp(&b).then_with(|| ranks[i].total_cmp(&ranks[j])))
+            .map(|(i, _)| i)
     }
 
     fn reopens_remote(&self) -> bool {
@@ -186,25 +234,21 @@ impl Seat<'_> {
             }
             // A full Runner turn after purging, then up to three more
             // setup clicks once the agenda is installed.
-            let after = self.prepared_defense(
-                room,
-                self.credits,
-                Layer::Current,
-                Tools::Purged { recovery: 7 },
-                0,
-            );
+            let after = self.purged_guard(room, 7);
             opens |= after.stop || after.tax >= 5.;
         }
         opens
     }
-    pub(in crate::corp) fn values_virus_reset(&self) -> bool {
-        self.purge_loss() == 0 && self.reopens_remote()
+    fn resets_rig(&self) -> bool {
+        self.rig()
+            .any(|p| p.counters.virus > self.virus_stock(p, true) || trashed_by_purge(p))
     }
     pub(crate) fn purge(&self) -> i64 {
         if self.view.servers.iter().any(|s| s.root.iter().any(agenda)) || self.purge_loss() > 0 {
             return 0;
         }
-        if self.level > APPRENTICE && self.values_virus_reset() {
+        let reset = self.resets_rig();
+        if reset && self.level > APPRENTICE && self.reopens_remote() {
             return 85;
         }
         if self.level != ARCHITECT {
@@ -213,6 +257,9 @@ impl Seat<'_> {
         let income = self.purge_income();
         if income >= 4 && self.credits < 8 {
             return 75;
+        }
+        if !reset {
+            return 0;
         }
         if self.opponent.is_none() {
             let count =
@@ -230,9 +277,7 @@ impl Seat<'_> {
             return score;
         }
         let cash = self
-            .rig()
-            .map(payout)
-            .sum::<i64>()
+            .purge_cash()
             .min((10 - self.view.runner.credits).max(0));
         if cash >= 5 && self.credits >= 4 && self.hand.iter().filter(agenda).count() < 3 {
             (cash * 10 - 5).min(76)
@@ -362,7 +407,7 @@ impl Seat<'_> {
         if self.level != ARCHITECT || self.view.active.is_corp() || !offers_purge(rules(a)?) {
             return None;
         }
-        let cash = self.rig().map(payout).sum::<i64>();
+        let cash = self.purge_cash();
         let protection = match self.view.window {
             Some("response") if self.view.runner.clicks > 0 && cash > 0 => 0,
             Some("start-window") => self.threatened_rez(),
@@ -405,7 +450,7 @@ impl Seat<'_> {
             && (self.purge_income() > 0
                 || self
                     .rig()
-                    .any(|p| p.counters.virus > 0 || purgeable_lock(p)))
+                    .any(|p| p.counters.virus > self.virus_stock(p, true) || purgeable_lock(p)))
     }
 
     pub(super) fn clear_one(&self, a: &Offer) -> Option<i64> {
@@ -418,7 +463,7 @@ impl Seat<'_> {
             "choice" if a.mode.as_deref() == Some(ModeId::RemoveVirus.name()) => {}
             "choice" | "select" if a.pick_purpose == Some("removeVirus") => {
                 let card = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())?;
-                return Some(payout(card) * 10);
+                return Some(payout(card, card.counters.virus) * 10);
             }
             "choice" if a.pick_purpose == Some("purge") => {
                 let yes = self.useful_free_purge();
@@ -426,7 +471,11 @@ impl Seat<'_> {
             }
             _ => return None,
         }
-        let best = self.rig().map(payout).max().unwrap_or(0);
+        let best = self
+            .rig()
+            .map(|p| payout(p, p.counters.virus))
+            .max()
+            .unwrap_or(0);
         (best >= 3).then_some((best + 3).min(10) * 10)
     }
 }

@@ -3,7 +3,7 @@
 mod account;
 use crate::*;
 pub(super) use account::{Account, TRACKED};
-use trace7_rules::cards::{Cost, Event, RunnerEffect, effects};
+use trace7_rules::cards::{Cost, Event, effects};
 
 /// Turn income and the ordered net returns from spending spare clicks.
 /// Independent of which site the Runner is considering.
@@ -105,7 +105,7 @@ impl Seat<'_> {
         for p in self.rig().filter(|p| !p.suppressed) {
             let Some(id) = p.id else { continue };
             let Some(d) = definition(id) else { continue };
-            let mut viruses = if purged { 0 } else { p.counters.virus };
+            let mut viruses = self.virus_stock(p, purged);
             let mut hosted = p.counters.credit;
             for _ in 0..periods {
                 bank += crate::income::rig_income(id, self.view.runner.link, unused);
@@ -145,12 +145,8 @@ impl Seat<'_> {
                 let gain = d
                     .abilities
                     .iter()
-                    .filter_map(|ability| match ability.effects() {
-                        [Effect::Runner(RunnerEffect::CashInVirus(amount))] => {
-                            Some(viruses * i64::from(*amount))
-                        }
-                        _ => None,
-                    })
+                    .filter_map(crate::income::virus_sale_rate)
+                    .map(|rate| viruses * rate)
                     .max();
                 if let Some(gain) = gain.filter(|&n| n > rate) {
                     payouts.push(gain - rate);
@@ -191,6 +187,20 @@ impl Seat<'_> {
             return cash + self.contest_income(true, starts).available(spare);
         }
         cash + self.runner_receipts(starts).available(spare)
+    }
+
+    /// Cash out now if the withdrawal itself pays the ordinary wage.
+    /// Even after the next deposit, taking twice earns at least as
+    /// much as banking first and collecting both deposits together.
+    pub(crate) fn withdrawal_pays_wage(&self, source: &Seen) -> bool {
+        !source.suppressed
+            && Account::read(source).is_some_and(|a| {
+                !a.once
+                    && a.stock > 0
+                    && a.payout.amount(0) >= self.runner_receipts(0).rate
+                    && rules(source)
+                        .is_some_and(|d| !d.triggers.iter().any(|t| t.on == Event::Emptied))
+            })
     }
 
     fn runner_receipts(&self, starts: usize) -> &Income {

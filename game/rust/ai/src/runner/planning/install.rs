@@ -314,6 +314,23 @@ impl Seat<'_> {
             .filter(|p| p.strength > ice.strength)
     }
 
+    /// Some program hosts protect part of the hosted copy's counters.
+    /// Use the same remaining stock for payment, access and strength.
+    pub(crate) fn virus_stock(&self, tool: &Seen, purged: bool) -> i64 {
+        let count = tool.counters.virus;
+        if !purged || count == 0 {
+            return count;
+        }
+        if tool.hosted_side.is_none() {
+            return 0;
+        }
+        self.rig()
+            .find(|parent| !parent.suppressed && parent.hosted.iter().any(|p| p.uid == tool.uid))
+            .and_then(rules)
+            .and_then(|d| d.program_host)
+            .map_or(0, |h| count.min(i64::from(h.protected_virus)))
+    }
+
     /// Paid breaks can depend on virus counters without spending any.
     /// Before a later attack, allow a clean central breach or an expose
     /// each spare click. A purge during the approach leaves no such time.
@@ -336,12 +353,17 @@ impl Seat<'_> {
                 .sum::<i64>()
         };
         let breach = growth(Event::CleanBreach) + crate::runner::boundary::virus_on_central(tool);
-        let counters = recovery * breach.max(growth(Event::Exposed));
+        let counters = self.virus_stock(tool, true) + recovery * breach.max(growth(Event::Exposed));
         if counters >= tool.counters.virus {
             return None;
         }
-        self.counter_strength(tool, site, |p| p.counters.virus = counters)
-            .filter(|p| p.strength < tool.strength)
+        // Fixed-strength and shared-counter programs also lose spendable
+        // counters. Keep their other abilities available to the allocator.
+        let mut p = self
+            .counter_strength(tool, site, |p| p.counters.virus = counters)
+            .unwrap_or_else(|| tool.clone());
+        p.counters.virus = counters;
+        Some(p)
     }
 
     /// Variable stop counts use the card's own formula. In particular, a

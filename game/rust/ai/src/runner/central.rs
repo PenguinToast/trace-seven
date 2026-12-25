@@ -174,6 +174,10 @@ impl Seat<'_> {
     }
 
     pub(crate) fn width_from_viruses(&self, rd: bool) -> i64 {
+        self.virus_width(rd, false)
+    }
+
+    pub(crate) fn virus_width(&self, rd: bool, purged: bool) -> i64 {
         let when = if rd {
             Event::RdAccessCount
         } else {
@@ -184,7 +188,9 @@ impl Seat<'_> {
         let neutral = i64::from(!self.arrival_succeeds(if rd { "rd" } else { "hq" }));
         self.rig()
             .filter(|p| !p.suppressed && p.counters.virus > 0)
-            .filter_map(|p| grows_access(p.id?, when).then_some(p.counters.virus - neutral))
+            .filter_map(|p| {
+                grows_access(p.id?, when).then(|| (self.virus_stock(p, purged) - neutral).max(0))
+            })
             .sum()
     }
 

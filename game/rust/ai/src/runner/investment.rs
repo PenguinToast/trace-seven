@@ -217,6 +217,7 @@ pub(super) fn limited_payout(offer: &Offer) -> bool {
                 a.payout,
                 Some(Payout::FromCounters(_) | Payout::TakeAllPlus(_))
             ) || a.payout.is_some() && matches!(a.cost, Cost::ClickAndTrash(_))
+                || crate::income::virus_sale_rate(a).is_some()
         })
 }
 

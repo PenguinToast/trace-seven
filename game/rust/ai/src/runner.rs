@@ -1162,6 +1162,12 @@ impl Seat<'_> {
                     0
                 } else if !repeat {
                     hq
+                } else if self.level == ARCHITECT && self.opponent.is_some() {
+                    // A new breach samples the hand again. Use the
+                    // unknown fraction even if the profile is too
+                    // small to price a funded sample below. A replaced
+                    // breach or a stolen card leaves no retained miss.
+                    hq * (n - known().count() as i64) / n
                 } else if n == 1 {
                     0
                 } else {
@@ -3012,6 +3018,7 @@ impl Seat<'_> {
                 .max(0);
         }
         let mut priced_ice = None;
+        let mut missed_sample = 0;
         if sabotage.is_some() || payout.is_some() {
             value -= approach_tax;
         } else if forecast_access {
@@ -3283,30 +3290,50 @@ impl Seat<'_> {
                     after_run: 0,
                     ..income
                 };
-                if pressure > 0.
+                // The same affordable ICE replies can deny a normal
+                // breach. Neither a loaded HQ nor a fresh R&D card
+                // pays if the Runner cannot get to it. Don't charge a
+                // replacement or root payoff as a pile sample.
+                let stake = sample
+                    .filter(|_| {
+                        !clear
+                            && !without_access
+                            && breach.root.is_empty()
+                            && !self.replaces_access(via)
+                    })
+                    .map_or(0, |s| s.reward + hq_denial);
+                if (pressure > 0. || stake > after.anonymous)
                     && layers.iter().any(|ice| !ice.rezzed)
                     && let Some(attack) = attack
-                    && let Some((_, weighted)) = self.breach_forecast(target, attack, 6, |path| {
-                        let gain = self
-                            .success_swing(success_site, success_source, path.corp_credits)
-                            .gained;
-                        let blind = closing::Receipts {
-                            success: blind.success + gain,
-                            ..blind
-                        };
-                        let bank = path.credits + blind.success;
-                        let (width, left, _) = self.price_arrival(
-                            breach,
-                            access,
-                            via,
-                            bank,
-                            (budget - path.credits).max(0),
-                            path,
-                        );
-                        at_access(path, blind, width, bank - left, None)
-                    })
+                    && let Some((reach, weighted)) =
+                        self.breach_forecast(target, attack, 6, |path| {
+                            if pressure <= 0. {
+                                return 0.;
+                            }
+                            let gain = self
+                                .success_swing(success_site, success_source, path.corp_credits)
+                                .gained;
+                            let blind = closing::Receipts {
+                                success: blind.success + gain,
+                                ..blind
+                            };
+                            let bank = path.credits + blind.success;
+                            let (width, left, _) = self.price_arrival(
+                                breach,
+                                access,
+                                via,
+                                bank,
+                                (budget - path.credits).max(0),
+                                path,
+                            );
+                            at_access(path, blind, width, bank - left, None)
+                        })
                 {
                     pressure = weighted;
+                    // Approach uncertainty already charged for possible
+                    // unknown stops. Keep the separate cost of probing
+                    // each layer, but don't pay twice for the lost prize.
+                    missed_sample = ((1. - reach) * stake as f64).round() as i64 - after.anonymous;
                 }
                 value += (100. * pressure).round() as i64;
             }
@@ -3491,7 +3518,9 @@ impl Seat<'_> {
                 risk = (at_risk as f64 * chance * chance).round() as i64;
             }
         }
-        risk += (receipt as f64 * stopped).round() as i64;
+        // An event stop and the lost pile sample can be the same
+        // denial. Its success-only receipts remain a separate risk.
+        risk = risk.max(missed_sample) + (receipt as f64 * stopped).round() as i64;
         let extra = (passed * (credit_price * per_pass) as f64).round() as i64;
         // The grip hit, unconditional payout, entry fee and click
         // refund survive a random stop. Access does not.

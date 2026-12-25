@@ -202,6 +202,10 @@ success enter the balance only after success and still cost an action
 to withdraw. Compare plans starting on both sides of a proposed
 payment. The opportunity cost is the difference between the best
 remaining plans, including the possibility of switching objectives.
+The immediate funding search and both seats' forecasts use the same
+per-counter sale and remove the spent copy. A renewable account
+that pays at least the alternative wage even *after* emptying may
+also replace today's wage with a larger withdrawal.
 
 * The [Corp](ai/src/corp/horizon/lane.rs) compares two preparations
   of a scoring remote, starting from up to two held agenda profiles
@@ -212,7 +216,10 @@ remaining plans, including the possibility of switching objectives.
   includes the installation and contingent rez of first layers on
   HQ and R&D alongside scoring in either order. Paying for one probe
   can leave the other central exposed or delay a score. A decline
-  preserves the bank but exposes the cards behind the ice. The
+  preserves the bank but exposes the cards behind the ice. Date a
+  possible theft from the first exposed turn even when the scoring
+  payment arrives later. After installing a stop, count spare clicks
+  available to fund both its rez and the next score. The
   simultaneous two-central case covers only simple stops. Use the
   [tactical comparison](ai/src/corp/horizon/central.rs) when the
   joint forecast cannot price a reply.
@@ -231,6 +238,17 @@ remaining plans, including the possibility of switching objectives.
   possible hidden guards, leave the attack to the tactical forecast.
   Each offer receives only its change from the unspent position,
   limited to one point in either direction.
+
+With both lists available, the [HQ estimate](ai/src/knowledge/hq.rs)
+adjusts the odds of unlocated agendas using relative protection,
+recent sightings and likely installations. HQ breaches can revisit
+known misses. Taking an affordable fresh R&D card before the mandatory
+draw fulfills that part of the schedule. The [route forecast](ai/src/runner/contest.rs)
+discounts access for an unseen guard the Corp can afford and the
+Runner cannot pass. Keep a [probe](ai/src/runner/pressure.rs) in
+the comparison if that very payment opens a second attack. Use the
+likelihood for ordinary and repeated attempts. Ordered settlement of
+complex multiaccess still approximates unseen hands by physical counts.
 
 Recompute after every observed action. The short schedules include
 only a few replies and omit many triggered effects, optional draws,
@@ -627,6 +645,12 @@ on reinstalling it. A search for a growing central access program can
 use the repeated-run budget and bind the title through the install
 menu. Only quote this purchase when two visits to a known route leave
 a possible agenda affordable before a purge.
+
+For a [purge](ai/src/corp/purge.rs), project the counter changes on
+the visible rig and run the same encounter allocation again. Keep
+protected counters and non-virus solutions. If an exposed R&D lets
+the Runner rebuild the full threat on the next turn, compare the
+purge with a funded layer that stops or slows the repeated attacks.
 
 [Corp retrieval](ai/src/corp/retrieval.rs) compares the score with and
 without the extra physical card. Ask the same completion search about

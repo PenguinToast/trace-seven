@@ -325,7 +325,8 @@ impl Seat<'_> {
                     ability.payout,
                     Some(Payout::FromCounters(_) | Payout::TakeAllPlus(_))
                 )
-                || dedicated_power(d).is_some())
+                || dedicated_power(d).is_some()
+                || crate::income::virus_sale_rate(ability).is_some())
     }
 
     pub(super) fn portfolio_delta(

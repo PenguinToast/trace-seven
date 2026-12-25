@@ -107,10 +107,18 @@ impl Seat<'_> {
             prices.risks.push((key, risk));
             risk
         };
-        let risk = (w.install..w.score)
-            .map(|turn| response(pair.target, turn, w.exposed))
-            .fold(0_f64, f64::max);
-        let score = (pair.gain * (1. - risk) - pair.stolen * risk) / w.score as f64;
+        // A theft can happen *before* the score. Charging it at
+        // the scoring deadline would make imminent losses appear
+        // cheaper when we stall. Carry a single hand forward and
+        // charge only new exposure on each intervening turn.
+        let mut risk = 0_f64;
+        let mut loss = 0.;
+        for turn in w.install..w.score {
+            let reachable = response(pair.target, turn, w.exposed).max(risk);
+            loss += (reachable - risk) * pair.stolen / (turn + 1) as f64;
+            risk = reachable;
+        }
+        let score = pair.gain * (1. - risk) / w.score as f64 - loss;
         let first = pair.chance * if line.stage { score } else { score.max(0.) };
         let mut progress = Progress { first, second: 0. };
         // The second offer only exists after the first score. Reuse
@@ -364,5 +372,44 @@ impl Seat<'_> {
             pass,
             quiet,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::corp::tests::office::Office;
+
+    #[test]
+    fn delaying_the_score_does_not_discount_a_steal_available_today() {
+        let mut t = Office::listed(&[("gordian_blade", 1)]);
+        let gate = t.live("enigma", "new");
+        t.rig("gordian_blade");
+        t.add("project_atlas");
+        t.game.corp.clicks = 1;
+        t.game.runner.credits = 4;
+        for bank in [3, 1] {
+            t.game.corp.credits = bank;
+            let v = t.observe();
+            let s = crate::Seat::new(&v, &t.memory, t.context());
+            let site = s.server(&t.site(gate));
+            let p = s.hand.iter().find(agenda).unwrap();
+            let pair = s.joint_goal(s.server("hq"), site, p, false, 1.).unwrap();
+            let plan = Line {
+                central: None,
+                wall: s.installed_wall(site).unwrap(),
+                funds: Budget::new(s.credits, 1),
+                removed: 0,
+                stage: true,
+                funding: Default::default(),
+            };
+            // If left alone, three credits can finish next turn;
+            // one credit needs two turns. Neither budget changes
+            // the cost of stealing now through the rezzed guard.
+            let offer = s
+                .joint_score(pair, plan, 0, Commitment::default(), &mut Prices::default())
+                .unwrap();
+            assert_eq!(offer.value(), -pair.stolen);
+        }
     }
 }

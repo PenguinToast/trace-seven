@@ -144,7 +144,9 @@ impl Seat<'_> {
         }
         let turn = Seat {
             clicks: 3,
-            credits: self.credits + self.start_income(),
+            // A full turn is needed to stage, so the clicks remaining
+            // after buying this layer can fund the score instead.
+            credits: self.credits + self.clicks + self.start_income(),
             estimates: Default::default(),
             new_server: Server::default(),
             ..*self

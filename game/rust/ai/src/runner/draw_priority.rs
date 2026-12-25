@@ -469,21 +469,25 @@ impl Seat<'_> {
                 if !matches!(ability.cost, Cost::Click(1))
                     || ability.extra.is_some()
                     || ability.once
-                    || !matches!(ability.effects(), [Effect::Take(2..)])
                 {
                     return None;
                 }
-                let payout @ Payout::FromCounters(_) = ability.payout? else {
-                    return None;
-                };
+                let payout = ability.payout?;
                 let p = self.rig().find(|p| a.card.as_deref() == Some(&p.uid))?;
                 let gain = payout.amount(p.counters.credit);
+                let replaces_wage = match payout {
+                    Payout::FromCounters(_) => {
+                        gain < p.counters.credit && matches!(ability.effects(), [Effect::Take(2..)])
+                    }
+                    Payout::TakeAllPlus(_) => self.withdrawal_pays_wage(p),
+                    _ => false,
+                };
                 // Leave shared credit pools to the plan that budgets them.
                 let d = rules(p)?;
                 (d.abilities.len() == 1
                     && d.storage.is_none()
                     && gain > 1
-                    && gain < p.counters.credit
+                    && replaces_wage
                     && self.credits + gain <= i64::from(i16::MAX))
                 .then_some((gain, std::cmp::Reverse(i)))
             })

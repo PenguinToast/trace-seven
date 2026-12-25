@@ -34,6 +34,22 @@ struct Schedule<'a> {
     required: Option<usize>,
 }
 
+impl Contest {
+    /// Each paid band funds one theft. Free prizes remain available
+    /// across the whole sample without a second payment.
+    fn funded_share(&self, band: &Band, hits: f64, turn: usize) -> f64 {
+        let value = |b: &Band| if turn == 0 { b.now } else { b.later };
+        let stake = value(band);
+        let mass = self.fee_rate * hits;
+        if band.fee > 0 && mass > 1. {
+            let free = self.bands.first().filter(|b| b.fee == 0).map_or(0., value);
+            free + (stake - free) / mass
+        } else {
+            stake
+        }
+    }
+}
+
 impl Schedule<'_> {
     /// The live route has already committed all its passage costs. No
     /// remaining income click can pay an access fee during that breach.
@@ -110,6 +126,30 @@ impl Schedule<'_> {
             }
         }
         self.continue_from(miss)
+    }
+
+    /// A mandatory draw takes away today's R&D top card. Reaching
+    /// that prefix while it is available fulfills part of the original
+    /// schedule. Zero out at most that loss of future opportunities.
+    /// HQ revisits still sample randomly among the surviving cards.
+    fn redeemed(&self, at: State, visit: Option<(&Arrival, bool, usize)>) -> Option<f64> {
+        let (v, _, width) = visit?;
+        if !v.certain || v.site != "rd" {
+            return None;
+        }
+        let i = self
+            .model
+            .sites
+            .iter()
+            .position(|q| q.name == v.site && !q.concealed)?;
+        let site = &self.model.sites[i];
+        let (_, fresh) = self.sample(at, i, width)?;
+        let band = site
+            .bands
+            .iter()
+            .rev()
+            .find(|q| q.fee <= v.wallet.cash + v.temporary)?;
+        Some(fresh * site.funded_share(band, fresh, 0))
     }
 
     fn sample(&self, mut at: State, i: usize, width: usize) -> Option<(State, f64)> {
@@ -269,20 +309,7 @@ impl Schedule<'_> {
                         bank
                     };
 
-                    // A hypothetical paid band reserves one payment.
-                    // Never sell that fee twice on a wide breach.
-                    let mass = site.fee_rate * hits;
-                    let funded = if fee > 0 && mass > 1. {
-                        let free = site
-                            .bands
-                            .first()
-                            .filter(|b| b.fee == 0)
-                            .map_or(0., |b| if t == 0 { b.now } else { b.later });
-                        free + (stake - free) / mass
-                    } else {
-                        stake
-                    };
-                    let result = hits * prob * funded
+                    let result = hits * prob * site.funded_share(band, hits, t)
                         + self.continue_from(State {
                             bank,
                             first: (0, 0),
@@ -481,6 +508,11 @@ impl Pressure {
                 prior = hit;
             }
             best = best.max(score);
+        }
+        if best < self.before
+            && let Some(kept) = schedule.redeemed(start, visit)
+        {
+            return (best + kept).min(self.before);
         }
         best
     }

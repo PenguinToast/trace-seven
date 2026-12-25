@@ -408,10 +408,11 @@ impl Seat<'_> {
         let knowledge = &self.memory.knowledge;
         if !matches!(server, "rd" | "hq")
             || access == Access::Bottom
-            || self
-                .memory
-                .runs
-                .repeated(self.view, server, self.level, true, false)
+            || (server != "hq" || sample.is_none())
+                && self
+                    .memory
+                    .runs
+                    .repeated(self.view, server, self.level, true, false)
         {
             return 0;
         }

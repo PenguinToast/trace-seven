@@ -332,6 +332,11 @@ fn take_the_refunded_multiaccess_before_drawing_and_do_not_rebate_the_destinatio
     p.opponent = tag_list();
     p.game.turn = 2;
     p.game.serial = 4;
+    // A refunded click cannot pay to get through both hidden layers.
+    // Removing the Corp's ability to rez the more expensive stops
+    // makes attacking before its next income a live alternative.
+    assert_ne!(p.pick().id, id("jailbreak").ok());
+    p.game.corp.credits = 2;
     let v = p.observe();
     let (decision, scores) = crate::ranked(&v, &p.memory, p.context()).unwrap();
     let event = id("jailbreak").unwrap();

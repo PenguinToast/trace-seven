@@ -551,6 +551,37 @@ fn optional_trash_does_not_spend_a_held_install_plus_passage_and_steal_fee() {
     }
 }
 #[test]
+fn taking_a_fresh_rd_card_preserves_the_bid_before_the_mandatory_draw() {
+    for observed in [false, true] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":1, "runner":{"credits":10,"hand":["sure_gamble"]},
+                "corp":{"credits":5,"hand":[],"deck":["hedge_fund","project_atlas"]}}),
+            &[("project_atlas", 1), ("hedge_fund", 9)],
+        );
+        p.own = serde_json::from_value(json!({"sure_gamble":9})).unwrap();
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        if observed {
+            p.memory.knowledge.remember_public(&["hedge_fund"], &[]);
+        }
+        let s = Seat::new(&v, &p.memory, p.context());
+        let attack = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))
+            .unwrap();
+        let bank = v.offers.iter().position(|a| a.kind == "credit").unwrap();
+        let visit = s.runner_forecast(attack, 5., None, false);
+        let hold = s.runner_forecast(bank, 5., None, false);
+        // The next mandatory draw retires the top slot. Only a new
+        // sample is an opportunity. Seeing it today preserves its
+        // tactical bid, never adds an independent strategic premium.
+        assert_eq!(visit > hold, !observed, "{visit:?} {hold:?}");
+        assert!(visit <= crate::plans::Value::new(5.));
+    }
+}
+
+#[test]
 fn a_cold_first_run_reaches_a_fresh_second_card_before_the_visible_guard_can_be_installed() {
     for growth in [false, true] {
         let mut p = super::historical_damage::listed_position(

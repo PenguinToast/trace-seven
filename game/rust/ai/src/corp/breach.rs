@@ -132,7 +132,7 @@ impl Seat<'_> {
             best = source_bonus(run, 0);
         }
         for card in self.rig().filter(|p| !p.suppressed) {
-            let viruses = if purged { 0 } else { card.counters.virus };
+            let viruses = self.virus_stock(card, purged);
             let Some(id) = card.id else { continue };
             let Some(def) = definition(id) else { continue };
             if let Some(current) = live {
@@ -153,42 +153,83 @@ impl Seat<'_> {
     /// Compare the breach before and after clearing viruses. Counters on
     /// a different program cannot extend this attack, and a short pile
     /// cannot yield more cards than it contains.
-    pub(super) fn purge_multiaccess(&self) -> Option<i64> {
+    pub(super) fn purge_access(&self, name: &str) -> Option<(i64, bool)> {
         use trace7_rules::cards::CorpEffect;
-        let mut prevented = 0;
-        let mut rd_win = false;
-        for (name, size) in [("rd", self.view.corp.deck), ("hq", self.hand.len() as i64)] {
-            let before = self.central_access_width(name, false).min(size);
-            let denied = before - self.central_access_width(name, true);
-            if denied < 3 {
-                continue;
-            }
-            let site = self.server(name);
-            if site.ice.iter().any(|p| {
-                !p.rezzed
-                    && !p.suppressed
-                    && defense::fee(p) <= self.credits
-                    && p.id.is_some_and(|id| {
-                        effects(id, Event::RezzedAgainstThisServer)
-                            .any(|e| matches!(e, Effect::Corp(CorpEffect::Purge)))
-                    })
-            }) {
-                continue;
-            }
-            let odds = if name == "rd" {
-                self.rd_risk(before as usize)
-            } else {
-                Some(self.hq_risk(None, before as usize))
-            };
-            if odds.is_some_and(|(hit, _)| hit == 0.) {
-                continue;
-            }
-            if name == "rd" && odds.is_some_and(|(_, win)| win > 0.) {
-                let guard = self.coverage_after(site, self.credits, None);
-                rd_win = !guard.stop && guard.tax <= self.view.runner.credits as f64;
-            }
-            prevented = prevented.max(denied);
+        let size = if name == "rd" {
+            self.view.corp.deck
+        } else {
+            self.reply_hq_size(self.hand.len()) as i64
+        };
+        let before = self.central_access_width(name, false).min(size);
+        let denied = before - self.central_access_width(name, true);
+        if denied < 3 {
+            return None;
         }
+        let site = self.server(name);
+        if site.ice.iter().any(|p| {
+            !p.rezzed
+                && !p.suppressed
+                && defense::fee(p) <= self.credits
+                && p.id.is_some_and(|id| {
+                    effects(id, Event::RezzedAgainstThisServer)
+                        .any(|e| matches!(e, Effect::Corp(CorpEffect::Purge)))
+                })
+        }) {
+            return None;
+        }
+        let odds = if name == "rd" {
+            self.rd_risk(before as usize)
+        } else {
+            Some(self.hq_risk(None, before as usize))
+        };
+        if odds.is_some_and(|(hit, _)| hit == 0.) {
+            return None;
+        }
+        let guard = self.coverage_after(site, self.credits, None);
+        if !self.can_enter(site, guard.mandatory_cost(), false) {
+            return None;
+        }
+        let winning =
+            odds.is_some_and(|(_, win)| win > 0.) && guard.tax <= self.view.runner.credits as f64;
+        Some((denied, winning))
+    }
+
+    /// Open R&D can replace the entire lost stock in one reply. A tax
+    /// can then be worth installing even if the first breach is wider:
+    /// compare the growth denied over two replies with one reset. Do not
+    /// take that trade when even one R&D card could end the game.
+    pub(super) fn slows_regrowth(&self, site: &Server, wall: defense::Guard) -> bool {
+        if site.id != "rd" || !self.rd_risk(1).is_some_and(|(_, win)| win == 0.) {
+            return false;
+        }
+        let reset = self.central_access_width("rd", false) - self.central_access_width("rd", true);
+        let visits = self.funded_breaches(
+            site,
+            self.coverage_after(site, self.credits, None)
+                .mandatory_cost(),
+        );
+        let covered = self.funded_breaches(site, wall);
+        if reset <= 0 || visits <= covered {
+            return false;
+        }
+        let rig = tools::Tools::new(self);
+        let width = |visits| rig.width(site, tools::Entry::direct(site), visits, rig.power);
+        // The additional visit measures counters earned on the last
+        // success, even when they cannot widen that same breach.
+        let grown = width(visits + 1);
+        let recovered = grown.saturating_sub(width(1));
+        let delayed = grown.saturating_sub(width(covered + 1));
+        recovered >= reset as usize
+            && 2 * delayed >= reset as usize
+            && self
+                .rd_risk(width(covered.max(1)))
+                .is_some_and(|(_, win)| win < 1.)
+    }
+
+    pub(super) fn purge_multiaccess(&self) -> Option<i64> {
+        let (rd, rd_win) = self.purge_access("rd").unwrap_or_default();
+        let (hq, _) = self.purge_access("hq").unwrap_or_default();
+        let prevented = rd.max(hq);
         if prevented < 3 {
             return None;
         }

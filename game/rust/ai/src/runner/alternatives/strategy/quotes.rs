@@ -6,6 +6,7 @@ pub(super) struct Stock {
     slots: usize,
     unknown: usize,
     staged: f64,
+    hq: f64,
 }
 
 impl Stock {
@@ -37,10 +38,19 @@ impl Stock {
         if slots + k.rd_sample(usize::MAX).count() < held + s.view.corp.deck as usize {
             return None;
         }
+        let staged = staged.min(unknown as f64);
+        let total = hidden
+            .iter()
+            .filter(|(id, _)| id.card().kind == Kind::Agenda)
+            .map(|(_, n)| *n)
+            .sum::<usize>();
+        let free = total as f64 - staged;
+        let odds = k.hq_odds(s.view, s.opponent?, slots, free);
         Some(Self {
             slots,
             unknown,
-            staged: staged.min(unknown as f64),
+            staged,
+            hq: crate::knowledge::likelihood((free / slots.max(1) as f64).min(1.), odds),
         })
     }
 }
@@ -93,7 +103,7 @@ impl Contest {
                         }
                     }
                 }
-                held as f64 / hand as f64
+                stock.hq * held as f64 / hand as f64
             } else {
                 1.
             };

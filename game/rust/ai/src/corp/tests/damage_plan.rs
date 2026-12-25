@@ -842,3 +842,33 @@ fn score_observers_include_each_scored_copy_and_the_incoming_agenda() {
     drive(&mut t);
     assert_eq!(t.game.winner, Some(Corp));
 }
+
+#[test]
+fn a_funded_outer_stop_can_prepare_the_five_advance_damage_agenda() {
+    let mut t = setup(7, 0, 3, &["afshar", "salvo_testing"], 3);
+    t.identity("haas_bioroid_precision_design");
+    t.rig("principia");
+    t.live("enigma", "rd");
+    t.live("enigma", "hq");
+    t.live("palisade", "new");
+    let view = t.observe();
+    let pilot = Seat::new(&view, &t.memory, t.context());
+    let room = pilot.server("remote1");
+    let ice = pilot
+        .hand
+        .iter()
+        .find(|p| p.id == Some(id("afshar").unwrap()))
+        .unwrap();
+    let reserve = pilot.secure_install(ice, room, 7, 1);
+    assert!(reserve.is_some_and(|x| x > 9.), "{reserve:?}");
+    let goal = t
+        .game
+        .corp
+        .hand
+        .iter()
+        .find(|p| p.id == id("salvo_testing").unwrap())
+        .unwrap()
+        .uid;
+    t.ai_both_until(110, |t| t.scored(goal));
+    assert!(t.scored(goal));
+}
