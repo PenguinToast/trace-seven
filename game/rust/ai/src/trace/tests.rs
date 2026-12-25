@@ -419,6 +419,58 @@ fn a_last_click_tag_bid_preserves_the_exact_winning_advance_price() {
 }
 
 #[test]
+fn the_corp_only_buys_access_denial_that_can_save_another_installation() {
+    for (campaign, other, expected) in [
+        (false, None, 0),
+        (true, None, 1),
+        (true, Some("encryption_protocol"), 0),
+        (false, Some("aryabhata_tech"), 4),
+    ] {
+        let mut root = vec![json!({"id":"ash_2x3zb9cy","rezzed":true})];
+        if campaign {
+            root.push(json!({"id":"adonis_campaign","rezzed":true,"counters":{"credit":12}}));
+        }
+        let mut servers = vec![json!({"id":"remote1","root":root})];
+        if let Some(card) = other {
+            servers.push(json!({"id":"remote2","root":[{"id":card,"rezzed":true}]}));
+        }
+        // Seven credits can tie four and pay a three-credit trash.
+        // One point of strength or one point of extra trash cost closes it.
+        let mut p = Pilot::open(json!({
+            "side":"runner","clicks":1,
+            "corp":{"identity":BASE,"credits":8,"deck":vec!["hedge_fund";8]},
+            "runner":{"identity":RUNNER,"credits":7,"deck":vec!["sure_gamble";8]},
+            "servers":servers
+        }));
+        p.until_action();
+        p.apply(Action::Run("remote1".into()));
+        let mut bids = vec![];
+        settle(&mut p, |v, a| {
+            if v.trace.is_some() {
+                bids.push((v.side, a.amount.unwrap()));
+            }
+        });
+        assert_eq!(
+            bids,
+            [(Corp, expected), (Runner, 0)],
+            "{campaign} {other:?}"
+        );
+        // The Runner can still trash the source. Only the campaign
+        // and any independent success reward depend on the trace.
+        assert!(
+            !p.game
+                .corp
+                .discard
+                .iter()
+                .any(|p| p.id.name() == "adonis_campaign")
+        );
+        if other == Some("aryabhata_tech") {
+            assert_eq!(p.game.runner.credits, 6);
+        }
+    }
+}
+
+#[test]
 fn defend_a_last_click_prize_by_bidding_against_the_funded_steal() {
     for (card, bid) in [("project_atlas", 13), ("napd_contract", 9)] {
         let mut p = Pilot::open(json!({

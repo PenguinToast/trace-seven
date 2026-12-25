@@ -934,6 +934,12 @@ mandatory draw using known locations and the remaining deck list.
 Without a reliable list or a known agenda, use only the visible cost of
 returning for this estimate. Choose the larger benefit because the
 same visit cannot both remove the campaign and steal its replacement.
+The Corp uses the same remaining payout and removal cost to bid.
+With no other card to defend it bids zero. With a single exposed
+income source it bids just enough to leave a tying Runner short of
+the removal price, counting visible alternatives and restricted funds.
+It preserves a winning score and will not pay the entire payout to
+protect it. Mixed rooms and unpriced effects retain separate estimates.
 A separate reaction to trace success, such as damage or a tag, can
 give a reason to bid even when the cards available would be identical.
 Treat unknown cards, agendas and central accesses separately.

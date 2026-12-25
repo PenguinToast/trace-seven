@@ -39,6 +39,12 @@ pub(super) struct AccessChoice {
     open: i64,
 }
 
+#[derive(Default)]
+pub(crate) struct GuardedIncome {
+    pub payout: i64,
+    pub removal: i64,
+}
+
 impl AccessChoice {
     pub(super) fn value(&self) -> i64 {
         self.open.max(self.restricted)
@@ -80,6 +86,20 @@ impl Seat<'_> {
             .any(|p| observes(p, Event::SuccessfulTraceDuringRun))
     }
 
+    /// Only this source may restrict access, with no independent benefit
+    /// from winning the trace. Shared by both seats and by route pricing.
+    fn access_only_guard<'a>(&self, site: &'a Server) -> Option<(&'a Seen, i64)> {
+        if !site.id.starts_with("remote")
+            || self.view.heist.is_some()
+            || self.view.mission.is_some()
+        {
+            return None;
+        }
+        let (source, base) = guard(site)?;
+        (rules(source)?.trace?.only_stake(Effect::AccessOnlySource) && !self.trace_reactions(site))
+            .then_some((source, base))
+    }
+
     /// This comparison is exact about which known cards remain reachable.
     /// Leave central samples, hidden cards and agenda prices to their own
     /// forecasts. The launch price is an optimistic tie against a zero bid.
@@ -90,17 +110,8 @@ impl Seat<'_> {
         funds: Funding,
         live_bid: Option<i64>,
     ) -> Option<AccessChoice> {
-        if !site.id.starts_with("remote")
-            || self.view.heist.is_some()
-            || self.view.mission.is_some()
-        {
-            return None;
-        }
-        let (source, base) = guard(site)?;
-        if !rules(source)?.trace?.only_stake(Effect::AccessOnlySource)
-            || live_bid.is_some() && self.view.focus.as_ref()?.uid != source.uid
-            || self.trace_reactions(site)
-        {
+        let (source, base) = self.access_only_guard(site)?;
+        if live_bid.is_some() && self.view.focus.as_ref()?.uid != source.uid {
             return None;
         }
         let spend = match live_bid {
@@ -156,12 +167,58 @@ impl Seat<'_> {
         Some(AccessChoice { restricted, open })
     }
 
+    /// What a successful defense can save and how much the Runner
+    /// needs *after* tying. Only price a single exposed income source.
+    /// Unknown cards, agendas and mixed rooms keep their own forecasts.
+    fn guarded_income(&self, site: &Server, source: &Seen) -> Option<GuardedIncome> {
+        let mut others = site.root.iter().filter(|p| p.uid != source.uid);
+        let Some(target) = others.next() else {
+            return Some(GuardedIncome::default());
+        };
+        if others.next().is_some() {
+            return None;
+        }
+        Some(GuardedIncome {
+            payout: self.remaining_bank_value(target)?,
+            removal: self.root_entry_fee(site) + self.removal_cash(target)?,
+        })
+    }
+
+    /// Cash required beyond restricted accounts for one known target.
+    fn removal_cash(&self, target: &Seen) -> Option<i64> {
+        let id = target.print()?;
+        let mut price = (self.trash_price(target, id, true)? - self.trash_credits(id, true)).max(0);
+        // A visible tool or host can replace the basic trash payment.
+        // Quote the cheapest threat, without guessing whether it is used.
+        if self.rig().any(|p| {
+            !p.suppressed
+                && p.access_tool_grip
+                    .is_some_and(|n| n as usize <= self.view.runner.hand_size)
+        }) {
+            price = 0;
+        } else if let Some(cost) = self.host_investment_fee(
+            id,
+            Funding {
+                cash: price,
+                ..Default::default()
+            },
+        ) {
+            price = cost;
+        }
+        Some(price)
+    }
+
+    pub(crate) fn trace_income_at_risk(&self, site: &Server) -> Option<GuardedIncome> {
+        let (source, _) = self.access_only_guard(site)?;
+        (self.view.focus.as_ref()?.uid == source.uid).then(|| self.guarded_income(site, source))?
+    }
+
     /// If the only other installation is a known income source, removing
     /// this guard cannot deny more money than a return breach would net.
     /// A possible later scoring use competes with that payout. Both draw
     /// on the same next visit, so never add the two valuations together.
     pub(crate) fn access_guard_saving(&self, card: &Seen) -> Option<f64> {
-        if self.corp() || self.view.heist.is_some() || self.view.mission.is_some() {
+        if self.corp() {
             return None;
         }
         let site = self
@@ -169,31 +226,23 @@ impl Seat<'_> {
             .servers
             .iter()
             .find(|s| s.id.starts_with("remote") && s.root.iter().any(|p| p.uid == card.uid))?;
-        let (source, base) = guard(site)?;
-        if source.uid != card.uid
-            || !rules(source)?.trace?.only_stake(Effect::AccessOnlySource)
-            || self.trace_reactions(site)
-        {
+        let (source, base) = self.access_only_guard(site)?;
+        if source.uid != card.uid {
             return None;
         }
         // If the Runner waits, another copy of the same defense costs
         // at most the cheaper of a tie and removing it before returning.
-        let fee = self.trash_price(source, source.print()?, true)?;
+        let fee = self.removal_cash(source)?;
         let net = self.trace_floor(base + local_bonus(site));
         let tie = (net + self.view.corp.credits).max(0);
         let trip = self
             .return_crossing(site)
             .map(|q| q.clicks + q.cards + (q.credits - self.view.corp.bad_pub).max(0));
         let saved = tie.min(trip.map_or(tie, |cost| fee + cost));
-        let mut now = 0;
-        for p in site.root.iter().filter(|p| p.uid != source.uid) {
-            // Unknown cards and non-economic targets need the normal
-            // contest, including the chance of scoring immediately.
-            let income = self.remaining_bank_value(p)?;
-            let price = self.trash_price(p, p.print()?, true)?;
-            let remaining = income - price - self.root_entry_fee(site) - trip.unwrap_or(0);
-            now = now.max(remaining.min(saved));
-        }
+        let income = self.guarded_income(site, source)?;
+        let now = (income.payout - income.removal - trip.unwrap_or(0))
+            .min(saved)
+            .max(0);
         let future = self.next_agenda_chance().map_or_else(
             || trip.unwrap_or(0).min(saved) as f64,
             |chance| chance * saved as f64,

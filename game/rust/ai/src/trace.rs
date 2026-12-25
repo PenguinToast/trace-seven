@@ -171,26 +171,40 @@ impl Seat<'_> {
             if self.level == ARCHITECT
                 && t.restrict_access
                 && let Some(run) = &v.run
-                && let site = self.server(&run.server)
-                && let Some(target) = site
+            {
+                let site = self.server(&run.server);
+                let deny_after =
+                    |fee| lock_bid(resistance, t.base, if t.runner.is_none() { fee } else { 0 });
+                if let Some(income) = self.trace_income_at_risk(site) {
+                    // The source itself stays accessible either way. Bid only
+                    // to exclude a funded removal of the other installation.
+                    let deny = deny_after(income.removal);
+                    let spent = (deny - corp_pool).max(0);
+                    return if deny <= max
+                        && spent < income.payout
+                        && spent <= stake
+                        && !self.spends_winning_score(self.credits - spent)
+                    {
+                        deny
+                    } else {
+                        0
+                    };
+                }
+                if let Some(target) = site
                     .root
                     .iter()
                     .find(|p| printed(*p).is_some_and(|f| f.kind == Kind::Agenda))
-            {
-                let fee = if t.runner.is_none() {
-                    self.lock_fee(site, target)
-                } else {
-                    0
-                };
-                let deny = lock_bid(resistance, t.base, fee);
-                // The last click closes the removal-and-return line.
-                // Earlier, avoid an expensive lock that leaves no score.
-                if deny <= max
-                    && (deny <= corp_pool + stake
-                        || v.runner.clicks == 0
-                        || !self.spends_winning_score(self.credits - (deny - corp_pool).max(0)))
                 {
-                    return deny;
+                    let deny = deny_after(self.lock_fee(site, target));
+                    // The last click closes the removal-and-return line.
+                    // Earlier, avoid an expensive lock that leaves no score.
+                    if deny <= max
+                        && (deny <= corp_pool + stake
+                            || v.runner.clicks == 0
+                            || !self.spends_winning_score(self.credits - (deny - corp_pool).max(0)))
+                    {
+                        return deny;
+                    }
                 }
             }
             // No stake ceiling is useful when a successful trace wins now.
