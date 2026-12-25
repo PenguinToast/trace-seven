@@ -109,7 +109,7 @@ impl Pile {
     }
 }
 
-pub(super) fn reserved_slots(server: &Server) -> usize {
+pub(super) fn reserved_slots(seat: &Seat<'_>, server: &Server) -> usize {
     // Counts exclude faceup ice. A remembered facedown guard
     // belongs neither to those counts nor to the blind reserve.
     // Revealing its type cannot change the central pile size.
@@ -118,7 +118,7 @@ pub(super) fn reserved_slots(server: &Server) -> usize {
         .iter()
         .filter(|p| p.id.is_none() && p.seen_id.is_some())
         .count();
-    access::Reserve::on(server).count() + remembered
+    access::Reserve::on(seat, server).count() + remembered
 }
 
 impl Seat<'_> {
@@ -972,9 +972,10 @@ impl Seat<'_> {
             pool.value(rest, pool.blocks, width, pool.placed_block)
         });
         if win == 0.
-            && v.servers.iter().flat_map(|s| &s.root).any(|p| {
-                p.id.is_none() && p.counters.advancement > 0 && memory.known_root(&p.uid).is_none()
-            })
+            && v.servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .any(|p| p.counters.advancement > 0 && self.unknown_prize(p))
         {
             return race;
         }
@@ -1135,14 +1136,8 @@ impl Seat<'_> {
         // Face-down ice and additional root slots cannot contain agendas.
         let mut placement: Option<f64> = None;
         for server in &v.servers {
-            slots = slots.checked_sub(reserved_slots(server))?;
-            let remote = !matches!(server.id.as_str(), "rd" | "hq" | "archives");
-            let hidden = server
-                .root
-                .iter()
-                .filter(|p| p.id.or(p.seen_id).is_none())
-                .count();
-            if remote && hidden > 0 {
+            slots = slots.checked_sub(reserved_slots(self, server))?;
+            if self.hidden_prize_slot(server) {
                 let agenda = self.remote_forecast(server).map_or(0., |f| f.agenda);
                 placement = Some(placement.unwrap_or_default().max(agenda));
             }

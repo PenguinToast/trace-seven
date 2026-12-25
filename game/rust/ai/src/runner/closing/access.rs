@@ -14,19 +14,16 @@ pub(super) struct Reserve {
 }
 
 impl Reserve {
-    pub(super) fn on(site: &Server) -> Self {
-        let unknown = |p: &&Seen| p.id.or(p.seen_id).is_none();
-        let free = !matches!(site.id.as_str(), "hq" | "rd" | "archives")
-            && !site.root.iter().any(|c| {
-                c.id.or(c.seen_id)
-                    .is_some_and(|p| p.card().kind != Kind::Upgrade)
-            });
+    pub(super) fn on(seat: &Seat<'_>, site: &Server) -> Self {
+        let unknown = |p: &&Seen| p.print().is_none();
+        let free = seat.hidden_prize_slot(site);
         Self {
             ice: site.ice.iter().filter(unknown).count(),
             upgrades: site
                 .root
                 .iter()
                 .filter(unknown)
+                .filter(|p| seat.memory.knowledge.known_root(&p.uid).is_none())
                 .count()
                 .saturating_sub(usize::from(free)),
         }
@@ -73,6 +70,7 @@ struct Breach<'a> {
     held: Vec<Copies>,
     rd: &'a [Option<PrintId>],
     reserve: Reserve,
+    remembered_root: Option<PrintId>,
     placement: Option<f64>,
     pile_odds: Option<f64>,
     // Prior for a hidden installation, which need not be a random draw.
@@ -115,6 +113,13 @@ impl Breach<'_> {
             } else if unknown.replace(advances).is_some() {
                 return None;
             }
+        }
+        // Keep the single covered slot last, as in goals::settle.
+        if let Some(print) = self.remembered_root {
+            self.path.push(Face {
+                print,
+                advances: unknown.take()?,
+            });
         }
         match (site.id.as_str(), unknown) {
             ("archives" | "hq" | "rd", Some(_)) => return None,
@@ -419,11 +424,10 @@ impl Seat<'_> {
                 let (_, n) = breach.unseen.iter_mut().find(|(p, _)| *p == id)?;
                 *n = n.checked_sub(1)?;
             }
-            let reserve = Reserve::on(s);
+            let reserve = Reserve::on(self, s);
             breach.reserve.ice += reserve.ice;
             breach.reserve.upgrades += reserve.upgrades;
-            if !matches!(s.id.as_str(), "hq" | "rd" | "archives")
-                && s.root.iter().any(|c| c.id.or(c.seen_id).is_none())
+            if self.hidden_prize_slot(s)
                 && let Some(probability) = self.remote_forecast(s).map(|f| f.agenda)
             {
                 breach.placement = Some(breach.placement.unwrap_or_default().max(probability));
@@ -440,7 +444,7 @@ impl Seat<'_> {
             breach.pile_odds = Some(if server == "hq" { hq } else { rd });
         }
         let mut prior = vec![];
-        if !matches!(server, "rd" | "hq" | "archives") && agendas > 0 {
+        if self.hidden_prize_slot(site) && agendas > 0 {
             if let Some(odds) = self.remote_forecast(site).map(|f| f.agenda) {
                 for &(id, n) in &breach.unseen {
                     if id.card().kind == Kind::Agenda {
@@ -450,6 +454,19 @@ impl Seat<'_> {
             }
         }
         breach.prior = &prior;
+        // The enumerator handles at most one covered root. A remembered
+        // title is already outside the pool. If only its type is known,
+        // sample upgrades so the breach still includes their effects.
+        if let Some(p) = site.root.iter().find(|p| p.print().is_none())
+            && !self.unknown_prize(p)
+        {
+            breach.remembered_root = memory.known_root(&p.uid);
+            if breach.remembered_root.is_none() {
+                breach
+                    .unseen
+                    .retain(|(id, _)| id.card().kind == Kind::Upgrade);
+            }
+        }
         breach.collect(site, &v.corp, width)
     }
 }

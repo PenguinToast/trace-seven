@@ -1,6 +1,8 @@
 //! Opponent knowledge is a checkpoint of one seat's observations. A published
 //! list supplies initial counts only; it never supplies a location or order.
-use super::{ARCHITECT, Kind, List, Observation, Offer, Player, PrintId, Seen, Server, definition};
+use super::{
+    ARCHITECT, Kind, List, Observation, Offer, Player, PrintId, Seen, Server, Visible, definition,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use trace7_rules::{
@@ -22,6 +24,10 @@ pub(super) struct Knowledge {
     first_seen: BTreeMap<String, u32>,
     root_turn: Option<u32>,
     roots: BTreeMap<String, PrintId>,
+    // Public evidence about the *kind* of an unrevealed root. It
+    // says nothing about its title, rez price or access ability.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    upgrades: BTreeSet<String>,
     // A fresh handle is still unknown. Keep placement evidence apart
     // from the exact public titles and observed copy counts.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -137,6 +143,7 @@ impl Knowledge {
         self.root_turn = turn;
         self.first_seen = first_seen;
         self.roots = roots;
+        self.upgrades.clear();
         self.corp_balance = balance.map(i64::from);
         self.past_balance = past.into_iter().map(|(k, v)| (k, i64::from(v))).collect();
     }
@@ -162,6 +169,11 @@ impl Knowledge {
         }
         if !v.side.is_corp() {
             self.observe_roots(v);
+            if scouting {
+                self.observe_slots(v, listed);
+            } else {
+                self.upgrades.clear();
+            }
             if scouting && listed && v.active == Side::Runner {
                 self.corp_balance = Some(v.corp.credits);
             }
@@ -336,6 +348,40 @@ impl Knowledge {
         {
             self.roots.insert(p.uid.clone(), print);
         }
+    }
+
+    /// Replacement::required admits just one independent asset or
+    /// agenda per remote. Hosted cards are not members of this row.
+    /// When its occupant leaves, an unchanged neighbor is still an
+    /// upgrade. Another installation has a new public handle.
+    fn observe_slots(&mut self, v: &Observation, listed: bool) {
+        self.upgrades.retain(|uid| {
+            v.servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .any(|p| &p.uid == uid && p.print().is_none())
+        });
+        for s in &v.servers {
+            if remote(s) && (s.root.len() < 2 || !self.occupied_slot(s, listed)) {
+                continue;
+            }
+            for p in &s.root {
+                if self.root_print(p, listed).is_none() && !self.upgrades.contains(&p.uid) {
+                    self.upgrades.insert(p.uid.clone());
+                }
+            }
+        }
+    }
+
+    fn occupied_slot(&self, site: &Server, listed: bool) -> bool {
+        site.root
+            .iter()
+            .filter_map(|p| self.root_print(p, listed))
+            .any(|id| matches!(id.card().kind, Kind::Asset | Kind::Agenda))
+    }
+
+    fn unknown_prize(&self, p: &Seen, listed: bool) -> bool {
+        self.root_print(p, listed).is_none() && !self.upgrades.contains(&p.uid)
     }
 
     fn observe_flood(&mut self, v: &Observation) {
@@ -681,12 +727,13 @@ fn remote_inputs(
     s: &Server,
     root: impl Fn(&Seen) -> Option<PrintId>,
     age: impl Fn(&Seen) -> u32,
+    eligible: impl Fn(&Seen) -> bool,
 ) -> Option<([f64; 18], usize, i64)> {
     let mut unknown = 0usize;
     let mut recent = u32::MAX;
     let mut advancement = 0;
     for p in &s.root {
-        if root(p).is_none() {
+        if eligible(p) {
             unknown += 1;
             recent = recent.min(age(p));
             advancement = advancement.max(p.counters.advancement);
@@ -760,6 +807,7 @@ pub fn remote_features(
         s,
         |p| p.id,
         |p| v.turn.saturating_sub(since(&p.uid).unwrap_or(v.turn)),
+        |p| p.id.is_none(),
     )
     .map(|r| r.0)
 }
@@ -828,7 +876,9 @@ impl Knowledge {
             v.turn
                 .saturating_sub(*self.first_seen.get(&p.uid).unwrap_or(&v.turn))
         };
-        let Some((features, unknown, advancement)) = remote_inputs(v, s, root, age) else {
+        let Some((features, unknown, advancement)) =
+            remote_inputs(v, s, root, age, |p| self.unknown_prize(p, list.is_some()))
+        else {
             if s.root
                 .iter()
                 .filter_map(root)
@@ -1906,6 +1956,11 @@ impl super::Memory {
         let mut next = self.observed(source);
         let k = &mut next.knowledge;
         bind(&mut k.roots, addresses);
+        k.upgrades = k
+            .upgrades
+            .iter()
+            .filter_map(|uid| addresses.get(uid).cloned())
+            .collect();
         bind(&mut k.first_seen, addresses);
         bind(&mut k.past_balance, addresses);
         k.shown_cards.shuffles = target.corp_shuffles;
@@ -1919,5 +1974,32 @@ impl super::Memory {
 
     pub fn run_visits(&self, server: &str) -> u8 {
         self.runs.visits(server)
+    }
+}
+
+impl super::Seat<'_> {
+    /// At most one covered root can hold an asset or agenda. The
+    /// other covered roots still reserve upgrades from the hidden pool.
+    pub(super) fn hidden_prize_slot(&self, site: &Server) -> bool {
+        self.hidden_prize_counters(site).is_some()
+    }
+
+    /// Maximum visible advancement on a candidate for the one
+    /// content slot. Zero is a fresh candidate, None rules it out.
+    pub(super) fn hidden_prize_counters(&self, site: &Server) -> Option<i64> {
+        if !remote(site) || self.memory.knowledge.occupied_slot(site, true) {
+            return None;
+        }
+        site.root
+            .iter()
+            .filter(|p| self.unknown_prize(p))
+            .map(|p| p.counters.advancement)
+            .max()
+    }
+
+    /// Unknown title with room for an asset or agenda. Upgrade danger,
+    /// denial and successful-run payouts are independent of this prize.
+    pub(super) fn unknown_prize(&self, p: &Seen) -> bool {
+        self.memory.knowledge.unknown_prize(p, true)
     }
 }

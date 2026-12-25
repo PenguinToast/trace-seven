@@ -486,3 +486,47 @@ fn success_damage_applies_before_access_and_is_worth_removing_for_later_visits()
             .any(|c| c.id == id("hokusai_grid").unwrap())
     );
 }
+
+#[test]
+fn removing_an_asset_leaves_its_neighbor_an_upgrade_until_replacement() {
+    let mut p = remote(
+        json!({
+            "runner":{"credits":10,"hand":["sure_gamble"]},"clicks":1,
+            "rig":["corroder"],
+            "servers":[{"id":"remote1","ice":[{"id":"wall_of_static","rezzed":true}],
+               "root":[{"id":"manegarm_skunkworks","rezzed":false},
+                       {"id":"regolith_mining_license","rezzed":true}]}]
+        }),
+        &[
+            ("above_the_law", 3),
+            ("regolith_mining_license", 1),
+            ("manegarm_skunkworks", 1),
+            ("wall_of_static", 1),
+            ("hedge_fund", 8),
+        ],
+    );
+    let v = p.observe();
+    p.memory.knowledge.observe(&v, p.level, true);
+    assert_eq!(read(&p).estimate, 0.);
+    // Payment and the following action may load independent checkpoints.
+    p.memory = serde_json::from_value(serde_json::to_value(&p.memory).unwrap()).unwrap();
+    let mut asset = p.game.server_mut("remote1").unwrap().root.pop().unwrap();
+    asset.faceup = true;
+    p.game.corp.discard.push(asset);
+    assert_eq!(read(&p).estimate, 0.);
+    let v = p.observe();
+    let uid = &v.servers.iter().find(|s| s.id == "remote1").unwrap().root[0].uid;
+    assert_eq!(p.memory.knowledge.known_root(uid), None);
+    let seat = Seat::new(&v, &p.memory, p.context());
+    for (name, possible) in [("manegarm_skunkworks", true), ("above_the_law", false)] {
+        assert_eq!(
+            seat.reachable_on_breach("remote1", id(name).unwrap()),
+            Some(possible)
+        );
+    }
+    let existing = p.game.servers[3].root[0].clone();
+    replace_hidden(&mut p, "above_the_law");
+    assert!(read(&p).estimate > 0.);
+    p.game.servers[3].root[0] = existing;
+    assert_ne!(p.step().server.as_deref(), Some("remote1"));
+}

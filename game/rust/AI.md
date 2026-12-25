@@ -42,6 +42,18 @@ its departure after the destination resolves. When a private look moves
 the top card, invalidate old depth estimates before attributing the next
 draw to HQ. The observation omits the identity of that private card.
 
+A remote can contain only one independent asset or agenda under the
+[replacement rule](rules/src/corp/install.rs). When its identity
+becomes public, [Hard remembers](ai/src/knowledge.rs) that each covered
+neighbor is an upgrade. This inference follows the public handle until
+it leaves, including when the asset leaves first. It neither assigns a
+title to that upgrade nor classifies a fresh installation in its place.
+Use the same eligible slot and visible advancement for run reward,
+steal odds, deadline and asset risk. Reserve inferred upgrades from
+the remaining pool and allow them to impose their own costs. Hosted
+cards are outside this row. Older checkpoints start with no remembered
+slot types and learn from new observations.
+
 The policy observes the public decision and scores the legal offers.
 Its result includes a proposed next memory. The server plans without
 holding a database row lock, rechecks the head and revision, and records

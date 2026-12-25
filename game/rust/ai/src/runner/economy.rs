@@ -532,11 +532,10 @@ impl Seat<'_> {
                 && grip <= safe
                 && self.view.servers.iter().any(|site| {
                     !matches!(site.id.as_str(), "rd" | "hq" | "archives")
-                        && site.root.iter().any(|p| {
-                            p.print().is_none()
-                                && self.memory.knowledge.known_root(&p.uid).is_none()
-                                && grip < 2 + p.counters.advancement
-                        })
+                        && site
+                            .root
+                            .iter()
+                            .any(|p| self.unknown_prize(p) && grip < 2 + p.counters.advancement)
                 });
             if grip < 2 || exposed || runner.tags > 0 && grip < 4 {
                 return 67;

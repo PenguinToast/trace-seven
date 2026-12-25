@@ -386,6 +386,7 @@ impl Seat<'_> {
                 if p.print().or_else(|| knowledge.known_root(&p.uid)).is_some() {
                     activated = activated.max(self.activated_hit(p).unwrap_or_default());
                 } else if p.counters.advancement >= 2
+                    && self.unknown_prize(p)
                     && let Some(list) = self.opponent
                 {
                     for &id in list.keys() {

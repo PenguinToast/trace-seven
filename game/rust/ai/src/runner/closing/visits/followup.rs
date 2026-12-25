@@ -131,10 +131,7 @@ impl Seat<'_> {
             let [root] = remote.root.as_slice() else {
                 continue;
             };
-            if !remote.ice.is_empty()
-                || root.print().is_some()
-                || self.memory.knowledge.known_root(&root.uid).is_some()
-            {
+            if !remote.ice.is_empty() || !self.unknown_prize(root) {
                 continue;
             }
             let clicks = trip.pass.clicks + a.click_cost.max(1);

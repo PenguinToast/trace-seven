@@ -364,7 +364,7 @@ impl Seat<'_> {
                 .servers
                 .iter()
                 .flat_map(|s| &s.root)
-                .any(|p| p.counters.advancement > 0 && p.id.is_none())
+                .any(|p| p.counters.advancement > 0 && p.id.is_none() && self.may_hold_agenda(p))
             || list.keys().any(|&id| {
                 id.card().kind == Kind::Agenda
                     && definition(id).is_some_and(|d| i64::from(d.steal_clicks) >= self.clicks - 1)
@@ -420,15 +420,7 @@ impl Seat<'_> {
         }
         let knowledge = &self.memory.knowledge;
         let v = self.view;
-        let mut placed = None;
-        for p in &site.root {
-            match p.print().or_else(|| knowledge.known_root(&p.uid)) {
-                Some(id) if matches!(id.card().kind, Kind::Asset | Kind::Agenda) => return 0,
-                None => placed = placed.max(Some(p.counters.advancement)),
-                _ => {}
-            }
-        }
-        let Some(placed) = placed else {
+        let Some(placed) = self.hidden_prize_counters(site) else {
             return 0;
         };
         // Waiting for a draw is not an option on an empty stack with an
@@ -448,14 +440,15 @@ impl Seat<'_> {
                     .discard
                     .iter()
                     .any(|p| self.locked_counters(p) == Some(placed))
-                && !(site.root.iter().any(|p| {
-                    p.counters.advancement == 0
-                        && p.print().or_else(|| knowledge.known_root(&p.uid)).is_none()
-                }) && list.keys().any(|&id| {
-                    id.card().kind == Kind::Upgrade
-                        && definition(id).is_some_and(|d| d.advanceable)
-                        && knowledge.copies(Some(list), id) > 0
-                }));
+                && !(site
+                    .root
+                    .iter()
+                    .any(|p| p.counters.advancement == 0 && self.unknown_prize(p))
+                    && list.keys().any(|&id| {
+                        id.card().kind == Kind::Upgrade
+                            && definition(id).is_some_and(|d| d.advanceable)
+                            && knowledge.copies(Some(list), id) > 0
+                    }));
             return list
                 .keys()
                 .copied()
@@ -833,11 +826,7 @@ impl Seat<'_> {
                             }))
             }
             "archives" => false,
-            _ => site.root.iter().any(|p| {
-                p.print()
-                    .or_else(|| self.memory.knowledge.known_root(&p.uid))
-                    .is_none_or(|id| id.card().kind == Kind::Agenda)
-            }),
+            _ => site.root.iter().any(|p| self.may_hold_agenda(p)),
         }
     }
 

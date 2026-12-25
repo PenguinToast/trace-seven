@@ -96,10 +96,7 @@ impl Seat<'_> {
         let v = self.view;
         let current = v.corp.points.max(v.runner.points);
         let remote = !matches!(site.id.as_str(), "archives" | "rd" | "hq")
-            && site
-                .root
-                .iter()
-                .any(|p| p.print().is_none_or(|id| id.card().kind == Kind::Agenda));
+            && site.root.iter().any(|p| self.may_hold_agenda(p));
         let threat = if remote {
             site.root
                 .iter()
@@ -482,8 +479,7 @@ impl Seat<'_> {
         let r = &v.runner;
         if root.counters.advancement > 0
             || root.suppressed
-            || root.print().is_some()
-            || known.known_root(&root.uid).is_some()
+            || !self.unknown_prize(root)
             || v.corp.deck == 0
             || r.tagged()
         {

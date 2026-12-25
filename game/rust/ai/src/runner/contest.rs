@@ -273,14 +273,7 @@ impl Seat<'_> {
             return false;
         }
         let memory = &self.memory.knowledge;
-        let mut placed = 0;
-        for p in &site.root {
-            match p.print().or_else(|| memory.known_root(&p.uid)) {
-                Some(id) if matches!(id.card().kind, Kind::Asset | Kind::Agenda) => return false,
-                None => placed = placed.max(p.counters.advancement),
-                _ => {}
-            }
-        }
+        let placed = self.hidden_prize_counters(site).unwrap_or_default();
         if placed == 0
             || memory
                 .remote(v, site, self.opponent)
@@ -362,21 +355,9 @@ impl Seat<'_> {
 
     fn remote_budget(&self, site: &Server, runner_credits: i64, bank: i64) -> Option<Forecast> {
         let memory = &self.memory.knowledge;
-        let mut placed = None;
-        for p in &site.root {
-            match p.print().or_else(|| memory.known_root(&p.uid)) {
-                Some(id) if id.card().kind != Kind::Upgrade => return None,
-                Some(_) => (),
-                None => placed = Some(placed.unwrap_or(0i64).max(p.counters.advancement)),
-            }
-        }
-        let placed = placed?;
+        let placed = self.hidden_prize_counters(site)?;
         let list = self.opponent?;
-        let blind = || {
-            site.root
-                .iter()
-                .filter(|p| p.print().is_none() && memory.known_root(&p.uid).is_none())
-        };
+        let blind = || site.root.iter().filter(|p| self.unknown_prize(p));
         let fresh = blind().any(|p| {
             memory
                 .first_seen(&p.uid)
@@ -603,9 +584,11 @@ impl Seat<'_> {
                 return 0;
             }
             denied(id)
-        } else {
+        } else if self.unknown_prize(face) {
             self.remote_budget(site, self.credits, bank)
                 .map_or(0., |f| f.candidates().map(|(id, q)| q * denied(id)).sum())
+        } else {
+            0.
         };
         (100. * urgency(0., wins)).round() as i64
     }

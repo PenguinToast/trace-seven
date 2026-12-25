@@ -875,6 +875,15 @@ impl Seat<'_> {
         value * weight / 20
     }
 
+    fn may_hold_agenda(&self, p: &Seen) -> bool {
+        p.print()
+            .or_else(|| self.memory.knowledge.known_root(&p.uid))
+            .map_or_else(
+                || self.unknown_prize(p),
+                |id| id.card().kind == Kind::Agenda,
+            )
+    }
+
     fn known_agenda_reward(&self) -> i64 {
         if near_win(&self.view.corp, 2) || near_win(&self.view.runner, 2) {
             210
@@ -952,7 +961,7 @@ impl Seat<'_> {
                 // An unidentified central root is an upgrade. It cannot
                 // itself be an agenda, so use the value of the central
                 // pile rather than assigning the prize of a blind remote.
-                if !remote || !may_steal {
+                if !remote || !may_steal || !self.unknown_prize(p) {
                     return 0;
                 }
                 // A substituted breach may have revealed only the

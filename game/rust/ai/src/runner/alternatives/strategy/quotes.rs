@@ -25,11 +25,10 @@ impl Stock {
             .sum::<usize>();
         let mut staged = 0.;
         for site in &s.view.servers {
-            slots = slots.checked_sub(closing::reserved_slots(site))?;
+            slots = slots.checked_sub(closing::reserved_slots(s, site))?;
             if let [p] = site.root.as_slice()
                 && site.id.starts_with("remote")
-                && p.print().is_none()
-                && k.known_root(&p.uid).is_none()
+                && s.unknown_prize(p)
                 && p.counters.advancement > 0
             {
                 slots = slots.checked_sub(1)?;
@@ -127,7 +126,7 @@ impl Contest {
                 });
                 return Some(contest);
             }
-            if root.counters.advancement == 0 {
+            if root.counters.advancement == 0 || !s.unknown_prize(root) {
                 return None;
             }
             // An advancing unknown may be a trap. Only value the

@@ -113,7 +113,11 @@ fn reserve_the_last_possible_ice_and_condition_on_a_remote_score() {
         root: vec![Seen::default()],
         ..Default::default()
     };
-    let reserve = Reserve::on(&remote);
+    let mut view = crate::tests::position(trace7_rules::Side::Runner, "action");
+    view.servers = vec![remote];
+    let memory = Memory::default().observed(&view);
+    let seat = Seat::new(&view, &memory, Context::default());
+    let reserve = Reserve::on(&seat, &view.servers[0]);
     let pile = Pile::Rd { seen: 0 };
     let placement = Some(0.75);
     let hit = |w| pile.central_hit(11, 2, w, placement);

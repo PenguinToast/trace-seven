@@ -324,11 +324,7 @@ impl Seat<'_> {
             .iter()
             .filter(|s| {
                 matches!(s.id.as_str(), "hq" | "rd")
-                    || s.root.iter().any(|p| {
-                        p.print()
-                            .or_else(|| self.memory.knowledge.known_root(&p.uid))
-                            .is_none_or(|id| id.card().kind == Kind::Agenda)
-                    })
+                    || s.root.iter().any(|p| self.may_hold_agenda(p))
             })
             .flat_map(|site| {
                 site.ice.iter().filter_map(move |p| {

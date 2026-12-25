@@ -230,10 +230,9 @@ impl Seat<'_> {
             !matches!(s.id.as_str(), "hq" | "rd" | "archives")
                 && !s.ice.is_empty()
                 && s.ice.iter().all(|p| !p.rezzed)
-                && s.root.iter().any(|p| {
-                    p.counters.advancement > 0
-                        && p.print().is_none_or(|id| id.card().kind == Kind::Agenda)
-                })
+                && s.root
+                    .iter()
+                    .any(|p| p.counters.advancement > 0 && self.may_hold_agenda(p))
         })?;
         let at = v
             .offers

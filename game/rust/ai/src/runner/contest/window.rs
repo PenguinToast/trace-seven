@@ -56,7 +56,7 @@ impl<'a> Budget<'a> {
             .then(|| {
                 site.root
                     .iter()
-                    .filter(|p| p.print().is_none_or(|id| id.card().kind == Kind::Agenda))
+                    .filter(|p| seat.may_hold_agenda(p))
                     .max_by_key(|p| p.counters.advancement)
             })
             .flatten();
@@ -322,7 +322,7 @@ impl Seat<'_> {
                 let blind = site
                     .root
                     .iter()
-                    .filter(|p| p.print().is_none() && knowledge.known_root(&p.uid).is_none())
+                    .filter(|p| self.unknown_prize(p))
                     .map(|p| p.counters.advancement)
                     .max();
                 if !install && blind.is_none() {

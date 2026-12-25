@@ -101,12 +101,7 @@ impl Seat<'_> {
             for site in &self.view.servers {
                 let central = matches!(site.id.as_str(), "hq" | "rd" | "archives");
                 if central && (self.level != ARCHITECT || run.gain_after == 0)
-                    || !central
-                        && !site.root.iter().any(|p| {
-                            agenda(p)
-                                || p.print().is_none()
-                                    && self.memory.knowledge.known_root(&p.uid).is_none()
-                        })
+                    || !central && !site.root.iter().any(|p| self.may_hold_agenda(p))
                     || !self.view.offers.iter().any(|o| {
                         o.kind == "run"
                             && o.server.as_deref() == Some(site.id.as_str())
@@ -464,8 +459,7 @@ impl Seat<'_> {
             .filter(|s| !matches!(s.id.as_str(), "rd" | "hq" | "archives"))
             .any(|s| {
                 s.root.iter().any(|p| {
-                    p.print().is_none()
-                        && knowledge.known_root(&p.uid).is_none()
+                    self.unknown_prize(p)
                         && (!rd
                             || self.remote_denial(s, p) > 0.
                             || p.counters.advancement > 0

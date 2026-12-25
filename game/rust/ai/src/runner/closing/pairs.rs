@@ -211,7 +211,7 @@ impl Seat<'_> {
                 if site.root.iter().any(|p| wins(p, true)) {
                     return true;
                 }
-                site.root.iter().any(|p| p.print().is_none())
+                self.hidden_prize_slot(site)
             }
         };
         available
