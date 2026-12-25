@@ -72,6 +72,7 @@ struct Attack<'a, 'v> {
     placed: Option<Placement<'a>>,
     drawn: usize,
     rig: Tools,
+    cleared: std::cell::OnceCell<Tools>,
     size: usize,
     prizes: Vec<usize>,
     cataloguer: Option<(usize, usize)>,
@@ -98,21 +99,21 @@ impl Attack<'_, '_> {
 
     fn breach(
         &self,
+        rig: &Tools,
         path: Entry<'_>,
         stock: usize,
         runs: usize,
         event: Option<usize>,
     ) -> Option<Exposure> {
         let width = match event {
-            Some(n) => self.rig.event_width(self.target, path, runs, stock, n),
-            None => self.rig.width(self.target, path, runs, stock),
+            Some(n) => rig.event_width(self.target, path, runs, stock, n),
+            None => rig.width(self.target, path, runs, stock),
         };
         if runs <= 1 || self.target.id == "rd" || width >= self.size {
             return self.sample(width);
         }
         let mut line = Exposure::default();
-        for (k, p) in self
-            .rig
+        for (k, p) in rig
             .sample_hq(self.size, width, runs, stock)
             .into_iter()
             .enumerate()
@@ -134,6 +135,11 @@ impl Attack<'_, '_> {
         if wall.stop {
             return Some(best);
         }
+        let rig = if wall.purged {
+            self.cleared.get_or_init(|| Tools::project(x, true))
+        } else {
+            &self.rig
+        };
         let clicks = self.rig.clicks.saturating_sub(setup.clicks);
         let funded = x.funds_after_setup(path.site, setup.retired.and_then(|i| x.view.rig.get(i)));
         let bad = x.view.corp.bad_pub as f64;
@@ -176,7 +182,7 @@ impl Attack<'_, '_> {
                     let charged =
                         self.rig.charge && (path.stealth || funded > 0 && first_tax > bad + paid);
                     let stock = self.rig.power + usize::from(charged);
-                    best.consider(self.breach(path, stock, runs, setup.event)?);
+                    best.consider(self.breach(rig, path, stock, runs, setup.event)?);
                     if runs == 1
                         && path.direct
                         && setup.event.is_none()
@@ -518,6 +524,7 @@ impl Seat<'_> {
             size,
             prizes,
             rig: Tools::new(self),
+            cleared: Default::default(),
             cataloguer,
         };
         let entries = self.entries(target);

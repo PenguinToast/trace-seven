@@ -293,6 +293,17 @@ impl Seat<'_> {
             consumed.extend(a.card.as_deref());
         }
         let prior_count = consumed.len();
+        if visit.succeeds
+            && a.kind == "ability"
+            && let Some(run) = runs::run_plan(a).filter(|p| p.take_on_success > 0)
+            && let Some(source) = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))
+            && source.counters.credit <= i64::from(run.take_on_success)
+            && source.id.is_some_and(|id| {
+                effects(id, Event::Emptied).any(|e| matches!(e, Effect::TrashSelf))
+            })
+        {
+            consumed.extend(a.card.as_deref());
+        }
         let mut installed = visit.installed.as_deref();
         match &visit.replacement {
             Some(receipts::Change::Spent(copy)) => consumed.push(copy),
@@ -400,7 +411,7 @@ impl Seat<'_> {
                     let missed = self.contest_delta(rig, stopped, None);
                     self.portfolio_delta(rig, stopped, setup_draw, None, missed)
                 };
-                let backup = if visit.replacement.is_some() {
+                let backup = if visit.replacement.is_some() || consumed.len() > prior_count {
                     self.with_rig(
                         stopped,
                         &consumed[..prior_count],
@@ -441,6 +452,57 @@ impl Seat<'_> {
                             })
                     })
             })
+    }
+
+    /// An installed run payout can fund the same next play as a wage.
+    /// Require a clear approach and price the entire known breach before
+    /// comparing the ordinary defenses against the Corp's next turn.
+    pub(super) fn earning_run(&self) -> Option<(usize, usize)> {
+        let offers = &self.view.offers;
+        let mut best = None;
+        for (first, a) in offers.iter().enumerate() {
+            if a.kind != "ability" || a.early_answer || a.secondary || a.play_warning {
+                continue;
+            }
+            let Some(run) = runs::run_plan(a).filter(|r| r.take_on_success > 1) else {
+                continue;
+            };
+            if !self.rig().any(|p| {
+                a.card.as_ref() == Some(&p.uid)
+                    && p.counters.credit >= i64::from(run.take_on_success)
+            }) {
+                continue;
+            }
+            for room in runs::destinations(a, run.target) {
+                let site = self.server(room);
+                if !site.ice.is_empty() || !site.root.is_empty() {
+                    continue;
+                }
+                let Some(target) = offers
+                    .iter()
+                    .position(|o| o.kind == "run" && o.server.as_deref() == Some(room))
+                else {
+                    continue;
+                };
+                let Some((score, Some(visit))) = self.forecast_arrival(a, Some(room)) else {
+                    continue;
+                };
+                if score <= 0 || !visit.succeeds || !visit.certain || visit.stopped.is_some() {
+                    continue;
+                }
+                let Some((breach, tags)) = self.public_steals(a, &visit) else {
+                    continue;
+                };
+                if breach.funds.cash > self.credits + 1
+                    && breach.funds.cards >= self.hand.len() as i64
+                    && breach.clicks >= self.clicks - 1
+                    && visit.wallet.tags + tags + self.faceup_tags(site) <= self.view.runner.tags
+                {
+                    best = best.max(Some((score, std::cmp::Reverse((first, target)))));
+                }
+            }
+        }
+        best.map(|(_, p)| p.0)
     }
 
     fn forecast_arrival(

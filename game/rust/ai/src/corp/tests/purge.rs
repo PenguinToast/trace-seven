@@ -566,3 +566,49 @@ fn a_host_preserves_part_of_a_programs_payout_through_a_purge() {
     assert_eq!(t.act().kind, "purge");
     assert_eq!(t.piece(tool).virus, 1);
 }
+
+#[test]
+fn the_first_affordable_rez_can_narrow_a_conduit_breach_even_through_a_decoder() {
+    let mut t = Office::listed(&[
+        ("conduit", 1),
+        ("unity", 1),
+        ("carmen", 1),
+        ("sure_gamble", 8),
+    ]);
+    t.own = pool(&[
+        ("flyswatter", 1),
+        ("karuna", 1),
+        ("regolith_mining_license", 1),
+        ("hedge_fund", 8),
+        ("sericulture_expansion", 2),
+    ]);
+    t.top("sericulture_expansion");
+    t.top("sericulture_expansion");
+    t.live("karuna", "rd");
+    let ice = t.add("flyswatter");
+    t.add("regolith_mining_license");
+    t.game.turn = 12;
+    t.game.runner.points = t.game.goal - 1;
+    t.game.runner.credits = 6;
+    t.game.corp.credits = 6;
+    t.rig("unity");
+    t.rig("carmen");
+    virus(&mut t, "conduit", 3);
+    t.act();
+    assert_eq!(t.site(ice), "rd");
+
+    let exposure = |t: &Office, bank| {
+        let v = t.observe();
+        let x = crate::Seat::new(&v, &t.memory, t.context());
+        let site = x.server("rd");
+        let guard = x.guard(site, bank);
+        assert!(!guard.stop);
+        x.funded_central_win(site, guard, bank, None, None).unwrap()
+    };
+    let funded = exposure(&t, 2);
+    assert!(funded > 0.);
+    assert!(exposure(&t, 1) > funded);
+    t.game.piece_mut(ice).unwrap().faceup = true;
+    t.game.piece_mut(ice).unwrap().rezzed = true;
+    assert!(exposure(&t, 2) > funded);
+}

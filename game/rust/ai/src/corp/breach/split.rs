@@ -100,6 +100,7 @@ impl<'a> Plan<'a> {
     fn evaluate(
         &self,
         legs: [&Visit<'_>; 2],
+        stock: [&Tools; 2],
         runs: [usize; 2],
         costs: [f64; 2],
         spare: usize,
@@ -135,8 +136,8 @@ impl<'a> Plan<'a> {
             0
         };
         for used in 0..=take {
-            let depth = self.tools.width(first.target, first.via, runs[0], used);
-            let count = self.tools.pile_width(
+            let depth = stock[0].width(first.target, first.via, runs[0], used);
+            let count = stock[1].pile_width(
                 last.target,
                 last.via,
                 runs[1],
@@ -145,7 +146,7 @@ impl<'a> Plan<'a> {
                 matches!(first.target.id.as_str(), "hq" | "rd"),
             );
             let samples = (runs[1] > 1 && last.target.id == "hq")
-                .then(|| self.tools.sample_hq(self.hq, count, runs[1], total - used));
+                .then(|| stock[1].sample_hq(self.hq, count, runs[1], total - used));
             if let (Some(a), Some(b)) = (first.prizes, last.prizes) {
                 let chance = |n| a.paired(depth, b, n, self.seat.needed());
                 let win = samples.map_or_else(
@@ -204,6 +205,15 @@ impl<'a> Plan<'a> {
         if end.stop {
             return;
         }
+        // Clearing on the first route affects both piles. Clearing on
+        // the second cannot change a sample already taken on the first.
+        let cleared = (start.purged || end.purged).then(|| Tools::project(self.seat, true));
+        let last_tools = cleared.as_ref().unwrap_or(&self.tools);
+        let first_tools = if start.purged {
+            last_tools
+        } else {
+            &self.tools
+        };
         let routes = |visit: &Visit<'_>, wall: Guard| {
             let mut line = vec![f64::INFINITY; clicks];
             if let Some(x) = line.get_mut(visit.via.clicks.saturating_sub(1)) {
@@ -226,6 +236,7 @@ impl<'a> Plan<'a> {
                     {
                         self.evaluate(
                             [first, last],
+                            [first_tools, last_tools],
                             [n, m],
                             [cost_a, cost_b],
                             clicks - i - j,
@@ -267,6 +278,8 @@ impl<'a> Plan<'a> {
         *start = 0.;
         let mut best = 0_f64;
         let guard = self.guard(visit.via.site, self.seat.credits);
+        let cleared = guard.purged.then(|| Tools::project(self.seat, true));
+        let tools = cleared.as_ref().unwrap_or(&self.tools);
         for k in 1..=clicks {
             paths = cross(&paths, guard, self.seat.view.corp.bad_pub as f64);
             let Some(cost) = paths
@@ -279,13 +292,11 @@ impl<'a> Plan<'a> {
             else {
                 break;
             };
-            let power = self.tools.power
-                + usize::from(
-                    self.tools.charge && (visit.via.stealth || cost > 0. && visit.funds > 0),
-                );
-            let width = self.tools.width(visit.target, visit.via, k, power);
+            let power = tools.power
+                + usize::from(tools.charge && (visit.via.stealth || cost > 0. && visit.funds > 0));
+            let width = tools.width(visit.target, visit.via, k, power);
             let seen = if visit.target.id == "hq" {
-                self.tools
+                tools
                     .sample_hq(self.hq, width, k, power)
                     .iter()
                     .enumerate()
@@ -295,7 +306,7 @@ impl<'a> Plan<'a> {
                 width as f64
             };
             best = best.max(seen);
-            if !visit.via.direct || !self.tools.grows(visit.target) {
+            if !visit.via.direct || !tools.grows(visit.target) {
                 break;
             }
         }
@@ -473,7 +484,7 @@ impl Seat<'_> {
         if guard.stop {
             return best;
         }
-        let tools = Tools::new(self);
+        let tools = Tools::project(self, guard.purged);
         let mut routes = vec![f64::INFINITY; tools.clicks + 1];
         let Some(zero) = routes.get_mut(path.clicks.saturating_sub(1)) else {
             return best;

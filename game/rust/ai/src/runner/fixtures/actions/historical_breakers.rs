@@ -687,19 +687,23 @@ fn save_the_barrier_answer_before_a_funded_unknown_guard_despite_an_installed_de
 
 #[test]
 fn install_a_fresh_power_balance_only_if_the_old_copy_cannot_close() {
-    for power in [0, 6] {
+    for (breaker, ice, layers, power, buy) in [
+        ("revolver", "guard", 2, 0, true),
+        ("revolver", "guard", 2, 6, false),
+        ("propeller", "pharos", 1, 1, true),
+        ("propeller", "pharos", 1, 3, false),
+    ] {
         let mut p = access_position(json!({
-            "clicks":2, "runner":{"credits":8,"hand":["revolver","sure_gamble"]},
-            "rig":[{"id":"revolver","counters":{"power":power}}],
+            "clicks":2, "runner":{"credits":8,"hand":[breaker,"sure_gamble"]},
+            "rig":[{"id":breaker,"counters":{"power":power}}],
             "servers":[{"id":"remote1","root":["project_atlas"],
-                "ice":vec![json!({"id":"guard","rezzed":true});2]}]
+                "ice":vec![json!({"id":ice,"rezzed":true});layers]}]
         }));
         p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
         p.game.runner.points = p.game.goal - 2;
-        p.opponent =
-            List::from(["guard", "project_atlas", "hedge_fund"].map(|n| (id(n).unwrap(), 3)));
+        p.opponent = List::from([ice, "project_atlas", "hedge_fund"].map(|n| (id(n).unwrap(), 3)));
         let a = p.step();
-        assert_eq!(a.id == id("revolver").ok(), power == 0, "{a:?}");
+        assert_eq!(a.id == id(breaker).ok(), buy, "{a:?}");
         settle(&mut p);
         if p.game.winner.is_none() {
             let a = p.step();

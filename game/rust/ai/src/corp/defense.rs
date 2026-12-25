@@ -397,6 +397,8 @@ pub(super) struct Guard {
     /// This route may consume a finite tool or account. A later
     /// attempt cannot renew that payment without a fresh quote.
     pub single_use: bool,
+    /// This funded route clears virus counters before the breach.
+    pub purged: bool,
     pub no_spend: bool,
     // An install deterrent need not be a mandatory payment. Track the
     // part a Runner could instead pay in cards or in bioroid clicks.
@@ -2323,6 +2325,7 @@ impl Seat<'_> {
         if let Some(pool) = power {
             guard = pool.finish(guard.paid);
         }
+        guard.purged = purged;
         guard.single_use = single_use
             || retries > 0
             || !spent_click_tools.is_empty()

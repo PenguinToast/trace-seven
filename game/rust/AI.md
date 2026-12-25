@@ -282,6 +282,13 @@ per-counter sale and remove the spent copy. A renewable account
 that pays at least the alternative wage even *after* emptying may
 also replace today's wage with a larger withdrawal.
 
+For Hard Skirmish, a once-per-turn payout or the final withdrawal
+from a finite account competes with the same wage. Price the follow-up
+with the activation spent or the account gone. An installed ability
+that pays on success can compete here on an empty approach. Keep its
+actual destination, check the known breach costs, and credit the
+payment only in the successful branch.
+
 * The [Corp](ai/src/corp/horizon/lane.rs) compares two preparations
   of a scoring remote, starting from up to two held agenda profiles
   or a possible next mandatory draw. Quote the other seat's answers
@@ -1342,6 +1349,14 @@ An unrezzed one needs two draws left in R&D. A copy still in HQ offers
 no immediate protection.
 
 ### Corp rez decisions
+
+If paying for a layer purges viruses, carry that result from the
+approach into the Runner's access forecast. Use the remaining counters
+for the first breach and subsequent attacks, including redirects and
+attacks on a second central. The pass branch retains the old stock.
+For the Runner, a fresh non-unique breaker can restore capacity whether
+power pays for strength or for breaking. Check the charges on each
+installed copy before valuing a spare or selecting a power recipient.
 
 The Corp compares [paying and passing](ai/src/corp/defense/investment.rs)
 at the current approach. Both forecasts start with the same visible rig,

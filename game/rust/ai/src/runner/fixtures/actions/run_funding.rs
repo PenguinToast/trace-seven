@@ -3,6 +3,48 @@
 use super::*;
 use trace7_rules::Side::Corp;
 
+#[test]
+fn a_wage_can_collect_the_final_installment_before_playing_a_transaction() {
+    for stored in [3, 6] {
+        let mut p = access_position(json!({
+            "clicks":2, "runner":{"credits":4,"hand":["sure_gamble","inti","inti","inti"]},
+            "rig":[{"id":"telework_contract","counters":{"credit":stored}}]
+        }));
+        p.opponent.insert(id("hedge_fund").unwrap(), 3);
+        assert_eq!(p.step().id, id("telework_contract").ok());
+        settle(&mut p);
+        assert_eq!(p.game.runner.credits, 7);
+        assert_eq!(p.step().id, id("sure_gamble").ok());
+        settle(&mut p);
+        assert_eq!(p.game.runner.credits, 11);
+    }
+}
+
+#[test]
+fn run_income_can_replace_a_wage_only_with_a_known_funded_breach() {
+    for hidden in [false, true] {
+        let mut p = access_position(json!({
+            "clicks":2, "runner":{"credits":4,"hand":["sure_gamble","sure_gamble","sure_gamble"]},
+            "corp":{"discard":[{"id":"hedge_fund","faceup":!hidden}]},
+            "rig":[{"id":"red_team","counters":{"credit":3}},
+                   {"id":"pennyshaver","counters":{"credit":1}}],
+            "servers":[{"id":"hq","ice":["palisade"]},{"id":"rd","ice":["palisade"]}]
+        }));
+        p.opponent.insert(id("hedge_fund").unwrap(), 3);
+        let view = p.observe();
+        let seat = Seat::new(&view, &p.memory, p.context());
+        assert_eq!(seat.earning_run().is_some(), !hidden);
+        if !hidden {
+            assert_eq!(p.step().id, id("red_team").ok());
+            settle(&mut p);
+            assert_eq!(p.game.runner.credits, 7);
+            assert_eq!(p.step().id, id("sure_gamble").ok());
+            settle(&mut p);
+            assert_eq!(p.game.runner.credits, 11);
+        }
+    }
+}
+
 fn defended(site: &str, ice: Value, rig: Value, credits: i16) -> Pilot {
     let mut p = access_position(json!({
         "corp":{"hand":["offworld_office"]},"runner":{"credits":credits},"rig":rig,

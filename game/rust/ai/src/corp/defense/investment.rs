@@ -102,7 +102,8 @@ impl Seat<'_> {
             let win = if run.no_access || run.no_steal {
                 Some(0.)
             } else {
-                self.purchasable_breach_at(site, access).map(|(_, win)| win)
+                self.purchasable_breach_at(site, access, guard.purged)
+                    .map(|(_, win)| win)
             };
             // Give expiring money and live accounts priority over the
             // pool. Remaining account uses and unseen tools can only help

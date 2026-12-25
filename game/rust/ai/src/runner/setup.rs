@@ -293,7 +293,11 @@ impl Seat<'_> {
             // A tagged copy can be trashed with a basic Corp click.
             // Keep a replacement without buying two repeatable tools.
             90
-        } else if self.installed(&card.id) && !a.id.is_some_and(|id| self.stacks_engine(id, d)) {
+        } else if self.installed(&card.id)
+            && !a
+                .id
+                .is_some_and(|id| self.stacks_engine(id, d) || self.refills_breaker(id, d))
+        {
             0
         } else if let Some(priority) = a.id.and_then(|id| self.directive_value(id, false)) {
             priority

@@ -646,15 +646,7 @@ impl Seat<'_> {
                         && !(self.level == ARCHITECT
                             && !print.unique
                             && allocation::grant_fee(d).is_some())
-                        && !(self.level == ARCHITECT
-                            && !print.unique
-                            && d.breaker
-                                .is_some_and(|b| matches!(b.payment, BreakPayment::Power(_)))
-                            && d.install_power().is_some_and(|n| {
-                                self.rig()
-                                    .filter(|q| q.id == p.id)
-                                    .all(|q| q.counters.power < i64::from(n))
-                            }))
+                        && !p.id.is_some_and(|id| self.refills_breaker(id, d))
                         || !allow_swap && self.needs_release(a, print)
                     {
                         return None;

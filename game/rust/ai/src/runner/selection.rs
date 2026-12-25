@@ -7,7 +7,7 @@ use crate::{plans::Plans, runs::VisitGoal};
 pub(crate) struct RunnerChoice {
     pub index: usize,
     pub goal: Option<VisitGoal>,
-    /// Basic run whose exact destination a refunded activation must name.
+    /// Basic run whose exact destination an activation must name.
     pub via: Option<usize>,
 }
 
@@ -279,14 +279,24 @@ impl Seat<'_> {
         // Expand only equivalent ways of paying the first step. A
         // refund is tied to the original destination, never the menu's
         // highest-ranked destination on a different server.
+        let earning_run = std::cell::OnceCell::new();
         for n in 0..lines.len() {
             let parent = lines[n];
             let i = parent.choice.index;
             let paid = self.opponent.is_some();
+            let wage = paid && !parent.finish && self.view.offers[i].kind == "credit";
+            if wage && let Some((first, target)) = *earning_run.get_or_init(|| self.earning_run()) {
+                let mut line = parent.with_step(first);
+                line.improvements += 1;
+                line.uses_bid = false;
+                line.choice.via = Some(target);
+                lines.push(line);
+            }
             for first in [
                 paid.then(|| self.refunded_run(i)).flatten(),
                 paid.then(|| self.better_income(i)).flatten(),
                 paid.then(|| self.withdraw_instead(i)).flatten(),
+                wage.then(|| self.wage_withdrawal(i, true)).flatten(),
                 self.substitute_draw(i),
                 discard
                     .filter(|&(install, _)| install == i && !parent.finish)

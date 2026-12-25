@@ -4,6 +4,27 @@
 use super::*;
 use trace7_rules::cards::BreakTarget;
 
+/// Counters can pay for strength or for the affected subroutines.
+pub(super) fn spends_power(b: trace7_rules::cards::Breaker) -> bool {
+    matches!(b.payment, BreakPayment::Power(_))
+        || matches!(b.pump, trace7_rules::cards::ice::Pump::Power(_))
+}
+
+impl Seat<'_> {
+    /// A second copy with a greater balance may cross a layer the rig
+    /// cannot. The route still has to justify the extra purchase.
+    pub(super) fn refills_breaker(&self, id: PrintId, d: &Definition) -> bool {
+        self.level == ARCHITECT
+            && !id.card().unique
+            && d.breaker.is_some_and(spends_power)
+            && d.install_power().is_some_and(|n| {
+                self.rig()
+                    .filter(|q| q.id == Some(id))
+                    .all(|q| q.counters.power < i64::from(n))
+            })
+    }
+}
+
 /// Use capacity after installation (including any retired tutor).
 pub(super) fn counted_power(id: PrintId, space: i64) -> Option<i64> {
     definition(id)?.ai.iter().find_map(|h| match h {

@@ -219,7 +219,11 @@ impl Seat<'_> {
                     let layer = outer.map_or(Layer::Current, Layer::Outside);
                     self.reveal_risk(room, layer, bank, 0, target)
                 } else {
-                    if !wall.stop && wall.tax <= before.tax && wall.toll <= before.toll {
+                    if !wall.stop
+                        && wall.tax <= before.tax
+                        && wall.toll <= before.toll
+                        && (!wall.purged || before.purged)
+                    {
                         return false;
                     }
                     let funding = &v.offers[first];

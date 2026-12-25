@@ -446,6 +446,12 @@ impl Seat<'_> {
     /// Keep the last installment when emptying the account removes it:
     /// a plan may still depend on the card being installed.
     pub(crate) fn withdraw_instead(&self, basic: usize) -> Option<usize> {
+        self.wage_withdrawal(basic, false)
+    }
+
+    /// Once-per-turn and final installments compete with an ordinary
+    /// wage after pricing the spent activation or removal of the account.
+    pub(super) fn wage_withdrawal(&self, basic: usize, limited: bool) -> Option<usize> {
         let action = &self.view.offers[basic];
         if action.kind != "credit" || action.early_answer || action.secondary {
             return None;
@@ -466,18 +472,20 @@ impl Seat<'_> {
                     return None;
                 }
                 let ability = a.direct_ability()?;
-                if !matches!(ability.cost, Cost::Click(1))
-                    || ability.extra.is_some()
-                    || ability.once
-                {
+                if !matches!(ability.cost, Cost::Click(1)) || ability.extra.is_some() {
                     return None;
                 }
                 let payout = ability.payout?;
                 let p = self.rig().find(|p| a.card.as_deref() == Some(&p.uid))?;
                 let gain = payout.amount(p.counters.credit);
+                let exhausts =
+                    matches!(payout, Payout::FromCounters(_)) && gain == p.counters.credit;
+                if limited != (ability.once || exhausts) {
+                    return None;
+                }
                 let replaces_wage = match payout {
                     Payout::FromCounters(_) => {
-                        gain < p.counters.credit && matches!(ability.effects(), [Effect::Take(2..)])
+                        matches!(ability.effects(), [Effect::Take(2..)])
                     }
                     Payout::TakeAllPlus(_) => self.withdrawal_pays_wage(p),
                     _ => false,

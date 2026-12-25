@@ -41,6 +41,12 @@ pub(super) struct Tools {
 
 impl Tools {
     pub fn new(x: &Seat<'_>) -> Self {
+        Self::project(x, false)
+    }
+
+    /// A single purge changes the starting stock. Later successful
+    /// runs can still grow it, and protected counters survive.
+    pub(super) fn project(x: &Seat<'_>, purged: bool) -> Self {
         let mut t = Self::default();
         let mut clicks = 4;
         let mut access_program = false;
@@ -74,7 +80,7 @@ impl Tools {
             if d.run_abilities().any(|(_, step)| {
                 step.run.target == Target::Rd && step.run.extra_access == Access::Virus
             }) {
-                t.source_virus = t.source_virus.max(p.counters.virus as usize);
+                t.source_virus = t.source_virus.max(x.virus_stock(p, purged) as usize);
                 access_program = true;
             }
         }
@@ -88,8 +94,8 @@ impl Tools {
             t.hq_growth = 0;
         }
         for (i, name) in ["hq", "rd"].into_iter().enumerate() {
-            let mut q = x.central_quota(i == 1, false);
-            q.cards += x.initiator_bonus(name, false) - t.power.min(t.limit) as i64;
+            let mut q = x.central_quota(i == 1, purged);
+            q.cards += x.initiator_bonus(name, purged) - t.power.min(t.limit) as i64;
             t.base[i] = q;
         }
         t.hq_first =

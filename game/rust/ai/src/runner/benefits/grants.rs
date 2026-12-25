@@ -111,7 +111,7 @@ impl Seat<'_> {
                     p.counters.power += 1;
                     p
                 });
-            if charged.strength > tool.strength || matches!(b.payment, BreakPayment::Power(_)) {
+            if charged.strength > tool.strength || rig::spends_power(b) {
                 let opens = site.ice.iter().filter(|ice| ice.rezzed).any(|ice| {
                     let payable = |p: &Seen| self.breaker_price(p, ice).is_some_and(|n| n <= cash);
                     payable(&charged) && !self.rig().any(|p| payable(p))

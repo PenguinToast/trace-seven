@@ -384,11 +384,16 @@ impl Seat<'_> {
         let cash = self
             .runner_funds(self.server(&self.view.run.as_ref()?.server))
             .ordinary;
-        self.purchasable_breach_at(site, cash)
+        self.purchasable_breach_at(site, cash, false)
     }
 
-    pub(super) fn purchasable_breach_at(&self, site: &Server, cash: i64) -> Option<(f64, f64)> {
-        let draws = self.installed_accesses(&site.id) as usize;
+    pub(super) fn purchasable_breach_at(
+        &self,
+        site: &Server,
+        cash: i64,
+        purged: bool,
+    ) -> Option<(f64, f64)> {
+        let draws = self.central_access_width(&site.id, purged).max(0) as usize;
         let fees = self.steal_taxes(site);
         let r = &self.view.runner;
         let payable = |id| {
