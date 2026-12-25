@@ -323,6 +323,7 @@ async fn expiry_closes_directory_previews_and_alias_chat_on_another_replica() {
         Box::pin(async move {
             let mut host = right.member("host").await.socket().await;
             let mut viewer = right.member("viewer").await.socket().await;
+            viewer.empty_lobby().await;
             let room = host
                 .send(
                     "room",
@@ -335,6 +336,7 @@ async fn expiry_closes_directory_previews_and_alias_chat_on_another_replica() {
                     }),
                 )
                 .await;
+            host.next(|f| f["rooms"][0]["id"] == room).await;
             viewer
                 .send("inspect", json!({"room":room,"watch":true}))
                 .await;
@@ -344,6 +346,8 @@ async fn expiry_closes_directory_previews_and_alias_chat_on_another_replica() {
             viewer
                 .send("followSpectators", json!({"room":alias,"watch":true}))
                 .await;
+            let open = viewer.next(|f| f["spectatorRoom"]["id"] == alias).await;
+            assert_eq!(open["spectatorRoom"], json!({"id":alias,"lines":[]}));
             host.clear_pending();
             viewer.clear_pending();
             age(&db, &room, None).await;

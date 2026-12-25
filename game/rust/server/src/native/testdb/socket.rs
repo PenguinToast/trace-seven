@@ -139,6 +139,14 @@ impl Socket {
         })
     }
 
+    /// Hello precedes the first directory read. Before testing a room creation
+    /// push, consume the empty lobby so the new room cannot be included in
+    /// that first snapshot and its unchanged update suppressed.
+    pub async fn empty_lobby(&mut self) {
+        let first = self.next(|v| v["lobby"].is_object()).await;
+        assert_eq!(first["lobby"]["rooms"], json!([]));
+    }
+
     /// Pipeline commands before waiting on either reply.
     pub fn enqueue(&self, op: &str, mut args: Value) -> String {
         let id = nonce();

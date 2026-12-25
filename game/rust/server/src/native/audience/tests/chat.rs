@@ -307,6 +307,7 @@ async fn watch_only_invites_rotate_separately_from_public_and_private_seat_keys(
             let mut c = left.member("host").await.socket().await;
             let mut r = left.member("runner").await.socket().await;
             let mut v = right.member("viewer").await.socket().await;
+            v.empty_lobby().await;
             let room = c.send("room", json!({
                 "format": "starter",
                 "side": "corp",
@@ -438,6 +439,7 @@ async fn a_public_vacancy_never_opens_a_closed_spectator_feed_even_on_rematch() 
             let mut c = left.member("host").await.socket().await;
             let mut r = left.member("runner").await.socket().await;
             let mut v = right.member("viewer").await.socket().await;
+            r.empty_lobby().await;
             let room = c
                 .send(
                     "room",
@@ -482,6 +484,7 @@ async fn a_masked_listing_shares_live_chat_then_revokes_one_perspective_at_a_tim
             let mut r = left.member("opponent").await.socket().await;
             let mut v = right.member("viewer").await.socket().await;
             let mut coach = right.member("coach").await.socket().await;
+            v.empty_lobby().await;
             let room = c
                 .send(
                     "room",
