@@ -56,6 +56,58 @@ class CheckoutMediaTest(unittest.TestCase):
                 checkout(self.repo, self.sha, self.root)
             sync.assert_not_called()
 
+    def test_cross_job_reuse_and_repair_only_fetch_the_missing_or_corrupt_digest(self):
+        volume = self.root / "ssd"
+        cache = volume / "sources-v1"
+        cache.mkdir(parents=True)
+        obsolete = cache / ("a" * 64)
+        obsolete.write_bytes(b"old")
+        unrelated = volume / "v1"
+        unrelated.mkdir()
+        (unrelated / "old").write_bytes(b"old public file")
+        cached = cache / hashlib.sha256(b"night").hexdigest()
+        with patch("source_assets.SourceStore") as store:
+            store.return_value.get.return_value = b"night"
+            checkout(self.repo, self.sha, self.root, volume)
+            store.return_value.get.assert_called_once()
+            self.assertFalse(obsolete.exists())
+            self.assertEqual((unrelated / "old").read_bytes(), b"old public file")
+            self.assertEqual(cached.read_bytes(), b"night")
+            (self.repo / self.art).unlink()
+            store.reset_mock()
+            checkout(self.repo, self.sha, self.root, volume)
+            store.assert_not_called()
+            (self.repo / self.art).unlink()
+            cached.write_bytes(b"wrong")
+            checkout(self.repo, self.sha, self.root, volume)
+            store.return_value.get.assert_called_once()
+            self.assertEqual(cached.read_bytes(), b"night")
+            self.assertEqual((self.repo / self.art).read_bytes(), b"night")
+
+    def test_full_cache_cannot_block_verified_install(self):
+        with patch("source_assets.SourceStore") as store, \
+                patch("source_assets.save_cached", side_effect=OSError("full")):
+            store.return_value.get.return_value = b"night"
+            checkout(self.repo, self.sha, self.root, self.root)
+        self.assertEqual((self.repo / self.art).read_bytes(), b"night")
+
+    def test_cache_link_is_never_read_or_replaced(self):
+        cache = self.root / "sources-v1"
+        cache.mkdir()
+        outside = self.root / "outside"
+        outside.write_bytes(b"night")
+        link = cache / hashlib.sha256(b"night").hexdigest()
+        try:
+            link.symlink_to(outside)
+        except OSError:
+            self.skipTest("Symlinks unavailable")
+        with patch("source_assets.SourceStore") as store:
+            store.return_value.get.return_value = b"night"
+            checkout(self.repo, self.sha, self.root, self.root)
+            store.return_value.get.assert_called_once()
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(outside.read_bytes(), b"night")
+
     def test_git_never_receives_bucket_credentials(self):
         with patch.dict(os.environ, TRACE7_SOURCE_R2="private"), \
                 patch("checkout_media.subprocess.check_output", wraps=subprocess.check_output) as command:

@@ -443,7 +443,7 @@ The Docker build includes only the benchmark helpers and fixtures imported by th
 
 [The CI checkout](deploy/checkout_media.py) checks the revision and [asset lock](assets.lock.json) against Git. The protected build job fetches private originals by SHA-256 with a read-only credential scoped to that step. It verifies every path and records the lock digest before building. The handoff inventory includes both Git-tracked public files and direct sources pinned in the lock. See [source storage](ASSETS.md) for development and recovery.
 
-Private originals use the ephemeral job workspace. The build does not reuse the legacy public Git object cache at `TRACE7_MEDIA_CACHE`. Retain the separate production credentials on the deployment runner. The source credential never enters Docker.
+The build runner reuses raw originals from the 6 GiB SSD mount at `TRACE7_MEDIA_CACHE`. Its `sources-v1/` directory holds SHA-256 objects for the current lock. Jobs on this repository’s build pool can read these files, including non-main jobs. Only the protected main jobs get the R2 reader. Cache misses and corrupt objects fall back to the bucket. Each checkout logs hit and download counts and bytes. Keep production credentials on the deployment runner and all source credentials outside Docker.
 
 The named Buildx builder, `trace7-ssd`, reuses BuildKit state on the mini PC’s SSD across jobs. The home infrastructure project configures cache garbage collection and pins the BuildKit image. CI pushes the tested runtime image to GHCR and skips exporting a second copy of its layers to the Actions cache. Losing the SSD cache requires a cold build and verification of every face. CI never writes a complete tree of expanded SVGs. The lockfile keys the dependency layer.
 

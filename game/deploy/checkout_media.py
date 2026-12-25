@@ -29,14 +29,35 @@ def check_revision(repo, sha):
         raise ValueError("Media sources do not match the expected release commit.")
 
 
-def checkout(repo, sha, temporary):
+def runner_cache(volume, files):
+    """Use only this version's raw object directory on the optional runner volume."""
+    if not volume or not volume.is_absolute():
+        return None
+    try:
+        if not source_assets.regular(volume, directory=True):
+            return None
+        cache = volume / "sources-v1"
+        cache.mkdir(mode=0o700, exist_ok=True)
+        source_assets.regular(cache, directory=True)
+        keep = {record["sha256"] for record in files.values()}
+        # Bound this disposable copy to one release. Older pins remain in R2.
+        for entry in cache.iterdir():
+            if (entry.name not in keep and re.fullmatch("[0-9a-f]{64}", entry.name)
+                    and not entry.is_symlink() and entry.is_file()):
+                entry.unlink()
+        return cache
+    except (OSError, ValueError):
+        print("Runner media cache unavailable. Using the source bucket.")
+        return None
+
+
+def checkout(repo, sha, temporary, volume=None):
     start = time.monotonic()
     check_revision(repo, sha)
     source_assets.check_tracked(repo)
     files = source_assets.read_lock(repo)
-    # An explicit path selection skips developer state and persistent caches.
-    # Private originals stay in the job's ephemeral workspace.
-    fetched = source_assets.sync(repo, paths=set(files))
+    cache = runner_cache(volume, files)
+    fetched = source_assets.sync(repo, cache=cache, paths=set(files))
     source_assets.verify(repo)
 
     # Preserve the handoff format. A directly served file must be pinned by
@@ -50,4 +71,6 @@ def checkout(repo, sha, temporary):
 
 
 if __name__ == "__main__":
-    checkout(Path.cwd(), os.environ["GITHUB_SHA"], Path(os.environ["RUNNER_TEMP"]))
+    volume = os.environ.get("TRACE7_MEDIA_CACHE")
+    checkout(Path.cwd(), os.environ["GITHUB_SHA"], Path(os.environ["RUNNER_TEMP"]),
+             Path(volume) if volume else None)

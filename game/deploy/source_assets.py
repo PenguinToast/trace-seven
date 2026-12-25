@@ -267,7 +267,7 @@ def sync(repo, cache=None, paths=None):
         if before is not None:
             installed[name] = before
         if before == files.get(name):
-            if cache and before and not regular(cache / before["sha256"]):
+            if paths is None and before and not regular(cache / before["sha256"]):
                 save_cached(cache, before, (repo / name).read_bytes())
             continue
         if before is not None and before not in (previous.get(name), pending.get(name)):
@@ -281,6 +281,7 @@ def sync(repo, cache=None, paths=None):
     guard = Lock()
     store = None
     fetched = 0
+    downloaded = reused = reused_bytes = 0
 
     def install(digest, data):
         if fingerprint(data) != files[wanted[digest][0][0]]:
@@ -289,26 +290,44 @@ def sync(repo, cache=None, paths=None):
             atomic(repo / name, data, checkout=True, before=before, container=paths is not None)
 
     def restore(digest):
-        nonlocal store, fetched
+        nonlocal store, fetched, downloaded, reused, reused_bytes
         group = wanted[digest]
         record = files[group[0][0]]
         obj = cache / digest if cache else None
         data = None
-        if obj and regular(obj) and obj.stat().st_size == record["size"]:
-            data = obj.read_bytes()
-        if data is None or fingerprint(data) != record:
+        try:
+            if obj and regular(obj) and obj.stat().st_size == record["size"]:
+                with obj.open("rb") as handle:
+                    data = handle.read(record["size"] + 1)
+        except (OSError, ValueError):
+            if paths is None:
+                raise
+            obj = None
+        if data is not None and fingerprint(data) == record:
+            with guard:
+                reused += 1
+                reused_bytes += len(data)
+        else:
             with guard:
                 if store is None:
                     store = SourceStore()
                 fetched += 1
+                downloaded += record["size"]
             data = store.get(record)
             if obj:
-                save_cached(cache, record, data)
+                try:
+                    save_cached(cache, record, data)
+                except OSError:
+                    # CI can install verified bytes directly even on a full volume.
+                    if paths is None:
+                        raise
         if paths is not None:
             install(digest, data)
 
     parallel(restore, list(wanted))
     if paths is not None:
+        print(f"Source cache reused {reused:,} objects ({reused_bytes:,} bytes), "
+              f"fetched {fetched:,} ({downloaded:,} bytes).")
         return fetched
 
     # Stage every download before touching a developer's files. If a local
