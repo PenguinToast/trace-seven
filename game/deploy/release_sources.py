@@ -1,33 +1,19 @@
 """Read the production image identities before publishing static assets."""
 
-import http.client
-import time
-
 from bundle_image import BundleError, DIGEST
-from push_release import ApiError, DEPLOYMENT, IMAGE_REPOSITORY, INTENT, run_number
+from push_release import DEPLOYMENT, IMAGE_REPOSITORY, INTENT, read_release, run_number
 
 OUTGOING_REPOSITORY = "registry.digitalocean.com/trace-seven-production/netrunner"
 
 
 def release_digests(request, token, run, candidate):
     """Protect the named workload and pending intent even during a corrective rollout."""
-    def read(path):
-        for attempt in range(4):
-            try:
-                return request("GET", path, token)
-            except ApiError as error:
-                if error.status not in (408, 429, 500, 502, 503, 504) or attempt == 3:
-                    raise
-            except (OSError, http.client.HTTPException):
-                if attempt == 3:
-                    raise
-            time.sleep(2 ** attempt)
-
-    intent = read(INTENT)["data"]
+    intent = read_release(request, INTENT, token)["data"]
     intended = run_number(intent["run"])
     if intended > run:
         return []
-    return list(dict.fromkeys([*protected_images(intent, read(DEPLOYMENT), run, candidate), candidate]))
+    workload = read_release(request, DEPLOYMENT, token)
+    return list(dict.fromkeys([*protected_images(intent, workload, run, candidate), candidate]))
 
 
 def protected_images(intent, workload, run, candidate):

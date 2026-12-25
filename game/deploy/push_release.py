@@ -96,15 +96,34 @@ def run_number(value):
     return int(value)
 
 
+def read_release(request, path, token, *, deadline=None):
+    """Retry a transient Kubernetes GET without repeating any release writes."""
+    for attempt in range(4):
+        try:
+            return request("GET", path, token)
+        except ApiError as error:
+            if error.status not in (408, 429, 500, 502, 503, 504) or attempt == 3:
+                raise
+        except (TimeoutError, ConnectionError, ssl.SSLEOFError, http.client.IncompleteRead):
+            if attempt == 3:
+                raise
+        delay = 2 ** attempt
+        if deadline is not None and time.monotonic() + delay >= deadline:
+            raise TimeoutError("No time left to retry the Kubernetes read.")
+        time.sleep(delay)
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError("Timed out waiting to retry the Kubernetes read.")
+
+
 def record(request, token, run, digest, prepare_receipt):
     for _ in range(8):
-        current = request("GET", INTENT, token)
+        current = read_release(request, INTENT, token)
         previous = run_number(current["data"]["run"])
         if previous > run:
             return False
         if previous == run and current["data"]["digest"] != digest:
             raise ValueError("This run already selected a different digest.")
-        workload = request("GET", DEPLOYMENT, token)
+        workload = read_release(request, DEPLOYMENT, token)
         if run_number(workload["metadata"].get("annotations", {}).get("trace7.net/release-run", "0")) > run:
             return False
         native_containers(workload)
@@ -196,15 +215,16 @@ def deploy(*, confirm_ready=False):
             token = mint_token(request, issuer)
             renew_at = now + 420
         if confirm_ready or renew:
-            intent = request("GET", INTENT, token)["data"]
+            intent = read_release(request, INTENT, token, deadline=deadline)["data"]
             selected = run_number(intent["run"])
             if selected > run:
                 return "superseded"
             if selected != run or intent["digest"] != digest:
                 raise ValueError("Recovery receipt differs from the selected release.")
-        result = receipt(request("GET", DEPLOYMENT, token), run, image)
+        workload = read_release(request, DEPLOYMENT, token, deadline=deadline)
+        result = receipt(workload, run, image)
         if confirm_ready and result == "ready":
-            if request("GET", INTENT, token)["data"] != intent:
+            if read_release(request, INTENT, token, deadline=deadline)["data"] != intent:
                 continue
             return "ready" if finish(controls, candidate) else "superseded"
         if result:

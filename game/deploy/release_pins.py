@@ -5,8 +5,8 @@ import os
 
 from gitlab_tags import PINS, Pins
 from media_store import PRIVATE, Store
-from push_release import (ApiError, DEPLOYMENT, INTENT, receipt, release_client, release_image,
-                          run_number)
+from push_release import (ApiError, DEPLOYMENT, INTENT, read_release, receipt, release_client,
+                          release_image, run_number)
 from ready_record import read_record
 
 
@@ -62,7 +62,7 @@ def confirm():
     pins = Pins(os.environ.pop("TRACE7_GITLAB_PUSH_JSON"))
     store = Store(PRIVATE)
     request, token = release_client()
-    intent = request("GET", INTENT, token)["data"]
+    intent = read_release(request, INTENT, token)["data"]
     if run_number(intent["run"]) > run:
         return "superseded"
     if intent != {"run": str(run), "digest": live}:
@@ -70,8 +70,8 @@ def confirm():
     saved, _ = read_record(store)
     if (saved["pending"] is not None
             or saved["ready"] != {"run": run, "digest": live, "commit": os.environ["GITHUB_SHA"]}
-            or receipt(request("GET", DEPLOYMENT, token), run, image) != "ready"
-            or request("GET", INTENT, token)["data"] != intent):
+            or receipt(read_release(request, DEPLOYMENT, token), run, image) != "ready"
+            or read_release(request, INTENT, token)["data"] != intent):
         raise ValueError("Ready receipt or workload differs from pin authority.")
     settle(pins, live, rollback)
     return "verified"

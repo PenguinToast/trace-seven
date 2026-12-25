@@ -209,7 +209,7 @@ class BundleTests(unittest.TestCase):
                 if len(calls) == 1:
                     raise ApiError(status)
                 return control()(method, path, token)
-            with patch("release_sources.time.sleep"):
+            with patch("push_release.time.sleep"):
                 if status == 503:
                     self.assertEqual(release_digests(request, "read", 8, B), [A, B])
                     self.assertEqual(calls.count(INTENT), 2)

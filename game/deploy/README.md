@@ -152,6 +152,18 @@ tests exercise pinned forks and replay cursors across pruned tails.
 
 ## Routine rolling updates
 
+The [release client](push_release.py) retries individual Kubernetes reads
+of the release intent and Deployment during asset publication, promotion,
+Ready confirmation and registry pinning. A connection timeout, interrupted
+response or transient HTTP failure allows up to three retries after 1, 2
+and 4 seconds. Rollout retries use the original deadline. Certificate,
+authorization and validation errors stop the check immediately.
+
+Read retries never reissue a token request, intent patch or receipt write.
+If the game is serving but CI exhausts its attempts, check the selected
+digest and pending receipt before retrying the failed job. The separate
+Ready job must still confirm the live image and intent before retention.
+
 Start the new game and verify its readiness before retiring the previous pod. Preserve the proxy path for established WebSockets and HTTP requests throughout the [application drain](../SERVING.md#changing-replicas-during-play). Readiness alone cannot show that an accepted command reached its player.
 
 From `game/`, run `node rust/checkHosted.mjs` with the current release binaries and PostgreSQL tools. The isolated drill sends SIGTERM with a profile request still uploading and a player's decision crossing the restart notice. It checks the ordered replies, restart close, saved profile and exact receipt replay on the replacement. The [shutdown test](../rust/server/src/native/testdb/hosting/shutdown.rs) separately blocks a transaction while an idle peer reconnects.

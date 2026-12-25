@@ -1,7 +1,8 @@
 import copy
 import os
+import ssl
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from media_store import PRIVATE
 from push_release import (ApiError, DEPLOYMENT, IMAGE_REPOSITORY, INTENT, TOKEN, WorkloadError,
@@ -189,6 +190,53 @@ class ReleaseTests(unittest.TestCase):
                         record(request, "release", 9, DIGEST, Mock(side_effect=result))
                 self.assertEqual([c.args[0] for c in request.call_args_list], ["GET", "GET"])
 
+    def test_handshake_timeout_after_selection_repeats_only_the_read(self):
+        before = {"data": {"run": "8", "digest": OTHER}, "metadata": {"resourceVersion": "1"}}
+        request = Mock(side_effect=[before, ready_deployment(8, OTHER), {},
+                                    TimeoutError("TLS handshake timed out"), ready_deployment()])
+        with (patch("push_release.release_client", return_value=(request, "release")),
+              patch("push_release.time.sleep") as sleep):
+            self.assertEqual(deploy(), "ready")
+        self.assertEqual([c.args[:2] for c in request.call_args_list], [
+            ("GET", INTENT), ("GET", DEPLOYMENT), ("PATCH", INTENT),
+            ("GET", DEPLOYMENT), ("GET", DEPLOYMENT)])
+        sleep.assert_called_once_with(1)
+        self.assertEqual(self.store.writes, 1)
+        self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
+
+    def test_final_read_retry_must_observe_a_superseding_intent(self):
+        selected = {"data": {"run": "9", "digest": DIGEST}}
+        newer = {"data": {"run": "10", "digest": OTHER}}
+        prepare(self.store, CANDIDATE)
+        request = Mock(side_effect=[selected, ready_deployment(), ConnectionResetError(), newer, newer])
+        with (patch("push_release.release_client", return_value=(request, "release")),
+              patch("push_release.time.sleep")):
+            self.assertEqual(deploy(confirm_ready=True), "superseded")
+        self.assertEqual([c.args[1] for c in request.call_args_list],
+                         [INTENT, DEPLOYMENT, INTENT, INTENT, INTENT])
+        self.assertEqual(self.store.value["pending"], CANDIDATE)
+
+    def test_read_retry_respects_deadline_and_certificate_failures(self):
+        for error, now in ((TimeoutError(), 479.5), (ssl.SSLCertVerificationError(), 1)):
+            request = Mock(side_effect=error)
+            with (self.subTest(error=type(error)),
+                  patch("push_release.release_client", return_value=(request, "release")),
+                  patch("push_release.time.monotonic", side_effect=[0, now, now]),
+                  patch("push_release.time.sleep") as sleep, self.assertRaises(type(error))):
+                deploy(confirm_ready=True)
+            request.assert_called_once_with("GET", INTENT, "release")
+            sleep.assert_not_called()
+
+    def test_lost_patch_response_does_not_retry_the_write(self):
+        before = {"data": {"run": "8", "digest": OTHER}, "metadata": {"resourceVersion": "1"}}
+        request = Mock(side_effect=[before, ready_deployment(8, OTHER), TimeoutError()])
+        with (patch("push_release.release_client", return_value=(request, "release")),
+              patch("push_release.time.sleep") as sleep, self.assertRaises(TimeoutError)):
+            deploy()
+        sleep.assert_not_called()
+        self.assertEqual([c.args[0] for c in request.call_args_list], ["GET", "GET", "PATCH"])
+        self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
+
     def test_intent_patch_and_rollout_failures_leave_candidate_pending(self):
         before = {"data": {"run": "8", "digest": OTHER}, "metadata": {"resourceVersion": "1"}}
         for failing in ("PATCH", "GET deployment"):
@@ -203,8 +251,10 @@ class ReleaseTests(unittest.TestCase):
                     if (method, path) == ("PATCH", INTENT) and failing != "PATCH":
                         return {}
                     raise ApiError(503)
-                with patch("push_release.release_client", return_value=(request, "release")), self.assertRaises(ApiError):
+                with (patch("push_release.release_client", return_value=(request, "release")),
+                      patch("push_release.time.sleep") as sleep, self.assertRaises(ApiError)):
                     deploy()
+                self.assertEqual(sleep.call_args_list, [] if failing == "PATCH" else [call(1), call(2), call(4)])
                 self.assertEqual(self.store.value["pending"], CANDIDATE)
                 self.assertIsNone(self.store.value["ready"])
 
@@ -260,7 +310,8 @@ class ReleaseTests(unittest.TestCase):
                         deploy()
             self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
 
-    def test_finalizer_holds_or_yields_when_either_read_disagrees(self):
+    @patch("push_release.time.sleep")
+    def test_finalizer_holds_or_yields_when_either_read_disagrees(self, sleep):
         selected = {"data": {"run": "9", "digest": DIGEST}}
         newer = {"data": {"run": "10", "digest": OTHER}}
         older = {"data": {"run": "8", "digest": OTHER}}
@@ -269,7 +320,8 @@ class ReleaseTests(unittest.TestCase):
         wrong_image["spec"]["template"]["spec"]["containers"][0]["image"] = IMAGE_REPOSITORY + "@" + OTHER
         prepare(self.store, CANDIDATE)
         for sequence, outcome in (([newer], "superseded"), ([older], ValueError), ([wrong], ValueError),
-                                  ([selected, wrong_image], ValueError), ([selected, ApiError(503)], ApiError),
+                                  ([selected, wrong_image], ValueError), ([selected, ApiError(403)], ApiError),
+                                  ([selected] + [ApiError(503)] * 4, ApiError),
                                   ([selected, ready_deployment(), newer, newer], "superseded"),
                                   ([selected, ready_deployment(), wrong, wrong], ValueError)):
             with self.subTest(outcome=outcome, sequence=len(sequence)):
@@ -282,6 +334,7 @@ class ReleaseTests(unittest.TestCase):
                             deploy(confirm_ready=True)
                 self.assertTrue(all(c.args[0] == "GET" for c in request.call_args_list))
                 self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
+        self.assertEqual(sleep.call_args_list, [call(1), call(2), call(4)])
 
     def test_finalizer_requires_availability_and_an_existing_pending_record(self):
         selected = {"data": {"run": "9", "digest": DIGEST}}
