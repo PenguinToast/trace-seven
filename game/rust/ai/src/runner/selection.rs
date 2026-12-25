@@ -7,8 +7,8 @@ use crate::{plans::Plans, runs::VisitGoal};
 pub(crate) struct RunnerChoice {
     pub index: usize,
     pub goal: Option<VisitGoal>,
-    /// Basic run whose exact destination an activation must name.
-    pub via: Option<usize>,
+    /// Index into visible servers for an activation with a chosen destination.
+    pub destination: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -26,7 +26,7 @@ impl Line {
             choice: RunnerChoice {
                 index,
                 goal: None,
-                via: None,
+                destination: None,
             },
             payoff,
             finish: false,
@@ -81,7 +81,19 @@ impl Seat<'_> {
     /// Keep different ways of improving the position until the *after*
     /// states have been priced. Two copies of the highest-ranked attack
     /// should not crowd out the income or installation it would preclude.
-    fn ordinary_lines(&self, lines: &mut Vec<Line>, scores: &[i64], ordinary: usize) {
+    fn ordinary_lines(&self, lines: &mut Vec<Line>, turns: &Precise, ordinary: usize) {
+        let scores = &turns.cents;
+        // Only completed route quotes enter here. A rejected quote has no
+        // arrival; do not turn a refusal or an empty repeat into a cheap run.
+        // Include distinct activations as well as their legal targets. The
+        // most rewarding first breach may spend the only way past the next.
+        for run in &turns.visits {
+            let mut line = Line::start(run.action, run.cents as f64 / 100.);
+            if self.view.offers[run.action].run_targets.len() > 1 {
+                line.choice.destination = Some(run.destination);
+            }
+            lines.push(line);
+        }
         use std::cmp::Reverse;
         let mut best = [None; Objective::Clear as usize + 1];
         for (i, a) in self.view.offers.iter().enumerate() {
@@ -145,6 +157,7 @@ impl Seat<'_> {
         let ordinary = self.route_menu(menu)?;
         let scores = self.menu_scores(menu);
         let bid = |i: usize| scores[i] as f64 / 100.;
+        let turns = menu.runner.precise.get()?;
         let mut lines = vec![Line::start(ordinary, bid(ordinary))];
         // A gated search which exposes only a first action has established
         // a preference over the ordinary bid, not over other searches.
@@ -189,7 +202,7 @@ impl Seat<'_> {
         }
         // The probe already compares decline with the funded follow-up
         // after a rez. Preserve that quote when other plans compete.
-        if let Some(p) = self.rez_pressure(menu) {
+        for p in self.rez_probes(menu) {
             nominate(Some(p.action), p.value / 100., false);
         }
         for i in [
@@ -226,7 +239,7 @@ impl Seat<'_> {
             self.facedown_offer(),
             self.replay_pick(),
             self.economy_search(),
-            self.draw_before_play(menu),
+            self.draw_before_attack(menu),
             self.efficient_draw(ordinary),
             self.wider_breach(ordinary),
             self.fund_trash_run(&self.view.offers[ordinary]),
@@ -267,7 +280,7 @@ impl Seat<'_> {
             }
         }
         if !lines.iter().any(|l| l.finish) {
-            self.ordinary_lines(&mut lines, scores, ordinary);
+            self.ordinary_lines(&mut lines, turns, ordinary);
         }
         let discard = self.discard_purchase().and_then(|install| {
             self.view
@@ -279,6 +292,10 @@ impl Seat<'_> {
         // Expand only equivalent ways of paying the first step. A
         // refund is tied to the original destination, never the menu's
         // highest-ranked destination on a different server.
+        let destination = |i: usize| {
+            let site = self.view.offers[i].server.as_deref()?;
+            self.view.servers.iter().position(|s| s.id == site)
+        };
         let earning_run = std::cell::OnceCell::new();
         for n in 0..lines.len() {
             let parent = lines[n];
@@ -289,7 +306,7 @@ impl Seat<'_> {
                 let mut line = parent.with_step(first);
                 line.improvements += 1;
                 line.uses_bid = false;
-                line.choice.via = Some(target);
+                line.choice.destination = destination(target);
                 lines.push(line);
             }
             for first in [
@@ -311,7 +328,7 @@ impl Seat<'_> {
                 let mut line = parent.with_step(first);
                 line.improvements += 1;
                 if self.view.offers[i].kind == "run" {
-                    line.choice.via = Some(i);
+                    line.choice.destination = destination(i);
                 }
                 lines.push(line);
             }
@@ -320,38 +337,73 @@ impl Seat<'_> {
         // Reprice only once per action and target. For identical first
         // steps retain the most valuable *voluntary* continuation.
         lines.sort_by(|a, b| {
-            (a.choice.index, a.choice.via)
-                .cmp(&(b.choice.index, b.choice.via))
+            (a.choice.index, a.choice.destination)
+                .cmp(&(b.choice.index, b.choice.destination))
                 .then(b.finish.cmp(&a.finish))
                 .then(b.payoff.total_cmp(&a.payoff))
                 .then(b.improvements.cmp(&a.improvements))
                 .then(b.choice.goal.is_some().cmp(&a.choice.goal.is_some()))
                 .then(b.uses_bid.cmp(&a.uses_bid))
         });
-        lines.dedup_by_key(|l| (l.choice.index, l.choice.via));
+        lines.dedup_by_key(|l| (l.choice.index, l.choice.destination));
         let mut plans = Plans::default();
+        // Include every financed attack before looking for spare clicks.
+        for l in &lines {
+            if !l.finish && l.uses_bid && l.choice.destination.is_none() {
+                self.finance_install(l.choice.index, l.payoff, &mut attacks);
+            }
+        }
         for (slot, l) in lines.iter().enumerate() {
+            let action = l.choice.index;
             let site = l
                 .choice
-                .via
-                .and_then(|i| self.view.offers[i].server.as_deref());
-            let value = self
-                .runner_forecast(l.choice.index, l.payoff, site, l.uses_bid)
-                .improved(l.improvements)
-                .win(
-                    l.finish
-                        && site
-                            .or(self.view.offers[l.choice.index].server.as_deref())
-                            .is_none_or(|name| {
-                                self.installation_finish(
-                                    self.server(name),
-                                    self.view.offers[l.choice.index].id,
-                                ) != Some(false)
-                            }),
+                .destination
+                .map(|i| self.view.servers[i].id.as_str());
+            let visit = turns.visits.iter().find(|r| {
+                r.action == action
+                    && l.choice
+                        .destination
+                        .map_or(r.cents == scores[action], |d| d == r.destination)
+            });
+            let value = if let Some(r) = visit {
+                self.arrival_value(
+                    &self.view.offers[action],
+                    &r.arrival,
+                    crate::plans::Value::new(l.payoff),
+                    l.uses_bid,
+                    0,
+                )
+            } else {
+                self.runner_forecast(action, l.payoff, site, l.uses_bid)
+            }
+            .improved(l.improvements)
+            .win(
+                l.finish
+                    && site
+                        .or(self.view.offers[l.choice.index].server.as_deref())
+                        .is_none_or(|name| {
+                            self.installation_finish(
+                                self.server(name),
+                                self.view.offers[l.choice.index].id,
+                            ) != Some(false)
+                        }),
+            );
+            let immediate = visit.map_or_else(|| bid(action), |r| r.cents as f64 / 100.);
+            plans.add(slot, value.immediate(immediate));
+            // A dedicated line can already have committed every later
+            // click. Only reverse an ordinary play and a spare refill.
+            if !l.finish
+                && l.uses_bid
+                && l.improvements == 0
+                && site.is_none()
+                && l.choice.goal.is_none()
+                && !attacks.0.iter().any(|p| p.first == action)
+                && let Some(draw) = self.draw_on_spare_click(action, menu)
+            {
+                plans.add(
+                    lines.len() + draw,
+                    value.follow(None).improved(1).immediate(bid(draw)),
                 );
-            plans.add(slot, value.immediate(bid(l.choice.index)));
-            if !l.finish && l.uses_bid && site.is_none() {
-                self.finance_install(l.choice.index, l.payoff, &mut attacks);
             }
         }
         // Setup lines are already priced at arrival, including the
@@ -405,7 +457,7 @@ impl Seat<'_> {
             RunnerChoice {
                 index,
                 goal: None,
-                via: None,
+                destination: None,
             },
             parameter,
         ))

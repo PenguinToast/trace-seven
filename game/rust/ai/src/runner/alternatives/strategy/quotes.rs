@@ -72,6 +72,7 @@ impl Contest {
             until: (s.view.corp.deck as usize).min(3),
             concealed: site.ice.iter().any(|p| p.print().is_none()),
             known_prize: false,
+            rez: None,
             wins_score: false,
             bands: Vec::new(),
         };
@@ -228,7 +229,12 @@ pub(super) fn guards(
             let time = 3 * t as i64;
             (s.corp_reply_at(v.corp.credits, time, t).bank(time) >= cost).then_some((true, 0))
         });
-        guards.push(Guard { ice, copies: 0, by });
+        guards.push(Guard {
+            ice,
+            copies: 0,
+            by,
+            installed: Some(cost),
+        });
     }
     for &(id, count) in hidden {
         if covered.is_some() || id.card().kind != Kind::Ice {
@@ -261,6 +267,7 @@ pub(super) fn guards(
             ice,
             copies: count,
             by,
+            installed: None,
         });
     }
     Some(guards)
@@ -329,58 +336,10 @@ impl Lane {
         let permanent = s.breach_bonus(&site.id, false);
         let width = (1 + permanent).clamp(1, 4) as usize;
         let rd = site.id == "rd";
-        let mut virus = 0;
-        let mut next_hq = 0;
-        let mut once = if site.id == "hq" {
-            (s.breach_bonus("hq", true) - permanent).max(0) as usize
-        } else {
-            0
-        };
-        let mut next_rd = 0;
-        if rd || site.id == "hq" {
-            for p in s.rig().filter(|p| !p.suppressed) {
-                let Some(id) = p.print() else {
-                    continue;
-                };
-                let limit = central::access_limit(id, true);
-                if rd && limit > 0 && central::access_limit(id, false) == 0 {
-                    once += limit.min(p.counters.power) as usize;
-                }
-                if !rd && central::charges_rd_on_hq(id) && p.counters.power < limit {
-                    next_rd += 1;
-                }
-                // A passive count or an unconditional one-click run.
-                // Use just one source: an activation cannot borrow the
-                // virus balances of other programs in the rig.
-                let when = if rd {
-                    Event::RdAccessCount
-                } else {
-                    Event::HqAccessCount
-                };
-                if central::grows_on_return(id, &site.id)
-                    && (central::grows_access(id, when)
-                        || rules(p).is_some_and(|d| {
-                            d.run_abilities().any(|(a, step)| {
-                                step.run.extra_access == Access::Virus
-                                    && matches!(a.cost, Cost::Click(1))
-                                    && a.extra.is_none()
-                                    && a.requirement.is_none()
-                                    && !a.once
-                            })
-                        }))
-                {
-                    virus = virus.max(p.counters.virus as usize);
-                    if rd {
-                        next_rd = 1;
-                    } else {
-                        next_hq = 1;
-                    }
-                }
-            }
-        }
+        let growth = s.return_access(&site.id);
         let passage = crate::accounts::run_charge(pass.credits, s.view.corp.bad_pub);
         Some(Self {
-            once,
+            growth,
             tagged: if rd || site.id == "hq" {
                 usize::from(s.tagged_access_bonus())
             } else {
@@ -391,9 +350,6 @@ impl Lane {
             } else {
                 0
             },
-            virus,
-            next_hq,
-            next_rd,
             income: s.successful_run_income(&site.id),
             width,
             cost: entry + passage.pool,

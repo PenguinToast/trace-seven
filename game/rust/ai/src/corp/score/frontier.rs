@@ -64,6 +64,7 @@ impl<'a> Frontier<'a> {
 /// A single-run estimate against either central or an unsurrendered
 /// prize. Reuse the guard quote for lines that leave the same budget.
 struct Replies {
+    rooms: horizon::RoomPrices,
     guards: Vec<(usize, i64, defense::Guard)>,
     paid_rd: Vec<(i64, f64)>,
     rd: Option<Exposure>,
@@ -170,7 +171,12 @@ impl Seat<'_> {
         worst
     }
 
-    fn after_score(&self, line: &Line<'_>, replies: &mut Replies) -> Option<(f64, schedule::Bank)> {
+    fn after_score(
+        &self,
+        line: &Line<'_>,
+        replies: &mut Replies,
+        draws: &std::cell::OnceCell<Vec<(Seen, f64)>>,
+    ) -> Option<(f64, f64, schedule::Bank)> {
         let hq = line.hq?;
         if line.recycle != 0 {
             return None;
@@ -203,49 +209,8 @@ impl Seat<'_> {
                 0.
             }
         };
-        let mut best =
-            stake(bank.points, limit) - self.reply_after_score(replies, bank, hq, &[line.target]);
-        if bank.clicks <= 0 {
-            return Some((best, bank));
-        }
-        // Spending a placement to finish early can buy time to empty
-        // HQ into the vacated scoring room and advance the next prize.
-        if let Some(site) = self
-            .view
-            .servers
-            .iter()
-            .find(|s| !s.ice.is_empty() && s.root.iter().any(|p| p.uid == line.target))
-        {
-            for p in self.hand.iter().filter(|p| schedule::regular(p)).take(6) {
-                let early = schedule::Advances::early(left(p), 0);
-                if bank.clicks <= early || bank.deck <= schedule::mandatory_draw(p) {
-                    continue;
-                }
-                let reserve = bank.credits + bank.clicks - 1 - 2 * early;
-                if reserve < 0 {
-                    continue;
-                }
-                let wall = self.scoring_guard(site, self.guard(site, reserve), reserve);
-                if reserve - wall.paid < left(p) - early
-                    || self.can_contest(site, p.id?, wall)
-                {
-                    continue;
-                }
-                let defended = schedule::Bank {
-                    credits: reserve - wall.paid,
-                    clicks: 0,
-                    ..bank
-                };
-                let loss = self.reply_after_score(
-                    replies,
-                    defended,
-                    hq.saturating_sub(1),
-                    &[line.target, &p.uid],
-                );
-                let points = f64::from(printed(p)?.points?);
-                best = best.max(0.5 * points - loss);
-            }
-        }
+        let held_loss = self.reply_after_score(replies, bank, hq, &[line.target]);
+        let mut best = stake(bank.points, limit) - held_loss;
         // Consider basic follow-ups only. Spent counters, installs
         // without a legal quote, and guessed draws cannot be reused.
         for (p, fresh) in staged()
@@ -308,7 +273,87 @@ impl Seat<'_> {
             let pressure = stake(next.points, limit || self.threatens_limit(p));
             best = best.max((next.points - bank.points) as f64 * 0.8 + pressure - loss);
         }
-        Some((best, bank))
+        // Compare spending the *remaining* money on a distinct held
+        // prize with keeping it in HQ and with any immediate second
+        // score. Existing vacant rooms are alternatives, not extra
+        // awards. Only freeing a better room adds value to a lone bid.
+        // If a hand alone contains the whole finish, consider all
+        // its orders together. Chasing the largest *next* prize can
+        // strand the last one before R&D runs out.
+        if line.installing
+            && self
+                .hand
+                .iter()
+                .filter(|p| p.uid != line.target && schedule::regular(p))
+                .filter_map(|p| prizes::award(p.id?, trace7_rules::Side::Corp, false))
+                .sum::<usize>() as i64
+                >= bank.goal - bank.points
+        {
+            return Some((best, 0., bank));
+        }
+        let mut room_values = |next: &Seen, draw: bool| {
+            let mut prepared = best;
+            let mut opened = best;
+            for (i, site) in self.view.servers.iter().enumerate() {
+                let vacated = site.root.iter().any(|p| p.uid == line.target);
+                if !remote(site)
+                    || site.ice.is_empty()
+                    || !site.ice.iter().all(horizon::reusable)
+                    || (!vacated && !install::vacant(site))
+                {
+                    continue;
+                }
+                let Some((w, rez, value)) =
+                    self.reuse_after_score(i, next, draw, bank, &mut replies.rooms)
+                else {
+                    continue;
+                };
+                let budget = schedule::Bank {
+                    credits: w.at_install - rez,
+                    clicks: 0,
+                    ..bank
+                };
+                let size = hq.saturating_sub(usize::from(!draw));
+                let mut loss =
+                    self.reply_after_score(replies, budget, size, &[line.target, &next.uid]);
+                if w.install > 0 {
+                    // Before installation the original HQ or R&D
+                    // still offers the prize to the Runner.
+                    loss = loss.max(held_loss);
+                }
+                let bid = value - loss;
+                if vacated {
+                    opened = opened.max(bid);
+                } else {
+                    prepared = prepared.max(bid);
+                }
+            }
+            (opened.max(prepared), prepared)
+        };
+        let mut hand = self
+            .hand
+            .iter()
+            .filter(|p| agenda(*p) && p.uid != line.target)
+            .take(6)
+            .peekable();
+        let (mut value, mut alternative) = (best, best);
+        if hand.peek().is_some() {
+            for next in hand {
+                let (all, already) = room_values(next, false);
+                value = value.max(all);
+                alternative = alternative.max(already);
+            }
+        } else if self.own.is_some() && bank.deck >= 2 {
+            // The next draw is one card. Choose the best room *after*
+            // seeing it. Charge no premium when an equally funded
+            // vacant room provides that opportunity already.
+            for (next, chance) in draws.get_or_init(|| self.lane_draws().unwrap_or_default()) {
+                let (all, already) = room_values(next, true);
+                value += chance * (all - best);
+                alternative += chance * (already - best);
+            }
+        }
+        Some((value, (value - alternative).max(0.), bank))
     }
 
     pub(in crate::corp) fn competing_scores(&self) -> Vec<(Line<'_>, Award)> {
@@ -336,10 +381,17 @@ impl Seat<'_> {
             .iter()
             .flat_map(|s| &s.root)
             .any(|p| !p.suppressed && p.id.is_some_and(remotes::grants_install));
-        if first.wins || frontier.0.is_empty() || changes_board {
+        let opens = self
+            .view
+            .servers
+            .iter()
+            .any(|s| !s.ice.is_empty() && s.root.iter().any(|p| p.uid == first.target))
+            && (self.hand.iter().any(agenda) || self.own.is_some() && self.view.corp.deck >= 2);
+        if first.wins || frontier.0.is_empty() && !opens || changes_board {
             return vec![(first, base)];
         }
         let mut replies = Replies {
+            rooms: Default::default(),
             guards: Vec::new(),
             paid_rd: Vec::new(),
             rd: self.sample_rd(
@@ -349,15 +401,21 @@ impl Seat<'_> {
                 |id| prizes::prize(id, false),
             ),
         };
-        let Some((prior, bank)) = self.after_score(&first, &mut replies) else {
+        let draws = std::cell::OnceCell::new();
+        let Some((prior, marginal, bank)) = self.after_score(&first, &mut replies, &draws) else {
             return vec![(first, base)];
+        };
+        let base = if marginal > 0. {
+            base.contest(marginal)
+        } else {
+            base
         };
         let mut lines = vec![(first, base, bank)];
         for line in frontier.0 {
-            let Some((result, bank)) = self.after_score(&line, &mut replies) else {
+            let Some((result, _, bank)) = self.after_score(&line, &mut replies, &draws) else {
                 continue;
             };
-            let value = award(&line).contest(result - prior);
+            let value = award(&line).contest(result - prior + marginal);
             lines.push((line, value, bank));
         }
         lines.sort_by(|(l, a, _), (r, b, _)| {

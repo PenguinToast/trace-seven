@@ -139,6 +139,36 @@ fn belief_about_hidden_ice_tracks_rez_money_and_faceup_archives_only() {
 }
 
 #[test]
+fn price_the_last_card_against_possible_damage_not_a_known_pool_of_stops() {
+    for hit in ["karuna", "kakugo", "anemone"] {
+        let mut g = board(serde_json::json!({
+            "id":"short-approach","side":"runner","clicks":2,
+            "target":{"kind":"steal","card":"offworld_office"},
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":8,
+                "hand":["hedge_fund"],"deck":["offworld_office"],
+                "discard":[{"id":hit,"faceup":false}]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":12,
+                "hand":["sure_gamble","sure_gamble"]},
+            "rig":["cleaver"],
+            "servers":[{"id":"rd","ice":[{"id":"palisade","rezzed":false}]}]
+        }));
+        let list = List::from([(id("palisade").unwrap(), 1), (id(hit).unwrap(), 1)]);
+        let price = |g: &Game, grip| {
+            let v = g.observe(Runner, &g.actions()).unwrap();
+            let mut memory = Memory::default();
+            memory.knowledge.observe(&v, ARCHITECT, true);
+            let s = Seat::new(&v, &memory, listed(&list));
+            s.approach_cost("rd", s.server("rd").ice.iter(), 12, grip, 0, None)
+                .unwrap()
+                .risk
+        };
+        assert!(price(&g, 1) > price(&g, 2), "{hit}");
+        g.corp.discard[0].faceup = true;
+        assert_eq!(price(&g, 1), price(&g, 2), "{hit}");
+    }
+}
+
+#[test]
 fn the_last_two_clicks_clear_both_tags_before_drawing() {
     let mut g = board(serde_json::json!({
         "id":"last-chance","side":"runner","clicks":2,

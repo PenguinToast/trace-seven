@@ -37,6 +37,19 @@ pub(super) struct Arrival {
 }
 
 impl Seat<'_> {
+    /// Apply the same installation to a direct play, financed setup,
+    /// or the alternative order of a play and its refill. The caller
+    /// has already spent the play action and removed the copy from grip.
+    pub(super) fn install_into(&self, a: &Offer, id: PrintId, after: &mut Wallet) -> Seen {
+        after.cash -= self.install_debit(a, id);
+        after.grip -= self.install_damage(id);
+        let mut tool = self.project_install(id, self.server("rd"), None);
+        if crate::intent::site_bound(id) {
+            tool.marked_server = self.best_designation(id, None);
+        }
+        tool
+    }
+
     pub(crate) fn runner_forecast(
         &self,
         index: usize,
@@ -70,7 +83,6 @@ impl Seat<'_> {
         let mut consumed = Vec::new();
         let mut installed = None;
         let exposed = self.exposed_to_response();
-        let threat = r.points.max(self.view.corp.points);
         let filtered =
             a.kind == "ability" && a.direct_ability().is_some_and(draw_priority::filters_draw);
         let mut draw_charge = false;
@@ -174,13 +186,7 @@ impl Seat<'_> {
                 })
                 && !self.needs_release(a, id.card())
             {
-                after.cash -= self.install_debit(a, id);
-                after.grip -= self.install_damage(id);
-                let mut tool = self.project_install(id, self.server("rd"), None);
-                if crate::intent::site_bound(id) {
-                    tool.marked_server = self.best_designation(id, None);
-                }
-                installed = Some(tool);
+                installed = Some(self.install_into(a, id, &mut after));
             } else if a.kind == "ability" && self.mill_action(a).is_some() {
                 after.cash -= cost(a);
             } else if let Some(step) = self.step(a) {
@@ -214,12 +220,10 @@ impl Seat<'_> {
             after.grip = r.limit;
         }
         self.price_projection(after, None, &consumed, installed.as_ref(), |next, race| {
-            let loss = after.grip < 0
-                || next.concedes_known_score(after, None)
-                || !next.reply_reachable(after, drawn, returned, exposed, threat, a.kind == "draw");
+            let loss = !next.safe_development(after, drawn, returned, exposed, a.kind == "draw");
             value
                 .loss(loss)
-                .contest(self.portfolio_delta(next, after, drawn, None, race))
+                .contest(self.portfolio_delta(next, after, drawn, None, race, false))
                 // A triggered install, event or ability can move a card
                 // between Corp piles. Re-observe before claiming that card.
                 .follow(next.known_finish(
@@ -393,6 +397,7 @@ impl Seat<'_> {
                 drawn,
                 Some((visit, claimed.is_some_and(|(_, n)| n > 0))),
                 race,
+                uses_bid,
             );
             if drawn > 0
                 && visit.certain
@@ -409,7 +414,7 @@ impl Seat<'_> {
                 stopped.tags += entry_tags;
                 let remaining = |rig: &Seat<'_>| {
                     let missed = self.contest_delta(rig, stopped, None);
-                    self.portfolio_delta(rig, stopped, setup_draw, None, missed)
+                    self.portfolio_delta(rig, stopped, setup_draw, None, missed, false)
                 };
                 let backup = if visit.replacement.is_some() || consumed.len() > prior_count {
                     self.with_rig(
@@ -429,6 +434,22 @@ impl Seat<'_> {
                 .contest(prior + options)
                 .follow(finish)
         })
+    }
+
+    /// Use the wallet after *all* committed actions when testing a
+    /// development sequence against scoring and damage replies.
+    pub(super) fn safe_development(
+        &self,
+        after: Wallet,
+        drawn: i64,
+        returned: i64,
+        exposed: bool,
+        basic: bool,
+    ) -> bool {
+        let threat = self.view.runner.points.max(self.view.corp.points);
+        after.grip >= 0
+            && !self.concedes_known_score(after, None)
+            && self.reply_reachable(after, drawn, returned, exposed, threat, basic)
     }
 
     /// Saving for damage is not a defense against a winning score.

@@ -7,7 +7,7 @@ mod goals;
 mod pairs;
 mod visits;
 
-const PAYABLE_HIT: f64 = 1390.;
+pub(super) const PAYABLE_HIT: f64 = 1390.;
 
 /// Only early receipts can fund the steal. Both early and end-of-run
 /// receipts matter when deciding whether a speculative trip drains the bank.

@@ -160,6 +160,16 @@ struct Precise {
     cents: Vec<i64>,
     /// Offers valued as routes rather than by their ordinary action rank.
     routes: Vec<usize>,
+    // A bid can be negative even though the run is executable. Keep the
+    // wallet for each actual destination until the turn comparison.
+    visits: Vec<RunBid>,
+}
+
+struct RunBid {
+    action: usize,
+    destination: usize,
+    cents: i64,
+    arrival: alternatives::Arrival,
 }
 
 fn route_rank(cents: i64) -> i64 {
@@ -1457,6 +1467,7 @@ impl Seat<'_> {
             }
         }
         let mut penalty = 0;
+        let mut thin_grip = 0;
         let mut paid_clicks = 0;
         let mut drained = 0;
         let mut encounter_income = 0;
@@ -1642,7 +1653,11 @@ impl Seat<'_> {
                     penalty += if coverage >= 2 { 40 } else { 90 };
                 }
                 if bank >= 4 && grip < 2 {
-                    penalty += 300;
+                    if self.level == ARCHITECT && budget >= 4 && self.opponent.is_some() {
+                        thin_grip += 1;
+                    } else {
+                        penalty += 300;
+                    }
                 }
                 continue;
             }
@@ -2239,6 +2254,9 @@ impl Seat<'_> {
             }
         }
         let traces = traces.flatten();
+        if thin_grip > 0 {
+            penalty += (300. * self.hidden_grip_risk(thin_grip)).round() as i64;
+        }
         if paid_clicks > 0 {
             let cash = approach.map_or(0, |a| a.cash.min(budget));
             penalty += (120. * self.break_click_price(cash, paid_clicks)).round() as i64;
@@ -3107,7 +3125,19 @@ impl Seat<'_> {
         // can pay even on failure. Neither can fund the current breach.
         let end_income = plan.map_or(0, |p| i64::from(p.gain_after))
             + routes::gain_on(via, trace7_rules::Event::OwnRunEnded);
+        // A known miss can still load a counter for a wider return.
+        // Preserve the physical arrival through the remaining safety
+        // checks. The turn planner must fund a second attack to use it.
+        let builds_access = value <= 0
+            && forecast_access
+            && succeeds
+            && after.clicks > 0
+            && self.opponent.is_some()
+            && self.level == ARCHITECT
+            && matches!(name, "hq" | "rd")
+            && self.return_access(name).grows();
         if value <= 0
+            && !builds_access
             && denial == 0
             && drain.is_none()
             && !cross_access

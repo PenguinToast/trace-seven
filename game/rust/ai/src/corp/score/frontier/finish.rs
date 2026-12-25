@@ -5,18 +5,7 @@
 use super::*;
 use crate::plans::{Position, chain};
 
-fn reusable(ice: &Seen) -> bool {
-    let Some(id) = ice.id else { return false };
-    let Some(d) = definition(id) else {
-        return false;
-    };
-    d.ice.is_some_and(|i| i.lose_rows.is_none())
-        && !ice.forecast_rows(None).iter().any(|r| r.effect.self_trash)
-        && !d.triggers.iter().any(|trigger| {
-            trace7_rules::cards::effects(id, trigger.on)
-                .any(|e| matches!(e, Effect::DerezSelf | Effect::TrashSelf))
-        })
-}
+use horizon::reusable;
 
 impl Seat<'_> {
     pub(super) fn compare_score_finishes(&self, lines: &mut [(Line<'_>, Award, schedule::Bank)]) {

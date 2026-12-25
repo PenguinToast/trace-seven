@@ -365,6 +365,7 @@ impl Seat<'_> {
             self.funded_lane(first, lane.room)?,
             self.funded_lane(lane.alternative, lane.room)?,
         ];
+        let draws = std::cell::OnceCell::new();
         let mut net = [0_f64; 2];
         for (target, chance) in lane
             .held
@@ -380,7 +381,8 @@ impl Seat<'_> {
             );
             let mut prior = None;
             for (i, (start, rez)) in lines.into_iter().enumerate() {
-                let Some((_, w)) = self.lane_window(start, rez, target, draw, Funding::default())
+                let Some((after, w)) =
+                    self.lane_window(start, rez, target, draw, Funding::default())
                 else {
                     // An exposed prize can still score if no probe
                     // forces the rez, or after funding one more turn.
@@ -390,7 +392,7 @@ impl Seat<'_> {
                     }
                     continue;
                 };
-                if !draw && net[i] >= gain / w.score as f64 {
+                if !draw && after.points >= after.goal && net[i] >= gain / w.score as f64 {
                     continue;
                 }
                 let key = (start.layer.and_then(|p| p.id), rez, w.install, w.exposed);
@@ -410,6 +412,27 @@ impl Seat<'_> {
                 let removed = (w.install == 0).then_some(target).or(start.layer);
                 if value <= 0. || i == 1 && self.opens_central(w.at_install - rez, removed) {
                     continue;
+                }
+                let mut value = value;
+                if !draw
+                    && after.points < after.goal
+                    && start.room.ice.iter().chain(start.layer).all(reusable)
+                {
+                    let next = self
+                        .hand
+                        .iter()
+                        .filter(|p| p.uid != target.uid && comparable(p))
+                        .min_by_key(|p| (p.id == target.id, left(p)));
+                    let repeat = reuse::Repeat {
+                        bank: after,
+                        turn: w.score,
+                        unpaid: 0,
+                        receipts: [0; 4],
+                        risk,
+                    };
+                    value += self.next_room_value(next, &draws, repeat, |next, turn, exposed| {
+                        self.lane_reply(start, rez, turn, next, exposed, Commitment::default())
+                    });
                 }
                 net[i] = if draw {
                     net[i] + chance * value
@@ -467,7 +490,7 @@ impl Seat<'_> {
         })
     }
 
-    pub(super) fn lane_draws(&self) -> Option<Vec<(Seen, f64)>> {
+    pub(in crate::corp) fn lane_draws(&self) -> Option<Vec<(Seen, f64)>> {
         let pool = self.remaining_corp_deck()?;
         let top = self.memory.knowledge.top();
         let mut draws: Vec<_> = pool

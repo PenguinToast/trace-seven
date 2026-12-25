@@ -89,7 +89,83 @@ fn returns_event(d: &Definition) -> bool {
         })
 }
 
+/// Reusable width on a return visit and counters earned by the
+/// current one. Stored power can fund only one attack.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) struct ReturnAccess {
+    pub once: usize,
+    pub virus: usize,
+    pub next_hq: usize,
+    pub next_rd: usize,
+}
+
+impl ReturnAccess {
+    pub(super) fn grows(self) -> bool {
+        self.next_hq > 0 || self.next_rd > 0
+    }
+}
+
 impl Seat<'_> {
+    pub(super) fn return_access(&self, site: &str) -> ReturnAccess {
+        let permanent = self.breach_bonus(site, false);
+        let rd = site == "rd";
+        let mut virus = 0;
+        let mut next_hq = 0;
+        let mut once = if site == "hq" {
+            (self.breach_bonus("hq", true) - permanent).max(0) as usize
+        } else {
+            0
+        };
+        let mut next_rd = 0;
+        if rd || site == "hq" {
+            for p in self.rig().filter(|p| !p.suppressed) {
+                let Some(id) = p.print() else {
+                    continue;
+                };
+                let limit = access_limit(id, true);
+                if rd && limit > 0 && access_limit(id, false) == 0 {
+                    once += limit.min(p.counters.power) as usize;
+                }
+                if !rd && charges_rd_on_hq(id) && p.counters.power < limit {
+                    next_rd += 1;
+                }
+                // A passive count or an unconditional one-click run.
+                // Use just one source: an activation cannot borrow the
+                // virus balances of other programs in the rig.
+                let when = if rd {
+                    Event::RdAccessCount
+                } else {
+                    Event::HqAccessCount
+                };
+                if grows_on_return(id, site)
+                    && (grows_access(id, when)
+                        || rules(p).is_some_and(|d| {
+                            d.run_abilities().any(|(a, step)| {
+                                step.run.extra_access == Access::Virus
+                                    && matches!(a.cost, Cost::Click(1))
+                                    && a.extra.is_none()
+                                    && a.requirement.is_none()
+                                    && !a.once
+                            })
+                        }))
+                {
+                    virus = virus.max(p.counters.virus as usize);
+                    if rd {
+                        next_rd = 1;
+                    } else {
+                        next_hq = 1;
+                    }
+                }
+            }
+        }
+        ReturnAccess {
+            once,
+            virus,
+            next_hq,
+            next_rd,
+        }
+    }
+
     /// The same power bank can widen either central breach, once.
     pub(crate) fn discretionary_access(&self) -> i64 {
         self.rig()

@@ -197,6 +197,81 @@ fn reinvest_a_costlier_score_only_if_the_remaining_prizes_fit_before_exhaustion(
 }
 
 #[test]
+fn reinvest_before_all_seven_points_are_visible() {
+    let mut t = Office::standard();
+    t.game.goal = 7;
+    t.live("enigma", "hq");
+    let wall = t.live("palisade", "new");
+    let cheap = t.add("project_atlas");
+    let paying = t.add("offworld_office");
+    t.game.corp.clicks = 5;
+    t.game.corp.credits = 4;
+    // Only four points are known. Office can pay for the next
+    // score a turn sooner, but only if the room can still hold it.
+    t.rig("corroder");
+    assert_eq!(t.pick().card, t.handle(cheap));
+    t.live("enigma", &t.site(wall));
+    assert_eq!(t.pick().card, t.handle(paying));
+    t.turn(5);
+    assert!(t.scored(paying));
+    t.ai_both_until(130, |o| o.scored(cheap));
+    assert_eq!(t.game.corp.points, 4);
+}
+
+#[test]
+fn value_of_vacating_the_only_scoring_room_is_marginal() {
+    let mut t = Office::standard();
+    t.game.goal = 7;
+    t.live("palisade", "hq");
+    let wall = t.live("palisade", "new");
+    let first = t.put("project_atlas", &t.site(wall));
+    t.game.piece_mut(first).unwrap().advancement = 2;
+    t.add("project_atlas");
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 4;
+    let value = |t: &Office| {
+        let v = t.observe();
+        let s = crate::Seat::new(&v, &t.memory, t.context());
+        let scores = s.competing_scores();
+        assert_eq!(scores.len(), 1);
+        assert!(!scores[0].0.wins);
+        scores[0].1.value()
+    };
+    let opens = value(&t);
+    // An identical vacant room provides the same future option.
+    t.live("palisade", "new");
+    assert!(value(&t) < opens);
+}
+
+#[test]
+fn the_next_mandatory_draw_can_use_the_room_but_cannot_see_deck_order() {
+    let mut t = Office::standard();
+    t.game.goal = 7;
+    let wall = t.live("palisade", "new");
+    let first = t.put("project_atlas", &t.site(wall));
+    t.game.piece_mut(first).unwrap().advancement = 2;
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 4;
+    t.game.corp.deck[0].id = trace7_rules::id("project_atlas").unwrap();
+    let value = |t: &Office| {
+        let v = t.observe();
+        let s = crate::Seat::new(&v, &t.memory, t.context());
+        let scores = s.competing_scores();
+        assert_eq!(scores.len(), 1);
+        scores[0].1.value()
+    };
+    let baseline = value(&t);
+    t.own = pool(&[("palisade", 1), ("project_atlas", 2), ("hedge_fund", 7)]);
+    let possible = value(&t);
+    assert!(possible > baseline);
+    t.game.corp.deck.reverse();
+    assert_eq!(value(&t), possible);
+    t.live("palisade", "new");
+    t.own = pool(&[("palisade", 2), ("project_atlas", 2), ("hedge_fund", 7)]);
+    assert_eq!(value(&t), baseline);
+}
+
+#[test]
 fn build_for_the_answer_the_runner_can_draw_before_a_delayed_score() {
     let mut changed = false;
     for (answer, expected) in [("corroder", "enigma"), ("gordian_blade", "palisade")] {

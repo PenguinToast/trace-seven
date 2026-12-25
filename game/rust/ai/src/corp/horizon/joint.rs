@@ -109,6 +109,7 @@ type Route = (bool, Option<PrintId>, i64, PrintId);
 // clicks often yields the same approach and deadline.
 #[derive(Default)]
 struct Prices {
+    draws: std::cell::OnceCell<Vec<(Seen, f64)>>,
     risks: Vec<(Reply, f64)>,
     cheaper: Option<Option<i64>>,
     probes: Vec<(Route, Probe)>,

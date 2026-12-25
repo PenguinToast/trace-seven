@@ -828,7 +828,7 @@ impl Seat<'_> {
     }
 
     pub(super) fn menu_score(&self, offer: &Offer) -> i64 {
-        self.run_offer(offer)
+        self.run_offer(offer, None)
             .unwrap_or_else(|| self.rank(offer) * 10)
     }
 
@@ -839,13 +839,19 @@ impl Seat<'_> {
             .get_or_init(|| {
                 let ranks = scores.ranks.get();
                 let mut routes = Vec::new();
+                let mut visits = Vec::new();
+                let compare = self.view.phase == "action"
+                    && self.level == ARCHITECT
+                    && self.practice
+                    && self.opponent.is_some();
                 let cents = self
                     .view
                     .offers
                     .iter()
                     .enumerate()
                     .map(|(i, a)| {
-                        if let Some(quote) = self.run_offer(a) {
+                        if let Some(quote) = self.run_offer(a, compare.then_some((i, &mut visits)))
+                        {
                             routes.push(i);
                             quote
                         } else {
@@ -853,7 +859,11 @@ impl Seat<'_> {
                         }
                     })
                     .collect();
-                Precise { cents, routes }
+                Precise {
+                    cents,
+                    routes,
+                    visits,
+                }
             })
             .cents
     }
@@ -901,19 +911,33 @@ impl Seat<'_> {
         Some(self.vary_scored(best, |i| scores[i] as f64 / 100.0))
     }
 
-    fn run_offer(&self, a: &Offer) -> Option<i64> {
+    fn run_offer(&self, a: &Offer, mut collect: Option<(usize, &mut Vec<RunBid>)>) -> Option<i64> {
         if a.early_answer || a.secondary || a.play_warning {
             return None;
         }
+        let mut quote = |site: &str| {
+            let mut result = None;
+            let out = collect.is_some().then_some(&mut result);
+            let cents = if a.kind == "run" {
+                self.quote_route(site, None, cost(a), a.click_cost, None, Launch::Now, out)
+            } else {
+                self.quote_offer(a, site, 0, Launch::Now, out)
+            };
+            if let Some((action, visits)) = &mut collect
+                && let Some(arrival) = result
+                && let Some(destination) = self.view.servers.iter().position(|s| s.id == site)
+            {
+                visits.push(RunBid {
+                    action: *action,
+                    destination,
+                    cents,
+                    arrival,
+                });
+            }
+            cents
+        };
         if a.kind == "run" {
-            return Some(self.route_cents(
-                a.server.as_deref()?,
-                None,
-                cost(a),
-                a.click_cost,
-                None,
-                Launch::Now,
-            ));
+            return Some(quote(a.server.as_deref()?));
         }
         if a.pick_purpose == Some("run") {
             let name = a.mode.as_deref()?;
@@ -930,9 +954,7 @@ impl Seat<'_> {
             return Some(score);
         }
         let plan = runs::run_plan(a)?;
-        runs::destinations(a, plan.target)
-            .map(|site| self.offered_route_cents(a, site))
-            .max()
+        runs::destinations(a, plan.target).map(quote).max()
     }
 
     /// A blind card can reveal information. A known non-agenda

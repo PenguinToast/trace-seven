@@ -72,6 +72,39 @@ fn act(t: &mut Office, clicks: u8) -> &'static str {
 }
 
 #[test]
+fn forecast_the_free_hq_slot_after_income_but_keep_cover_on_rd() {
+    let mut t = Office::listed(&[("docklands_pass", 1)]);
+    t.rig("docklands_pass");
+    t.game.corp.clicks = 2;
+    t.game.corp.credits = 5;
+    t.game.runner.points = 4;
+    t.add(OFFICE);
+    let payout = t.add("hedge_fund");
+    for _ in 0..3 {
+        t.add("closed_accounts");
+    }
+    let orders_draw = |t: &Office| {
+        let view = t.observe();
+        let seat = Seat::new(&view, &t.memory, t.context());
+        let plan = view
+            .offers
+            .iter()
+            .position(|a| a.card == t.handle(payout))
+            .unwrap();
+        seat.draw_before_plan(plan, &seat.development_scores())
+            .map(|i| view.offers[i].kind)
+    };
+    // Playing the transaction leaves one winning agenda in four cards
+    // against two accesses. Its refill fits even if the draw comes first.
+    t.memory.knowledge.remember_public(&["hedge_fund"], &[]);
+    assert_eq!(orders_draw(&t), Some("draw"));
+    t.memory
+        .knowledge
+        .remember_public(&["hedge_fund", OFFICE], &[]);
+    assert_eq!(orders_draw(&t), None);
+}
+
+#[test]
 fn a_multiaccess_threat_changes_whether_a_full_hand_digs_before_end_of_turn() {
     let mut t = corp();
     t.opponent.insert(id("conduit").unwrap(), 1);

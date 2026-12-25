@@ -276,3 +276,135 @@ fn a_requested_draw_uses_a_dedicated_charge_while_the_grip_has_room() {
     p.game.runner.clicks = 1;
     assert_eq!(substitute(&p), None);
 }
+
+#[test]
+fn use_a_spare_refill_before_spending_a_funded_transaction() {
+    for (clicks, top) in [(1, "sure_gamble"), (2, "sure_gamble"), (2, "femme_fatale")] {
+        let mut p = access_position(json!({
+            "clicks": clicks,
+            "runner": {
+                "credits": 5,
+                "hand": ["easy_mark","femme_fatale","femme_fatale"],
+                "deck": [top]
+            },
+            "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+        }));
+        p.opponent = list(json!({"ice_wall":3}));
+        if clicks == 2 {
+            assert_eq!(step(&mut p).kind, "draw");
+            assert_eq!(p.game.runner.credits, 5);
+        }
+        let hit = top == "sure_gamble" && clicks == 2;
+        let payout = if hit { "sure_gamble" } else { "easy_mark" };
+        assert_eq!(step(&mut p).id, Some(print(payout)));
+        assert_eq!(p.game.runner.credits, if hit { 9 } else { 8 });
+    }
+}
+
+#[test]
+fn a_funded_central_activation_uses_a_click_even_with_a_short_grip() {
+    for clicks in [2, 3] {
+        let mut p = access_position(json!({
+            "clicks":clicks,
+            "runner":{"credits":9,"hand":["red_team","femme_fatale"]},
+            "corp":{"hand":["hedge_fund"],"deck":["offworld_office"]}
+        }));
+        p.opponent = list(json!({"offworld_office":3,"hedge_fund":8}));
+        let draw_first = inspect(&p, |s| {
+            let buy = s
+                .view
+                .offers
+                .iter()
+                .position(|a| a.id == Some(print("red_team")))
+                .unwrap();
+            s.draw_on_spare_click(buy, &crate::Menu::default())
+                .is_some()
+        });
+        assert_eq!(draw_first, clicks == 3);
+    }
+}
+
+#[test]
+fn a_wider_breach_reserves_a_clear_only_if_the_covered_tag_is_payable() {
+    for bank in [4, 5] {
+        let mut p = access_position(json!({
+            "clicks":3, "runner":{"credits":12,"hand":["docklands_pass","jailbreak"]},
+            "corp":{"credits":bank,"hand":["offworld_office","hedge_fund","hedge_fund"]},
+            "rig":["unity"],
+            "servers":[{"id":"hq","ice":[{"id":"funhouse","rezzed":false}]}]
+        }));
+        p.opponent = list(json!({"offworld_office":3,"hedge_fund":8,"funhouse":1,"palisade":1}));
+        let draw_first = inspect(&p, |s| {
+            let buy = s
+                .view
+                .offers
+                .iter()
+                .position(|a| a.id == Some(print("docklands_pass")))
+                .unwrap();
+            s.draw_on_spare_click(buy, &crate::Menu::default())
+                .is_some()
+        });
+        assert_eq!(draw_first, bank == 4);
+    }
+}
+
+#[test]
+fn keep_both_clicks_for_a_wider_return_to_rd() {
+    // A revealed wall can end the second attack next turn. Without
+    // a stopper the compulsory draw can supply fresh depth anyway.
+    for (clicks, wall) in [(3, false), (3, true), (4, true)] {
+        let held = if wall { "ice_wall" } else { "hedge_fund" };
+        let mut p = access_position(json!({
+            "clicks":clicks, "runner":{"credits":7,"hand":["conduit","surfer"]},
+            "corp":{"credits":4,"hand":[held],"deck":["hedge_fund","offworld_office"]}
+        }));
+        p.own = list(json!({"conduit":1,"surfer":1,"sure_gamble":8}));
+        p.opponent = list(json!({"hedge_fund":9,"offworld_office":1}));
+        *p.opponent.entry(print(held)).or_default() += 1;
+        p.memory.knowledge.observe(&p.observe(), ARCHITECT, true);
+        p.memory.knowledge.remember_public(&["hedge_fund"], &[held]);
+        let draw_first = inspect(&p, |s| {
+            let id = print("conduit");
+            assert!(s.durable_option(id));
+            let buy = s.view.offers.iter().position(|a| a.id == Some(id)).unwrap();
+            s.draw_on_spare_click(buy, &crate::Menu::default())
+                .is_some()
+        });
+        assert_eq!(draw_first, !wall || clicks == 4, "{clicks} clicks, {held}");
+    }
+}
+
+#[test]
+fn a_purchase_absent_from_the_menu_can_already_claim_the_last_click() {
+    for clicks in [2, 3] {
+        let mut p = access_position(json!({
+            "clicks":clicks, "runner":{"credits":2,"hand":["easy_mark","sure_gamble"],
+                "deck":["femme_fatale"]},
+            "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+        }));
+        p.opponent = list(json!({"ice_wall":3}));
+        let draw_first = inspect(&p, |s| {
+            let i = s
+                .view
+                .offers
+                .iter()
+                .position(|a| a.id == Some(print("easy_mark")))
+                .unwrap();
+            assert!(
+                !s.view
+                    .offers
+                    .iter()
+                    .any(|a| a.id == Some(print("sure_gamble"))
+                        && a.kind == "play"
+                        && !a.play_warning)
+            );
+            s.draw_on_spare_click(i, &crate::Menu::default()).is_some()
+        });
+        assert_eq!(draw_first, clicks == 3);
+        if clicks == 2 {
+            assert_eq!(step(&mut p).id, Some(print("easy_mark")));
+            assert_eq!(step(&mut p).id, Some(print("sure_gamble")));
+            assert_eq!(p.game.runner.credits, 9);
+        }
+    }
+}

@@ -7,8 +7,10 @@ mod joint;
 mod lane;
 mod next;
 mod reply;
+mod reuse;
 use super::*;
 use defense::{Guard, Layer, Tools};
+pub(super) use reuse::{RoomPrices, reusable};
 use schedule::{Bank, regular};
 
 #[derive(Default, Clone, Copy)]

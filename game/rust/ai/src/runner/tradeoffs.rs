@@ -333,6 +333,17 @@ impl Seat<'_> {
         }
     }
 
+    /// The original menu can omit a held purchase until a transaction
+    /// funds it. Keep time for the purchase and its quoted payoff.
+    pub(super) fn unlocks_last_play(&self, before: i64) -> bool {
+        self.credits > before
+            && self
+                .options()
+                .purchases
+                .iter()
+                .any(|p| before < p.cash && p.cash <= self.credits && p.clicks == self.clicks)
+    }
+
     pub(super) fn credit_for_play(&self) -> i64 {
         if self.level != ARCHITECT || self.corp() {
             return 0;

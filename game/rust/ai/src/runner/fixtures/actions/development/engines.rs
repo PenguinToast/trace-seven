@@ -936,10 +936,22 @@ fn buy_a_breach_payout_only_with_a_profitable_assignment() {
         p.opponent = list(json!({"hedge_fund":8, "offworld_office":3, "vanilla":3}));
         p
     };
-    let open = make(&[]);
-    assert_eq!(open.pick().id, Some(print("security_testing")));
-    let blocked = make(&["vanilla"]);
-    assert_ne!(blocked.pick().id, Some(print("security_testing")));
+    // The first assignment is next turn. Inspect the extra card first,
+    // but keep the profitable installation before this turn ends.
+    for can_collect in [true, false] {
+        let mut p = make(if can_collect { &[] } else { &["vanilla"] });
+        if can_collect {
+            assert_eq!(step(&mut p).kind, "draw");
+        } else {
+            assert_ne!(p.pick().id, Some(print("security_testing")));
+            p.choose(|a| a.kind == "draw");
+            settle(&mut p);
+        }
+        for _ in 0..3 {
+            step(&mut p);
+        }
+        assert_eq!(piece(&p, "security_testing"), can_collect);
+    }
 }
 
 #[test]

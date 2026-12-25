@@ -185,6 +185,77 @@ pub(crate) fn possible_layer(layer: &Seen, id: PrintId, server: &str) -> Seen {
 }
 
 impl Seat<'_> {
+    /// Estimate the first harmful encounter separately from the chance
+    /// of being stopped. Count physical copies once across all the hidden
+    /// layers; unknown triggers and compound instructions stay dangerous.
+    pub(super) fn hidden_grip_risk(&self, layers: usize) -> f64 {
+        use trace7_rules::cards::{
+            CorpEffect, Subroutine, effects,
+            ice::{Row, RowLabel},
+        };
+        use trace7_rules::observation::row::consequence;
+
+        let dangerous = |id| {
+            let Some(d) = definition(id) else { return true };
+            let Some(ice) = d.ice else { return true };
+            if !d.abilities.is_empty()
+                || ice.encounter_impact.is_some()
+                || d.triggers.iter().any(|t| {
+                    // Unknown callbacks can hurt on rez, encounter or passage.
+                    let mut steps = effects(id, t.on);
+                    !matches!(
+                        steps.next(),
+                        Some(
+                            Effect::Gain(_)
+                                | Effect::AddVirus(_)
+                                | Effect::Corp(
+                                    CorpEffect::Purge | CorpEffect::LoseRunnerCredits(_)
+                                )
+                        )
+                    ) || steps.next().is_some()
+                })
+            {
+                return true;
+            }
+            ice.subs
+                .iter()
+                .copied()
+                .chain(ice.extra.map(|e| e.instruction))
+                .enumerate()
+                .any(|(i, instruction)| match instruction {
+                    Subroutine::LoseClicks(_) | Subroutine::Strengthen(_) => false,
+                    Subroutine::Trace(_) | Subroutine::Resolve(_) => true,
+                    _ => consequence(
+                        id,
+                        Row {
+                            label: RowLabel::Printed(i),
+                            instruction,
+                        },
+                    )
+                    .is_none_or(|fx| {
+                        fx.damage.is_some()
+                            || fx.damage_per_tag
+                            || fx.core
+                            || fx.copy_sub
+                            || fx.tag
+                            || fx.install_from.is_some()
+                    }),
+                })
+        };
+        let mut total = 0;
+        let mut safe = 0;
+        for (id, copies) in self.available_guards() {
+            total += usize::from(copies);
+            if !dangerous(id) {
+                safe += usize::from(copies);
+            }
+        }
+        if total < layers {
+            return 1.;
+        }
+        1. - prizes::all_miss(total, safe, layers)
+    }
+
     pub(super) fn available_guards(&self) -> List {
         let known = &self.memory.knowledge;
         let mut guards: List = self

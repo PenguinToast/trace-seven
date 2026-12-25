@@ -1116,6 +1116,8 @@ impl Seat<'_> {
         if self.opponent.is_none()
             || self.clicks < 2
             || self.view.corp.deck <= 6
+            || self.spends_last_turns(1)
+            || self.exposes_top(1)
             || scores[best] >= 12.
             || !matches!(plan.kind, "play" | "credit")
             || plan.click_cost >= self.clicks
@@ -1243,20 +1245,28 @@ impl Seat<'_> {
             let cost = server.ice.iter().map(defense::fee).sum::<i64>();
             reserve = reserve.max(cost + if server.id == dest { fee } else { 0 });
         }
-        if agendas > 0 && self.hand.len() as i64 - played >= 3 {
-            reserve = (reserve + 3).max(14)
-        }
-        spent += (reserve - cash).max(0);
+        let target = if agendas > 0 && self.hand.len() as i64 - played >= 3 {
+            (reserve + 3).max(14)
+        } else {
+            reserve
+        };
+        spent += (target - cash).max(0);
         let refill = plan.kind == "play" && agendas > 0 && self.hand.len() <= 3;
         let fund = self.credits < 4 && income(plan).is_none() && self.hand.len() >= 3;
         if !fund && (refill || spent < self.clicks) {
             return Some(draw);
         }
 
-        if agendas == 0
-            && self.clicks <= 3
-            && (ice.is_some() || plan.kind == "credit")
-            && self.expects_draw(best, scores)
+        // A cash play can make space in HQ and leave a draw as the best
+        // remaining action, even below the usual savings target. With a
+        // prize in HQ, only reorder paid income and keep the full rez bank.
+        let reorder_income = self.shared_hard_policy()
+            && agendas == 1
+            && (plan.kind == "credit"
+                || rules(plan).is_some_and(|d| matches!(d.play, [Effect::Gain(_)])));
+        if self.clicks <= 3
+            && (agendas == 0 && (ice.is_some() || plan.kind == "credit") || reorder_income)
+            && self.expects_draw(best, scores, reorder_income.then_some(reserve))
         {
             return Some(draw);
         }

@@ -583,13 +583,22 @@ fn taking_a_fresh_rd_card_preserves_the_bid_before_the_mandatory_draw() {
 
 #[test]
 fn a_cold_first_run_reaches_a_fresh_second_card_before_the_visible_guard_can_be_installed() {
-    for growth in [false, true] {
+    for (growth, rich) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut p = super::historical_damage::listed_position(
             json!({"clicks":2,"runner":{"credits":3},
-                "corp":{"credits":4,"hand":["ice_wall"],"deck":["hedge_fund","project_atlas"]},
+                "corp":{"credits":4,"hand":["ice_wall"],"deck": if rich {
+                    vec!["hedge_fund","project_atlas","project_atlas","project_atlas"]
+                } else { vec!["hedge_fund","project_atlas"] }},
                 "rig":if growth {vec!["conduit"]}else{vec![]}}),
             &[("project_atlas", 1), ("ice_wall", 1), ("hedge_fund", 9)],
         );
+        if rich {
+            // The known miss is followed only by agendas. From the same
+            // ordinary bids the bot should now choose the sequence itself.
+            p.game.corp.deck.truncate(4);
+            p.opponent.insert(id("project_atlas").unwrap(), 3);
+            p.opponent.insert(id("hedge_fund").unwrap(), 1);
+        }
         p.own = serde_json::from_value(json!({"sure_gamble":8})).unwrap();
         if growth {
             p.own.insert(id("conduit").unwrap(), 1);
@@ -609,10 +618,26 @@ fn a_cold_first_run_reaches_a_fresh_second_card_before_the_visible_guard_can_be_
         let run = s.runner_forecast(start, 5., None, false);
         let cash = s.runner_forecast(save, 5., None, false);
         assert_eq!(run > cash, growth, "{run:?} vs {cash:?}");
+        if !rich {
+            if growth {
+                super::allocation::attack(&mut p, "rd");
+                assert_eq!(p.game.runner.points, 0);
+                p.choose(|o| o.kind == "ability" && o.id == id("conduit").ok());
+                settle(&mut p);
+                assert_eq!(p.game.runner.points, 2);
+            }
+            continue;
+        }
+        let cost = s.menu_scores(&crate::Menu::default())[start];
+        let actual = p.pick();
+        let attacks = actual.server.as_deref() == Some("rd") || actual.id == id("conduit").ok();
+        assert_eq!(attacks, growth, "{cost} {}", actual.kind);
         if growth {
-            super::allocation::attack(&mut p, "rd");
+            assert!(cost <= 0, "{cost}");
+            p.step();
+            settle(&mut p);
             assert_eq!(p.game.runner.points, 0);
-            p.choose(|o| o.kind == "ability" && o.id == id("conduit").ok());
+            assert_eq!(p.step().id, id("conduit").ok());
             settle(&mut p);
             assert_eq!(p.game.runner.points, 2);
         }

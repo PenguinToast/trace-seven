@@ -6,10 +6,18 @@ mod schedule;
 use super::*;
 use crate::plans::window::Chances;
 
+#[derive(Clone, Copy, PartialEq)]
+enum Aim {
+    Pressure,
+    Preserve(usize),
+    WithoutSetup,
+}
+
 struct Guard {
     ice: Seen,
     copies: usize,
     by: [Option<(bool, usize)>; 3],
+    installed: Option<i64>,
 }
 
 struct Tool {
@@ -28,12 +36,9 @@ struct Lane {
     actions: i64,
     income: i64,
     // One-time bonuses and virus growth before the next purge.
-    virus: usize,
-    once: usize,
+    growth: central::ReturnAccess,
     refresh: usize,
     tagged: usize,
-    next_rd: usize,
-    next_hq: usize,
     tolls: Vec<([i64; 3], [f64; 3])>,
 }
 
@@ -57,6 +62,9 @@ struct Contest {
     width: usize,
     until: usize,
     concealed: bool,
+    // A single identified guard can remain dark after the opening
+    // attack. Never infer an installed guard from the hidden board.
+    rez: Option<i64>,
     known_prize: bool,
     wins_score: bool,
     bands: Vec<Band>,
@@ -72,6 +80,8 @@ pub(crate) struct Pressure {
     first: (i64, i64),
     renewed: (i64, i64),
     before: f64,
+    // Tactical hit value per printed agenda point in this matchup.
+    rate: f64,
 }
 
 impl Pressure {
@@ -149,6 +159,9 @@ impl Pressure {
             return None;
         }
 
+        for (site, guards) in sites.iter_mut().zip(&layers) {
+            site.rez = guards.iter().find_map(|g| g.installed);
+        }
         let path = |s: &Seat<'_>, tool: Option<Tool>| Path {
             tool,
             lanes: sites
@@ -248,7 +261,15 @@ impl Pressure {
                 }
             }
         }
+        let (points, agendas) = list
+            .iter()
+            .filter(|(id, _)| id.card().kind == Kind::Agenda)
+            .filter_map(|(id, &n)| id.card().points.map(|pts| (f64::from(pts), f64::from(n))))
+            .fold((0., 0.), |(points, cards), (p, n)| {
+                (points + p * n, cards + n)
+            });
         let mut p = Self {
+            rate: agendas / points.max(1.),
             first,
             renewed,
             paths,
@@ -267,7 +288,7 @@ impl Pressure {
                 .unwrap_or(i64::MAX),
             before: 0.,
         };
-        p.before = p.reach(s, s.balances(), 0, None, None);
+        p.before = p.reach(s, s.balances(), 0, None, Aim::Pressure);
         Some(p)
     }
 }
@@ -277,6 +298,24 @@ impl Seat<'_> {
             .runner_pressure
             .get_or_init(|| Pressure::quote(self))
             .as_ref()
+    }
+
+    /// A refill consumes a real action even if it leaves the purchase
+    /// affordable. Reprice the same funded visits after the refill.
+    /// A possible new upgrade contributes only in proportion to the
+    /// remaining copies, as in any other draw in the schedule.
+    pub(in crate::runner) fn preserves_schedule(
+        &self,
+        next: &Seat<'_>,
+        after: Wallet,
+        drawn: Wallet,
+        cards: i64,
+    ) -> bool {
+        let Some(p) = self.portfolio() else {
+            return true;
+        };
+        let before = p.reach(next, after, 0, None, Aim::Pressure);
+        before <= 0. || p.reach(next, drawn, cards as usize, None, Aim::Pressure) >= before
     }
 
     /// During access neither the optional payment nor its denial value
@@ -295,7 +334,7 @@ impl Seat<'_> {
         let Some(p) = self.portfolio() else { return 0. };
         let mut paid = self.balances();
         paid.cash -= fee;
-        (p.before - p.reach(self, paid, 0, None, None)).max(0.)
+        (p.before - p.reach(self, paid, 0, None, Aim::Pressure)).max(0.)
     }
 
     pub(in crate::runner) fn durable_option(&self, id: PrintId) -> bool {
@@ -352,6 +391,7 @@ impl Seat<'_> {
         drawn: i64,
         visit: Option<(&Arrival, bool)>,
         race: f64,
+        ordinary: bool,
     ) -> f64 {
         // A priced score deadline is already a loss or gain in this
         // set of competing contests. Never charge it a second time.
@@ -393,10 +433,59 @@ impl Seat<'_> {
         } else {
             None
         };
-        let future = p.reach(next, after, drawn.max(0) as usize, visit, required);
+        let drawn = drawn.max(0) as usize;
+        let aim = required.map_or(Aim::Pressure, Aim::Preserve);
+        let future = p.reach(next, after, drawn, visit, aim);
         if !future.is_finite() {
             return deadline;
         }
-        (future - p.before).clamp(-1., 1.)
+        let delta = (future - p.before).clamp(-1., 1.);
+        // Compare the best *remaining* schedule with the identical
+        // first payment, sampled cards and remaining clock but without
+        // its new deposits, access growth or lost rez money. An income
+        // or a second run that fits either way earns no setup premium.
+        // A specialist sequence may already price its second step.
+        if !ordinary || required.is_some() || after.clicks <= 0 {
+            return delta;
+        }
+        let Some((v, _)) = visit else { return delta };
+        let bank = self.view.corp.credits;
+        let opens = after.corp < bank
+            && (v.certain || v.stopped.is_some())
+            && p.sites
+                .iter()
+                .any(|s| s.name != v.site && s.rez.is_some_and(|n| after.corp < n && n <= bank));
+        let grows = v.certain
+            && v.succeeds
+            && v.access.is_some()
+            && p.sites
+                .iter()
+                .position(|s| s.name == v.site)
+                .and_then(|i| p.paths[0].lanes[i].as_ref())
+                .is_some_and(|l| l.growth.grows());
+        let deposits = v.succeeds && v.certain && {
+            let time = next.runner_timeline(after.cash, after.clicks);
+            time.success(time.start()) != time.start()
+        };
+        if !opens && !grows && !deposits {
+            return delta;
+        }
+        let without = p.reach(next, after, drawn, visit, Aim::WithoutSetup);
+        let gain = (future - without).max(0.);
+        if gain == 0. {
+            return delta;
+        }
+        // Convert incremental agenda stakes into the same single-hit
+        // units as central_sample, capped at one further breach. Do
+        // not buy the same improvement once as growth and again here.
+        let priced = if grows {
+            self.growth_value(&v.site, self.memory.runs.visits(&v.site) > 0)
+                + 150 * i64::from(v.site == "hq" && self.loads_rd())
+        } else {
+            0
+        };
+        let hit = (gain * p.rate).min(1.);
+        let extra = (closing::PAYABLE_HIT * hit - priced as f64).max(0.) / 100.;
+        delta.max(extra + delta.min(0.))
     }
 }

@@ -186,6 +186,53 @@ fn rook_taxes_each_layer_of_the_deeper_server_while_xanadu_applies_everywhere() 
     }
 }
 
+#[test]
+fn the_same_hq_transfer_can_buy_a_second_attack_only_if_the_rez_is_out_of_reach() {
+    let event = "diversion_of_funds";
+    let mut bids = Vec::new();
+    for credits in [5, 6] {
+        let mut p = position(
+            json!({
+                "clicks": 3,
+                "corp":{"credits":credits,"hand":["hedge_fund"],"deck":["project_atlas","project_atlas","project_atlas","hedge_fund"]},
+                "runner":{"credits":8,"hand":[event]},
+                "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":false}]}]
+            }),
+            &[("ice_wall", 1), ("hedge_fund", 2), ("project_atlas", 3)],
+        );
+        p.game.corp.deck.truncate(4);
+        p.own = serde_json::from_value(json!({"diversion_of_funds":1,"sure_gamble":8})).unwrap();
+        let view = p.observe();
+        p.memory.knowledge.observe(&view, ARCHITECT, true);
+        p.memory.knowledge.remember_public(&[], &["hedge_fund"]);
+        let s = Seat::new(&view, &p.memory, p.context());
+        let i = view
+            .offers
+            .iter()
+            .position(|a| a.id == id(event).ok())
+            .unwrap();
+        let visit = transfer_forecast(&p, event);
+        assert_eq!((visit.wallet.corp, visit.wallet.clicks), (credits - 5, 1));
+        bids.push(s.runner_forecast(i, 0., None, true));
+        if credits == 5 {
+            let first = p.step();
+            assert_eq!(
+                first.id,
+                id(event).ok(),
+                "{bids:?} {} {:?}",
+                first.kind,
+                first.server
+            );
+            settle(&mut p);
+            assert_eq!(p.game.corp.credits, 0);
+            assert_eq!(p.step().server.as_deref(), Some("rd"));
+            settle(&mut p);
+            assert_eq!(p.game.runner.points, 2);
+        }
+    }
+    assert!(bids[0] > bids[1], "{bids:?}");
+}
+
 // creditDenial:59
 #[test]
 fn draining_the_bank_reserves_a_clear_tag_click_and_a_follow_up() {

@@ -125,26 +125,15 @@ impl Seat<'_> {
         // the paid defense and bank, never the original wallet. Charge
         // either reply as a threat to the joint outcome even when its
         // overlap with the other reply is unknown.
-        if first > 0.
-            && bank.points < bank.goal
-            && let Some(next) = pair.next
-            && let Some((_, later)) = bank.funded_window(next, 0, w.score, 3, |turn, spare| {
-                let income =
-                    |t: usize| self.corp_window_at(0, 0, t).bank(0) + line.funding.receipts[t];
-                let before = income(turn as usize);
-                (
-                    bank.credits + spare + before - income(w.score as usize),
-                    income(turn as usize + 1) - before,
-                )
-            })
-            && let Some(id) = next.id
-            && let Some(stolen) = crate::prizes::prize(id, false)
-        {
-            let price = response(next, later.install, later.exposed);
-            let survives = (1. - risk - price).max(0.);
-            let reward = (later.points - bank.points).min(bank.goal - bank.points);
-            let (gain, loss) = self.goal_stakes(id, reward, stolen as i64);
-            progress.second = (survives * gain - price * loss).max(0.) / later.score as f64;
+        if first > 0. && !pair.draw && pair.room.ice.iter().chain(line.wall.layer()).all(reusable) {
+            let repeat = reuse::Repeat {
+                bank,
+                turn: w.score,
+                unpaid: 0,
+                receipts: line.funding.receipts,
+                risk,
+            };
+            progress.second = self.next_room_value(pair.next, &prices.draws, repeat, response);
         }
         Some(progress)
     }
@@ -275,10 +264,12 @@ impl Seat<'_> {
         } else {
             0.
         };
-        let second_lost = if pair.central.id == "hq" && pair.next.is_some() {
-            stake.share
-        } else {
-            0.
+        let second_lost = match pair.central.id.as_str() {
+            "hq" if pair.next.is_some() => stake.share,
+            // In the branch where the next R&D card is the prize,
+            // a breach can take that very card before our draw.
+            "rd" if !pair.draw && pair.next.is_none() && total > 0. => 1.,
+            _ => 0.,
         };
         let income = self.successful_run_income(&pair.central.id);
         let has_stake = total > 0. || overlap > 0. || second_lost > 0. || income > 0;

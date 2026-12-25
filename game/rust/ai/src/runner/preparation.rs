@@ -1,7 +1,9 @@
 //! Compare setup clicks with running immediately. Only the
 //! first action must be in the current menu. Replan after seeing its
 //! actual outcome, including the identity of any card drawn.
+mod activation;
 mod discovery;
+mod refill;
 
 /// Ordinary cost of preparing a run, in hundredths of the action bid.
 pub(super) const SETUP_CLICK: i64 = 95;
@@ -229,9 +231,9 @@ impl Seat<'_> {
         None
     }
 
-    /// Spending a cover card leaves a refill to do later. Move that draw
-    /// ahead of a flexible play when it preserves the cost and timing.
-    pub(super) fn draw_before_play(&self, menu: &crate::Menu) -> Option<usize> {
+    /// Specialized cover or discovery before a run. Flexible ordinary
+    /// plays are paired with their own refill after pricing the play.
+    pub(super) fn draw_before_attack(&self, menu: &crate::Menu) -> Option<usize> {
         if let Some(draw) = self.draw_before_income(menu) {
             return Some(draw);
         }
@@ -292,46 +294,7 @@ impl Seat<'_> {
                 .can_draw_before_run(best, score, self.menu_ranks(menu))
                 .then_some(draw);
         }
-        if best.kind != "play"
-            || score >= 120
-            || best.click_cost.max(1) >= self.clicks
-            || !best.run_targets.is_empty()
-            || printed(best)?.has_subtype("priority")
-        {
-            return None;
-        }
-        let d = rules(best)?;
-        if self.installed(&best.id?.card().id) {
-            return None;
-        }
-        if d.has_play_restrictions()
-            || d.abilities.iter().any(setup::draw_charge)
-            || !self.memory.runs.successful()
-                && routes::first_success_reward(best.id?, &self.view.runner).0 > 0
-            || !d.pay_extra.is_empty()
-            || d.ai.iter().any(|h| {
-                matches!(
-                    h,
-                    Hint::DrawBy(_)
-                        | Hint::ExtraDraw
-                        | Hint::Setup(Setup::BreakerSearch | Setup::CreditsOrCards)
-                )
-            })
-            || d.play_runs().next().is_some()
-            || {
-                let terms = self
-                    .conditional_refill(d, best)
-                    .unwrap_or_else(|| d.play_economy());
-                terms.draw > 0 || terms.lose_click
-            }
-            || d.breaker.is_some_and(|b| {
-                self.layers()
-                    .any(|p| p.rezzed && matches_class(p, b.class) && self.row_price(p).is_none())
-            })
-        {
-            return None;
-        }
-        Some(draw)
+        None
     }
 
     fn can_draw_before_run(&self, best: &Offer, score: i64, ranks: &[i64]) -> bool {

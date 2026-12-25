@@ -206,7 +206,12 @@ impl Seat<'_> {
 impl Seat<'_> {
     /// Several good plays can be competing for one open server. Reprice the
     /// remaining actions after each install before reserving all three clicks.
-    pub(super) fn expects_draw(&self, first: usize, scores: &[f64]) -> bool {
+    pub(super) fn expects_draw(
+        &self,
+        first: usize,
+        scores: &[f64],
+        income_reserve: Option<i64>,
+    ) -> bool {
         let offers = &self.view.offers;
         let Some(credit) = offers.iter().find(|a| a.kind == "credit" && legal(a)) else {
             return false;
@@ -238,6 +243,9 @@ impl Seat<'_> {
                 };
                 let card = hand.remove(position);
                 if printed(&card).is_some_and(|c| c.kind == Kind::Ice) {
+                    if income_reserve.is_some() {
+                        return false;
+                    }
                     let Some(dest) = candidate.server.as_deref() else {
                         return false;
                     };
@@ -302,9 +310,35 @@ impl Seat<'_> {
                     score = value;
                 }
             }
-            if (hand.len() as i64) < self.view.corp.limit
-                && next.draw_priority(hand.len() as i64) as f64 / 10. > score
-            {
+            let draw = ((hand.len() as i64) < self.view.corp.limit)
+                .then(|| next.draw_priority(hand.len() as i64) as f64 / 10.);
+            if let Some(reserve) = income_reserve {
+                // Do not spend a click promised to an installed account or
+                // a play that the current balance hides from the menu.
+                let unlocks = hand.iter().filter_map(printed).any(|card| {
+                    card.kind == Kind::Operation
+                        && card
+                            .cost
+                            .is_some_and(|n| self.credits < i64::from(n) && i64::from(n) <= cash)
+                });
+                if unlocks {
+                    return false;
+                }
+                if offers.iter().any(|a| {
+                    !matches!(a.kind, "credit" | "draw" | "play")
+                        && a.click_cost > 0
+                        && a.click_cost <= clicks
+                        && legal(a)
+                        && next.development_rank(a) as f64 / 10.
+                            >= draw.unwrap_or_default().max(score)
+                }) {
+                    return false;
+                }
+                if cash < reserve {
+                    continue;
+                }
+            }
+            if draw.is_some_and(|priority| priority > score) {
                 return true;
             }
         }

@@ -9,6 +9,10 @@ const GUARDS: [&str; 6] = ["bastion", "guard", "bastion", "bastion", "guard", "g
 const EVENT: &str = "diversion_of_funds";
 
 fn contest(via: &str, guards: &[&str]) -> Pilot {
+    contest_with(via, "surfer", guards)
+}
+
+fn contest_with(via: &str, other: &str, guards: &[&str]) -> Pilot {
     let mut deck = vec!["hedge_fund"];
     deck.extend(guards.get(2).copied());
     deck.extend(["priority_requisition"; 3]);
@@ -18,7 +22,7 @@ fn contest(via: &str, guards: &[&str]) -> Pilot {
         "corp":{"identity":"weyland_consortium_building_a_better_world","credits":7,
             "hand":["hedge_fund","hedge_fund"],"deck":deck},
         "runner":{"identity":"the_catalyst_convention_breaker","credits":6,"deck":vec!["sure_gamble";8],
-            "hand":["surfer","surfer","disrupter","disrupter",via]},
+            "hand":[other,"surfer","disrupter","disrupter",via]},
         "servers":[{"id":"rd","ice":[{"id":guards[0],"rezzed":false}]},
                    {"id":"hq","ice":[{"id":guards[1],"rezzed":false}]}]
     }));
@@ -38,6 +42,30 @@ fn pick(p: &Pilot) -> Option<Probe> {
     let v = p.observe();
     let x = Seat::new(&v, &p.memory, p.context());
     x.rez_pressure(&crate::Menu::default())
+}
+
+#[test]
+fn compare_both_first_runs_when_each_can_open_a_different_paid_event() {
+    let mut p = contest_with(EVENT, "the_makers_eye", &GUARDS);
+    let v = p.observe();
+    let x = Seat::new(&v, &p.memory, p.context());
+    let probes = x.rez_probes(&crate::Menu::default());
+    assert_eq!(probes.len(), 2);
+    for (lane, follow_up) in [("rd", EVENT), ("hq", "the_makers_eye")] {
+        let first = probes
+            .iter()
+            .find(|s| v.offers[s.action].server.as_deref() == Some(lane))
+            .unwrap();
+        assert!((first.probability - 1.).abs() < 1e-10);
+        for (_, reply) in &first.replies {
+            assert_eq!(v.offers[reply.action].id, id(follow_up).ok());
+        }
+    }
+    // One more Corp credit can rez both four-credit guards.
+    p.game.corp.credits += 1;
+    let v = p.observe();
+    let x = Seat::new(&v, &p.memory, p.context());
+    assert!(x.rez_probes(&crate::Menu::default()).is_empty());
 }
 
 fn act(p: &mut Pilot, rez: bool) -> Offer {

@@ -765,10 +765,11 @@ fn ordered_choice(
     }
     let mut intent = std::mem::take(&mut memory.intent);
     intent.remember_for(&Seat::new(view, &memory, ctx), selected);
-    if let Some(basic) = turn.filter(|p| p.index == index).and_then(|p| p.via)
-        && let Some(site) = &view.offers[basic].server
+    if let Some(site) = turn
+        .filter(|p| p.index == index)
+        .and_then(|p| p.destination)
     {
-        intent.bind_run(selected, site);
+        intent.bind_run(selected, &view.servers[site].id);
     }
     if let Some((p, Some(parameter))) = menu.turn.get()
         && p.index == index

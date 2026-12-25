@@ -52,6 +52,10 @@ struct Schedule<'a> {
     clear: (i64, i64),
     tagged_reserve: i64,
     required: Option<usize>,
+    // Bit for each site whose installed guard cannot be bought even
+    // with the opponent's income clicks on that turn.
+    dark: [u8; 3],
+    trigger: bool,
 }
 
 impl Contest {
@@ -110,11 +114,12 @@ impl Schedule<'_> {
         let Some((mut after, hits)) = self.sample(at, i, width) else {
             return self.continue_from(at);
         };
-        if v.certain
+        if self.trigger
+            && v.certain
             && let Some(lane) = &self.live.lanes[i]
         {
-            after.next_rd = lane.next_rd;
-            after.next_hq = lane.next_hq;
+            after.next_rd = lane.growth.next_rd;
+            after.next_hq = lane.growth.next_hq;
         }
         // The first opportunity already entered the tactical bid.
         // Foreclose those samples and reserve an affordable steal fee,
@@ -307,9 +312,9 @@ impl Schedule<'_> {
                 };
                 // Before the next opponent turn, a newly tagged
                 // Runner can still use their installed connections.
-                lane.virus
+                lane.growth.virus
                     + growth
-                    + usize::from(first) * lane.once
+                    + usize::from(first) * lane.growth.once
                     + usize::from(at.tagged) * lane.tagged
             } else {
                 // One attack per future turn. Printed first-breach
@@ -319,12 +324,16 @@ impl Schedule<'_> {
             let Some((after, hits)) = self.sample(at, i, (lane.width + extra).min(4)) else {
                 continue;
             };
-            if hits == 0. && (lane.next_rd == 0 || at.left < 2) {
+            if hits == 0. && (lane.growth.next_rd == 0 || at.left < 2) {
                 continue;
             }
             let mut prior = None;
             for (cost, odds) in &lane.tolls {
-                let (cap, prob) = (cost[t], odds[t]);
+                let (cap, prob) = if self.dark[t] & (1 << i) != 0 {
+                    (0, 1.)
+                } else {
+                    (cost[t], odds[t])
+                };
                 if prob <= 0. || prior == Some((cap, prob)) {
                     continue;
                 }
@@ -370,8 +379,8 @@ impl Schedule<'_> {
                             bank,
                             grip: after.grip - theft.cards,
                             first: (0, 0),
-                            next_rd: if prob == 1. { lane.next_rd } else { 0 },
-                            next_hq: if prob == 1. { lane.next_hq } else { 0 },
+                            next_rd: if prob == 1. { lane.growth.next_rd } else { 0 },
+                            next_hq: if prob == 1. { lane.growth.next_hq } else { 0 },
                             ..after
                         });
                     best = best.max(result);
@@ -421,8 +430,13 @@ impl Pressure {
         w: Wallet,
         drawn: usize,
         visit: Option<(&Arrival, bool)>,
-        required: Option<usize>,
+        aim: Aim,
     ) -> f64 {
+        let trigger = aim != Aim::WithoutSetup;
+        let required = match aim {
+            Aim::Preserve(i) => Some(i),
+            _ => None,
+        };
         let r = &s.view.runner;
         let time = s.runner_timeline(w.cash, w.clicks);
         let live = self
@@ -433,7 +447,7 @@ impl Pressure {
         let mut bank = time.start();
         // The arrival wallet includes liquid success income. Hosted
         // proceeds still require a withdrawal on their own click.
-        if visit.is_some_and(|(v, _)| v.succeeds && v.certain) {
+        if trigger && visit.is_some_and(|(v, _)| v.succeeds && v.certain) {
             bank = time.success(bank);
         }
         // Do not refute a deadline using an intermediate theft
@@ -444,6 +458,27 @@ impl Pressure {
                 || s.first_agenda_damage() > 0)
         {
             return f64::NEG_INFINITY;
+        }
+        // Keep a paid guard lit. A different server may lose its
+        // defense, but only until the Corp can earn its rez cost again.
+        let mut dark = [0; 3];
+        if trigger
+            && w.corp < s.view.corp.credits
+            && let Some((v, _)) = visit
+            && (v.certain || v.stopped.is_some())
+        {
+            for (i, site) in self.sites.iter().enumerate() {
+                let Some(fee) = site.rez else { continue };
+                if site.name == v.site || w.corp >= fee {
+                    continue;
+                }
+                for (t, mask) in dark.iter_mut().enumerate() {
+                    let time = 3 * t as i64;
+                    if s.corp_reply_at(w.corp, time, t).bank(time) < fee {
+                        *mask |= 1 << i;
+                    }
+                }
+            }
         }
         let first = match visit {
             None => self.first,
@@ -485,6 +520,8 @@ impl Pressure {
         let mut schedule = Schedule {
             required,
             model: self,
+            trigger,
+            dark,
             time: &time,
             live,
             upgrade: None,

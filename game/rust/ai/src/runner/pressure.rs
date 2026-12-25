@@ -234,20 +234,22 @@ impl Seat<'_> {
             ) {
                 continue;
             }
-            let plain = ice.subs.iter().all(|r| {
-                let e = &r.effect;
-                e.end == Some("run")
-                    && e.damage.is_none()
-                    && !e.tag
-                    && !e.trash
-                    && !e.credit
-                    && r.credit_loss().is_none()
-            }) && !d.triggers.iter().any(|t| {
-                matches!(
-                    t.on,
-                    Event::Rezzed | Event::OwnEncounter | Event::Encountered
-                )
-            });
+            let plain = crate::encounter::LayerCost::enter(&ice).ordinary(0) == 0
+                && ice.subs.iter().all(|r| {
+                    let e = &r.effect;
+                    e.end == Some("run")
+                        && e.damage.is_none()
+                        && !e.tag
+                        && !e.trash
+                        && !e.credit
+                        && r.credit_loss().is_none()
+                })
+                && !d.triggers.iter().any(|t| {
+                    matches!(
+                        t.on,
+                        Event::Rezzed | Event::OwnEncounter | Event::Encountered
+                    )
+                });
             stops.push(Stop {
                 id,
                 copies,
@@ -273,13 +275,15 @@ impl Seat<'_> {
         spent: i64,
     ) -> Option<Attack> {
         let a = &self.view.offers[action];
-        let mut clicks = a.click_cost.max(1);
+        let mut clicks = action_clicks(a);
         let step = if let Some(index) = setup {
             let prepare = &self.view.offers[index];
-            if prepare.card.is_some() && prepare.card == a.card {
+            if prepare.card.is_some() && prepare.card == a.card
+                || spent > 0 && printed(prepare).is_some_and(|p| p.has_subtype("priority"))
+            {
                 return None;
             }
-            clicks += prepare.click_cost.max(1);
+            clicks += action_clicks(prepare);
             self.step(prepare)?
         } else {
             Default::default()
@@ -305,7 +309,7 @@ impl Seat<'_> {
             Launch::Clear { bank, step },
         );
         let value = score
-            - 100 * i64::from(setup.is_some())
+            - 100 * (clicks - action_clicks(a))
             - 50 * i64::from(step.used.is_some() || step.install.is_some());
         (value > 0).then_some(Attack {
             action,
@@ -337,13 +341,17 @@ impl Seat<'_> {
             })
     }
 
-    pub(super) fn rez_pressure(&self, menu: &crate::Menu) -> Option<Probe> {
+    /// Keep one complete bid per productive first run. The follow-up
+    /// is a response to a particular rez, not an independent reward.
+    /// Another source may leave a safer or better-funded continuation.
+    pub(super) fn rez_probes(&self, menu: &crate::Menu) -> Vec<Probe> {
         let cash = self.view.corp.credits;
         if self.view.runner.passage.outer_ice_block
             || self.opponent.is_none()
             || self.clicks < 2
             || cash == 0
             || self.view.runner.tags > 0
+            || self.scored_run_hit() > 0
             || self
                 .view
                 .servers
@@ -353,7 +361,7 @@ impl Seat<'_> {
                 .count()
                 < 2
         {
-            return None;
+            return Vec::new();
         }
         let pool = self.available_guards();
         let total = pool.values().map(|&n| u32::from(n)).sum();
@@ -364,19 +372,22 @@ impl Seat<'_> {
             .filter_map(|s| self.vulnerable(s, &pool))
             .collect::<Vec<_>>();
         if destinations.len() < 2 {
-            return None;
+            return Vec::new();
         }
         let scores = self.menu_scores(menu);
-        let mut best = *scores.iter().max()? as f64;
-        if best >= 1600. {
-            return None;
-        }
-        let mut selected = None;
+        let mut probes = Vec::new();
         let mut quoted = BTreeMap::new();
         for from in &destinations {
             let Some(action) = from.basic else { continue };
             let a = &self.view.offers[action];
-            if self.memory.runs.visits(&from.site.id) > 0 || cost(a) > 0 || a.click_cost > 1 {
+            // The stopped branch spends one click and no other
+            // resources before the follow-up. Don't promise it where
+            // the first launch has a toll or a different click cost.
+            if self.memory.runs.visits(&from.site.id) > 0
+                || cost(a) > 0
+                || action_clicks(a) != 1
+                || runs::entry_fees(self.view, from.site, true, true) != (0, 0)
+            {
                 continue;
             }
             let direct = scores[action];
@@ -441,9 +452,8 @@ impl Seat<'_> {
                     value += chance * (high - fallback);
                 }
             }
-            if probability > 0. && value > best {
-                best = value;
-                selected = Some(Probe {
+            if probability > 0. && value > fallback {
+                probes.push(Probe {
                     action,
                     value,
                     #[cfg(test)]
@@ -453,7 +463,16 @@ impl Seat<'_> {
                 });
             }
         }
-        selected
+        probes
+    }
+
+    #[cfg(test)]
+    fn rez_pressure(&self, menu: &crate::Menu) -> Option<Probe> {
+        let direct = *self.menu_scores(menu).iter().max()? as f64;
+        self.rez_probes(menu)
+            .into_iter()
+            .filter(|p| p.value > direct)
+            .max_by(|a, b| a.value.total_cmp(&b.value))
     }
 }
 #[cfg(test)]

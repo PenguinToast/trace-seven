@@ -152,6 +152,33 @@ piece when available. An older search that reports only a first click
 enters at the ordinary action's value. It receives no priority over
 another search by virtue of being called earlier. Equivalent means of
 paying for an action preserve its destination.
+
+In registered Hard play, keep the route quote and arrival wallet for
+each legal target of a run, event or activation. Price its follow-up
+even when the immediate bid is negative or another route to a different
+server pays more. An invalid approach or known lethal access has no
+arrival. A server chosen for a paid activation stays attached to the
+choice through the target prompt. A [probe](ai/src/runner/pressure.rs)
+that can elicit a paid stop submits both the cost of its first click
+and the value of the resulting attack as one proposal. The Runner
+chooses again once the Corp actually responds.
+
+A [spare draw](ai/src/runner/preparation/refill.rs) can precede a
+funded play. Price both actions together. Check timing restrictions,
+draw modifiers, available grip and the actual proceeds of the chosen
+draw. A transaction can fund a second purchase absent from today's
+menu. An installation can enable [a run or wider breach](ai/src/runner/preparation/activation.rs)
+that needs a further click for tag removal. Compare reachable contests
+before and after the refill and check for lethal replies or a winning
+Corp score. Specialized lines already committed to a sequence keep
+their timing. Replan after seeing the card, even if that means choosing
+a different play. These checks can miss a follow-up outside the modeled
+routes or reserve time for a possible answer the Corp never plays.
+
+The [Corp](ai/src/corp/race.rs) can also move a likely draw ahead of
+income if hand space and defenses are preserved. Keep known R&D cover
+and enough mandatory draws to finish scoring.
+
 If a discretionary installation would consume the buy-in for a held
 transaction, [compare both orders](ai/src/runner/alternatives/financing.rs).
 The financing prefix allows one wage and a known, unconditional payout.
@@ -220,6 +247,16 @@ the physical scoring target. When [defending](ai/src/corp/development.rs),
 compare funding existing defenses with buying another layer. Check
 whether the Runner could still contest that objective with its
 visible tools. Budget rezzes and advances from the same pool.
+
+The [next score in the same remote](ai/src/corp/horizon/reuse.rs)
+can affect an ice installation or a score before the full game-winning
+sequence is known. Carry the remaining clicks, credits, draws and
+reusable defenses through the third Corp turn. Charge for any unpaid
+rezzes and refresh only the income still due. Price the Runner's
+reply at each exposure. A lone score earns only the advantage over
+other vacant protected rooms. With no second held agenda, weight
+eligible outcomes of one compulsory draw by the remaining registered
+copies. Treat that return as conditional and keep proven wins separate.
 
 When the sole score needs all remaining clicks for paid advances, Hard
 can [earn first](ai/src/corp/horizon/joint/funding.rs) to keep a central
@@ -324,8 +361,16 @@ payment only in the successful branch.
   Corp can install and rez one new stopper, or activate a single
   identified guard. If the Corp has already chosen among several
   possible hidden guards, leave the attack to the tactical forecast.
-  Each offer receives only its change from the unspent position,
-  limited to one point in either direction.
+  Ordinary changes from the unspent position are limited to one
+  point in either direction. When success can fund an extra attack,
+  compare the remaining schedule with and without the new deposit,
+  wider access or reduced Corp bank. Hold the first payment and
+  cards sampled fixed. A previously unaffordable guard can return
+  once the Corp recovers its rez money. Convert only the additional
+  opportunity to a tactical bid, capped at one further hit, with
+  credit for growth already in the first bid. Both the route and
+  schedule use [the same counter rules](ai/src/runner/central.rs)
+  for what a return visit can access.
 
 Both seats use the same [cost and value of an agenda](ai/src/plans/goal.rs).
 Split passage and theft against a single [run grant](ai/src/accounts.rs).
