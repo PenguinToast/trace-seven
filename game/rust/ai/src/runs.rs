@@ -291,6 +291,13 @@ impl super::Seat<'_> {
         }
     }
 
+    pub(crate) fn tagged_access_bonus(&self) -> u8 {
+        self.rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| rules(p)?.tagged_central_access())
+            .fold(0u8, u8::saturating_add)
+    }
+
     pub(crate) fn central_quota(&self, rd: bool, purged: bool) -> CentralQuota {
         let site = if rd { "rd" } else { "hq" };
         let r = &self.view.runner;
@@ -310,12 +317,10 @@ impl super::Seat<'_> {
         if !purged {
             q.cards += self.width_from_viruses(rd);
         }
+        if r.tagged() {
+            q.cards += i64::from(self.tagged_access_bonus());
+        }
         for p in self.rig().filter(|p| !p.suppressed) {
-            if r.tagged() {
-                q.cards += rules(p)
-                    .and_then(|d| d.tagged_central_access())
-                    .map_or(0, i64::from);
-            }
             if rd && p.id.is_some_and(adds_to_multiaccess) {
                 q.multi += 1;
             }

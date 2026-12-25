@@ -1609,3 +1609,131 @@ fn value_tagged_access_with_a_safe_source_and_reject_a_punished_tag() {
         }
     }
 }
+
+#[test]
+fn buy_a_host_only_when_it_can_install_the_needed_program_from_either_pile() {
+    for heap in [false, true] {
+        let mut p = access_position(json!({
+            "runner":{"credits":12,"hand":["muse","surfer","surfer","surfer"],
+                "discard":[if heap {"corroder"} else {"mimic"}],
+                "deck":[if heap {"mimic"} else {"corroder"}]},
+            "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]},
+                       {"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }));
+        p.own = list(json!({"muse":1,"surfer":3,"corroder":1,"mimic":1,"sure_gamble":8}));
+        p.opponent = list(json!({"ice_wall":2,"offworld_office":3}));
+        p.game.runner.credits = 2;
+        inspect(&p, |s| {
+            let host = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.id == Some(print("muse")))
+                .unwrap();
+            assert_eq!(s.hosted_stack_value(host, rules(host).unwrap()), Some(0));
+        });
+        p.game.runner.credits = 12;
+        let buy = step(&mut p);
+        assert_eq!(buy.id, Some(print("muse")), "{buy:?}");
+        assert!(piece(&p, "corroder"));
+        assert_eq!(p.game.runner.credits, 8);
+    }
+}
+
+#[test]
+fn spend_a_campaign_balance_on_an_eligible_install_before_the_next_payout() {
+    let mut p = access_position(json!({
+        "runner":{"credits":2,"hand":["open_market","the_class_act","cleaver","cleaver"]},
+        "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]},
+                   {"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    p.opponent = list(json!({"ice_wall":2}));
+    p.game.corp.points = 5;
+    let buy = step(&mut p);
+    assert_eq!(buy.id, Some(print("open_market")), "{buy:?}");
+    assert_eq!(p.game.runner.credits, 0);
+    p.choose(|a| a.id == Some(print("the_class_act")) && a.kind == "play");
+    settle(&mut p);
+    assert!(piece(&p, "the_class_act"));
+    assert_eq!(p.game.runner.credits, 0);
+}
+
+#[test]
+fn refund_the_click_for_a_funded_remote_but_do_not_take_a_failure_tag_on_a_probe() {
+    for revealed in [true, false] {
+        let mut p = access_position(json!({
+            "rig":["hannah_wheels_pilintra","corroder"],
+            "runner":{"credits":5,"hand":["cleaver"]},
+            "servers":[{"id":"remote1","root":[{"id":"offworld_office","counters":{"advancement":4}}],
+                        "ice":[{"id":"ice_wall","rezzed":revealed}]},
+                       {"id":"remote2","root":[{"id":"pad_campaign","rezzed":true}]}]
+        }));
+        p.opponent =
+            list(json!({"ice_wall":1,"offworld_office":3,"pad_campaign":1,"hedge_fund":8}));
+        p.game.corp.points = 4;
+        inspect(&p, |s| {
+            let attack = s
+                .view
+                .offers
+                .iter()
+                .position(|a| a.kind == "run" && a.server.as_deref() == Some("remote1"))
+                .unwrap();
+            assert_eq!(s.refunded_run(attack).is_some(), revealed);
+        });
+        if revealed {
+            let clicks = p.game.runner.clicks;
+            let a = step(&mut p);
+            assert_eq!(a.id, Some(print("hannah_wheels_pilintra")), "{a:?}");
+            assert_eq!(p.game.runner.points, 2);
+            assert_eq!(p.game.runner.clicks, clicks);
+            assert!(piece(&p, "hannah_wheels_pilintra"));
+        }
+    }
+}
+
+#[test]
+fn an_entry_tag_enables_the_same_second_access_before_and_after_payment() {
+    let via = print("eru_ayase_pessoa");
+    for tags in [0, 1] {
+        let mut p = access_position(json!({
+            "clicks":2, "rig":["eru_ayase_pessoa","manuel_lattes_de_moura"],
+            "runner":{"credits":12,"tags":tags,"hand":["unity","corroder","mimic"]},
+            "corp":{"credits":8,"hand":["hedge_fund"],"deck":["hedge_fund","project_atlas","hedge_fund"]},
+            "servers":[{"id":"rd","ice":[{"id":"wall_of_static","rezzed":true}]}]
+        }));
+        p.opponent = list(json!({"project_atlas":10,"wall_of_static":1,"hedge_fund":34}));
+        assert_eq!(
+            inspect(&p, |s| {
+                let route = s.alternate(via).unwrap();
+                s.access_width(true, Access::Extra(route.bonus), Some(via))
+            }),
+            2
+        );
+        p.choose(|a| a.id == Some(via) && a.kind == "ability");
+        settle(&mut p);
+        assert!(
+            p.game
+                .runner
+                .scored
+                .iter()
+                .any(|a| a.id == print("project_atlas"))
+        );
+    }
+}
+
+#[test]
+fn a_first_tag_can_install_extra_access_for_the_run_that_grants_it() {
+    let mut p = access_position(json!({
+        "clicks":2, "rig":["eru_ayase_pessoa"],
+        "runner":{"identity":"sebastiao_souza_pessoa_activist_organizer",
+                  "credits":8,"hand":["manuel_lattes_de_moura","unity","corroder","mimic"]},
+        "corp":{"credits":8,"hand":["hedge_fund"],"deck":["hedge_fund","project_atlas","hedge_fund"]},
+        "servers":[{"id":"rd","ice":[{"id":"wall_of_static","rezzed":true}]}]
+    }));
+    p.opponent = list(json!({"project_atlas":10,"wall_of_static":1,"hedge_fund":34}));
+    assert!(inspect(&p, |s| s.first_tag_install_bid(0, 1, 4)) > 0);
+    p.choose(|a| a.id == Some(print("eru_ayase_pessoa")) && a.kind == "ability");
+    settle(&mut p);
+    assert!(piece(&p, "manuel_lattes_de_moura"));
+    assert_eq!(p.game.runner.points, 2);
+}

@@ -270,13 +270,16 @@ impl Seat<'_> {
         {
             return None;
         }
-        if v.runner.limit - self.hand.len() as i64 >= 2 {
-            if v.runner.draw_limit.is_none()
+        let room = v.runner.limit - self.hand.len() as i64;
+        if room >= 1 {
+            if room >= 2
+                && v.runner.draw_limit.is_none()
                 && let Some(i) = v.offers.iter().position(|a| self.stored_refill(a))
             {
                 return Some(i);
             }
-            // Spend a dedicated draw charge while at least two cards fit.
+            // If only one card fits, use a dedicated charge when enough
+            // actions remain to put the extra cards to work before discard.
             // Keep the click and cash budget of whichever plan asked to draw.
             if let Some(i) = v.offers.iter().position(|a| {
                 a.kind == "ability"
@@ -285,8 +288,13 @@ impl Seat<'_> {
                     && !a.early_answer
                     && !a.secondary
                     && !a.play_warning
-                    && a.direct_ability()
-                        .is_some_and(|b| b.extra.is_none() && setup::draw_charge(b))
+                    && a.direct_ability().is_some_and(|b| {
+                        b.extra.is_none()
+                            && setup::draw_charge(b)
+                            && (room >= 2
+                                || matches!(b.effects(), [Effect::Draw(n)]
+                                if self.clicks >= i64::from(*n)))
+                    })
                     && rules(a).is_some_and(|d| d.abilities.len() == 1 && d.modifiers.is_empty())
             }) {
                 return Some(i);

@@ -993,3 +993,38 @@ fn reserve_buyout_money_on_access_unless_another_click_can_restore_it() {
         );
     }
 }
+
+#[test]
+fn a_blind_pair_does_not_preempt_setup_but_a_seen_copy_restores_the_reserve() {
+    let mut deck = vec!["offworld_office"; 10];
+    deck.extend(["hedge_fund"; 33]);
+    deck.push("measured_response");
+    let mut p = listed_position(
+        json!({"runner":{"credits":7,"hand":vec!["surfer";4]},
+            "corp":{"credits":9,"hand":["measured_response"],"deck":deck}}),
+        &[
+            ("measured_response", 2),
+            ("offworld_office", 10),
+            ("hedge_fund", 33),
+        ],
+    );
+    p.game.corp.points = 4;
+    p.game.corp.deck.truncate(44);
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    assert!(seat.success_damage(4, 7, 4, true));
+    assert_eq!(seat.response_reserve(false), None);
+    attack(&mut p, "hq");
+    assert_eq!(
+        p.memory.knowledge.known_hq().next(),
+        id("measured_response").ok()
+    );
+    // Ask about the original turn budget with the HQ sighting only.
+    let mut memory = p.memory.clone();
+    memory.runs = Default::default();
+    assert!(
+        Seat::new(&v, &memory, p.context())
+            .response_reserve(false)
+            .is_some()
+    );
+}

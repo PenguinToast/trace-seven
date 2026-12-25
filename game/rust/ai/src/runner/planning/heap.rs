@@ -14,7 +14,84 @@ pub(crate) struct HeapInstall<'a> {
     pub memory: i64,
     pub hosts: &'a [String],
 }
+impl HeapInstall<'_> {
+    fn spare(&self, bank: i64) -> bool {
+        self.credits <= bank
+            && self.hosts.is_empty()
+            && self.sacrifice.is_none_or(development::expendable)
+    }
+}
+
 impl Seat<'_> {
+    fn installed_payout(&self, id: PrintId) -> Option<i64> {
+        let d = definition(id)?;
+        if d.abilities.len() != 1 {
+            return None;
+        }
+        investment::power_income(d)
+            .or_else(|| economy::loaded_payout(id, || self.fresh_virus_bonus(id)))
+    }
+
+    /// Recovery is an install with an optional, physical payment. A
+    /// zero-click trade can refresh spent income or deploy a useful engine
+    /// before the next turn. Keep working programs for the live encounter.
+    pub(crate) fn productive_recovery(&self, a: &Offer) -> Option<(i64, HeapInstall<'_>)> {
+        let Some(Interaction::Recover { .. }) = &a.interaction else {
+            return None;
+        };
+        let v = self.view;
+        if self.level != ARCHITECT
+            || v.run.is_some()
+            || v.active.is_corp()
+            || a.click_cost != 0
+            || a.play_warning
+            || a.secondary
+        {
+            return None;
+        }
+        let action = v.offers.iter().position(|o| std::ptr::eq(a, o))?;
+        self.heap_installs()
+            .into_iter()
+            .filter_map(|b| {
+                if b.action != action || !b.spare(self.credits) {
+                    return None;
+                }
+                let id = b.target.id?;
+                let d = definition(id)?;
+                let payout = self.installed_payout(id);
+                let value = if let Some(gain) = payout {
+                    if gain <= b.credits || self.credits >= self.money_goal() {
+                        return None;
+                    }
+                    65 + 5 * (gain - b.credits)
+                } else {
+                    // Use the same matchup and rig valuation as a grip install.
+                    // Avoid spending for a speculative breaker when the choice
+                    // can wait for a rez, or using the money needed to survive.
+                    if d.breaker.is_some()
+                        || d.modifiers.contains(&Modifier::HostIce)
+                        || self.spends_response_defense(
+                            (self.hand.len() as i64).min(v.runner.limit),
+                            self.credits,
+                            b.credits,
+                            self.clicks,
+                        )
+                    {
+                        return None;
+                    }
+                    let play = Offer {
+                        kind: "play",
+                        id: Some(id),
+                        credit_cost: b.credits,
+                        ..Default::default()
+                    };
+                    self.runner_play(&play, id.card(), d)
+                };
+                (value >= 65).then_some((value, b))
+            })
+            .max_by_key(|(value, b)| (*value, -b.credits))
+    }
+
     /// Cash out a spent rig slot while a recovery ability is actually on
     /// the menu. A run may consume the same hardware or close the paid
     /// window. Never include a hypothetical recovery in its approach funds.
@@ -51,20 +128,10 @@ impl Seat<'_> {
                 .heap_installs()
                 .into_iter()
                 .filter_map(|b| {
-                    if !quick(&v.offers[b.action])
-                        || b.credits > self.credits
-                        || b.sacrifice
-                            .is_some_and(|card| !development::expendable(card))
-                    {
+                    if !quick(&v.offers[b.action]) || !b.spare(self.credits) {
                         return None;
                     }
-                    let id = b.target.id?;
-                    let d = definition(id)?;
-                    if d.abilities.len() != 1 || !b.hosts.is_empty() {
-                        return None;
-                    }
-                    let payout = investment::power_income(d)
-                        .or_else(|| economy::loaded_payout(id, || self.fresh_virus_bonus(id)))?;
+                    let payout = self.installed_payout(b.target.id?)?;
                     (payout > b.credits).then_some((payout - b.credits, b))
                 })
                 .max_by_key(|(gain, _)| *gain)?;
@@ -88,6 +155,43 @@ impl Seat<'_> {
             else {
                 continue;
             };
+            if self.heap_locked() {
+                continue;
+            }
+            // The live heap quote excludes programs still in the rig. A
+            // trade pays before choosing its target, so a spent account
+            // can reinstall itself. Avoid projecting additional heap taxes.
+            if *trade
+                && let Some(terms) = rules(ability).and_then(|d| d.heap_install)
+                && !self
+                    .view
+                    .runner
+                    .active_identity
+                    .and_then(definition)
+                    .is_some_and(|d| d.modifiers.contains(&Modifier::HeapInstallTaxPerPower))
+            {
+                for p in self.rig().filter(|p| development::expendable(p)) {
+                    let Some(id) = p.id.filter(|&id| (terms.accepts)(id)) else {
+                        continue;
+                    };
+                    if self.installed_payout(id).is_none() {
+                        continue;
+                    }
+                    let Some((price, _)) =
+                        self.program_install_price(id, i64::from(terms.discount), Some(p), None)
+                    else {
+                        continue;
+                    };
+                    offers.push(HeapInstall {
+                        action,
+                        target: p,
+                        sacrifice: Some(p),
+                        credits: price + cost(ability),
+                        memory: self.view.runner.memory,
+                        hosts: &[],
+                    });
+                }
+            }
             for quote in programs {
                 let Some(target) = self
                     .view

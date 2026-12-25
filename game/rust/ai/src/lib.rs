@@ -417,6 +417,7 @@ impl Seat<'_> {
             .combined_break(action)
             .or_else(|| self.breaker_pick(action))
             .or_else(|| self.choice(action))
+            .or_else(|| self.recovery_value(action))
         {
             return value;
         }
@@ -436,7 +437,6 @@ impl Seat<'_> {
             "ability" if action.pump_strength > 0 && self.pump_to_survive(action) => 183,
             "ability" if !self.corp() && self.preserve_charge(action) => -10,
             "ability" if !self.corp() && self.local_virus_income(action) => 150,
-            "ability" if !self.corp() && self.recover_income(action) => 65,
             "ability" if !self.corp() && self.open_reserve(action) => 145,
             "ability" if !self.corp() && self.search_during_encounter(action) => 106,
             "ability" if self.view.phase == "action" && !self.corp() => self.runner_click(action),
@@ -693,7 +693,8 @@ fn ordered_choice(
     };
     let better = planning
         .then(|| {
-            seat.better_income(proposed)
+            seat.refunded_run(proposed)
+                .or_else(|| seat.better_income(proposed))
                 .or_else(|| seat.withdraw_instead(proposed))
         })
         .flatten()
@@ -767,6 +768,12 @@ fn ordered_choice(
     }
     let mut intent = std::mem::take(&mut memory.intent);
     intent.remember_for(&Seat::new(view, &memory, ctx), selected);
+    if better == Some(index)
+        && view.offers[proposed].kind == "run"
+        && let Some(site) = &view.offers[proposed].server
+    {
+        intent.bind_run(selected, site);
+    }
     memory.intent = intent;
     memory.knowledge.remember(view, level, selected);
     memory.runs.remember(view, level, selected);

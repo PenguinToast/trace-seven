@@ -224,3 +224,32 @@ fn trade_an_exhausted_program_to_buy_the_defense_before_committing_the_run() {
         }
     }
 }
+
+#[test]
+fn a_spent_account_can_pay_for_its_own_recovery_without_losing_coverage() {
+    let mut p = access_position(json!({
+        "runner":{"credits":3, "discard":["fermenter"]},
+        "rig":["simulchip","corroder","coalescence"]
+    }));
+    p.game.rig[2].power = 0;
+    let account = p.game.rig[2].uid;
+    let guard = p.game.rig[1].uid;
+    p.game.runner.clicks = 0;
+    p.game.phase = Phase::End;
+    p.game.rig[0].installed = p.game.serial;
+    assert_eq!(p.step().id, id("simulchip").ok());
+    for _ in 0..16 {
+        if p.game.runner.credits >= 7 {
+            break;
+        }
+        if p.game.side == Runner {
+            p.step();
+        } else {
+            p.pass();
+        }
+    }
+    assert_eq!(p.game.runner.credits, 7);
+    assert_eq!(p.game.runner.clicks, 0);
+    assert!(p.game.rig.iter().any(|q| q.uid == guard));
+    assert!(p.game.rig.iter().any(|q| q.uid == account && q.power == 0));
+}

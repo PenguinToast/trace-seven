@@ -2421,6 +2421,23 @@ impl Seat<'_> {
                 + 100 * (payout - spent - fee - toll.clicks - toll.credits)
                 - after.risk;
         }
+        if self.level == ARCHITECT
+            && self.view.phase == "action"
+            && alternate.is_some_and(|a| a.takes_tag)
+            && self.view.runner.tags == 0
+            && after.grip > 0
+        {
+            // A purchase at launch cannot use the breach proceeds.
+            // Credit only a free installation, leaving the same bank
+            // for the approach and the steal. Its value is incremental
+            // to installing it ourselves, capped at a saved click and
+            // discount. Never add its potential accesses a second time.
+            let saved = self.first_tag_install_bid(0, after.clicks, after.grip);
+            if saved > 0 {
+                let cost = self.tag_price((cash - spent).max(0), after.clicks, after.grip - 1, 1);
+                denial += ((10 * saved).min(300) - (100. * cost).round() as i64).max(0);
+            }
+        }
         let bank = after.credits + success;
         let (quota, left, premium) = if forecast_access
             && self.level == ARCHITECT

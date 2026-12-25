@@ -573,7 +573,10 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
             .filter(|binding| std::ptr::eq(&s.view.offers[binding.action], a))
             .map(|binding| binding.choice)
             .or_else(|| prepare(s, id, bank));
-        return (sacrifice.is_some() || finish.is_some()).then_some(Install {
+        return (sacrifice.is_some()
+            || finish.is_some()
+            || d.program_host.is_some_and(|h| h.search.is_some()))
+        .then_some(Install {
             sacrifice,
             finish,
             ..Default::default()
@@ -591,6 +594,9 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
         if let Some((slot, Some(binding))) = s.reply_income()
             && std::ptr::eq(&s.view.offers[slot], a)
         {
+            return Some(Install::from_heap(binding, None));
+        }
+        if let Some((_, binding)) = s.productive_recovery(a) {
             return Some(Install::from_heap(binding, None));
         }
         let (target, print, _, credits) = s
@@ -872,6 +878,20 @@ impl Intent {
             source: v.offers[binding.action].card.clone().unwrap(),
             want: Want::Install(Install::from_heap(binding, Some(host))),
         });
+    }
+
+    pub(crate) fn installing(&self) -> Option<&str> {
+        let goal = self.goal.as_ref()?;
+        matches!(goal.want, Want::Install(_)).then_some(goal.source.as_str())
+    }
+
+    pub(super) fn bind_run(&mut self, a: &Offer, site: &str) {
+        if let Some(source) = &a.card {
+            self.goal = Some(Goal {
+                source: source.clone(),
+                want: Want::Run(site.to_owned()),
+            });
+        }
     }
 
     pub(super) fn remember_for(&mut self, s: &Seat<'_>, a: &Offer) {

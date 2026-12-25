@@ -241,17 +241,39 @@ impl Seat<'_> {
         {
             return Some(43);
         }
-        (r.tags == 0 && r.deck > 3).then_some(41)
+        if r.tags != 0 || r.deck <= 3 {
+            return None;
+        }
+        if let Some(stack) = self.remaining_stack() {
+            let mut usable = 0;
+            for (id, n) in stack {
+                let target = Offer {
+                    id: Some(id),
+                    ..Default::default()
+                };
+                if n > 0
+                    && self
+                        .end_turn_install(&target)
+                        .is_some_and(|score| score >= 190)
+                {
+                    usable += i64::from(n);
+                }
+            }
+            if 4 * usable < r.deck {
+                return None;
+            }
+        } else if r.memory >= r.max_memory {
+            return None;
+        }
+        Some(41)
     }
 
     pub(crate) fn end_turn_install(&self, a: &Offer) -> Option<i64> {
         self.opponent?;
-        if self.view.runner.tags > 0
+        if a.pick_purpose == Some("install")
+            && self.view.runner.tags > 0
             && a.id?.card().has_subtype("connection")
-            && self.view.runner.active_identity.is_some_and(|id| {
-                effects(id, Event::TaggedFromZero)
-                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::DiscountInstall { .. })))
-            })
+            && let Some(discount) = self.first_tag_discount()
         {
             let left = self.hand.len() as i64 - 1;
             // The tag has already landed. A final discounted install
@@ -260,7 +282,15 @@ impl Seat<'_> {
                 && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
                 && self.tag_damage_at(self.view.runner.tags, true) > left
                 || self.response_risk(left, self.credits - cost(a), self.steal_threat());
-            return Some(if exposed { 0 } else { 124 });
+            if exposed {
+                return Some(0);
+            }
+            // Resolve competing lawful targets with the same bids used
+            // before taking the tag. A discard is never this trigger.
+            let bid = self
+                .connection_bid(a.id?, discount, self.credits)
+                .unwrap_or(0);
+            return Some(124 + bid.clamp(0, 90));
         }
         let kinds = self.discard_kinds()?;
         let id = a.id?;

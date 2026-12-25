@@ -886,3 +886,61 @@ fn scale_priority_draw_by_installed_resources_and_keep_the_separate_tag_income()
         }
     }
 }
+
+#[test]
+fn install_a_breaker_before_the_access_that_can_pay_for_its_first_break() {
+    let mut p = access_position(json!({
+        "runner":{"credits":12,"hand":vec!["audrey_v2";3]},
+        "corp":{"deck":["offworld_office"]},
+        "servers":[
+            {"id":"rd","ice":[{"id":"palisade","rezzed":true}]},
+            {"id":"remote1","root":[{"id":"regolith_mining_license","rezzed":true,"counters":{"credit":9}}]}
+        ]
+    }));
+    p.opponent = List::from([
+        (id("palisade").unwrap(), 3),
+        (id("regolith_mining_license").unwrap(), 3),
+        (id("hedge_fund").unwrap(), 8),
+        (id("offworld_office").unwrap(), 1),
+    ]);
+    assert_eq!(p.step().id, id("audrey_v2").ok());
+    settle(&mut p);
+    assert!(inspect(&mut p, Runner, |s| s.defense_at("rd", 9).1));
+    attack(&mut p, "remote1");
+    assert_eq!(p.game.rig[0].virus, 1);
+    attack(&mut p, "rd");
+    assert_eq!(p.game.rig[0].virus, 0);
+    assert_eq!(p.game.runner.points, 2);
+}
+
+#[test]
+fn replace_redundant_coverage_for_a_repeatable_central_attack_at_full_memory() {
+    let mut p = access_position(json!({
+        "runner":{"identity":"magdalene_keino_chemutai_cryptarchitect","credits":14,
+            "hand":["revolver","deep_dive","deep_dive","pinhole_threading","pinhole_threading"]},
+        "corp":{"hand":[],"deck":vec!["offworld_office";3]},
+        "rig":["rising_tide",{"id":"propeller","counters":{"power":1}},
+              "unity",{"id":"fermenter","counters":{"virus":3}},"r_d_interface"],
+        "servers":[{"id":"rd","ice":vec![json!({"id":"bumi_1_0","rezzed":true});2]}]
+    }));
+    p.game.turn = 8;
+    p.game.serial = 16;
+    p.opponent = List::from([
+        (id("bumi_1_0").unwrap(), 2),
+        (id("hedge_fund").unwrap(), 8),
+        (id("offworld_office").unwrap(), 3),
+    ]);
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    assert_eq!(s.draw_to_install(), None);
+    let revolver = id("revolver").unwrap();
+    let install = v.offers.iter().find(|a| a.id == Some(revolver)).unwrap();
+    assert!(s.attack_replacement(install).is_some());
+    assert_eq!(p.step().id, Some(revolver));
+    settle(&mut p);
+    for name in ["unity", "fermenter", "revolver"] {
+        assert!(p.game.rig.iter().any(|p| p.id == id(name).unwrap()));
+    }
+    attack(&mut p, "rd");
+    assert_eq!(p.game.runner.points, 4);
+}

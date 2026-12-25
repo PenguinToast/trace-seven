@@ -500,7 +500,19 @@ impl Seat<'_> {
             return None;
         }
         let threat = self.steal_threat();
-        if !self.success_damage(grip, self.credits, threat, true) {
+        // Planning ahead for two *unseen* operations is different
+        // from buying the last defense after a successful run. Price
+        // that speculative pair against spending another click now.
+        // Treat one click as 1/40 of a game (ten Runner turns). This
+        // conservative pool excludes Archives and any concealed slots.
+        let c = &self.view.corp;
+        let known = &self.memory.knowledge;
+        let slots = (c.hand_size + c.deck.max(0) as usize)
+            .saturating_sub(known.known_hq().count() + known.rd_sample(usize::MAX).count());
+        let registration: usize = list.values().map(|&n| usize::from(n)).sum();
+        let forecast =
+            (!self.exposed_to_response() && registration >= slots).then_some((slots, 1. / 40.));
+        if !self.success_reply(grip, self.credits, threat, true, forecast) {
             return None;
         }
         let refill = room > grip && !self.success_damage(room, self.credits, threat, true);
@@ -579,7 +591,9 @@ impl Seat<'_> {
             }
             // The ordinary escape test needs only a credible line. For
             // a second speculative winning breach, compare probabilities.
-            // Count at most one unknown hit and only public funding.
+            // Reserve planning also considers an unobserved pair.
+            // A known copy or recovery needs at most one unseen hit
+            // and keeps the original conservative reserve.
             if let Some((slots, win)) = beat {
                 use crate::prizes::combinations;
                 let held = known.known_hq().chain(known.top());
@@ -591,13 +605,15 @@ impl Seat<'_> {
                 let recovered = available - live;
                 let archived = c.discard.iter().any(|p| p.id == Some(id));
                 let need = (covered + 1 - recovered).max(i64::from(!archived)) - fixed;
-                if need > 1 || win >= 1. {
+                if need > 1 && !spare || win >= 1. {
                     return false;
                 }
-                if need == 1 {
+                if need > 0 && (!spare || need >= 2) {
                     let draws = (c.hand_size + 1).saturating_sub(held.count()).min(slots);
-                    let copies = known.unlocated(list, id).unwrap_or_default();
-                    let miss = combinations(slots.saturating_sub(copies), draws)
+                    let copies = known.unlocated(list, id).unwrap_or_default().min(slots);
+                    let miss = (0..(need as usize).min(draws + 1))
+                        .map(|n| combinations(copies, n) * combinations(slots - copies, draws - n))
+                        .sum::<f64>()
                         / combinations(slots, draws);
                     if 1. - miss <= win {
                         return false;
@@ -617,7 +633,7 @@ impl Seat<'_> {
             }
             // A single transaction can fund both operations. A recovery
             // spent on the transaction cannot also recover the second hit.
-            beat.is_none()
+            (beat.is_none() || spare)
                 && covered == 1
                 && list.keys().copied().any(|source| {
                     if source.card().kind != Kind::Operation {

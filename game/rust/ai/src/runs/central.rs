@@ -11,15 +11,17 @@ pub(crate) struct Alternate {
     pub success: Central,
     pub breach: Central,
     pub bonus: u8,
+    pub takes_tag: bool,
     pub clicks: i64,
 }
 
 impl Seat<'_> {
     pub(crate) fn alternate(&self, via: PrintId) -> Option<Alternate> {
         let d = definition(via)?;
-        let (run, clicks) = d
+        let (step, clicks) = d
             .run_abilities()
-            .find_map(|(ability, step)| Some((step.run, i64::from(ability.cost.clicks()?))))?;
+            .find_map(|(ability, step)| Some((step, i64::from(ability.cost.clicks()?))))?;
+        let run = step.run;
         let entry = match run.target {
             Target::Archives => Central::Archives,
             Target::Hq => Central::Hq,
@@ -38,6 +40,16 @@ impl Seat<'_> {
                 _ => None,
             })
             .or_else(|| run.success_server.map(|target| (target, 0)))?;
+        // Both seats start with the current central quota. A mandatory
+        // first tag changes that quota before the breach. Once paid, the
+        // ordinary tagged quota already includes these installations.
+        if step.takes_tag()
+            && self.view.run.is_none()
+            && !self.view.runner.tagged()
+            && matches!(breach, Central::Rd | Central::Hq)
+        {
+            bonus = bonus.saturating_add(self.tagged_access_bonus());
+        }
         if breach == Central::Rd {
             // A reaction can observe any qualifying breach from that
             // server, even when a different card started this run.
@@ -63,6 +75,7 @@ impl Seat<'_> {
             success,
             breach,
             bonus,
+            takes_tag: step.takes_tag(),
             clicks,
         })
     }

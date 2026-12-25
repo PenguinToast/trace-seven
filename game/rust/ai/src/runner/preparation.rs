@@ -635,17 +635,26 @@ impl Seat<'_> {
             let Some(name) = run.server.as_deref() else {
                 continue;
             };
-            if matches!(name, "hq" | "rd" | "archives") {
-                continue;
-            }
             let site = self.server(name);
-            if site.ice.is_empty() || !site.ice.iter().all(|p| p.rezzed) {
-                continue;
-            }
-            if !self.visible_win(site)
-                && self
-                    .remote_forecast(site)
-                    .is_none_or(|f| f.window.wins <= 0.)
+            let central = matches!(name, "hq" | "rd");
+            if central {
+                let Some(b) = incoming.breaker else { continue };
+                if self.level != ARCHITECT
+                    || self.opponent.is_none()
+                    || b.trash_after_run
+                    || !site.ice.iter().any(|p| {
+                        p.rezzed && matches_class(p, b.class) && self.row_price(p).is_none()
+                    })
+                {
+                    continue;
+                }
+            } else if name == "archives"
+                || site.ice.is_empty()
+                || !site.ice.iter().all(|p| p.rezzed)
+                || !self.visible_win(site)
+                    && self
+                        .remote_forecast(site)
+                        .is_none_or(|f| f.window.wins <= 0.)
             {
                 continue;
             }
@@ -661,14 +670,46 @@ impl Seat<'_> {
                     new_server: Server::default(),
                     ..*self
                 };
+                // A blind central alone cannot justify sacrificing useful
+                // coverage. Allow exhausted tools and redundant breakers.
+                if central
+                    && !self.replaceable_program(uid)
+                    && !(old.hosted.is_empty()
+                        && old.stored_count == 0
+                        && rules(old).and_then(|d| d.breaker).is_some_and(|b| {
+                            retired
+                                .rig()
+                                .filter(|p| !p.suppressed)
+                                .filter_map(rules)
+                                .any(|d| d.breaker.is_some_and(|other| other.class == b.class))
+                        }))
+                {
+                    continue;
+                }
+                if central
+                    && self.layers().any(|p| {
+                        p.print().is_some()
+                            && self.row_price(p).is_some()
+                            && retired.row_price(p).is_none()
+                    })
+                {
+                    continue;
+                }
                 let value = retired.prepared_route(site, fee, 2, step);
                 if value <= baseline || value <= 95 {
                     continue;
                 }
+                // The installation also improves later breaches. Use the
+                // ordinary setup bid once a productive approach is verified.
+                let score = if central {
+                    (value - 95).max(10 * retired.breaker_install(a, incoming.breaker?))
+                } else {
+                    value - 95
+                };
                 // Prefer exhausted and duplicate programs on equal paths,
                 // then the cheaper tool. Leave equal physical copies stable.
                 let rank = (
-                    value - 95,
+                    score,
                     self.replaceable_program(uid),
                     retired.rig().any(|p| p.id == old.id),
                     -i64::from(printed(old).and_then(|p| p.cost).unwrap_or_default()),

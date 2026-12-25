@@ -41,6 +41,7 @@ pub(super) fn expendable(card: &Seen) -> bool {
     };
     (card.counters.virus == 0
         && (economy::loaded_income(id) || d.modifiers.contains(&Modifier::AccessTrashWithVirus)))
+        || (card.counters.power == 0 && investment::power_income(d).is_some())
         || (card.counters.power == 0
             && d.breaker.is_some_and(|b| {
                 matches!(b.payment, BreakPayment::Power(_)) && b.class != Class::Any
@@ -166,22 +167,28 @@ impl Seat<'_> {
         Some(if expendable(card) { 80 } else { -1000 })
     }
 
-    /// Restore a useful program only when the actual quote fits, with no
-    /// sacrifice, host choice or loss of a working program.
-    pub(crate) fn recover_income(&self, offer: &Offer) -> bool {
+    /// Hard binds the payment and purchase. Simpler pilots only restore a
+    /// missing account that needs no trade or host choice.
+    pub(crate) fn recovery_value(&self, offer: &Offer) -> Option<i64> {
         use trace7_rules::observation::Interaction;
+        if offer.kind != "ability" || self.corp() {
+            return None;
+        }
+        if self.level == ARCHITECT {
+            return self.productive_recovery(offer).map(|(value, _)| value);
+        }
         let Some(Interaction::Recover {
             trade: false,
             programs,
         }) = &offer.interaction
         else {
-            return false;
+            return None;
         };
         if self.view.run.is_some() || !rules(offer).is_some_and(setup::free_recovery) {
-            return false;
+            return None;
         }
         let r = &self.view.runner;
-        programs.iter().any(|quote| {
+        let usable = programs.iter().any(|quote| {
             quote.hosts.is_empty()
                 && quote.credits + cost(offer) <= self.credits
                 && r.memory + quote.memory <= r.max_memory
@@ -193,7 +200,8 @@ impl Seat<'_> {
                         economy::loaded_income(id)
                             && !self.hand.iter().chain(self.rig()).any(|p| p.id == Some(id))
                     })
-        })
+        });
+        usable.then_some(65)
     }
 
     /// Consider what the trade buys. Require an answer for every revealed
@@ -600,7 +608,17 @@ impl Seat<'_> {
             return None;
         }
         if self.view.phase == "choice"
-            && let Some(i) = focus.and_then(|d| self.stack_install_choice(d))
+            && let Some(i) = focus
+                .or_else(|| {
+                    // Some install triggers expose only the targets. Use
+                    // the physical host we just installed, never a guess.
+                    let uid = self.memory.intent.installing()?;
+                    self.rig()
+                        .find(|p| p.uid == uid)
+                        .and_then(rules)
+                        .filter(|d| d.program_host.is_some_and(|h| h.search.is_some()))
+                })
+                .and_then(|d| self.stack_install_choice(d))
         {
             return Some(i);
         }
@@ -1466,11 +1484,66 @@ impl Seat<'_> {
         }
     }
 
+    /// An install-time tutor can take a known heap card or search a
+    /// complete registration. Pay for both programs and reserve their
+    /// combined memory before choosing the host. Buying a carrier for
+    /// a card already in grip does not provide a search benefit.
+    pub(super) fn hosted_search(
+        &self,
+        d: &Definition,
+        parent: Option<PrintId>,
+        fee: i64,
+    ) -> Option<(i64, trace7_rules::cards::selection::ProgramArea)> {
+        use trace7_rules::cards::selection::ProgramArea;
+        let host = d.program_host?;
+        let search = host.search?;
+        let spare = self.view.runner.max_memory
+            - self.view.runner.memory
+            - parent.map_or(0, |id| self.install_memory(id));
+        let bid = |(id, area): (PrintId, ProgramArea)| {
+            if id.card().kind != Kind::Program
+                || !(search.accepts)(id)
+                || definition(id)?.program_host.is_some()
+                || self.install_memory(id) > spare
+                || parent.is_some() && self.hand.iter().any(|p| p.id == Some(id))
+            {
+                return None;
+            }
+            let discount = if (host.accepts)(id) { host.discount } else { 0 };
+            let quote = self.install_quote(id, discount, fee)?;
+            (quote.value > 0).then_some((quote.value, area))
+        };
+        let stack = self.remaining_stack().unwrap_or_default();
+        let held = self
+            .hand
+            .iter()
+            .filter(|_| parent.is_none())
+            .filter_map(|p| Some((p.id?, ProgramArea::Grip)));
+        let remaining = stack
+            .into_iter()
+            .filter_map(|(id, n)| (n > 0).then_some((id, ProgramArea::Stack)));
+        let unlocked = !self.heap_locked();
+        let heap = self
+            .view
+            .runner
+            .discard
+            .iter()
+            .filter(|_| unlocked)
+            .filter_map(|p| Some((p.id?, ProgramArea::Heap)));
+        held.chain(remaining)
+            .chain(heap)
+            .filter_map(bid)
+            .max_by_key(|q| q.0)
+    }
+
     /// Buying a concealed host is drawing several cards and keeping one
     /// payable install. Price the best of the sample without looking at
     /// stack order. Exclude other searches to keep the valuation finite.
     pub(super) fn hosted_stack_value(&self, a: &Offer, d: &Definition) -> Option<i64> {
         use trace7_rules::cards::{Event, effects};
+        if self.level == ARCHITECT && d.program_host.is_some_and(|h| h.search.is_some()) {
+            return Some(self.hosted_search(d, a.id, cost(a)).map_or(0, |q| q.0));
+        }
         let discount = d.abilities.iter().find_map(|b| b.release_discount())?;
         let count = effects(a.id?, Event::Installed).find_map(|e| match e {
             Effect::Runner(RunnerEffect::HostStack { count }) => Some(count),
@@ -1792,7 +1865,7 @@ impl Seat<'_> {
         clicks: i64,
         grip: i64,
     ) -> Option<i64> {
-        use trace7_rules::cards::{Event, effects, modes::Reward, selection::GripInstall};
+        use trace7_rules::cards::modes::Reward;
         let modes = self.tag_install_modes(source)?;
         let r = &self.view.runner;
         let bank = self.tag_install_bank(cash, clicks, grip, r.tags + 1);
@@ -1817,30 +1890,45 @@ impl Seat<'_> {
         }
         // Taking the first tag can also license a discounted connection.
         // Count only the best purchase: these choices share one balance.
-        if r.tags == 0
-            && let Some(identity) = r.active_identity
-        {
-            for e in effects(identity, Event::TaggedFromZero) {
-                let Effect::Runner(RunnerEffect::DiscountInstall {
-                    cards: GripInstall::Connection,
-                    amount,
-                    ..
-                }) = e
-                else {
-                    continue;
-                };
-                let bank = self.tag_install_bank(cash, clicks, grip - 1, 1);
-                for id in self
-                    .hand
-                    .iter()
-                    .filter_map(|p| p.id)
-                    .filter(|id| id.card().has_subtype("connection"))
-                {
-                    best = best.max(self.recovery_bid(id, amount, bank).unwrap_or_default());
-                }
-            }
-        }
+        best = best.max(self.first_tag_install_bid(cash, clicks, grip));
         Some(if best > 0 { 10 * best - 135 } else { 0 })
+    }
+
+    /// The purchase can fire before a run as well as in a breach
+    /// replacement. Use only spare pool credits and charge the grip
+    /// before reserving the clear.
+    pub(super) fn first_tag_install_bid(&self, cash: i64, clicks: i64, grip: i64) -> i64 {
+        if self.view.runner.tags != 0 || grip == 0 {
+            return 0;
+        }
+        let Some(discount) = self.first_tag_discount() else {
+            return 0;
+        };
+        let bank = self.tag_install_bank(cash, clicks, grip - 1, 1);
+        self.hand
+            .iter()
+            .filter_map(|p| self.connection_bid(p.id?, discount, bank))
+            .max()
+            .unwrap_or(0)
+    }
+
+    pub(super) fn first_tag_discount(&self) -> Option<i16> {
+        use trace7_rules::cards::{Event, effects, selection::GripInstall};
+        effects(self.view.runner.active_identity?, Event::TaggedFromZero).find_map(|e| match e {
+            Effect::Runner(RunnerEffect::DiscountInstall {
+                cards: GripInstall::Connection,
+                amount,
+                ..
+            }) => Some(amount),
+            _ => None,
+        })
+    }
+
+    pub(super) fn connection_bid(&self, id: PrintId, discount: i16, bank: i64) -> Option<i64> {
+        if id.card().kind != Kind::Resource || !id.card().has_subtype("connection") {
+            return None;
+        }
+        self.recovery_bid(id, discount, bank)
     }
 
     fn pick_recovered(&self) -> Option<usize> {
@@ -2009,6 +2097,27 @@ impl Seat<'_> {
     /// offers compete. Use the same valuation at the discounted price.
     fn stack_install_choice(&self, d: &Definition) -> Option<usize> {
         let menu = &self.view.offers;
+        if let Some(host) = d.program_host.filter(|h| h.search.is_some()) {
+            if menu.iter().any(|a| a.mode.as_deref() == Some("stack")) {
+                let (_, area) = self.hosted_search(d, None, 0)?;
+                return menu
+                    .iter()
+                    .position(|a| a.mode.as_deref() == Some(area.name()));
+            }
+            if menu.iter().any(|a| a.pick_purpose == Some("install")) {
+                return menu
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, a)| {
+                        let id = a.id.filter(|_| a.pick_purpose == Some("install"))?;
+                        let discount = if (host.accepts)(id) { host.discount } else { 0 };
+                        let quote = self.install_quote(id, discount, 0)?;
+                        (quote.value > 0).then_some((i, quote.value))
+                    })
+                    .max_by_key(|q| q.1)
+                    .map(|q| q.0);
+            }
+        }
         let (discount, charge) = match d.play {
             [Effect::TrashStackAndInstall { discount, .. }]
             | [Effect::Runner(RunnerEffect::ReserveToProgram(discount))] => (*discount, false),

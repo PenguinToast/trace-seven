@@ -29,6 +29,64 @@ pub(super) fn virus_on_central(piece: &Seen) -> i64 {
 }
 
 impl Seat<'_> {
+    /// A setup or attack plan may select the ordinary click before
+    /// comparing the run modes on installed tools. Preserve its exact
+    /// destination if the same run refunds a click. An unsuccessful
+    /// ability run can carry a tag, so keep the basic option for a
+    /// facecheck or an approach we cannot fully price and fund.
+    pub(crate) fn refunded_run(&self, proposed: usize) -> Option<usize> {
+        use trace7_rules::cards::Run;
+        let basic = self.view.offers.get(proposed)?;
+        if basic.kind != "run" || basic.id.is_some() {
+            return None;
+        }
+        let room = basic.server.as_ref()?;
+        let (slot, a) = self.view.offers.iter().enumerate().find(|(_, a)| {
+            if a.kind != "ability"
+                || a.secondary
+                || a.play_warning
+                || a.early_answer
+                || !a.run_targets.contains(room)
+                || cost(a) > 0
+                || runs::entry_clicks(a) >= runs::entry_clicks(basic).max(1)
+            {
+                return false;
+            }
+            let Some(ability) = a.direct_ability() else {
+                return false;
+            };
+            let [Effect::GainClicks(1..), Effect::StartRun(run)] = ability.effects() else {
+                return false;
+            };
+            matches!(ability.cost, Cost::Click(1))
+                && ability.extra.is_none()
+                && *run
+                    == Run {
+                        target: run.target,
+                        ..Run::ANY
+                    }
+        })?;
+        let site = self.server(room);
+        if !self.arrival_succeeds(room)
+            || site.ice.iter().any(|p| !p.rezzed)
+            || self.offered_route(a, room) <= 0
+        {
+            return None;
+        }
+        let path = self.approach_cost(
+            room,
+            site.ice.iter(),
+            self.credits - cost(basic),
+            self.hand.len() as i64,
+            0,
+            None,
+        )?;
+        (site.ice.iter().all(|ice| self.row_price(ice).is_some())
+            && path.grip >= self.hand.len() as i64
+            && !path.pending_install)
+            .then_some(slot)
+    }
+
     pub(crate) fn success_blocked(&self, server: &str) -> bool {
         denies_success(self.server(server))
     }

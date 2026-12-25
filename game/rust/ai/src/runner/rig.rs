@@ -344,6 +344,76 @@ impl Seat<'_> {
             .sum()
     }
 
+    /// A breaker that loads on access has to be installed *before*
+    /// buying the trash. Value that investment without giving a fresh
+    /// copy imaginary counters in the price of the next encounter.
+    fn access_charged_breaker(&self, id: PrintId, price: i64) -> Option<i64> {
+        use trace7_rules::cards::{Event, effects};
+        let b = definition(id)?.breaker?;
+        let BreakPayment::Virus(need) = b.payment else {
+            return None;
+        };
+        if self.level != ARCHITECT
+            || !effects(id, Event::AccessTrash)
+                .any(|e| matches!(e, Effect::AddVirus(n) if i64::from(n) >= i64::from(need)))
+        {
+            return None;
+        }
+        let gap = self.layers().any(|ice| {
+            ice.print().is_some() && matches_class(ice, b.class) && self.row_price(ice).is_none()
+        }) || self
+            .uncovered_share(i64::MAX, None, Some(b.class))
+            .is_some_and(|v| v > 0.);
+        if !gap {
+            return None;
+        }
+        let cash = self.credits - price;
+        let tool = self.rig().any(|p| {
+            !p.suppressed
+                && p.access_tool_grip
+                    .is_some_and(|n| usize::from(n) < self.hand.len())
+        }) || self
+            .hand
+            .iter()
+            .any(|p| Self::free_run_trash(p.id).is_some());
+        let visible = self.view.servers.iter().any(|s| {
+            s.ice.is_empty()
+                && s.root.iter().any(|p| {
+                    !p.trash_blocked
+                        && p.print().is_some_and(|id| {
+                            self.trash_price(p, id, true)
+                                .is_some_and(|fee| fee <= cash + self.trash_credits(id))
+                        })
+                })
+        });
+        if visible || tool {
+            return Some(self.priced(86, price));
+        }
+        // Estimate one payable trash in the next three new central
+        // cards. A sparse list or a low balance delays the first use.
+        // Price this as an investment, never a counter on a live route.
+        let list = self.opponent?;
+        let (mut targets, mut total) = (0usize, 0usize);
+        for &id in list.keys() {
+            let n = usize::from(self.memory.knowledge.copies(Some(list), id));
+            total += n;
+            if id
+                .card()
+                .trash
+                .is_some_and(|fee| i64::from(fee) <= cash + self.trash_credits(id))
+            {
+                targets += n;
+            }
+        }
+        if targets == 0 {
+            return None;
+        }
+        let sample = total.min(3);
+        let miss = crate::prizes::combinations(total - targets, sample)
+            / crate::prizes::combinations(total, sample);
+        Some(self.priced((86. - 60. * miss).round() as i64, price))
+    }
+
     /// Predict a duplicate only when the existing tool covers the same
     /// actual ice. A decoder restricted to centrals still leaves a remote
     /// gap. A fixed-strength decoder does not solve every code gate.
@@ -366,6 +436,8 @@ impl Seat<'_> {
                     return 0;
                 }
                 candidate.counters.power = power;
+            } else if let Some(power) = definition(id).and_then(Definition::install_power) {
+                candidate.counters.power = i64::from(power);
             }
         }
         if matches!(
@@ -391,6 +463,9 @@ impl Seat<'_> {
             .any(|b| b.class == breaker.class);
         if !missing && duplicate {
             return 0;
+        }
+        if let Some(score) = a.id.and_then(|id| self.access_charged_breaker(id, price)) {
+            return score;
         }
         if breaker.trash_after_run {
             return self.priced(if missing { 43 } else { 12 }, price);

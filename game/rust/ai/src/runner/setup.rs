@@ -227,6 +227,14 @@ impl Seat<'_> {
             74
         } else if card.kind == Kind::Event && (income(d) || d.pays_after_run()) {
             70
+        } else if let Some(value) = a
+            .id
+            .and_then(|id| self.campaign_income(id, d, i64::from(card.cost.unwrap_or_default())))
+        {
+            value
+        } else if self.level == ARCHITECT && d.program_host.is_some_and(|h| h.search.is_some()) {
+            self.hosted_search(d, a.id, i64::from(card.cost.unwrap_or_default()))
+                .map_or(0, |q| q.0)
         } else if self.worth_discount(card, d) {
             86
         } else if d.modifiers.contains(&Modifier::HostIce)
@@ -661,6 +669,12 @@ impl Seat<'_> {
         let face = id.card();
         self.widens_access(face, d)
             || self.level == ARCHITECT && !face.unique && economy::loaded_income(id)
+            || !face.unique
+                && d.hosted_credits.is_some()
+                && matches!(
+                    crate::income::AssetBank::read(id),
+                    Some(crate::income::AssetBank::Campaign { .. })
+                )
             || !face.unique
                 && matches!(
                     d.credit_scope,
@@ -1360,7 +1374,48 @@ impl Seat<'_> {
         Some(load * (equipment.len() as i64 + unknown))
     }
 
+    /// A loaded campaign may let us spend its balance on a purchase
+    /// before the scheduled payouts. The two uses share one balance.
+    fn campaign_income(&self, id: PrintId, d: &Definition, price: i64) -> Option<i64> {
+        use crate::income::AssetBank;
+        use trace7_rules::cards::{Event, bonuses::Spend, effects};
+        let spend = d.hosted_credits?;
+        if self.level != ARCHITECT || id.card().kind != Kind::Resource {
+            return None;
+        }
+        let bank @ AssetBank::Campaign { .. } = AssetBank::read(id)? else {
+            return None;
+        };
+        let load = effects(id, Event::Installed).find_map(|e| match e {
+            Effect::Load(n) if n > 0 => Some(i64::from(n)),
+            _ => None,
+        })?;
+        let early = self
+            .hand
+            .iter()
+            .filter_map(|p| p.id)
+            .filter(|&p| p != id && !self.installed(p.name()) && spend(Spend::Install(p)))
+            .map(|p| i64::from(p.card().cost.unwrap_or_default()))
+            .max()
+            .unwrap_or(0)
+            .min(load);
+        let turns = self
+            .view
+            .corp
+            .deck
+            .min(if near_win(&self.view.corp, 3) { 2 } else { 5 });
+        let profit = early + bank.surplus(turns, load - early) - price;
+        Some(if profit > 1 {
+            self.priced(Self::cash_bid(profit), (price - early).max(0))
+        } else {
+            0
+        })
+    }
+
     pub(super) fn setup_priority(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        if let Some(value) = a.id.and_then(|id| self.campaign_income(id, d, cost(a))) {
+            return Some(value);
+        }
         let easy = self.level == APPRENTICE;
         let hard = self.level == ARCHITECT;
         if let Some(rank) = a.id.and_then(|id| self.savings_install(id)) {

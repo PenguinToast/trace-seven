@@ -125,6 +125,14 @@ at most one unknown damage operation, with a separate exception for
 an imminent Corp score. At movement, spent credits are sunk. A
 retreat that leaves the Runner just as exposed cannot restore them.
 
+Before a successful run, [reserve planning](ai/src/runner/danger/response.rs)
+also considers an attack requiring two unseen copies. It compares the
+chance of having both in HQ after the mandatory draw with 1/40, a rough
+price for a basic click over ten Runner turns. A known copy, visible
+recovery, an incomplete registration or exposure on this turn restores
+the more cautious test. This estimate assumes uniform draws and cannot
+predict what the Corp deliberately kept.
+
 The [Archives inference](ai/src/knowledge/archives.rs) checks whether
 an install subroutine fired between observing the encounter and moving
 past the same ice. It compares the fully revealed discard piles, the
@@ -313,6 +321,26 @@ use the card's breach effect to count stored accesses up to its cap.
 The Runner can load an R&D breach at HQ and preserve the clicks to
 spend the counters. A single-counter confirmation and a numbered choice
 both represent an access count.
+
+[Installation quotes](ai/src/runner/development.rs) price a program
+search and its target together, including memory. An install intent
+retains the physical host through a search with an anonymous menu.
+[Heap recovery](ai/src/runner/planning/heap.rs) considers which program
+pays for the trade, including whether a spent account can legally
+reinstall itself. Its fresh balance only counts after installation.
+For a blind central attack, releasing memory must preserve the rig's
+known coverage. A breaker that loads on access has prospective setup
+value but contributes no counters until a trash actually resolves.
+
+The [alternate route](ai/src/runs/central.rs) for both seats includes
+central bonuses that a mandatory tag activates before the breach.
+After payment those bonuses enter the ordinary quota. A first tag can
+also buy a discounted installation. The initial forecast and live
+target selection share the installation bid. An optional grip purchase
+cannot spend money already needed at the destination. At the final
+action choice, check whether a [refunded run](ai/src/runner/boundary.rs)
+serves the same destination. Preserve that destination through a second
+menu and avoid assuming success through a facedown guard.
 
 ### Shared tactical facts
 

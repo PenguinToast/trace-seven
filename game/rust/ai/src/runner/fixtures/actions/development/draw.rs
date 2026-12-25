@@ -183,4 +183,12 @@ fn a_requested_draw_uses_a_dedicated_charge_while_the_grip_has_room() {
     assert_eq!(p.game.runner.clicks, 2);
     assert_eq!(p.game.rig[0].power, 1);
     assert_eq!(substitute(&p), None);
+
+    let mut p = access_position(json!({
+        "clicks":3, "rig":[{"id":"dr_nuka_vrolyck","counters":{"power":2}}],
+        "runner":{"hand":vec!["unity";4]}
+    }));
+    assert!(substitute(&p).is_some());
+    p.game.runner.clicks = 1;
+    assert_eq!(substitute(&p), None);
 }
