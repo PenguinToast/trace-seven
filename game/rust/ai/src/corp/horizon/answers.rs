@@ -5,6 +5,7 @@ use trace7_rules::cards::Target;
 
 struct Funding {
     run_event: bool,
+    before_install: bool,
     setup: i64,
     price: i64,
     gain: i64,
@@ -58,7 +59,7 @@ impl Answers {
             let Some(d) = definition(id) else {
                 continue;
             };
-            let (gain, setup) = if let Some(step) = d.play_runs().next()
+            let (gain, before_install) = if let Some(step) = d.play_runs().next()
                 && step.run.credits > 0
                 && match step.run.target {
                     Target::Any => true,
@@ -67,11 +68,12 @@ impl Answers {
                     Target::WithUnrezzedIce => change.layers(room).any(|p| !p.rezzed),
                     target => crate::runs::attacks(target, &room.id),
                 } {
-                (i64::from(step.run.credits), 0)
+                (i64::from(step.run.credits), false)
             } else if let [Effect::Gain(n)] = d.play
                 && d.pay_extra.is_empty()
+                && !d.has_play_restrictions()
             {
-                (i64::from(*n), 1)
+                (i64::from(*n), true)
             } else {
                 continue;
             };
@@ -80,7 +82,9 @@ impl Answers {
             if copies > 0 || held {
                 events.push(Funding {
                     run_event: id.card().has_subtype("run"),
-                    setup,
+                    before_install,
+                    setup: i64::from(trace7_rules::printed_play_clicks(id))
+                        - i64::from(!before_install),
                     price: i64::from(id.card().cost.unwrap_or_default()),
                     gain,
                     held,
@@ -206,11 +210,19 @@ impl Answers {
                 continue;
             }
             for (i, event) in self.events.iter().enumerate() {
-                let funded = Attack {
-                    funding: attack.funding + event.gain,
-                    ..*attack
-                };
                 if !alternatives.iter().any(|&(guard, price)| {
+                    // The event's fee must come from the bank. An
+                    // unrestricted payout can then pay setup. Only
+                    // its unspent part is left to cross and steal.
+                    let early = if event.before_install {
+                        price.min(event.gain)
+                    } else {
+                        0
+                    };
+                    let funded = Attack {
+                        funding: attack.funding + event.gain - early,
+                        ..*attack
+                    };
                     funded.affordable(
                         if event.run_event {
                             via.unwrap_or(guard)
@@ -218,7 +230,7 @@ impl Answers {
                             guard
                         },
                         setup + event.setup,
-                        price + event.price,
+                        price - early + event.price,
                         grip - 1,
                     )
                 }) {
@@ -278,6 +290,49 @@ mod tests {
     use super::*;
     use crate::tests::position;
     use trace7_rules::{Side::Corp, id};
+
+    #[test]
+    fn economy_can_pay_a_later_install_but_needs_its_own_buy_in_first() {
+        let mut v = position(Corp, "action");
+        v.corp.credits = 6;
+        v.runner.hand_size = 4;
+        v.runner.deck = 6;
+        let room = Server {
+            id: "remote1".into(),
+            ice: vec![Seen {
+                id: Some(id("palisade").unwrap()),
+                uid: "wall".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let prize = Seen {
+            id: Some(id("napd_contract").unwrap()),
+            ..Default::default()
+        };
+        for (bank, expected) in [(3, 0.), (4, 4. * 3. / (10. * 9.))] {
+            v.runner.credits = bank;
+            let memory = Memory::default();
+            let pool = List::from([
+                (id("corroder").unwrap(), 1),
+                (id("sure_gamble").unwrap(), 1),
+            ]);
+            let s = Seat::new(
+                &v,
+                &memory,
+                Context {
+                    level: ARCHITECT,
+                    practice: true,
+                    opponent: Some(&pool),
+                    ..Default::default()
+                },
+            );
+            // One credit, transaction, install, run. The extra credit
+            // unlocks the transaction. Both cards must already be held.
+            let got = s.reveal_risk(&room, Layer::Current, 6, 0, &prize);
+            assert!((got - expected).abs() < 1e-9, "{bank}: {got}");
+        }
+    }
 
     #[test]
     fn an_unfunded_breaker_needs_a_run_event_in_the_same_hidden_hand() {

@@ -174,7 +174,9 @@ enough agendas to win. Keep three questions separate.
    A costly answer may expire a draw earlier than a cheap one. For a
    single-card answer, count each eligible copy once at its latest
    affordable draw. The hidden hand and draws are one ordered sample
-   without replacement. For overlapping combinations of a tool and
+   without replacement. An unrestricted payout can buy a tool if
+   the bank pays for the event first. Run credits cannot fund an
+   earlier install. For overlapping combinations of a tool and
    funding, take the strongest supported lower bound.
 3. [What would winning the prize change?](ai/src/plans/goal.rs)
    Remove scored, removed and contested copies from the registered
