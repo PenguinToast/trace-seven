@@ -382,6 +382,15 @@ payment only in the successful branch.
   [tactical comparison](ai/src/corp/horizon/central.rs) when the
   joint forecast cannot price a reply.
 
+  Price the grip needed to [contest a score](ai/src/prizes.rs)
+  in the immediate, draw and scoring forecasts. A forced discard
+  or plain net damage without a break or alternate payment uses cards
+  on the way in. A winning theft still requires its entry and steal
+  payments, but the game ends before retaliation. Otherwise include
+  the first theft hit. The forecast does not assume spare resources
+  to avoid it. It approximates prevention and mixed subroutines.
+  Charge draws against both the stack and the clicks left to earn.
+
   For [repeated HQ visits](ai/src/corp/horizon/joint/probe.rs) and
   discards, use the same passage cost, income actions and accounts
   as for a single visit. Bad publicity renews each time. Spend the
@@ -910,6 +919,16 @@ HQ can hold the agendas even after an unlucky draw, and R&D can meet
 the next mandatory draws. Keep immediate wins and staged scores ahead
 of this opportunity. Recheck any optional installs and plays with the
 new hand and balances.
+
+For a known remote containing only assets and upgrades, the
+[access trace comparison](ai/src/runner/access_trace.rs) asks what
+winning adds. Losing still gives access to the source. Compare that
+purchase with the best other removal after paying for the trace, entry
+and trash. Use an unboosted trace when planning and the actual bid at
+the prompt. Keep success and clean-breach rewards in both outcomes.
+A separate reaction to trace success, such as damage or a tag, can
+give a reason to bid even when the cards available would be identical.
+Treat unknown cards, agendas and central accesses separately.
 
 For an advanced remote behind an access restriction, the
 [Runner](ai/src/runner/access_trace.rs) compares beating the trace now

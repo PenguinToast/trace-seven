@@ -11,6 +11,7 @@ const FREE: &str = "private_security_force";
 struct Attempt {
     bids: Vec<i64>,
     actions: Vec<String>,
+    accessed: Vec<String>,
 }
 
 fn attempt(p: &mut Pilot, cash: i16, clicks: u8, committed: bool) -> Attempt {
@@ -40,6 +41,11 @@ fn attempt(p: &mut Pilot, cash: i16, clicks: u8, committed: bool) -> Attempt {
                 let a = p.step();
                 if v.trace.is_some() {
                     result.bids.push(a.amount.unwrap());
+                }
+                if v.phase == "access" && a.access.is_some() {
+                    result
+                        .accessed
+                        .push(v.accessing.unwrap().id.unwrap().name().into());
                 }
             } else if v.trace.is_some() {
                 let bid = v.offers.iter().filter_map(|a| a.amount).max().unwrap();
@@ -90,6 +96,72 @@ fn remote(prize: &str, first: bool, ice: bool, alternate: Option<&str>) -> Pilot
 
 fn discarded(p: &Pilot) -> bool {
     p.game.corp.discard.iter().any(|c| c.id.name() == GUARD)
+}
+
+#[test]
+fn save_the_bid_when_only_the_restricting_upgrade_is_worth_accessing() {
+    for (campaign, cash) in [
+        (None, 4),
+        (Some("adonis_campaign"), 5),
+        (Some("eve_campaign"), 6),
+    ] {
+        let mut root = vec![json!({"id": GUARD, "rezzed": true})];
+        if let Some(name) = campaign {
+            root.push(json!({"id": name, "rezzed": true, "counters": {"credit": 12}}));
+        }
+        let mut p = access_position(json!({
+            "corp": {"credits": 0},
+            "runner": {"identity": "noise_hacker_extraordinaire"},
+            "rig": ["aumakua", "the_turning_wheel"],
+            "servers": [{"id": TARGET, "root": root}]
+        }));
+        p.opponent.clear();
+        if let Some(name) = campaign {
+            p.opponent = List::from([
+                (id(GUARD).unwrap(), 1),
+                (id(name).unwrap(), 1),
+                (id(FREE).unwrap(), 3),
+            ]);
+        }
+        let a = attempt(&mut p, cash, 1, true);
+        assert_eq!(a.bids, [0], "{campaign:?} {a:?}");
+        assert_eq!(a.accessed, [GUARD], "{campaign:?} {a:?}");
+        if campaign.is_some() {
+            assert!(discarded(&p), "{campaign:?} {a:?}");
+        }
+    }
+}
+
+#[test]
+fn the_trace_and_the_trash_for_points_must_fit_the_same_bank() {
+    for (cash, bid) in [(8, 0), (9, 4)] {
+        let mut p = access_position(json!({
+            "corp": {"credits": 0},
+            "runner": {"identity": "noise_hacker_extraordinaire"},
+            "servers": [{"id": TARGET, "root": [
+                {"id": "director_haas", "rezzed": true},
+                {"id": GUARD, "rezzed": true}
+            ]}]
+        }));
+        p.opponent = List::from([(id(GUARD).unwrap(), 1), (id("director_haas").unwrap(), 1)]);
+        p.game.runner.points = p.game.goal - 2;
+        let a = attempt(&mut p, cash, 1, bid == 0);
+        assert_eq!(a.bids, [bid], "{cash} {a:?}");
+        assert_eq!(p.game.winner == Some(Runner), bid == 4, "{cash} {a:?}");
+    }
+}
+
+#[test]
+fn beat_a_lone_upgrade_when_a_successful_trace_would_flatline_the_runner() {
+    let mut p = access_position(json!({
+        "corp": {"credits": 0},
+        "runner": {"identity": "noise_hacker_extraordinaire", "hand": []},
+        "rig": ["spinal_modem"],
+        "servers": [{"id": TARGET, "root": [{"id": GUARD, "rezzed": true}]}]
+    }));
+    let a = attempt(&mut p, 4, 1, true);
+    assert_eq!(a.bids, [4], "{a:?}");
+    assert!(p.game.winner.is_none());
 }
 
 #[test]

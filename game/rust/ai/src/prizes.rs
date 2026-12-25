@@ -2,6 +2,19 @@
 use super::{Kind, Modifier, PrintId, Server, Visible, definition};
 use trace7_rules::{Side, cards::behavior::ScoreEntry};
 
+/// A route can consume the same finite prevention available at access.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ContestGrip {
+    raw: i64,
+    saved: i64,
+}
+
+impl ContestGrip {
+    pub(crate) fn required(self, shield_used: bool) -> i64 {
+        self.raw - if shield_used { 0 } else { self.saved }
+    }
+}
+
 impl super::Seat<'_> {
     pub(crate) fn root_entry_fee(&self, site: &Server) -> i64 {
         if matches!(site.id.as_str(), "hq" | "rd" | "archives") {
@@ -23,23 +36,59 @@ impl super::Seat<'_> {
         bank: i64,
         n: i64,
     ) -> i64 {
-        use trace7_rules::cards::{behavior::Damage, combat::AccessSite};
+        self.contest_grip(site, None, d, bank, n).required(false)
+    }
+
+    /// A scoring forecast must cover both the theft payment and any
+    /// subsequent damage. A winning steal ends before retaliation.
+    /// No spare click or cash for optional avoidance is guaranteed.
+    pub(crate) fn contest_grip(
+        &self,
+        site: &Server,
+        id: Option<PrintId>,
+        d: &super::Definition,
+        bank: i64,
+        advancement: i64,
+    ) -> ContestGrip {
+        use trace7_rules::cards::{Event, behavior::Damage, combat::AccessSite, effects};
+        if self.flatline_blocked() {
+            return ContestGrip {
+                raw: steal_cards(d),
+                saved: 0,
+            };
+        }
         let origin = match site.id.as_str() {
             "hq" | "rd" | "archives" => AccessSite::pile(&site.id),
             _ => AccessSite::Installed,
         };
-        let total = entry_cards(d, origin, bank, n);
-        let hit = total - steal_cards(d);
-        if hit == 0 {
-            return total;
+        let raw = entry_cards(d, origin, bank, advancement);
+        let access = raw - steal_cards(d);
+        let saved = if access > 0 {
+            self.access_shield(Damage::Net, access)
+                .max(self.net_guard(access))
+                .min(access)
+        } else {
+            0
+        };
+        let mut grip = ContestGrip { raw, saved };
+        if let Some(id) = id.filter(|id| {
+            prize(*id, site.id == "archives")
+                .is_some_and(|n| !super::near_win(&self.view.runner, n as i64))
+        }) {
+            let hit = self.theft_hit(id, true, &mut 0, &mut 0);
+            grip.raw += hit;
+            // On a plain net hit with no earlier access damage,
+            // protection can be saved for the stolen card itself.
+            if hit > 0
+                && access == 0
+                && effects(id, Event::Stolen).any(
+                    |e| matches!(e, super::Effect::Damage(Damage::Net, n) if i64::from(n) == hit),
+                )
+            {
+                grip.saved = hit - self.pass_loss(hit, &mut false);
+            }
         }
-        if self.flatline_blocked() {
-            return total - hit;
-        }
-        let guard = self
-            .access_shield(Damage::Net, hit)
-            .max(self.net_guard(hit));
-        total - guard.min(hit)
+        grip
     }
 
     /// Cost to reach and steal one prize, excluding other local taxes.

@@ -91,6 +91,9 @@ impl Seat<'_> {
         let Some(site) = self.view.servers.iter().find(|s| s.id == run.server) else {
             return false;
         };
+        if let Some(improves) = self.additional_trace_access(site, bid) {
+            return within_budget && improves;
+        }
         if !within_budget {
             return !run.no_spend && self.winning_trace_access(site, cash);
         }

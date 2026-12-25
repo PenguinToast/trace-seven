@@ -1096,53 +1096,59 @@ impl Seat<'_> {
         // If the only apparent reward is an installed card we would
         // leave, its value is zero. Other roots and independently earned
         // income still compete. Recompute after every board change.
-        let root = site
-            .root
-            .iter()
-            .filter_map(|p| {
-                if remote
-                    && p.print().is_none()
-                    && self.memory.knowledge.known_root(&p.uid).is_none()
-                    && !self.unknown_prize(p)
-                {
-                    let removal = breach
-                        .arrival
-                        .and_then(|funds| self.upgrade_removal(site, p, funds))
-                        .unwrap_or_default();
-                    return Some(removal + breach.operation);
-                }
-                let remembered;
-                let card = if p.print().is_none()
-                    && let Some(id) = self.memory.knowledge.known_root(&p.uid)
-                {
-                    remembered = Seen {
-                        seen_id: Some(id),
-                        ..p.clone()
-                    };
-                    &remembered
-                } else {
-                    p
-                };
-                let cost = match breach.arrival {
-                    Some(arrival) => {
-                        let funds = self.enter_root(site, arrival)?;
-                        self.root_investment(card, funds)? + 58 * (arrival.cash - funds.cash)
+        let root = if let Some(choice) = breach
+            .arrival
+            .and_then(|funds| self.known_access_choice(site, funds, None))
+        {
+            choice.value() + breach.operation
+        } else {
+            site.root
+                .iter()
+                .filter_map(|p| {
+                    if remote
+                        && p.print().is_none()
+                        && self.memory.knowledge.known_root(&p.uid).is_none()
+                        && !self.unknown_prize(p)
+                    {
+                        let removal = breach
+                            .arrival
+                            .and_then(|funds| self.upgrade_removal(site, p, funds))
+                            .unwrap_or_default();
+                        return Some(removal + breach.operation);
                     }
-                    None => 0,
-                };
-                Some(
-                    prize(card) * 10
-                        + breach.operation
-                        + 800
-                            * i64::from(
-                                self.winning_access_trigger(card)
-                                    || self.protects_scoring_lock(card),
-                            )
-                        - cost,
-                )
-            })
-            .max()
-            .unwrap_or(0);
+                    let remembered;
+                    let card = if p.print().is_none()
+                        && let Some(id) = self.memory.knowledge.known_root(&p.uid)
+                    {
+                        remembered = Seen {
+                            seen_id: Some(id),
+                            ..p.clone()
+                        };
+                        &remembered
+                    } else {
+                        p
+                    };
+                    let cost = match breach.arrival {
+                        Some(arrival) => {
+                            let funds = self.enter_root(site, arrival)?;
+                            self.root_investment(card, funds)? + 58 * (arrival.cash - funds.cash)
+                        }
+                        None => 0,
+                    };
+                    Some(
+                        prize(card) * 10
+                            + breach.operation
+                            + 800
+                                * i64::from(
+                                    self.winning_access_trigger(card)
+                                        || self.protects_scoring_lock(card),
+                                )
+                            - cost,
+                    )
+                })
+                .max()
+                .unwrap_or(0)
+        };
 
         let hq = if self.level == ARCHITECT { 37 } else { 43 };
         let rd = if self.level == ARCHITECT { 39 } else { 46 };

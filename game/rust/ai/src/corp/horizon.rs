@@ -32,7 +32,7 @@ struct Start<'a> {
 /// clicks that would otherwise pay an approach toll or fund an install.
 struct Attack {
     grip: i64,
-    reserve: i64,
+    reserve: prizes::ContestGrip,
     draws: usize,
     install_during_run: bool,
     installs: i64,
@@ -47,8 +47,8 @@ impl Attack {
         // setup click double as an installation. Even then, clicks
         // needed to furnish the payment cannot also earn cash.
         let setup = setup.max(self.installs - i64::from(self.install_during_run));
-        let available = grip - self.reserve - wall.grip;
-        if wall.stop || available < wall.passage {
+        let available = grip - self.reserve.required(wall.shield_used) - wall.grip;
+        if wall.stop || available < wall.mandatory_damage() {
             return false;
         }
         if available >= wall.damage {
@@ -281,13 +281,9 @@ impl Seat<'_> {
         let unknown = runner.hand_size.saturating_sub(runner.visible_hand.len());
         let pool = unknown + stack;
         let text = rules(agenda);
-        let buffer = agenda.id.map_or(0, |id| {
-            if prizes::prize(id, false).is_some_and(|n| near_win(runner, n as i64)) {
-                0
-            } else {
-                self.theft_hit(id, true, &mut 0, &mut 0)
-            }
-        });
+        let reserve = text
+            .map(|d| self.contest_grip(room, agenda.id, d, rez, exposed))
+            .unwrap_or_default();
         let draws = if matches!(search, Search::Grip) {
             0
         } else {
@@ -296,7 +292,7 @@ impl Seat<'_> {
         let attack = Attack {
             installs: if turns == 0 { text.map_or(0, |d| self.steal_rig_shortfall(d)) } else { 0 },
             grip: (hand+drawn.min(space)) as i64 - i64::from(prior.event.is_some()),
-            reserve: buffer + text.map_or(0, |d|self.entry_grip(room,d,rez,exposed)),
+            reserve,
             draws,
             install_during_run:runner.active_identity.and_then(definition).is_some_and(|d|
                 d.abilities.iter().any(|a|matches!(a.effects(),[Effect::Runner(trace7_rules::cards::RunnerEffect::DiscountInstall{

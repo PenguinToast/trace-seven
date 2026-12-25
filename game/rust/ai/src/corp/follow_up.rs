@@ -67,9 +67,16 @@ impl Seat<'_> {
             )
             .toll;
         let extra = (extra - self.successful_run_income(&site.id)).max(0);
+        let counters = site
+            .root
+            .iter()
+            .find(|p| p.id == Some(agenda))
+            .map_or(0, |p| p.counters.advancement);
+        let reserve = self
+            .contest_grip(site, Some(agenda), text, funds - paid, counters)
+            .required(false);
         (1..=clicks).any(|draws| {
-            let grip = runner.hand_size as i64 + (draws + bonus).min(runner.deck)
-                - crate::prizes::steal_cards(text);
+            let grip = runner.hand_size as i64 + (draws + bonus).min(runner.deck) - reserve;
             let mut clicks_left = clicks - draws;
             let Some(plan) = self.allocate_prepared(
                 change.layers(site),

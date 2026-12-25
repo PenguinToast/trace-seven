@@ -31,6 +31,144 @@ pub(crate) fn escape(card: &Seen) -> Option<&'static trace7_rules::cards::select
     .then_some(t)
 }
 
+/// Compare the best funded target in each outcome. Even a successful
+/// restriction allows access to its own source. Both outcomes can earn
+/// the same success or clean-breach benefits, priced outside this quote.
+pub(super) struct AccessChoice {
+    restricted: i64,
+    open: i64,
+}
+
+impl AccessChoice {
+    pub(super) fn value(&self) -> i64 {
+        self.open.max(self.restricted)
+    }
+    pub(crate) fn improves_access(&self) -> bool {
+        self.open > self.restricted
+    }
+}
+
+pub(super) fn local_bonus(site: &Server) -> i64 {
+    site.root
+        .iter()
+        .filter(|p| p.rezzed && !p.suppressed)
+        .filter_map(rules)
+        .flat_map(|d| d.modifiers)
+        .filter_map(|m| match *m {
+            Modifier::TraceStrengthHere(n) => Some(i64::from(n)),
+            _ => None,
+        })
+        .sum()
+}
+
+impl Seat<'_> {
+    /// Extra reactions still matter even if the successful trace would
+    /// remove no useful access. Check the same three scopes as resolution.
+    fn trace_reactions(&self, site: &Server) -> bool {
+        use trace7_rules::Event;
+        let observes = |p: &Seen, event| {
+            !p.suppressed && rules(p).is_some_and(|d| d.triggers.iter().any(|t| t.on == event))
+        };
+        self.view.servers.iter().any(|s| {
+            s.root.iter().any(|p| {
+                p.rezzed
+                    && (observes(p, Event::SuccessfulTrace)
+                        || s.id == site.id && observes(p, Event::SuccessfulTraceHere))
+            })
+        }) || self
+            .rig()
+            .any(|p| observes(p, Event::SuccessfulTraceDuringRun))
+    }
+
+    /// This comparison is exact about which known cards remain reachable.
+    /// Leave central samples, hidden cards and agenda prices to their own
+    /// forecasts. The launch price is an optimistic tie against a zero bid.
+    /// At the actual prompt the visible terms replace that estimate.
+    pub(super) fn known_access_choice(
+        &self,
+        site: &Server,
+        funds: Funding,
+        live_bid: Option<i64>,
+    ) -> Option<AccessChoice> {
+        if !site.id.starts_with("remote")
+            || self.view.heist.is_some()
+            || self.view.mission.is_some()
+        {
+            return None;
+        }
+        let (source, base) = guard(site)?;
+        if !rules(source)?.trace?.only_stake(Effect::AccessOnlySource)
+            || live_bid.is_some() && self.view.focus.as_ref()?.uid != source.uid
+            || self.trace_reactions(site)
+        {
+            return None;
+        }
+        let spend = match live_bid {
+            Some(bid) => {
+                // Pay from the run purse before trace-only accounts.
+                let purse = self.view.run.as_ref()?.credits;
+                bid - self.trace_accounts().min((bid - purse).max(0))
+            }
+            None => {
+                (self.trace_floor(base + local_bonus(site)) - self.corp_trace_accounts()).max(0)
+            }
+        };
+        let temporary = spend.min(funds.temporary);
+        let paid = spend - temporary;
+        let after = Funding {
+            cash: funds.cash - paid,
+            temporary: funds.temporary - temporary,
+            ..funds
+        };
+        let quote = |card: &Seen, bank: Funding| {
+            let entered = self.enter_root(site, bank)?;
+            let cost = self.root_investment(card, entered)?;
+            Some(
+                self.removal_reward(card) - cost - 58 * (funds.cash - entered.cash)
+                    + 800
+                        * i64::from(
+                            self.winning_access_trigger(card) || self.protects_scoring_lock(card),
+                        ),
+            )
+        };
+        let restricted = quote(source, funds).unwrap_or(0).max(0);
+        let mut open = 0;
+        for p in site.root.iter().filter(|p| p.uid != source.uid) {
+            let remembered;
+            let card = if p.print().is_some() {
+                p
+            } else {
+                remembered = Seen {
+                    seen_id: Some(self.memory.knowledge.known_root(&p.uid)?),
+                    ..p.clone()
+                };
+                &remembered
+            };
+            if !matches!(card.print()?.card().kind, Kind::Asset | Kind::Upgrade) {
+                return None;
+            }
+            if after.cash >= 0
+                && let Some(value) = quote(card, after)
+            {
+                open = open.max(value);
+            }
+        }
+        Some(AccessChoice { restricted, open })
+    }
+
+    pub(crate) fn additional_trace_access(&self, site: &Server, bid: i64) -> Option<bool> {
+        let run = self.view.run.as_ref()?;
+        let funds = Funding {
+            cash: self.credits,
+            temporary: run.credits + self.runner_accounts(site).ordinary,
+            cards: self.hand.len() as i64,
+            ..Default::default()
+        };
+        self.known_access_choice(site, funds, Some(bid))
+            .map(|c| c.improves_access())
+    }
+}
+
 struct Prize {
     spend: Spend,
     copies: u16,

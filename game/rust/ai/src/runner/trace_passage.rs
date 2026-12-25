@@ -30,17 +30,7 @@ impl TraceBudget {
                 _ => (),
             }
         }
-        for m in site
-            .root
-            .iter()
-            .filter(|p| p.rezzed && !p.suppressed)
-            .filter_map(rules)
-            .flat_map(|d| d.modifiers)
-        {
-            if let Modifier::TraceStrengthHere(n) = *m {
-                bonus += i64::from(n);
-            }
-        }
+        bonus += access_trace::local_bonus(site);
         Some(Self {
             lost_clicks: 0,
             bank: seat.view.corp.credits + seat.corp_trace_accounts(),

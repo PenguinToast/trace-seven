@@ -158,21 +158,35 @@ impl Seat<'_> {
         let (toll, clicks) = wall.gate.unwrap_or_default();
         let spare = 3 - i64::from(text.steal_clicks) - self.shuffle_shortfall(text);
         let funds = self.run_funding(site) - self.access_and_steal(site, text);
+        let counters = site
+            .root
+            .iter()
+            .find(|p| p.id == Some(id))
+            .map_or(0, |p| p.counters.advancement);
+        let bank = (self.view.corp.credits - wall.paid).max(0);
+        let grip = r.hand_size as i64
+            - wall.grip
+            - self
+                .contest_grip(site, Some(id), text, bank, counters)
+                .required(wall.shield_used);
         let payable = |n: i64, cash: i64, price: f64| {
             if n < 0 {
                 return false;
             }
             let cost = price + (cash - funds) as f64;
-            let grip = r.hand_size as i64 - crate::prizes::steal_cards(text);
-            let forced = (wall.passage - grip).max(0);
+            let forced = (wall.mandatory_damage() - grip).max(0);
             if forced > n || forced > r.deck {
                 return false;
             }
-            if self.contest_bank(n - forced) as f64 >= cost - wall.passage as f64 {
+            // Taking damage can replace its deterrence estimate,
+            // never a mandatory payment on this route.
+            let saving = wall.damage_tax.min(price - wall.toll as f64);
+            if self.contest_bank(n - forced) as f64
+                >= cost - saving.min(wall.mandatory_damage() as f64)
+            {
                 return true;
             }
             let extra = (wall.damage - grip).max(0);
-            let saving = wall.damage_tax.min(price - wall.toll as f64);
             saving > 0.
                 && extra <= r.deck
                 && n >= extra

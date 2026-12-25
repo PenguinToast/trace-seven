@@ -6,6 +6,74 @@ use trace7_rules::{Uid, id};
 const OFFICE: &str = "offworld_office";
 
 #[test]
+fn a_cash_rich_runner_needs_grip_for_the_route_and_only_nonwinning_retaliation() {
+    let mut t = Office::listed(&[("sure_gamble", 9)]);
+    let ice = t.live("karuna", "new");
+    let target = t.site(ice);
+    let agenda = id("fujii_asset_retrieval").unwrap();
+    t.put("fujii_asset_retrieval", &target);
+    let mut v = t.observe();
+    v.runner.credits = 25;
+    v.runner.goal = 7;
+    let check = |v: &crate::Observation| {
+        let s = Seat::new(v, &t.memory, t.context());
+        let room = s.server(&target);
+        let quote = s.guard(room, 10);
+        assert_eq!(quote.mandatory_damage(), 4, "{quote:?}");
+        s.can_contest(room, agenda, quote)
+    };
+    v.runner.hand_size = 3;
+    v.runner.points = 2;
+    v.runner.deck = 2;
+    assert!(!check(&v));
+    v.runner.deck = 3;
+    assert!(check(&v));
+    v.runner.points = 4;
+    v.runner.deck = 1;
+    assert!(check(&v));
+    v.runner.deck = 0;
+    assert!(!check(&v));
+
+    // Grip absorbs the hits, but cannot replace the fourth credit
+    // needed for a different prize after three income clicks.
+    v.runner.hand_size = 4;
+    for credits in [0, 1] {
+        v.runner.credits = credits;
+        let s = Seat::new(&v, &t.memory, t.context());
+        let room = s.server(&target);
+        assert_eq!(
+            s.can_contest(room, id("napd_contract").unwrap(), s.guard(room, 10)),
+            credits == 1
+        );
+    }
+}
+
+#[test]
+fn spending_a_one_shot_net_shield_on_the_way_in_leaves_the_stolen_hit_live() {
+    let mut t = Office::listed(&[("guru_davinder", 1)]);
+    t.rig("guru_davinder");
+    let ice = t.live("karuna", "new");
+    let room = t.site(ice);
+    t.put("fujii_asset_retrieval", &room);
+    let mut v = t.observe();
+    v.runner.credits = 0;
+    v.runner.deck = 0;
+    // Neither another draw nor four credits to retain the shield
+    // fits this turn. Only the first of three net hits is prevented.
+    for n in [3, 4] {
+        v.runner.hand_size = n;
+        let s = Seat::new(&v, &t.memory, t.context());
+        let target = s.server(&room);
+        let g = s.guard(target, 10);
+        assert_eq!(g.mandatory_damage(), 2, "{g:?}");
+        assert_eq!(
+            s.can_contest(target, id("fujii_asset_retrieval").unwrap(), g),
+            n == 4
+        );
+    }
+}
+
+#[test]
 fn the_encounter_fee_counts_toward_a_protected_score_even_with_a_live_decoder() {
     let mut t = Office::listed(&[("lobisomem", 1), ("conduit", 2), ("sure_gamble", 8)]);
     t.game.turn = 5;

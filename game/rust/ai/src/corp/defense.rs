@@ -404,8 +404,11 @@ pub(super) struct Guard {
     // part a Runner could instead pay in cards or in bioroid clicks.
     pub toll: i64,
     pub damage: i64,
-    /// Subset of damage that breaking or bypassing cannot avoid.
+    /// Damage that still fires when the subroutines are bypassed.
     pub passage: i64,
+    /// Damage from rows with no available break on this route.
+    pub forced_rows: i64,
+    pub shield_used: bool,
     pub damage_tax: f64,
     pub bioroid: i64,
     pub bioroid_tax: f64,
@@ -417,6 +420,10 @@ pub(super) struct Guard {
 }
 
 impl Guard {
+    pub(super) fn mandatory_damage(self) -> i64 {
+        self.passage + self.forced_rows
+    }
+
     /// A Runner can accept optional hits to keep reaching cards. Count
     /// actual credit and click payments when deciding whether a layer
     /// can stop those visits or slow a virus rebuilding its counters.
@@ -1598,8 +1605,8 @@ impl Seat<'_> {
             if !next.stop && (guard.stop || next.tax < guard.tax) {
                 // The cheaper route already spends an install and uses a
                 // different set of breakers. It has no quoted damage swap.
-                next.damage_tax = next.passage as f64;
-                next.damage = next.passage;
+                next.damage = next.mandatory_damage();
+                next.damage_tax = next.damage as f64;
                 guard = next;
             }
         }
@@ -1819,6 +1826,7 @@ impl Seat<'_> {
         };
         let mut breaker_funds = self.accounts_after(site, extra, removed, false).program;
         let mut pass_hit = false;
+        let mut shield_used = false;
         let mut passage = 0;
         let mut retries = 0;
         let mut recurring_toll = 0;
@@ -1843,7 +1851,9 @@ impl Seat<'_> {
                 && let Some(hit) = ice.id.and_then(crate::encounter::hq_rez_hit)
                 && discards.next().is_some()
             {
-                passage += self.pass_loss(hit, &mut pass_hit);
+                let loss = self.pass_loss(hit, &mut pass_hit);
+                shield_used |= hit > loss;
+                passage += loss;
                 single_use = true;
             }
             // Only a purchase can activate this copy. A live quote carries
@@ -1872,7 +1882,11 @@ impl Seat<'_> {
             // not once per layer. Only earlier hits reduce grip here.
             let previous = passage;
             let previous_hit = pass_hit;
-            passage += self.pass_loss(tolls::layer_damage(ice), &mut pass_hit);
+            let previous_shield = shield_used;
+            let hit = tolls::layer_damage(ice);
+            let loss = self.pass_loss(hit, &mut pass_hit);
+            shield_used |= hit > loss;
+            passage += loss;
             // A bypass skips the encounter only. It neither refunds the
             // activation nor rolls back the effects above.
             if change.skipped(ice) {
@@ -2074,6 +2088,18 @@ impl Seat<'_> {
                 && rows > 0
             {
                 let (needed, hits) = partial_break(ice, &self.view.runner);
+                // With every stop dormant the marked tool can instead
+                // break the remaining damage. Dormant instructions do
+                // not consume any of its limited activations.
+                let (needed, hits) = if needed == 0 && hits > 0 {
+                    let live = printed_rows
+                        .iter()
+                        .filter(|r| r.unresolved() && r.passage != Passage::Dormant)
+                        .count();
+                    (live, 0)
+                } else {
+                    (needed, hits)
+                };
                 if needed > 0
                     && needed < rows
                     && let Some(cost) = self
@@ -2132,6 +2158,7 @@ impl Seat<'_> {
                 tagged |= tags > 0;
                 // Removal pays the encounter entry but avoids pass triggers.
                 pass_hit = previous_hit;
+                shield_used = previous_shield;
                 passage = previous;
                 let paid = route.unwrap_or_default();
                 activation_losses += self.encounter_funds(ice, &site.id, None).entry;
@@ -2271,6 +2298,35 @@ impl Seat<'_> {
                 && remote(site)
                 && ice.printed_break(&self.view.runner).is_none()
                 && crate::runner::payment_lock(ice);
+            // A credit estimate is not a way to break an instruction.
+            // When there is no payment route for plain net damage, the
+            // cards are compulsory for a breach. Reserve the same finite
+            // protection used for other damage along the route.
+            let unavoidable = (self.level == ARCHITECT
+                && threat > 0.
+                && route.is_none()
+                && ice.printed_break(&self.view.runner).is_none()
+                && Self::incomplete_damage(ice) == 0
+                && !self.flatline_blocked()
+                && printed_rows.iter().filter(|r| r.unresolved()).all(|r| {
+                    matches!(r.passage, Passage::Dormant)
+                        || matches!(r.passage, Passage::Damage { .. })
+                            && r.effect.net_damage
+                            && r.effect.pay_instead.is_none()
+                }))
+            .then(|| {
+                let mut sequence = Sequence::new(&self.view.runner);
+                printed_rows
+                    .iter()
+                    .filter(|r| r.unresolved())
+                    .map(|row| {
+                        let hit = sequence.fire(row).damage;
+                        let loss = self.pass_loss(hit, &mut pass_hit);
+                        shield_used |= hit > loss;
+                        loss
+                    })
+                    .sum::<i64>()
+            });
             let charge = |guard: &mut Guard| {
                 guard.no_spend |= lock;
                 guard.grip += discards;
@@ -2306,6 +2362,10 @@ impl Seat<'_> {
                         } else {
                             price.min(threat as i64)
                         };
+                    } else if let Some(hits) = unavoidable {
+                        guard.damage += hits;
+                        guard.forced_rows += hits;
+                        guard.damage_tax += threat;
                     } else if let Some(hits) = pass_damage(ice, &self.view.runner) {
                         guard.damage += hits;
                         guard.damage_tax += threat;
@@ -2341,14 +2401,16 @@ impl Seat<'_> {
         }
         // A finite break allocation replaces the row quote, but cannot
         // undo passing the layers. Charge these hits exactly once.
-        guard.passage = if passage > 0 && self.flatline_blocked() {
+        guard.shield_used = shield_used;
+        let passage = if passage > 0 && self.flatline_blocked() {
             passage.min(launch.grip.max(0))
         } else {
             passage
         };
-        guard.damage += guard.passage;
-        guard.damage_tax += guard.passage as f64;
-        guard.tax += guard.passage as f64;
+        guard.passage = passage;
+        guard.damage += passage;
+        guard.damage_tax += passage as f64;
+        guard.tax += passage as f64;
         if activation_losses > 0 {
             let pool = (guard.toll - self.run_funding(site)).max(0);
             let reserve = if pool > 0 { preceding_loss } else { 0 };
