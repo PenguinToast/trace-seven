@@ -66,7 +66,13 @@ impl Seat<'_> {
     /// Operations can use spare actions before committing the advances.
     /// A private operation is available only to its owner or after a
     /// remembered HQ sighting.
-    fn score_time(&self, site: &Server, target: &Seen, id: PrintId, w: Wallet) -> Option<usize> {
+    pub(super) fn score_time(
+        &self,
+        site: &Server,
+        target: &Seen,
+        id: PrintId,
+        w: Wallet,
+    ) -> Option<usize> {
         let c = &self.view.corp;
         let discount = site
             .root
@@ -461,6 +467,8 @@ fn possible(site: &Server, except: Option<&str>) -> bool {
     site.id.starts_with("remote")
         && Some(site.id.as_str()) != except
         && !site.root.is_empty()
+        // A static crossing price cannot settle defender installs.
+        && !passage::installs_during_passage(site)
         && site.ice.iter().all(|p| p.rezzed)
         && site_tolls(site).next().is_none()
 }

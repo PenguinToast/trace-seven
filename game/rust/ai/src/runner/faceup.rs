@@ -118,6 +118,12 @@ impl Seat<'_> {
         self.root_hits(site, &mut 0, true).before
     }
 
+    pub(super) fn faceup_tags(&self, site: &Server) -> i64 {
+        open_agenda(site)
+            .and_then(|_| self.faceup_cost())
+            .map_or(0, |p| p.tags)
+    }
+
     /// Spend the Corp's bank and the Runner's visible damage counters
     /// once. At a live steal the agenda's own access effects have resolved.
     pub(crate) fn root_hits(

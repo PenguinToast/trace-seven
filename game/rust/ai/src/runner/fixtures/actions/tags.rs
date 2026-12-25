@@ -191,3 +191,41 @@ fn after_a_steal_use_the_last_two_clicks_for_defense_only_against_a_live_reply()
         }
     }
 }
+
+#[test]
+fn last_click_draw_credit_and_install_leave_no_time_to_clear_a_lethal_tag() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1,
+            "runner":{"tags":1,"credits":4,"hand":["datasucker","surfer"]},
+            "corp":{"credits":8,"hand":["end_of_the_line","end_of_the_line"]}
+        }),
+        &[("end_of_the_line", 2), ("hedge_fund", 2)],
+    );
+    p.game.corp.deck.truncate(2);
+    let v = p.observe();
+    p.memory.knowledge.observe(&v, ARCHITECT, true);
+    let s = Seat::new(&v, &p.memory, p.context());
+    let forecast = |kind| {
+        let i = v
+            .offers
+            .iter()
+            .position(|a| a.kind == kind && (kind != "play" || a.id == id("datasucker").ok()))
+            .unwrap();
+        s.runner_forecast(i, 0., None, false)
+    };
+    let clear = forecast("remove-tag");
+    for other in ["draw", "credit", "play"] {
+        assert!(clear > forecast(other), "{other}");
+    }
+    assert_eq!(p.step().kind, "remove-tag");
+    settle(&mut p);
+    assert_eq!(
+        (
+            p.game.runner.tags,
+            p.game.runner.credits,
+            p.game.runner.clicks
+        ),
+        (0, 2, 0)
+    );
+}

@@ -106,7 +106,7 @@ impl Seat<'_> {
             if let Some(n) = self.play_points(a) {
                 awards.push(
                     Award::score(i, n, near_win(c, n))
-                        .position(self.credits - cost(a) + 2 * (self.clicks - a.click_cost)),
+                        .position(self.credits - cost(a) + 2 * (self.clicks - action_clicks(a))),
                 );
             }
         }
@@ -137,7 +137,7 @@ impl Seat<'_> {
         // an already verified finish. Preserve physical target selection.
         let debit = |i: usize| {
             let a = &actions[i];
-            -(a.click_cost.max(i64::from(a.kind == "play")) + cost(a)) as f64
+            -(action_clicks(a) + cost(a)) as f64
         };
         for award in awards.iter().filter(|a| a.wins) {
             plans.add(award.action, award.value().immediate(debit(award.action)));

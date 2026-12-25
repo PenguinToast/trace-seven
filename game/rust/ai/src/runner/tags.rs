@@ -3,7 +3,50 @@
 //! punishment and the window in which a known agenda can be scored.
 use super::*;
 
+/// One unconditional expendable click source. The printed gain still
+/// requires a live click to activate and can include a tag removal.
+pub(super) fn click_refund(a: &trace7_rules::cards::Ability) -> Option<(i64, i64)> {
+    if a.cost != Cost::ClickAndTrash(1) || a.extra.is_some() || a.requirement.is_some() {
+        return None;
+    }
+    let (gain, clear) = match a.effects() {
+        [Effect::GainClicks(n)] => (*n, 0),
+        [Effect::GainClicks(n), Effect::RemoveTags(m)] => (*n, *m),
+        _ => return None,
+    };
+    (gain >= 2).then_some((i64::from(gain), i64::from(clear)))
+}
+
 impl Seat<'_> {
+    pub(super) fn refunded_clear(&self) -> Option<usize> {
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| self.refunds_clear(a))
+            .min_by_key(|(_, a)| a.kind != "ability")
+            .map(|(i, _)| i)
+    }
+
+    fn refunds_clear(&self, a: &Offer) -> bool {
+        if self.view.runner.tags == 0 || a.early_answer || a.secondary || a.play_warning {
+            return false;
+        }
+        let refunds =
+            |b: &trace7_rules::cards::Ability| click_refund(b).is_some_and(|(_, clear)| clear > 0);
+        match a.kind {
+            "ability" => cost(a) == 0 && a.direct_ability().is_some_and(refunds),
+            "play" => {
+                self.clicks >= 2
+                    && a.click_cost <= 1
+                    && cost(a) <= self.view.runner.basic_remove_tag_cost()
+                    && printed(a).is_some_and(|c| c.kind == Kind::Resource)
+                    && rules(a).is_some_and(|d| d.abilities.iter().any(refunds))
+            }
+            _ => false,
+        }
+    }
+
     /// A revealed installed card has left the unknown pool but still
     /// threatens its own score. Hidden slots are candidates only when
     /// the Corp could still have that card, with room for an agenda.
@@ -262,34 +305,8 @@ impl Seat<'_> {
         // A live refund can clear a tag and still leave an extra action,
         // even on the last click. With two clicks, an affordable install
         // followed by that refund can preserve both clicks.
-        let refunds = |ability: &trace7_rules::cards::Ability| {
-            matches!(ability.cost, Cost::ClickAndTrash(1))
-                && ability.extra.is_none()
-                && ability.requirement.is_none()
-                && matches!(
-                    ability.effects(),
-                    [Effect::GainClicks(2..), Effect::RemoveTags(1..)]
-                )
-        };
         let ready = |a: &Offer| !a.early_answer && !a.secondary && !a.play_warning;
-        if let Some(i) = choices.iter().position(|a| {
-            ready(a)
-                && a.kind == "ability"
-                && cost(a) == 0
-                && a.direct_ability().is_some_and(refunds)
-        }) {
-            return Some(i);
-        }
-        if self.clicks >= 2
-            && let Some(i) = choices.iter().position(|a| {
-                ready(a)
-                    && a.kind == "play"
-                    && a.click_cost <= 1
-                    && cost(a) <= self.view.runner.basic_remove_tag_cost()
-                    && printed(a).is_some_and(|c| c.kind == Kind::Resource)
-                    && rules(a).is_some_and(|d| d.abilities.iter().any(refunds))
-            })
-        {
+        if let Some(i) = self.refunded_clear() {
             return Some(i);
         }
         if self.keep_tag(tags) {

@@ -234,7 +234,7 @@ impl Seat<'_> {
     /// For the final draw clicks only, an advanced unknown may carry a
     /// still-unaccounted paid ability. Never add a score and activation
     /// on the same card or treat a speculative print as an access target.
-    fn root_reply_reserve(&self, capacity: i64) -> i64 {
+    pub(super) fn root_reply_reserve(&self, capacity: i64) -> i64 {
         let start = self.start_damage();
         let mut activated = 0;
         let knowledge = &self.memory.knowledge;

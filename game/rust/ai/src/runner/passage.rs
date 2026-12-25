@@ -18,6 +18,16 @@ mod quote;
 mod responses;
 mod restoration;
 
+pub(super) fn installs_during_passage(site: &Server) -> bool {
+    site.ice.iter().any(|ice| {
+        ice.rezzed
+            && ice
+                .subs
+                .iter()
+                .any(|row| row.effect.install_from.is_some() && row.effect.ice_only.is_none())
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Resources {
     cash: i64,

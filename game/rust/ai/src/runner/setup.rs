@@ -1800,6 +1800,7 @@ mod tests {
                 });
             }
         }
+        v.runner.hand_size = v.hand.len() as _;
         v.offers = offers;
         v
     }

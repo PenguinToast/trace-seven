@@ -1053,3 +1053,56 @@ fn the_steal_follow_up_preserves_the_last_two_tag_clearance_clicks() {
     }
     assert_eq!(p.game.runner.tags, 0);
 }
+
+#[test]
+fn retain_a_funded_reply_after_success_instead_of_paying_for_a_second_room() {
+    for (cash, contest) in [(17, false), (18, true)] {
+        let mut p = listed_position(
+            json!({
+                "clicks":1,
+                "runner":{"credits":cash,"hand":vec!["surfer";3]},
+                "corp":{"credits":8,"hand":["hedge_fund"],"deck":["measured_response"]},
+                "rig":["corroder"],
+                "servers":[{"id":"remote1",
+                    "ice":[{"id":"ice_wall","rezzed":true,"counters":{"advancement":10}}],
+                    "root":[{"id":"offworld_office","rezzed":false}]}]
+            }),
+            &[
+                ("hedge_fund", 9),
+                ("measured_response", 1),
+                ("offworld_office", 1),
+                ("ice_wall", 1),
+            ],
+        );
+        p.game.runner.core = 2;
+        p.game.corp.points = 5;
+        attack(&mut p, "rd");
+        assert_eq!(p.memory.knowledge.top(), id("measured_response").ok());
+        let v = p.observe();
+        assert_eq!(v.runner.clicks, 1);
+        assert_eq!(v.runner.limit, 3);
+        let m = p.memory.observed(&v);
+        let s = Seat::new(&v, &m, p.context());
+        let remote = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "run" && a.server.as_deref() == Some("remote1"))
+            .unwrap();
+        let bank = v.offers.iter().position(|a| a.kind == "credit").unwrap();
+        // Ten credits to pass. At the grip limit the only defense
+        // against the Corp's observed next draw costs eight more.
+        assert_eq!(
+            s.runner_forecast(remote, 20., None, false) > s.runner_forecast(bank, 1., None, false),
+            contest
+        );
+        let played = p.step();
+        assert_eq!(
+            played.server.as_deref() == Some("remote1"),
+            contest,
+            "{played:?}"
+        );
+        settle(&mut p);
+        assert!(p.game.runner.credits >= 8);
+        assert_eq!(p.game.runner.points, if contest { 2 } else { 0 });
+    }
+}

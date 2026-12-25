@@ -109,6 +109,17 @@ same route and access quotes as the live decision. Check how many
 clicks are left to recover from damage, pay for prevention or clear
 tags. Then check contests for other agendas with the tools that
 remain. An unpaid steal or a withdrawal earns no agenda points.
+Even a sole proposal gets a forecast. If every proposal leaves a
+modeled loss, reopen the comparison to include draws, tag removal
+and useful income. Check for a funded opposing score as well as
+damage. A last click spent on recovery could concede the game.
+
+For ordinary action budgets, `action_clicks` includes the implicit
+click on basic actions and installations. A zero in the offer's
+click field alone cannot establish that an action is free. Keep
+the quoted price of abilities and runs, and account for any refund
+when it resolves. A paid activation that returns clicks still needs
+its initial click.
 
 The [Corp searches](ai/src/corp/plans.rs) compare points scored,
 points denied, time to a funded score, a reachable kill, threats

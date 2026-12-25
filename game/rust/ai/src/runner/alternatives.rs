@@ -52,7 +52,7 @@ impl Seat<'_> {
         let mut exposed = self.exposed_to_response();
         let mut threat = r.points.max(self.view.corp.points);
         let mut drawn = 0;
-        after.clicks -= a.click_cost;
+        after.clicks -= action_clicks(a);
         if a.kind == "play" {
             consumed.extend(a.card.as_deref());
             // The legal play can originate in the heap or on a host.
@@ -92,12 +92,26 @@ impl Seat<'_> {
             {
                 value = value.loss(true);
             }
-            let mut removes_objective = visit.access.is_some();
-            if let Some((breach, tags)) = self.public_steals(a, &visit) {
+            let reachable = self.installation_finish(self.server(&visit.site), a.id) != Some(false);
+            let mut removes_objective = reachable && visit.access.is_some();
+            if reachable && let Some((breach, tags)) = self.public_steals(a, &visit) {
                 after.cash = breach.funds.cash;
                 after.clicks = breach.clicks;
                 after.grip = breach.funds.cards;
-                after.tags += tags;
+                // Access penalties fire even when the agenda is left.
+                // The breach already paid the faceup damage in cards.
+                let added = tags + self.faceup_tags(self.server(&visit.site));
+                after.tags += added;
+                // Exposure has an economic price even without a
+                // registered finisher. Don't invent a lethal operation.
+                if added > 0 && after.clicks + visit.refund == 0 {
+                    value = value.contest(-self.tag_price(
+                        after.cash + visit.income,
+                        0,
+                        after.grip,
+                        added,
+                    ));
+                }
                 threat = threat.max(breach.points);
                 removes_objective = breach.taken > 0;
                 win = visit.certain && breach.points >= r.goal;
@@ -119,6 +133,12 @@ impl Seat<'_> {
                 after.clicks = self.clicks - e.clicks;
                 after.cash += e.credits - e.cost;
                 drawn = e.draw;
+            } else if a.kind == "ability"
+                && let Some((gain, clear)) = a.direct_ability().and_then(tags::click_refund)
+            {
+                after.clicks = self.clicks - a.click_cost.max(1) + gain;
+                after.tags = (after.tags - clear).max(0);
+                consumed.extend(a.card.as_deref());
             } else if a.kind == "remove-tag" || a.ability_mode == Some("remove-tag") {
                 after.cash -= cost(a);
                 after.tags = (after.tags - 1).max(0);
@@ -147,6 +167,8 @@ impl Seat<'_> {
                 };
                 after.cash -= price;
                 installed = Some(self.charged_tool(id, self.server("rd"), None));
+            } else if a.kind == "ability" && self.mill_action(a).is_some() {
+                after.cash -= cost(a);
             } else if let Some(step) = self.step(a) {
                 after.cash += step.income;
                 drawn = step.draw;
@@ -183,10 +205,34 @@ impl Seat<'_> {
             installed.as_ref(),
             |next, race| {
                 let loss = after.grip < 0
+                    || next.concedes_known_score(after, except.as_deref())
                     || !next.reply_reachable(after, drawn, exposed, threat, a.kind == "draw");
                 value.win(win).loss(loss).contest(1.16 * race + prior)
             },
         )
+    }
+
+    /// Saving for damage is not a defense against a winning score.
+    /// Require a known installed prize, a funded score next turn and
+    /// no click left for a contest. Hidden agendas stay in the race bid.
+    fn concedes_known_score(&self, after: Wallet, taken: Option<&str>) -> bool {
+        after.clicks == 0
+            && self.view.corp.deck > 0
+            && self.view.servers.iter().any(|site| {
+                Some(site.id.as_str()) != taken
+                    && site.root.iter().any(|p| {
+                        p.print()
+                            .or_else(|| self.memory.knowledge.known_root(&p.uid))
+                            .is_some_and(|id| {
+                                id.card().kind == Kind::Agenda
+                                    && near_win(
+                                        &self.view.corp,
+                                        i64::from(id.card().points.unwrap_or_default()),
+                                    )
+                                    && self.score_time(site, p, id, after) == Some(1)
+                            })
+                    })
+            })
     }
 
     fn forecast_arrival(
@@ -226,8 +272,8 @@ impl Seat<'_> {
             if !installed && self.pile_steal_bid(p.print()?) > 0 {
                 return None;
             }
-            let taken = if installed {
-                b.visit(self, site, p, true)
+            let taken = if installed || site.id == "archives" {
+                b.visit(self, site, p, installed)
             } else {
                 b.inspect_rd(self, p)
             }?;
@@ -253,7 +299,18 @@ impl Seat<'_> {
                     break;
                 }
             }
-        } else if !matches!(site.id.as_str(), "hq" | "archives") {
+        } else if site.id == "archives" {
+            // A winning steal settles before exit damage. Require a
+            // completely known, unguarded pile to certify the outcome.
+            if !site.root.is_empty() || self.view.corp.discard.iter().any(|p| p.print().is_none()) {
+                return None;
+            }
+            for p in &self.view.corp.discard {
+                if see(p, false)? {
+                    break;
+                }
+            }
+        } else if site.id != "hq" {
             let [p] = site.root.as_slice() else {
                 return None;
             };
@@ -291,8 +348,28 @@ impl Seat<'_> {
         if self.flatline_blocked() || self.view.corp.deck == 0 && self.turn_end_hit() == 0 {
             return true;
         }
+        // The projected rig contains newly installed resources and omits
+        // spent copies. A trash-for-clicks action needs one live click.
+        let mut w = w;
+        if w.clicks > 0 && w.tags > 0 {
+            for source in self.rig().filter(|p| !p.suppressed) {
+                let Some(d) = rules(source) else { continue };
+                let refund = d
+                    .abilities
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, a)| !a.once || source.used.get(*i) != Some(&true))
+                    .find_map(|(_, a)| tags::click_refund(a));
+                if let Some((gain, clear)) = refund {
+                    w.clicks += gain - 1;
+                    w.tags = (w.tags - clear).max(0);
+                }
+            }
+        }
         let left = w.clicks.clamp(0, 16);
         let deck = (r.deck - drawn).max(0);
+        let capacity = self.grip_after_draws(r.hand_size as i64, r.clicks);
+        let reserve = self.root_reply_reserve(capacity);
         for clear in 0..=w.tags.min(left) {
             let clicks = left - clear;
             let due = clear * r.basic_remove_tag_cost();
@@ -313,7 +390,7 @@ impl Seat<'_> {
                 let extra =
                     (self.basic_cards(prior + draw) - self.basic_cards(prior)).min(draw_limit);
                 let grip = (w.grip + extra).min(r.limit);
-                if self.net_exposed(grip, exposed || r.ran_this_turn) {
+                if grip < reserve || self.net_exposed(grip, exposed || r.ran_this_turn) {
                     continue;
                 }
                 let grip = grip - self.turn_end_hit();

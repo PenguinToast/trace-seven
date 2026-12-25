@@ -80,4 +80,10 @@ impl Plans {
     pub(crate) fn best(&self) -> Option<usize> {
         self.lead.map(|(_, Reverse(i))| i)
     }
+
+    /// Because survival outranks utility, this also describes every
+    /// submitted alternative. Widen the search before accepting the risk.
+    pub(crate) fn all_exposed(&self) -> bool {
+        self.lead.is_some_and(|(v, _)| !v.win && !v.safe)
+    }
 }

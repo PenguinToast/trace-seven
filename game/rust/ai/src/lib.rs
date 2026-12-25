@@ -117,6 +117,17 @@ fn play_clicks(id: PrintId) -> i64 {
 fn agenda(piece: &impl Visible) -> bool {
     printed(piece).is_some_and(|p| p.kind == Kind::Agenda)
 }
+/// Action-phase basics and ordinary installations have an implicit
+/// click. The offer quotes the full price of runs, played events and
+/// abilities, including activations that legitimately cost no click.
+fn action_clicks(a: &Offer) -> i64 {
+    let implicit = matches!(
+        a.kind,
+        "credit" | "draw" | "remove-tag" | "advance" | "trash-resource"
+    ) || a.kind == "play"
+        && printed(a).is_some_and(|c| !matches!(c.kind, Kind::Operation | Kind::Event));
+    a.click_cost.max(i64::from(implicit))
+}
 fn cost(action: &Offer) -> i64 {
     action.credit_cost
 }

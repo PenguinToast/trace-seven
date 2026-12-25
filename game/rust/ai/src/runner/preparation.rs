@@ -289,7 +289,7 @@ impl Seat<'_> {
         let mut seen = Vec::new();
         for (a, &rank) in self.view.offers.iter().zip(ranks) {
             if !matches!(a.kind, "play" | "ability")
-                || a.click_cost == 0
+                || action_clicks(a) == 0
                 || !a.run_targets.is_empty()
                 || cost(a) > cash
                 || rank < 43
@@ -307,7 +307,7 @@ impl Seat<'_> {
                 continue;
             }
             seen.push(id);
-            slots += a.click_cost;
+            slots += action_clicks(a);
             if slots >= self.clicks {
                 return false;
             }

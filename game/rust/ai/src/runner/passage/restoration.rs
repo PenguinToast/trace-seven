@@ -47,6 +47,22 @@ impl Seat<'_> {
         None
     }
 
+    /// An installation can change the breach after the approach quote.
+    /// Certify the finish only against every available Corp response.
+    pub(in crate::runner) fn installation_finish(
+        &self,
+        site: &Server,
+        via: Option<PrintId>,
+    ) -> Option<bool> {
+        if !installs_during_passage(site)
+            || !self.visible_win(site)
+            || site.ice.iter().any(|p| !p.rezzed)
+        {
+            return None;
+        }
+        Some(Route::launch(self, site, via).is_some_and(|route| route.scores()))
+    }
+
     pub(in crate::runner) fn returning_upgrade(&self) -> Option<usize> {
         let v = self.view;
         if self.opponent.is_none() || v.phase != "action" || v.run.is_some() {
@@ -55,21 +71,10 @@ impl Seat<'_> {
         let mut reserve = false;
         for (slot, offer) in v.offers.iter().enumerate().filter(|(_, a)| a.kind == "run") {
             let site = self.server(offer.server.as_deref()?);
-            if !site.ice.iter().any(|ice| {
-                ice.rezzed
-                    && ice
-                        .subs
-                        .iter()
-                        .any(|r| r.effect.install_from.is_some() && r.effect.ice_only.is_none())
-            }) || !self.visible_win(site)
-                || !site.ice.iter().all(|p| p.rezzed)
-            {
-                continue;
-            }
-            let Some(path) = Route::launch(self, site, None) else {
+            let Some(scores) = self.installation_finish(site, None) else {
                 continue;
             };
-            if path.scores() {
+            if scores {
                 return Some(slot);
             }
             reserve = true;

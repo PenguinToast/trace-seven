@@ -170,6 +170,9 @@ impl Seat<'_> {
                 paid.then(|| self.better_income(i)).flatten(),
                 paid.then(|| self.withdraw_instead(i)).flatten(),
                 self.substitute_draw(i),
+                (self.view.offers[i].kind == "remove-tag")
+                    .then(|| self.refunded_clear())
+                    .flatten(),
             ]
             .into_iter()
             .flatten()
@@ -195,9 +198,6 @@ impl Seat<'_> {
                 .then(b.uses_bid.cmp(&a.uses_bid))
         });
         lines.dedup_by_key(|l| (l.choice.index, l.choice.via));
-        if let [only] = lines.as_slice() {
-            return Some(only.choice);
-        }
         let mut plans = Plans::default();
         for (slot, l) in lines.iter().enumerate() {
             let site = l
@@ -207,9 +207,67 @@ impl Seat<'_> {
             let value = self
                 .runner_forecast(l.choice.index, l.payoff, site, l.uses_bid)
                 .improved(l.improvements)
-                .win(l.finish);
+                .win(
+                    l.finish
+                        && site
+                            .or(self.view.offers[l.choice.index].server.as_deref())
+                            .is_none_or(|name| {
+                                self.installation_finish(
+                                    self.server(name),
+                                    self.view.offers[l.choice.index].id,
+                                ) != Some(false)
+                            }),
+                );
             plans.add(slot, value.immediate(bid(l.choice.index)));
         }
-        Some(lines[plans.best()?].choice)
+        // The ordinary ranking can nominate an attack even when its
+        // last payment gives up the only defense against a live reply.
+        // Widen an exposed shortlist, including a sole nomination.
+        // Repeating a cash click with an empty stack and ample funds
+        // would just postpone the same risk every turn.
+        if plans.all_exposed() {
+            let bank = self.exposed_to_response()
+                || self.credits < self.cash_reserve()
+                || self.credit_for_play() > 0
+                || self.defense_click(false).is_some();
+            for (i, a) in self.view.offers.iter().enumerate() {
+                if a.secondary
+                    || a.early_answer
+                    || a.play_warning
+                    || lines.iter().any(|l| l.choice.index == i)
+                {
+                    continue;
+                }
+                let recovery = match a.kind {
+                    "remove-tag" => true,
+                    "credit" => bank,
+                    "draw" => self.available_draws(1) > 0,
+                    "play" | "ability" => {
+                        a.ability_mode == Some("remove-tag")
+                            || economy::Income::from_offer(self, a)
+                                .or_else(|| self.paid_draw(a))
+                                .is_some_and(|e| {
+                                    e.draw > 0 && self.view.runner.deck > 0
+                                        || bank && e.credits > e.cost
+                                })
+                            || bank && self.step(a).is_some_and(|step| step.income > 0)
+                    }
+                    _ => false,
+                };
+                if recovery {
+                    let v = self.runner_forecast(i, bid(i), None, true);
+                    plans.add(lines.len() + i, v.immediate(bid(i)));
+                }
+            }
+        }
+        let best = plans.best()?;
+        Some(match lines.get(best) {
+            Some(line) => line.choice,
+            None => RunnerChoice {
+                index: best - lines.len(),
+                goal: None,
+                via: None,
+            },
+        })
     }
 }
