@@ -187,3 +187,37 @@ fn a_new_account_needs_cash_and_two_paydays_to_improve_on_available_wages() {
         assert_eq!(seat.draw_value(&seat, after, 1, None), 0.);
     }
 }
+
+#[test]
+fn sell_the_last_installment_at_run_start_but_keep_the_only_disposable_break() {
+    for balance in [2, 4] {
+        let mut p = access_position(json!({
+            "runner":{"hand":["knickknack_obrian"],"credits":8},
+            "rig":["revolver",{"id":"daily_casts","counters":{"credit":balance}}],
+            "corp":{"hand":["project_atlas"]},
+            "servers":[{"id":"hq","ice":[{"id":"guard","rezzed":true}]}]
+        }));
+        let outlet = id("knickknack_obrian").unwrap();
+        let casts = p.game.rig[1].uid;
+        let sell = balance == 2;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let install = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.id == Some(outlet))
+            .unwrap();
+        assert_eq!(s.rank(install) > 0, sell);
+
+        // Offer the trade even when the installation would be premature.
+        p.choose(|a| a.kind == "play" && a.id == Some(outlet));
+        settle(&mut p);
+        assert_eq!(p.game.runner.credits, 6);
+        let stack = p.game.runner.deck.len();
+        p.apply(Action::Run("hq".into()));
+        settle(&mut p);
+        assert_eq!(p.game.runner.points, 2);
+        assert_eq!(p.game.runner.discard.iter().any(|q| q.uid == casts), sell);
+        assert_eq!(p.game.runner.deck.len(), stack - usize::from(sell));
+    }
+}

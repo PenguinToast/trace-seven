@@ -298,6 +298,9 @@ impl Seat<'_> {
             });
             return Some(if known { 110 } else { 0 });
         }
+        if let Some(priority) = self.run_reward(a) {
+            return Some(priority);
+        }
         if let Some(priority) = self.sale_priority(a) {
             return Some(priority);
         }

@@ -143,16 +143,36 @@ impl Seat<'_> {
         )
     }
 
-    pub(crate) fn sale_priority(&self, a: &Offer) -> Option<i64> {
-        if !self
-            .view
-            .focus
-            .as_ref()
-            .and_then(rules)
-            .is_some_and(setup::sells_rig)
-        {
+    /// Compare the refund and one possible draw with the remaining
+    /// installment on this copy. No proceeds enter the run forecast.
+    pub(super) fn printed_sale_value(
+        &self,
+        trade: &trace7_rules::cards::selection::trade::Trade,
+        card: &Seen,
+    ) -> Option<i64> {
+        let id = card.id?;
+        if !(trade.accepts)(id) || !expendable(card) {
             return None;
         }
+        // Empty power counters may leave a final disposable break.
+        if retention::Ending::of(card) == retention::Ending::LastPower {
+            let class = rules(card)?.breaker?.class;
+            if self
+                .layers()
+                .any(|ice| ice.id.is_none() || matches_class(ice, class))
+            {
+                return None;
+            }
+        }
+        let runner = &self.view.runner;
+        let draw = runner.deck > 0 && runner.draw_limit != Some(0);
+        let value =
+            i64::from(id.card().cost.unwrap_or_default()) + i64::from(draw) - card.counters.credit;
+        (value > 0).then_some(value)
+    }
+
+    pub(crate) fn sale_priority(&self, a: &Offer) -> Option<i64> {
+        let sale = setup::sale(rules(self.view.focus.as_ref()?)?)?;
         if a.mode.as_deref() == Some("decline") {
             return Some(7);
         }
@@ -163,8 +183,14 @@ impl Seat<'_> {
             .view
             .rig
             .iter()
-            .find(|p| Some(&p.uid) == a.card.as_ref())?;
-        Some(if expendable(card) { 80 } else { -1000 })
+            .find(|p| Some(&p.uid) == a.card.as_ref());
+        match sale {
+            setup::Sale::Fixed(_) => Some(if expendable(card?) { 80 } else { -1000 }),
+            setup::Sale::PrintedAndDraw(trade) => Some(
+                card.and_then(|p| self.printed_sale_value(trade, p))
+                    .map_or(-1000, |value| 80 + value),
+            ),
+        }
     }
 
     /// Hard binds the payment and purchase. Simpler pilots only restore a

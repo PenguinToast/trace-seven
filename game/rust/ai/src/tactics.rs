@@ -10,6 +10,52 @@ mod scoring;
 pub(crate) mod search;
 use trace7_rules::cards::{Event, ability::Cost, behavior::Damage, effects, prevention};
 
+/// One operation or prepared ability. The Corp attaches the actual first
+/// click. The Runner only forecasts observable sources and a sampled reply.
+#[derive(Clone, Copy)]
+pub(crate) struct Attack<T = usize> {
+    pub first: T,
+    pub clicks: i64,
+    pub price: i64,
+    pub damage: i64,
+}
+
+impl Seat<'_> {
+    /// All prices in this line are costs, so any necessary basic wages
+    /// can come first. Charge prevention once against the complete line.
+    /// Select subsets of distinct sources, bounded by the remaining clicks.
+    pub(crate) fn finish_net<T: Copy>(
+        &self,
+        hits: &[Attack<T>],
+        grip: i64,
+        clicks: i64,
+        bank: i64,
+        wage: Option<T>,
+        damage: i64,
+    ) -> Option<T> {
+        if clicks < 0 || bank + if wage.is_some() { clicks } else { 0 } < 0 {
+            return None;
+        }
+        for (i, h) in hits.iter().enumerate() {
+            let time = clicks - h.clicks;
+            let cash = bank - h.price;
+            if time < 0 || cash + if wage.is_some() { time } else { 0 } < 0 {
+                continue;
+            }
+            let total = damage + h.damage;
+            if total > grip && total - self.net_guard(total) > grip
+                || time > 0
+                    && self
+                        .finish_net(&hits[i + 1..], grip, time, cash, wage, total)
+                        .is_some()
+            {
+                return if cash < 0 { wage } else { Some(h.first) };
+            }
+        }
+        None
+    }
+}
+
 /// A single-use net hit. Both sides count the same number
 /// of remaining advances and activation clicks before the damage.
 pub(crate) struct Charged {
@@ -136,6 +182,14 @@ impl Seat<'_> {
         self.strike(&card, d, physical).damage
     }
 
+    fn defense_bank(&self) -> i64 {
+        if self.corp() {
+            self.view.runner.credits
+        } else {
+            self.credits.max(0)
+        }
+    }
+
     fn prevention_offers(
         &self,
         kind: Damage,
@@ -153,7 +207,7 @@ impl Seat<'_> {
                 first,
                 remaining,
                 power: p.counters.power as i16,
-                funds: self.view.runner.credits.clamp(0, i16::MAX.into()) as i16,
+                funds: self.defense_bank().clamp(0, i16::MAX.into()) as i16,
                 copies: 1,
                 access,
                 during_run,
@@ -204,14 +258,14 @@ impl Seat<'_> {
                     // Each further payment retains a whole-hit defense.
                     paid.push((
                         i64::from(price),
-                        self.view.runner.credits / i64::from(price),
+                        self.defense_bank() / i64::from(price),
                         limit,
                     ));
                 }
                 _ => {}
             }
         }
-        let mut funds = self.view.runner.credits;
+        let mut funds = self.defense_bank();
         paid.sort_unstable_by(|&(a, _, x), &(b, _, y)| (a * y).cmp(&(b * x)));
         for (price, limit, points) in paid {
             let n = limit.min(funds / price);

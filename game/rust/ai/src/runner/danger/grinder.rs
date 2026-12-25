@@ -18,7 +18,7 @@ impl Seat<'_> {
             .sum()
     }
 
-    pub(in crate::runner) fn trash_hits(&self, installed: bool) -> usize {
+    pub(crate) fn trash_hits(&self, installed: bool) -> usize {
         self.view
             .servers
             .iter()
@@ -32,12 +32,21 @@ impl Seat<'_> {
     }
 
     pub(crate) fn anti_retaliation(&self, card: &Seen, installed: bool, grip: i64) -> Option<i64> {
+        self.observed_trash(card, installed, grip, self.trash_hits(installed) as i64)
+    }
+
+    pub(crate) fn observed_trash(
+        &self,
+        card: &Seen,
+        installed: bool,
+        grip: i64,
+        hits: i64,
+    ) -> Option<i64> {
         if self.level != ARCHITECT || self.finale() {
             // Finale collection can draw before damage. That branch
             // quotes the same observers with its own grip at resolution.
             return None;
         }
-        let hits = self.trash_hits(installed) as i64;
         if hits > grip && !self.flatline_blocked() {
             return Some(-60);
         }
@@ -49,15 +58,17 @@ impl Seat<'_> {
 
     /// The tag and damage defenses share the same remaining draws.
     /// Account for a draw restriction before paying a voluntary cost.
-    pub(crate) fn exposed_after_steal(&self, cards: usize, clicks: i64) -> bool {
+    pub(crate) fn exposed_after_steal(&self, cards: usize, clicks: i64, cash: i64) -> bool {
         if self.level != ARCHITECT || self.flatline_blocked() {
             return false;
         }
-        self.net_exposed(self.grip_after_draws(cards as i64, clicks), true)
-            && !self.net_exposed(
-                self.grip_after_draws(self.hand.len() as i64, self.clicks),
-                true,
-            )
+        let exposed = |grip, money, left| {
+            self.recovery_risk(grip, money, left, 0, |s, hand| {
+                if s.net_exposed(hand, true) { 1. } else { 0. }
+            }) > 0.
+        };
+        exposed(cards as i64, cash, clicks)
+            && !exposed(self.hand.len() as i64, self.credits, self.clicks)
     }
 
     pub(in crate::runner) fn agenda_host_card(d: &Definition) -> bool {

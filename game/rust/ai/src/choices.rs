@@ -97,7 +97,7 @@ impl Seat<'_> {
                 self.hand.len() as i64
                     - i64::from(a.trash_grip)
                     - i64::from(a.return_grip)
-                    - root.map_or(0, |p| self.damage_on_own_trash(p)),
+                    - self.trash_damage(accessed, site, self.trash_hits(site) as i64),
                 self.credits,
                 fee,
                 self.clicks,
@@ -425,11 +425,28 @@ impl Seat<'_> {
     /// Immediate consequences belong to the target, independent of
     /// whether the Runner buys it or pays with an installed tool.
     pub(crate) fn tactical_trash(&self, card: &Seen, installed: bool, grip: i64) -> Option<i64> {
+        self.trash_consequences(card, installed, grip, self.trash_hits(installed) as i64)
+    }
+
+    pub(crate) fn trash_consequences(
+        &self,
+        card: &Seen,
+        installed: bool,
+        grip: i64,
+        hits: i64,
+    ) -> Option<i64> {
+        if self.level == ARCHITECT
+            && !self.finale()
+            && !self.flatline_blocked()
+            && self.trash_damage(card, installed, hits) > grip
+        {
+            return Some(-60);
+        }
         if installed && (self.prevents_retaliation(card, grip) || self.winning_access_trigger(card))
         {
             return Some(400);
         }
-        if let Some(score) = self.anti_retaliation(card, installed, grip) {
+        if let Some(score) = self.observed_trash(card, installed, grip, hits) {
             return Some(score);
         }
         if installed && (self.protects_scoring_lock(card) || self.lethal_score_source(card, grip)) {

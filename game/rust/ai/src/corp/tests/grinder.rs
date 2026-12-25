@@ -329,3 +329,17 @@ fn remove_repeatable_mill_before_scoring_if_it_denies_the_next_mandatory_draw() 
         }
     }
 }
+
+#[test]
+fn the_first_recurring_shuffle_rescues_the_winning_prize_before_restoring_damage() {
+    let mut t = office("nbn_making_news");
+    t.live("museum_of_history", "new");
+    t.game.goal = 2;
+    let hit = t.copy("bio_ethics_association");
+    let prize = t.copy("project_atlas");
+    let ids = (hit.uid, prize.uid);
+    t.game.corp.discard.extend([hit, prize]);
+    start(&mut t);
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == ids.0));
+    assert!(!t.game.corp.discard.iter().any(|p| p.uid == ids.1));
+}

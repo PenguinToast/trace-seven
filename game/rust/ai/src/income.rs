@@ -15,6 +15,12 @@ pub(crate) fn debit(d: &Definition) -> Option<trace7_rules::cards::economy::Debi
     })
 }
 
+pub(crate) struct GripStake {
+    pub copies: usize,
+    pub cards: i64,
+    pub wins: bool,
+}
+
 /// Local rez support applies only to the other roots of its server.
 pub(crate) fn root_discount(d: &Definition) -> i64 {
     d.modifiers
@@ -288,41 +294,7 @@ impl Seat<'_> {
         if r.hand_size as i64 + cap < r.limit && self.stack_loss_on_net() {
             return true;
         }
-        let list = if self.corp() { self.own } else { self.opponent };
-        // A steal that costs more cards than one turn can replace
-        // pushes the next attack or deployment into a later turn.
-        let c = &self.view.corp;
-        if list.is_some_and(|list| {
-            list.iter().any(|(&id, &count)| {
-                if id.card().kind != Kind::Agenda || count == 0 {
-                    return false;
-                }
-                let taken = c
-                    .scored
-                    .iter()
-                    .chain(&r.scored)
-                    .filter(|p| p.print() == Some(id))
-                    .count();
-                if taken >= count as usize {
-                    return false;
-                }
-                let Some(d) = definition(id) else {
-                    return false;
-                };
-                let entry = crate::prizes::entry_cards(
-                    d,
-                    trace7_rules::cards::combat::AccessSite::pile("rd"),
-                    c.credits,
-                    0,
-                );
-                let reply = if near_win(r, i64::from(id.card().points.unwrap_or_default())) {
-                    0
-                } else {
-                    self.theft_hit(id, true, &mut 0, &mut 0)
-                };
-                entry + reply > cap
-            })
-        }) {
+        if self.grip_stakes().any(|p| p.cards > cap) {
             return true;
         }
         self.view.servers.iter().any(|s| {
@@ -334,6 +306,48 @@ impl Seat<'_> {
                         .is_some_and(|id| Self::observer_trash_hit(id, true) > 0)
                         || s.ice.is_empty()
                             && rules(p).is_some_and(|d| d.timing.threatens_start.is_some()))
+            })
+        })
+    }
+
+    /// Unclaimed copies and grip needed to take one in a neutral central.
+    pub(crate) fn grip_stakes(&self) -> impl Iterator<Item = GripStake> + '_ {
+        let list = if self.corp() { self.own } else { self.opponent };
+        // A steal that costs more cards than one turn can replace
+        // pushes the next attack or deployment into a later turn.
+        let c = &self.view.corp;
+        let r = &self.view.runner;
+        list.into_iter().flatten().filter_map(move |(&id, &count)| {
+            if id.card().kind != Kind::Agenda || count == 0 {
+                return None;
+            }
+            let taken = c
+                .scored
+                .iter()
+                .chain(&r.scored)
+                .chain(&c.other)
+                .filter(|p| p.print() == Some(id))
+                .count();
+            if taken >= count as usize {
+                return None;
+            }
+            let d = definition(id)?;
+            let entry = crate::prizes::entry_cards(
+                d,
+                trace7_rules::cards::combat::AccessSite::pile("rd"),
+                c.credits,
+                0,
+            );
+            let wins = near_win(r, crate::prizes::prize(id, false)? as i64);
+            let reply = if wins {
+                0
+            } else {
+                self.theft_hit(id, true, &mut 0, &mut 0)
+            };
+            Some(GripStake {
+                copies: count as usize - taken,
+                cards: entry + reply,
+                wins,
             })
         })
     }

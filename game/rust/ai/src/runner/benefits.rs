@@ -1,6 +1,7 @@
 //! Public benefits of a play, kept separate from the costs of reaching the
 //! breach. The forecast does not inspect the hidden deck or a future draw.
 mod events;
+mod grants;
 use super::*;
 use trace7_rules::cards::selection::breach::Outcome;
 use trace7_rules::cards::{AlternativeBreach, Central, Event, effects, selection::Instead};

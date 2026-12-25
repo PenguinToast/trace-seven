@@ -385,9 +385,26 @@ impl Seat<'_> {
 
     /// Compare the same known agenda in HQ and R&D. Forecasts use only
     /// the Corp's known prefix and the publicly inferred Runner tools.
-    pub(in crate::corp) fn move_top_agenda(&self) -> Option<i64> {
+    pub(in crate::corp) fn move_top_agenda(&self, space: bool) -> Option<i64> {
         let top = self.memory.knowledge.top()?;
         if top.card().kind != Kind::Agenda || self.opponent.is_none() {
+            return None;
+        }
+        // On the last click a sure losing breach warrants a discard
+        // even for a small chance of survival. Count only a fixed hand
+        // limit with room for every prize. Otherwise moving this card
+        // can expose Archives or misprice the surviving hand.
+        let emergency = self.clicks == 1
+            && self.compare_corp_plans()
+            && !self.bank_hq()
+            && (self.hand.iter().filter(agenda).count() as i64) < self.view.corp.limit
+            && prize(top, false).is_some_and(|n| {
+                let rd = self.server("rd");
+                near_win(&self.view.runner, n as i64 - self.steal_taxes(rd).points)
+                    && matches!(self.attack_stake(rd, top), Some((0, _)))
+            })
+            && !near_win(&self.view.runner, self.archive_points(None));
+        if !space && !emergency {
             return None;
         }
         let mut relief = [0_f64; 2];
@@ -399,6 +416,12 @@ impl Seat<'_> {
             }
         }
         let [before, after] = relief;
+        if emergency && before == 1. && after < before {
+            return Some(130);
+        }
+        if !space {
+            return None;
+        }
         if before - after >= 0.15 {
             Some(130)
         } else if after - before >= 0.15 && self.clicks == 1 {

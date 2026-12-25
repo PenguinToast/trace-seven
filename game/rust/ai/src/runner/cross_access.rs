@@ -342,10 +342,10 @@ impl Seat<'_> {
             let (fee, damage) = if let Some(fee) = host {
                 (fee, damage)
             } else if self.tool_trash(face, funds.cards) {
-                (0, damage + triggered + self.damage_on_own_trash(face))
+                (0, damage + self.trash_damage(face, true, triggered))
             } else {
                 let left = self.purchase(face, true, false, funds)?;
-                (funds.cash - left.cash, grip - left.cards + triggered)
+                (funds.cash - left.cash, grip - left.cards)
             };
             if damage > grip {
                 return None;

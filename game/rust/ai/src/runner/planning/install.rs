@@ -283,7 +283,7 @@ impl Seat<'_> {
 
     /// Reprice only the card's contribution. Observed strength already
     /// includes the server and other live modifiers.
-    fn counter_strength(
+    pub(in crate::runner) fn counter_strength(
         &self,
         original: &Seen,
         target: &Server,

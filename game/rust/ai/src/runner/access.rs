@@ -351,15 +351,19 @@ impl Seat<'_> {
     }
 
     /// Use the same economic and score-denial test before and during access.
-    fn would_trash(&self, card: &Seen, fee: i64, cash: i64, installed: bool, grip: i64) -> bool {
-        if let Some(priority) = self.tactical_trash(card, installed, grip) {
+    fn would_trash(
+        &self,
+        card: &Seen,
+        fee: i64,
+        cash: i64,
+        installed: bool,
+        grip: i64,
+        hits: i64,
+    ) -> bool {
+        if let Some(priority) = self.trash_consequences(card, installed, grip, hits) {
             return priority > 75;
         }
-        let damage = if installed {
-            self.damage_on_own_trash(card)
-        } else {
-            0
-        };
+        let damage = self.trash_damage(card, installed, hits);
         if self.trash_loses_defense(
             installed.then_some(card),
             grip - damage,
@@ -390,18 +394,25 @@ impl Seat<'_> {
         forced: bool,
         funds: Funding,
     ) -> Option<Funding> {
+        self.purchase_on(card, installed, forced, funds, Trashes::default())
+    }
+
+    fn purchase_on(
+        &self,
+        card: &Seen,
+        installed: bool,
+        forced: bool,
+        funds: Funding,
+        prior: Trashes,
+    ) -> Option<Funding> {
         if installed && card.trash_blocked {
             return None;
         }
         let id = card.print()?;
         let price = self.trash_price(card, id, installed)?;
         let extra = if installed { Self::trash_grip(card) } else { 0 };
-        let cards = extra
-            + if installed {
-                self.damage_on_own_trash(card)
-            } else {
-                0
-            };
+        let hits = prior.damage(self, installed);
+        let cards = extra + self.trash_damage(card, installed, hits);
         let temporary = price.min(funds.temporary);
         let restricted =
             (price - temporary).min((self.trash_credits(id) - funds.restricted_spent).max(0));
@@ -409,7 +420,9 @@ impl Seat<'_> {
         if cash > funds.cash || cards > funds.cards {
             return None;
         }
-        if !forced && !self.would_trash(card, cash, funds.cash, installed, funds.cards - extra) {
+        if !forced
+            && !self.would_trash(card, cash, funds.cash, installed, funds.cards - extra, hits)
+        {
             return None;
         }
         Some(Funding {
@@ -418,6 +431,31 @@ impl Seat<'_> {
             restricted_spent: funds.restricted_spent + restricted,
             cards: funds.cards - cards,
         })
+    }
+}
+
+/// Pay the observers that are active *at* each trash, including the
+/// departing card. The first-installed trigger is spent across copies.
+#[derive(Clone, Copy, Default)]
+struct Trashes {
+    installed: bool,
+    removed: usize,
+}
+
+impl Trashes {
+    fn damage(self, seat: &Seat<'_>, installed: bool) -> i64 {
+        seat.trash_hits(installed && !self.installed)
+            .saturating_sub(self.removed) as i64
+    }
+
+    fn remove(&mut self, card: &Seen) {
+        self.installed = true;
+        if card.rezzed
+            && !card.suppressed
+            && let Some(id) = card.print()
+        {
+            self.removed += Seat::observer_trash_hit(id, false);
+        }
     }
 }
 
@@ -431,6 +469,7 @@ pub(super) struct Breach {
     pub taken: i64,
     pub trashable: bool,
     pub return_tax: Option<SiteTax>,
+    trashes: Trashes,
     observed_agenda: Option<(PrintId, i64)>,
 }
 
@@ -450,6 +489,7 @@ impl Breach {
             taken: 0,
             trashable: seat.view.runner.trashable_access,
             return_tax: None,
+            trashes: Trashes::default(),
             observed_agenda: None,
         }
     }
@@ -602,7 +642,8 @@ impl Breach {
                 after.trashable = true;
                 if !archives
                     && (forced || optional_trash)
-                    && let Some(next) = seat.purchase(card, installed, forced, after.funds)
+                    && let Some(next) =
+                        seat.purchase_on(card, installed, forced, after.funds, after.trashes)
                 {
                     if installed && card.rezzed && !card.suppressed {
                         let tax = SiteTax::from_print(id);
@@ -615,6 +656,9 @@ impl Breach {
                         }
                     }
                     after.funds = next;
+                    if installed {
+                        after.trashes.remove(card);
+                    }
                     outcome = Outcome::Trash;
                     if !card.suppressed
                         && let Some(d) = rules(card)
@@ -868,6 +912,15 @@ impl Seat<'_> {
 }
 
 impl Seat<'_> {
+    pub(crate) fn trash_damage(&self, card: &Seen, installed: bool, observed: i64) -> i64 {
+        observed
+            + if installed {
+                self.damage_on_own_trash(card)
+            } else {
+                0
+            }
+    }
+
     pub(crate) fn damage_on_own_trash(&self, card: &Seen) -> i64 {
         use trace7_rules::cards::{Event, effects};
         if !card.rezzed || card.suppressed {

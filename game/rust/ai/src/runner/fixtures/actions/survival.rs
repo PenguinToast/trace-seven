@@ -1280,3 +1280,49 @@ fn a_blind_hit_can_leave_the_runner_alive_but_exposed_to_a_known_reply() {
         );
     }
 }
+
+#[test]
+fn a_known_net_operation_and_charged_root_share_the_next_turn() {
+    let emp = id("neural_emp").unwrap();
+    let cost = i64::from(emp.card().cost.unwrap());
+    for (counters, credits, lethal) in [(3, cost + 1, true), (3, cost, false), (2, cost + 2, false)]
+    {
+        let p = listed_position(
+            json!({
+                "runner":{"hand":vec!["unity";3]},
+                "corp":{"credits":credits, "hand":["neural_emp"]},
+                "servers":[{"id":"remote1","root":[{"id":"ronin","rezzed":true,
+                    "counters":{"advancement":counters}}]}]
+            }),
+            &[("ronin", 1), ("neural_emp", 1), ("hedge_fund", 9)],
+        );
+        let v = p.observe();
+        let mut memory = p.memory.observed(&v);
+        memory.knowledge.remember_public(&[], &["neural_emp"]);
+        let seat = Seat::new(&v, &memory, p.context());
+        assert!(!seat.net_exposed(3, false));
+        assert_eq!(seat.net_exposed(3, true), lethal);
+        assert_eq!(seat.reply_chance(3, credits), if lethal { 1. } else { 0. });
+        assert!(!seat.net_exposed(4, true));
+    }
+}
+
+#[test]
+fn the_steal_cannot_borrow_the_credit_it_spent_for_next_turn_prevention() {
+    let p = listed_position(
+        json!({
+            "runner":{"hand":["unity"],"credits":1, "deck":[]},
+            "rig":["net_shield"],
+            "corp":{"credits":5, "hand":["neural_emp"]},
+        }),
+        &[("neural_emp", 1), ("hedge_fund", 9)],
+    );
+    let v = p.observe();
+    let mut memory = p.memory.observed(&v);
+    memory.knowledge.remember_public(&[], &["neural_emp"]);
+    let seat = Seat::new(&v, &memory, p.context());
+    assert!(!seat.exposed_after_steal(0, 0, 1));
+    assert!(seat.exposed_after_steal(0, 0, 0));
+    // With the stack empty the spare action can still pay for prevention.
+    assert!(!seat.exposed_after_steal(0, 1, 0));
+}

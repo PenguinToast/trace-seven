@@ -272,6 +272,27 @@ and chance of a payable operation in HQ or the mandatory draw. A recovery
 draw helps against the reply only. This approximation does not price every
 later hit or all combinations of operations.
 
+The [net attack calculation](ai/src/tactics.rs) combines distinct charged
+assets with a funded operation under the same three clicks, bank and
+off-run prevention capacity. The Corp attaches legal first actions to
+its sources. The Runner knows public assets and estimates only a
+restricted set of possible operations. It considers a second copy
+after a run only with evidence for both copies. The immediate defense
+estimate divides spare actions between refilling grip and paying for
+prevention with the post-purchase balance. Later contests use a
+conservative reserve without paid prevention. A draw can also prepare
+for a theft. Weight cards still needed by each prize's remaining copies.
+Include known start hits and cover for one possible operation only
+when the theft leaves play ongoing.
+
+A [paid trash](ai/src/runner/access.rs) carries damage from active
+observers to the next card in an ordered breach, even for trashing
+from a pile. The departing observer fires before removal. Later trashes
+lose its contribution and respect the spent first-installation limit.
+Both the tactic and the live prompt check the total against remaining
+grip. This forecast does not count speculative rezzes or prevention of
+the harm triggered by trashing.
+
 The [value of an income card found by a draw](ai/src/runner/economy/acquisition.rs)
 is its improvement over held plays and wages available in the same time.
 Deduct the purchase, funding and play actions and the cost of consuming
@@ -795,6 +816,17 @@ currently carry forward an exact spent balance for only one breaker.
 Inspect the typed steps of optional triggers for retention, free
 turn-start runs and on-score damage. A free run that prohibits paid
 abilities has a different set of routes from an ordinary run.
+
+For an [optional run reward](ai/src/runner/benefits/grants.rs),
+use the legal target and the observed source's sole printed trigger.
+A power counter can open a visible R&D guard, pay a dedicated ability
+or replace a counter spent on access. Compare one layer at a time.
+Raising exact-match strength can strand a breaker. A grip exchange can
+also collect a printed trash reward if a replacement draw is available.
+Skip ambiguous offers. [Rig sales](ai/src/runner/development.rs)
+compare a refund and draw with the remaining payout on the offered copy.
+Preserve a disposable last break against matching or unknown ice. A
+possible first-run sale cannot pay the upfront cost of launching the run.
 
 [Paid accesses](ai/src/runner/cross_access.rs) use the rules' account
 eligibility, suggested payment and public pile size. The launch estimate

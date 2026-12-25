@@ -632,3 +632,60 @@ fn install_the_rebate_source_before_the_first_inspection() {
     assert_eq!(p.game.runner.credits, 6);
     assert_eq!(p.pick().server.as_deref(), Some("rd"));
 }
+
+#[test]
+fn first_rd_charge_can_open_a_guard_or_replenish_the_extra_access() {
+    for guarded in [false, true] {
+        let ice = if guarded {
+            json!([{"id":"enigma","rezzed":true}])
+        } else {
+            json!([])
+        };
+        let mut p = probe(
+            json!({
+                "runner":{"identity":"captain_padma_isbister_intrepid_explorer","credits":2},
+                "corp":{"deck":["hedge_fund","offworld_office"]},
+                "rig":[{"id":"devadatta_drone","counters":{"power":1}},
+                    {"id":"hyperbaric","counters":{"power":1}}],
+                "servers":[{"id":"rd","ice":ice}]
+            }),
+            json!({"enigma":3,"offworld_office":3}),
+        );
+        enter(&mut p, "rd");
+        play(&mut p);
+        // When the path is clear, replace the counter spent at the
+        // breach. Otherwise use the charge to reach that breach.
+        assert_eq!(p.game.rig[0].power, i16::from(!guarded));
+        assert_eq!(p.game.rig[1].power, 1 + i16::from(guarded));
+        assert_eq!(p.game.runner.scored.len(), 1);
+    }
+}
+
+#[test]
+fn a_free_exchange_can_both_replace_the_card_and_collect_its_trash_reward() {
+    for (card, draws, cash) in [
+        ("steelskin_scarring", 2, 0),
+        ("strike_fund", 0, 2),
+        ("corroder", 0, 0),
+    ] {
+        let mut p = probe(
+            json!({
+                "runner":{"hand":[card,"mimic"],"credits":5,"deck":vec!["inti";4]},
+                "corp":{"deck":["hedge_fund"]},"rig":["abaasy"],
+                "servers":[{"id":"rd","ice":[{"id":"quandary","rezzed":true}]}]
+            }),
+            json!({"quandary":3}),
+        );
+        enter(&mut p, "rd");
+        play(&mut p);
+        assert_eq!(p.game.runner.hand.len(), 2 + draws);
+        assert_eq!(p.game.runner.credits, 4 + cash);
+        let kept = p
+            .game
+            .runner
+            .hand
+            .iter()
+            .any(|p| Some(p.id) == id(card).ok());
+        assert_eq!(kept, card == "corroder");
+    }
+}

@@ -605,7 +605,7 @@ impl Seat<'_> {
         }
         let count = self.hand.iter().filter(agenda).count();
         let space = hand_size < corp.limit;
-        if space && let Some(value) = self.move_top_agenda() {
+        if let Some(value) = self.move_top_agenda(space) {
             return value;
         }
         let deployed = self.view.servers.iter().any(|s| s.root.iter().any(agenda));

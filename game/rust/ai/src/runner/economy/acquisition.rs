@@ -35,7 +35,12 @@ impl Seat<'_> {
             let cash = self.cash_price(after.cash, after.cash)
                 - self.cash_price(self.credits, self.credits);
             let actions = (self.clicks - after.clicks).max(1) as f64;
-            value = (per * kept as f64 + cash) * unit / actions - bid;
+            let cover = if kept > 0 {
+                self.theft_preparation(before, before + kept)
+            } else {
+                0.
+            };
+            value = (per * (kept as f64 + cover) + cash) * unit / actions - bid;
         }
         if self.view.stack.top.is_empty()
             && let Some(stack) = self.remaining_stack()
@@ -45,6 +50,32 @@ impl Seat<'_> {
         // A verified refill or a more urgent contest may already
         // pay more. Do not add both bids for the same click.
         value.max(0.)
+    }
+
+    /// A card can also make the next theft possible. Weight preparation
+    /// by the share of unclaimed prizes that need those cards. Going
+    /// first matters when waiting would forfeit the contest. Reserve
+    /// public start hits and one possible operation unless the game ends.
+    fn theft_preparation(&self, before: i64, after: i64) -> f64 {
+        let mut copies = 0;
+        let mut cover = 0.;
+        let mut reserve = None;
+        for p in self.grip_stakes() {
+            copies += p.copies;
+            if p.cards == 0 {
+                continue;
+            }
+            let extra = if p.wins {
+                0
+            } else {
+                *reserve.get_or_insert_with(|| {
+                    let start = self.start_damage();
+                    (start - self.net_guard(start)).max(0) + i64::from(self.net_reply(start, false))
+                })
+            };
+            cover += p.copies as f64 * (p.cards + extra - before).clamp(0, after - before) as f64;
+        }
+        cover / copies.max(1) as f64
     }
 
     fn purchase_option(&self, after: Wallet, drawn: i64, stack: List, per: f64) -> f64 {

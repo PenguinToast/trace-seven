@@ -180,7 +180,7 @@ impl Seat<'_> {
             total + self.pending_exit_damage(self.hand.len().saturating_sub(total) as i64) as usize;
         self.view.offers.iter().any(|o| o.access == Some("leave"))
             && (total > self.hand.len()
-                || self.exposed_after_steal(self.hand.len() - total, clicks))
+                || self.exposed_after_steal(self.hand.len() - total, clicks, cash))
     }
 
     fn incoming_damage(&self, amount: u8, core: bool) -> i64 {

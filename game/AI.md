@@ -34,6 +34,12 @@ and spend each acceleration card at most once across both agendas.
 The [follow-up tests](rust/ai/src/corp/tests/score_again.rs) also check
 when an early advance would expose the agenda without speeding up a win.
 
+On its last click, Hard Corp can [draw a known agenda](rust/ai/src/corp/breach/forecast.rs)
+even with a full HQ if stealing it from R&D would win without an extra payment.
+The strongest forecast attack on either central must drop from certain victory
+to a chance of missing. This exception requires a fixed HQ limit large
+enough to keep every agenda and no winning set of agendas in Archives.
+
 When comparing routes, feed only the rows that will fire, in order, to
 [`Sequence`](rust/rules/src/observation/row.rs). An earlier tag can enable
 the next damage instruction. A broken or replaced tag cannot. A hypothetical

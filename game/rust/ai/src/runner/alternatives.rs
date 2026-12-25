@@ -576,15 +576,26 @@ impl Seat<'_> {
                 let extra =
                     (self.basic_cards(prior + draw) - self.basic_cards(prior)).min(draw_limit);
                 let grip = (w.grip + extra).min(r.limit);
-                if grip < reserve || self.net_exposed(grip, exposed || r.ran_this_turn) {
-                    continue;
-                }
+                // Test the hand and shield against the same bank left
+                // after the clear. A paid answer may need a spare wage.
+                let can_cover = |cash| {
+                    self.with_defense_bank(cash, |s| {
+                        let needed = if cash > self.credits && grip < reserve {
+                            s.root_reply_reserve(capacity)
+                        } else {
+                            reserve
+                        };
+                        grip >= needed
+                            && !s.net_exposed_at(grip, exposed || r.ran_this_turn, w.corp)
+                    })
+                };
                 let grip = grip - self.turn_end_hit();
                 if grip < hit {
                     continue;
                 }
                 let spare = clicks - draw;
-                if w.cash >= due
+                let covered = w.cash >= due && can_cover(w.cash - due);
+                if covered
                     && (!exposed
                         || self.can_recover(grip, w.cash - due, spare, deck - extra, threat, false))
                 {
@@ -593,7 +604,10 @@ impl Seat<'_> {
                 // One quote for all spare clicks shares every finite
                 // withdrawal between tag removal and damage buyouts.
                 let cash = self.rebuild_cash(w.cash, spare, 0) - due;
-                if cash >= 0 && (!exposed || !self.response_risk(grip, cash, threat)) {
+                if cash >= 0
+                    && (covered || (cash > w.cash - due && can_cover(cash)))
+                    && (!exposed || !self.response_risk(grip, cash, threat))
+                {
                     return true;
                 }
             }

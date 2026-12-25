@@ -729,3 +729,31 @@ fn the_remote_entry_fee_and_a_paid_steal_share_one_purse() {
         }
     }
 }
+
+#[test]
+fn a_paid_trash_changes_the_grip_and_the_observers_for_the_next_visit() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "runner":{"hand":vec!["sure_gamble"; 4],"credits":15},
+            "servers":[
+                {"id":"remote1","root":[{"id":"hostile_infrastructure","rezzed":true}]},
+                {"id":"remote2","root":[{"id":"hostile_architecture","rezzed":true}]}
+            ]
+        }),
+        &[("hostile_infrastructure", 1), ("hostile_architecture", 1)],
+    );
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let mut b = breach(&s);
+    for site in ["remote1", "remote2"] {
+        let room = s.server(site);
+        assert_eq!(b.visit(&s, room, &room.root[0], true), Some(Outcome::Trash));
+        assert_eq!(b.funds.cards, 1);
+    }
+    let predicted = b.funds.cash;
+    for room in ["remote1", "remote2"] {
+        super::historical_damage::attack(&mut p, room);
+        assert_eq!(p.game.runner.hand.len(), 1);
+    }
+    assert_eq!(p.game.runner.credits as i64, predicted);
+}

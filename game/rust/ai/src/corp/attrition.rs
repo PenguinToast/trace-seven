@@ -3,6 +3,7 @@
 mod selection;
 use super::*;
 use crate::plans::Value;
+use crate::tactics::Attack;
 use trace7_rules::cards::behavior::Damage;
 
 fn neutral(i: usize) -> (usize, Value) {
@@ -24,43 +25,6 @@ pub(super) fn open_net(d: &Definition) -> Option<i64> {
             Some(Impact::Damage(Damage::Net, _))
         ))
     .then_some(amount)
-}
-
-#[derive(Clone, Copy)]
-struct Attack {
-    first: usize,
-    clicks: i64,
-    price: i64,
-    damage: i64,
-}
-
-fn finish(
-    hits: &[Attack],
-    grip: i64,
-    clicks: i64,
-    cash: i64,
-    credit: Option<usize>,
-    first: Option<usize>,
-) -> Option<usize> {
-    if clicks < 0 || cash + if credit.is_some() { clicks } else { 0 } < 0 {
-        return None;
-    }
-    if grip < 0 {
-        return if cash < 0 { credit } else { first };
-    }
-    if clicks == 0 {
-        return None;
-    }
-    hits.iter().enumerate().find_map(|(i, h)| {
-        finish(
-            &hits[i + 1..],
-            grip - h.damage,
-            clicks - h.clicks,
-            cash - h.price,
-            credit,
-            first.or(Some(h.first)),
-        )
-    })
 }
 
 impl Seat<'_> {
@@ -377,13 +341,13 @@ impl Seat<'_> {
         if hits.is_empty() || self.flatline_blocked() {
             return None;
         }
-        finish(
+        self.finish_net(
             &hits,
-            view.runner.hand_size as i64 + self.net_guard(hits.iter().map(|h| h.damage).sum()),
+            view.runner.hand_size as i64,
             self.clicks,
             self.credits,
             credit,
-            None,
+            0,
         )
     }
 }

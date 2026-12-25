@@ -76,24 +76,125 @@ impl Seat<'_> {
     }
 
     fn activation_on(&self, p: &Seen, id: PrintId, bank: i64) -> Option<(i64, i64)> {
+        let hit = self.root_attack(p, id)?;
+        let spare = 3 - hit.clicks;
+        let reserve = (hit.price - self.start_income() - spare).max(0);
+        (spare >= 0 && reserve <= bank).then_some((hit.damage, reserve))
+    }
+
+    fn root_attack(&self, p: &Seen, id: PrintId) -> Option<crate::tactics::Attack<()>> {
         if p.suppressed || self.view.corp.deck == 0 {
             return None;
         }
         let d = definition(id)?;
         d.abilities.iter().find_map(|a| {
             let hit = crate::tactics::Charged::hit(a, p.counters.advancement)?;
-            let spare = 3 - hit.clicks;
             let rez = if p.rezzed {
                 0
             } else {
                 i64::from(id.card().cost?)
             };
-            let reserve = (hit.advances + rez - self.start_income() - spare).max(0);
-            (spare >= 0 && reserve <= bank).then_some((hit.damage, reserve))
+            Some(crate::tactics::Attack {
+                first: (),
+                clicks: hit.clicks,
+                price: hit.advances + rez,
+                damage: hit.damage,
+            })
         })
     }
 
+    /// An operation and a charged root can share a turn only if their
+    /// costs jointly fit. Income and the Runner's shield each apply once.
+    fn lethal_with_roots(&self, grip: i64, cash: i64, clicks: i64, net: i64) -> bool {
+        let raw = self.start_damage() + net;
+        if raw > grip && raw - self.net_guard(raw) > grip {
+            return true;
+        }
+        if clicks == 0 {
+            return false;
+        }
+        let hits: Vec<_> = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter_map(|p| {
+                let id = p
+                    .print()
+                    .or_else(|| self.memory.knowledge.known_root(&p.uid))?;
+                self.root_attack(p, id)
+            })
+            .filter(|hit| hit.clicks <= clicks)
+            .collect();
+        !hits.is_empty()
+            && self
+                .finish_net(
+                    &hits,
+                    grip,
+                    clicks,
+                    cash + self.start_income(),
+                    Some(()),
+                    raw,
+                )
+                .is_some()
+    }
+
+    /// Keep the same public position but never lend the Runner pool
+    /// credits already spent on entry, a steal, or tag removal.
+    pub(super) fn with_defense_bank<T>(&self, cash: i64, quote: impl FnOnce(&Seat<'_>) -> T) -> T {
+        if self.credits == cash
+            || !self
+                .rig()
+                .any(|p| rules(p).is_some_and(|d| d.prevention.is_some()))
+        {
+            return quote(self);
+        }
+        quote(&Seat {
+            credits: cash,
+            estimates: Default::default(),
+            new_server: Default::default(),
+            ..*self
+        })
+    }
+
+    /// The last actions after a payment can refill grip or buy
+    /// prevention, never both with the same click. Try the all-draw
+    /// line first. Only price wage alternatives if a defense is live.
+    pub(super) fn recovery_risk(
+        &self,
+        grip: i64,
+        cash: i64,
+        clicks: i64,
+        drawn: i64,
+        quote: impl Fn(&Seat<'_>, i64) -> f64,
+    ) -> f64 {
+        let clicks = clicks.clamp(0, 16);
+        let check = |draw, cash| {
+            let hand = (grip + self.draws_after(draw, drawn)).min(self.view.runner.limit);
+            self.with_defense_bank(cash, |s| quote(s, hand))
+        };
+        let mut risk = check(clicks, cash);
+        if risk > 0.
+            && clicks > 0
+            && self
+                .rig()
+                .any(|p| rules(p).is_some_and(|d| d.prevention.is_some()))
+        {
+            for draw in (0..clicks).rev() {
+                risk = risk.min(check(draw, self.rebuild_cash(cash, clicks - draw, 0)));
+                if risk == 0. {
+                    break;
+                }
+            }
+        }
+        risk
+    }
+
     pub(super) fn net_exposed(&self, grip: i64, ran: bool) -> bool {
+        self.net_exposed_at(grip, ran, self.view.corp.credits)
+    }
+
+    pub(super) fn net_exposed_at(&self, grip: i64, ran: bool, bank: i64) -> bool {
         if self.flatline_blocked() {
             return false;
         }
@@ -101,16 +202,8 @@ impl Seat<'_> {
         if grip < 0 {
             return true;
         }
-        if self.view.corp.deck == 0 {
-            return false;
-        }
-        self.view
-            .servers
-            .iter()
-            .flat_map(|s| &s.root)
-            .filter_map(|p| self.activated_hit(p))
-            .any(|n| n - self.net_guard(n) > grip)
-            || ran && self.net_reply(grip, false)
+        self.lethal_with_roots(grip, bank, 3, 0)
+            || ran && self.possible_net_reply(grip, bank, false, |_| true)
     }
 
     /// Chance of a next-turn net hit lethal after a blind breach.
@@ -122,18 +215,7 @@ impl Seat<'_> {
             return 1.;
         }
         let c = &self.view.corp;
-        let start = self.start_damage();
-        let activated = self
-            .view
-            .servers
-            .iter()
-            .flat_map(|s| &s.root)
-            .filter_map(|p| self.activated_cost(p, bank))
-            .map(|(n, _)| n)
-            .max()
-            .unwrap_or(0);
-        let raw = start + activated;
-        if raw - self.net_guard(raw) > left {
+        if self.lethal_with_roots(left, bank, 3, 0) {
             return 1.;
         }
         if c.deck == 0 {
@@ -368,7 +450,7 @@ impl Seat<'_> {
 
     /// After a run the access cost is already paid. Require evidence
     /// for a second copy before diverting the last defensive click.
-    fn net_reply(&self, grip: i64, before_access: bool) -> bool {
+    pub(super) fn net_reply(&self, grip: i64, before_access: bool) -> bool {
         self.possible_net_reply(grip, self.view.corp.credits, before_access, |_| true)
     }
 
@@ -424,7 +506,7 @@ impl Seat<'_> {
                 let net = i64::from(*n) * count;
                 let reserve =
                     grip - (net - self.net_guard(i64::from(*n))).max(0) - self.start_damage();
-                reserve < 0
+                self.lethal_with_roots(grip, cash - count * fee, left, net)
                     || before_access
                         && (self.central_loss("rd", reserve, bank, true).is_some()
                             || c.hand_size > 0

@@ -303,6 +303,17 @@ impl Seat<'_> {
             .and_then(research::recycler)
             .is_some();
         if !from_asset {
+            // The recurring shuffle has its own agenda rescue bid.
+            // A generic 145 would put it below restoring a damage asset.
+            if self.shared_hard_policy()
+                && self
+                    .view
+                    .focus
+                    .as_ref()
+                    .is_some_and(|p| p.id.is_some_and(assets::recycler))
+            {
+                return None;
+            }
             return (a.pick_purpose == Some("recycle") && !a.unselect && agenda(a)).then_some(145);
         }
         if done {

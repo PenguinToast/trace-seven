@@ -38,18 +38,20 @@ impl Seat<'_> {
         };
         let before = Breach::start(self, funds, w.clicks);
         let mut estimates = Vec::new();
-        let mut risk = |grip: i64, clicks: i64, bank: i64| {
-            let refill = self.draws_after(clicks + visit.refund, visit.drawn);
-            let key = ((grip + refill).min(r.limit), bank);
+        let mut risk = |grip: i64, clicks: i64, bank: i64, cash: i64| {
+            let key = (grip, clicks, bank, cash);
             if let Some((_, value)) = estimates.iter().find(|(held, _)| *held == key) {
                 return *value;
             }
-            let p = self.reply_chance(key.0, bank);
+            let p =
+                self.recovery_risk(grip, cash, clicks + visit.refund, visit.drawn, |s, hand| {
+                    s.reply_chance(hand, bank)
+                });
             estimates.push((key, p));
             p
         };
         // The route already paid for exposure before this access.
-        let base = risk(w.grip, w.clicks, w.corp);
+        let base = risk(w.grip, w.clicks, w.corp, w.cash);
         if base >= 1. {
             return None;
         }
@@ -73,7 +75,7 @@ impl Seat<'_> {
                 continue;
             }
             let bank = w.corp - price;
-            let leave = (risk(w.grip - hits, w.clicks, bank) - base).max(0.) * WIN;
+            let leave = (risk(w.grip - hits, w.clicks, bank, w.cash) - base).max(0.) * WIN;
             let mut cost = leave;
             if agenda && let Some((spend, points, stake)) = self.priced_stake(site, id) {
                 let face = Seen {
@@ -89,7 +91,9 @@ impl Seat<'_> {
                 cost = match b.visit(self, site, &face, false) {
                     Some(Outcome::Steal) if b.points >= r.goal => 0.,
                     Some(Outcome::Steal) => {
-                        let hit = (risk(b.funds.cards, b.clicks, bank) - base).max(0.) * WIN;
+                        let hit = (risk(b.funds.cards, b.clicks, bank, b.funds.cash) - base)
+                            .max(0.)
+                            * WIN;
                         if optional {
                             hit.min(leave + forgone)
                         } else {

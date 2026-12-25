@@ -388,3 +388,34 @@ fn an_income_based_hq_limit_can_still_grow_before_discard() {
     let held = hq(&t, &[]);
     assert!(forecast(&t, "hq", &[], &[], Some("hedge_fund")).win > held.win);
 }
+
+#[test]
+fn risk_a_capped_hq_sample_instead_of_losing_to_the_known_top() {
+    // One more prize among five cards can survive four ordinary HQ
+    // samples. A full hand of agendas cannot discard only blanks.
+    for held in [1, 5] {
+        let mut t = Office::standard();
+        for i in 0..6 {
+            t.add(if i < held {
+                "offworld_office"
+            } else {
+                "hedge_fund"
+            });
+        }
+        t.top("offworld_office");
+        t.game.runner.points = t.game.goal - 2;
+        t.game.corp.credits = 2;
+        t.game.corp.clicks = 1;
+        t.own = pool(&[("hedge_fund", 14 - held), ("offworld_office", held + 1)]);
+        let v = t.observe();
+        let mut memory = t.memory.observed(&v);
+        memory.knowledge.remember_public(&["offworld_office"], &[]);
+        let x = Seat::new(&v, &memory, t.context());
+        if held == 1 {
+            assert_eq!(x.reply_hq_size(7), 5);
+            assert_eq!(v.offers[x.preferred().unwrap()].kind, "draw");
+        } else {
+            assert_eq!(x.move_top_agenda(false), None);
+        }
+    }
+}

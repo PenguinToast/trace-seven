@@ -222,9 +222,11 @@ impl Pressure {
         // grip-only line; when that is impossible defer to the tactical
         // payment and reply forecast instead of adding a strategic price.
         let threat = v.corp.points.max(r.points);
-        let root = s.root_reply_reserve(s.grip_after_draws(r.hand_size as i64, r.clicks));
-        let reserve = (root..=r.limit.min(12)).find(|&grip| {
-            !s.net_exposed(grip, true) && !s.response_risk(grip - s.turn_end_hit(), 0, threat)
+        let reserve = s.with_defense_bank(0, |s| {
+            let root = s.root_reply_reserve(s.grip_after_draws(r.hand_size as i64, r.clicks));
+            (root..=r.limit.min(12)).find(|&grip| {
+                !s.net_exposed(grip, true) && !s.response_risk(grip - s.turn_end_hit(), 0, threat)
+            })
         })?;
         // Repeatable initiation costs belong to a site. A current's
         // first run and first *basic* run are turn-wide payments.

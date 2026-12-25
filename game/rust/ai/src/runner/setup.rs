@@ -43,20 +43,35 @@ fn offers_tag(d: &Definition) -> bool {
 
 /// A sale leaves the outlet in play. Payments that also trash it cannot
 /// be valued as an ongoing source of income.
-pub(super) fn sells_rig(d: &Definition) -> bool {
-    sale_yield(d).is_some()
+pub(super) enum Sale {
+    Fixed(i64),
+    PrintedAndDraw(&'static trace7_rules::cards::selection::trade::Trade),
 }
 
-pub(super) fn sale_yield(d: &Definition) -> Option<i64> {
+pub(super) fn sale(d: &Definition) -> Option<Sale> {
     use trace7_rules::cards::selection::trade::{Area, Benefit, Payment};
     let t = d.trade?;
-    if matches!(t.area, Area::OtherInstalled)
-        && matches!(t.payment, Payment::TrashAsCost)
-        && let Benefit::Steps([Effect::Gain(n @ 1..)]) = t.benefit
-    {
-        Some(i64::from(*n))
-    } else {
-        None
+    if !matches!(t.area, Area::OtherInstalled) || !matches!(t.payment, Payment::TrashAsCost) {
+        return None;
+    }
+    match t.benefit {
+        Benefit::Steps([Effect::Gain(n @ 1..)]) => Some(Sale::Fixed(i64::from(*n))),
+        Benefit::PrintedCost {
+            then: [Effect::Draw(1)],
+        } if d.triggers.len() == 1
+            && d.triggers[0].on == trace7_rules::cards::Event::FirstRunStarted =>
+        {
+            Some(Sale::PrintedAndDraw(t))
+        }
+        _ => None,
+    }
+}
+
+/// Only fixed proceeds can be quoted without a specific installed target.
+pub(super) fn sale_yield(d: &Definition) -> Option<i64> {
+    match sale(d)? {
+        Sale::Fixed(n) => Some(n),
+        Sale::PrintedAndDraw(_) => None,
     }
 }
 
@@ -1494,8 +1509,21 @@ impl Seat<'_> {
                 });
             }
         }
-        if sells_rig(d) {
-            return Some(65);
+        if let Some(sale) = sale(d) {
+            let Sale::PrintedAndDraw(trade) = sale else {
+                return Some(65);
+            };
+            // Value a first-run trade only when the rig can repay the setup.
+            // Keep the full install price in the attack budget.
+            let ready = self.clicks > a.click_cost
+                && !self.view.runner.ran_this_turn
+                && self.view.rig.iter().any(|p| {
+                    self.retains(p)
+                        && self
+                            .printed_sale_value(trade, p)
+                            .is_some_and(|value| value >= cost(a))
+                });
+            return Some(if ready { self.priced(65, cost(a)) } else { 0 });
         }
         // Preserve a discounted heap swap until the legal trade and
         // encounter menus show whether the sacrificed coverage is spare.
