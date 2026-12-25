@@ -395,6 +395,15 @@ payment only in the successful branch.
   specialized card sequences and verified scores keep their own
   planners. Replan after every action.
 
+  Choose between defensive alternatives by the attack they prevent
+  after accounting for the score they would give up. Use development
+  rank to break ties within that comparison. A wage must improve the
+  forecast over keeping the same hand and letting that click go unused.
+  When replacing a central defense, a global tax or protection for a
+  staged agenda, compare against the same initial development value.
+  An empty scoring room, a draw or another development plan has its
+  own potential return. Such investments still compete separately.
+
   For each resulting board, the [Runner reply](ai/src/corp/breach/split/replies.rs)
   compares staying home, repeat accesses and two different destinations.
   Entries, multiaccess, installed tools, counter limits, agenda payments

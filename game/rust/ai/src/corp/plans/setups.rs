@@ -48,6 +48,20 @@ impl Purchase {
         matches!(self.step, Step::Ice(_) | Step::Upgrade(_) | Step::Current)
     }
 
+    /// A new scoring room is also a future use of this card. Its
+    /// construction value cannot be transferred to a different purchase.
+    fn protects_existing_target(self, x: &Seat<'_>) -> bool {
+        match self.step {
+            Step::Ice(site) | Step::Upgrade(site) => x
+                .view
+                .servers
+                .get(site)
+                .is_some_and(|s| !remote(s) || s.root.iter().any(agenda)),
+            Step::Current => true,
+            _ => false,
+        }
+    }
+
     // Scoring, advancement and drawing are offered by their own planners.
     fn can_propose(self) -> bool {
         self.defense() || matches!(self.step, Step::Raise | Step::Withdraw(..))
@@ -460,6 +474,15 @@ impl Seat<'_> {
         let Some(baseline) = plans_by_action[base] else {
             return;
         };
+        // Choose among alternative defenses by the change in the
+        // funded outcome. A menu preference breaks a tie only. A
+        // cheap wage that turns on a better stop is itself a defense.
+        // Price holding the click empty, keeping the same HQ. Earning
+        // a credit must buy a concrete improvement over that position,
+        // not merely keep a blank in hand to dilute an HQ sample.
+        let mut hold = None;
+        let mut alternatives = Plans::default();
+        let mut improvement = 0.;
         for (k, (p, risk)) in steps.iter().zip(plans_by_action).enumerate() {
             let Some(risk) = risk else {
                 continue;
@@ -467,16 +490,41 @@ impl Seat<'_> {
             let i = p.offer;
             // A spare purchase cannot claim the protection of a
             // continuation we could already afford without it.
-            let alone = singles[k].map_or(0., |s| s.gain(baseline));
-            let gain = risk.gain(baseline);
-            let delta = continuation[k]
-                .map_or(gain, |other| gain.min(risk.gain(other)))
-                .max(alone);
-            if delta <= 0. || !p.can_propose() {
+            if !p.can_propose() {
                 continue;
             }
-            let raw = ranks[i].clamp(0., 15.) / 20.;
-            plans.add(i, Value::new((raw + delta).min(0.95)).immediate(raw));
+            let alone = singles[k].map_or(0., |s| s.gain(baseline));
+            let gain = risk.gain(baseline);
+            let paired = continuation[k].map_or(0., |other| gain.min(risk.gain(other)));
+            let alone = if !p.defense() && alone > 0. {
+                let held = *hold.get_or_insert_with(|| {
+                    self.setup_reply(&mut view, &[], Budget::new(self.credits, self.clicks - 1))
+                });
+                alone.min(singles[k].unwrap().gain(held))
+            } else {
+                alone
+            };
+            let delta = paired.max(alone);
+            if delta <= 0. {
+                continue;
+            }
+            alternatives.add(i, Value::new(delta).immediate(grade(ranks[i])));
+            if alternatives.best() == Some(i) {
+                improvement = delta;
+            }
+        }
+        if let Some(i) = alternatives.best() {
+            // A comparison against another defensive installation
+            // already prices the attack that both moves answer. Use
+            // one baseline. Otherwise the lead may be a draw, scoring
+            // sequence or economy play with its own opportunity cost.
+            let basis = if steps[base].protects_existing_target(self) {
+                incumbent
+            } else {
+                i
+            };
+            let value = (grade(ranks[basis]) + improvement).min(0.95);
+            plans.add(i, Value::new(value).immediate(grade(ranks[i])));
         }
     }
 }

@@ -5,6 +5,10 @@ use super::*;
 use crate::plans::{Finish, Plans, Value};
 mod setups;
 
+fn grade(rank: f64) -> f64 {
+    rank.clamp(0., 15.) / 20.
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Award {
     action: usize,
@@ -234,7 +238,6 @@ impl Seat<'_> {
         let ranks = menu.corp.get_or_init(|| self.development_scores());
         // Menu values are priorities, not points. Bound their influence
         // below a single confirmed score or returned stolen point.
-        let grade = |rank: f64| rank.clamp(0., 15.) / 20.;
         let first = self
             .development(menu)
             .or_else(|| actions.iter().position(|a| a.kind == "end-turn"));

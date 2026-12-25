@@ -90,3 +90,53 @@ fn fund_both_central_stops_before_advancing_a_protected_match_point() {
         }
     }
 }
+
+#[test]
+fn the_last_credit_can_protect_more_than_a_new_installation() {
+    for bank in [6, 7, 8] {
+        let mut t = Office::listed(&[("sure_gamble", 8), ("reboot_yog_0", 1), ("corroder", 1)]);
+        t.game.goal = 7;
+        t.game.turn = 4;
+        t.game.corp.clicks = 1;
+        t.game.corp.credits = bank;
+        t.game.runner.credits = 7;
+        t.rig("reboot_yog_0");
+        t.rig("corroder");
+        let wall = t.put("tollbooth", "rd");
+        t.add("reboot_news_hound");
+        t.add("pop_up_window");
+        t.add("reboot_predictive_algorithm");
+        t.add("reboot_character_assassination");
+        t.top("project_atlas");
+        t.top("project_atlas");
+        t.own = pool(&[
+            ("tollbooth", 1),
+            ("reboot_news_hound", 1),
+            ("pop_up_window", 1),
+            ("reboot_predictive_algorithm", 1),
+            ("reboot_character_assassination", 1),
+            ("project_atlas", 2),
+            ("hedge_fund", 8),
+        ]);
+        t.memory = t.memory.observed(&t.observe());
+        // Exactly seven credits puts the R&D stop a single wage
+        // away. Six cannot fund it this turn. At eight, spend the
+        // click on a second defense and keep the rez money.
+        let choice = t.act();
+        if bank == 7 {
+            assert_eq!(choice.kind, "credit");
+            t.ai_both_until(32, |o| {
+                o.game.side == Runner && o.game.phase == Phase::Action
+            });
+            t.apply(Action::Run("rd".into()));
+            t.ai_both_until(48, |o| o.game.run.is_none());
+            assert!(t.piece(wall).rezzed);
+            assert!(t.game.runner.scored.is_empty());
+        } else {
+            assert_eq!(choice.kind, "play");
+            if bank == 8 {
+                assert!(t.game.corp.credits >= 8);
+            }
+        }
+    }
+}
