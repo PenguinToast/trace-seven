@@ -634,6 +634,58 @@ fn a_preparatory_click_keeps_the_sole_breaker_for_the_second_prize() {
 }
 
 #[test]
+fn save_the_barrier_answer_before_a_funded_unknown_guard_despite_an_installed_decoder() {
+    for (backup, bank, charge) in [
+        ("gordian_blade", 5, true),
+        ("gordian_blade", 0, false),
+        ("corroder", 5, false),
+    ] {
+        let mut p = access_position(json!({
+            "clicks":3, "corp":{"credits":bank},
+            "runner":{"credits":8,"hand":["sure_gamble","sure_gamble"]},
+            "rig":["crypsis",backup],
+            "servers":[
+                {"id":"remote1","root":["project_atlas"],"ice":[{"id":"wall_of_static","rezzed":false}]},
+                {"id":"hq","ice":[{"id":"wall_of_static","rezzed":true}]}
+            ]
+        }));
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.opponent = List::from(
+            ["wall_of_static", "project_atlas", "hedge_fund"].map(|n| (id(n).unwrap(), 3)),
+        );
+        let copy = p.game.rig[0].uid;
+        if charge {
+            let a = p.step();
+            assert_eq!(a.id, id("crypsis").ok(), "{a:?}");
+            settle(&mut p);
+            assert_eq!(p.game.rig[0].virus, 1);
+        }
+        let a = p.step();
+        assert_eq!(a.server.as_deref(), Some("remote1"), "{a:?}");
+        for _ in 0..64 {
+            if p.game.phase == Phase::Action {
+                break;
+            }
+            if p.game.side == Runner {
+                p.step();
+            } else if let Some(rez) = p
+                .game
+                .actions()
+                .into_iter()
+                .find(|a| matches!(a, Action::Rez { .. }))
+            {
+                p.apply(rez);
+            } else {
+                p.pass();
+            }
+        }
+        assert_eq!(p.game.server("remote1").unwrap().ice[0].rezzed, bank > 0);
+        assert_eq!(p.game.runner.points, 2);
+        assert!(p.game.rig.iter().any(|q| q.uid == copy && q.virus == 0));
+    }
+}
+
+#[test]
 fn install_a_fresh_power_balance_only_if_the_old_copy_cannot_close() {
     for power in [0, 6] {
         let mut p = access_position(json!({

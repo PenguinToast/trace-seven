@@ -27,6 +27,7 @@ pub(super) struct Arrival {
     pub source: Option<PrintId>,
     pub succeeds: bool,
     pub access: Option<Access>,
+    pub displaces_score: bool,
     pub temporary: i64,
     pub income: i64,
     pub refund: i64,
@@ -330,7 +331,8 @@ impl Seat<'_> {
             // before a theft or make the following reply lethal.
             value = value.contest(-next.blind_exposure(visit).unwrap_or_default());
             let reachable = self.installation_finish(self.server(&visit.site), a.id) != Some(false);
-            let mut removes_objective = reachable && visit.access.is_some();
+            let mut removes_objective =
+                reachable && (visit.access.is_some() || visit.displaces_score);
             if reachable && let Some((breach, tags)) = next.public_steals(a, visit) {
                 after.cash = breach.funds.cash;
                 after.clicks = breach.clicks;

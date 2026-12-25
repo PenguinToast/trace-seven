@@ -136,6 +136,37 @@ impl Seat<'_> {
         })
     }
 
+    /// A second breaker protects this investment only against the
+    /// guards it can actually answer. Price the risk of needing to
+    /// draw and buy a replacement, capped at the same two clicks as
+    /// a confirmed use. Keep the blind prior without a deck list.
+    fn standby_value(&self, tool: &Seen, run: &Offer, site: &Server) -> f64 {
+        if !site.ice.iter().any(|p| p.print().is_none()) {
+            return 0.;
+        }
+        if self.opponent.is_some()
+            && site.ice.last().is_some_and(|p| p.print().is_none())
+            && let Some(route) = passage::Route::launch(self, site, run.id)
+        {
+            let risk = route.retirement_risk(tool, &self.available_guards());
+            if risk == 0. {
+                return 0.;
+            }
+            let draw = i64::from(!self.hand.iter().any(|p| p.id == tool.id));
+            let fee = tool.id.and_then(|id| id.card().cost).map_or(0, i64::from);
+            return (risk * (1. + draw as f64 + self.cash_price(self.credits, fee))).min(2.);
+        }
+        if self.opening_bank() > 0
+            && !self.rig().any(|q| {
+                q.uid != tool.uid && !q.suppressed && rules(q).is_some_and(|d| d.breaker.is_some())
+            })
+        {
+            1.
+        } else {
+            0.
+        }
+    }
+
     /// Re-price the whole attack after buying one counter per click.
     /// Do not stockpile for an unobserved future attack. The disposable
     /// last use is enough when this breach already wins.
@@ -190,15 +221,12 @@ impl Seat<'_> {
                             return;
                         };
                         let used = visit.spent.contains(&charged.uid);
-                        let standby = !used
-                            && stock == 0
-                            && n == 1
-                            && self.opening_bank() > 0
-                            && site.ice.iter().any(|q| q.print().is_none())
-                            && !self.rig().any(|q| {
-                                q.uid != tool.uid && rules(q).is_some_and(|d| d.breaker.is_some())
-                            });
-                        if !used && !standby {
+                        let standby = if !used && stock == 0 && n == 1 {
+                            self.standby_value(tool, run, site)
+                        } else {
+                            0.
+                        };
+                        if !used && standby <= 0. {
                             return;
                         }
                         let retained = visit
@@ -210,20 +238,21 @@ impl Seat<'_> {
                         }
                         // A spare click preserving the working breaker can
                         // replace a later draw and install. Against unseen
-                        // ice reserve just one charge on the only breaker.
+                        // ice reserve at most one charge for a credible use.
                         let saved = if self.visible_win(site) {
                             0.
                         } else if retained {
                             2.
-                        } else if standby {
-                            1.
                         } else {
-                            0.
+                            standby
                         };
-                        if standby && visit.installed.is_none() {
-                            visit.installed = Some(Box::new(charged.clone()));
+                        // The standby saving already assumes this charge
+                        // was spent. Leave the original zero-counter copy in
+                        // the follow-up rig. A confirmed use has its own
+                        // settlement (remnant or trash) from the route.
+                        if used {
+                            visit.spent.push(tool.uid.clone());
                         }
-                        visit.spent.push(tool.uid.clone());
                         let value = self.arrival_value(
                             run,
                             &visit,

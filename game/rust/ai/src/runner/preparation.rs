@@ -1039,7 +1039,23 @@ impl Seat<'_> {
                 };
                 // A blind central alone cannot justify sacrificing useful
                 // coverage. Allow exhausted tools and redundant breakers.
+                // With an empty stack and two funded crossings, a
+                // repeatable income source can also yield its memory.
+                let funded = central
+                    && self.view.runner.deck == 0
+                    && old.hosted.is_empty()
+                    && old.stored_count == 0
+                    && old.id.is_some_and(development::repeatable)
+                    && retired
+                        .funded_coverage(
+                            a.id?,
+                            Some(old),
+                            self.credits + step.income - fee * 2,
+                            Some(name),
+                        )
+                        .is_some();
                 if central
+                    && !funded
                     && !self.replaceable_program(uid)
                     && !(old.hosted.is_empty()
                         && old.stored_count == 0

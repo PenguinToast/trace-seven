@@ -266,6 +266,7 @@ impl Seat<'_> {
                 source: Some(via),
                 succeeds: false,
                 access: None,
+                displaces_score: false,
                 temporary: 0,
                 income,
                 refund: 0,

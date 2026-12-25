@@ -117,6 +117,34 @@ impl<'a> Route<'a> {
             .chain([Reply::Decline])
     }
 
+    /// Among unlocated guards, count each print once even when the
+    /// Corp has several ways to rez it. Use the paid first encounter
+    /// so an unaffordable rez, a bypass or another breaker can save
+    /// the tool. Other hidden layers remain unassigned.
+    pub(in crate::runner) fn retirement_risk(&self, tool: &Seen, pool: &List) -> f64 {
+        if self.actor.view.runner.passage.outer_ice_block {
+            return 0.;
+        }
+        let total: u32 = pool.values().copied().map(u32::from).sum();
+        let mut risk = std::collections::BTreeSet::new();
+        for rez in self.replies(pool).filter_map(Reply::payment) {
+            if self
+                .step(Some(rez))
+                .iter()
+                .any(|next| !next.stopped && next.disappeared.contains(&tool.uid.as_str()))
+            {
+                risk.insert(rez.id);
+            }
+        }
+        let exposed: u32 = risk
+            .iter()
+            .filter_map(|id| pool.get(id))
+            .copied()
+            .map(u32::from)
+            .sum();
+        f64::from(exposed) / f64::from(total.max(1))
+    }
+
     /// An uncertain additional payment still counts as a possible defense.
     pub(in crate::runner) fn might_rez(&self, layer: &'a Seen) -> bool {
         layer

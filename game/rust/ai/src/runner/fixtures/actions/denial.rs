@@ -506,3 +506,81 @@ fn money_for_trashing_an_installation_does_not_pay_for_the_same_print_from_rd() 
     assert_eq!(s.trash_credits(target, true), 3);
     assert_eq!(s.trash_credits(target, false), 0);
 }
+
+#[test]
+fn fund_removal_when_a_successful_run_would_move_the_prize_before_access() {
+    for (bank, match_point) in [(3, false), (5, false), (5, true), (7, false)] {
+        let mut p = access_position(json!({
+            "clicks":1,
+            "runner":{"credits":bank,"hand":["sharpshooter","sharpshooter","sharpshooter"]},
+            "corp":{"credits":11,"hand":[],"deck":["hedge_fund","hedge_fund"]},
+            "servers":[
+                {"id":"rd","ice":[{"id":"reboot_monarch","rezzed":true}]},
+                {"id":"remote1","ice":[{"id":"reboot_mastiff","rezzed":true}],
+                 "root":[{"id":"reboot_the_sisters","rezzed":true},
+                         {"id":"reboot_fetal_ai","counters":{"advancement":2}}]}
+            ]
+        }));
+        p.opponent = serde_json::from_value(json!({
+          "reboot_monarch":1,"reboot_mastiff":1,"reboot_fetal_ai":1,
+          "hedge_fund":2,"reboot_the_sisters":1
+        }))
+        .unwrap();
+        p.game.runner.deck.clear();
+        p.game.runner.points = 4;
+        p.game.corp.points = if match_point { 5 } else { 0 };
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let run = v
+            .offers
+            .iter()
+            .find(|a| a.server.as_deref() == Some("remote1"))
+            .unwrap();
+        let mut visit = None;
+        let bid = s.quote_offer(run, "remote1", 0, Launch::Now, Some(&mut visit));
+        if bank < 7 && !match_point {
+            assert!(bid <= 0);
+            assert_eq!(p.step().kind, "credit");
+            continue;
+        }
+        assert!(bid > 0);
+        let visit = visit.unwrap();
+        assert!(visit.access.is_none());
+        assert_eq!(visit.displaces_score, match_point);
+        assert_eq!(p.step().server.as_deref(), Some("remote1"));
+        if match_point {
+            continue;
+        }
+        for _ in 0..100 {
+            if p.game
+                .corp
+                .discard
+                .iter()
+                .any(|c| Some(c.id) == id("reboot_the_sisters").ok())
+            {
+                break;
+            }
+            if p.game.side == Runner {
+                p.step();
+            } else if p
+                .observe()
+                .offers
+                .iter()
+                .any(|a| a.kind == "select" && a.id == id("reboot_fetal_ai").ok())
+            {
+                p.choose(|a| a.kind == "select" && a.id == id("reboot_fetal_ai").ok());
+            } else {
+                p.pass();
+            }
+        }
+        assert_eq!(p.game.runner.credits, 0);
+        assert!(
+            p.game
+                .corp
+                .discard
+                .iter()
+                .any(|c| Some(c.id) == id("reboot_the_sisters").ok())
+        );
+        assert_eq!(Some(p.game.corp.deck[0].id), id("reboot_fetal_ai").ok());
+    }
+}

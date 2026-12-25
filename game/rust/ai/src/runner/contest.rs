@@ -327,20 +327,25 @@ impl Seat<'_> {
             let Some((fee, clicks, damage)) = self.future_steal(site, id) else {
                 continue;
             };
-            let copies = v.corp.scored.iter().filter(|p| p.id == Some(id)).count();
-            let retaliation = if near_win(&v.runner, points) {
-                0
-            } else {
-                crate::tolls::retaliation(Some(id), copies)
-                    + crate::tolls::retaliation(v.corp.active_identity, 0)
-            };
-            if damage + retaliation as i64 > after.grip {
+            if damage + self.contest_retaliation(id, points) > after.grip {
                 benefit -= n * (1. - score);
             } else if fee <= after.credits && clicks <= after.clicks {
                 benefit += n * score;
             }
         }
         benefit > 0.
+    }
+
+    /// Mandatory hits after a nonwinning theft, including other copies
+    /// already in the Corp's score area.
+    fn contest_retaliation(&self, id: PrintId, points: i64) -> i64 {
+        if near_win(&self.view.runner, points) {
+            return 0;
+        }
+        let c = &self.view.corp;
+        let copies = c.scored.iter().filter(|p| p.id == Some(id)).count();
+        (crate::tolls::retaliation(Some(id), copies)
+            + crate::tolls::retaliation(c.active_identity, 0)) as i64
     }
 
     pub(super) fn remote_forecast(&self, site: &Server) -> Option<Forecast> {
@@ -537,6 +542,72 @@ impl Seat<'_> {
             window,
             prices,
         })
+    }
+
+    /// A Corp that can withdraw a prize also has the option to leave
+    /// it. Count only the winning reply forced out of reach on either
+    /// branch. The return loses placed advances but guarantees the
+    /// Corp's next draw, so allow a fresh install and fast score.
+    pub(super) fn displaced_score(
+        &self,
+        site: &Server,
+        after: &Approach,
+        funds: access::Funding,
+    ) -> i64 {
+        let Some(face) = site.root.iter().find(|p| !p.rezzed) else {
+            return 0;
+        };
+        let bank = after.corp_credits;
+        let rebuild = self
+            .opponent
+            .map(|list| Budget::new(self, site, list, true));
+        let denied = |id: PrintId| {
+            if !near_win(
+                &self.view.corp,
+                i64::from(id.card().points.unwrap_or_default()),
+            ) {
+                return 0.;
+            }
+            let Some(due) = self.return_steal(
+                site,
+                (id, face.counters.advancement),
+                prizes::SiteTax::active(site),
+            ) else {
+                return 0.;
+            };
+            let points = prizes::prize(id, false).unwrap_or_default() as i64;
+            if due.credits > funds.cash + funds.temporary
+                || due.clicks > after.clicks
+                || due.cards + self.contest_retaliation(id, points) > funds.cards
+            {
+                return 0.;
+            }
+            if self.blocks_same_turn_score(&id) {
+                return 1.;
+            }
+            let q = match &rebuild {
+                Some(b) => b.ready(id, self.estimated_requirement(id, b.discount), bank),
+                None => f64::from(self.estimated_requirement(id, 0) <= 2),
+            };
+            1. - q
+        };
+        let wins = if let Some(id) = face
+            .print()
+            .or_else(|| self.memory.knowledge.known_root(&face.uid))
+        {
+            let w = race::Wallet {
+                corp: bank,
+                ..self.balances()
+            };
+            if self.score_time(site, face, id, w) != Some(1) {
+                return 0;
+            }
+            denied(id)
+        } else {
+            self.remote_budget(site, self.credits, bank)
+                .map_or(0., |f| f.candidates().map(|(id, q)| q * denied(id)).sum())
+        };
+        (100. * urgency(0., wins)).round() as i64
     }
 
     /// Inspect the winning share separately from the point-weighted bid.

@@ -126,6 +126,7 @@ impl<'a> Route<'a> {
             };
             // A fixed-strength breaker may need a counter-funded reduction.
             // An account spent here cannot fund the next ice or a second run.
+            let ending = retention::Ending::of(tool.face);
             for used in 0..=weak.min(strength.max(0)) {
                 let Some(price) =
                     self.actor
@@ -133,6 +134,7 @@ impl<'a> Route<'a> {
                 else {
                     continue;
                 };
+                let price = ending.settle(price, tool.power, tool.virus);
                 if price.subtype && tool.changed
                     || price.power > tool.power
                     || price.virus > tool.virus
@@ -145,7 +147,8 @@ impl<'a> Route<'a> {
                 if best
                     .as_ref()
                     .is_none_or(|(_, held, loss): &(usize, BreakCost, i64)| {
-                        (price.credits + price.grip, used) < (held.credits + held.grip, *loss)
+                        (price.credits + price.grip, price.retire, used)
+                            < (held.credits + held.grip, held.retire, *loss)
                     })
                 {
                     best = Some((i, price, used));
@@ -181,6 +184,7 @@ impl<'a> Route<'a> {
         if let Some((i, price, used)) = best {
             self.unbroken = false;
             if price.power + price.virus + price.grip + used == 0
+                && !price.retire
                 && !price.subtype
                 && self.partial_layer(ice, price.credits)
             {
@@ -196,6 +200,9 @@ impl<'a> Route<'a> {
             mut_tool.changed |= price.subtype;
             mut_tool.power -= price.power;
             mut_tool.virus -= price.virus;
+            if price.retire {
+                self.disappeared.push(&mut_tool.face.uid);
+            }
             return true;
         }
         if !self.lock.is_some_and(|t| ice.ice_has_type(t))

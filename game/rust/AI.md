@@ -1,5 +1,12 @@
 # Native solo opponent
 
+For a new effect, start with the [shared tactical facts](#shared-tactical-facts).
+For a choice that looks tactically legal but strategically poor, follow
+the [turn plans](#choosing-between-turn-plans), [score goal](#planning-toward-the-score-goal)
+and [options lost to payment](#what-a-payment-precludes). Check the
+[actual continuation](#keeping-a-plan-executable), then [compare the
+policies](#comparing-native-policies).
+
 The [server](server/src/native/matches/bot.rs) passes the [Rust policy](ai/src/lib.rs)
 a typed [seat observation](rules/src/observation.rs), its own registered
 cards, difficulty, practice context and the previous memory. Fixed Hard
@@ -75,7 +82,7 @@ The [card inventory](ai/METADATA.md) compares typed declarations,
 callbacks and TypeScript estimates by side and format. Use its flags
 to find gaps worth exercising on real menus.
 
-### Following a decision from planning to resolution
+## Following a decision from planning to resolution
 
 Start with the proposed result and work backwards to the legal click.
 For example, access to a staged agenda requires a route, a surviving
@@ -100,7 +107,7 @@ from the heap can change the result.
 | What is worth spending? | [Runner follow-ups](ai/src/runner/tradeoffs.rs), [central samples](ai/src/runner/closing.rs), [Corp breach estimates](ai/src/corp/breach.rs), [contested scores](ai/src/runner/contest.rs) | Matchup, observed cards, time to recover, exposed resources, other attainable scores |
 | Does the plan survive its next menu? | [Intention](ai/src/intent.rs), [semantic ordering](ai/src/order.rs), [run memory](ai/src/runs.rs) | Recheck the current legal offer, then confirm the payout or stop before retrying |
 
-#### Choosing between turn plans
+### Choosing between turn plans
 
 Hard Skirmish collects candidate first actions before committing to a
 turn plan. The [common comparison](ai/src/plans.rs) prefers a funded
@@ -132,6 +139,13 @@ all the other ways to spend the click. An installation parameter
 such as a specific ice or server belongs to the chosen physical
 copy. Carry it to the targeting prompt and check the legal choices
 again. Continue to reassess the attack after setup.
+When the stack is exhausted, an income program can occupy the memory
+needed to reach a central. Compare the same
+[funded coverage](ai/src/runner/development.rs) as a trade-in, but
+without inventing a rebate for an ordinary installation. Require the
+surviving rig to keep its existing coverage and the post-purchase
+bank to cover two crossings and meet the working balance. Carry the
+chosen release into the live memory prompt.
 [Clickless funding](ai/src/runner/investment.rs) uses the offered ability's
 power cost, fixed credit gain and the balance on the installed copy. For
 a remote attack, Hard Skirmish can compare one withdrawal or the full
@@ -190,6 +204,8 @@ stake and count any theft of the deferred agenda as a loss. This
 conservative comparison covers plain scores with a known HQ sample.
 Hidden answers, mandatory discards and later actions can change the
 outcome. An immediate win always takes priority.
+
+#### Planning toward the score goal
 
 In fixed Hard Skirmish, both seats can compare plans before locating
 enough agendas to win. Keep three questions separate.
@@ -298,6 +314,8 @@ payment. Wages spent to enter funded count on a miss too. A more complex
 payment, another draw needed before entry or a second theft at a different
 price can force the joint comparison to defer to the tactical forecast.
 
+#### Recovering after a payment
+
 [Recovery pressure](ai/src/income.rs) is relevant to both offering and
 denying a draw limit. Check the unscored prizes in the Corp list and the
 live damage sources before pricing its removal. For [blind central
@@ -354,6 +372,8 @@ Do not spend it in the position that pays for the draw. Separate estimates
 for finding useful tools and income can overvalue draws when using both
 would exhaust the same bank.
 
+#### Pricing cards whose location is unknown
+
 With a complete Runner stack estimate and an open Corp list, the
 [reserve for uncommitted credits](ai/src/runner/tradeoffs.rs)
 leaves room for a purchase and a central breach. It estimates the
@@ -409,6 +429,8 @@ the agenda distribution and score deficits without assuming that
 today's ice, rig or income persists to game end. Neither estimate
 certifies an outcome.
 
+#### Combining known prizes
+
 When enough distinct agendas are known, both seats can
 [chain paid outcomes to the point goal](ai/src/plans/chain.rs).
 Each step starts with the previous step's turn, bank, clicks, points
@@ -436,6 +458,8 @@ tiebreaker below verified wins, safety and tactical utility.
   for a visible recycler that can change Archives or shuffle R&D.
   Assume the priced defenses stay in place. A new install, draw or
   reveal can invalidate a line, so recompute at the next decision.
+
+#### Adding a plan
 
 When adding a plan, describe the reusable effect on the card or
 offer. Return its legal first action and the payoff from the search
@@ -506,7 +530,7 @@ Within a specialized search, pruning can still discard an alternative
 before the comparison. Lower difficulties and prompts resolving an
 already chosen ability retain their separate policies.
 
-#### Repricing an attack
+### Repricing an attack
 
 The [steal forecast](ai/src/prizes.rs) distinguishes cards from the
 grip, eligible installed targets and cards shuffled from the rig. It
@@ -954,6 +978,17 @@ outcomes. Both seats check whether breaking a row forfeits access when
 forecasting an ordinary remote breach. A public success blocker can
 suppress a payout without suppressing the breach. Forecast end-of-run
 money separately from the money available during access.
+In a two-card remote, an active [success reaction](ai/src/runner/access_trace.rs)
+can return the only possible agenda to the top of R&D. Check the
+printed target predicate for the known face or every registered
+agenda. Exclude the protected steal from the itinerary. Use the
+ordinary arrival balance and trash quote to price removing the
+defense. Also [value delaying a winning score](ai/src/runner/contest.rs)
+if the Runner could take the agenda and survive when left in place.
+Discount that delay if the Corp can draw, reinstall and score on
+its next turn. The forecast does not assign a hidden return or
+precommit to a second attack on R&D.
+
 [Breach replacements](ai/src/runner/receipts.rs) compete with access.
 Price a hosted withdrawal or a program recovered from the heap in
 the position after passage. Count the replacement on the successful
@@ -965,7 +1000,13 @@ Do not fund that outcome from rows after the stop.
 [Breaker retention](ai/src/runner/retention.rs) distinguishes payment
 to break from payment to keep the breaker. Charge before departure
 when later encounters require it. A disposable activation can open
-one last layer. Both seats track that use on the route. Future runs
+one last layer. Both seats track that use on the route. When the
+outer guard is unknown, estimate whether each remaining print can
+be rezzed and would consume this particular copy. A second program
+only protects it against guards that the second program can answer.
+Weight the draw and purchase needed to replace it by that risk before
+investing a click in a spare charge. A winning breach need not save
+the tool. Future runs
 currently carry forward an exact spent balance for only one breaker.
 Inspect the typed steps of optional triggers for retention, free
 turn-start runs and on-score damage. A free run that prohibits paid

@@ -211,6 +211,7 @@ impl Seat<'_> {
         } else if site
             && self.opponent.is_some()
             && (runner::access_trace::restriction(accessed).is_some()
+                || (!accessed.suppressed && runner::access_trace::escape(accessed).is_some())
                 || accessed.print().is_some_and(|id| {
                     prizes::SiteTax::from_print(id) != prizes::SiteTax::default()
                 }))

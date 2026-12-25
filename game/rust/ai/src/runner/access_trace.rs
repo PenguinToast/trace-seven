@@ -15,6 +15,22 @@ pub(crate) fn restriction(card: &Seen) -> Option<i64> {
         .then_some(i64::from(trace.base))
 }
 
+/// A success reaction can move the prize before the first access.
+pub(crate) fn escape(card: &Seen) -> Option<&'static trace7_rules::cards::selection::Target> {
+    use trace7_rules::cards::{CorpEffect, Event, Selection, effects, selection::Destination};
+    let d = rules(card)?;
+    let t = d.target()?;
+    (matches!(t.destination, Destination::ReturnToRd)
+        && t.owner.is_some_and(|s| s.is_corp())
+        && effects(card.print()?, Event::SuccessfulRun).any(|e| {
+            matches!(
+                e,
+                Effect::Corp(CorpEffect::SelectCards(Selection::Installed { margin: 0 }))
+            )
+        }))
+    .then_some(t)
+}
+
 struct Prize {
     spend: Spend,
     copies: u16,
@@ -43,6 +59,52 @@ pub(super) fn guard(site: &Server) -> Option<(&Seen, i64)> {
 }
 
 impl Seat<'_> {
+    /// In a two-card room the other root is the entire agenda
+    /// opportunity. Use the printed predicate for the known card,
+    /// or check each possible agenda in the public registration.
+    pub(super) fn escaping_root<'a>(&self, site: &'a Server) -> Option<&'a Seen> {
+        if self.level != ARCHITECT
+            || !site.id.starts_with("remote")
+            || self.view.mission.is_some()
+            || self.view.heist.is_some()
+        {
+            return None;
+        }
+        let [a, b] = site.root.as_slice() else {
+            return None;
+        };
+        let (guard, face) = if a.rezzed { (a, b) } else { (b, a) };
+        if !guard.rezzed || guard.suppressed || face.rezzed {
+            return None;
+        }
+        let effect = escape(guard)?;
+        if !self.arrival_succeeds(&site.id) {
+            return None;
+        }
+        let eligible = |id: PrintId| {
+            let mut p = face.clone();
+            p.id = Some(id);
+            self.ice_candidate(&p).is_some_and(|mut c| {
+                c.attacked = true;
+                (effect.eligible)(c)
+            })
+        };
+        if let Some(id) = face
+            .print()
+            .or_else(|| self.memory.knowledge.known_root(&face.uid))
+        {
+            return (id.card().kind == Kind::Agenda && eligible(id)).then_some(guard);
+        }
+        let mut agendas = self
+            .opponent?
+            .keys()
+            .copied()
+            .filter(|id| id.card().kind == Kind::Agenda)
+            .peekable();
+        agendas.peek()?;
+        agendas.all(eligible).then_some(guard)
+    }
+
     fn defended_prizes(&self, site: &Server) -> Option<Vec<Prize>> {
         let list = self.opponent?;
         let mut slots = site.root.iter().filter(|p| !p.rezzed);

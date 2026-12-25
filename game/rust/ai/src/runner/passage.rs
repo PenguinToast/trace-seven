@@ -312,8 +312,10 @@ impl Seat<'_> {
         if visits < 2
             || site.ice.is_empty()
             || !self.rig().any(|p| {
-                (p.counters.power > 0 || p.counters.virus > 0)
-                    && rules(p).is_some_and(|d| d.breaker.is_some())
+                rules(p).is_some_and(|d| d.breaker.is_some())
+                    && (p.counters.power > 0
+                        || p.counters.virus > 0
+                        || retention::Ending::of(p) != retention::Ending::Keep)
             })
         {
             return true;

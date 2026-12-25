@@ -179,6 +179,9 @@ impl Seat<'_> {
     }
 
     fn prize(&self, site: &Server) -> Prize {
+        if self.view.run.is_none() && self.escaping_root(site).is_some() {
+            return Prize::default();
+        }
         let mut prize = self.steal_cost(site, None);
         // A specific steal quote includes the full possible payout. Plans
         // that join several known prizes can rely only on settled points.

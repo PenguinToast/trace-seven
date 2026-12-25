@@ -239,7 +239,25 @@ impl Seat<'_> {
         retired: Option<&Seen>,
         bank: i64,
     ) -> Option<(i64, i64)> {
-        let card = id.card();
+        let rebate = retired
+            .and_then(printed)
+            .and_then(|p| p.cost)
+            .map_or(0, i64::from);
+        let fee = (i64::from(id.card().cost.unwrap_or_default()) - rebate).max(0);
+        let (coverage, debit) = self.funded_coverage(id, retired, bank - fee, None)?;
+        Some((coverage, debit - fee))
+    }
+
+    /// The caller settles the purchase. A normal memory release gives
+    /// no rebate. Losing repeatable income requires cash for a second
+    /// crossing as well as the ordinary working balance.
+    pub(super) fn funded_coverage(
+        &self,
+        id: PrintId,
+        retired: Option<&Seen>,
+        cash: i64,
+        target: Option<&str>,
+    ) -> Option<(i64, i64)> {
         let b = definition(id)?.breaker?;
         if !matches!(b.payment, BreakPayment::Credits)
             || b.trash_after_run
@@ -248,16 +266,12 @@ impl Seat<'_> {
             return None;
         }
         let r = &self.view.runner;
-        let old = retired.and_then(printed);
         let released = retired
             .and_then(|p| p.id)
             .map_or(0, |p| self.install_memory(p));
         if r.memory + self.install_memory(id) > r.max_memory + released {
             return None;
         }
-        let rebate = old.and_then(|p| p.cost).map_or(0, i64::from);
-        let fee = (i64::from(card.cost.unwrap_or_default()) - rebate).max(0);
-        let cash = bank - fee;
         let income = retired.is_some_and(|p| p.id.is_some_and(repeatable));
         if cash < 0 || (income && cash < self.money_goal()) {
             return None;
@@ -265,6 +279,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
+            .filter(|site| target.is_none_or(|name| name == site.id))
             .filter_map(|site| {
                 let rd = site.id == "rd";
                 if !(rd && self.view.corp.deck > 0
@@ -304,7 +319,7 @@ impl Seat<'_> {
                 }
                 let width =
                     replacement.unwrap_or_else(|| self.access_width(rd, Access::None, None));
-                (width > 0).then_some((width * uncovered, -(fee + passage)))
+                (width > 0).then_some((width * uncovered, -passage))
             })
             .max()
     }

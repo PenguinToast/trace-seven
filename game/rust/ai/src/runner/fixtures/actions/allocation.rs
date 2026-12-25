@@ -1158,3 +1158,46 @@ fn a_required_attack_still_prices_the_break_to_an_empty_remote() {
         assert_eq!(p.game.winner, Some(Runner));
     }
 }
+
+#[test]
+fn at_stack_exhaustion_trade_income_for_a_funded_route_without_losing_inner_coverage() {
+    for (bank, release) in [(5, false), (25, true)] {
+        let mut p = access_position(json!({
+            "clicks":3, "runner":{"credits":bank,
+                "hand":["battering_ram","diesel","diesel","diesel"]},
+            "corp":{"hand":[],"deck":vec!["offworld_office";3]},
+            "rig":["magnum_opus","gordian_blade","net_shield","akamatsu_mem_chip"],
+            "servers":[{"id":"rd","ice":[{"id":"enigma","rezzed":true},{"id":"kakugo","rezzed":true}]}]
+        }));
+        p.game.runner.deck.clear();
+        p.game.runner.points = p.game.goal - 2;
+        p.opponent = List::from([
+            (id("enigma").unwrap(), 1),
+            (id("kakugo").unwrap(), 1),
+            (id("offworld_office").unwrap(), 3),
+        ]);
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let ram = id("battering_ram").unwrap();
+        let install = v.offers.iter().find(|a| a.id == Some(ram)).unwrap();
+        let income = s.rig().find(|p| p.id == id("magnum_opus").ok()).unwrap();
+        assert_eq!(
+            s.attack_replacement(install)
+                .is_some_and(|(_, uid)| uid == income.uid),
+            release
+        );
+        if release {
+            assert_eq!(p.step().id, Some(ram));
+            settle(&mut p);
+            assert!(
+                p.game
+                    .rig
+                    .iter()
+                    .any(|p| p.id == id("gordian_blade").unwrap())
+            );
+            assert_eq!(p.step().server.as_deref(), Some("rd"));
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+        }
+    }
+}

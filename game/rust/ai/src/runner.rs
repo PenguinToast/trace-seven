@@ -1000,14 +1000,15 @@ impl Seat<'_> {
                 return value;
             }
             {
-                // A local scoring discount is as valuable here as at
-                // access. The arrival check already pays for removal
-                // and can spend a tool even with an empty credit pool.
+                // Withdrawing a prize on success protects later
+                // installations. Price this and a local scoring
+                // discount at the live removal bid after passage.
                 if remote
                     && self.level == ARCHITECT
                     && self.opponent.is_some()
                     && breach.arrival.is_some()
-                    && crate::corp::local_discount(p) > 0
+                    && (crate::corp::local_discount(p) > 0
+                        || p.rezzed && !p.suppressed && access_trace::escape(p).is_some())
                 {
                     return (self.removal_reward(p) + 5) / 10;
                 }
@@ -2458,7 +2459,24 @@ impl Seat<'_> {
         {
             return 0;
         }
-        let forecast = if self.opponent.is_some() && !matches!(name, "hq" | "rd" | "archives") {
+        // The Corp can withdraw a lone prize on success. Price the
+        // root that actually remains, using the arrival bank, grip
+        // and removal tools. A second attack on R&D is a fresh choice.
+        let escaped =
+            if success_site == breach.id && succeeds && plan.is_none_or(|p| !p.suppress_root) {
+                self.escaping_root(breach).map(|guard| Server {
+                    root: vec![guard.clone()],
+                    ..breach.clone()
+                })
+            } else {
+                None
+            };
+        let defended = breach;
+        let breach = escaped.as_ref().unwrap_or(breach);
+        let forecast = if escaped.is_none()
+            && self.opponent.is_some()
+            && !matches!(name, "hq" | "rd" | "archives")
+        {
             self.remote_forecast_at(target, self.credits + setup.income)
         } else {
             None
@@ -2938,6 +2956,23 @@ impl Seat<'_> {
                 },
             )
         });
+        let delay = if escaped.is_some()
+            && !without_access
+            && !self.replaces_access(via)
+            && self.breach_reward(&breach.id).is_none()
+        {
+            self.displaced_score(
+                defended,
+                &after,
+                access::Funding {
+                    cards: arrival.cards + drawn,
+                    ..arrival
+                },
+            )
+        } else {
+            0
+        };
+        value += delay;
         let payout = (forecast_access
             && succeeds
             && !self.replaces_access(via)
@@ -3775,7 +3810,8 @@ impl Seat<'_> {
                 site: breach.id.clone(),
                 source: via,
                 succeeds,
-                access: access.then_some(quota),
+                access: (access && escaped.is_none()).then_some(quota),
+                displaces_score: access && delay > 0,
                 temporary: arrival.temporary,
                 income,
                 refund: repayment,

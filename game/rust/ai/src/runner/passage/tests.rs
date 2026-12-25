@@ -110,6 +110,22 @@ fn a_weakening_counter_spent_by_the_breaker_cannot_be_reused_on_a_retry() {
 }
 
 #[test]
+fn a_retry_spends_a_retention_counter_or_loses_the_physical_breaker() {
+    let mut p = table(
+        json!(["ice_wall"]),
+        json!(["crypsis", "gordian_blade"]),
+        &[],
+    );
+    for stock in [0, 1] {
+        p.game.rig[0].virus = stock;
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(seat.can_repeat_layers(seat.server("hq"), 2), stock == 1);
+        assert!(!seat.can_repeat_layers(seat.server("hq"), 3));
+    }
+}
+
+#[test]
 fn a_pass_pays_the_host_without_refreshing_charges_later_in_the_run_or_on_a_retry() {
     let mut p = table(
         json!(["ice_wall",{"id":"ice_wall","rezzed":false}]),
