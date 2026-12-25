@@ -520,6 +520,39 @@ fn draw_over_the_discard_limit_to_survive_an_unrevealed_rez_and_damage_row() {
 }
 
 #[test]
+fn protect_a_basic_or_installed_central_run_from_a_lethal_paid_rez() {
+    let mut p = table(
+        json!([{"id":"anemone","rezzed":false}]),
+        json!(["conduit"]),
+        &["sure_gamble", "sure_gamble"],
+    );
+    let ice = p.game.server_mut("hq").unwrap().ice.pop().unwrap();
+    p.game.server_mut("rd").unwrap().ice.push(ice);
+    p.game.corp.hand.push(p.game.corp.deck.pop().unwrap());
+    p.opponent = List::from([(id("anemone").unwrap(), 1), (id("hedge_fund").unwrap(), 8)]);
+    for (clicks, cash, expected) in [(2, 30, true), (1, 30, true), (1, 0, false)] {
+        p.game.runner.clicks = clicks;
+        p.game.corp.credits = cash;
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        for kind in ["run", "ability"] {
+            let run = v
+                .offers
+                .iter()
+                .position(|a| {
+                    a.kind == kind
+                        && (a.server.as_deref() == Some("rd") || a.id == id("conduit").ok())
+                })
+                .unwrap();
+            assert_eq!(
+                seat.draw_against_rez(run).map(|i| v.offers[i].kind),
+                expected.then_some("draw")
+            );
+        }
+    }
+}
+
+#[test]
 fn draw_before_a_possible_lethal_trace_only_if_the_reply_is_funded() {
     let mut p = table(
         json!([{"id":"assassin","rezzed":false}]),

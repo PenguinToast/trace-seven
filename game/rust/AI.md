@@ -113,6 +113,18 @@ remaining stack is available. On a hit it compares the new install
 and run with taking the income, including the clicks left to steal.
 This is an ordering heuristic when the draw was already competitive.
 
+The [preparation check](ai/src/runner/passage.rs) prices lethal
+outer rezzes for basic attacks, events and installed run abilities.
+A last-click central attack can wait if one draw retained through
+discard would cover the paid hit and any unavoidable row. At
+[movement](ai/src/runner/passage/responses.rs), a bypass still leaves
+the Runner exposed to an earlier payment on rez. For a hidden inner
+guard, the exit check requires a copy seen on this approach, another
+possible copy, a funded hit and a way to draw. Visible wins and urgent
+score races can justify that risk. A follow-up attack after a steal
+also respects a selected tag defense if every remaining click is
+needed and even one tag would enable a lethal reply.
+
 Check both directions when a Runner repeatedly starts and abandons a
 run. Before launch, including an urgent asset removal, check whether
 the bank and remaining clicks can cover a

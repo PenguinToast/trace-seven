@@ -47,6 +47,53 @@ pub(super) fn rez_damage(rez: Rez, hq: usize) -> i64 {
         .sum()
 }
 
+impl Seat<'_> {
+    /// Delay a speculative attack only while there is time to recover.
+    /// Keep visible wins, contested scores and a race against a Corp
+    /// that can already score out on the board.
+    pub(super) fn urgent_rez_race(&self, site: &Server) -> bool {
+        self.visible_win(site)
+            || self.remote_forecast(site).is_some_and(|f| f.urgent)
+            || near_win(&self.view.corp, 3)
+                && self
+                    .view
+                    .servers
+                    .iter()
+                    .any(|s| self.remote_forecast(s).is_some_and(|f| f.window.wins > 0.))
+    }
+
+    /// A bypass cannot undo a payment made at rez. Recheck the next
+    /// layer after losing grip. For an unidentified guard, require an
+    /// observed copy on this approach and a possible unlocated copy.
+    pub(crate) fn withdraw_before_rez(&self, site: &Server, ahead: usize) -> bool {
+        let Some(next) = ahead.checked_sub(1).and_then(|i| site.ice.get(i)) else {
+            return false;
+        };
+        if next.rezzed || next.suppressed || self.view.corp.hand_size == 0 {
+            return false;
+        }
+        let known = next.print().is_some();
+        if !known
+            && (self.opponent.is_none()
+                || self.available_draws(self.clicks) <= 0
+                || !site.ice[ahead..]
+                    .iter()
+                    .any(|p| p.print().and_then(on_rez).is_some()))
+        {
+            return false;
+        }
+        let Some(route) = Route::launch(self, site, None) else {
+            return false;
+        };
+        let pool = self.available_guards();
+        let danger = route.replies(&pool).filter_map(Reply::payment).any(|r| {
+            (known || site.ice[ahead..].iter().any(|p| p.print() == Some(r.id)))
+                && self.lethal_pass(rez_damage(r, self.view.corp.hand_size))
+        });
+        danger && (known || !self.urgent_rez_race(site))
+    }
+}
+
 impl<'a> Route<'a> {
     pub(super) fn replies<'b>(&'b self, pool: &'b List) -> impl Iterator<Item = Reply> + 'b {
         let layer = self

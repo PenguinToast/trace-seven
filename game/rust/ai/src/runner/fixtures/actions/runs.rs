@@ -120,6 +120,35 @@ fn jack_out_before_known_lethal_pass_damage_on_the_inner_barrier() {
 }
 
 #[test]
+fn reassess_a_second_paid_rez_after_the_outer_hit() {
+    for (cash, copies, exit) in [(9, 2, true), (0, 2, false), (9, 1, false)] {
+        let mut p = access_position(json!({
+            "runner":{"credits":5,"hand":["sure_gamble","sure_gamble"]},
+            "corp":{"credits":cash,"hand":["hedge_fund"]},
+            "servers":[{"id":"rd","ice":[
+                {"id":"ice_wall","rezzed":false},
+                {"id":"anemone","rezzed":true}
+            ]}]
+        }));
+        p.opponent = List::from([
+            (id("anemone").unwrap(), copies),
+            (id("ice_wall").unwrap(), 1),
+            (id("hedge_fund").unwrap(), 9),
+        ]);
+        p.apply(Action::Run("rd".into()));
+        reach_exit(&mut p);
+        let v = p.observe();
+        let knowledge = p.memory.observed(&v);
+        let s = Seat::new(&v, &knowledge, p.context());
+        assert!(s.server("rd").ice[0].print().is_none());
+        assert_eq!(s.withdraw_before_rez(s.server("rd"), 1), exit);
+        if exit {
+            assert_eq!(p.step().kind, "jack-out");
+        }
+    }
+}
+
+#[test]
 fn bank_between_attacks_when_the_first_breach_is_already_funded() {
     let mut p = access_position(json!({
         "clicks":3,

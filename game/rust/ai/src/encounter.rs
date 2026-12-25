@@ -1042,6 +1042,9 @@ impl Seat<'_> {
         {
             return 150;
         }
+        if ahead > 0 && self.withdraw_before_rez(site, ahead) {
+            return 150;
+        }
         if ahead > 0 && self.bypass_remaining(site) {
             return 0;
         }

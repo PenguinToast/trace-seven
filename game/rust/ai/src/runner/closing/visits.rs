@@ -261,6 +261,16 @@ impl Seat<'_> {
         {
             return None;
         }
+        // A speculative follow-up after a steal must not consume the
+        // last chance to clear every tag when even one enables a kill.
+        // The pilot has already checked for an immediate winning run.
+        if v.runner.tags > 0
+            && self.clear_tags() == Some(pilot)
+            && self.clicks_to_clear_tags(v.runner.tags, self.credits) == self.clicks
+            && self.tag_damage_at(1, true) > self.hand.len() as i64
+        {
+            return None;
+        }
         if !near_win(&v.runner, 3) {
             return self.follow_known_rd(pilot);
         }

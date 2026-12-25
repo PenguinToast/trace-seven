@@ -1028,3 +1028,28 @@ fn a_blind_pair_does_not_preempt_setup_but_a_seen_copy_restores_the_reserve() {
             .is_some()
     );
 }
+
+#[test]
+fn the_steal_follow_up_preserves_the_last_two_tag_clearance_clicks() {
+    let mut p = listed_position(
+        json!({
+            "corp":{"hand":["end_of_the_line"],"deck":["hedge_fund","offworld_office","offworld_office"]},
+            "runner":{"hand":["surfer","surfer"]},
+            "servers":[{"id":"remote1","root":["offworld_office"]}]
+        }),
+        &[
+            ("offworld_office", 3),
+            ("end_of_the_line", 1),
+            ("hedge_fund", 9),
+        ],
+    );
+    p.game.runner.points = 2;
+    attack(&mut p, "remote1");
+    p.game.runner.tags = 2;
+    p.game.runner.clicks = 2;
+    for _ in 0..2 {
+        assert_eq!(p.step().kind, "remove-tag");
+        settle(&mut p);
+    }
+    assert_eq!(p.game.runner.tags, 0);
+}

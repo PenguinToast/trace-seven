@@ -486,36 +486,45 @@ impl Seat<'_> {
 }
 
 impl Seat<'_> {
-    /// Can a spare draw save this run from an affordable outer rez?
+    /// Can one draw save this run from an affordable outer rez?
     /// Check the hand *after* playing the event. Use the same remaining
     /// print pool and legal rez payments as the other defensive replies.
     /// This cautious preparation only applies when one draw buys survival.
     pub(crate) fn draw_against_rez(&self, index: usize) -> Option<usize> {
         let a = &self.view.offers[index];
-        let event = a.kind == "play"
-            && !a.run_targets.is_empty()
-            && rules(a).is_some_and(|d| !d.has_play_restrictions());
-        if !event && a.kind != "run"
-            || self.clicks <= a.click_cost.max(1)
+        let event = a.kind == "play";
+        if !matches!(a.kind, "play" | "run" | "ability")
+            || event && rules(a).is_none_or(|d| d.has_play_restrictions())
             || self.view.runner.deck == 0
             || self.flatline_blocked()
         {
             return None;
         }
         let grip = self.hand.len() as i64 - i64::from(event);
-        let covered = grip + self.available_draws(1);
+        let last = self.clicks <= a.click_cost.max(1);
+        let covered = if last {
+            self.grip_after_draws(self.hand.len() as i64, 1) - i64::from(event)
+        } else {
+            grip + self.available_draws(1)
+        };
         if covered <= grip {
             return None;
         }
-        let target = if event {
-            a.run_targets
-                .iter()
-                .max_by_key(|name| self.offered_route(a, name))?
-                .as_str()
-        } else {
+        let target = if a.kind == "run" {
             a.server.as_deref()?
+        } else {
+            runs::destinations(a, runs::run_plan(a)?.target)
+                .max_by_key(|name| self.offered_route_cents(a, name))?
         };
         let site = self.server(target);
+        // Deferring to next turn costs the opportunity to contest now.
+        // Reserve it for flexible central pressure and paid rez damage.
+        if last
+            && (!matches!(target, "hq" | "rd")
+                || a.id.is_some_and(|id| self.alternate(id).is_some()))
+        {
+            return None;
+        }
         let outer = site.ice.last()?;
         if outer.rezzed || outer.suppressed || self.view.runner.passage.outer_ice_block {
             return None;
@@ -526,24 +535,39 @@ impl Seat<'_> {
             .iter()
             .position(|a| a.kind == "draw" && !a.secondary)?;
         let pool = self.available_guards();
-        let lethal = |a: &Offer, grip: i64, cover: i64| {
-            let route = Route::launch(self, site, a.id)?;
-            let funds = self.credits - cost(a) + self.view.corp.bad_pub;
+        let accounts = self.runner_funds(site);
+        let lethal = |a: &Offer, grip: i64, cover: i64, rez_only: bool| {
+            // A regular installed run ability spends no grip card. The
+            // route's event constructor expects its source in hand.
+            let via =
+                a.id.filter(|&id| a.kind != "ability" || self.alternate(id).is_some());
+            let route = Route::launch(self, site, via)?;
+            let funds =
+                accounts.ordinary - cost(a) + runs::run_plan(a).map_or(0, |p| i64::from(p.credits));
             let may_die = route
                 .replies(&pool)
                 .filter_map(responses::Reply::payment)
                 .any(|rez| {
+                    let paid = responses::rez_damage(rez, self.view.corp.hand_size);
+                    if rez_only && paid == 0 {
+                        return false;
+                    }
                     let mut ice = horizon::possible_layer(outer, rez.id, &site.id);
+                    ice.strength = self.guard_strength(&ice, site);
                     ice.rezzed = true;
-                    let mut hit = responses::rez_damage(rez, self.view.corp.hand_size)
-                        + tolls::layer_damage(&ice);
+                    let mut hit = paid + tolls::layer_damage(&ice);
                     let skip = self
                         .automatic_bypass(a.id)
                         .is_some_and(|via| self.skips_encounter(site, &ice, via, 1));
                     if !skip {
                         hit += encounters::encounter_hit(&ice);
                         if self.unbroken_damage(&ice) > 0
-                            && self.row_price(&ice).is_none_or(|price| price > funds)
+                            && self.row_price(&ice).is_none_or(|price| {
+                                LayerCost::enter(&ice)
+                                    .with_break(price)
+                                    .ordinary(accounts.program)
+                                    > funds
+                            })
                             && !self.power_bypass(site, &[&ice])
                         {
                             let through = self.uncovered_row_hits(site, &ice, rez.fee, funds);
@@ -557,7 +581,7 @@ impl Seat<'_> {
                 });
             Some(may_die)
         };
-        if !lethal(a, grip, covered)? {
+        if !lethal(a, grip, covered, last)? || last && self.urgent_rez_race(site) {
             return None;
         }
         // Playing the event spends a grip card. Saving it can supply
@@ -576,7 +600,7 @@ impl Seat<'_> {
             let now = self.offered_route_cents(basic, target);
             if now > 0
                 && now >= self.prepared_offer(a, target, 1, prepared)
-                && lethal(basic, grip + 1, i64::MAX) == Some(false)
+                && lethal(basic, grip + 1, i64::MAX, false) == Some(false)
             {
                 return Some(i);
             }
