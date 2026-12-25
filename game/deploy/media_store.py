@@ -1,6 +1,8 @@
 """Bucket-scoped S3 operations for the production media publisher."""
 
+from base64 import b64encode
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -26,6 +28,13 @@ STRONG_ETAG = re.compile(r'"[!#-~]{1,256}"', re.ASCII)
 # Curl may lose the response after starting an upload, including on an HTTP/2 stream.
 TRANSFER_INTERRUPTED = {16, 18, 23, 26, 28, 52, 55, 56, 92}
 TEMPORARY_HTTP_ERRORS = {408, 500, 502, 503, 504, 520, 521, 522, 523, 524}
+
+
+def verify_public_metadata(key, mime, cache):
+    if (mime.strip().lower() != STATIC_MIME[key.rsplit(".", 1)[1]].encode()
+            or {v.strip().lower() for v in cache.split(b",")}
+            != {v.strip() for v in PUBLIC_CACHE.encode().split(b",")}):
+        raise BundleError("R2 returned different MIME or cache metadata for a public asset.")
 
 
 class Store:
@@ -71,20 +80,28 @@ class Store:
         url = ENDPOINT + "/" + self.bucket + ("/" + key if key else "") + ("?" + urlencode(query, quote_via=quote) if query else "")
         verify_headers = self.bucket == PUBLIC and method == "GET" and key != ""
         info = "%{http_code}\n%header{content-type}\n%header{cache-control}" if verify_headers else "%{http_code}"
+        if method == "HEAD":
+            # Keep repeated and empty headers distinct from missing checksums.
+            info += "\n%{header_json}"
         read_etag = key == READY_KEY and method == "GET"
         ready_write = key == READY_KEY and method == "PUT"
         if read_etag:
             info += "\n%header{etag}"
         with tempfile.TemporaryDirectory() as tmp:
             response = Path(tmp) / "response"
+            digest = hashlib.sha256(body).digest()
             args = ["curl", "--disable", "--config", "-", "--proto", "=https", "--aws-sigv4", "aws:amz:auto:s3",
                     "--silent", "--retry", "0" if ready_write else "3", "--retry-connrefused", "--connect-timeout", "8", "--max-time", "45",
                     "--retry-max-time", "100", "--request", method, "--max-filesize", str(max(limit, 16384)),
-                    "--header", "x-amz-content-sha256: " + hashlib.sha256(body).hexdigest(), "--output", str(response),
+                    "--header", "x-amz-content-sha256: " + digest.hex(), "--output", str(response),
                     "--write-out", info]
             for h in headers:
                 args.extend(["--header", h])
+            if method == "HEAD":
+                args.append("--head")
             if method == "PUT":
+                if self.bucket == PUBLIC:
+                    args.extend(["--header", "x-amz-checksum-sha256: " + b64encode(digest).decode("ascii")])
                 source = Path(tmp) / "source"
                 source.write_bytes(body)
                 args.extend(["--upload-file", str(source)])
@@ -95,7 +112,7 @@ class Store:
                 if ready_write:
                     raise ReadyWriteUncertain("Timed out waiting for R2 to confirm the recovery record.") from None
                 raise
-            values = result.stdout.split(b"\n")
+            values = result.stdout.replace(b"\r\n", b"\n").split(b"\n", 1 if method == "HEAD" else -1)
             code = int(values[0]) if re.fullmatch(rb"[0-9]{3}", values[0]) else 0
             if result.returncode or code not in statuses:
                 # The caller observes the object again before attempting any
@@ -106,17 +123,17 @@ class Store:
                 raise BundleError(f"R2 media {method} failed (HTTP {code}, curl {result.returncode}).")
             if code != 200:
                 return code, b"", None
+            if method == "HEAD":
+                return code, values[1] if len(values) == 2 else b"", None
             etag = None
             if read_etag:
                 if len(values) != 2 or not values[1].isascii() or not STRONG_ETAG.fullmatch(values[1].decode("ascii")):
                     raise BundleError("R2 returned an invalid release recovery ETag.")
                 etag = values[1].decode("ascii")
             if verify_headers:
-                expected = STATIC_MIME[key.rsplit(".", 1)[1]].encode()
-                if (len(values) != 3 or values[1].strip().lower() != expected
-                        or {v.strip().lower() for v in values[2].split(b",")}
-                        != {v.strip() for v in PUBLIC_CACHE.encode().split(b",")}):
-                    raise BundleError("R2 returned different MIME or cache metadata for a public asset.")
+                if len(values) != 3:
+                    raise BundleError("Invalid R2 public asset metadata.")
+                verify_public_metadata(key, values[1], values[2])
             if response.stat().st_size > limit:
                 raise BundleError("Oversized R2 response.")
             return code, response.read_bytes(), etag
@@ -124,6 +141,37 @@ class Store:
     def get(self, key, limit, *, optional=False):
         code, body = self.request("GET", key, limit=limit, statuses=(200, 404) if optional else (200,))
         return body if code == 200 else None
+
+    def verified_head(self, key, size, digest, etag):
+        """Return False only for an otherwise matching object without a stored SHA-256."""
+        if (self.bucket != PUBLIC or not isinstance(key, str) or not key.startswith("static/")
+                or digest != key[7:].partition(".")[0] or type(size) is not int or size <= 0
+                or not isinstance(etag, str) or not re.fullmatch("[0-9a-f]{32}", etag)):
+            raise BundleError("Invalid expected public asset identity.")
+        _, raw = self.request("HEAD", key, limit=size, headers=("x-amz-checksum-mode: ENABLED",))
+        try:
+            headers = json.loads(raw)
+        except ValueError:
+            raise BundleError("Invalid R2 public asset headers.") from None
+        if not isinstance(headers, dict):
+            raise BundleError("Invalid R2 public asset headers.")
+
+        def field(name):
+            values = headers.get(name)
+            if (not isinstance(values, list) or len(values) != 1
+                    or not isinstance(values[0], str) or not values[0].isascii()):
+                raise BundleError(f"Invalid R2 public asset header: {name}.")
+            return values[0]
+
+        verify_public_metadata(key, field("content-type").encode(), field("cache-control").encode())
+        if field("content-length") != str(size) or field("etag") != f'"{etag}"':
+            raise BundleError("R2 public asset size or ETag differs from the release.")
+        if "x-amz-checksum-sha256" not in headers:
+            return False
+        if (field("x-amz-checksum-sha256") != b64encode(bytes.fromhex(digest)).decode("ascii")
+                or "x-amz-checksum-type" in headers and field("x-amz-checksum-type") != "FULL_OBJECT"):
+            raise BundleError("R2 public asset SHA-256 differs from the release.")
+        return True
 
     def create(self, key, body, mime):
         # The provider checks the payload SHA and the precondition. A retry of

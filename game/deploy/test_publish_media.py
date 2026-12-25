@@ -41,11 +41,16 @@ class Fake:
     def __init__(self):
         self.files, self.puts, self.gets = {}, [], []
         self.types = {}
+        self.heads = []
 
     def create(self, path, body, mime):
         self.puts.append(path)
         self.files.setdefault(path, body)
         self.types.setdefault(path, mime)
+
+    def verified_head(self, path, size, digest, etag):
+        self.heads.append(path)
+        return False  # Legacy object without a stored SHA-256.
 
     def get(self, path, _, *, optional=False):
         self.gets.append(path)
@@ -174,7 +179,7 @@ class MediaTest(unittest.TestCase):
         with patch.object(os, "environ", env), patch("publish_media.Store"), \
                 patch("publish_media.release_client", return_value=(None, None)), \
                 patch("publish_media.release_digests", return_value=[CANDIDATE]), \
-                patch("publish_media.bridge_selection", return_value=(False, None)), \
+                patch("publish_media.bridge_selection", return_value=(False, None, None)), \
                 patch("publish_media.release_assets", return_value=(self.raw, self.assets, self.index, self.bundle_bytes)), \
                 patch("publish_media.subprocess.run", return_value=subprocess.CompletedProcess([], 1)) as worker:
             with self.assertRaisesRegex(BundleError, "retention worker"):
@@ -318,6 +323,45 @@ class MediaTest(unittest.TestCase):
             with self.assertRaisesRegex(BundleError, "final inventory"):
                 self.phase("publish", 297, ORIGIN_RELEASE, digests)
             self.assertEqual(listing.call_count, 2)
+
+    def test_selected_retry_reuses_only_ready_objects_with_matching_inventory(self):
+        self.bridge_fixture()
+        ready = {"run": 320, "commit": "a" * 40, "digest": "sha256:" + "a" * 64}
+        pending = {"run": 321, "commit": "b" * 40, "digest": CANDIDATE}
+        self.phase("plan", 321, ready, [ready["digest"], CANDIDATE])
+        self.phase("publish", 321, ready, [ready["digest"], CANDIDATE])
+        raw = self.controls.files[manifest_key(CANDIDATE)]
+        # The old Ready release shared everything except the new voice clip.
+        self.controls.files[manifest_key(ready["digest"])] = encode(
+            [i for i in json.loads(raw)["assets"] if i != self.voice])
+        self.public.gets.clear()
+        self.public.heads.clear()
+        self.phase("plan", 321, ready, [CANDIDATE], pending=pending, attempt=2)
+        self.assertEqual(self.public.heads, ["static/" + key(self.voice)])
+        self.assertEqual(self.public.gets, self.public.heads)
+        self.assertEqual(json.loads(self.plan.read_bytes())["missing"], [])
+        self.public.heads.clear()
+        self.phase("plan", 321, pending, [CANDIDATE], attempt=3)
+        self.assertEqual(self.public.heads, [])
+        # An earlier Ready receipt must never hide a subsequent change.
+        self.public.files["static/" + key(self.face)] = b"broken"
+        with self.assertRaisesRegex(BundleError, "differ"):
+            self.phase("plan", 321, ready, [CANDIDATE], pending=pending, attempt=4)
+
+    def test_provider_checksum_avoids_body_downloads_and_errors_stop_publication(self):
+        store = Fake()
+        objects = ["static/" + k for k in self.assets]
+        with patch.object(store, "verified_head", return_value=True) as head:
+            self.update(store, list(self.assets))
+            self.assertCountEqual([call.args[0] for call in head.call_args_list], objects)
+            head.reset_mock()
+            self.assertEqual(inspect(store, self.assets, self.index, []), [])
+            self.assertCountEqual([call.args[0] for call in head.call_args_list], objects)
+        self.assertEqual(store.gets, [])
+        with patch.object(store, "verified_head", side_effect=BundleError("bad checksum")):
+            with self.assertRaisesRegex(BundleError, "bad checksum"):
+                self.update(store, [key(self.voice)])
+        self.assertEqual(store.gets, [])
 
     def test_unready_replacement_and_its_successful_rerun_keep_the_outgoing_browser(self):
         self.bridge_fixture()

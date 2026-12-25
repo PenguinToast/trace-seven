@@ -79,7 +79,11 @@ def bridge_selection(controls, run, candidate, digests):
     # This is a selection hint only. Check the entire record byte for byte below.
     seed = (ORIGIN_RELEASE["digest"] in digests or ready["digest"] == ORIGIN_RELEASE["digest"]
             or registered is not None and b'"/previous/game.js"' in registered)
-    return seed, registered
+    # After selection the workload and intent can both be the candidate.
+    # Registration alone predates uploads. Only the Ready receipt certifies
+    # which immutable manifest a retry can still use for unchanged objects.
+    retry_ready = ready["digest"] if latest["run"] == run else None
+    return seed, registered, retry_ready
 
 
 def encode_manifest(entries):
@@ -156,6 +160,17 @@ def transfer(operation, items, total, label):
             pending.update(pool.submit(operation, item) for item in islice(remaining, len(done)))
 
 
+def verify_object(store, key, item, etag):
+    path = "static/" + key
+    if store.verified_head(path, item["size"], item["sha256"], etag):
+        return
+    # Objects published before explicit PUT checksums have only an ETag.
+    raw = store.get(path, item["size"])
+    verify(raw, item)
+    if fingerprint(raw) != etag:
+        raise BundleError("Unverified media cache validator in the build handoff.")
+
+
 def inspect(store, assets, index, prior_manifests, *, catalog=None):
     if catalog is None:
         catalog = store.catalog()
@@ -173,11 +188,8 @@ def inspect(store, assets, index, prior_manifests, *, catalog=None):
                           "Check media retention before retrying.")
 
     def check(key):
-        raw = store.get("static/" + key, assets[key]["size"])
-        verify(raw, assets[key])
-        if fingerprint(raw) != index[key]["etag"]:
-            raise BundleError("Unverified media cache validator in the build handoff.")
-    print(f"R2 media inventory: {len(assets)-len(missing)} present, {len(readbacks)} full readbacks, "
+        verify_object(store, key, assets[key], index[key]["etag"])
+    print(f"R2 media inventory: {len(assets)-len(missing)} present, {len(readbacks)} checksum checks, "
           f"{len(missing)} missing.", flush=True)
     transfer(check, readbacks, len(readbacks), "readback")
     return sorted(missing)
@@ -209,7 +221,7 @@ def update(store, controls, raw, assets, index, missing, handoff, repo, run, att
         item = assets[key]
         path = "static/" + key
         store.create(path, body, STATIC_MIME[key.rsplit(".", 1)[1]])
-        verify(store.get(path, item["size"]), item)
+        verify_object(store, key, item, index[key]["etag"])
 
     transfer(upload, sources(), len(missing), "upload and readback")
     catalog = store.catalog()
@@ -275,7 +287,7 @@ def main(phase):
         print("Media publication superseded by newer release intent.")
         output("active", "false")
         return
-    seed, registered = selection
+    seed, registered, retry_ready = selection
     pin = ORIGIN_RELEASE["digest"] if seed else None
     if phase == "publish":
         plan = json.loads(planfile.read_text(encoding="utf-8"))
@@ -302,9 +314,13 @@ def main(phase):
             listing = reader.submit(store.catalog)
             raw, assets, index, _, identity = verified_release()
             check_retention(raw)
-            # A marker from an interrupted preparation never certifies the bytes.
-            prior = [previous if d == pin else controls.get(manifest_key(d), MAX_MANIFEST, optional=True)
-                     for d in digests if d != candidate]
+            # Never certify a pending candidate with its own registration.
+            reusable = [d for d in digests if d != candidate]
+            if retry_ready and retry_ready not in reusable:
+                reusable.append(retry_ready)
+            prior = [registered if d == candidate else
+                     previous if d == pin else controls.get(manifest_key(d), MAX_MANIFEST, optional=True)
+                     for d in reusable]
             catalog = listing.result()
         missing = inspect(store, assets, index, [p for p in prior if p is not None], catalog=catalog)
         planfile.write_text(json.dumps({"identity": identity, "missing": missing, "previous": pin}), encoding="utf-8")
