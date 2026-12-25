@@ -216,17 +216,25 @@ impl Seat<'_> {
     }
 
     pub(super) fn unbroken_damage(&self, ice: &Seen) -> i64 {
+        self.unbroken_hit(ice).0
+    }
+
+    /// Damage and new tags from the same ordered subroutine projection.
+    pub(super) fn unbroken_hit(&self, ice: &Seen) -> (i64, i64) {
         let mut sequence = Sequence::new(&self.view.runner);
-        ice.subs
-            .iter()
-            .filter(|row| row.unresolved())
-            .map(|row| sequence.fire(row).damage)
-            .sum::<i64>()
-            + if ice.subs.iter().any(|r| !r.broken) {
-                Self::incomplete_damage(ice)
-            } else {
-                0
+        let mut damage = 0;
+        let mut tags = 0;
+        for row in ice.subs.iter().filter(|row| row.unresolved()) {
+            let hit = sequence.fire(row);
+            damage += hit.damage;
+            if let trace7_rules::observation::row::Passage::Tags(n) = hit.passage {
+                tags += i64::from(n);
             }
+        }
+        if ice.subs.iter().any(|r| !r.broken) {
+            damage += Self::incomplete_damage(ice);
+        }
+        (damage, tags)
     }
 
     /// The current damage has already been applied. Emptying the grip is

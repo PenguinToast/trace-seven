@@ -433,28 +433,51 @@ impl Seat<'_> {
         self.payable_tag_kill(grip, tags, |_, fee| fee <= cash)
     }
 
+    /// A survivable encounter can still turn on a lethal next-turn
+    /// operation. Check the public conditions and basic recovery time.
+    /// This is a possible reply, with no inference about hidden HQ.
+    pub(in crate::runner) fn exposed_tag_hit(
+        &self,
+        grip: i64,
+        clicks: i64,
+        credits: i64,
+        extra: i64,
+    ) -> bool {
+        let r = &self.view.runner;
+        let tags = r.tags + extra;
+        if !r.tagged_with(tags)
+            || self.view.corp.deck == 0
+            || (!r.tagged_with(0) && self.clicks_to_clear_tags(tags, credits.max(0)) <= clicks)
+        {
+            return false;
+        }
+        let cash = self.view.corp.credits + self.start_income();
+        self.payable_tag_kill(grip, tags, |id, fee| {
+            let spare = 3 - i64::from(trace7_rules::printed_play_clicks(id));
+            spare >= 0 && fee <= cash + spare
+        })
+    }
+
     fn payable_tag_kill(
         &self,
         grip: i64,
         tags: i64,
         payable: impl Fn(PrintId, i64) -> bool,
     ) -> bool {
-        if self.flatline_blocked() || self.opponent.is_none() {
+        let list = if self.corp() { self.own } else { self.opponent };
+        if self.flatline_blocked() || list.is_none() {
             return false;
         }
-        self.memory
-            .knowledge
-            .tag_finishers(self.opponent)
-            .any(|id| {
-                if id.card().kind != Kind::Operation {
-                    return false;
-                }
-                let Some(d) = definition(id) else {
-                    return false;
-                };
-                self.tag_attack(id, d, tags) > grip
-                    && payable(id, i64::from(id.card().cost.unwrap_or_default()))
-            })
+        self.memory.knowledge.tag_finishers(list).any(|id| {
+            if id.card().kind != Kind::Operation {
+                return false;
+            }
+            let Some(d) = definition(id) else {
+                return false;
+            };
+            self.tag_attack(id, d, tags) > grip
+                && payable(id, i64::from(id.card().cost.unwrap_or_default()))
+        })
     }
 
     /// Copies that could be in HQ after the mandatory draw. A card

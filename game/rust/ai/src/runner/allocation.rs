@@ -167,7 +167,7 @@ struct Budget<'a> {
 }
 
 impl<'a> Budget<'a> {
-    fn options(&self, seat: &Seat<'_>, ice: &Seen) -> Vec<Purchase> {
+    fn options(&self, seat: &Seat<'_>, ice: &Seen, cash: i64) -> Vec<Purchase> {
         let mut out = Vec::new();
         let strength = seat.encounter_strength(ice);
         let n = if !ice.suppressed
@@ -200,9 +200,13 @@ impl<'a> Budget<'a> {
         let mut options = Assist::options(ice, rows, &self.aids, seat);
         // Destroying the ice replaces all its rows. Only reductions may
         // precede it. Debit each single-use source in the same finite pool.
+        let exposure =
+            |grip, tags, fee| seat.exposed_tag_hit(grip, self.pool.clicks, cash - fee, tags);
         for (i, aid) in self.aids.iter().enumerate() {
             let Some(source) = aid.trash() else { continue };
-            if seat.ice_threat(ice) < 75 && seat.unbroken_damage(ice) <= self.pool.grip {
+            let (damage, added) = seat.unbroken_hit(ice);
+            let indirect = seat.ice_threat(ice) < 75 && damage <= self.pool.grip;
+            if indirect && !exposure(self.pool.grip - damage, added, 0) {
                 continue;
             }
             for option in &options {
@@ -216,7 +220,7 @@ impl<'a> Budget<'a> {
                     else {
                         continue;
                     };
-                    if last == Some(tags) {
+                    if last == Some(tags) || indirect && exposure(self.pool.grip, tags, fee) {
                         continue;
                     }
                     last = Some(tags);
@@ -704,7 +708,13 @@ impl Seat<'_> {
             if exposed.as_ref().is_some_and(|p| self.breaks_needed(p) == 0) {
                 continue;
             }
-            let mut options = budget.options(self, exposed.as_ref().unwrap_or(ice));
+            let mut options = budget.options(
+                self,
+                exposed.as_ref().unwrap_or(ice),
+                available
+                    .unwrap_or(self.view.runner.credits)
+                    .min(self.view.runner.credits),
+            );
             if options.is_empty() {
                 continue;
             }

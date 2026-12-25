@@ -416,6 +416,43 @@ fn combine_two_expendable_sources_to_remove_a_stop_without_a_breaker() {
 }
 
 #[test]
+fn remove_tag_and_damage_ice_when_the_follow_up_is_lethal() {
+    for finisher in [true, false] {
+        let mut p = remote(
+            &["unsmiling_tsarevna"],
+            json!(["devil_charm", "arruaceiras_crew"]),
+            4,
+        );
+        p.game.runner.clicks = 1;
+        p.game.runner.hand.truncate(3);
+        p.opponent = List::from([
+            (id("unsmiling_tsarevna").unwrap(), 1),
+            (id("offworld_office").unwrap(), 1),
+            (id("hedge_fund").unwrap(), 8),
+        ]);
+        if finisher {
+            let hit = id("end_of_the_line").unwrap();
+            p.game.corp.deck[0].id = hit;
+            p.opponent.insert(hit, 1);
+            p.opponent.insert(id("hedge_fund").unwrap(), 7);
+        }
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let ice = &s.server("remote1").ice[0];
+        let pay = s
+            .allocate_route(std::iter::once(ice), 3, Some(4), 0)
+            .and_then(|plan| plan.layer(ice).flatten());
+        assert_eq!(pay.is_some_and(|p| p.trash.is_some()), finisher);
+        if finisher {
+            attack(&mut p, "remote1");
+            assert_eq!(p.game.runner.points, 2);
+            assert_eq!(p.game.runner.tags, 0);
+            assert_eq!(p.game.runner.hand.len(), 3);
+        }
+    }
+}
+
+#[test]
 fn draw_for_removal_before_selling_counters_when_the_steal_needs_a_click() {
     let mut p = access_position(json!({
         "runner":{"credits":5,"tags":1,"hand":vec!["deep_dive";3],"deck":["devil_charm"]},

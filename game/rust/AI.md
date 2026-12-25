@@ -125,6 +125,16 @@ score races can justify that risk. A follow-up attack after a steal
 also respects a selected tag defense if every remaining click is
 needed and even one tag would enable a lethal reply.
 
+The [allocator](ai/src/runner/allocation.rs) also considers removing
+ice whose ordered rows leave the Runner alive but exposed. It compares
+letting the rows fire with paying for the removal, including any tags
+the removal gives. Both seats use the [operation forecast](ai/src/runner/danger/response.rs)
+with the Corp list available to that seat, start-of-turn income and
+spare clicks for credits. This filter checks basic tag clearance at
+the quoted layer. It treats an unseen operation as possible and does
+not search every way of recovering after the breach. The encounter
+rechecks the offer against the actual grip and remaining clicks.
+
 Check both directions when a Runner repeatedly starts and abandons a
 run. Before launch, including an urgent asset removal, check whether
 the bank and remaining clicks can cover a
