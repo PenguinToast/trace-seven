@@ -32,7 +32,123 @@ fn ice_tax(p: &Seen) -> Option<i64> {
         }
     })
 }
+fn denial_rank(burden: i64, denies: bool, prize: f64, win: f64) -> i64 {
+    44 + 4 * burden.min(5) + 8 * i64::from(denies) + (26. * prize + 24. * win).round() as i64
+}
+
 impl Seat<'_> {
+    /// A global tax competes with a local upgrade at the threatened
+    /// room. Count the best protected prize once. A current can also
+    /// give installed ice a stop under its own variable-row formula.
+    pub(super) fn current_denial(&self, a: &Offer, price: i64) -> Option<i64> {
+        let id = a.id?;
+        if !self.shared_hard_policy()
+            || !id.card().has_subtype("current")
+            || self.view.corp.active_current.is_some()
+        {
+            return None;
+        }
+        let bank = self.credits - price;
+        if bank < 0 || price > 0 && self.breaks_reserve(bank, None) {
+            return None;
+        }
+        let mut v = self.view.clone();
+        v.corp.active_current = Some(id);
+        v.runner.active_current = None;
+        v.corp.other.push(Seen {
+            id: Some(id),
+            ..Default::default()
+        });
+        let next = Seat {
+            view: &v,
+            credits: bank,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let source = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref());
+        // A granted current uses no action. A normal play can cost
+        // the last click needed to pay for defense and advancement.
+        let due = (a.kind == "play")
+            .then(|| {
+                self.view.servers.iter().find(|s| {
+                    s.root
+                        .iter()
+                        .any(|p| agenda(p) && self.needs_score_credit(s, p))
+                })
+            })
+            .flatten();
+        let mut best = None;
+        for site in &self.view.servers {
+            let draws = self.installed_accesses(&site.id) as usize;
+            let (prize, win) = match site.id.as_str() {
+                "hq" => self.hq_risk(source, draws),
+                "rd" => self.rd_risk(draws).unwrap_or_default(),
+                _ => {
+                    if let Some(p) = site.root.iter().find(|p| agenda(*p)) {
+                        let pts = printed(p)?.points.unwrap_or_default();
+                        (
+                            1.,
+                            if near_win(&self.view.runner, i64::from(pts)) {
+                                1.
+                            } else {
+                                0.
+                            },
+                        )
+                    } else {
+                        continue;
+                    }
+                }
+            };
+            if prize <= 0. {
+                continue;
+            }
+            let before = self.guard(site, self.credits);
+            if before.stop {
+                continue;
+            }
+            let mut room = site.clone();
+            // Rezzed rows are normally authoritative. Only replace them
+            // when changing the current actually adds an end-the-run row.
+            for p in &mut room.ice {
+                let mut probe = p.clone();
+                probe.rezzed = false;
+                probe.subs.clear();
+                let old = self
+                    .forecast_stop_rows(&probe, site)
+                    .map_or(0, |q| q.subs.len());
+                if let Some(q) = next.forecast_stop_rows(&probe, site)
+                    && q.subs.len() > old
+                {
+                    p.subs = q.subs;
+                }
+            }
+            let guard = next.guard(&room, bank);
+            let tax = self.steal_taxes(site);
+            let extra = next.steal_taxes(&room).pool - tax.pool;
+            let spare = 3 - tax.clicks;
+            if spare < 0 {
+                continue;
+            }
+            let cash = self.contest_bank(spare) + self.run_funding(site) - tax.pool;
+            if cash < before.toll {
+                continue;
+            }
+            let burden = extra + guard.toll - before.toll;
+            if guard.stop || burden > 0 {
+                let denies = guard.stop || cash < extra + guard.toll;
+                if let Some(scoring) = due
+                    && !(denies && (win > 0. || site.id == scoring.id))
+                {
+                    continue;
+                }
+                let value = denial_rank(if guard.stop { 5 } else { burden }, denies, prize, win);
+                best = Some(best.unwrap_or(0_i64).max(value));
+            }
+        }
+        best.or_else(|| due.map(|_| 0))
+    }
+
     /// A success hit taxes repeated central breaches. A bid to stop
     /// the run is worth more behind paid layers that must be crossed again.
     /// The install caller has already checked duplicate and unique copies.
@@ -116,11 +232,7 @@ impl Seat<'_> {
                 denies = true;
                 burden += (guard.toll + 1).min(4);
             }
-            return Some(
-                44 + 4 * burden.min(5)
-                    + 8 * i64::from(denies)
-                    + (26. * prize + 24. * win).round() as i64,
-            );
+            return Some(denial_rank(burden, denies, prize, win));
         }
         let tax = if bid {
             guard.tax.min(6.) as i64

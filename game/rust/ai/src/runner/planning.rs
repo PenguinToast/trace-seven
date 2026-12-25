@@ -817,7 +817,7 @@ impl Seat<'_> {
             spare -= a.click_cost.max(1);
             initial = index;
         }
-        if spare < 0 {
+        if spare < 0 && !v.offers.iter().any(|a| offered_click_gain(a).is_some()) {
             return None;
         }
         let credit = v

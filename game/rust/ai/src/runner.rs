@@ -48,6 +48,24 @@ struct BreachEstimate {
     operation: i64,
 }
 
+/// Quote one legal activation. A charged source can enter this turn's
+/// funding plan only while the action is on the menu. Its printed
+/// payout alone does not establish that it has the counters.
+fn offered_click_gain(a: &Offer) -> Option<i64> {
+    if a.kind != "ability" || a.early_answer || a.secondary || a.play_warning {
+        return None;
+    }
+    let ability = a.direct_ability()?;
+    match (ability.cost, ability.effects()) {
+        (Cost::ClickAndTrash(_) | Cost::ClickPower(1..), [Effect::GainClicks(n)])
+            if i64::from(*n) > a.click_cost.max(1) =>
+        {
+            Some(i64::from(*n))
+        }
+        _ => None,
+    }
+}
+
 fn infection(d: &Definition, ice: &Seen) -> Option<i64> {
     if ice.counters.virus > 0 {
         return None;
@@ -3112,6 +3130,11 @@ impl Seat<'_> {
         let Some(ability) = action.direct_ability() else {
             return 0;
         };
+        // A reusable engine can refill after this payout. Hold single-use
+        // sources for a plan that can make use of the extra click.
+        if matches!(ability.cost, Cost::ClickPower(_)) && offered_click_gain(action).is_some() {
+            return 110;
+        }
         if let Cost::Power(n) = ability.cost
             && n > 0
             && self.opponent.is_some()

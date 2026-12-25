@@ -503,6 +503,21 @@ impl Seat<'_> {
         }
     }
 
+    /// Even one lost earning click leaves the scoring turn short after
+    /// defending the agenda at its full projected rez cost.
+    fn needs_score_credit(&self, s: &Server, p: &Seen) -> bool {
+        if self.opponent.is_none() || self.view.corp.deck == 0 || self.clicks <= 0 || p.cannot_score
+        {
+            return false;
+        }
+        let remaining = left(p);
+        let actions = schedule::Advances::finishing(remaining, self.delayed_advances()).actions;
+        let bank = self.credits + self.clicks - self.guard(s, i64::MAX / 2).paid;
+        let earning = self.start_income();
+        let need = (actions - (3 - actions) - earning).max(0);
+        remaining > 0 && actions <= 3 && bank == need
+    }
+
     fn credit_priority(&self) -> i64 {
         let hard = self.level == ARCHITECT;
         let ceiling = if hard { 14 } else { 9 };
@@ -512,20 +527,8 @@ impl Seat<'_> {
         for s in &self.view.servers {
             let local = s.ice.iter().map(defense::fee).sum::<i64>();
             if let Some(p) = s.root.iter().find(|p| agenda(*p)) {
-                if self.opponent.is_some()
-                    && self.view.corp.deck > 0
-                    && self.clicks > 0
-                    && !p.cannot_score
-                {
-                    let remaining = left(p);
-                    let actions =
-                        schedule::Advances::finishing(remaining, self.delayed_advances()).actions;
-                    let bank = self.credits + self.clicks - self.guard(s, i64::MAX / 2).paid;
-                    let earning = self.start_income();
-                    let need = (actions - (3 - actions) - earning).max(0);
-                    if remaining > 0 && actions <= 3 && bank == need {
-                        return 81;
-                    }
+                if self.needs_score_credit(s, p) {
+                    return 81;
                 }
                 if self.credits < local {
                     return 72;
@@ -1774,6 +1777,9 @@ impl Seat<'_> {
                     && self.credits - cost(action) >= self.trace_boost_needed(i64::from(trace.base))
                 {
                     return 99;
+                }
+                if let Some(value) = self.current_denial(action, cost(action)) {
+                    return value;
                 }
                 // A Current can take a click from the first basic run
                 // each turn. Event runs still get through, so keep the

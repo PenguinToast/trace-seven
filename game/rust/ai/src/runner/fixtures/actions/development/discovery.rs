@@ -61,6 +61,36 @@ fn gain_a_click_and_cash_out_before_installing_both_required_classes() {
 }
 
 #[test]
+fn a_charged_program_supplies_the_missing_steal_click_only_once() {
+    let mut p = scoring(
+        json!({
+            "clicks":1, "runner":{"credits":2},
+            "rig":[{"id":"upya","counters":{"power":2}}],
+            "servers":[{"id":"remote1","root":["ikawah_project"]}]
+        }),
+        json!({"ikawah_project":3}),
+    );
+    assert!(inspect(&p, |s| s.winning_run().is_none()));
+    p.game.rig[0].power = 6;
+    inspect(&p, |s| {
+        let action = &s.view.offers[s.winning_run().unwrap()];
+        assert_eq!(action.id, Some(print("upya")));
+        assert!(s.runner_click(action) > 0);
+        assert!(
+            s.earn(crate::runner::planning::Spend {
+                clicks: 3,
+                ..Default::default()
+            })
+            .is_none()
+        );
+    });
+    assert_eq!(step(&mut p).id, Some(print("upya")));
+    assert_eq!(p.game.rig[0].power, 3);
+    assert_eq!(p.game.runner.clicks, 2);
+    finish(p);
+}
+
+#[test]
 fn draw_and_income_satisfy_both_the_barrier_and_the_steal() {
     let p = scoring(
         json!({

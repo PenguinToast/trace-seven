@@ -222,14 +222,23 @@ impl Seat<'_> {
                         && !a.unselect
                         && printed(*a).is_some_and(|c| c.has_subtype("current"))
                 })
+                .filter(|(_, a)| {
+                    !self.shared_hard_policy()
+                        || self.view.corp.active_current != a.id
+                        || printed(*a).is_some_and(|c| c.cost == Some(0))
+                })
                 .max_by_key(|(_, a)| {
-                    rules(*a).is_some_and(|d| {
+                    let fee = printed(*a).and_then(|c| c.cost).map_or(0, i64::from);
+                    let current = self.current_denial(a, fee).unwrap_or_default();
+                    let clicks = rules(*a).is_some_and(|d| {
                         d.modifiers
                             .iter()
                             .any(|m| matches!(m, Modifier::FirstBasicRunClicks(1..)))
-                    })
+                    });
+                    current.max(if clicks { 72 } else { 0 })
                 })
-                .map(|(i, _)| i);
+                .map(|(i, _)| i)
+                .or_else(|| menu.iter().position(|a| a.answer == Some(false)));
         }
         if matches!(d.order_rule, Some(Rule::PlayFromDeck { .. })) {
             return menu

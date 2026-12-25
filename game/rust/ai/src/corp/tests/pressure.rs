@@ -28,3 +28,77 @@ fn the_last_listed_copy_of_hq_multiaccess_closes_a_staging_window() {
     }
     assert!(!commits(&t));
 }
+
+#[test]
+fn protect_the_live_prize_by_turning_on_a_conditional_stop() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 8;
+    t.game.corp.clicks = 1;
+    t.game.runner.credits = 6;
+    t.game.runner.points = t.game.goal - 2;
+    t.add("project_beale");
+    let source = t.add("reboot_lag_time");
+    // No tax and no installed defense to strengthen.
+    assert_ne!(t.pick().card, t.handle(source));
+    t.live("reboot_news_hound", "hq");
+    let stops = |t: &Office| {
+        let v = t.observe();
+        let x = crate::Seat::new(&v, &t.memory, t.context());
+        x.guard(x.server("hq"), x.credits).stop
+    };
+    assert!(!stops(&t));
+    assert_eq!(t.pick().card, t.handle(source));
+    t.act();
+    assert!(stops(&t));
+}
+
+#[test]
+fn decline_to_pay_for_a_second_copy_of_an_active_current_after_scoring() {
+    let mut t = Office::standard();
+    t.identity("new_angeles_sol_your_news");
+    let first = t.add("enhanced_login_protocol");
+    t.choose(|a| a.kind == "play" && a.id == trace7_rules::id("enhanced_login_protocol").ok());
+    t.settle();
+    let duplicate = t.add("enhanced_login_protocol");
+    let target = t.put("hostile_takeover", "new");
+    t.game.piece_mut(target).unwrap().advancement = 2;
+    t.apply(trace7_rules::Action::Score(target));
+    t.settle();
+    assert!(t.in_hq(duplicate));
+    assert_eq!(t.game.current(trace7_rules::Side::Corp).unwrap().uid, first);
+}
+
+#[test]
+fn a_global_steal_tax_can_burden_an_approachable_room() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 8;
+    t.game.corp.clicks = 1;
+    t.game.runner.credits = 0;
+    t.game.runner.points = t.game.goal - 2;
+    t.add("project_beale");
+    let source = t.add("reboot_predictive_algorithm");
+    assert_eq!(t.pick().card, t.handle(source));
+    t.act();
+    let v = t.observe();
+    let x = crate::Seat::new(&v, &t.memory, t.context());
+    assert_eq!(x.steal_taxes(x.server("hq")).pool, 3);
+}
+
+#[test]
+fn reserve_the_last_earning_clicks_for_defense_and_next_turns_advancement() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 9;
+    t.game.corp.clicks = 2;
+    t.game.runner.credits = 6;
+    let wall = t.put("tollbooth", "new");
+    t.put("reboot_astroscript_pilot_program", &t.site(wall));
+    t.add("project_beale");
+    t.live("reboot_news_hound", "hq");
+    let current = t.add("reboot_predictive_algorithm");
+    // Nine plus both remaining clicks pays eight for the wall and
+    // three for advancement. The current helps a different lane.
+    assert_eq!(t.pick().kind, "credit");
+    t.game.runner.points = t.game.goal - 2;
+    // That same undefended HQ can now lose the game immediately.
+    assert_eq!(t.pick().card, t.handle(current));
+}

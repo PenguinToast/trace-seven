@@ -43,6 +43,12 @@ known inputs and ask the [play evaluator](rules/src/play.rs) again. It
 distinguishes a failed prerequisite from one that depends on private
 information. Only a legal offer on the current board authorizes a move.
 
+The Runner's [funding search](ai/src/runner/planning/earn.rs) accepts
+a net gain of clicks from a charged ability or a self-trashing one.
+Count each offered activation at most once. The printed payout on a
+charged card cannot prove that it has enough counters or that its
+once-per-turn ability is still available. Recheck after using it.
+
 Use the card's [resource instructions](cards/src/economy.rs),
 [access terms](cards/src/combat/access.rs) and [ice rules](cards/src/ice.rs)
 to price the result. For example, to forecast credits from cards added to
@@ -549,6 +555,17 @@ includes eligible funding and consequences from the actual trigger queue.
 Shared accounts can pay for multiple layers only while credits remain.
 The forecast values publicly announced mission or Heist targets alongside
 the risks of access and theft.
+
+For a [defensive Current](ai/src/corp/upgrade.rs), compare the same
+rooms before and after paying. Recompute variable ice stops and the
+global steal cost from the card rules. Rank the strongest threatened
+prize with the same estimate used for a local upgrade. A normal play
+also costs an earning click. If every remaining click is needed to
+defend and advance an installed agenda, favor the credit unless the
+Current prevents a possible winning theft or protects that agenda.
+An opportunity to play a Current after scoring costs no normal action.
+This estimate covers visible routes and the next scoring turn. It can
+miss replacement effects and ways the Runner can add funds or tools.
 
 Both pilots use the [run instruction](cards/src/run.rs) and the number of
 encounters so far. Passing unrezzed ice consumes no encounter. When a bypass

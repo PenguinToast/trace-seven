@@ -140,11 +140,11 @@ impl Seat<'_> {
         if let Some(income) = self.paid_draw(a) {
             return Some((Supply::Ability(income), uses));
         }
+        if let Some(clicks) = offered_click_gain(a) {
+            return Some((Supply::ClickGain(clicks), 1));
+        }
         let balance = source.counters.credit;
         match (ability.cost, ability.effects()) {
-            (Cost::ClickAndTrash(_), [Effect::GainClicks(n)]) => {
-                Some((Supply::ClickGain(i64::from(*n)), 1))
-            }
             (Cost::Click(_), [Effect::TakeAll]) => Some((Supply::Withdrawal(balance), balance)),
             (Cost::Click(_), [Effect::Take(n)]) => {
                 let amount = i64::from(*n);
