@@ -258,9 +258,7 @@ pub(super) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[
                 on(Event::Played, Effect::Gain(8)),
-                when(Event::Played, |_| {
-                    Decision::Apply(|g| g.gain(Side::Runner, 2))
-                }),
+                crate::economy::Income::Joint { corp: 0, runner: 2 }.on_play(),
             ],
             ..Definition::EMPTY
         },

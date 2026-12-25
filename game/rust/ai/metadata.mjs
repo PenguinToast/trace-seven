@@ -86,7 +86,7 @@ const index = references(rows)
 function review(r, ts, kind) {
   if (r.error) return [r.error]
   const probes = new Set(r.probes)
-  const unpreviewed = t => t.resolve && !t.preview.length && !t.income && !t.impact && !t.start_loss
+  const unpreviewed = t => t.resolve && !t.preview.length && !t.income && !t.impact && !t.start_loss && !t.tag_payoff
     && !(t.choice?.yes && t.choice?.no)
   const opaque = r.triggers.filter(unpreviewed)
   return Object.entries({

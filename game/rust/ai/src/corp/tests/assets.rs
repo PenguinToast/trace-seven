@@ -330,3 +330,83 @@ fn avoid_an_operation_when_the_runner_can_grant_no_effect() {
         assert_eq!(!t.game.rig.is_empty(), rig);
     }
 }
+
+#[test]
+fn price_the_whole_exposed_resource_row_and_the_runners_veto() {
+    for (publicity, resources) in [(0, true), (1, true), (1, false)] {
+        let mut t = Office::new();
+        t.game.bad_pub = publicity;
+        t.game.runner.tags = 1;
+        t.game.corp.credits = 5;
+        if resources {
+            t.rig("professional_contacts");
+            t.rig("kati_jones");
+        }
+        let op = t.add("the_all_seeing_i");
+        let key = t.handle(op);
+        if publicity == 0 {
+            assert_eq!(t.step().card, key);
+            t.settle();
+            assert!(t.game.rig.is_empty());
+        } else {
+            if !resources {
+                assert_ne!(t.pick().card, key);
+            }
+            t.choose(|a| a.kind == "play" && a.card == key);
+            let v = t.observe();
+            assert_eq!(v.side, Runner);
+            let i = crate::choose(&v, crate::ARCHITECT).unwrap();
+            assert_eq!(v.offers[i].answer, Some(resources));
+            let command = t.game.actions()[i].clone();
+            t.apply(command);
+            t.settle();
+            assert_eq!(t.game.bad_pub, if resources { 0 } else { 1 });
+            assert_eq!(!t.game.rig.is_empty(), resources);
+        }
+    }
+}
+
+#[test]
+fn spend_the_double_only_for_live_rez_savings_and_select_the_expensive_ice() {
+    let mut t = Office::new();
+    t.game.corp.credits = 5;
+    let op = t.add("shoot_the_moon");
+    let cheap = t.put("ice_wall", "hq");
+    let hq = t.put("tollbooth", "hq");
+    let rd = t.put("tollbooth", "rd");
+    let key = t.handle(op);
+    assert_ne!(t.pick().card, key);
+    t.game.runner.tags = 2;
+    assert_eq!(t.step().card, key);
+    t.settle();
+    assert!(!t.game.piece(cheap).unwrap().rezzed);
+    assert!(t.game.piece(hq).unwrap().rezzed);
+    assert!(t.game.piece(rd).unwrap().rezzed);
+    assert_eq!(t.game.corp.credits, 2);
+}
+
+#[test]
+fn preserve_a_live_tag_payoff_over_a_marginal_operation() {
+    for name in ["the_all_seeing_i", "shoot_the_moon"] {
+        let mut t = Office::new();
+        t.game.corp.credits = 5;
+        t.game.runner.tags = 2;
+        t.put("tollbooth", "hq");
+        t.put("tollbooth", "rd");
+        t.rig("professional_contacts");
+        t.rig("kati_jones");
+        for filler in [
+            "project_beale",
+            "project_atlas",
+            "hedge_fund",
+            "beanstalk_royalties",
+            "scorched_earth",
+        ] {
+            t.add(filler);
+        }
+        let op = t.add(name);
+        t.game.phase = Phase::Discard;
+        t.game.corp.clicks = 0;
+        assert_ne!(t.pick().card, t.handle(op));
+    }
+}

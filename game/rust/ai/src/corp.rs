@@ -927,6 +927,8 @@ impl Seat<'_> {
     fn development_rank(&self, a: &Offer) -> i64 {
         if !legal(a) {
             0
+        } else if let Some(rank) = self.joint_income_rank(a) {
+            rank
         } else if a.kind == "rez" {
             // A combined action menu must preserve the same timing,
             // funding and duplicate checks as a standalone paid window.
@@ -1529,6 +1531,12 @@ impl Seat<'_> {
     }
 
     pub(super) fn corp_play(&self, action: &Offer, face: &Card, d: &Definition) -> i64 {
+        if let Some(rank) = self.joint_income_rank(action) {
+            return rank;
+        }
+        if let Some(value) = self.tagged_board_value(d, cost(action), action.click_cost.max(1)) {
+            return value;
+        }
         if let Some((publicity, removal)) = self.publicity_or_displacement(d) {
             return publicity.min(removal).min(85);
         }

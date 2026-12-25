@@ -832,6 +832,7 @@ enum TriggerCallback {
     Conditional(fn(reactions::ChoiceFacts) -> Option<behavior::Choice>),
     Queue(behavior::BuildSteps),
     OnFace(u8, behavior::BuildSteps),
+    TagPayoff(combat::TagPayoff),
     Combat(combat::Instruction),
     Access(combat::Access),
     RunnerStartLoss(u8, behavior::Handler),
@@ -1040,6 +1041,7 @@ impl Definition {
             }
             TriggerCallback::OnFace(..) => behavior::Decision::Done,
             TriggerCallback::Queue(steps) => behavior::Decision::Queue(steps),
+            TriggerCallback::TagPayoff(rule) => rule.decision(ctx),
             TriggerCallback::Combat(instruction) => instruction.decision(ctx),
             TriggerCallback::Ice(rule) => behavior::Decision::Ice(rule),
             TriggerCallback::Access(instruction) => instruction.decision(ctx),

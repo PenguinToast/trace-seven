@@ -794,15 +794,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "shoot_the_moon",
         &Definition {
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| {
-                    let count = g.context().stats.effective_tags;
-                    if count == 0 {
-                        return Ok(());
-                    }
-                    g.queue(&[Effect::RequireRezIce(count)])
-                })
-            })],
+            triggers: &[crate::combat::TagPayoff::RezIcePerTag.played()],
             ..Definition::EMPTY
         },
     ),
@@ -867,21 +859,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "the_all_seeing_i",
         &Definition {
             requires: &[Condition::RunnerTagged],
-            triggers: &[when(Event::Played, |ctx| {
-                use crate::behavior::{Actions, Branch, Choice, Label as Answer, Prompt};
-                let trash = |g: &mut dyn Actions| g.trash_resource_subtypes(&[]);
-                if ctx.stats.bad_pub == 0 {
-                    return Decision::Apply(trash);
-                }
-                Decision::Choose(Choice {
-                    side: Side::Runner,
-                    prompt: Prompt::Message(Key("Remove 1 bad publicity?")),
-                    yes: Branch::new(Answer::Optional, |g| {
-                        g.queue(&[Effect::RemoveBadPublicity(1)])
-                    }),
-                    no: Branch::new(Answer::Optional, trash),
-                })
-            })],
+            triggers: &[crate::combat::TagPayoff::ResourcesOrPublicity.played()],
             ..Definition::EMPTY
         },
     ),
@@ -1519,12 +1497,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "medical_research_fundraiser",
         &Definition {
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| {
-                    g.gain(Side::Corp, 8)?;
-                    g.gain(Side::Runner, 3)
-                })
-            })],
+            triggers: &[Income::Joint { corp: 8, runner: 3 }.on_play()],
             ..Definition::EMPTY
         },
     ),

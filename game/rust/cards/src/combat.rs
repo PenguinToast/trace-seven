@@ -375,3 +375,52 @@ pub fn damage_bonus(kind: Damage, scored: impl Iterator<Item = trace7_catalog::P
         })
         .sum()
 }
+
+/// Operations whose tag payoff depends on the installed board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TagPayoff {
+    ResourcesOrPublicity,
+    RezIcePerTag,
+}
+
+impl TagPayoff {
+    pub(crate) const fn played(self) -> Trigger {
+        Trigger::bound(Event::Played, crate::TriggerCallback::TagPayoff(self))
+    }
+
+    pub(crate) fn decision(self, ctx: &Context) -> Decision {
+        match self {
+            Self::ResourcesOrPublicity => {
+                use crate::ability::Text::Key;
+                let trash = |g: &mut dyn Actions| g.trash_resource_subtypes(&[]);
+                if ctx.stats.bad_pub == 0 {
+                    return Decision::Apply(trash);
+                }
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Key("Remove 1 bad publicity?")),
+                    yes: Branch::new(Label::Optional, |g| {
+                        g.queue(&[Effect::RemoveBadPublicity(1)])
+                    }),
+                    no: Branch::new(Label::Optional, trash),
+                })
+            }
+            Self::RezIcePerTag => Decision::Apply(|g| {
+                let count = g.context().stats.effective_tags;
+                if count == 0 {
+                    return Ok(());
+                }
+                g.queue(&[Effect::RequireRezIce(count)])
+            }),
+        }
+    }
+}
+
+impl Definition {
+    pub fn tag_payoff(&self) -> Option<TagPayoff> {
+        match self.binding(Event::Played)? {
+            crate::TriggerCallback::TagPayoff(payoff) => Some(payoff),
+            _ => None,
+        }
+    }
+}

@@ -105,6 +105,46 @@ impl Seat<'_> {
         }
     }
 
+    /// Account for both wallets at the next contest. Use only visible
+    /// prizes and the same public tools and recovery clicks as staging.
+    pub(super) fn joint_income_rank(&self, a: &Offer) -> Option<i64> {
+        if !self.shared_hard_policy() || a.kind != "play" || a.server.is_some() {
+            return None;
+        }
+        let d = rules(a)?;
+        let grant = d.play_income().find_map(|p| match p {
+            trace7_rules::cards::economy::Income::Joint { runner, .. } => Some(i64::from(runner)),
+            _ => None,
+        })?;
+        let net = self.operation_income(a, d).credits - cost(a);
+        let mut v = self.view.clone();
+        v.runner.credits += grant;
+        v.corp.credits = self.credits + net;
+        let next = Seat {
+            view: &v,
+            credits: v.corp.credits,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let prizes = self.hand.iter().map(|p| (self.server("hq"), p)).chain(
+            self.view
+                .servers
+                .iter()
+                .flat_map(|s| s.root.iter().map(move |p| (s, p))),
+        );
+        for (site, prize) in prizes {
+            let Some(id) = prize.id else { continue };
+            if crate::prizes::prize(id, false).is_some_and(|n| near_win(&v.runner, n as i64))
+                && !self.can_contest(site, id, self.guard(site, self.credits), true)
+                && next.can_contest(site, id, next.guard(site, next.credits), true)
+            {
+                return Some(0);
+            }
+        }
+        Some(self.net_income_priority(net) - grant)
+    }
+
     fn can_contest(&self, site: &Server, id: PrintId, wall: Guard, race: bool) -> bool {
         let Some(text) = definition(id) else {
             return false;

@@ -262,6 +262,17 @@ impl Seat<'_> {
         {
             return 0;
         }
+        if let Some(value) = definition(id).and_then(|d| {
+            self.tagged_board_value(
+                d,
+                i64::from(face.cost.unwrap_or_default()),
+                i64::from(trace7_rules::printed_play_clicks(id)),
+            )
+        }) {
+            // A tag may disappear before the next play. Preserve a
+            // strong current payoff but never at the price of an agenda.
+            return self.print_preservation(id).max(value);
+        }
         self.print_preservation(id)
     }
 

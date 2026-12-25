@@ -63,6 +63,7 @@ fn trigger(print: PrintId, d: &Definition, event: Event) -> Value {
         "event":name(event), "contextual":contextual,"resolve":callbacks,
         "steps":steps.iter().map(name).collect::<Vec<_>>(),
         "preview":terms, "choice":choice,
+        "tag_payoff":d.tag_payoff().filter(|_| event == Event::Played).map(name),
         "start_loss":d.runner_start_loss(event),
         "income":d.income_on(event).next().is_some(), "impact":impact.map(name),
     })

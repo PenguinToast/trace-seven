@@ -101,6 +101,10 @@ impl Debit {
 /// same values, including the title of any newly created events.
 #[derive(Clone, Copy, Debug)]
 pub enum Income {
+    Joint {
+        corp: i16,
+        runner: i16,
+    },
     Debit(Debit),
     Draw(RunnerDraw),
     Variable(CreditRule),
@@ -148,6 +152,12 @@ impl Income {
                     Some(payment) => g.queue(&[draw, payment]),
                     None => g.queue(&[draw]),
                 }
+            }
+            Self::Joint { corp, runner } => {
+                if corp > 0 {
+                    g.gain(Side::Corp, corp)?;
+                }
+                g.gain(Side::Runner, runner)
             }
             Self::Debit(rule) => {
                 let stats = g.context().stats;
@@ -524,6 +534,10 @@ impl Definition {
                     Income::Variable(rule) => {
                         out.credits += rule.base();
                         out.variable = Some(rule);
+                    }
+                    Income::Joint { corp, .. } => {
+                        out.credits += i64::from(corp);
+                        out.follow_up = FollowUp::Other;
                     }
                     Income::Debit(_)
                     | Income::TurnStart(_)

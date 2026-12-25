@@ -102,3 +102,26 @@ fn reserve_the_last_earning_clicks_for_defense_and_next_turns_advancement() {
     // That same undefended HQ can now lose the game immediately.
     assert_eq!(t.pick().card, t.handle(current));
 }
+
+#[test]
+fn take_shared_income_unless_it_unlocks_a_winning_theft() {
+    for (operation, grant) in [
+        ("medical_research_fundraiser", 3),
+        ("reboot_medical_research_fundraiser", 2),
+    ] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 3;
+        t.game.corp.clicks = 1;
+        t.game.runner.credits = 0;
+        t.game.runner.points = t.game.goal - 2;
+        t.add("napd_contract");
+        let op = t.add(operation);
+        // The Runner can earn only three credits and still run HQ.
+        assert_ne!(t.pick().card, t.handle(op));
+        t.game.runner.points = 0;
+        assert_eq!(t.pick().card, t.handle(op));
+        t.act();
+        assert_eq!(t.game.corp.credits, 8);
+        assert_eq!(t.game.runner.credits, grant);
+    }
+}

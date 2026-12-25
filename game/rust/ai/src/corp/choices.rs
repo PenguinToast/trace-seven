@@ -4,6 +4,59 @@ use super::*;
 use trace7_rules::cards::{Event, RunnerEffect, Subroutine, ai::Setup, effects};
 
 impl Seat<'_> {
+    /// Price the entire faceup resource row. A spent account has no
+    /// remaining income. Otherwise use replacement cost or tactical loss.
+    fn resource_sweep(&self) -> i64 {
+        use trace7_rules::observation::Orientation;
+        self.view
+            .rig
+            .iter()
+            .filter_map(|p| {
+                let face = printed(p)?;
+                if face.kind != Kind::Resource
+                    || p.orientation == Some(Orientation::Facedown)
+                    || !p.suppressed && rules(p)?.modifiers.contains(&Modifier::ImmuneToTrash)
+                {
+                    return None;
+                }
+                if let Some(net) = self.resource_denial(p, 0) {
+                    return Some(10 * (net + 1).max(0));
+                }
+                let replace =
+                    10 * (1 + i64::from(face.cost.unwrap_or_default()) + p.counters.credit);
+                Some(replace.max(self.rig_removal_value(p).unwrap_or_default()))
+            })
+            .sum()
+    }
+
+    pub(super) fn tagged_board_value(&self, d: &Definition, fee: i64, clicks: i64) -> Option<i64> {
+        use trace7_rules::{cards::combat::TagPayoff, observation::Orientation};
+        let value = match d.tag_payoff()? {
+            TagPayoff::ResourcesOrPublicity if !self.view.runner.tagged() => 0,
+            TagPayoff::ResourcesOrPublicity => self.publicity_or_displacement(d).map_or_else(
+                || self.resource_sweep(),
+                |(publicity, removal)| publicity.min(removal),
+            ),
+            TagPayoff::RezIcePerTag => {
+                let count = self.view.runner.effective_tags() as usize;
+                // The modified fees estimate savings. Only the later
+                // target menu can rule out additional rez restrictions.
+                let mut fees: Vec<_> = self
+                    .view
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.ice)
+                    .filter(|p| !p.rezzed && p.orientation != Some(Orientation::Faceup))
+                    .map(defense::fee)
+                    .collect();
+                fees.sort_unstable_by(|a, b| b.cmp(a));
+                10 * fees.into_iter().take(count).sum::<i64>()
+            }
+        };
+        let net = value - 10 * (fee + clicks);
+        Some(if net > 0 { (55 + net).min(125) } else { 0 })
+    }
+
     /// Price only a direct, unconditional choice of an installed
     /// Runner card. Reuse the card's filter on exposed rig cards.
     /// The actual picker uses rig_removal_value on its legal targets.
@@ -34,6 +87,9 @@ impl Seat<'_> {
         use trace7_rules::cards::{
             CorpEffect, Selection, reactions::ChoiceFacts, selection::Destination,
         };
+        if d.tag_payoff() == Some(trace7_rules::cards::combat::TagPayoff::ResourcesOrPublicity) {
+            return (self.view.corp.bad_pub > 0).then(|| (65, self.resource_sweep()));
+        }
         let target = d.target()?;
         if !matches!(target.destination, Destination::ShuffleIntoStack)
             || target.owner != Some(trace7_rules::Side::Runner)
@@ -945,6 +1001,21 @@ impl Seat<'_> {
             });
         }
         if card.kind == Kind::Ice && a.kind == "select" {
+            if source.and_then(definition).and_then(Definition::tag_payoff)
+                == Some(trace7_rules::cards::combat::TagPayoff::RezIcePerTag)
+            {
+                let p = self
+                    .view
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.ice)
+                    .find(|p| Some(&p.uid) == a.card.as_ref())?;
+                return Some(if a.unselect {
+                    -10
+                } else {
+                    50 + 10 * defense::fee(p)
+                });
+            }
             if free_rez() {
                 return Some(50 + 10 * i64::from(card.cost.unwrap_or_default()));
             }

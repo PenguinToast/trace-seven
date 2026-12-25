@@ -57,6 +57,14 @@ refund depends on what that particular copy observed while active.
 [Hints](cards/src/ai.rs) mark strategic uses to explore. Any printed
 quantity or predicate they reference must come from the card's executable
 rule. Strategy weights and difficulty settings belong to the policy.
+For an operation that pays both players, price both new balances and
+check whether the grant enables a winning attack on a known agenda in
+HQ or a remote. For a [tag payoff](cards/src/combat.rs), the action
+and discard estimates use the removable resources or the affordable
+number of free rezzes. Compare the value of sweeping the resource row
+with the Runner's option to give up bad publicity. A later target
+menu can reveal restrictions the initial estimate missed.
+
 The [card inventory](ai/METADATA.md) compares typed declarations,
 callbacks and TypeScript estimates by side and format. Use its flags
 to find gaps worth exercising on real menus.
