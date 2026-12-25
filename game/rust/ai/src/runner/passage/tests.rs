@@ -543,3 +543,23 @@ fn draw_before_a_possible_lethal_trace_only_if_the_reply_is_funded() {
     p.game.corp.credits = 0;
     assert_eq!(prepare(&p), None);
 }
+
+#[test]
+fn drawing_for_survival_covers_the_hit_before_the_exit_on_an_outer_rez() {
+    for size in [1, 3] {
+        let mut p = table(
+            json!([{"id":"karuna","rezzed":false}]),
+            json!([]),
+            &["sure_gamble"; 3][..size],
+        );
+        p.opponent = List::from([(id("karuna").unwrap(), 1)]);
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let run = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "run" && a.server.as_deref() == Some("hq"))
+            .unwrap();
+        assert_eq!(seat.draw_against_rez(run).is_some(), size == 1);
+    }
+}

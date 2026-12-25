@@ -123,9 +123,7 @@ impl Seat<'_> {
         let mut known = 0usize;
         let mut good = 0usize;
         for id in k
-            .prefix()
-            .filter(|_| rd)
-            .take(width)
+            .rd_sample(if rd { width } else { 0 })
             .chain(k.known_hq().filter(|_| !rd).take(size))
         {
             known += 1;
@@ -334,7 +332,7 @@ impl Seat<'_> {
     pub(crate) fn prepare_known_steal(&self, index: usize) -> Option<usize> {
         let v = self.view;
         let run = &v.offers[index];
-        if run.kind != "run" || self.clicks <= run.click_cost.max(1) {
+        if run.kind != "run" || self.clicks < run.click_cost.max(1) {
             return None;
         }
         let name = run.server.as_deref()?;
@@ -348,9 +346,16 @@ impl Seat<'_> {
             return None;
         }
         let k = &self.memory.knowledge;
+        // A wide retry may reach the same contested agenda deeper
+        // than the top card, even with a non-agenda in front of it.
+        let contested = rd
+            && k.rd_sample(width)
+                .any(|id| id.card().kind == Kind::Agenda && self.pile_steal_bid(id) > 0);
+        if !contested && self.clicks == run.click_cost.max(1) {
+            return None;
+        }
         let costs: Vec<_> = k
-            .prefix()
-            .take(if rd { width } else { 0 })
+            .rd_sample(if rd { width } else { 0 })
             .chain(k.known_hq().filter(|_| !rd))
             .filter(|&id| prize(id, false).is_some_and(|n| near_win(&v.runner, n as i64)))
             .filter_map(|id| self.future_steal(site, id))
@@ -389,6 +394,23 @@ impl Seat<'_> {
                 else {
                     continue;
                 };
+                if setup == 0
+                    && contested
+                    && self.available_draws(1) > 0
+                    && self.exposed_on_miss(path.grip, path.clicks)
+                    && !self
+                        .known_rd_points(
+                            site,
+                            Access::None,
+                            None,
+                            path.credits,
+                            path.clicks,
+                            path.grip,
+                        )
+                        .is_some_and(|points| near_win(&v.runner, points))
+                {
+                    return draw;
+                }
                 if costs.iter().any(|&(fee, time, hit)| {
                     fee <= path.credits + self.successful_run_income(name)
                         && time <= path.clicks
@@ -516,7 +538,11 @@ impl Seat<'_> {
                     let (pile, size) = if rd {
                         (
                             Pile::Rd {
-                                seen: m.prefix().count(),
+                                seen: m
+                                    .rd_sample(
+                                        self.access_width(rd, Access::None, None).max(0) as usize
+                                    )
+                                    .count(),
                             },
                             v.corp.deck.max(0) as usize,
                         )
@@ -685,13 +711,6 @@ impl Seat<'_> {
         } else {
             v.corp.hand_size
         };
-        let pile = if rd {
-            Pile::Rd {
-                seen: memory.prefix().count(),
-            }
-        } else {
-            Pile::Hq { size, held }
-        };
         let spent = after.drained.max(income.bank - after.credits);
         let permanent = income.bank - spent + income.success;
         let mut source = self.source_access(access, via);
@@ -713,6 +732,13 @@ impl Seat<'_> {
         if width == 0 {
             return 0.;
         }
+        let pile = if rd {
+            Pile::Rd {
+                seen: memory.rd_sample(width).count(),
+            }
+        } else {
+            Pile::Hq { size, held }
+        };
         let Some(pool) = pool() else {
             return 0.;
         };
@@ -818,13 +844,7 @@ impl Seat<'_> {
         let mut hidden_wins = 0;
         let mut hidden_blocks = 0;
         for &id in list.keys() {
-            let copies = usize::from(memory.copies(Some(list), id));
-            let known = memory
-                .known_hq()
-                .chain(memory.prefix())
-                .filter(|&p| p == id)
-                .count();
-            let count = copies.checked_sub(known)?;
+            let count = memory.unlocated(list, id)?;
             slots += count;
             if count == 0 || id.card().kind != Kind::Agenda {
                 continue;
@@ -883,7 +903,9 @@ impl Seat<'_> {
                 placement = Some(placement.unwrap_or_default().max(agenda));
             }
         }
-        if slots + held + memory.prefix().count() < v.corp.deck.max(0) as usize + v.corp.hand_size {
+        if slots + held + memory.rd_sample(usize::MAX).count()
+            < v.corp.deck.max(0) as usize + v.corp.hand_size
+        {
             return None;
         }
         let placed =

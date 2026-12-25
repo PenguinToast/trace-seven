@@ -376,6 +376,24 @@ impl Knowledge {
         &self.shown_cards.top
     }
 
+    /// Known cards *within* the offered number of top positions.
+    /// A gap consumes an access without erasing deeper information.
+    pub(super) fn rd_sample(&self, width: usize) -> impl Iterator<Item = PrintId> + '_ {
+        self.depths().iter().take(width).flatten().copied()
+    }
+
+    /// Copies that could still be in a hidden slot. Located cards
+    /// cannot also explain a blind draw, installation or access.
+    /// Reject a contradictory list when computing probabilities.
+    pub(super) fn unlocated(&self, list: &List, id: PrintId) -> Option<usize> {
+        let known = self
+            .known_hq()
+            .chain(self.rd_sample(usize::MAX))
+            .filter(|&p| p == id)
+            .count();
+        usize::from(self.copies(Some(list), id)).checked_sub(known)
+    }
+
     pub(super) fn upcoming_rd(&self, count: usize) -> &[Option<PrintId>] {
         let Some(access) = &self.shown_cards.access else {
             return &[];

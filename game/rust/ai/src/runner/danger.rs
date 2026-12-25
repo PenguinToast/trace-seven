@@ -167,12 +167,7 @@ impl Seat<'_> {
         for &id in list.keys() {
             if id.card().kind != Kind::Agenda
                 || id.card().points.unwrap_or_default() < 2
-                || usize::from(known.copies(Some(list), id))
-                    <= known
-                        .known_hq()
-                        .chain(known.depths().iter().flatten().copied())
-                        .filter(|&p| p == id)
-                        .count()
+                || known.unlocated(list, id).unwrap_or_default() == 0
             {
                 continue;
             }
@@ -259,12 +254,7 @@ impl Seat<'_> {
                         if id.card().kind == Kind::Asset
                             && let Some((hit, _)) =
                                 self.activation_on(p, id, self.view.corp.credits)
-                            && usize::from(knowledge.copies(Some(list), id))
-                                > knowledge
-                                    .known_hq()
-                                    .chain(knowledge.depths().iter().flatten().copied())
-                                    .filter(|&seen| seen == id)
-                                    .count()
+                            && knowledge.unlocated(list, id).unwrap_or_default() > 0
                         {
                             activated = activated.max(hit);
                         }

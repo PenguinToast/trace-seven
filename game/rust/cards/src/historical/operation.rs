@@ -86,6 +86,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "fast_break",
         &Definition {
             order_rule: Some(&Rule::Install(Install {
+                lead: Some(FAST_BREAK),
                 variable_sequence: Some(Origin::HandTogether(None)),
                 prompt: "Install",
                 destination: Some("Choose a remote"),
@@ -95,21 +96,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..Install::DEFAULT
             })),
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| {
-                    let n = g.count(Count::RunnerAgendas);
-                    if n > 0 {
-                        let left = u16::try_from(n).map_err(|_| "Agenda count limit")?;
-                        g.queue(&[
-                            Effect::Gain(n),
-                            order(Orders::DrawUpTo(left)),
-                            order(Orders::InstallSeveral {
-                                origin: Origin::HandTogether(None),
-                                left,
-                            }),
-                        ])?;
-                    }
-                    Ok(())
-                })
+                Decision::Apply(|g| FAST_BREAK.apply(g))
             })],
             ..Definition::EMPTY
         },
@@ -1881,3 +1868,6 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
 ];
+
+const FAST_BREAK: crate::orders::InstallLead =
+    crate::orders::InstallLead::FundAndDraw(Count::RunnerAgendas, Origin::HandTogether(None));

@@ -122,6 +122,41 @@ impl Seat<'_> {
         }
     }
 
+    /// Live event quote only. A later draw in a chain would see a
+    /// different grip and cannot spend this same quote again.
+    pub(crate) fn conditional_refill(&self, d: &Definition, a: &Offer) -> Option<Economy> {
+        let draw = d.play_income().find_map(|i| match i {
+            trace7_rules::cards::economy::Income::Draw(rule) => Some(rule),
+            _ => None,
+        })?;
+        let r = &self.view.runner;
+        let from_grip = self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref());
+        let grip = r.hand_size.saturating_sub(usize::from(from_grip));
+        let (cards, bonus) = draw.quote(grip, r.limit.max(0) as usize, |rule| {
+            rule.count(
+                a.id,
+                std::iter::empty(),
+                self.view
+                    .rig
+                    .iter()
+                    .filter(|p| {
+                        p.orientation != Some(trace7_rules::observation::Orientation::Facedown)
+                    })
+                    .filter_map(|p| p.id),
+            )
+        });
+        Some(Economy {
+            draw: (cards as i64)
+                .min(r.deck)
+                .min(r.draw_limit.map_or(i64::MAX, |n| n as i64)),
+            credits: match bonus {
+                Some(Effect::GainPerTag) => r.effective_tags(),
+                _ => 0,
+            },
+            ..Default::default()
+        })
+    }
+
     /// Count the same visible cards as resolution. Future copies entering
     /// the heap and later installs can increase the payout after replanning.
     pub(crate) fn runner_income(&self, source: Option<PrintId>, mut terms: Economy) -> Economy {

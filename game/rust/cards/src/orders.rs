@@ -452,10 +452,45 @@ impl InstallPrice {
     }
 }
 
+/// Instructions before an installation. These immutable card terms
+/// also expose which resources a quoted placement can actually spend.
+#[derive(Debug, Clone, Copy)]
+pub enum InstallLead {
+    SearchWithoutScoring(Search),
+    FundAndDraw(crate::behavior::Count, Origin),
+}
+
+impl InstallLead {
+    pub(crate) fn apply(self, g: &mut dyn crate::behavior::Actions) -> crate::behavior::Result {
+        match self {
+            Self::SearchWithoutScoring(search) => {
+                g.prevent_scoring_this_turn();
+                g.queue(&[
+                    Effect::Corp(CorpEffect::ToHq(search)),
+                    Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::Hand))),
+                ])
+            }
+            Self::FundAndDraw(count, origin) => {
+                let n = g.count(count);
+                if n <= 0 {
+                    return Ok(());
+                }
+                let left = u16::try_from(n).map_err(|_| "Agenda count limit")?;
+                g.queue(&[
+                    Effect::Gain(n),
+                    Effect::Corp(CorpEffect::Orders(Orders::DrawUpTo(left))),
+                    Effect::Corp(CorpEffect::Orders(Orders::InstallSeveral { origin, left })),
+                ])
+            }
+        }
+    }
+}
+
 /// Printed Corp installation terms. The staged choice carries only the
 /// source and zone, so saved decisions never store card closures.
 #[derive(Debug, Clone, Copy)]
 pub struct Install {
+    pub lead: Option<InstallLead>,
     /// A mandatory pick can still follow a legal activation with an empty hand.
     pub allows_empty_activation: bool,
     pub pick: Option<(&'static str, Text)>,
@@ -494,6 +529,7 @@ pub struct Install {
 
 impl Install {
     pub const DEFAULT: Self = Self {
+        lead: None,
         allows_empty_activation: false,
         repeat: false,
         variable_sequence: None,

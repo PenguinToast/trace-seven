@@ -177,6 +177,7 @@ impl Seat<'_> {
             && self.net_exposed(self.grip_after_draws(grip - 1, left), ran)
             && !self.net_exposed(self.grip_after_draws(grip, self.clicks), ran)
             && d.play_economy().draw == 0
+            && self.conditional_refill(d, a).is_none_or(|e| e.draw == 0)
             && d.clear_or_draw().is_none()
             && !d.play.iter().any(|e| matches!(e, Effect::GainClicks(_)))
         {
@@ -196,6 +197,10 @@ impl Seat<'_> {
                         Some((0, left, 0))
                     }
                     _ => None,
+                })
+                .or_else(|| {
+                    self.conditional_refill(d, a)
+                        .map(|e| (e.credits, e.draw, 0))
                 })
                 .unwrap_or_default();
         let draw = draws.min(r.deck);

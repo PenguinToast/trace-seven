@@ -244,6 +244,8 @@ impl Seat<'_> {
             priority
         } else if let Some(value) = self.tagged_access_setup(d) {
             value
+        } else if let Some(value) = self.lock_value(d) {
+            value
         } else if let Some(value) = a.id.and_then(|id| self.virus_support(id, d, 0)) {
             value.min(100)
         } else if let Some(value) = a.id.and_then(|id| self.mill_component(id, d)) {
@@ -682,6 +684,9 @@ impl Seat<'_> {
     /// Value finite draws and trash synergies before the generic estimate
     /// for a rig ability. Use the same price when deciding what to keep.
     fn support_value(&self, d: &Definition, price: i64) -> Option<i64> {
+        if let Some(value) = self.lock_value(d) {
+            return Some(self.priced(value, price));
+        }
         if d.abilities.iter().any(draw_charge) {
             return Some(if self.view.runner.deck >= 2 { 71 } else { 0 });
         }

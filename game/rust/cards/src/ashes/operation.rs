@@ -55,15 +55,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ),
             ],
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| {
-                    g.prevent_scoring_this_turn();
-                    g.queue(&[
-                        Effect::Corp(CorpEffect::ToHq(crate::orders::Search::RevealAgenda)),
-                        order(Orders::InstallFrom(Origin::Hand)),
-                    ])
-                })
+                Decision::Apply(|g| RIGHTS.apply(g))
             })],
             order_rule: Some(&Rule::Install(crate::orders::Install {
+                lead: Some(RIGHTS),
                 prompt: "Install in the root of a remote server?",
                 destination: Some("Choose a remote"),
                 decline: Some("Skip install"),
@@ -279,3 +274,6 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
 ];
+
+const RIGHTS: crate::orders::InstallLead =
+    crate::orders::InstallLead::SearchWithoutScoring(crate::orders::Search::RevealAgenda);

@@ -546,7 +546,10 @@ impl Seat<'_> {
                             && self.row_price(&ice).is_none_or(|price| price > funds)
                             && !self.power_bypass(site, &[&ice])
                         {
-                            hit += self.uncovered_row_hits(site, &ice, rez.fee, funds);
+                            let through = self.uncovered_row_hits(site, &ice, rez.fee, funds);
+                            hit += self
+                                .first_exit_hit(&ice, a)
+                                .map_or(through, |out| out.min(through));
                         }
                     }
                     let loss = self.pass_loss(hit, &mut false);
@@ -579,5 +582,36 @@ impl Seat<'_> {
             }
         }
         Some(draw)
+    }
+
+    /// An outer ice can itself offer an exit before the second hit.
+    /// This is a survival fallback only. Passage to the prize still
+    /// costs the full sequence. Decline the shortcut when a scored
+    /// card could prevent the exit or add a payment from grip.
+    fn first_exit_hit(&self, ice: &Seen, a: &Offer) -> Option<i64> {
+        use trace7_rules::observation::row::{Passage, Sequence};
+        let first = ice.subs.first()?;
+        let hit = Sequence::new(&self.view.runner).fire(first);
+        if !matches!(hit.passage, Passage::Damage { jack_out: true, .. })
+            || a.kind != "run" && a.run_start().is_none_or(|step| step.run.no_jack_out)
+            || self
+                .view
+                .corp
+                .scored
+                .iter()
+                .filter(|p| !p.suppressed)
+                .filter_map(rules)
+                .any(|d| {
+                    d.triggers.iter().any(|t| t.on == Event::JackOutAttempt)
+                        || d.abilities.iter().any(|a| {
+                            a.effects()
+                                .iter()
+                                .any(|e| matches!(e, Effect::GripRunCost(_)))
+                        })
+                })
+        {
+            return None;
+        }
+        Some(hit.damage + self.jack_effects().1 + routes::exit_damage(a.id).cards)
     }
 }

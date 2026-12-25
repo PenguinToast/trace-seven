@@ -102,6 +102,7 @@ impl Debit {
 #[derive(Clone, Copy, Debug)]
 pub enum Income {
     Debit(Debit),
+    Draw(RunnerDraw),
     Variable(CreditRule),
     TurnStart(start::Payout),
     Transfer(Transfer),
@@ -136,6 +137,18 @@ impl Income {
 
     pub fn apply(self, g: &mut dyn Actions) -> Result {
         match self {
+            Self::Draw(rule) => {
+                let (n, bonus) = rule.quote(
+                    g.context().stats.grip,
+                    g.count(Count::GripLimit) as usize,
+                    |cards| g.count(Count::RunnerCards(cards)) as usize,
+                );
+                let draw = Effect::Draw(u8::try_from(n).map_err(|_| "Draw limit")?);
+                match bonus {
+                    Some(payment) => g.queue(&[draw, payment]),
+                    None => g.queue(&[draw]),
+                }
+            }
             Self::Debit(rule) => {
                 let stats = g.context().stats;
                 let (loss, gain) =
@@ -180,7 +193,7 @@ impl Income {
 /// heap and faceup rig. A card being played has not entered the heap.
 #[derive(Clone, Copy, Debug)]
 pub enum RunnerCards {
-    Connections,
+    Resources(&'static str),
     DoublesInHeap,
     CopiesInHeap,
 }
@@ -193,10 +206,9 @@ impl RunnerCards {
         rig: impl Iterator<Item = PrintId>,
     ) -> usize {
         match self {
-            Self::Connections => rig
+            Self::Resources(subtype) => rig
                 .filter(|p| {
-                    p.card().kind == trace7_catalog::Kind::Resource
-                        && p.card().has_subtype("connection")
+                    p.card().kind == trace7_catalog::Kind::Resource && p.card().has_subtype(subtype)
                 })
                 .count(),
             Self::DoublesInHeap => heap.filter(|p| p.card().has_subtype("double")).count(),
@@ -206,6 +218,35 @@ impl RunnerCards {
 
     pub(crate) const fn on_play(self, base: i16) -> crate::Trigger {
         CreditRule::PerRunnerCard { base, cards: self }.on_play()
+    }
+}
+
+/// Evaluate after the event leaves grip. A pending per-tag payment must
+/// use the balance after any reactions to the draw have resolved.
+#[derive(Clone, Copy, Debug)]
+pub enum RunnerDraw {
+    ToLimit,
+    PerResourceThenTags(&'static str),
+}
+
+impl RunnerDraw {
+    pub(crate) const fn on_play(self) -> crate::Trigger {
+        Income::Draw(self).on_play()
+    }
+
+    pub fn quote(
+        self,
+        grip: usize,
+        limit: usize,
+        count: impl FnOnce(RunnerCards) -> usize,
+    ) -> (usize, Option<Effect>) {
+        match self {
+            Self::ToLimit => (limit.saturating_sub(grip), None),
+            Self::PerResourceThenTags(kind) => (
+                count(RunnerCards::Resources(kind)),
+                Some(Effect::GainPerTag),
+            ),
+        }
     }
 }
 
@@ -490,7 +531,7 @@ impl Definition {
                     | Income::Transfer(_)
                     | Income::Advancement(_)
                     | Income::BonusOrLosePool { .. } => {}
-                    Income::ResetPool { .. } | Income::CreateEvents { .. } => {
+                    Income::Draw(_) | Income::ResetPool { .. } | Income::CreateEvents { .. } => {
                         out.follow_up = FollowUp::Other
                     }
                 }

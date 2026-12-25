@@ -27,7 +27,7 @@ const descriptions = {
   'ts-ambush': 'TypeScript describes access damage. No ambush probe matched any pile.',
   'ts-optional': 'TypeScript describes a voluntary choice. Inspect callbacks for missing public terms.',
   'ts-callback': 'A TypeScript estimate coexists with an unpreviewed callback and no explicit Rust AI hint. Inspect their relationship.',
-  'play-callback': 'An event or operation has no static play effects, hint, or positive economy quote and delegates Played to a callback.',
+  'play-callback': 'An event or operation delegates Played to a callback without any of the sampled play instructions, payoffs, install leads or hints.',
   'choice-callback': 'An available optional branch has neither static instructions nor a public preview. Check the live menu.',
 }
 if (values.flag && !Object.hasOwn(descriptions, values.flag)) throw Error('Unknown flag ' + values.flag)
@@ -100,7 +100,7 @@ function review(r, ts, kind) {
     'ts-optional': (ts.optional || ts.optionalDraw) && opaque.length && !r.hints.some(h => h.startsWith('Optional::')),
     'ts-callback': !r.hints.length && opaque.length && Object.keys(ts).some(k => !k.endsWith('Listener')),
     'play-callback': ['event', 'operation'].includes(kind) && !r.play.length && !r.hints.length
-      && !r.modes && !['play_economy', 'play_runs', 'can_damage', 'play_tag_offer'].some(k => probes.has(k))
+      && !r.modes && !['play_economy', 'play_runs', 'can_damage', 'play_tag_offer', 'install_order'].some(k => probes.has(k))
       && opaque.some(t => t.event === 'Played'),
     'choice-callback': opaque.some(t => t.choice),
   }).filter(([, check]) => check).map(([k]) => k)

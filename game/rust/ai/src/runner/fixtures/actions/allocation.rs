@@ -822,3 +822,67 @@ fn a_choice_of_money_or_cards_preserves_low_reserves_and_refills_a_short_grip() 
         assert_eq!(i64::from(p.game.runner.credits), cash - fee + (4 - draw));
     }
 }
+
+#[test]
+fn draw_to_limit_spends_the_double_only_for_a_useful_refill() {
+    for (held, stack, wanted) in [(1, 7, 5), (5, 7, 1), (1, 1, 1)] {
+        let mut cards = vec!["game_day"];
+        cards.resize(held, "sure_gamble");
+        let mut p = super::historical_damage::listed_position(
+            json!({"runner":{"hand":cards,"credits":3}}),
+            &[("hedge_fund", 8)],
+        );
+        p.game.runner.deck.truncate(stack);
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let a = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.id == id("game_day").ok())
+            .unwrap();
+        let terms = s.conditional_refill(crate::rules(a).unwrap(), a).unwrap();
+        assert_eq!(terms.draw, wanted);
+        if wanted == 1 {
+            assert_ne!(p.pick().id, a.id);
+        } else {
+            assert_eq!(p.step().id, a.id);
+            settle(&mut p);
+            assert_eq!(p.game.runner.hand.len(), 5);
+        }
+    }
+}
+
+#[test]
+fn scale_priority_draw_by_installed_resources_and_keep_the_separate_tag_income() {
+    for funded in [true, false] {
+        let rig = if funded {
+            vec!["clan_vengeance", "salvaged_vanadis_armory", "corroder"]
+        } else {
+            vec!["corroder"]
+        };
+        let mut p = super::historical_damage::listed_position(
+            json!({"runner":{"hand":["mars_for_martians"], "credits":4,
+                  "tags":if funded {2} else {0}}, "rig":rig}),
+            &[("hedge_fund", 8)],
+        );
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let a = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.id == id("mars_for_martians").ok())
+            .unwrap();
+        let terms = s.conditional_refill(crate::rules(a).unwrap(), a).unwrap();
+        assert_eq!(
+            (terms.draw, terms.credits),
+            if funded { (2, 2) } else { (0, 0) }
+        );
+        assert_eq!(s.play(a) > 0, funded);
+        if funded {
+            p.choose(|b| b.id == a.id && b.kind == "play");
+            settle(&mut p);
+            assert_eq!(p.game.runner.hand.len(), 2);
+            assert_eq!(p.game.runner.credits, 6);
+        }
+    }
+}

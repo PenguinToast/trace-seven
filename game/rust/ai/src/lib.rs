@@ -292,6 +292,13 @@ impl Seat<'_> {
         }
         let terms = if corp {
             self.quote_income(d.play_economy(), price)
+        } else if let Some(terms) = self.conditional_refill(d, action) {
+            // A double that cannot outperform basic draws is usually
+            // worth keeping until the grip is depleted.
+            if terms.draw <= action.click_cost.max(1) && terms.credits <= price {
+                return 0;
+            }
+            terms
         } else if let Some((credits, cards)) = d.runner_gain_or_draw() {
             self.choose_refill(credits, cards, Some(price))
         } else {

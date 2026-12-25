@@ -124,6 +124,23 @@ impl Access {
         }
     }
 
+    /// One payment queues both effects. Avoiding the tag does not
+    /// cancel the hit, and preventing the hit does not undo the tag.
+    fn tagged_hit(self) -> Option<(TagOffer, ScaledDamage)> {
+        let Self::Paid {
+            credits,
+            steps: [Effect::Tag(tags), Effect::Damage(kind, amount)],
+        } = self
+        else {
+            return None;
+        };
+        let tags = u8::try_from(*tags).ok()?;
+        Some((
+            TagOffer { credits, tags },
+            ScaledDamage::advanced(*kind, *amount, 0),
+        ))
+    }
+
     pub(crate) fn decision(self, ctx: &Context) -> Decision {
         let (credits, yes) = match self {
             Self::Damage { credits: 0, hit } => return Decision::ScaledDamage(hit),
@@ -257,6 +274,10 @@ impl Definition {
                         credits,
                         ScaledDamage::advanced(Damage::Net, (*net).into(), 0),
                     ),
+                    Body::Callback(TriggerCallback::Access(access)) => {
+                        let (tag, hit) = access.tagged_hit()?;
+                        (tag.credits, hit)
+                    }
                     _ => return None,
                 };
                 Some(Ambush { cost, hit })
@@ -286,6 +307,9 @@ impl Definition {
             Body::Callback(TriggerCallback::Access(Access::Rezzed { hit, .. })) => {
                 Some(hit.credits)
             }
+            Body::Callback(TriggerCallback::Access(access)) => {
+                access.tagged_hit().map(|(tag, _)| tag.credits)
+            }
             _ => None,
         })
     }
@@ -293,6 +317,9 @@ impl Definition {
     pub fn access_tags(&self) -> Option<TagOffer> {
         self.triggers.iter().find_map(|t| match t.body {
             Body::Callback(TriggerCallback::Access(Access::Tags(offer))) => Some(offer),
+            Body::Callback(TriggerCallback::Access(access)) => {
+                access.tagged_hit().map(|(tag, _)| tag)
+            }
             _ => None,
         })
     }

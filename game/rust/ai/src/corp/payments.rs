@@ -252,25 +252,26 @@ impl Seat<'_> {
         {
             return None;
         }
-        let yes = d
+        // The same fee can buy both effects. A redundant tag must
+        // not obscure a lethal hit, and a shield need not cancel a tag.
+        let tags = d
             .access_tags()
-            .map(|t| self.buys_pressure(t.credits.into(), t.tags.into(), false))
-            .or_else(|| {
-                // The live paid trigger already established which zone was accessed.
-                let ambush = d.ambush(AccessSite::Installed).filter(|hit| hit.cost > 0)?;
-                let counters = source.counters.advancement;
-                Some(
-                    self.severe_ambush(ambush, self.credits, counters)
+            .map(|t| self.buys_pressure(t.credits.into(), t.tags.into(), false));
+        let yes = d
+            .ambush(AccessSite::Installed)
+            .filter(|hit| hit.cost > 0)
+            .map(|hit| {
+                tags == Some(true)
+                    || self
+                        .severe_ambush(hit, self.credits, source.counters.advancement)
                         .is_some_and(|severe| {
                             severe
                                 || self.opponent.is_none()
-                                || !self.loses_window(
-                                    self.credits,
-                                    self.credits - i64::from(ambush.cost),
-                                )
-                        }),
-                )
+                                || !self
+                                    .loses_window(self.credits, self.credits - i64::from(hit.cost))
+                        })
             })
+            .or(tags)
             .or_else(|| {
                 d.shared_income()
                     .map(|amount| self.share_income(amount.into()))

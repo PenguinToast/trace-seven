@@ -111,13 +111,27 @@ impl Seat<'_> {
         let (mut toll, priority, commit_attack) = if prize.points >= need {
             (prize.spend, 1., site.ice.len() > 1)
         } else if site.id == "rd" && self.access_width(true, Access::None, None) > 1 {
-            let remaining = self
-                .opponent?
-                .iter()
-                .filter(|(_, n)| **n > 0)
-                .filter_map(|(&p, _)| {
+            // Repeating a wide breach revisits the same positions. A
+            // cheaper prize elsewhere in the list cannot fund this dig.
+            let list = self.opponent?;
+            let k = &self.memory.knowledge;
+            let width = self
+                .access_width(true, Access::None, None)
+                .min(self.view.corp.deck)
+                .max(0) as usize;
+            let known = || k.rd_sample(width);
+            let blind = known().count() < width;
+            let remaining = list
+                .keys()
+                .filter_map(|&p| {
                     let prize = self.steal_cost(site, Some(p));
-                    (prize.points >= need).then_some(prize.spend)
+                    if prize.points - prize.contested < need {
+                        return None;
+                    }
+                    if known().any(|id| id == p) {
+                        return Some(prize.spend);
+                    }
+                    (blind && k.unlocated(list, p).unwrap_or_default() > 0).then_some(prize.spend)
                 })
                 .min_by_key(|p| (p.clicks, p.credits, p.cards))?;
             (remaining, 0.5, true)

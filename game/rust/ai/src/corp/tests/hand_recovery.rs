@@ -659,3 +659,57 @@ fn a_remote_toll_cannot_guard_a_score_if_hq_resets_it_for_free() {
     t.live("ice_wall", "hq");
     assert_eq!(tax(&t), 6.);
 }
+
+#[test]
+fn search_and_install_under_a_lock_needs_a_real_scoring_room() {
+    let mut t = Office::standard();
+    t.game.serial = 3;
+    t.game.corp.hand.clear();
+    t.game.corp.credits = 9;
+    t.game.corp.clicks = 1;
+    t.own = pool(&[
+        ("project_beale", 1),
+        ("digital_rights_management", 1),
+        ("hedge_fund", 8),
+    ]);
+    let target = t.top("project_beale");
+    let source = t.add("digital_rights_management");
+    let offered = t.handle(source);
+    assert_ne!(t.pick().card, offered);
+    let wall = t.live("lotus_field", "new");
+    t.own.insert(trace7_rules::id("lotus_field").unwrap(), 1);
+    assert_eq!(t.pick().card, offered);
+    t.act();
+    assert_eq!(t.site(target), t.site(wall));
+    assert_eq!(t.game.corp.points, 0);
+}
+
+#[test]
+fn the_install_batch_counts_cards_and_declines_an_exposed_agenda() {
+    let mut t = Office::standard();
+    t.game.corp.hand.clear();
+    t.game.corp.credits = 4;
+    let source = t.add("fast_break");
+    let offered = t.handle(source);
+    assert_ne!(t.pick().card, offered);
+    t.top("hedge_fund");
+    let agenda = t.top("send_a_message");
+    t.top("hedge_fund");
+    for name in ["project_beale", "hostile_takeover", "hostile_takeover"] {
+        let mut stolen = t.copy(name);
+        stolen.faceup = true;
+        t.game.runner.points += stolen.id.card().points.unwrap();
+        t.game.runner.scored.push(stolen);
+        if t.game.runner.scored.len() == 2 {
+            // Two draws for two credits and an action do not repay
+            // the operation without a profitable install in hand.
+            assert_ne!(t.pick().card, offered);
+        }
+    }
+    assert_eq!(t.game.runner.points, 4);
+    assert_eq!(t.pick().card, offered);
+    t.act();
+    assert_eq!(t.game.corp.hand.len(), 3);
+    assert!(t.game.corp.hand.iter().any(|p| p.uid == agenda));
+    assert_eq!(t.game.corp.credits, 3);
+}

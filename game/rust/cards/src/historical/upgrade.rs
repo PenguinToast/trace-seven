@@ -967,11 +967,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "prisec",
         &Definition {
-            triggers: &[when(Event::AccessedInstalled, |_| {
-                crate::behavior::paid_trigger(Side::Corp, 2, |g| {
-                    g.queue(&[Effect::Tag(1), Effect::Damage(Damage::Meat, 1)])
-                })
-            })],
+            triggers: &[crate::combat::Access::Paid {
+                credits: 2,
+                steps: &[Effect::Tag(1), Effect::Damage(Damage::Meat, 1)],
+            }
+            .on(Event::AccessedInstalled)],
             ..Definition::EMPTY
         },
     ),

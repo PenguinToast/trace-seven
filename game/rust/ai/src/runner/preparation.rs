@@ -133,7 +133,9 @@ impl Seat<'_> {
             })
             || d.play_runs().next().is_some()
             || {
-                let terms = d.play_economy();
+                let terms = self
+                    .conditional_refill(d, best)
+                    .unwrap_or_else(|| d.play_economy());
                 terms.draw > 0 || terms.lose_click
             }
             || d.breaker.is_some_and(|b| {

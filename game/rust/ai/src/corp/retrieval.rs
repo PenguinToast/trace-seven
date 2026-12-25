@@ -17,10 +17,21 @@ const WIN: i64 = 210;
 enum Fetch {
     Agenda,
     Deck,
+    LockedAgenda,
     Recover,
     Install,
 }
 fn fetch(d: &Definition) -> Option<Fetch> {
+    if matches!(
+        d.install_order(false).and_then(|i| i.lead),
+        Some(
+            trace7_rules::cards::orders::InstallLead::SearchWithoutScoring(
+                Search::Agenda | Search::RevealAgenda
+            )
+        )
+    ) {
+        return Some(Fetch::LockedAgenda);
+    }
     // A lone counter-funded tutor has no placement competing for the
     // spent counter. Its click cost comes from the activated offer.
     let mut instruction = d.play;
@@ -92,13 +103,17 @@ impl Seat<'_> {
             (0, 0)
         };
         let cash = self.credits - fee + income;
-        let clicks = self.clicks - i64::from(!direct);
+        let locked = from == Fetch::LockedAgenda;
+        let clicks = self.clicks - i64::from(!direct && !locked);
         if cash < 0 || id.card().advancement.is_none() {
             return 0;
         }
         let points = i64::from(id.card().points.unwrap_or_default());
-        let remaining =
-            self.view.corp.deck - i64::from(matches!(from, Fetch::Agenda | Fetch::Deck));
+        let remaining = self.view.corp.deck
+            - i64::from(matches!(
+                from,
+                Fetch::Agenda | Fetch::Deck | Fetch::LockedAgenda
+            ));
         let wins = near_win(&self.view.corp, points);
         let mut p = Seen {
             id: Some(id),
@@ -121,7 +136,8 @@ impl Seat<'_> {
             new_server: Server::default(),
             ..*self
         };
-        if clicks >= 0
+        if !locked
+            && clicks >= 0
             && let Some(wins) = ready.score_after(&p, site, first, !direct)
         {
             return if wins { WIN } else { FINISH + points };
@@ -133,6 +149,7 @@ impl Seat<'_> {
         // Keep the card through discard and price an actual defense of
         // HQ. Don't count unknown draws or the same rez money twice.
         if !direct
+            && !locked
             && self.clicks == 0
             && remaining > schedule::mandatory_draw(&p)
             && !self.hand.iter().any(agenda)
@@ -158,6 +175,7 @@ impl Seat<'_> {
         let early = (need - 3).max(0);
         if remaining <= 0
             || self.hand.iter().any(agenda)
+            || locked && self.view.servers.iter().any(|s| s.root.iter().any(agenda))
             || site.ice.is_empty()
             || early > clicks.min(cash)
         {
@@ -406,7 +424,7 @@ impl Seat<'_> {
         let rank = |id| next.fetched_value(from, id, None, cost(a), effort, first);
         Some(
             match from {
-                Fetch::Agenda | Fetch::Deck => self
+                Fetch::Agenda | Fetch::Deck | Fetch::LockedAgenda => self
                     .remaining_corp_deck()
                     .and_then(|l| l.keys().copied().map(rank).max()),
                 _ => self
@@ -428,6 +446,28 @@ impl Seat<'_> {
             return None;
         }
         let f = self.view.focus.as_ref()?;
+        if matches!(
+            rules(f)
+                .and_then(|d| d.install_order(false))
+                .and_then(|s| s.lead),
+            Some(trace7_rules::cards::orders::InstallLead::FundAndDraw(..))
+        ) && self.view.offers.iter().all(|a| a.amount.is_some())
+        {
+            // Draw before the install, leaving at least the compulsory card.
+            let room = (self.view.corp.limit - self.hand.len() as i64 + 1).max(0);
+            return self
+                .view
+                .offers
+                .iter()
+                .enumerate()
+                .filter_map(|(i, a)| {
+                    let n = a.amount?;
+                    (legal(a) && n <= room && n <= (self.view.corp.deck - 1).max(0))
+                        .then_some((n, i))
+                })
+                .max()
+                .map(|(_, i)| i);
+        }
         let offered = || {
             self.view
                 .offers

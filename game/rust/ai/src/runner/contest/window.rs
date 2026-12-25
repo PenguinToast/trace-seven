@@ -32,16 +32,7 @@ pub(super) struct Budget<'a> {
 
 impl<'a> Budget<'a> {
     pub(super) fn remaining(&self, id: PrintId) -> usize {
-        let known = self
-            .memory
-            .depths()
-            .iter()
-            .flatten()
-            .copied()
-            .chain(self.memory.known_hq())
-            .filter(|i| *i == id)
-            .count();
-        usize::from(self.memory.copies(Some(self.list), id)).saturating_sub(known)
+        self.memory.unlocated(self.list, id).unwrap_or_default()
     }
 
     pub(super) fn new(seat: &'a Seat<'_>, site: &Server, list: &'a List, install: bool) -> Self {
@@ -385,6 +376,44 @@ impl Seat<'_> {
             return Default::default();
         }
         (total as f64 / slots as f64, window)
+    }
+
+    /// Value denying an install-and-score through the Corp's next
+    /// turn. No staged agenda is affected. Known draws and cards in
+    /// HQ compete with the hidden sample for the same scoring clicks.
+    pub(in crate::runner) fn lock_value(&self, d: &Definition) -> Option<i64> {
+        if self.level != ARCHITECT || !d.modifiers.contains(&Modifier::BlockFastScore) {
+            return None;
+        }
+        let list = self.opponent?;
+        let budget = Budget::new(self, self.server("hq"), list, true);
+        let (_, unknown) = self.fast_window();
+        // The slots share hidden tools. Approximate at least one
+        // feasible score, without adding the points of rival finishes.
+        let probability = 1. - (1. - unknown.ready.clamp(0., 1.)).powi(budget.draws as i32);
+        let mut prevented = if unknown.ready > 0. {
+            probability * urgency(unknown.points, unknown.wins) / unknown.ready
+        } else {
+            0.
+        };
+        let memory = &self.memory.knowledge;
+        for id in memory.known_hq().chain(memory.top()) {
+            if id.card().kind != Kind::Agenda || self.blocks_same_turn_score(&id) {
+                continue;
+            }
+            let need = self.estimated_requirement(id, budget.discount);
+            let ready = budget.ready(need, self.view.corp.credits);
+            let points = id.card().points.unwrap_or_default();
+            let win = near_win(&self.view.corp, i64::from(points));
+            prevented = prevented.max(ready * urgency(f64::from(points), f64::from(win)));
+        }
+        // Denial can buy a turn or force a purge. The agenda remains
+        // live and a Corp with another scoring room may score anyway.
+        Some(if prevented > 0. {
+            (45. + 18. * prevented).min(155.).round() as i64
+        } else {
+            0
+        })
     }
 }
 

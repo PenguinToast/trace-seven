@@ -370,3 +370,43 @@ fn recover_a_lost_breaker_for_a_funded_replacement_but_not_an_ordinary_access() 
         }
     }
 }
+
+#[test]
+fn a_wide_retry_cannot_use_the_price_of_an_agenda_outside_the_known_prefix() {
+    for second in ["the_future_perfect", "hedge_fund", "offworld_office"] {
+        let mut p = board(
+            json!({"corroder":1,"r_d_interface":1,"sure_gamble":3}),
+            json!({
+                "clicks":1, "rig":["corroder","r_d_interface"],
+                "runner":{"credits":14,"hand":["sure_gamble"],"deck":["sure_gamble","sure_gamble"]},
+                "corp":{"credits":6,"hand":["neural_emp"],"deck":["ice_wall",second,"offworld_office"]},
+                "servers":[{"id":"rd","ice":[{"id":"kakugo","rezzed":true}]}]
+            }),
+        );
+        for name in ["kakugo", "neural_emp", "offworld_office", second] {
+            *p.opponent.entry(id(name).unwrap()).or_default() += 1;
+        }
+        p.game.runner.points = p.game.goal - 2;
+        p.memory = p.memory.observed(&p.observe());
+        p.memory
+            .knowledge
+            .remember_public(&["ice_wall", second], &[]);
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        if second == "offworld_office" {
+            assert_eq!(p.pick().server.as_deref(), Some("rd"));
+        } else {
+            assert!(s.finish_hand().is_none());
+        }
+        if second == "the_future_perfect" {
+            let run = v
+                .offers
+                .iter()
+                .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))
+                .unwrap();
+            let prepare = s.prepare_known_steal(run).unwrap();
+            assert_eq!(v.offers[prepare].kind, "draw");
+            assert_ne!(p.pick().server.as_deref(), Some("rd"));
+        }
+    }
+}

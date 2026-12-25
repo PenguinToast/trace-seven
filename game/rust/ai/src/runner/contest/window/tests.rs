@@ -474,3 +474,27 @@ fn a_protected_room_and_one_discounted_double_can_close_from_hq() {
         assert_eq!(seat.scoring_denial(&v.servers[room].root[0]) > 0., active);
     }
 }
+
+#[test]
+fn buy_the_lock_only_when_it_closes_a_live_score_from_hand() {
+    for (agenda, stops) in [("breaking_news", true), ("the_future_perfect", false)] {
+        let mut t = Pilot::open(json!({
+            "side":"runner", "clicks":1,
+            "corp":{"identity":"haas_bioroid_engineering_the_future","credits":6,"hand":[agenda,"hedge_fund"],"deck":vec!["hedge_fund";8]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":15,"hand":["clot"],"deck":vec!["sure_gamble";5]},
+        }));
+        t.game.phase = Phase::Action;
+        t.game.corp.points = t.game.goal - 1;
+        t.opponent = [(id(agenda).unwrap(), 3), (id("hedge_fund").unwrap(), 7)]
+            .into_iter()
+            .collect();
+        let clot = id("clot").unwrap();
+        let selected = t.step();
+        assert_eq!(selected.id == Some(clot), stops, "{agenda} {selected:?}");
+        if stops {
+            let v = t.observe();
+            let seat = read(&t, &v);
+            assert_eq!(seat.fast_window().1.wins, 0.);
+        }
+    }
+}

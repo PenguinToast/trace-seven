@@ -80,6 +80,25 @@ Neither seat counts a hosted credit as money removed by that operation.
 Resource trash uses the basic fee quoted by the rules, the visible
 copy's future income and, at the live Corp menu, additional costs.
 
+The [knowledge ledger](ai/src/knowledge.rs) distinguishes known
+positions from unlocated copies. A wide breach consumes a position
+even when its face is unknown. A draw plan for a winning steal must
+use a card that can still occupy one of those positions. A paid psi
+contest can fail, so budget the approach and the Corp's next reply
+even when a win is possible. On a blind multiaccess the Runner checks
+whether a draw covers a possible agenda, its steal cost and a reply.
+It does not enumerate every possible ordering of hidden damage cards.
+
+For an effect preventing scores on the turn of installation, the
+Runner uses the [scoring deadline](ai/src/runner/contest/window.rs)
+of known and possible agendas to decide whether to buy or retain it.
+This one-turn estimate excludes staged agendas. Hidden cards may share
+an acceleration tool, so the probability of having at least one such
+score is approximate. A [Corp search or batch install](cards/src/orders.rs)
+can impose a scoring lock, supply income or allow optional draws.
+Carry those terms through the search and each placement. Re-evaluate
+the room and the bank before taking another optional placement.
+
 When repairing an omission, check acquisition, retention, preparation,
 the live choice and the opponent's forecast. Use a position where only
 one prerequisite changes. Play the resulting plan through the rules

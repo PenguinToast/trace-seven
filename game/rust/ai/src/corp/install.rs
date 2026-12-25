@@ -15,11 +15,85 @@ enum Route {
 }
 
 impl Seat<'_> {
+    /// A counted batch draws and earns before its first install. Plan
+    /// one useful remote placement from the known hand. Later placements
+    /// share its server and must use the updated fee and occupancy.
+    fn funded_batch_rank(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        use trace7_rules::cards::{behavior::Count, orders::InstallLead};
+        let spec = d.install_order(false)?;
+        if !self.shared_hard_policy()
+            || !matches!(
+                spec.lead,
+                Some(InstallLead::FundAndDraw(
+                    Count::RunnerAgendas,
+                    Origin::HandTogether(None)
+                ))
+            )
+        {
+            return None;
+        }
+        let n = self.view.runner.scored.len() as i64;
+        if n == 0 {
+            return Some(0);
+        }
+        let net = n - cost(a);
+        let hand: Vec<_> = self
+            .hand
+            .iter()
+            .filter(|p| a.card.as_ref() != Some(&p.uid))
+            .cloned()
+            .collect();
+        let next = Seat {
+            credits: self.credits + net,
+            clicks: self.clicks - a.click_cost.max(1),
+            hand: &hand,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        let install = self
+            .view
+            .offers
+            .iter()
+            .filter_map(|offer| {
+                let name = offer.server.as_deref()?;
+                if offer.kind != "play"
+                    || !legal(offer)
+                    || !remote(self.server(name))
+                    || cost(offer) > next.credits
+                {
+                    return None;
+                }
+                let card = hand.iter().find(|p| Some(&p.uid) == offer.card.as_ref())?;
+                if !matches!(
+                    printed(card)?.kind,
+                    Kind::Agenda | Kind::Ice | Kind::Asset | Kind::Upgrade
+                ) {
+                    return None;
+                }
+                next.install_value(card, name, cost(offer))
+            })
+            .fold(0., f64::max);
+        let room = self.view.corp.limit - hand.len() as i64;
+        let draw = |slots: i64| n.min(slots).min(self.view.corp.deck - 1).max(0);
+        // A marginal placement must never lower the value of the
+        // credits and cards we can keep while declining every install.
+        let payout = net + draw(room);
+        let mut best = if payout > 1 { 55 + 6 * payout } else { 0 };
+        if install > 0.7 {
+            best = best.max((install * 10.).round() as i64 + 6 * (net + draw(room + 1)));
+        }
+        Some(best)
+    }
+
     /// Quote two independent placements at their current prices. A
     /// second layer on the same server would need a new quote. Each
     /// real picker re-evaluates all sites after payment and reactions.
     pub(super) fn batch_install_rank(&self, a: &Offer, d: &Definition) -> Option<i64> {
         use trace7_rules::cards::orders::{Filter, InstallPrice};
+        if let Some(rank) = self.funded_batch_rank(a, d) {
+            return Some(rank);
+        }
         if self.level != ARCHITECT
             || !matches!(
                 d.play,
@@ -99,6 +173,16 @@ impl Seat<'_> {
 
     pub(super) fn blocks_installed_score(&self) -> bool {
         self.view.focus.as_ref().is_some_and(|source| {
+            if source.cannot_score
+                || matches!(
+                    rules(source)
+                        .and_then(|d| d.install_order(false))
+                        .and_then(|s| s.lead),
+                    Some(trace7_rules::cards::orders::InstallLead::SearchWithoutScoring(_))
+                )
+            {
+                return true;
+            }
             rules(source)
                 .and_then(|d| d.install_order(false))
                 .and_then(|spec| spec.after)
@@ -190,16 +274,26 @@ impl Seat<'_> {
             return Some(-10.);
         }
         let d = rules(card)?;
-        if face.kind == Kind::Agenda && self.blocks_installed_score() {
-            // The offered agenda cannot score this turn. Use ordinary
-            // guarded staging, never credit immediate advancement.
+        if face.kind == Kind::Agenda
+            && (self.blocks_installed_score()
+                || self.level == ARCHITECT && self.clicks == 0 && self.view.active.is_corp())
+        {
+            // Standard staging pays for the install action. The effect
+            // granting this placement has already spent that click.
+            let ready = Seat {
+                credits: self.credits - price,
+                clicks: self.clicks + 1,
+                estimates: Default::default(),
+                new_server: Server::default(),
+                ..*self
+            };
             return Some(
                 if site
                     .root
                     .iter()
                     .all(|p| printed(p).is_some_and(|f| f.kind == Kind::Upgrade))
                 {
-                    self.stage_agenda(card.id, face, site) as f64 / 10.
+                    ready.stage_agenda(card.id, face, site) as f64 / 10.
                 } else {
                     0.
                 },

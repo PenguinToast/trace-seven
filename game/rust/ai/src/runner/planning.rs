@@ -974,6 +974,18 @@ impl Seat<'_> {
             .or_else(|| self.contested_finish(&runs, need))
     }
 
+    /// Spending the last card on a possible finish can authorize a
+    /// lethal operation. Take the chance if even full recovery cannot
+    /// withstand the reply without another attack.
+    pub(super) fn exposed_on_miss(&self, grip: i64, clicks: i64) -> bool {
+        let ran = self.memory.runs.attempts() > 0 || self.view.runner.successful_run;
+        self.net_exposed(self.grip_after_draws(grip, clicks), true)
+            && !self.net_exposed(
+                self.grip_after_draws(self.hand.len() as i64, self.clicks),
+                ran,
+            )
+    }
+
     /// A funded bid can still miss. Retry a known winning agenda only
     /// while we can cover the reply after crossing, including basic draws
     /// still available this turn. Keep the last defensive click if needed.
@@ -991,13 +1003,7 @@ impl Seat<'_> {
                 continue;
             }
             let left = grip - price.cards;
-            let ran = self.memory.runs.attempts() > 0 || self.view.runner.successful_run;
-            if left >= 0
-                && (!self.net_exposed(
-                    self.grip_after_draws(left, self.clicks - price.clicks),
-                    true,
-                ) || self.net_exposed(self.grip_after_draws(grip, self.clicks), ran))
-            {
+            if left >= 0 && !self.exposed_on_miss(left, self.clicks - price.clicks) {
                 return Some(r.action);
             }
             recover |= grip < self.view.runner.limit && self.available_draws(1) > 0;

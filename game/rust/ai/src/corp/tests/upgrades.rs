@@ -274,6 +274,31 @@ fn spend_the_matching_hq_title_to_defend_a_remote() {
 }
 
 #[test]
+fn a_single_paid_access_buys_damage_even_when_the_tag_has_no_follow_up() {
+    use trace7_rules::cards::combat::AccessSite;
+    let id = trace7_rules::id("prisec").unwrap();
+    let d = crate::definition(id).unwrap();
+    assert_eq!(d.access_damage_price(), Some(2));
+    assert_eq!(d.access_tags().unwrap().tags, 1);
+    assert_eq!(d.access_damage(AccessSite::Rd, 2, 0), 0);
+    for cash in [1, 2] {
+        let mut t = Office::standard();
+        let card = t.put("prisec", "new");
+        t.game.runner.tags = 1;
+        t.game.corp.credits = cash;
+        let funded = cash == 2;
+        assert_eq!(
+            d.access_damage(AccessSite::Installed, cash.into(), 0),
+            i64::from(funded)
+        );
+        raid(&mut t, card, false, |_, _| {});
+        assert_eq!(t.game.winner, funded.then_some(Corp));
+        assert_eq!(t.game.runner.tags, if funded { 2 } else { 1 });
+        assert_eq!(t.game.corp.credits, if funded { 0 } else { cash });
+    }
+}
+
+#[test]
 fn distinguish_a_facedown_ambush_from_damage_requiring_a_rez() {
     for (name, expected) in [("mr_hendrik", false), ("angelique_garza_correa", true)] {
         let mut t = Office::new();

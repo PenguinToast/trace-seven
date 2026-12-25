@@ -73,6 +73,8 @@ filters the records while retaining the group counts. Without `--json`,
    with [using the remaining click after a score](src/corp/tests/score_again.rs).
    The latter scenarios also exercise a Corp payout that changes the
    Runner's next turn. Multi-step plans can rely on the smaller amount.
+   The `install_order` probe checks for a typed instruction before an
+   install, such as a search that prevents scoring for the rest of the turn.
 4. Use the [paired decision audit](../AI.md#review-tactical-decisions) for
    actual offers and outcomes. Compare [play and install counts](../AI.md#comparing-complete-games-against-the-archived-typescript-chooser)
    under both policies to find further omissions. Neither frequencies

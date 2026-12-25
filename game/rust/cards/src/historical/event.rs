@@ -1,7 +1,7 @@
 use crate::behavior::{
     Branch, Choice, Count, Damage, Decision, Label as Answer, Price, Prompt, RevealBy, when,
 };
-use crate::economy::RunnerCards;
+use crate::economy::{RunnerCards, RunnerDraw};
 use crate::selection::RunInstruction as Instruction;
 use crate::selection::batch::{GripCards, Movement};
 use crate::selection::{GripInstall, Instead, RunnerPile, ToGrip};
@@ -1536,12 +1536,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "mars_for_martians",
         &Definition {
             requires: &[Condition::FirstAction],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| {
-                    let n = g.count(Count::InstalledResourceSubtype("clan"));
-                    g.queue(&[Effect::Draw(n as u8), Effect::GainPerTag])
-                })
-            })],
+            triggers: &[RunnerDraw::PerResourceThenTags("clan").on_play()],
             ..Definition::EMPTY
         },
     ),
@@ -1655,7 +1650,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "calling_in_favors",
         &Definition {
-            triggers: &[RunnerCards::Connections.on_play(0)],
+            triggers: &[RunnerCards::Resources("connection").on_play(0)],
             ..Definition::EMPTY
         },
     ),
@@ -1749,13 +1744,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "game_day",
         &Definition {
-            triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|g| {
-                    let n =
-                        (g.count(Count::GripLimit) as usize).saturating_sub(g.context().stats.grip);
-                    g.queue(&[Effect::Draw(u8::try_from(n).map_err(|_| "Draw limit")?)])
-                })
-            })],
+            triggers: &[RunnerDraw::ToLimit.on_play()],
             ..Definition::EMPTY
         },
     ),

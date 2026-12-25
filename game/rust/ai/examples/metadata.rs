@@ -114,6 +114,11 @@ fn inspect(id: &str) -> Value {
         ("runner_gain_or_draw", d.runner_gain_or_draw().is_some()),
         ("corp_credit_clicks", d.corp_credit_clicks().is_some()),
         (
+            "install_order",
+            d.install_order(false)
+                .is_some_and(|spec| spec.lead.is_some()),
+        ),
+        (
             "runner_start_loss",
             d.runner_start_loss(Event::Played).is_some(),
         ),
