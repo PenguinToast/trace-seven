@@ -1071,12 +1071,16 @@ impl Observation {
                 continue;
             }
             let player = g.player(a.id.unwrap().card().side);
+            // A hand reveals a multiset. Use the same canonical copy order
+            // as hand_choices, even when the caller permutes the menu.
+            let hand: Vec<_> = crate::visibility::hand_targets(player.hand.iter()).collect();
             let copies = std::iter::once(i).chain(ties).map(|j| {
                 g.selected
                     .iter()
                     .copied()
                     .chain(g.aside_pieces().map(|p| p.uid))
-                    .chain(player.deck.iter().chain(&player.hand).map(|p| p.uid))
+                    .chain(player.deck.iter().map(|p| p.uid))
+                    .chain(hand.iter().copied())
                     .position(|candidate| Some(candidate) == uid(j))
                     .map(|position| (position, j))
             });

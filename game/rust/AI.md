@@ -18,6 +18,8 @@ visibility rules and check reversed menus in the paired decision audit.
 For an anonymous search or sample, the engine numbers copies locally
 within each group of identical offers. Only those offered copies count.
 The number carries no hand or deck offset and no persistent identity.
+When the offers come from a hand, duplicate numbering uses the same
+canonical order as the visible choices, independent of private hand order.
 For example, two copies of a revealed agenda offer the same pair of
 numbers regardless of the gaps between them or any unoffered duplicates.
 

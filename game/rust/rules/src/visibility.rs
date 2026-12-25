@@ -16,13 +16,16 @@ pub(crate) fn hand_prints(cards: impl Iterator<Item = PrintId>) -> Vec<PrintId> 
 
 /// Sort only the authorized choices. The engine still needs stable
 /// physical targets to resolve duplicate prints independently.
-pub(crate) fn hand_choices<'a>(cards: impl Iterator<Item = &'a Piece>) -> Vec<crate::Action> {
+pub(crate) fn hand_targets<'a>(
+    cards: impl Iterator<Item = &'a Piece>,
+) -> impl Iterator<Item = crate::Uid> {
     let mut picks: Vec<_> = cards.map(|p| (hand_order(p.id), p.uid)).collect();
     picks.sort_unstable();
-    picks
-        .into_iter()
-        .map(|(_, uid)| crate::Action::Select(uid))
-        .collect()
+    picks.into_iter().map(|(_, uid)| uid)
+}
+
+pub(crate) fn hand_choices<'a>(cards: impl Iterator<Item = &'a Piece>) -> Vec<crate::Action> {
+    hand_targets(cards).map(crate::Action::Select).collect()
 }
 
 /// Face-up, installed and known rezzed are different visibility grants.

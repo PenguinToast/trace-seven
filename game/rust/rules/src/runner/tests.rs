@@ -261,7 +261,8 @@ fn hosted_install_pays_before_selection_and_observes_the_discarded_event_on_ever
 #[test]
 fn private_hosted_install_survives_the_trash_payment_and_only_discards_leftovers_after_selection() {
     let mut g = table();
-    g.runner.deck[0].id = id("daily_casts").unwrap();
+    let resource = id("daily_casts").unwrap();
+    g.runner.deck[0].id = resource;
     let program = id("corroder").unwrap();
     g.runner.deck[1].id = program;
     let chosen = g.runner.deck[0].uid;
@@ -284,15 +285,12 @@ fn private_hosted_install_survives_the_trash_payment_and_only_discards_leftovers
         assert_eq!(card.held.len(), 3);
         if seat == Side::Runner {
             assert_eq!(card.stored_count, 3);
-            assert_eq!(card.stored, [(program, 1)]);
+            assert_eq!(card.stored, [(resource, 2), (program, 1)]);
         } else {
             assert_eq!(card.stored_count, 0);
             assert!(card.stored.is_empty());
         }
-        assert_eq!(
-            card.held[0].id,
-            (seat == Side::Runner).then(|| id("daily_casts").unwrap())
-        );
+        assert_eq!(card.held[0].id, (seat == Side::Runner).then_some(resource));
         assert!(
             card.held
                 .iter()
