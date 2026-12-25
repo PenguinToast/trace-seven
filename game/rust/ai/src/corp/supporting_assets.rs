@@ -166,30 +166,31 @@ impl Seat<'_> {
     /// A spare click spent developing first can close this whole-turn
     /// opportunity. Require cash alone to replace the basic credits and
     /// enough room for the agendas even if none of the installs is safe.
-    pub(super) fn develop_before_spending(&self) -> Option<usize> {
+    pub(super) fn develop_before_spending(&self) -> Option<(usize, i64)> {
         if self.level != ARCHITECT {
             return None;
         }
-        self.view.offers.iter().position(|a| {
+        self.view.offers.iter().enumerate().find_map(|(i, a)| {
             if !matches!(a.kind, "rez" | "ability") || !legal(a) {
-                return false;
+                return None;
             }
             let Some(crate::income::DevelopmentPayout { clicks, gain, draw }) =
                 rules(a).and_then(crate::income::development_payout)
             else {
-                return false;
+                return None;
             };
             let fee = if a.kind == "rez" {
                 a.rez_pool_cost()
             } else {
                 cost(a)
             };
-            self.clicks == clicks
+            (self.clicks == clicks
                 && gain - fee >= clicks
                 && self.view.corp.deck > draw
                 && !self.spends_last_turns(draw)
                 && self.hand.iter().filter(agenda).count() as i64 + draw <= self.view.corp.limit
-                && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda)
+                && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda))
+            .then_some((i, gain - fee + draw - clicks))
         })
     }
 

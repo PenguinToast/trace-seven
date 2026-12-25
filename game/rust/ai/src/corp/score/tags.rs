@@ -23,6 +23,18 @@ impl Seat<'_> {
         recurring: i64,
         max: i64,
     ) -> Option<i64> {
+        self.trace_score(cash, clicks, margin, recurring, max)
+            .map(|(_, bid)| bid)
+    }
+
+    fn trace_score(
+        &self,
+        cash: i64,
+        clicks: i64,
+        margin: i64,
+        recurring: i64,
+        max: i64,
+    ) -> Option<(i64, i64)> {
         if self.level != ARCHITECT {
             return None;
         }
@@ -89,10 +101,10 @@ impl Seat<'_> {
                 best = Some(best.map_or(score, |b| score.max(b)));
             }
         }
-        best.map(|(_, neg)| -neg)
+        best.map(|(points, neg)| (points, -neg))
     }
 
-    pub(in crate::corp) fn trace_for_points(&self) -> Option<usize> {
+    pub(in crate::corp) fn trace_for_points(&self) -> Option<crate::corp::plans::Award> {
         self.view.offers.iter().enumerate().find_map(|(i, a)| {
             if a.kind != "play" || !legal(a) {
                 return None;
@@ -106,8 +118,10 @@ impl Seat<'_> {
             let recurring = self.corp_trace_accounts();
             let r = &self.view.runner;
             let margin = i64::from(d.trace?.base) - r.link - r.credits - self.trace_accounts();
-            self.trace_scoring_bid(bank, clicks, margin, recurring, bank + recurring)
-                .map(|_| i)
+            self.trace_score(bank, clicks, margin, recurring, bank + recurring)
+                .map(|(points, _)| {
+                    crate::corp::plans::Award::score(i, points, near_win(&self.view.corp, points))
+                })
         })
     }
 
@@ -144,7 +158,7 @@ impl Seat<'_> {
             .max(0)
     }
 
-    pub(in crate::corp) fn use_tags_before_expiry(&self) -> Option<usize> {
+    pub(in crate::corp) fn use_tags_before_expiry(&self) -> Option<(usize, i64)> {
         if self.view.runner.credits <= 0 {
             return None;
         }
@@ -153,15 +167,16 @@ impl Seat<'_> {
                 self.hand
                     .iter()
                     .filter_map(|p| p.id)
-                    .any(|id| {
+                    .filter_map(|id| {
                         let fee = i64::from(id.card().cost.unwrap_or_default());
-                        play_clicks(id) <= self.clicks
-                            && fee <= self.credits
-                            && definition(id)
-                                .and_then(|d| self.tagged_debit(d, count, fee))
-                                .is_some_and(|net| net > 3)
+                        if play_clicks(id) > self.clicks || fee > self.credits {
+                            return None;
+                        }
+                        self.tagged_debit(definition(id)?, count, fee)
+                            .filter(|&net| net > 3)
                     })
-                    .then_some(first)
+                    .max()
+                    .map(|net| (first, net))
             });
         }
         self.view
@@ -176,6 +191,5 @@ impl Seat<'_> {
                 (net > 0).then_some((i, net))
             })
             .max_by_key(|(_, net)| *net)
-            .map(|(i, _)| i)
     }
 }

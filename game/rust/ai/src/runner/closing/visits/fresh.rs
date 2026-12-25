@@ -71,6 +71,7 @@ impl Seat<'_> {
         };
         Some(Proposal {
             index: rd.run,
+            value: first,
             goal,
         })
     }

@@ -31,6 +31,7 @@ mod loss;
 mod mission;
 mod optional;
 mod payments;
+mod plans;
 mod purge;
 mod race;
 mod recycle;
@@ -193,10 +194,13 @@ impl Seat<'_> {
         {
             return Some(i);
         }
+        if self.compare_corp_plans() {
+            return self.compare_turn(menu);
+        }
         if let Some(action) = self.scoring_window() {
             return Some(action);
         }
-        if let Some(action) = self.attrition_plan() {
+        if let Some((action, _)) = self.attrition_plan() {
             return Some(action);
         }
         if let Some(action) = self.identity_plan() {
@@ -277,16 +281,9 @@ impl Seat<'_> {
         {
             return Some(choice.action);
         }
-        let retrieved = self.retrieved_finish();
-        if let Some((action, true)) = retrieved {
-            return Some(action);
-        }
-        self.recover_agenda()
-            .or_else(|| self.protect_discard(score.as_ref()))
+        // Simpler difficulties choose a single feasible objective.
+        self.protect_discard(score.as_ref())
             .or_else(|| self.damage_plan())
-            .or_else(|| self.replay_for_kill())
-            // A play unlocked by this turn's score may expire if the
-            // remaining clicks instead start advancing a fresh agenda.
             .or_else(|| {
                 self.view
                     .offers
@@ -294,34 +291,20 @@ impl Seat<'_> {
                     .position(|a| self.play_points(a).is_some())
             })
             .or_else(|| self.exchange_play())
-            .or_else(|| self.trace_for_points())
-            .or_else(|| self.use_tags_before_expiry())
-            .or_else(|| self.search_finish().map(|s| s.first))
-            .or_else(|| self.fund_terminal_tags())
-            .or_else(|| self.place_known_agenda(score.as_ref()))
+            .or_else(|| self.use_tags_before_expiry().map(|(i, _)| i))
             .or_else(|| score.as_ref().and_then(|s| self.income_before_score(s)))
             .or_else(|| score.map(|s| self.tag_before_scoring(&s).unwrap_or(s.action)))
-            .or_else(|| retrieved.map(|(action, _)| action))
-            .or_else(|| self.return_stolen())
-            .or_else(|| self.deny_repeated_access())
-            .or_else(|| self.develop_before_spending())
-            .or_else(|| self.bank_for_successive_scores())
-            .or_else(|| self.successive_remote())
-            .or_else(|| self.corp_dig().map(|d| d.action))
-            .or_else(|| self.operation_search())
+            .or_else(|| self.operation_search().map(|(i, _)| i))
             .or_else(|| self.repeated_advance())
             .or_else(|| self.advanced_install())
             .or_else(|| self.glacier())
             .or_else(|| self.scoring_setup())
-            .or_else(|| self.draw_for_score().map(|(action, _)| action))
-            .or_else(|| self.secure_finish())
             .or_else(|| self.prepare_protected_placement())
             .or_else(|| self.protect_fast_score())
             .or_else(|| self.limited_install())
             .or_else(|| self.stage_grid())
-            .or_else(|| self.scoring_schedule())
-            .or_else(|| self.psi_cover())
-            .or_else(|| self.stage_start_threat())
+            .or_else(|| self.scoring_schedule().map(|(i, _, _)| i))
+            .or_else(|| self.psi_cover().map(|(i, _)| i))
             .or_else(|| self.development(menu))
     }
 

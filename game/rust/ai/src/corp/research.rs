@@ -366,7 +366,7 @@ impl Seat<'_> {
     /// Within the known part of a legal look, compare funded completions
     /// with the agenda we could score from hand or board. The actual
     /// picker and destination menu reprice the same search after payment.
-    pub(super) fn place_known_agenda(&self, current: Option<&score::Line>) -> Option<usize> {
+    pub(super) fn place_known_agenda(&self, current: Option<&score::Line>) -> Option<plans::Award> {
         use trace7_rules::cards::Origin;
         if self.level != ARCHITECT || self.memory.knowledge.declined_install(self.view.turn) {
             return None;
@@ -385,20 +385,21 @@ impl Seat<'_> {
                 .iter()
                 .take(*n as usize)
                 .flatten()
-                .any(|&id| {
-                    self.scoring_rooms().any(|site| {
+                .flat_map(|&id| {
+                    self.scoring_rooms().filter_map(move |site| {
                         self.top_score(
                             id,
                             site,
                             self.clicks - a.click_cost.max(1),
                             self.credits - cost(a),
                         )
-                        .is_some_and(|(wins, quality)| {
-                            wins || current.is_none_or(|line| quality.0 > line.quality.0)
+                        .filter(|(wins, quality)| {
+                            *wins || current.is_none_or(|line| quality.0 > line.quality.0)
                         })
                     })
                 })
-                .then_some(index)
+                .max()
+                .map(|(wins, q)| plans::Award::score(index, q.0, wins).position(q.1))
         })
     }
 

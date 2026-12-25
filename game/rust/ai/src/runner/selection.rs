@@ -1,0 +1,215 @@
+//! Turn searches nominate first steps. None may mutate the selected
+//! intention or replace a choice after exposure and deadlines are priced.
+use super::*;
+use crate::{plans::Plans, runs::VisitGoal};
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RunnerChoice {
+    pub index: usize,
+    pub goal: Option<VisitGoal>,
+    /// Basic run whose exact destination a refunded activation must name.
+    pub via: Option<usize>,
+}
+
+#[derive(Clone, Copy)]
+struct Line {
+    choice: RunnerChoice,
+    payoff: f64,
+    finish: bool,
+    improvements: u8,
+    uses_bid: bool,
+}
+
+impl Line {
+    fn start(index: usize, payoff: f64) -> Self {
+        Self {
+            choice: RunnerChoice {
+                index,
+                goal: None,
+                via: None,
+            },
+            payoff,
+            finish: false,
+            improvements: 0,
+            uses_bid: true,
+        }
+    }
+
+    fn with_step(mut self, index: usize) -> Self {
+        self.choice.index = index;
+        self
+    }
+}
+
+impl Seat<'_> {
+    pub(super) fn compare_runner_plans(&self, menu: &crate::Menu) -> Option<RunnerChoice> {
+        let ordinary = self.route_menu(menu)?;
+        let scores = self.menu_scores(menu);
+        let bid = |i: usize| scores[i] as f64 / 100.;
+        let mut lines = vec![Line::start(ordinary, bid(ordinary))];
+        // A gated search which exposes only a first action has established
+        // a preference over the ordinary bid, not over other searches.
+        // Give those proposals the same starting value. Keep exact sequence
+        // values when available, and distinguish known from contested wins.
+        let floor = bid(ordinary);
+        let mut nominate = |action: Option<usize>, estimate: f64, finish: bool| {
+            if let Some(i) = action {
+                let mut line = Line::start(i, bid(i).max(estimate));
+                line.finish = finish;
+                line.uses_bid = bid(i) >= estimate;
+                line.improvements = 1;
+                lines.push(line);
+            }
+        };
+        for i in [
+            self.exhaust_rd(),
+            self.central_finish(),
+            self.known_rd_finish(),
+            self.install_pair().map(|p| p.action),
+            self.program_for_steal().map(|p| p.0),
+            self.finish_hand().map(|p| p.0),
+        ] {
+            nominate(i, floor, true);
+        }
+        if let Some((i, certain)) = self.finishing_run() {
+            nominate(Some(i), floor, certain);
+        }
+        if let Some(d) = self.winning_dig() {
+            nominate(Some(d.action), floor.max(48. * d.probability), false);
+        }
+        let prepared = self.prepare_breakers(menu);
+        if let Some((i, score)) = self.contest_line(prepared.as_ref().map(|p| p.score), menu) {
+            nominate(Some(i), score as f64 / 100., false);
+        }
+        if let Some(p) = prepared {
+            nominate(Some(p.action), p.score as f64 / 100., false);
+        }
+        for i in [
+            self.refill_for_turn_end(),
+            self.refill_for_retry(),
+            self.defend_net_reply(),
+            self.clear_tags(),
+            self.protect_against_score(),
+            self.reply_income().map(|p| p.0),
+            self.reserve_clicks(),
+            self.rig_decision(),
+            self.prepare_faceup_access(),
+            self.agenda_host(),
+            self.heap_preparation().map(|p| p.0.action),
+            self.required_attack(menu),
+            self.collect_income(),
+            self.returning_upgrade(),
+            self.inspect_before_run(),
+            self.opening_trip(),
+            self.sweep(),
+            self.recover_stack().map(|p| p.action),
+            self.develop_engine(),
+            self.disrupt_grid(),
+            self.plan_extra_access(menu),
+            self.access_pair(),
+            self.central_pressure(),
+            self.denial_target(),
+            self.restricted_remote(),
+            self.bound_install().map(|p| p.action),
+            self.rez_pressure(menu).map(|p| p.action),
+            self.triggered_benefit(),
+            self.move_program(),
+            self.central_pick(),
+            self.drain_choice(),
+            self.facedown_offer(),
+            self.replay_pick(),
+            self.economy_search(),
+            self.draw_before_play(menu),
+            self.efficient_draw(ordinary),
+            self.wider_breach(ordinary),
+            self.fund_trash_run(&self.view.offers[ordinary]),
+        ] {
+            nominate(i, floor, false);
+        }
+        if self.opponent.is_some() && !lines.iter().any(|l| l.finish) {
+            // Evaluate visits against the ordinary plan. An expiring
+            // defense, preparation or other candidate still competes.
+            if let Some(p) = self.visit_plan(ordinary) {
+                let mut line = Line::start(p.index, floor.max(p.value));
+                line.choice.goal = Some(p.goal);
+                line.improvements = 1;
+                line.uses_bid = p.index == ordinary && floor >= p.value;
+                lines.push(line);
+            }
+            let len = lines.len();
+            for n in 0..len {
+                let parent = lines[n];
+                let i = parent.choice.index;
+                for first in [
+                    self.contest_before_income(i),
+                    self.prepare_known_steal(i),
+                    self.draw_against_rez(i),
+                    self.prepare_blind_steal(i),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    // These quotes found a payoff the unprepared action
+                    // would miss. The parent remains an alternative.
+                    let mut line = Line::start(first, parent.payoff.max(bid(first)));
+                    line.improvements = parent.improvements + 1;
+                    line.uses_bid = bid(first) >= parent.payoff;
+                    lines.push(line);
+                }
+            }
+        }
+        // Expand only equivalent ways of paying the first step. A
+        // refund is tied to the original destination, never the menu's
+        // highest-ranked destination on a different server.
+        for n in 0..lines.len() {
+            let parent = lines[n];
+            let i = parent.choice.index;
+            let paid = self.opponent.is_some();
+            for first in [
+                paid.then(|| self.refunded_run(i)).flatten(),
+                paid.then(|| self.better_income(i)).flatten(),
+                paid.then(|| self.withdraw_instead(i)).flatten(),
+                self.substitute_draw(i),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let mut line = parent.with_step(first);
+                line.improvements += 1;
+                if self.view.offers[i].kind == "run" {
+                    line.choice.via = Some(i);
+                }
+                lines.push(line);
+            }
+        }
+
+        // Reprice only once per action and target. For identical first
+        // steps retain the most valuable *voluntary* continuation.
+        lines.sort_by(|a, b| {
+            (a.choice.index, a.choice.via)
+                .cmp(&(b.choice.index, b.choice.via))
+                .then(b.finish.cmp(&a.finish))
+                .then(b.payoff.total_cmp(&a.payoff))
+                .then(b.improvements.cmp(&a.improvements))
+                .then(b.choice.goal.is_some().cmp(&a.choice.goal.is_some()))
+                .then(b.uses_bid.cmp(&a.uses_bid))
+        });
+        lines.dedup_by_key(|l| (l.choice.index, l.choice.via));
+        if let [only] = lines.as_slice() {
+            return Some(only.choice);
+        }
+        let mut plans = Plans::default();
+        for (slot, l) in lines.iter().enumerate() {
+            let site = l
+                .choice
+                .via
+                .and_then(|i| self.view.offers[i].server.as_deref());
+            let value = self
+                .runner_forecast(l.choice.index, l.payoff, site, l.uses_bid)
+                .improved(l.improvements)
+                .win(l.finish);
+            plans.add(slot, value.immediate(bid(l.choice.index)));
+        }
+        Some(lines[plans.best()?].choice)
+    }
+}

@@ -174,7 +174,7 @@ impl Seat<'_> {
 
     // Some decks attack the size of R&D by spending clicks while
     // tagged. Protection and a dependable tag make the engine repeatable.
-    fn tagged_mill(d: &Definition) -> bool {
+    pub(crate) fn tagged_mill(d: &Definition) -> bool {
         d.abilities.iter().any(Self::tagged_activation)
     }
 

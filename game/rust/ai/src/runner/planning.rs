@@ -888,6 +888,11 @@ impl Seat<'_> {
     }
 
     pub(super) fn winning_run(&self) -> Option<usize> {
+        self.finishing_run().map(|(i, _)| i)
+    }
+
+    /// A payable bid is a chance, even when the agenda itself is known.
+    pub(super) fn finishing_run(&self) -> Option<(usize, bool)> {
         let v = self.view;
         let need = v.runner.goal - v.runner.points;
         if need <= 0 || self.clicks == 0 {
@@ -897,10 +902,10 @@ impl Seat<'_> {
         if runs.len() > 1
             && let Some((action, _)) = self.trace_detour()
         {
-            return Some(action);
+            return Some((action, true));
         }
         if runs.iter().map(|r| r.prize.points).sum::<i64>() < need {
-            return self.contested_finish(&runs, need);
+            return self.contested_finish(&runs, need).map(|i| (i, false));
         }
         let mut best = None;
         let mut plan = |install: Option<(usize, &Offer, &Seen)>| {
@@ -964,7 +969,8 @@ impl Seat<'_> {
         }
         best.map(|(_, first)| first)
             .or_else(|| self.sequence(&runs, need).map(|line| line.first))
-            .or_else(|| self.contested_finish(&runs, need))
+            .map(|i| (i, true))
+            .or_else(|| self.contested_finish(&runs, need).map(|i| (i, false)))
     }
 
     /// Spending the last card on a possible finish can authorize a

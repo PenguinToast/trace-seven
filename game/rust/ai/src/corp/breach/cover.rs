@@ -7,7 +7,12 @@ impl Seat<'_> {
     /// several agenda chances before we act again. Compare the current
     /// route with restoring that layer or buying one from the legal menu.
     /// Committed scores and an imminent HQ steal have priority.
+    #[cfg(test)]
     pub(in crate::corp) fn deny_repeated_access(&self) -> Option<usize> {
+        self.cover_repeated_access().map(|(i, _, _)| i)
+    }
+
+    pub(in crate::corp) fn cover_repeated_access(&self) -> Option<(usize, f64, f64)> {
         if !self.shared_hard_policy()
             || self.clicks <= 0
             || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
@@ -55,11 +60,19 @@ impl Seat<'_> {
                     && best.is_none_or(|(_, h, w)| (win, hit) > (w, h))
                     && let Some(i) = self.fund_visible_stop(rd)
                 {
-                    return Some(i);
+                    // With an incomplete registration estimate exposure
+                    // from the number of distinct cards reached. Milling
+                    // also costs a draw even when no agenda is stolen.
+                    let blind = 1. - 0.8_f64.powi(depth.min(6) as i32);
+                    return Some((
+                        i,
+                        risk.map_or(blind, |_| hit) + f64::from(mill as u8) * 0.35,
+                        win,
+                    ));
                 }
             }
         }
-        best.map(|(i, _, _)| i)
+        best
     }
 
     /// Keep each offered install paired with the physical ice and its

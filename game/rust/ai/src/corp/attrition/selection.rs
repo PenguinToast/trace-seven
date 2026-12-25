@@ -35,22 +35,25 @@ impl Seat<'_> {
                 && self.memory.knowledge.possible(self.opponent, id) <= u16::from(!heap);
             return (if missing { 10 } else { 5 }) + 2 * i64::from(last);
         }
+        if definition(print).is_some_and(Self::tagged_mill) {
+            return 8;
+        }
         match id {
             "medium" | "conduit" | "r_d_interface" | "hq_interface" | "the_turning_wheel"
-            | LEAK | "parasite" | "d4v1d" | "blackmail" | "stimhack" | "feedback_filter"
+            | "parasite" | "d4v1d" | "blackmail" | "stimhack" | "feedback_filter"
             | "clone_chip" | "simulchip" | "same_old_thing" => 8,
             "sure_gamble" | "account_siphon" => 6,
             _ => 2,
         }
     }
-    pub(super) fn net_selection_plan(&self) -> Option<usize> {
+    pub(super) fn net_selection_plan(&self, finish: bool) -> Option<(usize, Value)> {
         let v = self.view;
         let menu = &v.offers;
         if let Some(i) = menu
             .iter()
             .position(|a| a.pick_purpose == Some("inspectGrip") && a.answer == Some(true))
         {
-            return Some(i);
+            return Some(neutral(i));
         }
         if let Some(i) = menu
             .iter()
@@ -59,7 +62,7 @@ impl Seat<'_> {
             .max_by_key(|(_, a)| a.id.map(|id| self.selection_value(id, false)))
             .map(|(i, _)| i)
         {
-            return Some(i);
+            return Some(neutral(i));
         }
         if menu.iter().any(|a| a.pick_purpose == Some("nameHeap")) || self.operation(ARK).is_some()
         {
@@ -99,15 +102,21 @@ impl Seat<'_> {
                     .iter()
                     .position(|a| a.pick_purpose == Some("nameHeap") && a.id == Some(best))
                 {
-                    return Some(i);
+                    return Some(neutral(i));
                 }
                 if score >= 10 || score >= 8 && self.credits >= 6 {
-                    return self.operation(ARK);
+                    let last = definition(best).is_some_and(|d| d.breaker.is_some())
+                        && self.opponent.is_some()
+                        && self.memory.knowledge.possible(self.opponent, best.name()) == 0;
+                    return Some((
+                        self.operation(ARK)?,
+                        Value::new(if last { 0.9 } else { 0.8 }),
+                    ));
                 }
             }
         }
         let emp = self.operation(EMP)?;
-        if self.net_finish().is_some() {
+        if finish {
             return None;
         }
         if !v.corp.net_selection_used
@@ -115,10 +124,12 @@ impl Seat<'_> {
             && v.runner.hand_size > 0
             && self.net_guard(1) == 0
         {
-            return Some(emp);
+            // Removing the card they wanted costs more than a random refill.
+            let recovery = if v.runner.hand_size > 1 { 2.25 } else { 1. };
+            return Some((emp, Value::new(0.4 * recovery)));
         }
         if v.corp.net_selection_used {
-            return menu.iter().position(|a| a.kind == "credit");
+            return menu.iter().position(|a| a.kind == "credit").map(neutral);
         }
         None
     }

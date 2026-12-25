@@ -110,6 +110,7 @@ impl Seat<'_> {
             }),
             Some(w.held),
             BreakGoal::Access,
+            None,
         )
         .filter(|path| !path.pending_install)
     }
@@ -145,8 +146,7 @@ impl Seat<'_> {
             w.grip = path.grip;
         }
         // A faceup prize already includes mandatory before-access hits.
-        let cover =
-            self.known_access_damage(site) + (steal.cards - self.faceup_damage(site)).max(0);
+        let cover = self.steal_cover(site, steal);
         if w.grip < cover
             || w.clicks < steal.clicks
             || !self.corp()

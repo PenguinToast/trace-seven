@@ -3,7 +3,10 @@
 mod access;
 pub(crate) mod access_trace;
 mod allocation;
+mod alternatives;
+mod selection;
 pub(crate) use allocation::reduction;
+pub(crate) use selection::RunnerChoice;
 mod bankhar;
 mod benefits;
 mod boundary;
@@ -249,6 +252,16 @@ pub(super) fn projected_strength(id: PrintId, server: &str, ice: &Seen) -> Optio
 
 impl Seat<'_> {
     pub(super) fn runner_plan(&self, menu: &crate::Menu) -> Option<usize> {
+        if self.practice
+            && self.level == ARCHITECT
+            && self.view.phase == "action"
+            && !self.view.active.is_corp()
+            && self.view.run.is_none()
+        {
+            let choice = self.compare_runner_plans(menu)?;
+            let _ = menu.turn.set(choice);
+            return Some(choice.index);
+        }
         if self.level == ARCHITECT
             && self.view.phase == "action"
             && let Some(i) = self.exhaust_rd()
@@ -394,58 +407,7 @@ impl Seat<'_> {
         {
             return self.route_menu(menu);
         }
-        if self.level != ARCHITECT
-            || !self.practice
-            || self.view.phase != "action"
-            || self.view.active.is_corp()
-            || self.view.run.is_some()
-        {
-            return None;
-        }
-        if let Some(i) = self
-            .known_rd_finish()
-            .or_else(|| self.returning_upgrade())
-            .or_else(|| self.winning_run())
-            .or_else(|| self.inspect_before_run())
-            .or_else(|| self.opening_trip())
-            .or_else(|| self.sweep())
-            .or_else(|| self.install_pair().map(|p| p.action))
-            .or_else(|| self.program_for_steal().map(|(i, _)| i))
-            .or_else(|| self.finish_hand().map(|(slot, _)| slot))
-            .or_else(|| self.winning_dig().map(|d| d.action))
-            .or_else(|| self.defend_net_reply())
-            .or_else(|| self.clear_tags())
-            .or_else(|| self.protect_against_score())
-            .or_else(|| self.recover_stack().map(|line| line.action))
-            .or_else(|| self.develop_engine())
-            .or_else(|| self.disrupt_grid())
-            .or_else(|| self.plan_extra_access(menu))
-            .or_else(|| self.access_pair())
-            .or_else(|| self.central_pressure())
-            .or_else(|| self.restricted_remote())
-            .or_else(|| self.bound_install().map(|p| p.action))
-        {
-            return Some(i);
-        }
-        if let Some(probe) = self.rez_pressure(menu) {
-            return Some(probe.action);
-        }
-        let prepared = self.prepare_breakers(menu);
-        self.contest_server(prepared.as_ref().map(|p| p.score), menu)
-            .or_else(|| prepared.map(|p| p.action))
-            .or_else(|| self.economy_search())
-            .or_else(|| self.draw_before_play(menu))
-            .or_else(|| {
-                let pilot = self.route_menu(menu)?;
-                if let Some(draw) = self.efficient_draw(pilot) {
-                    return Some(draw);
-                }
-                let pilot = self.wider_breach(pilot).unwrap_or(pilot);
-                Some(
-                    self.fund_trash_run(&self.view.offers[pilot])
-                        .unwrap_or(pilot),
-                )
-            })
+        None
     }
 
     fn layers(&self) -> impl Iterator<Item = &Seen> {
@@ -1321,7 +1283,9 @@ impl Seat<'_> {
         } else {
             BreakGoal::Pass
         };
-        self.approach_from(site, layers, budget, grip, rez_tax, approach, None, goal)
+        self.approach_from(
+            site, layers, budget, grip, rez_tax, approach, None, goal, None,
+        )
     }
 
     /// A continuation starts after entry and carries the remaining
@@ -1336,7 +1300,11 @@ impl Seat<'_> {
         mut approach: Option<routes::Entry<'p>>,
         carried: Option<i64>,
         goal: BreakGoal,
+        mut result: Option<&mut alternatives::Traversal>,
     ) -> Option<Approach> {
+        if let Some(result) = result.as_deref_mut() {
+            result.spent.clear();
+        }
         let remote = !matches!(site, "hq" | "rd" | "archives");
         let mut held = if self.level == ARCHITECT {
             self.accounts_after(
@@ -1802,7 +1770,14 @@ impl Seat<'_> {
                     consumed_removals.push(q.0);
                     Some(q)
                 });
-            if let Some((_, fee, tags)) = destruction {
+            if let Some((uid, fee, tags)) = destruction {
+                if let Some(result) = result.as_deref_mut() {
+                    if let Some(plan) = allocation.as_ref().filter(|_| allocated.is_some()) {
+                        plan.commit(ice, &mut result.spent);
+                    } else {
+                        result.spent.push(uid.to_owned());
+                    }
+                }
                 budget -= fee;
                 if budget < 0 || tags > 0 && self.tag_stops_run(site) {
                     return None;
@@ -1954,6 +1929,9 @@ impl Seat<'_> {
                 } else if let Some((bill, payment, bought)) = activation {
                     unbroken = false;
                     if let Some(payment) = payment {
+                        if let (Some(result), Some(plan)) = (result.as_deref_mut(), &allocation) {
+                            plan.commit(ice, &mut result.spent);
+                        }
                         entry.clicks -= payment.clicks;
                         if entry.clicks < 0 {
                             return None;
@@ -2056,6 +2034,12 @@ impl Seat<'_> {
             grip = (grip - hit).max(0);
             penalty += 100 * hit;
         }
+        if let Some(result) = result {
+            result.tags = projected_tags - self.view.runner.tags;
+            if let Some(route) = emergency {
+                result.installed = route.commit(&mut result.spent);
+            }
+        }
         let traces = traces.flatten();
         Some(Approach {
             unbroken,
@@ -2099,6 +2083,17 @@ impl Seat<'_> {
         setup_clicks: i64,
         launch: Launch<'_>,
     ) -> i64 {
+        self.quote_offer(selected, name, setup_clicks, launch, None)
+    }
+
+    fn quote_offer(
+        &self,
+        selected: &Offer,
+        name: &str,
+        setup_clicks: i64,
+        launch: Launch<'_>,
+        result: Option<&mut Option<alternatives::Arrival>>,
+    ) -> i64 {
         let opening = selected.run_start();
         if self.clicks <= selected.click_cost + setup_clicks
             && opening.is_some_and(|step| step.takes_tag())
@@ -2114,13 +2109,14 @@ impl Seat<'_> {
             let restricted = self.event_accounts(event.has_subtype("run"), false);
             fee = (fee - restricted).max(0);
         }
-        self.route_cents(
+        self.quote_route(
             name,
             selected.id,
             fee,
             runs::entry_clicks(selected) + setup_clicks,
             opening.map(|step| step.run),
             launch,
+            result,
         )
     }
 
@@ -2145,6 +2141,19 @@ impl Seat<'_> {
         clicks: i64,
         plan: Option<&trace7_rules::cards::Run>,
         launch: Launch<'_>,
+    ) -> i64 {
+        self.quote_route(name, via, fee, clicks, plan, launch, None)
+    }
+
+    fn quote_route(
+        &self,
+        name: &str,
+        via: Option<PrintId>,
+        fee: i64,
+        clicks: i64,
+        plan: Option<&trace7_rules::cards::Run>,
+        launch: Launch<'_>,
+        result: Option<&mut Option<alternatives::Arrival>>,
     ) -> i64 {
         // Pay and traverse the entry server. A changed success target
         // uses that root's reactions, a replacement breach does not.
@@ -2285,8 +2294,26 @@ impl Seat<'_> {
             .and_then(definition)
             .and_then(|d| d.run_notes.first_matching_break)
             .is_some_and(|class| layers.iter().any(|p| removable_match(p, class)));
+        let mut traversal = result.as_ref().map(|_| alternatives::Traversal::default());
         let Some(mut after) = bypass
-            .or_else(|| self.approach_cost(name, layers.iter(), budget, grip, tax, entry))
+            .or_else(|| {
+                let goal = if entry.is_some() {
+                    BreakGoal::Access
+                } else {
+                    BreakGoal::Pass
+                };
+                self.approach_from(
+                    name,
+                    layers.iter(),
+                    budget,
+                    grip,
+                    tax,
+                    entry,
+                    None,
+                    goal,
+                    traversal.as_mut(),
+                )
+            })
             .or_else(|| {
                 if entry.is_none()
                     || !self
@@ -2307,6 +2334,7 @@ impl Seat<'_> {
                     entry,
                     None,
                     BreakGoal::Pass,
+                    traversal.as_mut(),
                 )
             })
         else {
@@ -2732,6 +2760,7 @@ impl Seat<'_> {
         } else {
             credit_price * spend
         };
+        let mut contest_cost = 0;
         // A paid central approach can strand a steal in another room.
         // Success income and actual Corp spending can reopen that window.
         if self.level == ARCHITECT
@@ -2748,7 +2777,8 @@ impl Seat<'_> {
                 corp: after.corp_credits,
                 ..now
             };
-            value -= (116. * self.lost_contest(Some(name), now, pursued)).round() as i64;
+            contest_cost = (116. * self.lost_contest(Some(name), now, pursued)).round() as i64;
+            value -= contest_cost;
         }
         if cross_access {
             // This replaces the entire breach. Pay the same approach
@@ -2773,6 +2803,25 @@ impl Seat<'_> {
                 && self.steal_taxes(breach).pool > left
                 && self.clicks > clicks
                 && self.view.offers.iter().any(|a| a.kind == "credit")
+            {
+                return 0;
+            }
+            // A concealed agenda has the same local fee as a known one.
+            // An early exit or a declined steal cannot earn its points.
+            if self.level == ARCHITECT
+                && breach.id.starts_with("remote")
+                && prizes::SiteTax::active(breach).grip > 0
+                && self.minimum_access_cover(breach, after.corp_credits).1 > after.grip + drawn
+                && !self.independent_run_reward(success_site, via, plan)
+                && !self.can_win_breach(
+                    breach,
+                    1,
+                    access::Funding {
+                        cards: after.grip + drawn,
+                        ..arrival
+                    },
+                    after.clicks,
+                )
             {
                 return 0;
             }
@@ -2836,10 +2885,11 @@ impl Seat<'_> {
             // approach only to jack out at the final movement window.
             // Use the same possibility of a payable win as the live exit.
             if self.level == ARCHITECT
-                && matches!(breach.id.as_str(), "hq" | "rd")
+                && breach.id != "archives"
                 && self.opponent.is_some()
                 && self.view.runner.deck > setup.draw
-                && (after.grip < grip
+                && (breach.id.starts_with("remote")
+                    || after.grip < grip
                     || after.clicks == 0 && layers.iter().all(|ice| ice.rezzed)
                     || event
                         && self.view.runner.draw_limit != Some(0)
@@ -2943,7 +2993,7 @@ impl Seat<'_> {
                     && via.is_none()
                     && let Some(cost) = self.known_steal_cost(target)
                     && (cost.credits > after.credits + success
-                        || cost.cards > after.grip + drawn
+                        || self.steal_cover(target, cost) > after.grip + drawn
                         || cost.clicks > after.clicks)
                 {
                     return 0;
@@ -3120,8 +3170,11 @@ impl Seat<'_> {
             if winning {
                 value = value.max(2000);
             } else {
-                let spend = payable.map_or(0, |p| p.cards - self.faceup_damage(breach));
-                let remaining = cards - spend - self.known_access_damage(breach);
+                let remaining = cards
+                    - payable.map_or_else(
+                        || self.known_access_damage(breach),
+                        |p| self.steal_cover(breach, p),
+                    );
                 let hit = hit.against(self, remaining);
                 if remaining < hit.cards {
                     return -1000;
@@ -3203,6 +3256,34 @@ impl Seat<'_> {
         }
         let extra = (passed * (credit_price * per_pass) as f64).round() as i64;
         let grade = net + payout + extra - risk - credit_price * fee - exit_cost;
+        if let Some(result) = result {
+            let access = !without_access
+                && !self.replaces_access(via)
+                && self.breach_reward(&breach.id).is_none();
+            let traversal = traversal.unwrap_or_default();
+            *result = Some(alternatives::Arrival {
+                spent: traversal.spent,
+                installed: traversal.installed,
+                wallet: race::Wallet {
+                    corp: after.corp_credits,
+                    cash: arrival.cash,
+                    grip: arrival.cards + drawn,
+                    clicks: after.clicks,
+                    tags: self.view.runner.tags + traversal.tags + swing.tags,
+                },
+                site: breach.id.clone(),
+                succeeds,
+                access: access.then_some(quota),
+                temporary: arrival.temporary,
+                income: end_income + plan.map_or(0, |p| i64::from(p.gain_after_success)),
+                refund: repayment,
+                drawn,
+                certain: after.risk == 0
+                    && layers.iter().all(|ice| ice.rezzed)
+                    && breach.root.iter().all(|p| p.print().is_some()),
+                contest_cost,
+            });
+        }
         // A refund does not make an otherwise empty run productive.
         if grade > 0 {
             grade + 150 * passed_clicks

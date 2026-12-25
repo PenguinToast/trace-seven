@@ -914,9 +914,6 @@ impl Seat<'_> {
         }) {
             return Some(i);
         }
-        if let Some(i) = score.and_then(|line| self.protect_recycle(line)) {
-            return Some(i);
-        }
         if !self.practice
             || self.opponent.is_none()
             || !near_win(&self.view.runner, self.archive_points(None))
@@ -959,6 +956,17 @@ impl Seat<'_> {
                             .stop
                 })
         })
+    }
+
+    /// Separate a score this turn from one facing an intervening breach.
+    pub(super) fn advanced_prize(&self, i: usize) -> Option<(i64, bool)> {
+        let a = &self.view.offers[i];
+        let route = self.install_route(a)?;
+        let clicks = self.clicks - a.click_cost;
+        let (target, guard) = self.best_install(route, self.credits - cost(a), clicks)?;
+        let points = i64::from(printed(target)?.points?);
+        let now = matches!(route, Route::Recover(n) if left(target)<=n) && guard.is_none();
+        Some((points, now))
     }
 
     pub(super) fn advanced_install(&self) -> Option<usize> {
@@ -1131,7 +1139,7 @@ impl Seat<'_> {
             .or_else(decline)
     }
 
-    fn archive_points(&self, removed: Option<&str>) -> i64 {
+    pub(super) fn archive_points(&self, removed: Option<&str>) -> i64 {
         self.view
             .corp
             .discard

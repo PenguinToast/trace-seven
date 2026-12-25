@@ -113,9 +113,7 @@ impl Seat<'_> {
             }
             self.central_danger("hq", grip).is_some() || self.central_danger("rd", grip).is_some()
         } else {
-            let mut bank = self.view.corp.credits;
-            let hit = self.root_hits(site, &mut bank, true).total();
-            let need = hit + SiteTax::active(site).grip;
+            let (hit, need) = self.minimum_access_cover(site, self.view.corp.credits);
             hit > 0 && grip < need && need < grip + self.clicks
         };
         (danger && self.clicks >= 2 && r.deck > 0 && grip < r.limit)
@@ -192,6 +190,17 @@ impl Seat<'_> {
         })
     }
 
+    /// Minimum grip for a surviving breach and a nonterminal steal.
+    /// The room can impose both costs without revealing any agenda.
+    pub(in crate::runner) fn minimum_access_cover(
+        &self,
+        site: &Server,
+        mut bank: i64,
+    ) -> (i64, i64) {
+        let hit = self.arrival_hits(site, &mut bank).total();
+        (hit, hit + SiteTax::active(site).grip)
+    }
+
     /// Test the actual or projected arrival, after ice payments and
     /// success draws. Recovery clicks come too late for a lethal access.
     pub(in crate::runner) fn withdraw_at_access(
@@ -203,13 +212,11 @@ impl Seat<'_> {
         win: impl FnOnce() -> bool,
     ) -> bool {
         let trap = self.central_loss(&site.id, grip, corp, false);
-        let mut bank = corp;
-        let installed = self.arrival_hits(site, &mut bank).total();
-        let reserve = SiteTax::active(site).grip;
-        if trap.is_none() && (installed == 0 || installed + reserve <= grip) {
+        let (installed, need) = self.minimum_access_cover(site, corp);
+        if trap.is_none() && (installed == 0 || need <= grip) {
             return false;
         }
-        if clicks > 1 && (grip < self.view.runner.limit || grip < installed + reserve) {
+        if clicks > 1 && (grip < self.view.runner.limit || grip < need) {
             return !self.visible_win(site) || !win();
         }
         (trap.is_some() || installed > grip) && !win()

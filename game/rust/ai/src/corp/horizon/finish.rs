@@ -73,7 +73,12 @@ impl Seat<'_> {
         Some(turn)
     }
 
+    #[cfg(test)]
     pub(in crate::corp) fn secure_finish(&self) -> Option<usize> {
+        self.finish_horizon().map(|(i, _)| i)
+    }
+
+    pub(in crate::corp) fn finish_horizon(&self) -> Option<(usize, i64)> {
         if self.level != ARCHITECT
             || self.opponent.is_none()
             || self.own.is_none()
@@ -123,9 +128,9 @@ impl Seat<'_> {
         for (start, _) in starts.into_iter().take(12) {
             for target in &targets {
                 match self.finish_turn(start, target) {
-                    Some(1) => return Some(start.index),
-                    Some(_) => {
-                        staged.get_or_insert(start.index);
+                    Some(1) => return Some((start.index, 1)),
+                    Some(turn) => {
+                        staged.get_or_insert((start.index, turn));
                     }
                     None => (),
                 }

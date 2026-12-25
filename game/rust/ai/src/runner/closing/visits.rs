@@ -18,6 +18,7 @@ mod tests;
 pub(crate) struct Proposal {
     pub index: usize,
     pub goal: VisitGoal,
+    pub value: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -261,16 +262,6 @@ impl Seat<'_> {
         {
             return None;
         }
-        // A speculative follow-up after a steal must not consume the
-        // last chance to clear every tag when even one enables a kill.
-        // The pilot has already checked for an immediate winning run.
-        if v.runner.tags > 0
-            && self.clear_tags() == Some(pilot)
-            && self.clicks_to_clear_tags(v.runner.tags, self.credits) == self.clicks
-            && self.tag_damage_at(1, true) > self.hand.len() as i64
-        {
-            return None;
-        }
         if !near_win(&v.runner, 3) {
             return self.follow_known_rd(pilot);
         }
@@ -318,6 +309,7 @@ impl Seat<'_> {
             };
         Some(Proposal {
             index: line.first,
+            value: line.value,
             goal: self.memory.runs.plan(server, planned),
         })
     }
@@ -353,6 +345,7 @@ impl Seat<'_> {
                 value = gain;
                 best = Some(Proposal {
                     index,
+                    value: gain,
                     goal: self.memory.runs.plan(server, 1),
                 });
             }

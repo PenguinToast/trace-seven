@@ -691,6 +691,16 @@ impl Seat<'_> {
         Some(projected)
     }
 
+    /// A nonwinning steal cannot end the breach before a remaining
+    /// funded hit. Faceup damage is already in the steal quote.
+    pub(super) fn steal_cover(&self, site: &Server, spend: planning::Spend) -> i64 {
+        if self.visible_win(site) {
+            spend.cards
+        } else {
+            self.known_access_damage(site) + (spend.cards - self.faceup_damage(site)).max(0)
+        }
+    }
+
     /// An exposed or previously accessed root is priced using the
     /// current counters on the same opaque handle. Other roots still
     /// carry independent uncertainty.

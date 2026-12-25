@@ -498,7 +498,7 @@ impl Seat<'_> {
         best
     }
 
-    pub(super) fn scoring_schedule(&self) -> Option<usize> {
+    pub(super) fn scoring_schedule(&self) -> Option<(usize, usize, f64)> {
         if self.opponent.is_none()
             || self.memory.knowledge.flood_turns() < 2
             || self.clicks <= 0
@@ -568,7 +568,11 @@ impl Seat<'_> {
         let (value, loss, i) = best?;
         let (prior, base) =
             incumbent.unwrap_or_else(|| (0., self.central_risk(self.credits, None, false).win));
-        (i != current && value > prior + 0.15 && loss <= base + 0.05).then_some(i)
+        (i != current && value > prior + 0.15 && loss <= base + 0.05).then_some((
+            i,
+            current,
+            value - prior,
+        ))
     }
 }
 

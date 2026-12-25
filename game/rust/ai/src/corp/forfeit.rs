@@ -1,6 +1,7 @@
 //! Forfeit only to complete an affordable, profitable score. The tool
 //! and its agenda have to reach the right remote before paying the cost.
 use super::*;
+use crate::plans::Value;
 use trace7_rules::cards::{CorpEffect, Event, Orders, condition::Host, effects, rez::Cost};
 
 fn worth(card: &Seen) -> i64 {
@@ -45,7 +46,7 @@ fn advance_bonus(card: &Seen) -> i64 {
 }
 
 impl Seat<'_> {
-    fn sacrifice_line(&self, counters: i64) -> Option<usize> {
+    fn sacrifice_line(&self, counters: i64) -> Option<(usize, Value)> {
         let c = &self.view.corp;
         let sources = || {
             self.view
@@ -134,7 +135,7 @@ impl Seat<'_> {
                 }
             }
         }
-        best.map(|(_, i)| i)
+        best.map(|((_, net, saved), i)| (i, Value::new(net as f64).contest(0.004 * saved as f64)))
     }
 
     fn play_at(&self, card: &Seen, site: &str) -> Option<usize> {
@@ -146,29 +147,32 @@ impl Seat<'_> {
         })
     }
 
-    fn refund_plan(&self) -> Option<usize> {
+    fn refund_choice(&self) -> Option<usize> {
         let v = self.view;
         let cards = || v.servers.iter().flat_map(|s| s.root.iter().chain(&s.ice));
-        if v.phase != "action" {
-            let reclaimable = cards()
-                .filter(|c| reclaim(c) > 0)
-                .max_by_key(|c| reclaim(c));
-            if let Some(i) = v
-                .offers
-                .iter()
-                .position(|a| a.trigger && a.id == v.corp.identity)
-                && reclaimable.is_some()
-            {
-                return Some(i);
-            }
-            if v.focus.as_ref().is_some_and(|f| f.id == v.corp.identity) {
-                if let Some(p) = reclaimable {
-                    return self.offer("select", p);
-                }
-                return v.offers.iter().position(crate::choices::closes_selection);
-            }
-            return None;
+        let reclaimable = cards()
+            .filter(|c| reclaim(c) > 0)
+            .max_by_key(|c| reclaim(c));
+        if let Some(i) = v
+            .offers
+            .iter()
+            .position(|a| a.trigger && a.id == v.corp.identity)
+            && reclaimable.is_some()
+        {
+            return Some(i);
         }
+        if v.focus.as_ref().is_some_and(|f| f.id == v.corp.identity) {
+            if let Some(p) = reclaimable {
+                return self.offer("select", p);
+            }
+            return v.offers.iter().position(crate::choices::closes_selection);
+        }
+        None
+    }
+
+    fn refund_line(&self) -> Option<(usize, Value)> {
+        let v = self.view;
+        let cards = || v.servers.iter().flat_map(|s| s.root.iter().chain(&s.ice));
         let guarded = self
             .server("hq")
             .root
@@ -185,13 +189,10 @@ impl Seat<'_> {
             .iter()
             .find(|p| crate::tolls::suppresses_success(*p));
         let remote_lock = self.hand.iter().find(|p| crate::tolls::locks_until_hq(*p));
-        if guarded.is_none()
-            && (closed.is_some() || remote_lock.is_some())
-            && let Some(upgrade) = locked_hq
-        {
-            return self.play_at(upgrade, "hq");
-        }
-        if let Some(upgrade) = guarded {
+        if let (Some(upgrade), Some(grid)) = (
+            guarded.or(locked_hq),
+            closed.map(|(_, p)| p).or(remote_lock),
+        ) {
             let fee = |p: &Seen| {
                 if p.rezzed {
                     0
@@ -199,26 +200,34 @@ impl Seat<'_> {
                     printed(p).and_then(|p| p.cost).map_or(0, i64::from)
                 }
             };
-            if let Some((site, grid)) = closed {
-                let reserve = fee(grid) + fee(upgrade);
-                if let Some(target) = site.root.iter().find(agenda) {
-                    if self.credits >= reserve + left(target) {
-                        return self
-                            .offer("rez", grid)
-                            .or_else(|| self.offer("rez", upgrade));
+            let reserve = fee(grid) + fee(upgrade);
+            let staged = closed.and_then(|(site, _)| site.root.iter().find(agenda));
+            let setup = i64::from(guarded.is_none())
+                + i64::from(closed.is_none())
+                + i64::from(staged.is_none());
+            let target = staged
+                .into_iter()
+                .chain(self.hand.iter().filter(agenda).filter(|_| staged.is_none()))
+                .filter(|p| left(p) + setup <= self.clicks + 3 && reserve + left(p) <= self.credits)
+                .max_by_key(|p| (worth(p), -left(p)));
+            if let Some(target) = target {
+                let first = if guarded.is_none() {
+                    self.play_at(upgrade, "hq")
+                } else if let Some((site, grid)) = closed {
+                    if staged.is_none() {
+                        self.play_at(target, &site.id)
+                    } else {
+                        self.offer("rez", grid)
+                            .or_else(|| self.offer("rez", upgrade))
                     }
-                } else if let Some(target) = self
-                    .hand
-                    .iter()
-                    .filter(agenda)
-                    .find(|p| left(p) <= self.clicks + 2 && self.credits >= left(p) + reserve)
-                {
-                    return self.play_at(target, &site.id);
+                } else {
+                    self.play_at(grid, "new")
+                };
+                // The Runner can still breach HQ and trash its shield.
+                // Value one protected score over two turns, never a finish.
+                if let Some(i) = first {
+                    return Some((i, Value::new(worth(target) as f64 / 2.)));
                 }
-            } else if let Some(grid) = remote_lock
-                && self.credits >= fee(grid) + fee(upgrade)
-            {
-                return self.play_at(grid, "new");
             }
         }
         if cards().any(agenda) {
@@ -229,12 +238,21 @@ impl Seat<'_> {
             printed(p)
                 .is_some_and(|f| f.kind == Kind::Ice && f.cost.is_some_and(|price| price >= 6))
         };
-        if cards().any(|p| !p.rezzed && valuable(p)) {
-            return self.offer("play", op);
+        // The refund arrives next turn only if the ice survives. Price
+        // the net cash after both purchases, below a point scored now.
+        let income = |net: i64| Value::new((net as f64 / 12.).clamp(0., 0.95));
+        if let Some(refund) = cards()
+            .filter(|p| !p.rezzed && valuable(p))
+            .filter_map(|p| printed(p)?.cost)
+            .max()
+        {
+            let i = self.offer("play", op)?;
+            return Some((i, income(i64::from(refund) - cost(&v.offers[i]))));
         }
         if self.clicks < 2 {
             return None;
         }
+        let operation = i64::from(printed(op)?.cost?);
         v.offers
             .iter()
             .enumerate()
@@ -242,39 +260,55 @@ impl Seat<'_> {
                 a.kind == "play"
                     && legal(a)
                     && matches!(a.server.as_deref(), Some("hq" | "rd"))
-                    && self.credits > cost(a)
+                    && self.credits >= cost(a) + operation
             })
             .filter_map(|(i, a)| {
                 let p = self
                     .hand
                     .iter()
                     .find(|p| Some(&p.uid) == a.card.as_ref() && valuable(p))?;
-                Some((
-                    i,
-                    i64::from(printed(p)?.cost?)
-                        - 10 * self.server(a.server.as_deref()?).ice.len() as i64,
-                ))
+                let net = i64::from(printed(p)?.cost?) - cost(a) - operation;
+                Some((i, net, self.server(a.server.as_deref()?).ice.len()))
             })
-            .max_by_key(|(_, value)| *value)
-            .map(|(i, _)| i)
+            .max_by_key(|(_, net, layers)| (*net, std::cmp::Reverse(*layers)))
+            .map(|(i, net, _)| (i, income(net)))
+    }
+
+    pub(super) fn identity_line(&self) -> Option<(usize, Value)> {
+        if self.level == APPRENTICE
+            || !self.view.active.is_corp()
+            || self.view.run.is_some()
+            || self.view.phase != "action"
+        {
+            return None;
+        }
+        let id = self.view.corp.active_identity?;
+        if let Some(award) = definition(id)?.forfeit_reward {
+            let Effect::Corp(CorpEffect::Orders(Orders::PlaceAnywhere(n))) = award(1)? else {
+                return None;
+            };
+            if !self.compare_corp_plans() && self.fast_score().is_some() {
+                return None;
+            }
+            self.sacrifice_line(i64::from(n))
+        } else if effects(id, Event::TurnStarted)
+            .any(|e| matches!(e, Effect::Corp(CorpEffect::Orders(Orders::RefundRez))))
+        {
+            self.refund_line()
+        } else {
+            None
+        }
     }
 
     pub(super) fn identity_plan(&self) -> Option<usize> {
+        if self.view.phase == "action" {
+            return self.identity_line().map(|(i, _)| i);
+        }
         if self.level == APPRENTICE || !self.view.active.is_corp() || self.view.run.is_some() {
             return None;
         }
         let id = self.view.corp.identity?;
-        let d = definition(id)?;
-        if let Some(award) = d.forfeit_reward {
-            if self.view.phase == "action" {
-                let Effect::Corp(CorpEffect::Orders(Orders::PlaceAnywhere(n))) = award(1)? else {
-                    return None;
-                };
-                if self.fast_score().is_some() {
-                    return None;
-                }
-                return self.sacrifice_line(i64::from(n));
-            }
+        if definition(id)?.forfeit_reward.is_some() {
             let pick = |p: &Seen| self.offer("select", p);
             if let Some((i, _)) = self
                 .view
@@ -300,7 +334,7 @@ impl Seat<'_> {
         } else if effects(id, Event::TurnStarted)
             .any(|e| matches!(e, Effect::Corp(CorpEffect::Orders(Orders::RefundRez))))
         {
-            return self.refund_plan();
+            return self.refund_choice();
         }
         None
     }

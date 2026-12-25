@@ -51,7 +51,11 @@ impl<'a> Line<'a> {
 }
 
 impl Seat<'_> {
-    pub(super) fn discover_remote(&self, sites: &[(&Server, i64)], floor: i64) -> Option<usize> {
+    pub(super) fn discover_remote(
+        &self,
+        sites: &[(&Server, i64)],
+        floor: i64,
+    ) -> Option<(usize, i64)> {
         if sites.is_empty() {
             return None;
         }
@@ -102,7 +106,7 @@ impl Seat<'_> {
                         goal |= value > floor;
                         if value > best {
                             best = value;
-                            winner = line.first;
+                            winner = line.first.map(|i| (i, value));
                         }
                     }
                     if !goal {

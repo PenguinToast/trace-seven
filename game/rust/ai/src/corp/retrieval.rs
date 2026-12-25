@@ -239,7 +239,7 @@ impl Seat<'_> {
 
     /// A searched win can supersede a lower immediate score. Other
     /// improvements wait for any live win or defense of Archives.
-    pub(super) fn retrieved_finish(&self) -> Option<(usize, bool)> {
+    pub(super) fn retrieved_finish(&self) -> Option<plans::Award> {
         if self.level != ARCHITECT {
             return None;
         }
@@ -264,7 +264,17 @@ impl Seat<'_> {
             .filter(|(_, rank)| *rank >= FINISH)
             .rev()
             .max_by_key(|(_, rank)| *rank)
-            .map(|(i, rank)| (i, rank == WIN))
+            .map(|(i, rank)| {
+                plans::Award::score(
+                    i,
+                    if rank == WIN {
+                        self.view.corp.goal - self.view.corp.points
+                    } else {
+                        rank - FINISH
+                    },
+                    rank == WIN,
+                )
+            })
     }
 
     fn fetched_value(

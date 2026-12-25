@@ -52,7 +52,7 @@ fn arranges_top(p: &impl Visible) -> bool {
 fn transfer(p: &impl Visible) -> bool {
     rules(p).is_some_and(transfer_all)
 }
-fn distributed(p: &impl Visible) -> bool {
+pub(super) fn distributed(p: &impl Visible) -> bool {
     rules(p).is_some_and(|d| {
         d.play.iter().any(|e| {
             matches!(

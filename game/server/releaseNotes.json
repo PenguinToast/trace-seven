@@ -2188,5 +2188,12 @@
       "In Hard Skirmish, the Runner bot can spend clicks to break some subroutines on a piece of ice and credits to break the rest. It can also retrieve a missing icebreaker from the heap before a run.",
       "In Hard Skirmish, the Corp bot can take credits from an installed asset to advance and score an agenda that turn."
     ]
+  },
+  {
+    "id": "hard-skirmish-next-turn",
+    "title": "Planning for the next turn",
+    "changes": [
+      "In Hard Skirmish, the Runner bot may clear tags after stealing an agenda if the Corp could deal lethal damage next turn. The Corp bot may delay scoring to protect R&D against repeated runs."
+    ]
   }
 ]

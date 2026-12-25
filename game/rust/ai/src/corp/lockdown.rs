@@ -59,7 +59,7 @@ impl Seat<'_> {
         )
     }
 
-    pub(super) fn psi_cover(&self) -> Option<usize> {
+    pub(super) fn psi_cover(&self) -> Option<(usize, i64)> {
         if self.clicks != 1 || self.opponent.is_none() {
             return None;
         }
@@ -72,8 +72,9 @@ impl Seat<'_> {
             self.view
                 .servers
                 .iter()
-                .any(|s| self.cover(s, bank, Some(card)).is_some())
-                .then_some(i)
+                .filter_map(|s| self.cover(s, bank, Some(card)))
+                .max()
+                .map(|stake| (i, stake))
         })
     }
 

@@ -255,6 +255,13 @@ impl Seat<'_> {
 }
 
 impl<'a> Route<'a> {
+    /// Only an adopted route spends its launchers and heap copies.
+    /// The deadline projection supports one newly installed tool.
+    pub(in crate::runner) fn commit(self, spent: &mut Vec<String>) -> Option<Box<Seen>> {
+        spent.extend(self.spent.into_iter().map(str::to_owned));
+        self.tools.into_iter().next().map(Box::new)
+    }
+
     /// Searching cannot change the current route. Adopt the new rig
     /// and balances only if this layer is actually crossed by paying.
     pub(in crate::runner) fn quote(

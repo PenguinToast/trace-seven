@@ -46,7 +46,8 @@ impl super::Seat<'_> {
             .view
             .rig
             .iter()
-            .filter(|p| self.retired.is_none_or(|gone| p.uid != gone.uid))
+            .chain(self.projected_install)
+            .filter(|p| self.retains(p))
             .count();
         usize::from(count).saturating_sub(installed) as i64
     }

@@ -10,6 +10,7 @@ mod knowledge;
 pub use knowledge::{Model, RunnerKnowledge, remote_features};
 pub mod legacy;
 mod order;
+mod plans;
 pub use order::compare_offers;
 mod printed;
 mod prizes;
@@ -144,6 +145,7 @@ fn card_tags(total: i64) -> u16 {
 struct Menu {
     corp: std::cell::OnceCell<Vec<f64>>,
     runner: runner::Scores,
+    turn: std::cell::OnceCell<runner::RunnerChoice>,
 }
 
 struct Seat<'a> {
@@ -155,6 +157,7 @@ struct Seat<'a> {
     roll: Option<f64>,
     hand: &'a [Seen],
     retired: Option<&'a Seen>,
+    spent_rig: &'a [&'a str],
     projected_install: Option<&'a Seen>,
     credits: i64,
     clicks: i64,
@@ -197,6 +200,11 @@ impl Seat<'_> {
         })
     }
 
+    fn retains(&self, p: &Seen) -> bool {
+        self.retired.is_none_or(|gone| p.uid != gone.uid)
+            && !self.spent_rig.contains(&p.uid.as_str())
+    }
+
     fn rig(&self) -> impl Iterator<Item = &Seen> {
         self.view
             .rig
@@ -204,9 +212,9 @@ impl Seat<'_> {
             .chain(self.projected_install)
             .chain(self.view.servers.iter().flat_map(|s| &s.ice))
             // Releasing a program also removes the cards it hosts.
-            .filter(|p| self.retired.is_none_or(|gone| p.uid != gone.uid))
+            .filter(|p| self.retains(p))
             .flat_map(|p| std::iter::once(p).chain(&p.hosted))
-            .filter(|p| self.retired.is_none_or(|gone| p.uid != gone.uid))
+            .filter(|p| self.retains(p))
             .filter(|p| {
                 p.orientation != Some(trace7_rules::observation::Orientation::Facedown)
                     && printed(p).is_some_and(|c| !c.side.is_corp())
@@ -495,6 +503,7 @@ impl<'a> Seat<'a> {
                 .filter(|roll| practice && (0.0..1.0).contains(roll)),
             hand: &view.hand,
             retired: None,
+            spent_rig: &[],
             projected_install: None,
             credits: actor.credits,
             clicks: actor.clicks,
@@ -504,6 +513,7 @@ impl<'a> Seat<'a> {
         }
     }
 
+    #[cfg(test)]
     fn preferred(&self) -> Option<usize> {
         self.preferred_with(&Menu::default())
     }
@@ -637,11 +647,11 @@ fn ordered_choice(
     let moving = listed && !seat.corp() && view.run.is_some() && view.phase == "movement";
     // A recorded choice may have changed the ordinary pilot's recommendation.
     // Recover that intention only when the recorded action starts the plan.
+    let menu = Menu::default();
     let pilot = match replay {
         Some(i) if !planning => i,
         _ => match ranks {
             Some(out) => {
-                let menu = Menu::default();
                 let pilot = seat.preferred_with(&menu);
                 *out = if seat.corp() && view.phase != "action" {
                     // A response has its own timing and scoring rules even
@@ -662,43 +672,18 @@ fn ordered_choice(
                 };
                 pilot
             }
-            None => seat.preferred(),
+            None => seat.preferred_with(&menu),
         }
         .ok_or("Missing acting menu")?,
     };
-    let pilot = if replay.is_none() && seat.corp() {
+    let turn = menu.turn.get();
+    let pilot = if replay.is_none() && seat.corp() && !seat.compare_corp_plans() {
         let pilot = seat.fund_corp_action(pilot).unwrap_or(pilot);
         seat.asset_setup(pilot).unwrap_or(pilot)
-    } else if planning {
-        // Include purchases from both a named plan and the ordinary
-        // action ranking. A visit may improve on the immediate attack.
-        seat.contest_before_income(pilot).unwrap_or(pilot)
     } else {
         pilot
     };
-    let plan = (planning || moving)
-        .then(|| seat.visit_plan(pilot))
-        .flatten();
-    // Both the pilot and a visit plan may request a basic setup click.
-    // A repeatable ability with the same draw and extra cash also starts
-    // that plan. A recorded basic click must still preserve its intention.
-    let proposed = plan.as_ref().map_or(pilot, |p| p.index);
-    let proposed = if planning {
-        seat.prepare_known_steal(proposed)
-            .or_else(|| seat.draw_against_rez(proposed))
-            .or_else(|| seat.prepare_blind_steal(proposed))
-            .unwrap_or(proposed)
-    } else {
-        proposed
-    };
-    let better = planning
-        .then(|| {
-            seat.refunded_run(proposed)
-                .or_else(|| seat.better_income(proposed))
-                .or_else(|| seat.withdraw_instead(proposed))
-        })
-        .flatten()
-        .or_else(|| seat.substitute_draw(proposed));
+    let exit = moving.then(|| seat.visit_plan(pilot)).flatten();
     let score_win = || {
         let player = if seat.corp() {
             &view.corp
@@ -709,7 +694,7 @@ fn ordered_choice(
             .iter()
             .position(|a| seat.play_points(a).is_some_and(|n| near_win(player, n)))
     };
-    let preferred = replay.or_else(score_win).or(better).unwrap_or(proposed);
+    let preferred = replay.or_else(score_win).unwrap_or(pilot);
     // Scripted moves are authoritative. Unscripted copies, exchanges
     // and paid windows can cycle at every tier. Only practice uses
     // the generic heuristic for optional yes/no questions.
@@ -753,9 +738,10 @@ fn ordered_choice(
         }
     }
     if planning || moving && selected.kind == "jack-out" {
-        memory.runs.goal = plan
-            .filter(|p| p.index == index || better == Some(index))
-            .map(|p| p.goal);
+        memory.runs.goal = turn
+            .filter(|p| p.index == index)
+            .and_then(|p| p.goal)
+            .or_else(|| exit.filter(|p| p.index == index).map(|p| p.goal));
     } else if listed
         && !view.side.is_corp()
         && view.window == Some("start-window")
@@ -768,9 +754,8 @@ fn ordered_choice(
     }
     let mut intent = std::mem::take(&mut memory.intent);
     intent.remember_for(&Seat::new(view, &memory, ctx), selected);
-    if better == Some(index)
-        && view.offers[proposed].kind == "run"
-        && let Some(site) = &view.offers[proposed].server
+    if let Some(basic) = turn.filter(|p| p.index == index).and_then(|p| p.via)
+        && let Some(site) = &view.offers[basic].server
     {
         intent.bind_run(selected, site);
     }

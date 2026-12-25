@@ -115,38 +115,57 @@ impl Seat<'_> {
                 return Some(draw);
             }
         }
-        // Hard also digs for a possible winning tag attack, but only if
-        // the payment and action clicks are reachable after the draw.
-        if self.view.runner.tagged()
-            && self.level == ARCHITECT
-            && self.opponent.is_some()
-            && c.deck > 2
-            && prefix.first().is_none_or(Option::is_none)
-            && let Some(pool) = self.remaining_corp_deck()
+        None
+    }
+
+    /// An unknown top can enable a kill, but it cannot certify one.
+    pub(crate) fn speculative_hit(&self) -> Option<(usize, f64)> {
+        let v = self.view;
+        let prefix = self.memory.knowledge.depths();
+        if !self.practice
+            || self.opponent.is_none()
+            || self.clicks < 2
+            || !v.runner.tagged()
+            || !self.live_damage_window()
+            || prefix.first().is_some_and(Option::is_some)
         {
-            for &id in pool.keys() {
-                let Some(d) = definition(id) else {
-                    continue;
-                };
-                if id.card().kind != Kind::Operation
-                    || !self.conditions(d, self.view.runner.tags, false)
-                    || i64::from(id.card().cost.unwrap_or_default())
-                        > self.credits + self.clicks - 2
-                    || !d.tag_scaled_damage()
-                {
-                    continue;
-                }
-                let card = Seen {
-                    id: Some(id),
-                    ..Default::default()
-                };
-                if self.strike(&card, d, self.view.runner.tags).damage
-                    > self.view.runner.hand_size as i64
-                {
-                    return Some(draw);
-                }
+            return None;
+        }
+        let draw = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "draw" && !a.early_answer)?;
+        let mut pool = self.remaining_corp_deck()?;
+        for id in prefix.iter().flatten() {
+            let count = pool.get_mut(id)?;
+            *count = count.checked_sub(1)?;
+        }
+        let mut hits = 0;
+        let mut unseen = 0;
+        for (id, copies) in pool {
+            let n = i64::from(copies);
+            unseen += n;
+            let Some(d) = definition(id) else { continue };
+            if id.card().kind != Kind::Operation
+                || !d.tag_scaled_damage()
+                || !self.conditions(d, v.runner.tags, false)
+            {
+                continue;
+            }
+            let spare = self.clicks - 1 - play_clicks(id);
+            let bank = self.credits + spare - i64::from(id.card().cost.unwrap_or_default());
+            if spare < 0 || bank < 0 {
+                continue;
+            }
+            let card = Seen {
+                id: Some(id),
+                ..Default::default()
+            };
+            let hit = self.strike(&card, d, v.runner.tags);
+            if hit.bid <= bank && hit.damage > v.runner.hand_size as i64 {
+                hits += n;
             }
         }
-        None
+        (hits > 0).then(|| (draw, hits as f64 / unseen as f64))
     }
 }

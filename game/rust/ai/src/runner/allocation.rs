@@ -75,12 +75,23 @@ pub(crate) struct Payment<'a> {
 #[derive(Default)]
 pub(crate) struct Plan<'a> {
     layers: Vec<(&'a str, Option<Payment<'a>>)>,
-    trashes: Vec<&'a str>,
+    trashes: Vec<(&'a str, &'a str)>,
     pub(super) spare_weaken: i64,
 }
 impl<'a> Plan<'a> {
     pub(crate) fn trashes(&self) -> impl Iterator<Item = &'a str> + '_ {
-        self.trashes.iter().copied()
+        self.trashes.iter().map(|&(_, tool)| tool)
+    }
+
+    // Allocation reserves some tools for layers we can later bypass.
+    // Carry their loss forward only after paying the allocated price.
+    pub(super) fn commit(&self, layer: &Seen, spent: &mut Vec<String>) {
+        spent.extend(
+            self.trashes
+                .iter()
+                .filter(|(ice, _)| *ice == layer.uid)
+                .map(|(_, tool)| (*tool).to_owned()),
+        );
     }
 
     pub(crate) fn layer(&self, ice: &Seen) -> Option<Option<Payment<'a>>> {
@@ -757,14 +768,19 @@ impl Seat<'_> {
         let focus = self.view.focus.as_ref().map(|f| f.uid.as_str());
         Some(Plan {
             spare_weaken: search.spare_weaken,
-            trashes: search
-                .choices
+            trashes: steps
                 .iter()
-                .flatten()
-                .flat_map(|p| &p.assistance.spend)
-                .map(|(i, _)| &budget.aids[*i])
-                .filter(|t| t.reduction() || t.trash().is_some())
-                .map(|t| t.uid)
+                .zip(&search.choices)
+                .flat_map(|(&ice, option)| {
+                    option
+                        .iter()
+                        .flat_map(|p| &p.assistance.spend)
+                        .map(move |&(i, _)| (ice, i))
+                })
+                .filter_map(|(ice, i)| {
+                    let aid = &budget.aids[i];
+                    (aid.reduction() || aid.trash().is_some()).then_some((ice, aid.uid))
+                })
                 .collect(),
             layers: steps
                 .into_iter()

@@ -461,6 +461,37 @@ fn price_both_operation_fees_before_delaying_a_funded_score() {
 }
 
 #[test]
+fn carry_the_planned_payoff_into_the_operation_search_menu() {
+    for grip in [0, 4] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 12;
+        t.game.corp.clicks = 2;
+        t.game.ran_last_turn = true;
+        t.game.successful_last_turn = true;
+        for _ in 0..grip {
+            t.add("sure_gamble");
+        }
+        t.add("consulting_visit");
+        t.top("neural_emp");
+        t.top("restructure");
+        t.own = pool(&[
+            ("hedge_fund", 8),
+            ("consulting_visit", 1),
+            ("neural_emp", 1),
+            ("restructure", 1),
+        ]);
+        assert_eq!(t.pick().id, trace7_rules::id("consulting_visit").ok());
+        t.turn(2);
+        if grip == 0 {
+            assert_eq!(t.game.winner, Some(Corp));
+        } else {
+            assert_eq!(t.game.corp.credits, 15);
+            assert_eq!(t.game.runner.hand.len(), grip);
+        }
+    }
+}
+
+#[test]
 fn search_for_a_lethal_operation_only_when_its_condition_and_extra_click_are_met() {
     for (attack, successful, clicks, payable) in [
         ("neural_emp", false, 2, false),

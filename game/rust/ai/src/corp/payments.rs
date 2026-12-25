@@ -10,6 +10,7 @@ use trace7_rules::{
 
 #[derive(Clone, Copy)]
 struct Clear {
+    bank: i64,
     left: i64,
     clicks: i64,
 }
@@ -29,15 +30,16 @@ impl Seat<'_> {
             }
         }
         while left > 0 {
-            let spent = 1 + (2 - bank).max(0);
+            let fee = self.view.runner.basic_remove_tag_cost();
+            let spent = 1 + (fee - bank).max(0);
             if clicks < spent {
                 break;
             }
             clicks -= spent;
-            bank = (bank - 2).max(0);
+            bank = (bank - fee).max(0);
             left -= 1;
         }
-        Clear { left, clicks }
+        Clear { bank, left, clicks }
     }
 
     fn loses_window(&self, bank: i64, after: i64) -> bool {
@@ -361,43 +363,54 @@ impl Seat<'_> {
         })
     }
 
-    pub(super) fn fund_terminal_tags(&self) -> Option<usize> {
+    pub(super) fn fund_terminal_tags(&self) -> Option<(usize, f64)> {
         if self.level != ARCHITECT || self.opponent.is_none() || self.clicks < 2 {
             return None;
         }
         let v = self.view;
-        let needed = v.offers.iter().filter_map(terminal).any(|play| {
-            let gap = play.price + play.cost - self.credits;
-            play.offer
-                .unlocked(v.runner.points.max(v.corp.points), v.runner.hand_size)
-                && gap > 0
-                && gap <= self.clicks - play.clicks
-                && self.additional_pressure(
-                    v.runner.tags + play.count,
-                    play.extra,
-                    play.price,
-                    play.price,
-                    true,
-                    None,
-                )
-        });
-        let needed = needed
-            || v.offers
-                .iter()
-                .filter(|a| legal(a) && a.kind == "play")
-                .any(|a| {
-                    let Some((base, count)) = a.id.and_then(terminal_tag_trace) else {
-                        return false;
-                    };
-                    self.trace_play_price(a, base).is_some_and(|price| {
-                        price > self.credits
-                            && price <= self.credits + self.clicks - a.click_cost.max(1)
-                            && self.available_tag_hit(v.runner.tags + count, None)
-                    })
-                });
-        needed
-            .then(|| v.offers.iter().position(|a| a.kind == "credit"))
-            .flatten()
+        let mut best = None;
+        let r = &v.runner;
+        for a in v.offers.iter().filter(|a| legal(a) && a.kind == "play") {
+            let (before, extra) = if let Some(play) = terminal(a) {
+                let gap = play.price + play.cost - self.credits;
+                let before = r.tags + play.count;
+                if gap <= 0
+                    || gap > self.clicks - play.clicks
+                    || !play
+                        .offer
+                        .unlocked(r.points.max(v.corp.points), r.hand_size)
+                    || !self
+                        .additional_pressure(before, play.extra, play.price, play.price, true, None)
+                {
+                    continue;
+                }
+                (before, play.extra)
+            } else if let Some((base, count)) = a.id.and_then(terminal_tag_trace) {
+                if !self.trace_play_price(a, base).is_some_and(|price| {
+                    price > self.credits
+                        && price <= self.credits + self.clicks - a.click_cost.max(1)
+                }) || !self.available_tag_hit(r.tags + count, None)
+                {
+                    continue;
+                }
+                (r.tags, count)
+            } else {
+                continue;
+            };
+            let base = self.clear_window(before, true, r.credits);
+            let added = self.clear_window(before + extra, true, r.credits);
+            // Count only the extra cleanup enabled by this credit.
+            // Unremoved tags threaten the next action window as well.
+            let burden = base.clicks - added.clicks + base.bank - added.bank
+                + (added.left - base.left) * (1 + r.basic_remove_tag_cost());
+            best = Some(best.map_or(burden, |old: i64| old.max(burden)));
+        }
+        let burden = best?;
+        let i = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "credit" && legal(a))?;
+        Some((i, (burden as f64 / 4.).clamp(0., 1.)))
     }
 
     pub(super) fn forced_rebuild(&self, played: &Offer, hit: i64) -> bool {

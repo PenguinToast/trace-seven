@@ -32,7 +32,7 @@ impl Seat<'_> {
     /// A score accelerated by recycling can move the winning breach
     /// to R&D. Check the *payment*, including the cards still in Archives,
     /// before committing to the first action of the scoring line.
-    pub(super) fn protect_recycle(&self, line: &score::Line<'_>) -> Option<usize> {
+    pub(super) fn protect_recycle(&self, line: &score::Line<'_>) -> Option<(usize, f64)> {
         if line.recycle == 0 || self.opponent.is_none() || self.level != ARCHITECT {
             return None;
         }
@@ -62,6 +62,7 @@ impl Seat<'_> {
             || (risk > 0. && hit >= 0.5 && hit > before.0)
             || risk >= 0.25 && risk > before.1;
         let reserve = line.remaining_bank;
+        let prevented = hit + self.view.runner.goal as f64 * risk;
         let adequate = |g: defense::Guard| g.stop || g.tax > self.view.runner.credits as f64 + 3.;
         if urgent && !adequate(self.coverage_after(rd, reserve, None)) {
             let budget = if risk >= 0.75 { self.credits } else { reserve };
@@ -70,7 +71,8 @@ impl Seat<'_> {
                     .view
                     .offers
                     .iter()
-                    .position(|a| a.kind == "credit" && legal(a));
+                    .position(|a| a.kind == "credit" && legal(a))
+                    .map(|i| (i, prevented));
             }
             if let Some(i) = self
                 .view
@@ -92,10 +94,10 @@ impl Seat<'_> {
                 .min()
                 .map(|(_, i)| i)
             {
-                return Some(i);
+                return Some((i, prevented));
             }
         }
-        Some(line.action)
+        Some((line.action, 0.))
     }
 
     pub(super) fn recycle_choice(&self, offer: &Offer) -> Option<i64> {

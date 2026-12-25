@@ -160,6 +160,7 @@ impl Seat<'_> {
         }
         (budget.clicks > 0 && budget.points + 3 >= v.runner.goal).then_some(Proposal {
             index: pilot,
+            value: 0.,
             goal: VisitGoal::AfterSteal {
                 points_before: v.runner.points,
             },

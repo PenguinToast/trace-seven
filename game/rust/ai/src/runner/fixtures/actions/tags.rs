@@ -145,3 +145,49 @@ fn a_stolen_returnable_agenda_puts_a_point_at_risk_until_the_tag_is_cleared() {
         assert_eq!(p.pick().kind == "remove-tag", exposed);
     }
 }
+
+#[test]
+fn after_a_steal_use_the_last_two_clicks_for_defense_only_against_a_live_reply() {
+    // Two of the four cards left in HQ and R&D are this operation. After
+    // the mandatory draw at least one is in HQ regardless of hidden order.
+    // One clear or one more draw still leaves the Runner open to four meat.
+    for (reply, lethal) in [("end_of_the_line", true), ("beanstalk_royalties", false)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":3,
+                "runner":{"tags":1,"credits":4,"hand":["surfer","surfer"]},
+                "corp":{"credits":8,"hand":[reply,reply]},
+                "servers":[
+                    {"id":"remote1","root":["tomorrows_headline"]},
+                    {"id":"remote2","root":["offworld_office"]}
+                ]
+            }),
+            &[
+                ("tomorrows_headline", 1),
+                ("offworld_office", 1),
+                ("hedge_fund", 2),
+                (reply, 2),
+            ],
+        );
+        p.game.corp.deck.truncate(2);
+        p.game.runner.deck.truncate(1);
+        p.game.server_mut("remote2").unwrap().root[0].runner_seen = true;
+        super::allocation::attack(&mut p, "remote1");
+        assert_eq!((p.game.runner.tags, p.game.runner.clicks), (2, 2));
+        let points = p.game.runner.points;
+        assert!(points > 0 && points + 2 < p.game.goal);
+        if lethal {
+            for _ in 0..2 {
+                assert_eq!(p.step().kind, "remove-tag");
+                settle(&mut p);
+            }
+            assert_eq!((p.game.runner.tags, p.game.runner.credits), (0, 0));
+            assert_eq!(p.game.runner.points, points);
+        } else {
+            assert_eq!(p.step().server.as_deref(), Some("remote2"));
+            settle(&mut p);
+            assert_eq!(p.game.runner.points, points + 2);
+            assert_eq!(p.game.runner.tags, 2);
+        }
+    }
+}

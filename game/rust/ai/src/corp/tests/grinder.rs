@@ -247,3 +247,25 @@ fn spend_the_conditional_net_hit_when_it_also_depletes_the_stack() {
     assert_eq!(t.game.runner.hand.len(), 2);
     t.ai_both_until(24, |t| t.piece(cap).rezzed);
 }
+
+#[test]
+fn remove_repeatable_mill_before_scoring_if_it_denies_the_next_mandatory_draw() {
+    for size in [4, 8] {
+        let mut t = Office::standard();
+        t.game.corp.deck.truncate(size);
+        t.game.corp.credits = 7;
+        t.game.corp.clicks = 3;
+        t.game.successful.push("rd".to_owned());
+        t.rig("data_leak_reversal");
+        t.game.runner.tags = 1;
+        t.add("hostile_takeover");
+        t.own = pool(&[("hedge_fund", size as u16), ("hostile_takeover", 1)]);
+        let first = t.step();
+        assert_eq!(first.kind == "trash-resource", size == 4);
+        t.ai_both_until(32, |t| t.game.phase == Phase::Action);
+        if size == 8 {
+            t.turn(2);
+            assert_eq!(t.game.corp.points, 1);
+        }
+    }
+}

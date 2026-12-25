@@ -416,7 +416,16 @@ impl Seat<'_> {
 
     // Immediate scoring threats can beat a longer-term plan, but not
     // the winning run selected before this pass. Only compare real moves.
+    #[cfg(test)]
     pub(super) fn contest_server(&self, planned: Option<i64>, menu: &crate::Menu) -> Option<usize> {
+        self.contest_line(planned, menu).map(|(i, _)| i)
+    }
+
+    pub(super) fn contest_line(
+        &self,
+        planned: Option<i64>,
+        menu: &crate::Menu,
+    ) -> Option<(usize, i64)> {
         if self.opponent.is_none()
             || self.clicks < 2
             || !self.view.servers.iter().any(|s| self.has_setup_target(s))
@@ -431,7 +440,7 @@ impl Seat<'_> {
                 .unwrap_or_default()
                 * 10
         });
-        self.prepare_run(score)
+        self.prepare_route(score)
     }
 
     /// A grip install already quotes the exact memory requirement,
@@ -633,7 +642,11 @@ impl Seat<'_> {
         }
     }
 
-    pub(super) fn prepare_run(&self, mut score: i64) -> Option<usize> {
+    pub(super) fn prepare_run(&self, score: i64) -> Option<usize> {
+        self.prepare_route(score).map(|(i, _)| i)
+    }
+
+    fn prepare_route(&self, mut score: i64) -> Option<(usize, i64)> {
         if self.level == APPRENTICE || self.clicks < 2 || self.view.phase != "action" {
             return None;
         }
@@ -694,7 +707,8 @@ impl Seat<'_> {
                 score = value;
             }
         }
-        self.discover_remote(&threats, score).or(best)
+        self.discover_remote(&threats, score)
+            .or(best.map(|i| (i, score)))
     }
 
     // Price the *remaining* rig on each legal single-program release. A

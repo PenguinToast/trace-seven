@@ -9,7 +9,11 @@ use trace7_rules::cards::{
 
 const BIO: &str = "bio_ethics_association";
 const EMP: &str = "neural_emp";
-const LEAK: &str = "data_leak_reversal";
+use crate::plans::Value;
+
+fn neutral(i: usize) -> (usize, Value) {
+    (i, Value::new(0.))
+}
 
 fn name(p: &impl Visible) -> &'static str {
     let key = p.print().map(PrintId::name).unwrap_or_default();
@@ -54,7 +58,7 @@ fn finish(
 }
 
 impl Seat<'_> {
-    pub(super) fn attrition_plan(&self) -> Option<usize> {
+    pub(super) fn attrition_plan(&self) -> Option<(usize, Value)> {
         let v = self.view;
         if !self.practice || self.level == APPRENTICE || v.mission.is_some() || v.heist.is_some() {
             return None;
@@ -64,15 +68,9 @@ impl Seat<'_> {
             .name()
             .strip_prefix("reboot_")
             .unwrap_or(identity.name());
-        if definition(identity).is_some_and(|d| d.modifiers.contains(&Modifier::ChooseFirstNet))
-            && let Some(choice) = self.net_selection_plan()
-        {
-            return Some(choice);
-        }
         let turn = v.phase == "action" && v.active.is_corp() && v.run.is_none();
-        if turn && let Some(action) = self.protected_mill() {
-            return Some(action);
-        }
+        let select =
+            definition(identity).is_some_and(|d| d.modifiers.contains(&Modifier::ChooseFirstNet));
         let attrition = matches!(
             base,
             "jinteki_potential_unleashed"
@@ -87,11 +85,25 @@ impl Seat<'_> {
             copies(BIO) >= 2
                 && (copies("hostile_infrastructure") > 0 || copies("genetics_pavilion") > 0)
         });
+        let finish = (turn && (select || attrition))
+            .then(|| self.net_finish())
+            .flatten();
+        if self.compare_corp_plans()
+            && let Some(i) = finish
+        {
+            return Some((i, Value::new(0.).win(true)));
+        }
+        if select && let Some(choice) = self.net_selection_plan(finish.is_some()) {
+            return Some(choice);
+        }
+        if turn && let Some(action) = self.protected_mill() {
+            return Some(action);
+        }
         if !attrition {
             return None;
         }
-        if turn && let Some(action) = self.net_finish() {
-            return Some(action);
+        if let Some(i) = finish {
+            return Some((i, Value::new(0.).win(true)));
         }
         if v.focus
             .as_ref()
@@ -114,16 +126,22 @@ impl Seat<'_> {
                 })
                 .max_by_key(|(_, a)| priority(a))
                 .map(|(i, _)| i)
-                .or_else(|| v.offers.iter().position(crate::choices::closes_selection));
+                .or_else(|| v.offers.iter().position(crate::choices::closes_selection))
+                .map(neutral);
         }
         if v.phase == "start-window" && v.active.is_corp() {
-            return v.offers.iter().position(|a| {
-                a.kind == "rez"
-                    && name(a) == BIO
-                    && v.servers.iter().any(|s| {
-                        s.ice.is_empty() && s.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
-                    })
-            });
+            return v
+                .offers
+                .iter()
+                .position(|a| {
+                    a.kind == "rez"
+                        && name(a) == BIO
+                        && v.servers.iter().any(|s| {
+                            s.ice.is_empty()
+                                && s.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+                        })
+                })
+                .map(neutral);
         }
         if turn && self.clicks > 0 {
             let asset = v.offers.iter().position(|a| {
@@ -135,7 +153,17 @@ impl Seat<'_> {
                         s.ice.is_empty() && s.root.is_empty()
                     })
             })?;
-            return (!self.fast_score().is_some_and(|s| s.wins)).then_some(asset);
+            if !self.compare_corp_plans() && self.fast_score().is_some_and(|s| s.wins) {
+                return None;
+            }
+            let hit = rules(&v.offers[asset])?
+                .root_start_damage(0, true)
+                .unwrap_or(0);
+            let lost = (hit - self.net_guard(hit)).max(0);
+            // Two starts if ignored, otherwise a run and trash fee.
+            let mill = self.stack_loss_on_net() && v.runner.deck > 0;
+            let clicks = lost as f64 * if mill { 2.25 } else { 2. };
+            return Some((asset, Value::new(0.4 * clicks)));
         }
         None
     }
@@ -204,36 +232,76 @@ impl Seat<'_> {
             .position(|a| a.kind == "play" && name(a) == key && legal(a))
     }
 
-    fn protected_mill(&self) -> Option<usize> {
-        let copies = self
-            .rig()
-            .filter(|p| !p.suppressed && name(*p) == LEAK)
-            .count();
-        if copies == 0 || self.view.servers.iter().any(|s| s.root.iter().any(agenda)) {
+    fn protected_mill(&self) -> Option<(usize, Value)> {
+        let v = self.view;
+        let active = || self.rig().filter(|p| !p.suppressed).filter_map(rules);
+        let copies = active().filter(|d| Self::tagged_mill(d)).count() as i64;
+        if copies == 0
+            || !self.compare_corp_plans() && v.servers.iter().any(|s| s.root.iter().any(agenda))
+        {
             return None;
         }
-        let (index, attack) = self
-            .view
-            .offers
-            .iter()
-            .enumerate()
-            .find(|(_, a)| a.kind == "trash-resource" && name(*a) == LEAK)?;
-        if copies > 1
-            && self.view.runner.tags == 0
-            && let Some(p) = self.view.offers.iter().position(|a| {
-                a.kind == "trash-resource" && name(a) == "paparazzi" && a.trash_from_hq == 0
-            })
+        let trash = |matches: fn(&Definition) -> bool| {
+            v.offers
+                .iter()
+                .position(|a| a.kind == "trash-resource" && rules(a).is_some_and(matches))
+        };
+        let tag_source = |d: &Definition| d.modifiers.contains(&Modifier::AlwaysTagged);
+        let disable =
+            (copies > 1 && v.runner.tags == 0 && active().filter(|d| tag_source(d)).count() == 1)
+                .then(|| trash(tag_source))
+                .flatten()
+                .filter(|&i| v.offers[i].trash_from_hq == 0);
+        let mut first = disable.or_else(|| trash(Self::tagged_mill))?;
+        let targets = if disable.is_some() { 1 } else { copies };
+        let shields = active()
+            .filter(|d| d.modifiers.contains(&Modifier::ProtectOtherResources))
+            .count() as i64;
+        let hits = targets + shields;
+        let required = hits * cost(&v.offers[first]);
+        let mut enough = self.clicks >= hits && self.credits >= required;
+        if self.clicks > hits
+            && self.credits < required
+            && let Some((i, _)) = v
+                .offers
+                .iter()
+                .enumerate()
+                .map(|(i, a)| (i, self.cash_gain(a)))
+                .filter(|(_, gain)| self.credits + gain >= required)
+                .max_by_key(|(_, gain)| *gain)
         {
-            return Some(p);
+            first = i;
+            enough = true;
         }
-        if self.clicks >= 3
-            && self.credits < 2 * cost(attack)
-            && (copies > 1 || self.installed("fall_guy"))
-            && let Some(operation) = self.operation("hedge_fund")
-        {
-            return Some(operation);
-        }
-        Some(index)
+        // Price three activations followed by a breach, or four
+        // activations to deny the Corp its mandatory next draw.
+        let size = v.corp.deck.max(0) as usize;
+        let remaining =
+            (v.runner.goal - v.runner.points - self.archive_points(None)).max(1) as usize;
+        let prizes = self.sample_rd(0, 3, remaining, |id| crate::prizes::prize(id, true));
+        let stakes = prizes.map_or(0.4 * size.min(3) as f64, |r| {
+            r.points + r.win * v.runner.goal as f64
+        });
+        let clock = 4. / size.max(1) as f64;
+        let archives = self.guard(self.server("archives"), self.credits);
+        let exposure = if archives.stop || archives.tax > v.runner.credits as f64 {
+            stakes * 0.5 // delayed until the Runner clears the defense
+        } else {
+            stakes
+        };
+        let prevented = if (1..=4).contains(&size) {
+            v.runner.goal as f64
+        } else {
+            exposure + clock
+        };
+        Some((
+            first,
+            Value::new(if enough {
+                prevented
+            } else {
+                prevented.min(0.4)
+            }),
+        ))
     }
 
     fn net_finish(&self) -> Option<usize> {

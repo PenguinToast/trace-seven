@@ -139,22 +139,39 @@ impl Seat<'_> {
     /// install before the attack. Previously spent cash and grip cannot
     /// reappear in the second room. Never assume the opponent has a
     /// specific breaker or event in an unseen hand.
-    fn contest_time(&self, site: &Server, id: PrintId, w: Wallet) -> Option<usize> {
+    fn contest_time(&self, site: &Server, target: &Seen, id: PrintId, w: Wallet) -> Option<usize> {
         let r = &self.view.runner;
-        let (fee, time, cards) = self.future_steal(site, id)?;
+        let due = self.return_steal(
+            site,
+            (id, target.counters.advancement),
+            prizes::SiteTax::forecast(site, w.corp),
+        )?;
         let use_hand = !self.corp() && w.grip >= self.hand.len() as i64;
         let mut lines = Vec::new();
         if let Some(pass) = self.return_crossing(site) {
             lines.push((pass, 0, 0));
         }
         if use_hand && !site.ice.is_empty() {
+            let freed: i64 = self
+                .view
+                .rig
+                .iter()
+                .filter(|p| !self.retains(p))
+                .filter_map(|p| p.id)
+                .map(|id| self.install_memory(id))
+                .sum();
+            let occupied = (r.memory - freed).max(0)
+                + self
+                    .projected_install
+                    .and_then(|p| p.id)
+                    .map_or(0, |id| self.install_memory(id));
             for tool in self.hand.iter().filter(|p| {
                 BreakGoal::Access.allows(p) && rules(*p).is_some_and(|d| d.breaker.is_some())
             }) {
-                let Some(card) = tool.id.map(PrintId::card) else {
+                let Some(id) = tool.id else {
                     continue;
                 };
-                if i64::from(card.memory.unwrap_or_default()) + r.memory > r.max_memory {
+                if self.install_memory(id) + occupied > r.max_memory {
                     continue;
                 }
                 let mut pass = planning::Spend {
@@ -165,7 +182,7 @@ impl Seat<'_> {
                     .price_layers(site, Some(tool), true, &mut pass)
                     .is_some()
                 {
-                    lines.push((pass, 1, i64::from(card.cost.unwrap_or_default())));
+                    lines.push((pass, 1, i64::from(id.card().cost.unwrap_or_default())));
                 }
             }
         }
@@ -185,7 +202,7 @@ impl Seat<'_> {
             .filter_map(|p| economy::Income::from_print(p.id?, None))
             .filter(|e| e.credits - e.cost > e.clicks && e.draw == 0)
             .collect();
-        let hits = self.success_hit(site) + cards;
+        let hits = self.success_hit(site) + due.cards;
         let success = self.successful_run_income(&site.id);
         (0..3).find(|&turn| {
             let available = if turn == 0 { w.clicks } else { 4 };
@@ -200,13 +217,14 @@ impl Seat<'_> {
                 return false;
             }
             lines.iter().any(|&(pass, setup, install)| {
-                let run = pass.clicks + time + tax;
+                let run = pass.clicks + due.clicks + tax;
                 if run > available {
                     return false;
                 }
                 let price = install
                     + entry
-                    + (pass.credits + (fee - success).max(0) - self.view.corp.bad_pub).max(0);
+                    + (pass.credits + (due.credits - success).max(0) - self.view.corp.bad_pub)
+                        .max(0);
                 let grip = if turn == 0 {
                     w.grip
                 } else {
@@ -237,6 +255,7 @@ impl Seat<'_> {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn contest_timing(&self, site: &Server, target: &Seen, w: Wallet) -> Option<Timing> {
         let id = target
             .print()
@@ -247,10 +266,14 @@ impl Seat<'_> {
         {
             return None;
         }
-        Some(Timing {
+        Some(self.agenda_timing(site, target, id, w))
+    }
+
+    fn agenda_timing(&self, site: &Server, target: &Seen, id: PrintId, w: Wallet) -> Timing {
+        Timing {
             score: self.score_time(site, target, id, w),
-            contest: self.contest_time(site, id, w),
-        })
+            contest: self.contest_time(site, target, id, w),
+        }
     }
 
     /// Compare an optional pool payment with declining it. A trace
@@ -277,30 +300,120 @@ impl Seat<'_> {
         )
     }
 
-    /// Only the strongest conflicting contest counts. An advanced unknown
-    /// root enters through the Runner's deck-conditional read, weighted
-    /// over possible agenda copies. Never identify it from private state.
+    /// Positive when the Runner sacrifices a contest by choosing after.
     pub(crate) fn lost_contest(&self, except: Option<&str>, before: Wallet, after: Wallet) -> f64 {
         if self.level != ARCHITECT || self.corp() || before == after {
             return 0.;
         }
+        self.corp_race_gain(except, before, self, after)
+    }
+
+    /// Change in agenda stakes in favor of the acting seat during a Runner
+    /// turn. The wallet already pays all clicks, cash and grip. Removing
+    /// physical copies here prevents spending them again during recovery.
+    pub(crate) fn projected_race(
+        &self,
+        after: Wallet,
+        except: Option<&str>,
+        consumed: &[&str],
+        installed: Option<&Seen>,
+    ) -> f64 {
+        if self.level != ARCHITECT || self.view.active.is_corp() {
+            return 0.;
+        }
+        if !self.view.servers.iter().any(|s| possible(s, except)) {
+            return 0.;
+        }
+        self.price_projection(after, except, consumed, installed, |_, race| race)
+    }
+
+    /// The deadline and reply estimates see the same surviving hand
+    /// and rig. Discarded and installed physical copies leave the hand.
+    pub(super) fn price_projection<T>(
+        &self,
+        after: Wallet,
+        except: Option<&str>,
+        consumed: &[&str],
+        installed: Option<&Seen>,
+        evaluate: impl FnOnce(&Seat<'_>, f64) -> T,
+    ) -> T {
+        let before = self.balances();
+        let sign = if self.corp() { 1. } else { -1. };
+        if consumed.is_empty() && installed.is_none() {
+            let delta = if before == after {
+                0.
+            } else {
+                sign * self.corp_race_gain(except, before, self, after)
+            };
+            return evaluate(self, delta);
+        }
+        let spent = |p: &Seen| {
+            consumed.contains(&p.uid.as_str()) || installed.is_some_and(|q| q.uid == p.uid)
+        };
+        let hand: Option<Vec<_>> = self
+            .hand
+            .iter()
+            .any(spent)
+            .then(|| self.hand.iter().filter(|p| !spent(p)).cloned().collect());
+        // A newly installed copy may keep its old grip handle. Exclude
+        // that handle from the hand only, so it remains usable in the rig.
+        let removed: Vec<_> = self
+            .spent_rig
+            .iter()
+            .chain(consumed)
+            .copied()
+            .filter(|uid| installed.is_none_or(|p| p.uid != *uid))
+            .collect();
+        let next = Seat {
+            hand: hand.as_deref().unwrap_or(self.hand),
+            spent_rig: &removed,
+            projected_install: installed.or(self.projected_install),
+            credits: if self.corp() { after.corp } else { after.cash },
+            clicks: if self.corp() {
+                self.clicks
+            } else {
+                after.clicks
+            },
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        evaluate(
+            &next,
+            sign * self.corp_race_gain(except, before, &next, after),
+        )
+    }
+
+    /// Only the strongest conflicting contest counts. An advanced unknown
+    /// root enters through the Runner's deck-conditional read, weighted
+    /// over possible agenda copies. Never identify it from private state.
+    fn corp_race_gain(
+        &self,
+        except: Option<&str>,
+        before: Wallet,
+        next: &Seat<'_>,
+        after: Wallet,
+    ) -> f64 {
         let mut worst = 0_f64;
-        for site in self.view.servers.iter().filter(|s| {
-            s.id.starts_with("remote")
-                && Some(s.id.as_str()) != except
-                && s.ice.iter().all(|p| p.rezzed)
-        }) {
+        for site in self.view.servers.iter().filter(|s| possible(s, except)) {
             for p in &site.root {
-                let price = |q: &Seen, id: PrintId| {
-                    let (Some(saved), Some(paid)) = (
-                        self.contest_timing(site, q, before),
-                        self.contest_timing(site, q, after),
-                    ) else {
-                        return 0.;
-                    };
+                let price = |id: PrintId| {
+                    let saved = self.agenda_timing(site, p, id, before);
+                    let paid = next.agenda_timing(site, p, id, after);
                     let points = i64::from(id.card().points.unwrap_or_default());
-                    let stakes = points + 6 * i64::from(near_win(&self.view.corp, points));
-                    (i64::from(paid.ahead()) - i64::from(saved.ahead())) as f64 * stakes as f64
+                    let wins = near_win(&self.view.corp, points);
+                    let stakes = points + 6 * i64::from(wins);
+                    // If both steals are impossible, crossing the edge of
+                    // the forecast alone is not a lost contest. A winning
+                    // score on the very next turn is still urgent.
+                    let ahead = |t: &Timing| {
+                        if saved.contest.is_none() && paid.contest.is_none() {
+                            wins && t.score == Some(1)
+                        } else {
+                            t.ahead()
+                        }
+                    };
+                    (i64::from(ahead(&paid)) - i64::from(ahead(&saved))) as f64 * stakes as f64
                 };
                 let value = if let Some(id) = p
                     .print()
@@ -309,8 +422,9 @@ impl Seat<'_> {
                     if id.card().kind != Kind::Agenda {
                         continue;
                     }
-                    price(p, id)
+                    price(id)
                 } else if let Some(list) = self.opponent
+                    && !self.corp()
                     && p.counters.advancement > 0
                     && site.root.len() == 1
                 {
@@ -327,10 +441,8 @@ impl Seat<'_> {
                         if count == 0. {
                             continue;
                         }
-                        let mut projected = p.clone();
-                        projected.id = Some(id);
                         total += count;
-                        sum += count * price(&projected, id);
+                        sum += count * price(id);
                     }
                     odds * sum / total.max(1.)
                 } else {
@@ -343,4 +455,12 @@ impl Seat<'_> {
         }
         worst
     }
+}
+
+fn possible(site: &Server, except: Option<&str>) -> bool {
+    site.id.starts_with("remote")
+        && Some(site.id.as_str()) != except
+        && !site.root.is_empty()
+        && site.ice.iter().all(|p| p.rezzed)
+        && site_tolls(site).next().is_none()
 }

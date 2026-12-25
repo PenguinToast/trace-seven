@@ -22,6 +22,8 @@ pub(crate) struct Exchange<'a> {
     give: &'a Seen,
     take: &'a Seen,
     pub(crate) wins: bool,
+    pub(super) gain: i64,
+    pub(super) denied: i64,
 }
 
 // Preserve hosted points, which are included in the effective score but
@@ -91,7 +93,13 @@ impl Seat<'_> {
                 }
                 let next = (wins, gained - conceded, gained);
                 if next > rank {
-                    best = Some(Exchange { give, take, wins });
+                    best = Some(Exchange {
+                        give,
+                        take,
+                        wins,
+                        gain: gained,
+                        denied: -conceded,
+                    });
                     rank = next;
                 }
             }

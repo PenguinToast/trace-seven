@@ -161,3 +161,36 @@ fn spend_a_removable_tag_to_deny_a_point_without_an_enforcement_operation() {
     assert_eq!(t.game.runner.points, 0);
     assert_eq!(t.game.corp.deck.len(), before + 1);
 }
+
+#[test]
+fn removing_an_opponents_point_competes_with_a_lethal_tag_payment() {
+    for grip in [3, 4] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 6;
+        t.game.runner.tags = 2;
+        for _ in 0..grip {
+            t.add("sure_gamble");
+        }
+        let mut stolen = t.copy("oracle_thinktank");
+        let target = stolen.uid;
+        stolen.faceup = true;
+        t.game.runner.scored.push(stolen);
+        t.game.runner.points = 1;
+        let take = t.add("ip_enforcement");
+        let strike = t.add("scorched_earth");
+        let v = t.observe();
+        let corp = crate::Seat::new(&v, &t.memory, t.context());
+        assert!(corp.recover_agenda().is_some());
+        assert_eq!(
+            t.pick().card,
+            t.handle(if grip == 3 { strike } else { take })
+        );
+        if grip == 3 {
+            t.ai_both_until(25, |t| t.game.winner.is_some());
+            assert_eq!(t.game.winner, Some(trace7_rules::Side::Corp));
+        } else {
+            t.ai_both_until(25, |t| t.scored(target));
+            assert_eq!(t.game.runner.points, 0);
+        }
+    }
+}

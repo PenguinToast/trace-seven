@@ -99,41 +99,50 @@ impl Seat<'_> {
             self.lethal_after_replay(a, tags).then_some(i)
         })
     }
-    pub(in crate::corp) fn operation_search(&self) -> Option<usize> {
-        self.view.offers.iter().position(|a| {
-            a.kind == "play"
-                && legal(a)
-                && rules(a).is_some_and(|d| {
-                    matches!(
-                        d.play,
-                        [Effect::Corp(CorpEffect::Orders(
-                            trace7_rules::cards::Orders::PlayOperations {
-                                origin: trace7_rules::cards::Origin::Deck,
-                                ..
-                            }
-                        ))]
-                    )
-                })
-                && cost(a) < self.credits
-                && self.view.corp.deck > 0
-                && self.prefer_operation_search(a)
-        })
+    pub(in crate::corp) fn operation_search(&self) -> Option<(usize, crate::plans::Value)> {
+        if self.view.corp.deck == 0 {
+            return None;
+        }
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| {
+                let a = *a;
+                a.kind == "play"
+                    && legal(a)
+                    && rules(a).is_some_and(|d| {
+                        matches!(
+                            d.play,
+                            [Effect::Corp(CorpEffect::Orders(
+                                trace7_rules::cards::Orders::PlayOperations {
+                                    origin: trace7_rules::cards::Origin::Deck,
+                                    ..
+                                }
+                            ))]
+                        )
+                    })
+                    && cost(a) < self.credits
+            })
+            .filter_map(|(i, a)| Some((i, self.searched_value(a)?)))
+            .max_by_key(|&(i, v)| (v, std::cmp::Reverse(i)))
     }
 
     /// Spend a turn's clicks ahead of scoring development only for a
     /// funded hit, a useful removal or a return above basic credits. Estimate
     /// the remaining prints from our registration and visible zones.
-    fn prefer_operation_search(&self, search: &Offer) -> bool {
+    fn searched_value(&self, search: &Offer) -> Option<crate::plans::Value> {
+        use crate::plans::Value;
         if self.level != ARCHITECT
             || !matches!(
                 rules(search).and_then(|d| d.order_rule),
                 Some(Rule::PlayFromDeck { subtype: None, .. })
             )
         {
-            return true;
+            return Some(Value::new(0.5));
         }
         let Some(pool) = self.remaining_corp_deck() else {
-            return true;
+            return Some(Value::new(0.5));
         };
         // The searching operation leaves HQ. Account for that copy
         // before pricing a payout that depends on the remaining hand.
@@ -151,21 +160,31 @@ impl Seat<'_> {
             new_server: Server::default(),
             ..*self
         };
-        pool.keys().any(|&id| {
-            if id.card().kind != Kind::Operation
-                || definition(id).is_none_or(|d| !next.conditions(d, self.view.runner.tags, false))
-            {
-                return false;
-            }
-            let extra = (play_clicks(id) - 1).max(0);
-            if extra > next.clicks {
-                return false;
-            }
-            let (damage, removal, gain) = next.searched_operation(id);
-            damage > 0
-                || removal >= 20 && !hand.iter().any(|p| p.id == Some(id))
-                || gain > cost(search) + search.click_cost + extra
-        })
+        pool.keys()
+            .filter_map(|&id| next.search_target(id, cost(search), search.click_cost))
+            .max()
+    }
+
+    fn search_target(&self, id: PrintId, paid: i64, spent: i64) -> Option<crate::plans::Value> {
+        use crate::plans::Value;
+        let extra = (play_clicks(id) - 1).max(0);
+        if extra > self.clicks
+            || id.card().kind != Kind::Operation
+            || definition(id).is_none_or(|d| !self.conditions(d, self.view.runner.tags, false))
+        {
+            return None;
+        }
+        let (damage, removal, gain) = self.searched_operation(id);
+        if damage > 0 {
+            let grip = self.view.runner.hand_size as i64;
+            Some(Value::new(damage as f64 / (grip + 1) as f64).win(damage > grip))
+        } else if removal >= 20 && !self.hand.iter().any(|p| p.id == Some(id)) {
+            Some(Value::new((removal as f64 / 40.).min(0.9)))
+        } else if gain > paid + spent + extra {
+            Some(Value::new(((gain - paid) as f64 / 4.).min(0.9)).immediate(gain as f64))
+        } else {
+            None
+        }
     }
 
     /// Only the first click is waived. Reserve the operation's own
@@ -254,12 +273,21 @@ impl Seat<'_> {
                         && matches!(d.order_rule, Some(Rule::PlayFromDeck { subtype: None, .. }))
                         && let Some(id) = a.id
                     {
-                        return self.searched_operation(id);
+                        let paid = i64::from(printed(f).and_then(|p| p.cost).unwrap_or_default());
+                        let spent = f.id.map_or(1, play_clicks);
+                        return (
+                            self.search_target(id, paid, spent),
+                            self.searched_operation(id),
+                        );
                     }
                     (
-                        rules(*a).map_or(0, |d| self.strike(*a, d, self.view.runner.tags).damage),
-                        0,
-                        0,
+                        None,
+                        (
+                            rules(*a)
+                                .map_or(0, |d| self.strike(*a, d, self.view.runner.tags).damage),
+                            0,
+                            0,
+                        ),
                     )
                 })
                 .map(|(i, _)| i);

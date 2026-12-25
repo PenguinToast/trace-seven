@@ -779,7 +779,7 @@ impl Seat<'_> {
 
     /// Prefer a score, full recovery, or an executable tag finish.
     /// Otherwise remove exposed points before the Runner clears the tag.
-    pub(super) fn return_stolen(&self) -> Option<usize> {
+    pub(super) fn return_stolen(&self) -> Option<plans::Award> {
         if self.level != ARCHITECT {
             return None;
         }
@@ -803,10 +803,10 @@ impl Seat<'_> {
                 Some((points, i))
             })
             .max()
-            .map(|(_, i)| i)
+            .map(|(points, i)| plans::Award::score(i, 0, false).deny(points as i64))
     }
 
-    pub(super) fn recover_agenda(&self) -> Option<usize> {
+    pub(super) fn recover_agenda(&self) -> Option<plans::Award> {
         if self.level != ARCHITECT
             || self.view.runner.scored.is_empty()
             || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
@@ -814,26 +814,35 @@ impl Seat<'_> {
             return None;
         }
         let budget = self.tag_budget(self.credits, self.view.runner.tags);
-        self.view.offers.iter().position(|a| {
+        self.view.offers.iter().enumerate().find_map(|(i, a)| {
             if !legal(a) || a.kind != "play" {
-                return false;
+                return None;
             }
-            let Some((amount, install)) = rules(a).and_then(Definition::agenda_recovery) else {
-                return false;
-            };
-            self.view.runner.scored.iter().any(|p| {
-                printed(p)
-                    .and_then(|c| c.points)
-                    .and_then(|points| amount.quote_for(budget, points))
-                    .is_some_and(|quote| {
-                        self.recoverable(
-                            p,
-                            quote.tag_payment(),
-                            install,
-                            self.clicks - a.click_cost.max(1),
-                        )
-                    })
-            })
+            let (amount, install) = rules(a)?.agenda_recovery()?;
+            self.view
+                .runner
+                .scored
+                .iter()
+                .filter_map(|p| {
+                    let points = printed(p)?.points?;
+                    let quote = amount.quote_for(budget, points)?;
+                    if !self.recoverable(
+                        p,
+                        quote.tag_payment(),
+                        install,
+                        self.clicks - a.click_cost.max(1),
+                    ) {
+                        return None;
+                    }
+                    Some((
+                        i64::from(points),
+                        i64::from(p.score_points.unwrap_or(points)),
+                    ))
+                })
+                .max()
+                .map(|(points, denied)| {
+                    plans::Award::score(i, points, near_win(&self.view.corp, points)).deny(denied)
+                })
         })
     }
 

@@ -177,6 +177,13 @@ impl Seat<'_> {
     }
 
     pub(crate) fn tag_damage_at(&self, tags: i64, last_chance: bool) -> i64 {
+        self.tag_reply(tags, last_chance, None)
+    }
+
+    /// For a committed line use the remaining Corp wallet and only
+    /// operations that can reach HQ on the mandatory draw. General
+    /// threat estimates can look further ahead.
+    pub(super) fn tag_reply(&self, tags: i64, last_chance: bool, after: Option<i64>) -> i64 {
         let know = &self.memory.knowledge;
         if !self.view.runner.tagged_with(tags) {
             return 0;
@@ -185,17 +192,18 @@ impl Seat<'_> {
         if !know.tag_plan(self.opponent) {
             return danger;
         }
-        let cash = self.view.corp.credits;
+        let cash = after.unwrap_or(self.view.corp.credits);
         for id in know.tag_finishers(self.opponent) {
             let Some(d) = definition(id) else {
                 continue;
             };
-            if id.card().kind != Kind::Operation {
+            if id.card().kind != Kind::Operation || after.is_some() && self.incoming_copies(id) == 0
+            {
                 continue;
             }
             let fee = i64::from(id.card().cost.unwrap_or(0));
             let clicks = i64::from(trace7_rules::printed_play_clicks(id));
-            if fee + clicks > cash + 3 {
+            if fee + clicks > cash + 3 + after.map_or(0, |_| self.start_income()) {
                 continue;
             }
             let hit = self.tag_attack(id, d, tags);
@@ -212,6 +220,7 @@ impl Seat<'_> {
                 let budget = cash + self.start_income() + 1 - fee;
                 for spend in know.tag_finishers(self.opponent) {
                     if spend.card().kind != Kind::Operation
+                        || after.is_some() && self.incoming_copies(spend) <= i64::from(spend == id)
                         || i64::from(spend.card().cost.unwrap_or(0)) > budget
                         || !(last_chance || known(id) || known(spend))
                     {

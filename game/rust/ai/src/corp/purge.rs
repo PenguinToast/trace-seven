@@ -246,6 +246,9 @@ impl Seat<'_> {
     // Re-evaluate after every click and every paid action. All estimates
     // use the remaining registration, never the order of an unknown R&D.
     pub(super) fn prepare_purge(&self) -> Option<usize> {
+        self.purge_plan().map(|(i, _)| i)
+    }
+    pub(super) fn purge_plan(&self) -> Option<(usize, f64)> {
         use trace7_rules::cards::ability::Cost;
         if self.opponent.is_none()
             || !self.view.active.is_corp()
@@ -341,7 +344,7 @@ impl Seat<'_> {
         {
             return None;
         }
-        Some(index)
+        Some((index, current - reset))
     }
     fn threatened_rez(&self) -> i64 {
         self.view.servers.iter().flat_map(|s| &s.ice).filter(|ice| ice.rezzed)

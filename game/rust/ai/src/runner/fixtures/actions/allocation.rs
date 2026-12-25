@@ -17,6 +17,55 @@ pub(super) fn attack(p: &mut Pilot, server: &str) {
 }
 
 #[test]
+fn the_same_grip_loss_can_spend_or_preserve_the_only_answer_to_a_remote() {
+    let mut p = access_position(json!({
+        "clicks":2, "runner":{"credits":3,"hand":["corroder","sure_gamble"]},
+        "servers":[{"id":"remote1","root":["project_atlas"],
+            "ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    p.game.server_mut("remote1").unwrap().root[0].faceup = true;
+    inspect(&mut p, Runner, |s| {
+        let breaker = s.hand.iter().find(|p| p.id == id("corroder").ok()).unwrap();
+        let event = s
+            .hand
+            .iter()
+            .find(|p| p.id == id("sure_gamble").ok())
+            .unwrap();
+        let mut w = s.balances();
+        w.grip -= 1;
+        assert_eq!(s.projected_race(w, None, &[&event.uid], None), 0.);
+        assert_eq!(s.projected_race(w, None, &[&breaker.uid], None), -2.);
+        w.cash -= 2;
+        w.clicks -= 1;
+        assert_eq!(
+            s.projected_race(w, None, &[&breaker.uid], Some(breaker)),
+            0.
+        );
+    });
+}
+
+#[test]
+fn each_seat_sees_the_loss_of_the_last_installed_answer() {
+    let mut p = access_position(json!({
+        "clicks":1, "runner":{"credits":1}, "rig":["corroder","corroder"],
+        "servers":[{"id":"remote1","root":["project_atlas"],
+            "ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    for (side, revealed, stakes) in [(Runner, false, 0.), (Corp, false, 2.), (Runner, true, -2.)] {
+        p.game.server_mut("remote1").unwrap().root[0].faceup = revealed;
+        inspect(&mut p, side, |s| {
+            let spent = [s.view.rig[0].uid.as_str(), s.view.rig[1].uid.as_str()];
+            assert_eq!(s.projected_race(s.balances(), None, &spent[..1], None), 0.);
+            assert_eq!(s.projected_race(s.balances(), None, &spent, None), stakes);
+            assert_eq!(
+                s.projected_race(s.balances(), Some("remote1"), &spent, None),
+                0.
+            );
+        });
+    }
+}
+
+#[test]
 fn a_mid_encounter_exit_prices_only_the_remaining_hit_and_funded_remote() {
     for (cash, cards, trap, safe, placed, continue_run) in [
         (8, 5, "byte", 3, 1, true),

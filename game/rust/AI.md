@@ -87,6 +87,66 @@ creating a new instruction to draw.
 | What is worth spending? | [Runner follow-ups](ai/src/runner/tradeoffs.rs), [central samples](ai/src/runner/closing.rs), [Corp breach estimates](ai/src/corp/breach.rs), [contested scores](ai/src/runner/contest.rs) | Matchup, observed cards, time to recover, exposed resources, other attainable scores |
 | Does the plan survive its next menu? | [Intention](ai/src/intent.rs), [semantic ordering](ai/src/order.rs), [run memory](ai/src/runs.rs) | Recheck the current legal offer, then confirm the payout or stop before retrying |
 
+#### Choosing between turn plans
+
+Hard Skirmish collects candidate first actions before committing to a
+turn plan. The [common comparison](ai/src/plans.rs) prefers a funded
+finish, then a line that avoids a modeled loss. Estimate the remaining
+payoff in the acting seat's units. Compare voluntary alternatives by
+their best result. For a choice the opponent controls, consider the
+least favorable feasible reply. For chance, use the seat's estimate
+of the possible outcomes. Equal offers have a stable semantic order.
+Only the chosen action and its matching intention enter memory.
+
+The [Runner searches](ai/src/runner/selection.rs) return the value of
+preparing a route, making several visits or drawing for a missing
+piece when available. An older search that reports only a first click
+enters at the ordinary action's value. It receives no priority over
+another search by virtue of being called earlier. Equivalent means of
+paying for an action preserve its destination.
+[Project the consequences](ai/src/runner/alternatives.rs) using the
+same route and access quotes as the live decision. Check how many
+clicks are left to recover from damage, pay for prevention or clear
+tags. Then check contests for other agendas with the tools that
+remain. An unpaid steal or a withdrawal earns no agenda points.
+
+The [Corp searches](ai/src/corp/plans.rs) compare points scored,
+points denied, time to a funded score, a reachable kill, threats
+to the centrals and the payoff of development. A draw that might
+find an attack competes with an executable score on its chance of
+success. A [rez during a run](ai/src/corp/defense/investment.rs)
+compares the affordable passage and retreat replies to spending and
+saving. It uses the same [staged agenda deadlines](ai/src/runner/race.rs)
+as the Runner. Run credits can pay for the current steal and expire
+before a contest on another server.
+
+When adding a plan, describe the reusable effect on the card or
+offer. Return its legal first action and the payoff from the search
+that verified the budget. Keep the assumptions about uncertain
+replies with that search. For example, both seats recognize the
+same [repeatable tagged ability](ai/src/runner/exhaustion.rs).
+The [Corp](ai/src/corp/attrition.rs) estimates what removing it
+prevents given the cards left in R&D, access to Archives and the
+cost to get through resource protection. The Runner checks how
+many activations it can fit before the next mandatory draw.
+Test both a situation where the plan pays and one where changing
+the budget or the opponent's reply makes an alternative better.
+Follow the winning proposal through the next legal menus.
+
+These searches are bounded. Current-turn scores can carry a complete
+budget. Staged agenda deadlines look ahead up to three Corp turns
+and two further Runner turns with fixed defenses. Other estimates
+usually cover the current turn and the next reply. Some candidates
+quote a sequence but project recovery
+only after the first irrevocable step. Projections of ice capture
+consumed sources and one surviving emergency install. They can miss
+partially depleted counters, conditional effects and unknown replies.
+Within a specialized search, pruning can still discard an alternative
+before the comparison. Lower difficulties and prompts resolving an
+already chosen ability retain their separate policies.
+
+#### Repricing an attack
+
 The [steal forecast](ai/src/prizes.rs) distinguishes cards from the
 grip, eligible installed targets and cards shuffled from the rig. It
 checks a proposed installation against the same printed predicate as
@@ -121,9 +181,9 @@ discard would cover the paid hit and any unavoidable row. At
 the Runner exposed to an earlier payment on rez. For a hidden inner
 guard, the exit check requires a copy seen on this approach, another
 possible copy, a funded hit and a way to draw. Visible wins and urgent
-score races can justify that risk. A follow-up attack after a steal
-also respects a selected tag defense if every remaining click is
-needed and even one tag would enable a lethal reply.
+score races can justify that risk. A second attack after a steal
+competes with recovery in the ordinary turn comparison. The forecast
+checks whether even one remaining tag enables a funded lethal reply.
 
 The [allocator](ai/src/runner/allocation.rs) also considers removing
 ice whose ordered rows leave the Runner alive but exposed. It compares

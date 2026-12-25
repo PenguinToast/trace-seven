@@ -339,13 +339,17 @@ impl Seat<'_> {
     /// While running, an inaccessible agenda is a blank in the sample.
     /// Keep it in the denominator even when a click or payment is missing.
     pub(super) fn purchasable_breach(&self, site: &Server) -> Option<(f64, f64)> {
-        let draws = self.installed_accesses(&site.id) as usize;
-        let fees = self.steal_taxes(site);
-        let r = &self.view.runner;
         // The run funds the steal even when the breach was redirected.
         let cash = self
             .runner_funds(self.server(&self.view.run.as_ref()?.server))
             .ordinary;
+        self.purchasable_breach_at(site, cash)
+    }
+
+    pub(super) fn purchasable_breach_at(&self, site: &Server, cash: i64) -> Option<(f64, f64)> {
+        let draws = self.installed_accesses(&site.id) as usize;
+        let fees = self.steal_taxes(site);
+        let r = &self.view.runner;
         let payable = |id| {
             definition(id).is_none_or(|d| {
                 r.clicks >= fees.clicks + i64::from(d.steal_clicks)

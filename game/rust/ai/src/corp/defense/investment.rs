@@ -55,9 +55,9 @@ impl Seat<'_> {
         }
     }
 
-    /// Compare the post-run race for a different agenda. Use the mandatory
-    /// toll only. Soft pressure is no guarantee of spending, and the Runner
-    /// may accept a stop to save their bank for the scoring room.
+    /// Compare the surviving scoring plans across rooms. The Runner may
+    /// accept a stop and keep their bank, or pay and collect a reward.
+    /// Neither a discretionary payment nor a rebate is assured.
     fn contest_elsewhere(
         &self,
         site: &Server,
@@ -65,7 +65,7 @@ impl Seat<'_> {
         pay: Guard,
         price: i64,
     ) -> Option<bool> {
-        use crate::runner::race::Wallet;
+        use crate::{plans::Value, runner::race::Wallet};
         let v = self.view;
         let run = v.run.as_ref()?;
         if run.source.is_some()
@@ -76,57 +76,56 @@ impl Seat<'_> {
         {
             return None;
         }
-        let mut staged = v
-            .servers
-            .iter()
-            .filter_map(|s| Some((s, s.root.iter().find(|p| agenda(*p))?)));
-        let (room, target) = staged.next()?;
-        if room.id == site.id || staged.next().is_some() {
+        if site.root.iter().any(agenda) || !v.servers.iter().any(|s| s.root.iter().any(agenda)) {
             return None;
         }
-        let r = &v.runner;
+        let start = self.balances();
         let funds = self.runner_funds(site).ordinary;
         let reward = self.successful_run_income(&site.id);
-        let ahead = |corp, cash| {
-            let wallet = Wallet {
-                corp,
-                cash,
-                clicks: r.clicks,
-                grip: r.hand_size as i64,
-                tags: r.tags,
-            };
-            Some(self.contest_timing(room, target, wallet)?.ahead())
-        };
-        let race = |guard: Guard, bank| -> Option<bool> {
+        let value =
+            |wallet| Value::new(0.).contest(self.projected_race(wallet, Some(&site.id), &[], None));
+        let race = |guard: Guard, corp| {
             if guard.gate.is_some() || guard.bioroid > 0 || guard.grip > 0 || guard.damage > 0 {
                 return None;
             }
-            let decline = ahead(bank, r.credits)?;
-            if guard.denies_entry(funds, r.clicks) {
-                return Some(decline);
+            let bank = Wallet { corp, ..start };
+            let retreat = value(bank);
+            if guard.denies_entry(funds, bank.clicks) {
+                return Some((retreat, Some(0.)));
             }
+            // Expiring run money remains usable for this steal only.
+            let access = if guard.no_spend {
+                0
+            } else {
+                funds - guard.toll + reward
+            };
+            let win = if run.no_access || run.no_steal {
+                Some(0.)
+            } else {
+                self.purchasable_breach_at(site, access).map(|(_, win)| win)
+            };
             // Give expiring money and live accounts priority over the
             // pool. Remaining account uses and unseen tools can only help
             // the Runner, so this is a forecast, not a guaranteed score.
-            let spent = (guard.toll - (funds - r.credits).max(0)).max(0);
-            Some(decline && ahead(bank, r.credits - spent + reward)?)
+            let spent = (guard.toll - (funds - bank.cash).max(0)).max(0);
+            let through = value(Wallet {
+                cash: bank.cash - spent + reward,
+                ..bank
+            })
+            .loss(win == Some(1.));
+            Some((retreat.worst(through), win))
         };
-        let save = race(pass, self.credits)?;
-        let spend = race(pay, self.credits - price)?;
+        let (save, pass_win) = race(pass, self.credits)?;
+        let (spend, pay_win) = race(pay, self.credits - price)?;
         if save == spend {
             return None;
         }
-        // An immediate winning access takes priority over a future score.
-        if !spend
-            && !run.no_access
-            && !run.no_steal
-            && self
-                .purchasable_breach(site)
-                .is_none_or(|(_, win)| win > 0.)
-        {
+        // Leave uncertain breaches to the normal risk comparison when
+        // this layer could reduce the chance of an immediate win.
+        if spend < save && pass_win.is_none_or(|win| win > pay_win.unwrap_or_default()) {
             return None;
         }
-        Some(spend)
+        Some(spend > save)
     }
 
     pub(in crate::corp) fn ice_rez(&self, action: &Offer) -> i64 {
@@ -354,5 +353,71 @@ impl Seat<'_> {
             return Some(-1);
         }
         Some(100 / (1 + price + 5 * i64::from(exposed)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::corp::tests::office::Office;
+    use trace7_rules::{
+        Action,
+        Side::{Corp, Runner},
+    };
+
+    fn approach(t: &mut Office) {
+        let ice = t.put("ice_wall", "hq");
+        t.game.active = Runner;
+        t.game.side = Runner;
+        t.apply(Action::Run("hq".into()));
+        t.ai_both_until(10, |t| {
+            t.game.side == Corp
+                && t.observe()
+                    .offers
+                    .iter()
+                    .any(|o| o.kind == "rez" && o.card == t.handle(ice))
+        });
+    }
+
+    #[test]
+    fn spend_the_score_money_if_the_toll_denies_an_immediate_paid_win() {
+        for temporary in [0, 1] {
+            let mut t = Office::listed(&[("corroder", 1), ("sure_gamble", 8)]);
+            t.put("project_atlas", "new");
+            t.add("napd_contract");
+            t.rig("corroder");
+            t.game.corp.credits = 3;
+            t.game.runner.credits = 3;
+            t.game.runner.points = t.game.goal - 2;
+            t.game.runner.clicks = 1;
+            t.game.bad_pub = temporary;
+            approach(&mut t);
+            // Without the fourth credit the steal is already unpayable.
+            assert_eq!(t.step().kind == "rez", temporary == 1);
+            t.ai_both_until(40, |t| t.game.run.is_none());
+            assert_eq!(t.game.runner.points, t.game.goal - 2);
+        }
+    }
+
+    #[test]
+    fn a_second_staged_agenda_does_not_hide_the_fundable_score() {
+        for bank in [3, 4] {
+            let mut t = Office::listed(&[("corroder", 1), ("sure_gamble", 8)]);
+            let ready = t.put("project_atlas", "new");
+            t.live("wall_of_static", &t.site(ready));
+            let slow = t.put("priority_requisition", "new");
+            t.live("wall_of_static", &t.site(slow));
+            t.add("project_beale");
+            t.rig("corroder");
+            t.game.corp.credits = bank;
+            t.game.runner.credits = 1;
+            t.game.runner.clicks = 2;
+            approach(&mut t);
+            // Whether the Runner keeps the credit or pays to get into HQ,
+            // neither room is reachable on the last click. Next turn both are.
+            assert_eq!(t.step().kind == "rez", bank == 4);
+            t.ai_both_until(60, |t| t.game.active == Corp);
+            t.ai_both_until(30, |t| t.scored(ready) || t.game.active == Runner);
+            assert!(t.scored(ready));
+        }
     }
 }
