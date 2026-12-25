@@ -91,6 +91,20 @@ impl Seat<'_> {
         let fee = a
             .trash_pool_cost
             .unwrap_or_else(|| (cost(a) - self.view.run.as_ref().map_or(0, |r| r.credits)).max(0));
+        if self.view.runner.successful_run
+            && self.trash_loses_defense(
+                root,
+                self.hand.len() as i64
+                    - i64::from(a.trash_grip)
+                    - i64::from(a.return_grip)
+                    - root.map_or(0, |p| self.damage_on_own_trash(p)),
+                self.credits,
+                fee,
+                self.clicks,
+            )
+        {
+            return -1;
+        }
         if cost(a) > 0
             && let Some(id) = accessed.print()
         {
@@ -302,7 +316,7 @@ impl Seat<'_> {
     /// Reserve Stealth for another encounter or a live post-ice use.
     /// On the last layer of the last click prefer a restricted recurring
     /// credit to pool money still useful on access or on the Corp turn.
-    fn spend_expiring_break_funds(&self) -> Option<i64> {
+    fn final_break_funds(&self) -> Option<i64> {
         use trace7_rules::cards::{Event, bonuses::CreditScope};
         let run = self.view.run.as_ref()?;
         if self.corp()
@@ -314,17 +328,28 @@ impl Seat<'_> {
         {
             return None;
         }
-        let source = rules(self.view.focus.as_ref()?)?;
-        if source.bonuses.recurring.is_none()
-            || !matches!(
-                source.credit_scope,
-                CreditScope::ProgramOrHardware
-                    | CreditScope::Program
-                    | CreditScope::ProgramDuringRun
-                    | CreditScope::Icebreaker
-                    | CreditScope::EncounterBreaker
-                    | CreditScope::BreakerClass
+        let focus = self.view.focus.as_ref()?;
+        let source = rules(focus)?;
+        let companion = source.modifiers.iter().any(|m| {
+            matches!(
+                m,
+                Modifier::CompanionCredits {
+                    spend: trace7_rules::cards::CompanionSpend::ProgramAbilityDuringRun,
+                    ..
+                }
             )
+        });
+        if !companion
+            && (source.bonuses.recurring.is_none()
+                || !matches!(
+                    source.credit_scope,
+                    CreditScope::ProgramOrHardware
+                        | CreditScope::Program
+                        | CreditScope::ProgramDuringRun
+                        | CreditScope::Icebreaker
+                        | CreditScope::EncounterBreaker
+                        | CreditScope::BreakerClass
+                ))
         {
             return None;
         }
@@ -336,15 +361,24 @@ impl Seat<'_> {
             return None;
         }
         let ice = run.ice.as_ref()?;
+        let max = self.view.offers.iter().filter_map(|a| a.amount).max()?;
         if self.rig().any(|p| {
             rules(p).is_some_and(|d| {
                 crate::style::stealth_cost(d)
-                    && d.breaker.is_none_or(|b| matches_class(ice, b.class))
+                    && d.breaker.is_none_or(|b| {
+                        matches_class(ice, b.class) && (!companion || focus.counters.credit <= max)
+                    })
             })
         }) {
             return None;
         }
-        self.view.offers.iter().filter_map(|a| a.amount).max()
+        // A companion's stored money survives the run. Prefer it only
+        // when spending pool money instead would cost a known purchase
+        // or a defense. Leave a charge for an applicable Stealth breaker.
+        if companion && !self.needs_pool_after_break(site, max) {
+            return None;
+        }
+        Some(max)
     }
 
     fn contest(&self, a: &Offer) -> Option<i64> {
@@ -359,10 +393,7 @@ impl Seat<'_> {
             return Some(100 - bid);
         }
         let suggested = self.view.suggested_funding?;
-        if self.level == ARCHITECT
-            && bid > suggested
-            && self.spend_expiring_break_funds() == Some(bid)
-        {
+        if self.level == ARCHITECT && bid > suggested && self.final_break_funds() == Some(bid) {
             return Some(102);
         }
         if a.funding_bonus && self.level == ARCHITECT {

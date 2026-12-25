@@ -98,12 +98,17 @@ fn earn_a_hosted_spend_reward_without_triggering_an_active_grid() {
 }
 
 #[test]
-fn spend_recurring_stealth_on_the_final_break_to_leave_cash_for_the_root() {
+fn spend_restricted_stealth_on_the_final_break_to_leave_cash_for_the_root() {
     use trace7_rules::run::Choice;
-    for clicks in [1, 2] {
+    for (credit, clicks, source, spend) in [
+        (3, 1, "mantle", true),
+        (3, 2, "mantle", false),
+        (3, 1, "trickster_taka", true),
+        (4, 1, "trickster_taka", false),
+    ] {
         let mut p = access_position(json!({
-            "clicks":clicks, "runner":{"credits":3, "discard":["cleaver"]},
-            "rig":["rising_tide","penrose",{"id":"mantle","counters":{"credit":1}}],
+            "clicks":clicks, "runner":{"credits":credit, "discard":["cleaver"]},
+            "rig":["rising_tide","penrose",{"id":source,"counters":{"credit":1}}],
             "servers":[{"id":"remote1","ice":[{"id":"ice_wall","rezzed":true}],
                         "root":[{"id":"the_powers_that_be","rezzed":true}]}]
         }));
@@ -122,9 +127,12 @@ fn spend_recurring_stealth_on_the_final_break_to_leave_cash_for_the_root() {
         }
         let v = p.observe();
         assert_eq!(v.suggested_funding, Some(0));
-        assert_eq!(v.focus.as_ref().and_then(|p| p.id), id("mantle").ok());
+        assert_eq!(v.focus.as_ref().and_then(|p| p.id), id(source).ok());
         assert_eq!(v.run.as_ref().unwrap().phase, "encounter-ice");
-        assert_eq!(p.step().amount, Some(i64::from(clicks == 1)));
-        assert_eq!(p.game.runner.credits, if clicks == 1 { 3 } else { 2 });
+        assert_eq!(p.step().amount, Some(i64::from(spend)));
+        assert_eq!(
+            p.game.runner.credits,
+            if spend { credit } else { credit - 1 }
+        );
     }
 }

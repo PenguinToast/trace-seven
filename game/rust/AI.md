@@ -112,6 +112,17 @@ an optional discard install. A credit spent then cannot buy out a hit
 on the Corp turn. This search omits longer chains of installation
 triggers and unknown cards.
 
+For a discretionary trash, check recovery on both sides of the payment.
+If removal costs the last defense, recalculate with the rezzed target
+gone. That asset may be the only way to fund the attack. On a second
+central run that would spend this defense on the final click, compare
+the [sampled win chance](ai/src/runner/closing/pairs.rs) with the
+chance of a publicly fundable response. This comparison assumes
+unlocated cards are uniformly distributed. It covers a line missing
+at most one unknown damage operation, with a separate exception for
+an imminent Corp score. At movement, spent credits are sunk. A
+retreat that leaves the Runner just as exposed cannot restore them.
+
 A pool debit illustrates which parts to share. The printed rule gives
 both seats the same loss and transfer at a balance and tag count. The
 Corp knows its operations and can compare the attacks funded before

@@ -774,6 +774,83 @@ fn refill_to_pay_a_blind_damaging_steal_and_survive_a_post_run_reply() {
 }
 
 #[test]
+fn weigh_a_last_blind_winning_access_against_an_active_reply() {
+    for hits in [1, 2] {
+        let mut deck = vec!["offworld_office"; 3];
+        if hits == 2 {
+            deck.push("measured_response");
+        }
+        let mut p = listed_position(
+            json!({
+                "corp":{"hand":["measured_response"],"deck":deck},
+                "runner":{"hand":["surfer"]},
+                "rig":["corroder"],
+                "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+            }),
+            &[
+                ("offworld_office", 3),
+                ("measured_response", hits),
+                ("hedge_fund", 8),
+                ("ice_wall", 1),
+            ],
+        );
+        p.game.runner.points = 4;
+        attack(&mut p, "archives");
+        p.game.runner.credits = 8;
+        p.game.runner.clicks = 1;
+        let v = p.observe();
+        let m = p.memory.observed(&v);
+        let s = Seat::new(&v, &m, p.context());
+        let rd = s.server("rd");
+        let funds = crate::runner::access::Funding {
+            cash: 7,
+            cards: 1,
+            ..Default::default()
+        };
+        let sample = s
+            .central_sample(rd, crate::runner::Access::None, None, funds, 0)
+            .unwrap();
+        // Three winning cards in one sample. One or two lethal cards
+        // in two slots (HQ and the mandatory draw), with visible funds.
+        assert_eq!(
+            s.win_before_reply(rd, 1, funds, 7, 0, Some(sample)),
+            hits == 1
+        );
+    }
+}
+
+#[test]
+fn a_second_approach_must_leave_the_defense_for_the_first_success() {
+    let mut p = listed_position(
+        json!({
+            "corp":{"hand":["measured_response"],"deck":["offworld_office"]},
+            "runner":{"hand":["surfer"]},
+            "rig":["corroder"],
+            "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }),
+        &[("offworld_office", 2), ("measured_response", 1)],
+    );
+    p.game.corp.points = 4;
+    attack(&mut p, "archives");
+    p.game.runner.clicks = 1;
+    // One credit to pass. Avoid a lethal expenditure, but take the
+    // chance if survival was already impossible or remains funded.
+    for (cash, decline) in [(1, false), (8, true), (9, false)] {
+        p.game.runner.credits = cash;
+        let v = p.observe();
+        let m = p.memory.observed(&v);
+        let s = Seat::new(&v, &m, p.context());
+        assert!(s.exposed_to_response());
+        let rd = s.server("rd");
+        assert_eq!(
+            s.withdraw_for_reply(rd, 1, s.credits - 1, 0, v.runner.deck, || false),
+            decline
+        );
+        assert!(!s.withdraw_for_reply(rd, 1, s.credits - 1, 0, v.runner.deck, || true));
+    }
+}
+
+#[test]
 fn removing_a_score_trigger_must_leave_cover_for_the_new_response() {
     for (credits, response, remove) in [(3, true, false), (12, true, true), (3, false, true)] {
         let mut p = listed_position(
@@ -879,5 +956,40 @@ fn one_spare_click_can_collect_only_the_visible_income_balance() {
         let v = p.observe();
         let runner = Seat::new(&v, &p.memory, p.context());
         assert_eq!(runner.success_damage(3, 14, 4, true), lethal);
+    }
+}
+
+#[test]
+fn reserve_buyout_money_on_access_unless_another_click_can_restore_it() {
+    for (clicks, bank, asset, trash) in [
+        (1, 10, "the_powers_that_be", false),
+        (2, 10, "the_powers_that_be", true),
+        (1, 7, "regolith_mining_license", true),
+        (1, 10, "regolith_mining_license", false),
+    ] {
+        let mut p = listed_position(
+            json!({
+                "clicks": clicks,
+                "corp":{"credits":bank, "hand":["measured_response"],
+                    "scored":[{"id":"the_basalt_spire","counters":{"agenda":1}}]},
+                "runner":{"credits":10, "hand":vec!["unity";5]},
+                "servers":[{"id":"remote1","root":[{"id":asset,"rezzed":true,"counters":{"credit":9}}]}]
+            }),
+            &[("measured_response", 1)],
+        );
+        p.game.runner.points = 4;
+        p.apply(Action::Run("remote1".into()));
+        for _ in 0..20 {
+            if p.game.side == Runner && p.observe().offers.iter().any(|a| a.access == Some("trash"))
+            {
+                break;
+            }
+            p.pass();
+        }
+        assert_eq!(
+            p.pick().access,
+            Some(if trash { "trash" } else { "leave" }),
+            "{clicks} {bank} {asset}"
+        );
     }
 }

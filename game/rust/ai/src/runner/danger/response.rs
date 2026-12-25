@@ -112,11 +112,27 @@ impl Seat<'_> {
         } else {
             current
         };
-        if (self.exposed_to_response() && threat == current) || (remote && near_win(&v.corp, 3)) {
+        if remote && near_win(&v.corp, 3) {
             return false;
         }
         if !self.success_damage(cards, cash, threat, false)
             || self.can_recover(cards, cash, clicks, deck, threat, false)
+        {
+            return false;
+        }
+        // Once exposed, another approach can spend the last defense.
+        // Withdraw only when stopping can still save us. At movement
+        // the money and click spent reaching this point are already gone.
+        if self.exposed_to_response()
+            && threat == current
+            && !self.can_recover(
+                self.hand.len() as i64,
+                self.credits,
+                self.clicks,
+                v.runner.deck,
+                current,
+                false,
+            )
         {
             return false;
         }
@@ -498,6 +514,17 @@ impl Seat<'_> {
         threat: i64,
         spare: bool,
     ) -> bool {
+        self.success_reply(grip, cash, threat, spare, None)
+    }
+
+    pub(in crate::runner) fn success_reply(
+        &self,
+        grip: i64,
+        cash: i64,
+        threat: i64,
+        spare: bool,
+        beat: Option<(usize, f64)>,
+    ) -> bool {
         let c = &self.view.corp;
         if self.level != ARCHITECT || c.deck <= 0 || self.flatline_blocked() {
             return false;
@@ -550,6 +577,33 @@ impl Seat<'_> {
             if available <= covered {
                 return false;
             }
+            // The ordinary escape test needs only a credible line. For
+            // a second speculative winning breach, compare probabilities.
+            // Count at most one unknown hit and only public funding.
+            if let Some((slots, win)) = beat {
+                use crate::prizes::combinations;
+                let held = known.known_hq().chain(known.top());
+                let fixed = known
+                    .known_hq()
+                    .chain(known.top())
+                    .filter(|&p| p == id)
+                    .count() as i64;
+                let recovered = available - live;
+                let archived = c.discard.iter().any(|p| p.id == Some(id));
+                let need = (covered + 1 - recovered).max(i64::from(!archived)) - fixed;
+                if need > 1 || win >= 1. {
+                    return false;
+                }
+                if need == 1 {
+                    let draws = (c.hand_size + 1).saturating_sub(held.count()).min(slots);
+                    let copies = known.unlocated(list, id).unwrap_or_default();
+                    let miss = combinations(slots.saturating_sub(copies), draws)
+                        / combinations(slots, draws);
+                    if 1. - miss <= win {
+                        return false;
+                    }
+                }
+            }
             let bank = c.credits + self.start_income();
             let price = i64::from(id.card().cost.unwrap_or_default());
             if bank + 2 - covered >= (covered + 1) * price {
@@ -563,7 +617,8 @@ impl Seat<'_> {
             }
             // A single transaction can fund both operations. A recovery
             // spent on the transaction cannot also recover the second hit.
-            covered == 1
+            beat.is_none()
+                && covered == 1
                 && list.keys().copied().any(|source| {
                     if source.card().kind != Kind::Operation {
                         return false;

@@ -2746,6 +2746,8 @@ impl Seat<'_> {
             {
                 return -1000;
             }
+            let reply_bank =
+                pool + end_income + plan.map_or(0, |p| i64::from(p.gain_after_success));
             if self.level == ARCHITECT
                 && self.opponent.is_some()
                 && self.view.run.is_none()
@@ -2753,18 +2755,20 @@ impl Seat<'_> {
                 && self.withdraw_for_reply(
                     breach,
                     after.grip + drawn,
-                    pool + end_income + plan.map_or(0, |p| i64::from(p.gain_after_success)),
+                    reply_bank,
                     after.clicks,
                     self.view.runner.deck - setup.draw - drawn,
                     || {
-                        self.can_win_breach(
+                        self.win_before_reply(
                             breach,
                             self.access_width(breach.id == "rd", quota, via).max(1) as usize,
                             access::Funding {
                                 cards: after.grip + drawn,
                                 ..arrival
                             },
+                            reply_bank,
                             after.clicks,
+                            sample,
                         )
                     },
                 )

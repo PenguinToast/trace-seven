@@ -116,6 +116,45 @@ impl Seat<'_> {
         self.can_win_breach(site, width, funds, self.clicks)
     }
 
+    /// Once a reply is active, a tiny chance of winning a second
+    /// central breach need not justify giving up a funded defense.
+    pub(in crate::runner) fn win_before_reply(
+        &self,
+        site: &Server,
+        width: usize,
+        funds: Funding,
+        bank: i64,
+        clicks: i64,
+        sample: Option<Sample>,
+    ) -> bool {
+        let Some(sample) = sample.filter(|_| self.exposed_to_response() && clicks == 0) else {
+            return self.can_win_breach(site, width, funds, clicks);
+        };
+        let win = if let Some(goal) = self.breach_goal(site, width) {
+            goal.evaluate(self, funds, clicks, 0).win
+        } else if self.can_win_breach(site, width, funds, clicks) {
+            // Exact enumeration has a limit. Treat any payable steal
+            // as a potential win rather than undersell a wide access.
+            sample.hit
+        } else {
+            0.
+        };
+        win > 0.
+            && (win >= 1.
+                || self
+                    .view
+                    .servers
+                    .iter()
+                    .any(|s| self.score_window(s).wins >= 0.5)
+                || !self.success_reply(
+                    funds.cards.min(self.view.runner.limit),
+                    bank,
+                    self.view.runner.points.max(self.view.corp.points),
+                    false,
+                    Some((sample.pool.slots, win)),
+                ))
+    }
+
     pub(in crate::runner) fn can_win_breach(
         &self,
         site: &Server,

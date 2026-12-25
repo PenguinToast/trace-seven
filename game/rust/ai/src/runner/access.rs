@@ -247,10 +247,116 @@ impl Seat<'_> {
             .unwrap_or_default()
     }
 
+    /// The same success, entry and purchase quotes apply on the last
+    /// breaker payment. A restricted charge can unlock a theft, a
+    /// removal, or a defense without changing the encounter itself.
+    pub(crate) fn needs_pool_after_break(&self, site: &Server, price: i64) -> bool {
+        let Some(budget) = self.success_budget(self.hand.len() as i64) else {
+            return false;
+        };
+        let funds = budget.funds;
+        let total = funds.cash + funds.temporary;
+        if self.spends_response_defense(funds.cards, budget.bank, price, 0)
+            || self.known_steal_cost(site).is_some_and(|bill| {
+                bill.clicks == 0
+                    && bill.cards <= funds.cards
+                    && total >= bill.credits
+                    && total - price < bill.credits
+            })
+        {
+            return true;
+        }
+        let buy = |card: &Seen, cost: i64| {
+            let paid = Funding {
+                cash: funds.cash - cost,
+                ..funds
+            };
+            self.enter_root(site, paid)
+                .and_then(|arrived| self.purchase(card, true, true, arrived))
+                .is_some()
+        };
+        site.root.iter().any(|p| {
+            let mut card = p.clone();
+            card.id = p
+                .print()
+                .or_else(|| self.memory.knowledge.known_root(&p.uid));
+            buy(&card, 0) && !buy(&card, price)
+        })
+    }
+
+    /// A discretionary payment should leave a defense against the next
+    /// Corp turn. Run money and restricted credits have already been
+    /// removed from the quoted cost. Include the remaining recovery clicks.
+    pub(crate) fn spends_response_defense(
+        &self,
+        grip: i64,
+        cash: i64,
+        fee: i64,
+        left: i64,
+    ) -> bool {
+        if self.level != ARCHITECT || self.opponent.is_none() || fee <= 0 {
+            return false;
+        }
+        let r = &self.view.runner;
+        let threat = r.points.max(self.view.corp.points);
+        let safe = |money| self.can_recover(grip, money, left.max(0), r.deck, threat, false);
+        !safe(cash - fee) && safe(cash)
+    }
+
+    /// Removing the actual source of the threat can itself be a defense.
+    /// Only rebuild the public board when a payment crosses the threshold.
+    pub(crate) fn trash_loses_defense(
+        &self,
+        installed: Option<&Seen>,
+        grip: i64,
+        cash: i64,
+        fee: i64,
+        left: i64,
+    ) -> bool {
+        if !self.spends_response_defense(grip, cash, fee, left) {
+            return false;
+        }
+        let Some(target) = installed.filter(|p| p.rezzed) else {
+            return true;
+        };
+        let mut view = self.view.clone();
+        for site in &mut view.servers {
+            site.root.retain(|p| p.uid != target.uid);
+        }
+        let after = Seat {
+            view: &view,
+            estimates: Default::default(),
+            new_server: Default::default(),
+            ..*self
+        };
+        !after.can_recover(
+            grip,
+            cash - fee,
+            left.max(0),
+            view.runner.deck,
+            view.corp.points.max(view.runner.points),
+            false,
+        )
+    }
+
     /// Use the same economic and score-denial test before and during access.
     fn would_trash(&self, card: &Seen, fee: i64, cash: i64, installed: bool, grip: i64) -> bool {
         if let Some(priority) = self.tactical_trash(card, installed, grip) {
             return priority > 75;
+        }
+        let damage = if installed {
+            self.damage_on_own_trash(card)
+        } else {
+            0
+        };
+        if self.trash_loses_defense(
+            installed.then_some(card),
+            grip - damage,
+            cash,
+            fee,
+            self.clicks - i64::from(self.view.run.is_none()),
+        ) {
+            return false;
         }
         let value = self.trash_value(card, installed);
         if self.trash_score(value, fee, cash) > 75 {

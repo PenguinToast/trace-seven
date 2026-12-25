@@ -309,12 +309,8 @@ impl Seat<'_> {
         // the surviving grip and income collectible before turn end.
         if r.successful_run {
             let grip = (self.hand.len() as i64).min(r.limit);
-            let after = r.credits - price.max(0) + power_income(d).unwrap_or(0);
-            let threat = r.points.max(self.view.corp.points);
-            if after < r.credits
-                && self.response_risk(grip, after, threat)
-                && !self.response_risk(grip, r.credits, threat)
-            {
+            let fee = price.max(0) - power_income(d).unwrap_or(0);
+            if self.spends_response_defense(grip, r.credits, fee, 0) {
                 // Stop favoring this discard. If offered the install
                 // itself, explicitly rank it below the option to pass.
                 return (a.pick_purpose == Some("install")).then_some(0);
