@@ -8,6 +8,7 @@ use trace7_rules::cards::Central;
 const WIN: f64 = 48.;
 const MIN_VALUE: f64 = 6.;
 const VISITS: usize = 3;
+mod exposure;
 mod followup;
 mod fresh;
 mod progress;
@@ -61,14 +62,25 @@ impl Pool {
     /// distribution over distinct locations seen, including earlier misses.
     fn hq_chances(&self, size: usize, known: usize, first: usize, later: usize) -> [f64; VISITS] {
         let mut chances = [0.; VISITS];
-        if known >= size {
+        if known > size || size == 0 || known == size && self.held_wins == 0 {
             return chances;
         }
+        let held_wins = known.min(self.held_wins);
+        let remaining = size - held_wins;
+        let mut miss = 1.;
         let mut mass = vec![0.; size - known + 1];
         mass[0] = 1.;
         for (visit, chance) in chances.iter_mut().enumerate() {
             let width = if visit == 0 { first } else { later }.min(size);
-            let total = combinations(size, width);
+            // Survive each visit only when every known winner is missed.
+            // Conditional on that, sample from the same smaller hand.
+            let (_, absent) = Pile::Hq { size, held: known }.miss_held(width, held_wins);
+            miss *= absent;
+            if miss == 0. {
+                *chance = 1.;
+                continue;
+            }
+            let total = combinations(remaining, width);
             // Descend so that newly seen cards are never drawn twice on
             // this visit. Known misses can consume any of the accesses.
             for seen in (0..mass.len()).rev() {
@@ -76,15 +88,15 @@ impl Pool {
                 if before == 0. {
                     continue;
                 }
-                let familiar = known + seen;
-                for fresh in width.saturating_sub(familiar)..=width.min(size - familiar) {
+                let familiar = known - held_wins + seen;
+                for fresh in width.saturating_sub(familiar)..=width.min(remaining - familiar) {
                     mass[seen + fresh] += before
-                        * combinations(size - familiar, fresh)
+                        * combinations(remaining - familiar, fresh)
                         * combinations(familiar, width - fresh)
                         / total;
                 }
             }
-            *chance = mass
+            let unknown = mass
                 .iter()
                 .enumerate()
                 .map(|(n, p)| {
@@ -96,7 +108,8 @@ impl Pool {
                         n,
                     )
                 })
-                .sum();
+                .sum::<f64>();
+            *chance = (1. - miss) + miss * unknown;
         }
         chances
     }
@@ -394,7 +407,9 @@ impl Seat<'_> {
             self.memory.knowledge.known_hq().count()
         };
         let first = self.access_width(rd, Access::None, None) as usize;
-        if size <= known
+        if size == 0
+            || size < known
+            || rd && size == known
             || rd
                 && self.memory.runs.repeated(v, name, self.level, true, false)
                 && (known == 0
@@ -593,7 +608,7 @@ impl Seat<'_> {
             return None;
         }
         let pool = self.prize_pool(trip.site, cash, self.clicks - actions, grip)?;
-        if pool.wins == 0 {
+        if pool.wins + pool.held_wins == 0 {
             return None;
         }
         let win = match trip.pile {

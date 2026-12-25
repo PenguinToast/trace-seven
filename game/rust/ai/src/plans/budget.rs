@@ -4,6 +4,41 @@
 use super::window::{TRACKED, Window};
 use crate::Seat;
 
+/// Resources committed to a tactic. Run-only balances are settled
+/// against the eligible charge before carrying a net spend forward.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Spend {
+    pub credits: i64,
+    pub clicks: i64,
+    pub cards: i64,
+}
+
+impl Spend {
+    pub(crate) fn covers(self, other: Self) -> bool {
+        self.credits >= other.credits && self.clicks >= other.clicks && self.cards >= other.cards
+    }
+
+    /// Hold enough for either outcome of one unknown access.
+    pub(crate) fn either(self, other: Self) -> Self {
+        Self {
+            credits: self.credits.max(other.credits),
+            clicks: self.clicks.max(other.clicks),
+            cards: self.cards.max(other.cards),
+        }
+    }
+
+    pub(crate) fn purchases(self, cost: Self, limit: i64) -> i64 {
+        [
+            (self.credits, cost.credits),
+            (self.clicks, cost.clicks),
+            (self.cards, cost.cards),
+        ]
+        .into_iter()
+        .filter(|(_, q)| *q > 0)
+        .fold(limit, |n, (held, q)| n.min(held.max(0) / q))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Budget {
     pub(crate) turn: usize,

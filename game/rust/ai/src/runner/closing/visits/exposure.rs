@@ -1,0 +1,109 @@
+//! A blind attack can survive the access yet lose to the reply. Compare
+//! the surviving budget with the option to decline a voluntary payment.
+//! Price just the first card so a wide breach never sums independent
+//! worst cases. The live choice still uses the actual menu and balances.
+use super::*;
+use crate::runner::access::{Breach, Funding, Outcome};
+use crate::runner::alternatives::Arrival;
+
+impl Seat<'_> {
+    pub(in crate::runner) fn blind_exposure(&self, visit: &Arrival) -> Option<f64> {
+        let name = visit.site.as_str();
+        let quota = visit.access?;
+        if !matches!(name, "rd" | "hq") {
+            return None;
+        }
+        let r = &self.view.runner;
+        let site = self.server(name);
+        let place = AccessSite::pile(name);
+        if !site.root.is_empty()
+            || name == "rd" && self.memory.knowledge.top().is_some()
+            || self.flatline_blocked()
+            || !self.opponent?.keys().any(|&id| {
+                definition(id).is_some_and(|d| {
+                    d.ambush(place).is_some()
+                        || id.card().kind == Kind::Agenda && crate::prizes::steal_cards(d) > 0
+                })
+            })
+            || self.access_width(name == "rd", quota, visit.source) < 1
+        {
+            return None;
+        }
+        let w = visit.wallet;
+        let funds = Funding {
+            cash: w.cash,
+            temporary: visit.temporary,
+            cards: w.grip,
+            ..Default::default()
+        };
+        let before = Breach::start(self, funds, w.clicks);
+        let mut estimates = Vec::new();
+        let mut risk = |grip: i64, clicks: i64, bank: i64| {
+            let refill = self.draws_after(clicks + visit.refund, visit.drawn);
+            let key = ((grip + refill).min(r.limit), bank);
+            if let Some((_, value)) = estimates.iter().find(|(held, _)| *held == key) {
+                return *value;
+            }
+            let p = self.reply_chance(key.0, bank);
+            estimates.push((key, p));
+            p
+        };
+        // The route already paid for exposure before this access.
+        let base = risk(w.grip, w.clicks, w.corp);
+        if base >= 1. {
+            return None;
+        }
+        let mut lost = 0.;
+        for sample in self.access_samples(name, 1)? {
+            let id = sample.cards.first()?.print;
+            let d = definition(id)?;
+            let (hits, price) = d
+                .ambush(place)
+                .and_then(|a| {
+                    a.affordable_damage(w.corp, 0)
+                        .map(|n| (n - self.access_shield(a.kind(), n), i64::from(a.cost)))
+                })
+                .unwrap_or_default();
+            if hits > w.grip {
+                lost += WIN * sample.probability;
+                continue;
+            }
+            let agenda = id.card().kind == Kind::Agenda;
+            if !agenda && hits == 0 {
+                continue;
+            }
+            let bank = w.corp - price;
+            let leave = (risk(w.grip - hits, w.clicks, bank) - base).max(0.) * WIN;
+            let mut cost = leave;
+            if agenda && let Some((spend, points, stake)) = self.priced_stake(site, id) {
+                let face = Seen {
+                    id: Some(id),
+                    ..Default::default()
+                };
+                let mut b = before;
+                let optional =
+                    spend.credits > 0 || spend.clicks > 0 || crate::prizes::steal_cards(d) > 0;
+                // Forgo the award and leave the points in Corp hands.
+                // A mandatory theft has no such way to avoid the reply.
+                let forgone = stake + points as f64;
+                cost = match b.visit(self, site, &face, false) {
+                    Some(Outcome::Steal) if b.points >= r.goal => 0.,
+                    Some(Outcome::Steal) => {
+                        let hit = (risk(b.funds.cards, b.clicks, bank) - base).max(0.) * WIN;
+                        if optional {
+                            hit.min(leave + forgone)
+                        } else {
+                            hit
+                        }
+                    }
+                    Some(Outcome::Leave) if spend.cards > 0 => leave + forgone,
+                    // A prevention or uncertain damage-triggered draw
+                    // does not establish a fatal or a funded theft.
+                    _ => leave,
+                };
+            }
+            lost += cost * sample.probability;
+        }
+        Some(lost)
+    }
+}

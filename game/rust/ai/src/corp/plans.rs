@@ -386,6 +386,7 @@ impl Seat<'_> {
         for (i, value) in [
             self.identity_line(),
             self.attrition_plan(),
+            self.develop_net(),
             self.operation_search(),
         ]
         .into_iter()

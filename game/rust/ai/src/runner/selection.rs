@@ -248,6 +248,7 @@ impl Seat<'_> {
                 let parent = lines[n];
                 let i = parent.choice.index;
                 for first in [
+                    self.breach_before_clear(i, scores),
                     self.contest_before_income(i),
                     self.prepare_known_steal(i),
                     self.draw_against_rez(i),

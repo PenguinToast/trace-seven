@@ -28,6 +28,7 @@ impl Seat<'_> {
                     let free = income.draw_limit(debit, duration)? as i64;
                     let earned = clicks - duration - free;
                     Some(Commitment {
+                        cards: 0,
                         clicks: duration + earned,
                         delta: -debit,
                         earned,
@@ -51,6 +52,43 @@ impl Seat<'_> {
             .filter_map(|(id, g, n, price, gift)| quote(g, Some(id), n, price, gift))
             .min_by_key(|c| (c.clicks, -c.delta, c.event))
     }
+    /// Wage clicks needed to enter with the full price are committed
+    /// even on a miss. After launch no further wages are possible.
+    /// Defer if drawing a new hand would change the crossing itself.
+    pub(super) fn probe_theft(
+        &self,
+        path: Commitment,
+        cost: crate::plans::budget::Spend,
+        live: bool,
+    ) -> Option<(Commitment, Commitment)> {
+        let r = &self.view.runner;
+        let grip = r.hand_size as i64 - i64::from(path.event.is_some());
+        let clicks = self.runner_turn_clicks();
+        let spare = clicks - path.clicks - cost.clicks;
+        if cost.cards > grip || spare < 0 {
+            return None;
+        }
+        let receipts = self.runner_window_at(
+            r.credits + path.delta,
+            clicks,
+            usize::from(self.view.active.is_corp()),
+        );
+        let wages = (0..=if live { 0 } else { spare })
+            .find(|&n| receipts.bank(path.earned + n) >= cost.credits)?;
+        let prepared = Commitment {
+            clicks: path.clicks + wages,
+            earned: path.earned + wages,
+            ..path
+        };
+        let hit = Commitment {
+            clicks: prepared.clicks + cost.clicks,
+            delta: prepared.delta - cost.credits,
+            cards: cost.cards,
+            ..prepared
+        };
+        Some((prepared, hit))
+    }
+
     /// One free route and at most two optional purchases. The
     /// live decision already has an exact price and denial quote.
     pub(super) fn central_routes(
@@ -150,6 +188,40 @@ mod tests {
             t.game.runner.credits = bank;
             assert_eq!(after_probe(&t, &t.site(gate)), chance);
         }
+    }
+
+    #[test]
+    fn paying_for_an_hq_theft_can_close_the_contest_that_a_miss_leaves_open() {
+        let mut t = Office::listed(&[("corroder", 1)]);
+        t.rig("corroder");
+        t.live("ice_wall", "hq");
+        let gate = t.live("wall_of_static", "new");
+        t.add("project_atlas");
+        let prize = t.copy("napd_contract");
+        t.game.runner.credits = 4;
+        let v = t.observe();
+        let s = crate::Seat::new(&v, &t.memory, t.context());
+        let hq = s.server("hq");
+        let wall = s.guard(hq, 0);
+        let crossing = s.probe_commitment(hq, Layer::Current, 0, wall).unwrap();
+        let (fee, _) = s.continued_stake(hq, prize.id).unwrap();
+        assert!(
+            s.probe_theft(crossing, fee, true).is_none(),
+            "an encounter cannot earn the missing credit"
+        );
+        let (miss, hit) = s.probe_theft(crossing, fee, false).unwrap();
+        assert_eq!((miss.clicks, hit.clicks), (2, 2));
+        let target = s.hand.iter().find(agenda).unwrap();
+        let room = t.site(gate);
+        let score = Start {
+            index: 0,
+            room: s.server(&room),
+            first: Some(target),
+            layer: None,
+            bank: s.bank(),
+        };
+        assert_eq!(s.lane_reply(score, 0, 0, target, 0, miss), 1.);
+        assert_eq!(s.lane_reply(score, 0, 0, target, 0, hit), 0.);
     }
 
     #[test]

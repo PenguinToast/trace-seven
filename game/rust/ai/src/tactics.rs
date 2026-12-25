@@ -10,6 +10,34 @@ mod scoring;
 pub(crate) mod search;
 use trace7_rules::cards::{Event, ability::Cost, behavior::Damage, effects, prevention};
 
+/// A single-use net hit. Both sides count the same number
+/// of remaining advances and activation clicks before the damage.
+pub(crate) struct Charged {
+    pub advances: i64,
+    pub clicks: i64,
+    pub damage: i64,
+}
+
+impl Charged {
+    pub(crate) fn hit(a: &trace7_rules::cards::Ability, counters: i64) -> Option<Self> {
+        use trace7_rules::cards::ability::Requirement;
+        let (
+            Cost::ClickAndTrash(clicks),
+            Some(Requirement::Advancement(n)),
+            [Effect::Damage(Damage::Net, amount)],
+        ) = (a.cost, a.requirement, a.effects())
+        else {
+            return None;
+        };
+        let advances = (i64::from(n) - counters).max(0);
+        a.extra.is_none().then_some(Self {
+            advances,
+            clicks: advances + i64::from(clicks),
+            damage: i64::from(*amount),
+        })
+    }
+}
+
 #[derive(Default, Clone, Copy)]
 pub(super) struct Strike {
     pub damage: i64,

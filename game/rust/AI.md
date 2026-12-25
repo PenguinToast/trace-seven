@@ -80,6 +80,15 @@ can make an attack safe and also remove the option to pay with clicks.
 An exit on an earlier turn can inform the estimate of the ice without
 creating a new instruction to draw.
 
+Both seats [count cards lost on access and paid to steal](ai/src/prizes.rs)
+before awarding points. A winning steal ends the game before
+[retaliation](ai/src/tolls.rs). Otherwise a series of steals pays for
+each response and counts effects limited to the first steal once.
+Hard can [install and advance an agenda](ai/src/corp/install.rs) in an
+open server when even the entire remaining stack and grip would fall
+short. This estimate allows visible damage prevention. Recovering cards
+from the heap can change the result.
+
 | Question | Shared source | Where the forecast can change |
 | --- | --- | --- |
 | What does this copy do now? | [Card instructions](cards/src/economy.rs), [live offers](rules/src/observation/offers.rs), [remaining balance](ai/src/income/bank.rs) | Balance, counters, active face, legal targets or suppression |
@@ -239,10 +248,43 @@ also replace today's wage with a larger withdrawal.
   Each offer receives only its change from the unspent position,
   limited to one point in either direction.
 
+Both seats use the same [cost and value of an agenda](ai/src/plans/goal.rs).
+Pay access damage before a steal and apply retaliation only if play
+continues. The joint forecasts conservatively reserve cards for retaliation
+without assuming reusable prevention. Runner continuations try each distinct
+cash, click and grip payment and a budget that covers any one of them.
+A draw before an access consumes its click, a stack card and part of any
+turn limit. On a wide blind breach, the immediate forecast approximates
+outcomes with repeated payments of each price separately. Later attacks
+reserve one payment per visit. The Corp separates hit and miss when a
+central attack samples one card and the possible scores have the same
+payment. Wages spent to enter funded count on a miss too. A more complex
+payment, another draw needed before entry or a second theft at a different
+price can force the joint comparison to defer to the tactical forecast.
+
+[Recovery pressure](ai/src/income.rs) is relevant to both offering and
+denying a draw limit. Check the unscored prizes in the Corp list and the
+live damage sources before pricing its removal. For [blind central
+attacks](ai/src/runner/closing/visits/exposure.rs), compare accepting an
+optional fee and declining it after the first possible access hit. Estimate
+lethal net replies with the remaining Corp money, known damage sources
+and chance of a payable operation in HQ or the mandatory draw. A recovery
+draw helps against the reply only. This approximation does not price every
+later hit or all combinations of operations.
+
+The [value of an income card found by a draw](ai/src/runner/economy/acquisition.rs)
+is its improvement over held plays and wages available in the same time.
+Deduct the purchase, funding and play actions and the cost of consuming
+a card. Weight the best attainable margin by its chance of appearing.
+Do not spend it in the position that pays for the draw. Separate estimates
+for finding useful tools and income can overvalue draws when using both
+would exhaust the same bank.
+
 With both lists available, the [HQ estimate](ai/src/knowledge/hq.rs)
 adjusts the odds of unlocated agendas using relative protection,
 recent sightings and likely installations. HQ breaches can revisit
-known misses. Taking an affordable fresh R&D card before the mandatory
+known misses. Confirmed payable winners keep their actual share of the hand
+ahead of the estimate for unobserved slots. Taking an affordable fresh R&D card before the mandatory
 draw fulfills that part of the schedule. The [route forecast](ai/src/runner/contest.rs)
 discounts access for an unseen guard the Corp can afford and the
 Runner cannot pass. Keep a [probe](ai/src/runner/pressure.rs) in
@@ -303,6 +345,19 @@ many activations it can fit before the next mandatory draw.
 Test both a situation where the plan pays and one where changing
 the budget or the opponent's reply makes an alternative better.
 Follow the winning proposal through the next legal menus.
+
+The Corp looks for a funded combination of installed net damage and
+legal operations with any identity. A recurring hit that requires
+an unprotected root competes with other plans and stays hidden until
+its first useful turn start. Optional recycling weighs active draw
+denial, affordable damage and the value of leaving an ambush in
+Archives. A paid, nonlethal [selection](ai/src/corp/attrition/selection.rs)
+also considers whether its last click would leave a prize undefended.
+The operation that opens Ark Lockdown’s naming prompt is still identified
+by print because its callback has no typed preview. Target selection
+uses the public heap, installed abilities and any authorized list.
+A matching source only suggests that the Runner might be able to
+recover the card. Opaque effects such as Trope’s shuffle can be missed.
 
 These searches are bounded. Current-turn scores can carry a complete
 budget. Staged agenda deadlines look ahead up to three Corp turns
@@ -389,6 +444,14 @@ positive proceeds. Recheck the balance at each menu and again before
 an optional discard install. A credit spent then cannot buy out a hit
 on the Corp turn. This search omits longer chains of installation
 triggers and unknown cards.
+
+For a damage ability that trashes an advanced asset, both seats
+[count the missing counters and activation clicks](ai/src/tactics.rs).
+The [Corp](ai/src/corp/attrition.rs) checks for a flatline in combination
+with legal operations. If the hit alone would force a refill, it can
+compete with ordinary actions even before it becomes lethal. The
+estimate discounts a delayed hit because the Runner can trash the
+asset, and preserves money needed to defend an agenda.
 
 For a discretionary trash, check recovery on both sides of the payment.
 If removal costs the last defense, recalculate with the rezzed target
@@ -617,6 +680,16 @@ cannot spend money already needed at the destination. At the final
 action choice, check whether a [refunded run](ai/src/runner/boundary.rs)
 serves the same destination. Preserve that destination through a second
 menu and avoid assuming success through a facedown guard.
+
+If removing the last tag would reduce access to HQ or R&D, Hard
+[compares both orders](ai/src/runner/closing.rs) on a known route.
+It assumes the same passage costs in either order. Running first
+reserves the click and pool credits needed to clear. Only clearing
+first makes its payout or extra clicks available for the steal.
+The wider breach must improve the chance of a payable steal and
+compete with an affordable purchase, draw or credit. After access
+the Runner can reconsider the clear if an unexpected steal costs
+the reserved click.
 
 ### Shared tactical facts
 

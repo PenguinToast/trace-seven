@@ -2924,6 +2924,15 @@ impl Seat<'_> {
             && !cross_access
             && end_income == 0
             && plan.is_none_or(|p| p.gain_after_success == 0)
+            // On a compulsory run, zero can beat a narrow loss for
+            // real accesses. Charge the quoted passage into an empty
+            // room just like any other known route.
+            && !(self.level == ARCHITECT
+                && via.is_none()
+                && breach.id.starts_with("remote")
+                && breach.root.is_empty()
+                && !layers.is_empty()
+                && layers.iter().all(|p| p.rezzed))
         {
             // An unchanged, fully observed top card makes a fresh run
             // strictly worse than passing, even with no ice to pay for.

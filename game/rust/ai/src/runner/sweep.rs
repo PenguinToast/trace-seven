@@ -98,9 +98,7 @@ impl Seat<'_> {
         {
             return Some(-240);
         }
-        effects(a.id?, Event::EncounterFromHeap)
-            .any(|e| matches!(e, Effect::Runner(RunnerEffect::OfferHeapProgram)))
-            .then_some(280)
+        crate::accounts::enters_from_heap(a.id?).then_some(280)
     }
     /// Compare defenses lost to the active rig removed. Facedown
     /// strategies pay a lower price for the same reset.

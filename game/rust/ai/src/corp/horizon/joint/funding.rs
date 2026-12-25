@@ -22,6 +22,12 @@ impl Seat<'_> {
     /// best available attack before and after receiving the money.
     /// Unpriced awards receive no defensive bonus.
     pub(in crate::corp) fn funding_threshold(&self, cash: i64, extra: i64) -> f64 {
+        self.funding_after(cash, extra, 0)
+    }
+
+    /// A paid operation can leave fewer non-agendas shielding HQ at
+    /// either budget. Count the sample against the remaining hand.
+    pub(in crate::corp) fn funding_after(&self, cash: i64, extra: i64, spent: usize) -> f64 {
         let raised = cash + extra;
         if extra <= 0
             || self.opponent.is_none()
@@ -40,7 +46,10 @@ impl Seat<'_> {
         for site in &self.view.servers {
             let prize;
             let (target, stake) = if matches!(site.id.as_str(), "hq" | "rd") {
-                let Some(p) = self.central_prizes(site, 0, 0, None).filter(|p| !p.partial) else {
+                let Some(p) = self
+                    .central_prizes(site, 0, spent, None)
+                    .filter(|p| !p.partial)
+                else {
                     continue;
                 };
                 prize = p;

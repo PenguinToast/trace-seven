@@ -609,3 +609,15 @@ fn the_first_launch_pays_before_the_rez_and_never_pays_twice() {
         assert_eq!(t.game.corp.credits, bank + 1);
     }
 }
+
+#[test]
+fn impose_the_draw_limit_that_delays_recovery_after_a_paid_theft() {
+    for (prize, cap) in [("obokata_protocol", true), ("priority_requisition", false)] {
+        let mut t = Office::new();
+        t.own = super::office::pool(&[(prize, 3), ("genetics_pavilion", 1)]);
+        let asset = t.put("genetics_pavilion", "new");
+        t.game.corp.clicks = 0;
+        t.step();
+        assert_eq!(t.piece(asset).rezzed, cap);
+    }
+}

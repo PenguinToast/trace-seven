@@ -395,7 +395,7 @@ impl Seat<'_> {
             definition(id).is_none_or(|d| {
                 r.clicks >= fees.clicks + i64::from(d.steal_clicks)
                     && cash >= fees.pool + self.access_and_steal(site, d)
-                    && r.hand_size as i64 >= fees.grip + crate::prizes::steal_cards(d)
+                    && r.hand_size as i64 >= fees.grip + self.entry_grip(site, d, self.credits, 0)
                     && self.steal_rig_shortfall(d) == 0
             })
         };

@@ -14,6 +14,34 @@ impl super::Seat<'_> {
             .map_or(0, |d| i64::from(d.remote_access_fee()))
     }
 
+    /// From the Corp's side, allow visible protection against the access
+    /// hit. The actual steal payment (including net damage) is compulsory.
+    pub(crate) fn entry_grip(
+        &self,
+        site: &Server,
+        d: &super::Definition,
+        bank: i64,
+        n: i64,
+    ) -> i64 {
+        use trace7_rules::cards::{behavior::Damage, combat::AccessSite};
+        let origin = match site.id.as_str() {
+            "hq" | "rd" | "archives" => AccessSite::pile(&site.id),
+            _ => AccessSite::Installed,
+        };
+        let total = entry_cards(d, origin, bank, n);
+        let hit = total - steal_cards(d);
+        if hit == 0 {
+            return total;
+        }
+        if self.flatline_blocked() {
+            return total - hit;
+        }
+        let guard = self
+            .access_shield(Damage::Net, hit)
+            .max(self.net_guard(hit));
+        total - guard.min(hit)
+    }
+
     /// Cost to reach and steal one prize, excluding other local taxes.
     pub(crate) fn access_and_steal(&self, site: &Server, d: &super::Definition) -> i64 {
         self.root_entry_fee(site) + i64::from(d.steal_fee)
@@ -98,6 +126,17 @@ pub(crate) fn steal_cards(d: &super::Definition) -> i64 {
                     Some(trace7_rules::cards::orders::Rule::TrashFromGrip)
                 ),
         )
+}
+
+/// A winning steal still requires surviving access and paying the cost.
+/// This quote excludes other cards' taxes and any prevention shared by hits.
+pub(crate) fn entry_cards(
+    d: &super::Definition,
+    site: trace7_rules::cards::combat::AccessSite,
+    bank: i64,
+    advancement: i64,
+) -> i64 {
+    d.access_damage(site, bank, advancement) + steal_cards(d)
 }
 
 pub(super) fn prize(id: PrintId, from_archives: bool) -> Option<usize> {

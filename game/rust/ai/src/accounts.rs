@@ -7,6 +7,14 @@ use trace7_rules::cards::{
     bonuses::{Balance, Spend},
 };
 
+/// The printed encounter can offer an installation straight from the
+/// heap. Memory, the heap lock and payment still apply at use.
+pub(crate) fn enters_from_heap(id: PrintId) -> bool {
+    use trace7_rules::cards::{Event, RunnerEffect, effects};
+    effects(id, Event::EncounterFromHeap)
+        .any(|e| matches!(e, Effect::Runner(RunnerEffect::OfferHeapProgram)))
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct RunnerAccounts {
     /// May pay for entry, breaks, bids or a steal during this run.
@@ -103,7 +111,6 @@ impl Seat<'_> {
     /// The same public fallback tools can receive a program payment
     /// immediately after installation by either side's forecast.
     pub(crate) fn encounter_heap_breakers(&self) -> impl Iterator<Item = PrintId> + '_ {
-        use trace7_rules::cards::{Event, RunnerEffect, effects};
         let runner = &self.view.runner;
         let enabled = self.level == ARCHITECT && !runner.discard.is_empty() && !self.heap_locked();
         enabled
@@ -115,8 +122,7 @@ impl Seat<'_> {
                 id.card().kind == Kind::Program
                     && i64::from(id.card().memory.unwrap_or_default())
                         <= runner.max_memory - runner.memory
-                    && effects(id, Event::EncounterFromHeap)
-                        .any(|e| matches!(e, Effect::Runner(RunnerEffect::OfferHeapProgram)))
+                    && enters_from_heap(id)
             })
     }
 

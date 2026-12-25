@@ -76,29 +76,20 @@ impl Seat<'_> {
     }
 
     fn activation_on(&self, p: &Seen, id: PrintId, bank: i64) -> Option<(i64, i64)> {
-        use trace7_rules::cards::{ability::Requirement, behavior::Damage};
         if p.suppressed || self.view.corp.deck == 0 {
             return None;
         }
         let d = definition(id)?;
         d.abilities.iter().find_map(|a| {
-            let (
-                Cost::ClickAndTrash(clicks),
-                Some(Requirement::Advancement(n)),
-                [Effect::Damage(Damage::Net, amount)],
-            ) = (a.cost, a.requirement, a.effects())
-            else {
-                return None;
-            };
-            let advances = (i64::from(n) - p.counters.advancement).max(0);
-            let spare = 3 - i64::from(clicks) - advances;
+            let hit = crate::tactics::Charged::hit(a, p.counters.advancement)?;
+            let spare = 3 - hit.clicks;
             let rez = if p.rezzed {
                 0
             } else {
                 i64::from(id.card().cost?)
             };
-            let reserve = (advances + rez - self.start_income() - spare).max(0);
-            (spare >= 0 && reserve <= bank).then_some((i64::from(*amount), reserve))
+            let reserve = (hit.advances + rez - self.start_income() - spare).max(0);
+            (spare >= 0 && reserve <= bank).then_some((hit.damage, reserve))
         })
     }
 
@@ -120,6 +111,60 @@ impl Seat<'_> {
             .filter_map(|p| self.activated_hit(p))
             .any(|n| n - self.net_guard(n) > grip)
             || ran && self.net_reply(grip, false)
+    }
+
+    /// Chance of a next-turn net hit lethal after a blind breach.
+    /// Public clocks and known paid hits are executable. A run-only
+    /// operation also has to be in HQ or the mandatory draw.
+    pub(super) fn reply_chance(&self, grip: i64, bank: i64) -> f64 {
+        let left = grip - self.turn_end_hit();
+        if left < 0 {
+            return 1.;
+        }
+        let c = &self.view.corp;
+        let start = self.start_damage();
+        let activated = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter_map(|p| self.activated_cost(p, bank))
+            .map(|(n, _)| n)
+            .max()
+            .unwrap_or(0);
+        let raw = start + activated;
+        if raw - self.net_guard(raw) > left {
+            return 1.;
+        }
+        if c.deck == 0 {
+            return 0.;
+        }
+        let Some(list) = self.opponent else {
+            return 0.;
+        };
+        let k = &self.memory.knowledge;
+        let draws =
+            c.hand_size.saturating_sub(k.known_hq().count()) + usize::from(k.top().is_none());
+        let mut copies = 0;
+        if self.possible_net_reply(left, bank, false, |id| {
+            let known = k.known_hq().chain(k.top()).any(|p| p == id);
+            if !known {
+                copies += k.unlocated(list, id).unwrap_or_default();
+            }
+            known
+        }) {
+            return 1.;
+        }
+        if draws == 0 || copies == 0 {
+            return 0.;
+        }
+        let size = list
+            .keys()
+            .map(|&id| k.unlocated(list, id).unwrap_or_default())
+            .sum();
+        let mut pool = crate::plans::window::Chances::new(size);
+        pool.add(copies, draws);
+        pool.hit()
     }
 
     /// One more card can fund the complete steal of a damaging agenda
@@ -204,6 +249,15 @@ impl Seat<'_> {
         let r = &self.view.runner;
         self.basic_cards(clicks)
             .min(r.draw_limit.map_or(r.deck, |n| n as i64))
+    }
+
+    /// The approach may have spent both stack cards and part of this
+    /// turn's draw allowance. Never take them again to fund recovery.
+    pub(super) fn draws_after(&self, clicks: i64, drawn: i64) -> i64 {
+        let r = &self.view.runner;
+        self.available_draws(clicks)
+            .min(r.deck.saturating_sub(drawn).max(0))
+            .min(r.draw_limit.map_or(i64::MAX, |n| (n as i64 - drawn).max(0)))
     }
 
     /// A survivable ambush can leave no time to recover from a known
@@ -315,6 +369,16 @@ impl Seat<'_> {
     /// After a run the access cost is already paid. Require evidence
     /// for a second copy before diverting the last defensive click.
     fn net_reply(&self, grip: i64, before_access: bool) -> bool {
+        self.possible_net_reply(grip, self.view.corp.credits, before_access, |_| true)
+    }
+
+    fn possible_net_reply(
+        &self,
+        grip: i64,
+        cash: i64,
+        before_access: bool,
+        mut accept: impl FnMut(PrintId) -> bool,
+    ) -> bool {
         use trace7_rules::cards::behavior::Damage;
         use trace7_rules::play::{PlayForecast, Requirements};
         let Some(list) = self.opponent else {
@@ -353,7 +417,7 @@ impl Seat<'_> {
             let copies = self.incoming_copies(id).min(if pair { 2 } else { 1 });
             (1..=copies).rev().any(|count| {
                 let left = 3 - count * actions;
-                let bank = c.credits - (count * fee - left - self.start_income()).max(0);
+                let bank = cash - (count * fee - left - self.start_income()).max(0);
                 if left < 0 || bank < 0 {
                     return false;
                 }
@@ -365,7 +429,7 @@ impl Seat<'_> {
                         && (self.central_loss("rd", reserve, bank, true).is_some()
                             || c.hand_size > 0
                                 && self.central_loss("hq", reserve, bank, true).is_some())
-            })
+            }) && accept(id)
         })
     }
 }

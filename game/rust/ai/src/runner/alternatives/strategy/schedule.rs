@@ -11,12 +11,32 @@ struct State {
     first: (i64, i64),
     grip: i64,
     stack: i64,
+    draws: i64,
     depth: usize,
     missed_hq: f64,
     next_hq: usize,
     next_rd: usize,
     tagged: bool,
     left: u8,
+}
+
+impl State {
+    fn fill(self, grip: i64) -> Option<Self> {
+        let draws = (grip - self.grip).max(0);
+        if draws == 0 {
+            return Some(self);
+        }
+        if draws > self.stack.min(self.draws) {
+            return None;
+        }
+        Some(Self {
+            bank: self.bank.pay(draws, 0)?,
+            grip,
+            stack: self.stack - draws,
+            draws: self.draws - draws,
+            ..self
+        })
+    }
 }
 
 struct Schedule<'a> {
@@ -40,9 +60,13 @@ impl Contest {
     fn funded_share(&self, band: &Band, hits: f64, turn: usize) -> f64 {
         let value = |b: &Band| if turn == 0 { b.now } else { b.later };
         let stake = value(band);
-        let mass = self.fee_rate * hits;
-        if band.fee > 0 && mass > 1. {
-            let free = self.bands.first().filter(|b| b.fee == 0).map_or(0., value);
+        let mass = band.rate * hits;
+        if mass > 1. {
+            let free = self
+                .bands
+                .first()
+                .filter(|b| b.spend == planning::Spend::default())
+                .map_or(0., value);
             free + (stake - free) / mass
         } else {
             stake
@@ -103,29 +127,43 @@ impl Schedule<'_> {
         // A known wide breach may pay for several prizes. A rare hit need not
         // consume the fee on every projected line. Keep integer money
         // in both branches; weight the resulting opportunities instead.
-        let chance = (site.fee_rate * hits).min(1.);
-        if chance > 0.
-            && let Some(band) = site.bands.last().filter(|b| b.fee > 0)
-        {
-            let count = ((site.fee_rate * hits).ceil() as i64)
-                .min((v.wallet.cash + v.temporary - passage).max(0) / band.fee);
-            let price = (passage + count * band.fee - v.temporary).max(0);
-            if price > due
-                && price <= v.wallet.cash
-                && let Some(bank) = after.bank.pay(0, price)
-            {
-                let hit = self.continue_from(State { bank, ..after });
-                if chance == 1. {
-                    return hit;
-                }
-                let other = self.continue_from(miss);
-                if self.required.is_some() && (!hit.is_finite() || !other.is_finite()) {
-                    return f64::NEG_INFINITY;
-                }
-                return chance * hit.max(0.) + (1. - chance) * other.max(0.);
+        let budget = planning::Spend {
+            credits: v.wallet.cash + v.temporary - passage,
+            clicks: v.wallet.clicks.min(bank.clicks),
+            cards: v.wallet.grip.min(at.grip),
+        };
+        let mut total = 0.;
+        let mut value = 0.;
+        for band in &site.bands {
+            let mass = band.exact * hits;
+            let cost = band.spend;
+            if mass <= 0. || !budget.covers(cost) {
+                continue;
             }
+            let count = budget.purchases(cost, (band.rate * hits).ceil() as i64);
+            let cash = (passage + count * cost.credits - v.temporary).max(0);
+            let Some(bank) = after.bank.pay(count * cost.clicks, cash) else {
+                continue;
+            };
+            let hit = self.continue_from(State {
+                bank,
+                grip: after.grip - count * cost.cards,
+                ..after
+            });
+            if self.required.is_some() && !hit.is_finite() {
+                return f64::NEG_INFINITY;
+            }
+            value += mass * hit.max(0.);
+            total += mass;
         }
-        self.continue_from(miss)
+        if total >= 1. {
+            return value / total;
+        }
+        let other = self.continue_from(miss);
+        if total == 0. || self.required.is_some() && !other.is_finite() {
+            return other;
+        }
+        value + (1. - total) * other.max(0.)
     }
 
     /// A mandatory draw takes away today's R&D top card. Reaching
@@ -144,12 +182,16 @@ impl Schedule<'_> {
             .position(|q| q.name == v.site && !q.concealed)?;
         let site = &self.model.sites[i];
         let (_, fresh) = self.sample(at, i, width)?;
-        let band = site
-            .bands
+        let budget = planning::Spend {
+            credits: v.wallet.cash + v.temporary,
+            clicks: v.wallet.clicks,
+            cards: v.wallet.grip,
+        };
+        site.bands
             .iter()
-            .rev()
-            .find(|q| q.fee <= v.wallet.cash + v.temporary)?;
-        Some(fresh * site.funded_share(band, fresh, 0))
+            .filter(|b| budget.covers(b.spend))
+            .map(|b| fresh * site.funded_share(b, fresh, 0))
+            .max_by(f64::total_cmp)
     }
 
     fn sample(&self, mut at: State, i: usize, width: usize) -> Option<(State, f64)> {
@@ -216,12 +258,13 @@ impl Schedule<'_> {
                     .and_then(|b| self.time.next(b));
                 if let Some(mut bank) = rolled {
                     let draw = i64::from(t == 0 && self.draw);
-                    if bank.clicks >= draw && end.stack >= draw {
+                    if bank.clicks >= draw && end.stack >= draw && self.draw_limit >= draw {
                         bank.clicks -= draw;
                         best = best.max(self.continue_from(State {
                             bank,
                             grip: end.grip.min(self.limit) + draw,
                             stack: end.stack - draw,
+                            draws: self.draw_limit - draw,
                             left: 1,
                             first: self.model.renewed,
                             ..end
@@ -296,9 +339,21 @@ impl Schedule<'_> {
                     // An uncertain success may earn an opportunity,
                     // but do not spend its proceeds on the next one.
                     let income = if prob == 1. { lane.income } else { 0 };
-                    let fee = if hits > 0. { band.fee } else { 0 };
+                    let theft = if hits > 0. {
+                        band.spend
+                    } else {
+                        planning::Spend::default()
+                    };
+                    let fee = theft.credits;
+                    // Buy any missing cover before the attack. The
+                    // post-steal defense can use only the draws left.
+                    let Some(after) = after.fill(theft.cards) else {
+                        continue;
+                    };
                     let price = lane.cost + cap + (fee - income).max(0) + at.first.0;
-                    let Some(bank) = self.time.pay(after.bank, lane.actions + at.first.1, price)
+                    let Some(bank) =
+                        self.time
+                            .pay(after.bank, lane.actions + at.first.1 + theft.clicks, price)
                     else {
                         continue;
                     };
@@ -312,6 +367,7 @@ impl Schedule<'_> {
                     let result = hits * prob * site.funded_share(band, hits, t)
                         + self.continue_from(State {
                             bank,
+                            grip: after.grip - theft.cards,
                             first: (0, 0),
                             next_rd: if prob == 1. { lane.next_rd } else { 0 },
                             next_hq: if prob == 1. { lane.next_hq } else { 0 },
@@ -328,19 +384,14 @@ impl Schedule<'_> {
         // Extra cards and tag removal can be competing defenses. Share
         // the actual bank and protect the grip left *after* installation.
         let pay = |reserve: i64, clear: bool| {
-            let draws = (reserve - at.grip).max(0);
-            if reserve > self.limit
-                || draws > at.stack
-                || at.bank.turn == 0 && draws > self.draw_limit
-            {
+            if reserve > self.limit {
                 return None;
             }
+            let at = at.fill(reserve)?;
             let (clicks, fee) = if clear { self.clear } else { (0, 0) };
-            let bank = self.time.pay(at.bank, clicks + draws, fee)?;
+            let bank = self.time.pay(at.bank, clicks, fee)?;
             Some(State {
                 bank,
-                grip: at.grip + draws,
-                stack: at.stack - draws,
                 tagged: at.tagged && !clear,
                 ..at
             })
@@ -418,6 +469,9 @@ impl Pressure {
         let start = State {
             bank,
             first,
+            draws: r
+                .draw_limit
+                .map_or(i64::MAX, |n| (n as i64 - drawn as i64).max(0)),
             grip: w.grip,
             stack: self.stack.saturating_sub(drawn) as i64,
             depth: 0,
@@ -436,9 +490,7 @@ impl Pressure {
             draw: false,
             wait: false,
             limit: r.limit,
-            draw_limit: r
-                .draw_limit
-                .map_or(i64::MAX, |n| (n as i64 - drawn as i64).max(0)),
+            draw_limit: self.draw_cap,
             reserve: self.reserve,
             tagged_reserve,
             clear: (clear, clear * r.basic_remove_tag_cost()),

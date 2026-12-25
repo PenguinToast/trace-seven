@@ -269,6 +269,7 @@ impl Seat<'_> {
         let total = stake.total;
         let share = stake.share;
         let ends = stake.ends;
+        let payment = stake.payment;
         let overlap = if !line.stage && (pair.central.id == "rd") == pair.draw {
             stake.share
         } else {
@@ -325,11 +326,34 @@ impl Seat<'_> {
             } else {
                 self.joint_score(pair, line, p.price, crossing, prices)?
             };
-            let breached = after.kept(overlap, second_lost, ends) - total;
+            let kept = if let Some((cost, mass)) = payment.filter(|_| p.crossing.is_some()) {
+                let probability = mass.clamp(0., 1.);
+                if probability <= 0. {
+                    return None;
+                }
+                let (prepared, paid) = self.probe_theft(crossing, cost, live.is_some())?;
+                let miss = if prepared == crossing {
+                    after
+                } else {
+                    self.joint_score(pair, line, p.price, prepared, prices)?
+                };
+                let hit = self.joint_score(pair, line, p.price, paid, prices)?;
+                // A lost score or win belongs to the hit branch only.
+                miss.value() * (1. - probability)
+                    + probability
+                        * hit.kept(
+                            (overlap / probability).min(1.),
+                            (second_lost / probability).min(1.),
+                            (ends / probability).min(1.),
+                        )
+            } else {
+                after.kept(overlap, second_lost, ends)
+            };
+            let breached = kept - total;
             let retreat = retreat.value();
             let mut value = retreat + p.through * (breached - retreat).min(0.);
             let (runs, delta) = p.repeated;
-            if runs > 1 && total > 0. && share > 0. && share < 1. {
+            if payment.is_none() && runs > 1 && total > 0. && share > 0. && share < 1. {
                 // A solved layer can leave HQ open to repeated
                 // sampling just like a declined one. Deduct the
                 // tolls and give up this turn's attack on the room.

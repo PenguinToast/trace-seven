@@ -34,21 +34,24 @@ fn leave_the_income_denial_server_unprotected_then_rez_before_turn_start() {
 
 #[test]
 fn three_clicks_and_three_credits_fund_the_remaining_advance_the_hit_and_one_qualified_operation() {
-    let mut t = office("jinteki_personal_evolution");
-    let ronin = t.put("ronin", "new");
-    t.game.piece_mut(ronin).unwrap().advancement = 3;
-    for _ in 0..3 {
-        t.add("sure_gamble");
+    // The same paid line works without a damage identity or a list.
+    for identity in ["jinteki_personal_evolution", "nbn_making_news"] {
+        let mut t = office(identity);
+        let ronin = t.put("ronin", "new");
+        t.game.piece_mut(ronin).unwrap().advancement = 3;
+        for _ in 0..3 {
+            t.add("sure_gamble");
+        }
+        let emp = t.add("neural_emp");
+        t.add("genetics_pavilion");
+        t.game.ran_last_turn = true;
+        t.game.corp.credits = 3;
+        t.turn(3);
+        assert_eq!(t.game.winner, Some(Corp));
+        assert_eq!(t.game.corp.credits, 0);
+        assert!(t.game.corp.discard.iter().any(|p| p.uid == ronin));
+        assert!(!t.game.corp.hand.iter().any(|p| p.uid == emp));
     }
-    let emp = t.add("neural_emp");
-    t.add("genetics_pavilion");
-    t.game.ran_last_turn = true;
-    t.game.corp.credits = 3;
-    t.turn(3);
-    assert_eq!(t.game.winner, Some(Corp));
-    assert_eq!(t.game.corp.credits, 0);
-    assert!(t.game.corp.discard.iter().any(|p| p.uid == ronin));
-    assert!(!t.game.corp.hand.iter().any(|p| p.uid == emp));
 }
 
 #[test]
@@ -69,6 +72,63 @@ fn museum_recovers_the_damage_engine_and_leaves_the_archives_ambush() {
     }
     assert!(t.game.corp.deck.iter().any(|p| p.uid == ids.0));
     assert!(t.game.corp.discard.iter().any(|p| p.uid == ids.1));
+}
+
+#[test]
+fn turn_start_uses_only_the_open_damage_source_without_an_identity_payoff() {
+    let mut t = office("nbn_making_news");
+    let gate = t.put("kakugo", "new");
+    let protected = t.put("bio_ethics_association", &t.site(gate));
+    let open = t.put("bio_ethics_association", "new");
+    t.add("sure_gamble");
+    start(&mut t);
+    assert!(t.piece(open).rezzed);
+    assert!(!t.piece(protected).rezzed);
+    assert_eq!(t.game.runner.hand.len(), 0);
+}
+
+#[test]
+fn remove_a_missing_breaker_only_if_the_published_recovery_accepts_programs() {
+    for source in ["reboot_clone_chip", "reboot_same_old_thing"] {
+        let mut t = office("nbn_making_news");
+        t.put("kakugo", "rd");
+        let mut heap = t.copy("corroder");
+        heap.faceup = true;
+        t.game.runner.discard.push(heap);
+        let operation = t.add("ark_lockdown");
+        t.opponent = pool(&[("corroder", 1), (source, 1)]);
+        t.turn(1);
+        let usable = source == "reboot_clone_chip";
+        assert_eq!(!t.in_hq(operation), usable);
+        assert_eq!(t.game.runner.discard.is_empty(), usable);
+    }
+}
+
+#[test]
+fn a_selectable_nonlethal_hit_must_leave_the_winning_hq_prize_defended() {
+    for cash in [3, 5] {
+        let mut t = Office::standard();
+        t.identity("chronos_protocol_selective_mind_mapping");
+        t.put("enigma", "hq");
+        t.add("global_food_initiative");
+        let hit = t.add("neural_emp");
+        t.game.ran_last_turn = true;
+        t.game.runner.points = 5;
+        for _ in 0..3 {
+            t.add("sure_gamble");
+        }
+        t.own = pool(&[
+            ("global_food_initiative", 1),
+            ("neural_emp", 1),
+            ("enigma", 1),
+            ("hedge_fund", 8),
+        ]);
+        t.game.corp.credits = cash;
+        t.turn(1);
+        assert_eq!(t.in_hq(hit), cash == 3);
+        assert!(t.game.corp.credits >= 3);
+        assert_eq!(t.game.runner.hand.len(), if cash == 3 { 3 } else { 2 });
+    }
 }
 
 #[test]

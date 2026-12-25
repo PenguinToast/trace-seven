@@ -1018,3 +1018,57 @@ fn an_event_and_its_destination_toll_both_debit_the_pre_access_bank() {
         assert_eq!(p.game.runner.credits, rebate);
     }
 }
+
+#[test]
+fn reserve_cash_for_a_known_grip_tax_only_when_the_same_clicks_can_fund_both() {
+    // Two clicks after leaving R&D. Two credits and two cards buy
+    // the known HQ theft. Trashing for four leaves one credit.
+    for (cards, forecloses) in [(0, false), (1, true), (2, false)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":3,"runner":{"credits":5,"hand":vec!["sure_gamble";cards]},
+                   "corp":{"identity":"weyland_consortium_building_a_better_world","credits":0,
+                   "hand":["fetal_ai","hedge_fund"], "deck":["brain_taping_warehouse","hedge_fund"]}}),
+            &[
+                ("fetal_ai", 1),
+                ("hedge_fund", 10),
+                ("brain_taping_warehouse", 1),
+            ],
+        );
+        p.own =
+            serde_json::from_value(json!({"sure_gamble":p.game.runner.deck.len()+cards})).unwrap();
+        p.apply(Action::Run("rd".into()));
+        for _ in 0..32 {
+            if p.game.side == Runner && p.observe().phase == "access" {
+                break;
+            }
+            p.pass();
+        }
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory
+            .knowledge
+            .remember_public(&["brain_taping_warehouse"], &["fetal_ai"]);
+        let s = Seat::new(&v, &p.memory, p.context());
+        let price = s.trash_opportunity(s.credits, 4);
+        assert_eq!(price > 0., forecloses, "{cards} cards, {price}");
+    }
+}
+
+#[test]
+fn remove_the_draw_limit_that_blocks_recovery_from_another_theft() {
+    let cap = "genetics_pavilion";
+    for (prize, remove) in [("obokata_protocol", true), ("priority_requisition", false)] {
+        let fee = id(cap).unwrap().card().trash.unwrap();
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":3,"runner":{"credits":fee, "hand":["sure_gamble"]},
+                   "corp":{"credits":0,"deck":[prize,"hedge_fund"]},
+                   "servers":[{"id":"remote1","root":[{"id":cap,"rezzed":true}]}]}),
+            &[(prize, 3), ("hedge_fund", 10), (cap, 1)],
+        );
+        super::historical_damage::attack(&mut p, "remote1");
+        assert_eq!(
+            p.game.corp.discard.iter().any(|p| p.id.name() == cap),
+            remove
+        );
+    }
+}

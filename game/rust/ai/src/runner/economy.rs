@@ -1,6 +1,7 @@
 //! Short funding searches. Compare banking with the actual probability
 //! of drawing each usable event. Unknown extra cards can absorb damage
 //! but cannot contribute income to a continuation.
+mod acquisition;
 use super::*;
 use trace7_rules::cards::economy::Economy;
 

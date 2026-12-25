@@ -192,6 +192,16 @@ pub(crate) fn tag_transfer(d: &Definition, tags: i64, cash: i64) -> Option<(i64,
     }
 }
 
+pub(crate) fn draw_cap(d: &Definition) -> Option<i64> {
+    d.modifiers
+        .iter()
+        .filter_map(|m| match m {
+            Modifier::RunnerDrawLimit(n) => Some(i64::from(*n)),
+            _ => None,
+        })
+        .min()
+}
+
 /// Regular credits bought with one unrestricted click. Used when
 /// purchasing an income engine and rebuilding either seat's estimate of
 /// the Runner's bank after a contest.
@@ -268,22 +278,51 @@ impl Seat<'_> {
     /// recurring pressure. Use only active public roots. A turn-start
     /// threat is a possibility, never guaranteed damage.
     pub(crate) fn draw_denial(&self, d: &Definition) -> bool {
-        let Some(cap) = d.modifiers.iter().find_map(|m| {
-            if let Modifier::RunnerDrawLimit(n) = *m {
-                Some(i64::from(n))
-            } else {
-                None
-            }
-        }) else {
+        let Some(cap) = draw_cap(d) else {
             return false;
         };
         let r = &self.view.runner;
         if cap >= r.limit || cap >= r.deck {
             return false;
         }
-        // A publicly active stack tax makes each further lost card
-        // expensive. Deny an otherwise possible full recovery now.
         if r.hand_size as i64 + cap < r.limit && self.stack_loss_on_net() {
+            return true;
+        }
+        let list = if self.corp() { self.own } else { self.opponent };
+        // A steal that costs more cards than one turn can replace
+        // pushes the next attack or deployment into a later turn.
+        let c = &self.view.corp;
+        if list.is_some_and(|list| {
+            list.iter().any(|(&id, &count)| {
+                if id.card().kind != Kind::Agenda || count == 0 {
+                    return false;
+                }
+                let taken = c
+                    .scored
+                    .iter()
+                    .chain(&r.scored)
+                    .filter(|p| p.print() == Some(id))
+                    .count();
+                if taken >= count as usize {
+                    return false;
+                }
+                let Some(d) = definition(id) else {
+                    return false;
+                };
+                let entry = crate::prizes::entry_cards(
+                    d,
+                    trace7_rules::cards::combat::AccessSite::pile("rd"),
+                    c.credits,
+                    0,
+                );
+                let reply = if near_win(r, i64::from(id.card().points.unwrap_or_default())) {
+                    0
+                } else {
+                    self.theft_hit(id, true, &mut 0, &mut 0)
+                };
+                entry + reply > cap
+            })
+        }) {
             return true;
         }
         self.view.servers.iter().any(|s| {

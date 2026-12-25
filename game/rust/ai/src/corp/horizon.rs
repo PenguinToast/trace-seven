@@ -86,6 +86,7 @@ pub(super) fn sample(size: usize, good: usize, draws: f64) -> f64 {
 /// resume after this prefix, while a run-only grant expires at exit.
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 struct Commitment {
+    cards: i64,
     clicks: i64,
     delta: i64,
     earned: i64,
@@ -225,7 +226,6 @@ impl Seat<'_> {
         let Some(list) = self.opponent else { return 0. };
         let runner = &self.view.runner;
         let stack = runner.deck.max(0) as usize;
-        let space = (runner.limit.max(0) as usize).saturating_sub(runner.hand_size);
         let clicks = self.runner_turn_clicks();
         let existing = agenda.counters.advancement;
         let (turns, drawn, prior, exposed) = match search {
@@ -246,6 +246,8 @@ impl Seat<'_> {
                 exposed,
             } => (turns, drawn, prior, exposed),
         };
+        let hand = runner.hand_size.saturating_sub(prior.cards as usize);
+        let space = (runner.limit.max(0) as usize).saturating_sub(hand);
         let committed = prior.clicks;
         let preparation = (clicks * turns - committed).max(0);
         let clicks = clicks - (committed - clicks * turns).max(0);
@@ -264,24 +266,13 @@ impl Seat<'_> {
         let unknown = runner.hand_size.saturating_sub(runner.visible_hand.len());
         let pool = unknown + stack;
         let text = rules(agenda);
-        let buffer = if agenda
-            .id
-            .and_then(|id| crate::prizes::prize(id, false))
-            .is_some_and(|n| near_win(runner, n as i64))
-        {
-            0
-        } else {
-            let copies = self
-                .view
-                .corp
-                .scored
-                .iter()
-                .filter(|p| p.id == agenda.id)
-                .count();
-            crate::tolls::retaliation(agenda.id, copies) as i64
-                + self.first_agenda_damage()
-                + self.after_steal(&mut 0, &mut 0)
-        };
+        let buffer = agenda.id.map_or(0, |id| {
+            if prizes::prize(id, false).is_some_and(|n| near_win(runner, n as i64)) {
+                0
+            } else {
+                self.theft_hit(id, true, &mut 0, &mut 0)
+            }
+        });
         let draws = if matches!(search, Search::Grip) {
             0
         } else {
@@ -289,8 +280,8 @@ impl Seat<'_> {
         };
         let attack = Attack {
             installs: if turns == 0 { text.map_or(0, |d| self.steal_rig_shortfall(d)) } else { 0 },
-            grip: (runner.hand_size+drawn.min(space)) as i64 - i64::from(prior.event.is_some()),
-            reserve: buffer+text.map_or(0, crate::prizes::steal_cards),
+            grip: (hand+drawn.min(space)) as i64 - i64::from(prior.event.is_some()),
+            reserve: buffer + text.map_or(0, |d|self.entry_grip(room,d,rez,exposed)),
             draws,
             install_during_run:runner.active_identity.and_then(definition).is_some_and(|d|
                 d.abilities.iter().any(|a|matches!(a.effects(),[Effect::Runner(trace7_rules::cards::RunnerEffect::DiscountInstall{

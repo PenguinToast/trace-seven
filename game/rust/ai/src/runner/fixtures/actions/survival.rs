@@ -1241,3 +1241,42 @@ fn draw_for_a_single_reply_until_a_public_sighting_makes_a_second_hit_credible()
     // alone will not cover that pair. Begin saving for prevention.
     assert_eq!(p.pick().kind, "credit");
 }
+
+#[test]
+fn a_blind_hit_can_leave_the_runner_alive_but_exposed_to_a_known_reply() {
+    for (clicks, reply, points, attack_now) in [
+        (1, "neural_emp", 0, false),
+        (2, "neural_emp", 0, true),
+        (1, "hedge_fund", 0, true),
+        (1, "neural_emp", 5, true),
+    ] {
+        let mut p = listed_position(
+            json!({
+                "clicks":clicks, "corp":{"identity":"weyland_consortium_building_a_better_world",
+                     "credits":3,"hand":[reply],"deck":["fetal_ai","beanstalk_royalties"]},
+                "runner":{"credits":4,"hand":["unity","unity"]}
+            }),
+            &[("fetal_ai", 3), (reply, 1), ("beanstalk_royalties", 12)],
+        );
+        p.game.runner.points = points;
+        let v = p.observe();
+        let mut m = p.memory.observed(&v);
+        m.knowledge.remember_public(&[], &[reply]);
+        let s = Seat::new(&v, &m, p.context());
+        let run = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))
+            .unwrap();
+        let credit = v.offers.iter().position(|a| a.kind == "credit").unwrap();
+        // Taking a two-card hit is survivable. A recovery click, a
+        // harmless reply or an immediate win each remove the danger.
+        let strike = s.runner_forecast(run, 1.5, None, false);
+        let save = s.runner_forecast(credit, 1., None, false);
+        assert_eq!(
+            strike > save,
+            attack_now,
+            "{clicks} {reply} {points}: {strike:?} {save:?}"
+        );
+    }
+}

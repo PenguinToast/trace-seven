@@ -1111,3 +1111,50 @@ fn replace_redundant_coverage_for_a_repeatable_central_attack_at_full_memory() {
     attack(&mut p, "rd");
     assert_eq!(p.game.runner.points, 4);
 }
+
+#[test]
+fn a_required_attack_still_prices_the_break_to_an_empty_remote() {
+    for occupied in [false, true] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":4, "runner":{"credits":2,"hand":vec!["sure_gamble";5]},
+                "corp":{"credits":9,"hand":["the_cleaners","hedge_fund"],"deck":vec!["hedge_fund";10]},
+                "rig":["always_be_running","find_the_truth","neutralize_all_threats","corroder"],
+                "servers":[
+                    {"id":"hq","ice":[{"id":"colossus","rezzed":true},{"id":"shadow","rezzed":true}]},
+                    {"id":"rd","ice":[{"id":"fire_wall","rezzed":true},{"id":"shadow","rezzed":true}]},
+                    {"id":"archives","ice":[{"id":"fire_wall","rezzed":true}]},
+                    {"id":"remote1","ice":[{"id":"fire_wall","rezzed":true}]}
+                ]
+            }),
+            &[
+                ("fire_wall", 3),
+                ("shadow", 2),
+                ("colossus", 1),
+                ("the_cleaners", 1),
+                ("hedge_fund", 19),
+            ],
+        );
+        p.game.runner.points = p.game.goal - 3;
+        p.game.turn = 11;
+        if occupied {
+            let i = p
+                .game
+                .corp
+                .hand
+                .iter()
+                .position(|c| c.id.name() == "the_cleaners")
+                .unwrap();
+            let mut prize = p.game.corp.hand.remove(i);
+            prize.runner_seen = true;
+            p.game.server_mut("remote1").unwrap().root.push(prize);
+        }
+        // Two spare clicks buy the same wall break either way.
+        // With the room empty, HQ offers two fresh accesses and
+        // the same first-success look at R&D.
+        let target = if occupied { "remote1" } else { "hq" };
+        assert_eq!(p.step().server.as_deref(), Some(target));
+        settle(&mut p);
+        assert_eq!(p.game.winner, Some(Runner));
+    }
+}

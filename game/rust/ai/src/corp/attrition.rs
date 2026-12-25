@@ -2,22 +2,28 @@
 //! offered actions can be chosen. The next decision reprices from scratch.
 mod selection;
 use super::*;
-use trace7_rules::cards::{
-    ability::{Cost, Requirement},
-    behavior::Damage,
-};
-
-const BIO: &str = "bio_ethics_association";
-const EMP: &str = "neural_emp";
 use crate::plans::Value;
+use trace7_rules::cards::behavior::Damage;
 
 fn neutral(i: usize) -> (usize, Value) {
     (i, Value::new(0.))
 }
 
-fn name(p: &impl Visible) -> &'static str {
-    let key = p.print().map(PrintId::name).unwrap_or_default();
-    key.strip_prefix("reboot_").unwrap_or(key)
+/// Recurring damage that requires a bare root. Keep disposable advanced
+/// damage assets on their own release and payment plan.
+pub(super) fn open_net(d: &Definition) -> Option<i64> {
+    use trace7_rules::cards::{
+        Event,
+        combat::{Facts, Impact},
+    };
+    let amount = d.root_start_damage(0, true)?;
+    (amount > 0
+        && d.root_start_damage(0, false).is_none()
+        && matches!(
+            d.impact(Effect::Resolve(Event::TurnStarted), Facts::default()),
+            Some(Impact::Damage(Damage::Net, _))
+        ))
+    .then_some(amount)
 }
 
 #[derive(Clone, Copy)]
@@ -58,114 +64,102 @@ fn finish(
 }
 
 impl Seat<'_> {
+    pub(super) fn plays_attrition(&self) -> bool {
+        self.practice && self.shared_policy() && self.view.heist.is_none()
+    }
+
     pub(super) fn attrition_plan(&self) -> Option<(usize, Value)> {
         let v = self.view;
-        if !self.practice || self.level == APPRENTICE || v.mission.is_some() || v.heist.is_some() {
+        if !self.plays_attrition() {
             return None;
         }
-        let identity = v.corp.active_identity?;
-        let base = identity
-            .name()
-            .strip_prefix("reboot_")
-            .unwrap_or(identity.name());
         let turn = v.phase == "action" && v.active.is_corp() && v.run.is_none();
-        let select =
-            definition(identity).is_some_and(|d| d.modifiers.contains(&Modifier::ChooseFirstNet));
-        let attrition = matches!(
-            base,
-            "jinteki_potential_unleashed"
-                | "jinteki_personal_evolution"
-                | "industrial_genomics_growing_solutions"
-        ) || self.own.is_some_and(|list| {
-            let copies = |n| {
-                list.iter()
-                    .find(|(p, _)| p.name() == n)
-                    .map_or(0, |(_, count)| *count)
-            };
-            copies(BIO) >= 2
-                && (copies("hostile_infrastructure") > 0 || copies("genetics_pavilion") > 0)
-        });
-        let finish = (turn && (select || attrition))
-            .then(|| self.net_finish())
-            .flatten();
-        if self.compare_corp_plans()
-            && let Some(i) = finish
-        {
+        if turn && let Some(i) = self.net_finish() {
             return Some((i, Value::new(0.).win(true)));
         }
-        if select && let Some(choice) = self.net_selection_plan(finish.is_some()) {
-            return Some(choice);
+        if !turn {
+            return (v.phase == "choice")
+                .then(|| self.select_damage().or_else(|| self.heap_exclusion()))
+                .flatten();
         }
-        if turn && let Some(action) = self.protected_mill() {
-            return Some(action);
-        }
-        if !attrition {
-            return None;
-        }
-        if let Some(i) = finish {
-            return Some((i, Value::new(0.).win(true)));
-        }
-        if v.focus
-            .as_ref()
-            .is_some_and(|p| name(p) == "museum_of_history")
-        {
-            let priority = |a: &Offer| match name(a) {
-                _ if agenda(a) => 20,
-                BIO => 11,
-                "hostile_infrastructure" => 12,
-                "genetics_pavilion" | "snare" | EMP => 8,
-                "shock" | "breached_dome" if v.corp.deck > 0 => 0,
-                _ => 3,
-            };
-            return v
-                .offers
-                .iter()
-                .enumerate()
-                .filter(|(_, a)| {
-                    a.pick_purpose == Some("recycle") && !a.unselect && priority(a) > 0
-                })
-                .max_by_key(|(_, a)| priority(a))
-                .map(|(i, _)| i)
-                .or_else(|| v.offers.iter().position(crate::choices::closes_selection))
-                .map(neutral);
-        }
-        if v.phase == "start-window" && v.active.is_corp() {
-            return v
-                .offers
-                .iter()
-                .position(|a| {
-                    a.kind == "rez"
-                        && name(a) == BIO
-                        && v.servers.iter().any(|s| {
-                            s.ice.is_empty()
-                                && s.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
-                        })
-                })
-                .map(neutral);
-        }
-        if turn && self.clicks > 0 {
-            let asset = v.offers.iter().position(|a| {
-                a.kind == "play"
-                    && name(a) == BIO
-                    && legal(a)
-                    && a.server.as_ref().is_some_and(|id| {
-                        let s = self.server(id);
-                        s.ice.is_empty() && s.root.is_empty()
-                    })
-            })?;
-            if !self.compare_corp_plans() && self.fast_score().is_some_and(|s| s.wins) {
+        [
+            self.select_damage(),
+            self.heap_exclusion(),
+            self.protected_mill(),
+            self.develop_open_hit(),
+        ]
+        .into_iter()
+        .flatten()
+        .max_by_key(|&(i, value)| (value, std::cmp::Reverse(i)))
+    }
+
+    fn develop_open_hit(&self) -> Option<(usize, Value)> {
+        let v = self.view;
+        let (asset, amount) = v.offers.iter().enumerate().find_map(|(i, a)| {
+            if a.kind != "play" || !legal(a) || a.id?.card().kind != Kind::Asset {
                 return None;
             }
-            let hit = rules(&v.offers[asset])?
-                .root_start_damage(0, true)
-                .unwrap_or(0);
-            let lost = (hit - self.net_guard(hit)).max(0);
-            // Two starts if ignored, otherwise a run and trash fee.
-            let mill = self.stack_loss_on_net() && v.runner.deck > 0;
-            let clicks = lost as f64 * if mill { 2.25 } else { 2. };
-            return Some((asset, Value::new(0.4 * clicks)));
+            let amount = open_net(rules(a)?)?;
+            let s = self.server(a.server.as_deref()?);
+            let after = self.credits - cost(a) - i64::from(a.id?.card().cost?);
+            (s.ice.is_empty()
+                && s.root.is_empty()
+                && after >= 0
+                && !self.breaks_reserve(after, None))
+            .then_some((i, amount))
+        })?;
+        if !self.compare_corp_plans() && self.fast_score().is_some_and(|s| s.wins) {
+            return None;
         }
-        None
+        // Charge the public guard once across simultaneous start hits.
+        // Two starts if ignored, otherwise a run and trash fee.
+        let lost = self.extra_open_hit(amount);
+        let mill = self.stack_loss_on_net() && v.runner.deck > 0;
+        let ignored = lost as f64 * if mill { 2.25 } else { 2. };
+        let a = &v.offers[asset];
+        let room = self.server(a.server.as_deref()?);
+        let clear = self
+            .projected_trash_price(a.id?, Some(room))
+            .map_or(ignored, |fee| 1. + (fee - v.corp.bad_pub).max(0) as f64);
+        (lost > 0).then_some((asset, Value::new(0.4 * ignored.min(clear))))
+    }
+
+    pub(super) fn extra_open_hit(&self, amount: i64) -> i64 {
+        let active = self
+            .view
+            .servers
+            .iter()
+            .filter(|s| s.ice.is_empty())
+            .flat_map(|s| &s.root)
+            .filter(|p| p.rezzed && !p.suppressed)
+            .filter_map(|p| open_net(rules(p)?))
+            .sum::<i64>();
+        let loss = |n| (n - self.net_guard(n)).max(0);
+        (loss(active + amount) - loss(active)).clamp(0, amount)
+    }
+
+    /// A free shuffle can preserve an Archives hazard or replenish an
+    /// engine. Only charge the trap's trigger cost on the pile it covers.
+    pub(super) fn recycle_pressure(&self, id: PrintId) -> Option<i64> {
+        if !self.plays_attrition() {
+            return None;
+        }
+        let d = definition(id)?;
+        if d.access_damage(AccessSite::Archives, self.credits, 0) > 0 {
+            // In an empty R&D even this card buys a mandatory draw.
+            return Some(if self.view.corp.deck == 0 { 100 } else { 0 });
+        }
+        let ready = self.credits >= i64::from(id.card().cost.unwrap_or_default());
+        if ready
+            && (open_net(d).is_some_and(|hit| self.extra_open_hit(hit) > 0)
+                || Self::observer_trash_hit(id, true) > 0
+                || self.draw_denial(d))
+        {
+            return Some(150);
+        }
+        (d.access_damage(AccessSite::Rd, self.credits, 0) > 0
+            || ready && single_net_hit(d) && self.net_guard(1) == 0)
+            .then_some(110)
     }
 
     /// Small shots normally wait for a lethal sequence. Spend one
@@ -223,13 +217,6 @@ impl Seat<'_> {
         });
         let priority = if recovery || contested { 70 } else { 40 };
         (priority * i64::from(n) - 10 * cost(a)).max(0)
-    }
-
-    fn operation(&self, key: &str) -> Option<usize> {
-        self.view
-            .offers
-            .iter()
-            .position(|a| a.kind == "play" && name(a) == key && legal(a))
     }
 
     fn protected_mill(&self) -> Option<(usize, Value)> {
@@ -304,53 +291,75 @@ impl Seat<'_> {
         ))
     }
 
-    fn net_finish(&self) -> Option<usize> {
-        let view = self.view;
-        let mut hits = Vec::new();
-        for card in view
+    fn staged_attacks(&self) -> impl Iterator<Item = Attack> + '_ {
+        let menu = &self.view.offers;
+        self.view
             .servers
             .iter()
             .flat_map(|s| &s.root)
             .filter(|p| !p.suppressed)
-        {
-            let Some(d) = rules(card) else { continue };
-            for text in d.abilities {
-                let (
-                    Cost::ClickAndTrash(clicks),
-                    Some(Requirement::Advancement(need)),
-                    [Effect::Damage(Damage::Net, n)],
-                ) = (text.cost, text.requirement, text.effects())
-                else {
-                    continue;
-                };
-                let advance = (i64::from(need) - card.counters.advancement).max(0);
-                let option = |kind| {
-                    view.offers
-                        .iter()
-                        .position(|a| a.kind == kind && a.card.as_ref() == Some(&card.uid))
-                };
-                let flip = option("rez");
-                if !card.rezzed && flip.is_none() {
-                    continue;
-                }
-                let first = if advance > 0 {
-                    option("advance")
-                } else {
-                    flip.or_else(|| option("ability"))
-                };
-                if let Some(i) = first {
-                    let price =
-                        advance * cost(&view.offers[i]) + flip.map_or(0, |r| cost(&view.offers[r]));
-                    hits.push(Attack {
-                        first: i,
-                        price,
-                        damage: i64::from(*n),
-                        clicks: advance + i64::from(clicks),
-                    });
-                    break;
-                }
-            }
+            .filter_map(|card| {
+                rules(card)?.abilities.iter().find_map(|text| {
+                    let hit = crate::tactics::Charged::hit(text, card.counters.advancement)?;
+                    let option = |kind| {
+                        menu.iter().position(|a| {
+                            a.kind == kind
+                                && legal(a)
+                                && a.card.as_ref() == Some(&card.uid)
+                                && (kind != "ability" || a.ability_id == Some(text.id))
+                        })
+                    };
+                    let flip = if card.rezzed {
+                        None
+                    } else {
+                        Some(option("rez")?)
+                    };
+                    let first = if hit.advances > 0 {
+                        option("advance")?
+                    } else {
+                        flip.or_else(|| option("ability"))?
+                    };
+                    Some(Attack {
+                        first,
+                        price: hit.advances * cost(&menu[first])
+                            + flip.map_or(0, |r| menu[r].rez_pool_cost()),
+                        damage: hit.damage,
+                        clicks: hit.clicks,
+                    })
+                })
+            })
+    }
+
+    pub(super) fn develop_net(&self) -> Option<(usize, Value)> {
+        if self.flatline_blocked() || self.clicks == 0 {
+            return None;
         }
+        self.staged_attacks()
+            .filter_map(|hit| {
+                // Count the remaining advances and the activation. Even
+                // with the cash in hand a delayed hit risks a trash.
+                if hit.clicks > self.clicks + 3
+                    || hit.price > self.credits
+                    || self.breaks_reserve(self.credits - hit.price, None)
+                {
+                    return None;
+                }
+                let damage = hit.damage - self.net_guard(hit.damage);
+                if damage < 1 {
+                    return None;
+                }
+                let cost = hit.clicks.max(1) + i64::from(hit.clicks > self.clicks);
+                // As for recurring damage, price lost grip as refill
+                // clicks. Spread the payoff over the remaining actions.
+                let utility = 0.4 * damage as f64 / cost as f64;
+                Some((hit.first, Value::new(utility)))
+            })
+            .max_by_key(|(_, value)| *value)
+    }
+
+    fn net_finish(&self) -> Option<usize> {
+        let view = self.view;
+        let mut hits: Vec<_> = self.staged_attacks().collect();
         let mut credit = None;
         for (index, a) in view.offers.iter().enumerate() {
             if a.kind == "credit" {

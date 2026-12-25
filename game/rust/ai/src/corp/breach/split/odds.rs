@@ -146,11 +146,15 @@ pub(super) fn targets(x: &Seat<'_>, site: &Server, removed: Option<&Seen>) -> Ve
                 price.programs = usize::from(crate::prizes::steal_target(d).is_some());
             }
             let value = |id| {
-                let damage = tax.grip + definition(id).map_or(0, crate::prizes::steal_cards);
+                let Some(reward) = prize(id, archives) else {
+                    return 0;
+                };
+                let damage = tax.grip
+                    + definition(id).map_or(0, |d| x.entry_grip(site, d, x.credits, max_advance));
                 if (paid(id) && Some(id) != title) || damage > x.view.runner.hand_size as i64 {
                     return 0;
                 }
-                prize(id, archives).unwrap_or_default()
+                reward
             };
             let mut points = Vec::new();
             for (&id, &copies) in &pool {

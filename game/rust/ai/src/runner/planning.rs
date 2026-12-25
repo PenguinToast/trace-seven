@@ -17,12 +17,7 @@ mod replies;
 mod reserves;
 mod sequence;
 
-#[derive(Clone, Copy, Default)]
-pub(super) struct Spend {
-    pub credits: i64,
-    pub clicks: i64,
-    pub cards: i64,
-}
+pub(super) use crate::plans::budget::Spend;
 
 #[derive(Clone, Copy, Default)]
 struct Prize {
@@ -338,8 +333,8 @@ impl Seat<'_> {
                 }
                 prize.spend.credits += i64::from(d.steal_fee);
                 prize.spend.clicks += i64::from(d.steal_clicks);
-                prize.spend.cards += prizes::steal_cards(d);
-                prize.spend.cards += d.access_damage(place, self.view.corp.credits, advancement);
+                prize.spend.cards +=
+                    prizes::entry_cards(d, place, self.view.corp.credits, advancement);
             }
         };
         if let Some((print, advances)) = candidate {

@@ -112,15 +112,49 @@ impl Seat<'_> {
     /// Both seats use the same fee and goal progress for a central
     /// steal. A credit-only forecast leaves the rig and grip intact.
     pub(crate) fn attack_stake(&self, site: &Server, id: PrintId) -> Option<(i64, f64)> {
+        let (spend, _, stake) = self.priced_stake(site, id)?;
+        (spend.clicks == 0 && spend.cards == 0).then_some((spend.credits, stake))
+    }
+
+    /// Price through the point award. Any reply to a nonwinning
+    /// theft must then be settled against what this payment leaves.
+    pub(crate) fn priced_stake(
+        &self,
+        site: &Server,
+        id: PrintId,
+    ) -> Option<(super::budget::Spend, i64, f64)> {
         let d = definition(id)?;
         if d.steal_shuffle.is_some() || prizes::steal_target(d).is_some() || d.psi.is_some() {
             return None;
         }
-        let (fee, 0, 0) = self.future_steal(site, id)? else {
-            return None;
+        let (credits, clicks, cards) = self.future_steal(site, id)?;
+        let spend = super::budget::Spend {
+            credits,
+            clicks,
+            cards,
         };
         let points = prizes::prize(id, false)? as i64 - self.steal_taxes(site).points;
-        (points > 0).then(|| (fee, self.goal_stakes(id, 0, points).1))
+        (points > 0).then(|| (spend, points, self.goal_stakes(id, 0, points).1))
+    }
+
+    /// A line which continues after a theft needs a surviving grip.
+    /// Use this conservative budget only for the forecast. The live
+    /// breach can buy or spend prevention from the actual remainder.
+    pub(crate) fn continued_stake(
+        &self,
+        site: &Server,
+        id: PrintId,
+    ) -> Option<(super::budget::Spend, f64)> {
+        if trace7_rules::cards::effects(id, trace7_rules::cards::Event::Stolen)
+            .any(|e| matches!(e, Effect::Tag(_) | Effect::Damage(..)))
+        {
+            return None;
+        }
+        let (mut spend, points, value) = self.priced_stake(site, id)?;
+        if self.view.runner.points + points < self.view.runner.goal {
+            spend.cards += self.theft_hit(id, true, &mut 0, &mut 0);
+        }
+        Some((spend, value))
     }
 
     /// Conditional strategic utility only. Proofs and payments continue

@@ -2,6 +2,47 @@
 use super::*;
 
 #[test]
+fn use_the_tagged_breach_then_clear_unless_the_payout_is_needed_to_steal() {
+    for (clear, cash, clicks, run_first) in [
+        (None, 6, 2, true),
+        (Some("friend_of_a_friend"), 4, 2, true),
+        (Some("hannah_wheels_pilintra"), 4, 2, true),
+        (Some("friend_of_a_friend"), 3, 2, false),
+        (Some("hannah_wheels_pilintra"), 4, 1, false),
+    ] {
+        let mut rig = vec!["manuel_lattes_de_moura"];
+        rig.extend(clear);
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":clicks,
+                "runner":{"tags":1,"credits":cash,"hand":["unity","unity"]},
+                "corp":{"credits":8,"hand":["end_of_the_line"],
+                    "deck":["hedge_fund","napd_contract","napd_contract","napd_contract"]},
+                "rig":rig,
+                "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+            }),
+            &[
+                ("end_of_the_line", 1),
+                ("hedge_fund", 9),
+                ("napd_contract", 3),
+                ("ice_wall", 1),
+            ],
+        );
+        if run_first {
+            let run = p.step();
+            assert_eq!(run.server.as_deref(), Some("rd"), "{clear:?} {run:?}");
+            settle(&mut p);
+            assert_eq!(p.game.runner.points, 2);
+            assert_eq!(p.game.runner.credits, cash - 4);
+        }
+        let a = p.step();
+        assert_eq!(a.id, clear.and_then(|key| id(key).ok()), "{a:?}");
+        settle(&mut p);
+        assert_eq!(p.game.runner.tags, 0);
+    }
+}
+
+#[test]
 fn a_discounted_clear_draws_once_then_reserves_the_basic_clear_price() {
     let vic = "virtual_intelligence_p_i_you_can_call_me_vic";
     let mut p = super::historical_damage::listed_position(

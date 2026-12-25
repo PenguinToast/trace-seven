@@ -163,6 +163,10 @@ fn repeated_breaches_can_revisit_a_miss_but_multiaccess_cannot() {
         placed_payable: None,
         placement: None,
         slots: 2,
+        held_payable: 0,
+        point_tax: 0,
+        held_wins: 0,
+        held_blocks: 0,
         wins: 1,
         blocks: 0,
         placed_win: None,
@@ -175,6 +179,12 @@ fn repeated_breaches_can_revisit_a_miss_but_multiaccess_cannot() {
     pool.slots = 1;
     assert_eq!(pool.hq_chances(2, 1, 1, 1), [0.5, 0.75, 0.875]);
     assert_eq!(pool.hq_chances(2, 2, 1, 1), [0.; 3]);
+    // One certain winner, one possible winner among two hidden slots.
+    pool.held_wins = 1;
+    pool.slots = 2;
+    assert_eq!(pool.win(Pile::Hq { size: 2, held: 1 }, 1), 0.75);
+    assert_eq!(pool.hq_chances(2, 1, 1, 1), [0.75, 0.875, 0.9375]);
+    assert_eq!(pool.hq_chances(2, 1, 2, 1), [1.; 3]);
 }
 
 #[test]

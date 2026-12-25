@@ -43,7 +43,9 @@ struct Path {
 /// Fee and expected stake per fresh card (per root in a remote).
 /// A known HQ prize is counted in the held sample this turn only.
 struct Band {
-    fee: i64,
+    spend: planning::Spend,
+    rate: f64,
+    exact: f64,
     now: f64,
     later: f64,
 }
@@ -55,7 +57,6 @@ struct Contest {
     concealed: bool,
     known_prize: bool,
     wins_score: bool,
-    fee_rate: f64,
     bands: Vec<Band>,
 }
 
@@ -65,6 +66,7 @@ pub(crate) struct Pressure {
     stack: usize,
     fresh: Vec<bool>,
     reserve: i64,
+    draw_cap: i64,
     first: (i64, i64),
     renewed: (i64, i64),
     before: f64,
@@ -249,6 +251,15 @@ impl Pressure {
             stack: r.deck as usize,
             fresh,
             reserve,
+            draw_cap: v
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .filter(|p| p.rezzed && !p.suppressed)
+                .filter_map(rules)
+                .filter_map(crate::income::draw_cap)
+                .min()
+                .unwrap_or(i64::MAX),
             before: 0.,
         };
         p.before = p.reach(s, s.balances(), 0, None, None);

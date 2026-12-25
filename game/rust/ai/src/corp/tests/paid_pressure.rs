@@ -333,3 +333,26 @@ fn reveal_an_agenda_for_access_damage_but_keep_a_winning_steal_hidden() {
         assert_eq!(t.piece(target).faceup, show);
     }
 }
+
+#[test]
+fn use_a_charged_damage_asset_for_pressure_only_if_the_hit_gets_through() {
+    for protected in [false, true] {
+        let mut t = Office::standard();
+        t.identity("jinteki_potential_unleashed");
+        let weapon = t.put("ronin", "new");
+        t.game.piece_mut(weapon).unwrap().advancement = 3;
+        for _ in 0..4 {
+            t.add("sure_gamble");
+        }
+        if protected {
+            t.rig("feedback_filter");
+            t.game.runner.credits = 9;
+        }
+        t.game.corp.credits = 10;
+        t.turn(2);
+        assert_eq!(t.game.runner.hand.len(), if protected { 4 } else { 1 });
+        if protected {
+            assert!(!t.piece(weapon).rezzed);
+        }
+    }
+}

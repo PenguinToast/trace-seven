@@ -639,6 +639,11 @@ impl Seat<'_> {
             } else {
                 let investment = self.investment(id);
                 let value = investment.unwrap_or(20);
+                if value > 0
+                    && let Some(rank) = self.recycle_pressure(id)
+                {
+                    return Some(rank);
+                }
                 let engine = id.card().kind == Kind::Asset
                     && definition(id).is_some_and(|d| {
                         self.scoring_asset(Some(id), d)

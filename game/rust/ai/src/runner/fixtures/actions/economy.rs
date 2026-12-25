@@ -115,3 +115,75 @@ fn known_credit_clicks_beat_an_unlikely_or_unnecessary_shortcut() {
         assert_eq!(seat.economy_search().unwrap_or(fallback), fallback);
     }
 }
+
+#[test]
+fn economic_options_count_the_best_funded_hit_and_subtract_the_best_held_payout() {
+    let mut stack = vec!["sure_gamble", "sure_gamble"];
+    stack.extend(BLANKS);
+    for known in [false, true] {
+        let held = if known { "sure_gamble" } else { "inti" };
+        let mut p = access_position(json!({
+            "clicks":3, "runner":{"hand":[held,"inti"],"deck":stack,"credits":5},
+            "rig":["verbal_plasticity"]
+        }));
+        p.game.runner.deck.truncate(stack.len());
+        p.opponent.insert(id("ice_wall").unwrap(), 3);
+        for name in stack
+            .iter()
+            .copied()
+            .chain([held, "inti", "verbal_plasticity"])
+        {
+            *p.own.entry(id(name).unwrap()).or_default() += 1;
+        }
+        let view = p.observe();
+        let seat = Seat::new(&view, &p.memory, p.context());
+        let mut after = seat.balances();
+        after.grip += 2;
+        after.clicks -= 1;
+        let gain = seat.draw_value(&seat, after, 2, None);
+        // A single funded Gamble earns four, replacing a credit
+        // action and consuming half a draw. Only 17 of 45 hands hit.
+        // The incremental return costs two actions to realize.
+        let expected = if known {
+            0.
+        } else {
+            17. / 45. * 2.5 * 3.5 / 2.
+        };
+        assert!((gain - expected).abs() < 1e-6);
+        after.cash = 0;
+        assert_eq!(seat.draw_value(&seat, after, 2, None), 0.);
+    }
+}
+
+#[test]
+fn a_new_account_needs_cash_and_two_paydays_to_improve_on_available_wages() {
+    let mut stack = vec!["telework_contract"; 2];
+    stack.extend(BLANKS);
+    for opus in [false, true] {
+        let rig = if opus { vec!["magnum_opus"] } else { vec![] };
+        let mut p = access_position(json!({
+            "clicks":3, "runner":{"hand":["inti","inti"],"deck":stack,"credits":1},
+            "rig":rig
+        }));
+        p.game.runner.deck.truncate(stack.len());
+        p.opponent.insert(id("ice_wall").unwrap(), 3);
+        for name in stack.iter().copied().chain(["inti", "inti"]).chain(rig) {
+            *p.own.entry(id(name).unwrap()).or_default() += 1;
+        }
+        let view = p.observe();
+        let seat = Seat::new(&view, &p.memory, p.context());
+        let mut after = seat.balances();
+        after.grip += 1;
+        after.clicks -= 1;
+        // Pay one to install and collect three now. After the
+        // refresh collect three and take one wage. With Opus,
+        // four ordinary payouts already earn eight.
+        let value = seat.draw_value(&seat, after, 1, None);
+        assert_eq!(value > 0., !opus);
+        after.clicks = 1;
+        assert_eq!(seat.draw_value(&seat, after, 1, None), 0.);
+        after.clicks = 2;
+        after.cash = 0;
+        assert_eq!(seat.draw_value(&seat, after, 1, None), 0.);
+    }
+}

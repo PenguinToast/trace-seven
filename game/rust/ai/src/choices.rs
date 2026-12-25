@@ -204,6 +204,13 @@ impl Seat<'_> {
                 return (TRASH_CREDIT * hit * if thin { 10 } else { 8 }).min(260);
             }
         }
+        if self.level == ARCHITECT
+            && self.opponent.is_some()
+            && !accessed.suppressed
+            && rules(accessed).is_some_and(|d| self.draw_denial(d))
+        {
+            return if site { 330 } else { 160 };
+        }
         let hints = rules(accessed).map_or(&[][..], |d| d.ai);
         if !accessed.suppressed
             && hints

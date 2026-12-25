@@ -250,3 +250,33 @@ fn removing_the_outer_wall_can_enable_a_second_run_for_access() {
     t.rez("wall_of_static");
     t.risk(&["knifed"], 0.);
 }
+
+#[test]
+fn access_damage_precedes_even_a_winning_steal_and_can_protect_an_open_room() {
+    let mut table = Office::standard();
+    table.identity("jinteki_personal_evolution");
+    table.game.runner.points = table.game.goal - 2;
+    let target = table.add("fetal_ai");
+    let mut t = Contest {
+        table,
+        room: "new".into(),
+        target,
+    };
+    t.game.runner.deck.clear();
+    t.game.runner.credits = 10;
+    t.game.corp.credits = 10;
+    t.add("sure_gamble");
+    // The second card pays for access. The hit after a nonwinning
+    // theft would require a third, but the point victory comes first.
+    t.risk(&[], 0.);
+    assert_eq!(t.pick().server.as_deref(), Some("new"));
+    t.add("sure_gamble");
+    t.risk(&[], 1.);
+    assert_ne!(t.pick().server.as_deref(), Some("new"));
+    t.game.runner.hand.pop();
+    t.turn(3);
+    assert_eq!(t.piece(target).advancement, 2);
+    t.next_turn();
+    t.turn(3);
+    assert!(t.scored(target));
+}

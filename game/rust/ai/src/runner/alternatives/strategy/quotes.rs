@@ -72,20 +72,12 @@ impl Contest {
             concealed: site.ice.iter().any(|p| p.print().is_none()),
             known_prize: false,
             wins_score: false,
-            fee_rate: 0.,
             bands: Vec::new(),
         };
         let mut prizes = Vec::new();
         let stake = |id: PrintId| {
-            // The joint schedule carries a credit payment, not extra
-            // tags, lost tools or retaliation between its attacks.
-            if id.card().kind != Kind::Agenda
-                || effects(id, Event::Stolen)
-                    .any(|e| matches!(e, Effect::Tag(_) | Effect::Damage(..)))
-            {
-                return None;
-            }
-            s.attack_stake(site, id)
+            (id.card().kind == Kind::Agenda).then_some(())?;
+            s.continued_stake(site, id)
         };
         let weight = if matches!(site.id.as_str(), "rd" | "hq") && site.root.is_empty() {
             // A later HQ sample contains only the original hidden
@@ -96,11 +88,8 @@ impl Contest {
                 }
                 contest.width = hand;
                 for id in k.known_hq() {
-                    if let Some((fee, points)) = stake(id) {
-                        prizes.push((fee, points / hand as f64, 0.));
-                        if fee > 0 {
-                            contest.fee_rate += 1. / hand as f64;
-                        }
+                    if let Some((spend, points)) = stake(id) {
+                        prizes.push((spend, points / hand as f64, 0., 1. / hand as f64));
                     }
                 }
                 stock.hq * held as f64 / hand as f64
@@ -117,7 +106,7 @@ impl Contest {
             }
             contest.width = 1;
             if let Some(id) = root.print().or_else(|| k.known_root(&root.uid)) {
-                let (fee, points) = stake(id)?;
+                let (spend, points) = stake(id)?;
                 contest.until = contest
                     .until
                     .min(s.score_time(site, root, id, s.balances()).unwrap_or(3));
@@ -127,7 +116,10 @@ impl Contest {
                     i64::from(id.card().points.unwrap_or_default()),
                 );
                 contest.bands.push(Band {
-                    fee,
+                    spend,
+                    // The tactic already settled this exposed prize.
+                    rate: 0.,
+                    exact: 0.,
                     now: points,
                     later: points,
                 });
@@ -145,7 +137,7 @@ impl Contest {
         };
         for &(id, n) in hidden {
             if n > 0
-                && let Some((fee, stake)) = stake(id)
+                && let Some((spend, stake)) = stake(id)
             {
                 let is_room = site.id.starts_with("remote");
                 let remaining = if id.card().has_subtype("public") {
@@ -159,31 +151,45 @@ impl Contest {
                     1. - stock.staged / stock.unknown.max(1) as f64
                 };
                 let mass = n as f64 * remaining * weight;
-                if fee > 0 {
-                    contest.fee_rate += mass;
-                }
                 let award = mass * stake;
-                prizes.push((fee, award, award));
+                prizes.push((spend, award, award, mass));
             }
         }
-        // Reserve one paid theft per attack. Free prizes are
-        // available at either budget, expensive ones at the higher.
-        let max = prizes.iter().map(|p| p.0).max()?;
-        for fee in [0, max] {
+        // A credit payment and a discard are incomparable. Keep each
+        // distinct invoice and one budget which funds either outcome.
+        let free = planning::Spend::default();
+        let max = prizes.iter().fold(free, |cost, p| cost.either(p.0));
+        let mut bands = vec![free];
+        for p in &prizes {
+            if !bands.contains(&p.0) {
+                bands.push(p.0);
+            }
+        }
+        if !bands.contains(&max) {
+            bands.push(max);
+        }
+        for spend in bands {
             let mut band = Band {
-                fee,
+                spend,
+                rate: 0.,
+                exact: 0.,
                 now: 0.,
                 later: 0.,
             };
-            for &(_, now, later) in prizes.iter().filter(|p| p.0 <= fee) {
-                band.now += now;
-                band.later += later;
+            for &(price, now, later, mass) in &prizes {
+                if spend.covers(price) {
+                    band.now += now;
+                    band.later += later;
+                    if price != free {
+                        band.rate += mass;
+                        if price == spend {
+                            band.exact += mass;
+                        }
+                    }
+                }
             }
             if band.now > 0. {
-                contest.bands.push(band)
-            }
-            if max == 0 {
-                break;
+                contest.bands.push(band);
             }
         }
         (!contest.bands.is_empty()).then_some(contest)

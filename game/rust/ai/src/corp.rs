@@ -485,6 +485,7 @@ impl Seat<'_> {
                             0
                         };
                     self.guard(s, budget).tax == 0.
+                        && !rules(p).is_some_and(|d| self.exceeds_runner_supply(d))
                 })
         {
             return 0;
@@ -1402,7 +1403,13 @@ impl Seat<'_> {
         let points = i64::from(face.points.unwrap_or(0));
         let needed = self.staging_need(id, face, site);
         let bare = site.ice.is_empty() && !matches!(change, defense::Layer::Outside(_));
-        if bare && (!self.shared_hard_policy() || site.root.is_empty()) {
+        if bare
+            && (!self.shared_hard_policy()
+                || site.root.is_empty()
+                    && !id
+                        .and_then(definition)
+                        .is_some_and(|d| self.exceeds_runner_supply(d)))
+        {
             return 0;
         }
         // Keep only one exposed scoring attempt. An immediate score
@@ -1459,12 +1466,15 @@ impl Seat<'_> {
             };
             let income = self.successful_run_income(&site.id);
             let price = guard.toll + rules(target).map_or(0, |d| self.access_and_steal(site, d));
-            if guard.toll <= 0
-                || price <= self.contest_bank(3) + self.run_funding(site) + income
+            let denied = rules(target).is_some_and(|d| self.exceeds_runner_supply(d));
+            if (!denied
+                && (guard.toll <= 0
+                    || price <= self.contest_bank(3) + self.run_funding(site) + income))
                 || self.funded_reveal_risk(site, change, funds, 0, target, income) >= 1. / 3.
             {
                 return 0;
             }
+            guard.stop |= denied;
         }
         let hard = self.level == ARCHITECT;
         // Mandatory encounter clicks can make even a cheap route

@@ -129,6 +129,27 @@ impl Seat<'_> {
             .sum()
     }
 
+    /// Call only after a nonwinning steal. Reserve any optional payment
+    /// from the remaining budget and charge first-steal effects once.
+    pub(crate) fn theft_hit(
+        &self,
+        id: PrintId,
+        first: bool,
+        clicks: &mut i64,
+        cash: &mut i64,
+    ) -> i64 {
+        let copies = self
+            .view
+            .corp
+            .scored
+            .iter()
+            .filter(|p| p.id == Some(id))
+            .count();
+        self.after_steal(clicks, cash)
+            + retaliation(Some(id), copies) as i64
+            + if first { self.first_agenda_damage() } else { 0 }
+    }
+
     pub(super) fn lethal_steal(&self, a: &Offer) -> bool {
         let Some(quote) = a.steal else { return false };
         let runner = &self.view.runner;

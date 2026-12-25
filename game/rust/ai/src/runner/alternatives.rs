@@ -134,6 +134,7 @@ impl Seat<'_> {
                 drawn = 2;
             } else if a.kind == "draw" {
                 drawn = self.basic_cards(1);
+                after.cash += r.basic_draw_rewards[0];
             } else if a.kind == "play"
                 && let Some((n, _)) = rules(a).and_then(Definition::clear_or_draw)
                 && self.event_clears_threat(n)
@@ -203,6 +204,7 @@ impl Seat<'_> {
                     None,
                     filtered || draw_charge || matches!(a.kind, "credit" | "draw" | "remove-tag"),
                 ))
+                .contest(self.draw_value(next, after, drawn, Some(baseline)))
         })
     }
 
@@ -288,10 +290,7 @@ impl Seat<'_> {
             // The same attack can still win this turn after a draw.
             // Without one it exposes a lethal card before the steal.
             // Only compare when the alternative removes the danger.
-            let cover = self
-                .available_draws(after.clicks)
-                .min((r.deck - drawn).max(0))
-                .min(r.draw_limit.map_or(i64::MAX, |n| (n as i64 - drawn).max(0)));
+            let cover = self.draws_after(after.clicks, drawn);
             if visit.access.is_some()
                 && after.clicks > 0
                 && !self.flatline_blocked()
@@ -304,6 +303,9 @@ impl Seat<'_> {
             {
                 value = value.loss(true);
             }
+            // The first unknown central card may injure the Runner
+            // before a theft or make the following reply lethal.
+            value = value.contest(-next.blind_exposure(visit).unwrap_or_default());
             let reachable = self.installation_finish(self.server(&visit.site), a.id) != Some(false);
             let mut removes_objective = reachable && visit.access.is_some();
             if reachable && let Some((breach, tags)) = next.public_steals(a, visit) {
@@ -356,6 +358,14 @@ impl Seat<'_> {
                 Some((visit, claimed.is_some_and(|(_, n)| n > 0))),
                 race,
             );
+            if drawn > 0
+                && visit.certain
+                && setup_draw == 0
+                && after.grip >= visit.wallet.grip
+                && !next.response_risk(0, 0, threat)
+            {
+                options += self.draw_value(next, after, drawn, None);
+            }
             // A contingent receipt only replenishes the bank on
             // success. Price each wallet separately: average cash
             // could buy a theft that neither real branch can make.

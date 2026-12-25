@@ -532,18 +532,8 @@ impl Breach {
         self.funds.cards -= cards;
         self.points += prizes::prize(id, site.id == "archives")? as i64 - taxes.points;
         if self.points < seat.view.runner.goal {
-            let copies = seat
-                .view
-                .corp
-                .scored
-                .iter()
-                .filter(|c| c.id == Some(id))
-                .count();
-            self.funds.cards -= seat.after_steal(&mut self.clicks, &mut self.funds.cash)
-                + crate::tolls::retaliation(Some(id), copies) as i64;
-            if self.taken == 0 {
-                self.funds.cards -= seat.first_agenda_damage();
-            }
+            self.funds.cards -=
+                seat.theft_hit(id, self.taken == 0, &mut self.clicks, &mut self.funds.cash);
         }
         self.taken += 1;
         Some(Outcome::Steal)

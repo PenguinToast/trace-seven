@@ -626,6 +626,16 @@ impl Seat<'_> {
         Some(i64::from(n))
     }
 
+    /// Even drawing the entire stack can't furnish this payment. Quote
+    /// the agenda alone, without a paid ambush or a hit after the steal.
+    /// A heap recovery could change the estimate on a later turn.
+    pub(super) fn exceeds_runner_supply(&self, d: &Definition) -> bool {
+        let r = &self.view.runner;
+        let available = r.hand_size as i64 + r.deck;
+        prizes::entry_cards(d, AccessSite::Installed, 0, 0) > available
+            && self.entry_grip(self.server("new"), d, 0, 0) > available
+    }
+
     pub(super) fn locked_target(
         &self,
         n: i64,
@@ -646,6 +656,24 @@ impl Seat<'_> {
                 && !self.exposed_hq(&[spent, &p.uid], cash, 1.)
         }) {
             return Some((target, 120));
+        }
+        // A locked install can use the same protection as an ordinary
+        // one. Reserve enough clicks and credits to close on the next turn.
+        if self.shared_hard_policy()
+            && self.view.corp.deck > 0
+            && let Some(target) = self.hand.iter().find(|p| {
+                let need = (left(p) - n).max(0);
+                agenda(*p)
+                    && !p.cannot_score
+                    && need <= 3
+                    && rules(*p).is_some_and(|d| self.exceeds_runner_supply(d))
+                    && p.id.is_some_and(|id| {
+                        advances_fit(id, 0, cash + self.start_income() + 3 - need, n, need)
+                    })
+                    && !self.exposed_hq(&[spent, &p.uid], cash, 1.)
+            })
+        {
+            return Some((target, 110));
         }
         if self.level == ARCHITECT
             && clicks >= 1

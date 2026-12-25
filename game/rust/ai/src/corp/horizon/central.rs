@@ -5,6 +5,7 @@ use super::*;
 pub(super) struct Prizes {
     pub(super) total: f64,
     pub(super) target: Seen,
+    pub(super) payment: Option<(crate::plans::budget::Spend, f64)>,
     pub(super) partial: bool,
     pub(super) share: f64,
     pub(super) ends: f64,
@@ -37,17 +38,36 @@ impl Seat<'_> {
         let mut partial = false;
         let mut total = 0.;
         let mut largest = 0.;
+        let mut payment = None;
+        let mut mixed = false;
         let mut target = Seen::default();
         let mut add = |id: PrintId, copies: f64| {
             if copies <= 0. || id.card().kind != Kind::Agenda {
                 return;
             }
-            // Quote the same payable prize as the Runner's pressure
-            // search. Group only captures with no additional payment.
-            let Some((0, value)) = self.attack_stake(site, id) else {
+            // Conditional payments are tractable for one access at
+            // one price. Other mixtures still need ordered settlement.
+            let Some((spend, value)) = self.continued_stake(site, id) else {
                 partial = true;
                 return;
             };
+            if spend != crate::plans::budget::Spend::default() {
+                if width != 1
+                    || self.view.corp.bad_pub > 0
+                    || !site.root.is_empty()
+                    || self.runner_accounts(site).ordinary > 0
+                    || spend.cards > 0 && self.net_guard(spend.cards) > 0
+                {
+                    partial = true;
+                    return;
+                }
+            }
+            let (common, mass) = payment.get_or_insert((spend, 0_f64));
+            if *common != spend {
+                mixed = true;
+                return;
+            }
+            *mass += copies;
             if crate::prizes::prize(id, false).is_some_and(|n| n as i64 >= need) {
                 winners += copies;
             }
@@ -106,6 +126,11 @@ impl Seat<'_> {
                 }
             }
         }
+        // The first agenda in HQ is not a representative of mixed
+        // costs. Never let a card's position select the whole price.
+        if mixed {
+            return None;
+        }
         // If this prize is already safe without ice, no proposed
         // purchase can claim the full value of defending it.
         if total > 0. && self.reveal_risk(site, Layer::Inside(0), 0, later as i64, &target) < 1. {
@@ -114,6 +139,7 @@ impl Seat<'_> {
         Some(Prizes {
             total,
             target,
+            payment: payment.filter(|(s, _)| *s != crate::plans::budget::Spend::default()),
             partial,
             share,
             // Exact for one access. The expected share of individual

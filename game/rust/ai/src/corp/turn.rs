@@ -333,6 +333,19 @@ impl Seat<'_> {
         if active && self.view.window == Some("end-window") && triggered(Event::TurnEnded) {
             return Some(80);
         }
+        if before
+            && self.plays_attrition()
+            && let Some(hit) = attrition::open_net(d)
+        {
+            let open = self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.ice.is_empty() && s.root.iter().any(|p| p.uid == installed.uid));
+            let pays = price == 0
+                || self.extra_open_hit(hit) > 0 && !self.breaks_reserve(self.credits - price, None);
+            return Some(if open && pays { 70 } else { 0 });
+        }
         if before && let Some(useful) = self.use_damage_asset(installed, price) {
             return Some(if useful { 70 } else { 0 });
         }
