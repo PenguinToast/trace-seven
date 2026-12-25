@@ -45,6 +45,23 @@ Normalize timestamps on the files and every parent directory in the
 export so identical binaries share one registry layer across rebuilds.
 Keep the original Cargo and source timestamps in the builder cache.
 
+Keep the [Rust image](https://hub.docker.com/v2/repositories/library/rust/tags/1.100.1-bookworm)
+tag and digest in the [Dockerfile](Dockerfile) in sync with [mise.toml](../../mise.toml)
+and [mise.lock](../../mise.lock). The [compiler helper](ci_kache.py) checks
+`rustc --version` and verifies the locked Linux [Kache release](https://github.com/kunobi-ninja/kache/releases/tag/v2.5.1)
+by SHA-256 before extraction. A compiler upgrade invalidates affected
+artifacts automatically. Keep the existing SSD mounts and Cargo target.
+
+Release and test compilation use the [local cache settings](../rust/kache.toml)
+with a 512 MiB soft limit in `/build/kache`, beside `/build/target` in
+the same locked mount. The limit excludes blocks shared with Cargo targets.
+CI disables remote caching, incremental seeding,
+target cleanup and build script result caching. Cargo still runs build
+scripts when their inputs change. Each compile logs free space before and
+afterwards. Below 16,896 MiB free, Cargo runs without Kache to leave room
+for the 16 GiB reserve. Otherwise the helper runs garbage collection,
+prints cache statistics and stops the daemon before releasing the mount.
+
 The [build monitor](buildkit_diagnostics.py) samples private cache records
 at the start of integration and again during publication. Compare the
 record counts and MiB for `regular` layers, `source.local` snapshots and

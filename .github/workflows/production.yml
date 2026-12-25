@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/production.yml'
+      - 'mise.toml'
+      - 'mise.lock'
       - 'game/**'
       - '!game/monitoring/**'
       - '!game/**/*.md'
@@ -76,6 +78,8 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /mise.toml
+            /mise.lock
             /game/
             !/game/public/translations/
             !/game/public/historical-hd/

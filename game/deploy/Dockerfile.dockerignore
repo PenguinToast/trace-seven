@@ -1,9 +1,12 @@
 **
+!mise.toml
+!mise.lock
 !game/package.json
 !game/package-lock.json
 # Sources only. Keep local Cargo targets and generated diagnostics outside the context.
 !game/rust/Cargo.lock
 !game/rust/Cargo.toml
+!game/rust/kache.toml
 !game/rust/asset-config.ts
 !game/rust/*/Cargo.toml
 !game/rust/*/build.rs
@@ -42,6 +45,7 @@ game/league.ts
 !game/deploy/build-redirects.mjs
 !game/deploy/Dockerfile
 !game/deploy/Dockerfile.dockerignore
+!game/deploy/ci_kache.py
 !game/deploy/check-packaging.mjs
 !game/deploy/check-native.mjs
 !game/deploy/stage-files.mjs

@@ -145,10 +145,17 @@ RUN --network=none node --experimental-strip-types --input-type=module -e '\
     const path = "public/manifest.json"; \
     writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path)), version }, null, 2))'
 
-FROM rust:1-bookworm AS native-compiler
+FROM rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS native-compiler
 WORKDIR /srv/netrunner/game
-RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev pkg-config rsync postgresql-15 \
+RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev pkg-config rsync postgresql-15 python3 curl \
     && rm -rf /var/lib/apt/lists/*
+# Match mise's compiler and install both tools from the locked Linux archive.
+ARG TARGETARCH
+COPY --link game/deploy/ci_kache.py ./deploy/
+RUN --mount=type=bind,source=mise.toml,target=/mise.toml \
+    --mount=type=bind,source=mise.lock,target=/mise.lock \
+    python3 -B deploy/ci_kache.py install "$TARGETARCH"
+ENV KACHE_CONFIG=/srv/netrunner/game/rust/kache.toml
 # The compiler consumes the reviewed browser allowlist and SQL directly.
 COPY --link --exclude=asset-config.ts --exclude=archive/tests --exclude=live/tests game/rust/ ./rust/
 COPY --link game/engine/cardPool2026.json ./engine/
@@ -161,16 +168,16 @@ COPY --link game/data/*.json ./data/
 # The compiler omits test sources and fixtures. Preserve their timestamps
 # between builds so Cargo can reuse unchanged test binaries. The test stage
 # mirrors the full tree without these filters, including edits and deletions.
-ARG TARGETARCH
 # Let rustc split the large optimized server across four workers. Keep
 # the separate multi-package test build at two concurrent harnesses.
 ARG CARGO_BUILD_JOBS=4
 RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=trace7-native-${TARGETARCH},target=/build,sharing=locked \
+    test -s "$KACHE_CONFIG" && \
     rsync --recursive --checksum --delete \
         --filter='protect /rust/archive/tests/***' --filter='protect /rust/live/tests/***' \
         --filter='protect /tests/***' ./ /build/game/ && \
-    cargo build --manifest-path /build/game/rust/Cargo.toml --target-dir /build/target \
+    python3 -B deploy/ci_kache.py cargo build --manifest-path /build/game/rust/Cargo.toml --target-dir /build/target \
         --locked --release -p trace7-server -p trace7-database --bin trace7-server --bin trace7-init \
         --features trace7-server/native-push,trace7-server/native-metrics && \
     mkdir /export && \
@@ -211,7 +218,7 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
         --lib --bin trace7-server --test recovery; \
     export RUST_MIN_STACK=8388608; \
     start=$(date +%s); \
-    "$@" --no-run; \
+    python3 -B deploy/ci_kache.py "$@" --no-run; \
     compiled=$(date +%s); \
     echo "Rust test compilation took $((compiled - start))s"; \
     "$@" -- --quiet; \
