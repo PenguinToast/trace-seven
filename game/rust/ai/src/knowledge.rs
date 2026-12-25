@@ -32,6 +32,8 @@ pub(super) struct Knowledge {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     archive_slots: BTreeMap<String, bool>,
     archive_size: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    archive_install: Option<Box<ArchiveInstall>>,
     // Final public balance observed on the Runner's turn, and the best
     // such opportunity the Corp has already had for each surviving root.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,6 +81,8 @@ fn remote(s: &Server) -> bool {
     !matches!(s.id.as_str(), "hq" | "rd" | "archives")
 }
 
+mod archives;
+use archives::ArchiveInstall;
 use trace7_rules::cards::deck_print;
 
 #[derive(Default)]
@@ -144,6 +148,13 @@ impl Knowledge {
         }
         let scouting = level == ARCHITECT && v.mission.is_none() && v.heist.is_none();
         self.identity = scouting.then_some(rival(v).identity).flatten();
+        let prior = self.archive_install.take();
+        if scouting && !v.side.is_corp() {
+            if let Some((uid, id)) = prior.and_then(|e| e.after(v)) {
+                self.roots.insert(uid, id);
+            }
+            self.archive_install = ArchiveInstall::before(v).map(Box::new);
+        }
         if self.identity.is_some() {
             self.scout(v, listed);
         }
@@ -1344,6 +1355,52 @@ mod tests {
         let mut v = position(Side::Runner, "action");
         v.corp.identity = Some(id("the_syndicate_profit_over_principle").unwrap());
         v
+    }
+
+    #[test]
+    fn a_fired_archives_install_requires_a_unique_public_root_and_continuous_hq_history() {
+        use trace7_rules::observation::{Row, Run};
+        let mut v = runner();
+        let mut ice = seen("guard", "drafter");
+        ice.subs = vec![Row::default(); 2];
+        v.run = Some(Run {
+            ice: Some(ice),
+            phase: "encounter-ice",
+            ..Default::default()
+        });
+        v.corp.discard = vec![
+            seen("a", "fully_operational"),
+            seen("b", "the_powers_that_be"),
+        ];
+        let mut next = v.clone();
+        let run = next.run.as_mut().unwrap();
+        run.phase = "movement";
+        run.ice.as_mut().unwrap().subs[1].fired = true;
+        next.corp.discard.clear();
+        next.corp.hand_size += 1;
+        next.hq_changes.count += 1;
+        next.hq_changes.recent.push((0, HqChange::Arrived(None)));
+        next.servers.push(Server {
+            id: "remote1".into(),
+            root: vec![seen("new", "")],
+            ..Default::default()
+        });
+        let read = |before: &Observation, after: &Observation| {
+            let mut k = Knowledge::default();
+            k.observe(before, ARCHITECT, true);
+            k.observe(after, ARCHITECT, true);
+            k.known_root("new")
+        };
+        assert_eq!(read(&v, &next), id("the_powers_that_be").ok());
+        let mut other = v.clone();
+        other.corp.discard[0].id = id("project_atlas").ok();
+        assert_eq!(read(&other, &next), None);
+        other.corp.discard[0].id = None;
+        assert_eq!(read(&other, &next), None);
+        next.hq_changes.count += 1;
+        assert_eq!(read(&v, &next), None);
+        next.hq_changes.recent.push((0, HqChange::Unknown));
+        assert_eq!(read(&v, &next), None);
     }
 
     #[test]

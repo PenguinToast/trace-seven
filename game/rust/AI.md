@@ -125,6 +125,16 @@ at most one unknown damage operation, with a separate exception for
 an imminent Corp score. At movement, spent credits are sunk. A
 retreat that leaves the Runner just as exposed cannot restore them.
 
+The [Archives inference](ai/src/knowledge/archives.rs) checks whether
+an install subroutine fired between observing the encounter and moving
+past the same ice. It compares the fully revealed discard piles, the
+installed slots and the uninterrupted public record of HQ arrivals.
+If all the possible occupants of a new remote root have the same
+print, that print enters ordinary root memory before the next agenda
+sample. Missing history, shuffles, ambiguous occupants and hidden
+discards defeat the inference. It never matches a discarded handle to
+the new installation.
+
 A pool debit illustrates which parts to share. The printed rule gives
 both seats the same loss and transfer at a balance and tag count. The
 Corp knows its operations and can compare the attacks funded before
