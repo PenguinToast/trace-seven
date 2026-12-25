@@ -1033,9 +1033,10 @@ pub(crate) fn active_in<'a>(
     g: &'a Game,
     rig: impl Iterator<Item = &'a Piece>,
 ) -> impl Iterator<Item = &'a Piece> {
+    let status = crate::run::Suppression::new(g);
     std::iter::once(&g.runner.identity)
-        .filter(|p| !g.suppressed(p.uid))
-        .chain(rig.filter(|p| p.faceup && !g.suppressed(p.uid)))
+        .filter(move |p| !status.suppressed(p.uid))
+        .chain(rig.filter(move |p| p.faceup && !status.suppressed(p.uid)))
         .chain(
             g.hosted
                 .iter()

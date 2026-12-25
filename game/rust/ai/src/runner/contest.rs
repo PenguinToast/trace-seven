@@ -22,7 +22,7 @@ pub(super) struct Forecast {
     tolls: Vec<HiddenToll>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 pub(super) struct ScoreWindow {
     pub ready: f64,
     pub points: f64,
@@ -341,7 +341,7 @@ impl Seat<'_> {
             + crate::tolls::retaliation(c.active_identity, 0)) as i64
     }
 
-    pub(super) fn remote_forecast(&self, site: &Server) -> Option<Forecast> {
+    pub(super) fn remote_forecast(&self, site: &Server) -> Option<std::rc::Rc<Forecast>> {
         self.remote_forecast_at(site, self.credits)
     }
 
@@ -349,11 +349,33 @@ impl Seat<'_> {
         &self,
         site: &Server,
         runner_credits: i64,
-    ) -> Option<Forecast> {
+    ) -> Option<std::rc::Rc<Forecast>> {
         self.remote_budget(site, runner_credits, self.view.corp.credits)
     }
 
-    fn remote_budget(&self, site: &Server, runner_credits: i64, bank: i64) -> Option<Forecast> {
+    fn remote_budget(
+        &self,
+        site: &Server,
+        runner_credits: i64,
+        bank: i64,
+    ) -> Option<std::rc::Rc<Forecast>> {
+        if site.root.is_empty() || self.opponent.is_none() {
+            return None;
+        }
+        let price = || {
+            self.price_remote(site, runner_credits, bank)
+                .map(std::rc::Rc::new)
+        };
+        let Some(slot) = self.view.servers.iter().position(|s| std::ptr::eq(s, site)) else {
+            return price();
+        };
+        self.estimates
+            .runner_prices
+            .remote
+            .get_or_price((slot, runner_credits, bank), price)
+    }
+
+    fn price_remote(&self, site: &Server, runner_credits: i64, bank: i64) -> Option<Forecast> {
         let memory = &self.memory.knowledge;
         let placed = self.hidden_prize_counters(site)?;
         let list = self.opponent?;

@@ -1051,6 +1051,18 @@ impl Seat<'_> {
     }
 
     fn eligible_prizes(&self, site: &Server, budget: Option<(i64, i64, i64)>) -> Option<Pool> {
+        self.opponent?;
+        let price = || self.price_prizes(site, budget);
+        let Some(slot) = self.view.servers.iter().position(|s| std::ptr::eq(s, site)) else {
+            return price();
+        };
+        self.estimates
+            .runner_prices
+            .prizes
+            .get_or_price((slot, budget), price)
+    }
+
+    fn price_prizes(&self, site: &Server, budget: Option<(i64, i64, i64)>) -> Option<Pool> {
         let list = self.opponent?;
         let v = self.view;
         let memory = &self.memory.knowledge;
@@ -1178,7 +1190,7 @@ impl Seat<'_> {
 }
 
 #[derive(Clone, Copy)]
-struct Pool {
+pub(super) struct Pool {
     agendas: usize,
     payable: usize,
     placed_payable: Option<f64>,

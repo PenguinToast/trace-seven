@@ -66,6 +66,29 @@ The example derives a reproducible scalar policy roll from a separate hash
 stream. The [server](../server/src/native/matches/bot.rs) uses its own private
 sampling scheme. A matching seed alone cannot reproduce a server game.
 
+### Reuse within a decision
+
+The seat projection checks for hosted installations once before walking the
+board. Pending removals still use the seat's staged rig. The policy reuses
+the visible rig and prices for the same observed server and budget across
+route comparisons. A hypothetical hand, rig or balance gets fresh estimates.
+Synthetic servers are priced separately even when their names match.
+The loop guard shares the board portion of a fingerprint only within one
+menu. Reinstalling an accessed card still uses its own history.
+
+These estimates expire with the observation or policy context. Keep them
+out of saved policy memory and never reuse them across seats or deals.
+For training, count prompts with multiple eligible actions separately from
+engine decisions. A forced move can still update the seat's history.
+
+On the Hard manual Varied schedule with seed `t7-throughput`, the
+projection, estimate and loop-guard changes together cut retired
+instructions by about 24% against `b5db76c97`. The comparison used
+instrumented release builds on Apple Silicon with 96 games on one thread
+and 320 on ten, each with two warmup games. Choices and outcomes matched.
+Run `--audit` separately to check memory and the activity log. Use the
+same policy revision and deck lists on both sides of a speed comparison.
+
 ## Operations
 
 | Module | What it does |

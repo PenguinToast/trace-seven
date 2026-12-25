@@ -314,7 +314,7 @@ fn encounter(
     )
 }
 
-fn fingerprint(v: &Observation, a: &Offer, access: Option<&Reinstall<'_>>) -> u64 {
+fn position_hash(v: &Observation, access: Option<&Reinstall<'_>>) -> DefaultHasher {
     let mut h = DefaultHasher::new();
     (
         v.side.is_corp(),
@@ -343,6 +343,10 @@ fn fingerprint(v: &Observation, a: &Offer, access: Option<&Reinstall<'_>>) -> u6
         (v.access_index, v.access_total).hash(&mut h);
     }
     board(v, mask, &mut amounts, &mut h);
+    h
+}
+
+fn offer_hash(v: &Observation, a: &Offer, mut h: DefaultHasher) -> u64 {
     (
         &v.stack.top,
         a.answer,
@@ -374,6 +378,10 @@ fn fingerprint(v: &Observation, a: &Offer, access: Option<&Reinstall<'_>>) -> u6
     h.finish()
 }
 
+fn fingerprint(v: &Observation, a: &Offer, access: Option<&Reinstall<'_>>) -> u64 {
+    offer_hash(v, a, position_hash(v, access))
+}
+
 impl LoopGuard {
     pub(crate) fn accepted_replacement(&self, site: &str) -> bool {
         self.replacement.as_deref() == Some(site)
@@ -401,6 +409,16 @@ impl LoopGuard {
                 .is_some_and(|a| a.key == key && a.revisited)
     }
 
+    /// No ordinary fingerprint can redirect until some key has been
+    /// recorded twice. Check the small history before hashing a full board.
+    fn can_repeat(&self) -> bool {
+        self.long_cycle.as_ref().is_some_and(|a| a.revisited)
+            || self.recent.len() > WINDOW // Bound the scan even with imported memory.
+            || self.recent.iter().enumerate().any(|(i, key)| {
+                self.recent.iter().take(i).any(|other| other == key)
+            })
+    }
+
     fn remember(&mut self, key: u64) {
         if self.recent.len() >= WINDOW {
             self.recent.drain(..=self.recent.len() - WINDOW);
@@ -419,7 +437,12 @@ impl LoopGuard {
         self.recent.push_back(key);
     }
 
-    fn optional_exit(&self, v: &Observation, a: &Offer) -> Option<usize> {
+    fn optional_exit(
+        &self,
+        v: &Observation,
+        a: &Offer,
+        ordinary_repeat: impl FnOnce() -> bool,
+    ) -> Option<usize> {
         if self.turn != v.turn || a.early_answer {
             return None;
         }
@@ -445,14 +468,14 @@ impl LoopGuard {
             return None;
         }
         let leave = exit(v, a)?;
-        let access = reinstall(v, a);
-        if let Some(x) = &access
-            && encounter(v, self.access.as_ref(), Some(x)).0.repeats >= 2
-        {
-            return Some(leave);
-        }
-        self.repeated(fingerprint(v, a, access.as_ref()))
-            .then_some(leave)
+        let repeated = if let Some(x) = reinstall(v, a) {
+            // This root's handle and access count have special semantics.
+            encounter(v, self.access.as_ref(), Some(&x)).0.repeats >= 2
+                || self.repeated(fingerprint(v, a, Some(&x)))
+        } else {
+            ordinary_repeat()
+        };
+        repeated.then_some(leave)
     }
 
     // A blind proposal must obey the same exit strategy as a policy
@@ -478,9 +501,22 @@ impl LoopGuard {
         if let Some(mask) = self.constrained_menu(v) {
             return mask;
         }
+        // Cache only within this immutable menu. Clone the unfinished
+        // hasher to keep every key compatible with recorded policy memory.
+        let mut position = None;
+        let mut possible = None;
         v.offers
             .iter()
-            .map(|a| self.optional_exit(v, a).is_none())
+            .map(|a| {
+                self.optional_exit(v, a, || {
+                    if !*possible.get_or_insert_with(|| self.can_repeat()) {
+                        return false;
+                    }
+                    let prefix = position.get_or_insert_with(|| position_hash(v, None));
+                    self.repeated(offer_hash(v, a, prefix.clone()))
+                })
+                .is_none()
+            })
             .collect()
     }
 
@@ -495,7 +531,9 @@ impl LoopGuard {
                 allowed.iter().position(|&ok| ok)
             };
         }
-        self.optional_exit(v, a)
+        self.optional_exit(v, a, || {
+            self.can_repeat() && self.repeated(fingerprint(v, a, None))
+        })
     }
 
     /// Record exactly the observed decision, including scripted choices.

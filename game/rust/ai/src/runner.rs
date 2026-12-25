@@ -41,6 +41,14 @@ mod funding;
 mod heist;
 mod horizon;
 
+/// Reuse the same scoring and theft estimates across different attacks.
+/// A modified or synthetic server must receive a fresh quote.
+#[derive(Default)]
+pub(crate) struct Prices {
+    remote: crate::corp::Quotes<(usize, i64, i64), Option<std::rc::Rc<contest::Forecast>>>,
+    prizes: crate::corp::Quotes<(usize, Option<(i64, i64, i64)>), Option<closing::Pool>>,
+}
+
 /// Estimates depend on the whole approach, including any paid accesses.
 /// Only a payable removal contributes the installation's denial reward.
 #[derive(Default, Clone, Copy)]

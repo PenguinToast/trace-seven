@@ -68,6 +68,8 @@ pub(crate) struct Estimates {
     pub(crate) opening_bank: OnceCell<i64>,
     pub(crate) stakes: OnceCell<Option<crate::plans::goal::Stakes>>,
     pub(crate) runner_options: OnceCell<crate::runner::tradeoffs::Options>,
+    pub(crate) rig: OnceCell<crate::Rig>,
+    pub(crate) runner_prices: crate::runner::Prices,
     pub(crate) runner_pressure: OnceCell<Option<crate::runner::tradeoffs::Pressure>>,
 
     pub(crate) live_guard: OnceCell<Option<Box<Seen>>>,
@@ -86,15 +88,15 @@ pub(crate) struct Estimates {
 // Only a handful of distinct routes and offers recur within an action
 // window. Keep their evaluation order and allocate only on first use.
 #[derive(Default)]
-struct Quotes<K, V>(RefCell<Vec<(K, V)>>);
+pub(crate) struct Quotes<K, V>(RefCell<Vec<(K, V)>>);
 
-impl<K: Eq, V: Copy> Quotes<K, V> {
-    fn get_or_price(&self, key: K, price: impl FnOnce() -> V) -> V {
+impl<K: Eq, V: Clone> Quotes<K, V> {
+    pub(crate) fn get_or_price(&self, key: K, price: impl FnOnce() -> V) -> V {
         if let Some((_, value)) = self.0.borrow().iter().find(|(k, _)| *k == key) {
-            return *value;
+            return value.clone();
         }
         let value = price();
-        self.0.borrow_mut().push((key, value));
+        self.0.borrow_mut().push((key, value.clone()));
         value
     }
 }

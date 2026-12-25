@@ -285,7 +285,7 @@ fn evaluate(
     }
     let breaker = card.id.card().has_subtype("icebreaker");
     if (card.virus > 0 && rule.ice.is_some()) || breaker {
-        for source in g.rig.iter().filter(|p| p.faceup && !g.suppressed(p.uid)) {
+        for source in g.rig.iter().filter(|p| p.faceup) {
             for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
                 let delta = match *modifier {
                     Modifier::IceStrengthPerVirus(rate) if rule.ice.is_some() => {
@@ -298,6 +298,9 @@ fn evaluate(
                     }
                     _ => continue,
                 };
+                if g.suppressed(source.uid) {
+                    break;
+                }
                 observe(Source::Contributor(source), delta);
                 total += i32::from(delta);
             }
@@ -376,25 +379,26 @@ fn evaluate(
             total += i32::from(*n);
             observe(Source::Run, *n);
         }
-        for source in g.corp_sources().filter(|p| !g.suppressed(p.uid)) {
+        for source in g.corp_sources() {
             for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
-                if let Modifier::IceStrengthPerCredits { minimum, step } = *modifier
-                    && g.corp.credits >= minimum
-                    && let Some(n) = g.corp.credits.checked_div(step)
-                {
-                    total += i32::from(n);
-                    observe(Source::Contributor(source), n);
+                let delta = match *modifier {
+                    Modifier::IceStrengthPerCredits { minimum, step }
+                        if g.corp.credits >= minimum =>
+                    {
+                        let Some(n) = g.corp.credits.checked_div(step) else {
+                            continue;
+                        };
+                        n
+                    }
+                    Modifier::AllIceStrength(n) => n,
+                    Modifier::IceStrengthOf(subtype, n) if g.ice_has_type(card, subtype) => n,
+                    _ => continue,
+                };
+                if g.suppressed(source.uid) {
+                    break;
                 }
-                if let Modifier::AllIceStrength(n) = modifier {
-                    total += i32::from(*n);
-                    observe(Source::Contributor(source), *n);
-                }
-                if let Modifier::IceStrengthOf(subtype, n) = modifier
-                    && g.ice_has_type(card, subtype)
-                {
-                    total += i32::from(*n);
-                    observe(Source::Contributor(source), *n);
-                }
+                total += i32::from(delta);
+                observe(Source::Contributor(source), delta);
             }
         }
         for source in site

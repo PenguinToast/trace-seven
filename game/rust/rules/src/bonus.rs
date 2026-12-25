@@ -109,8 +109,9 @@ impl Game {
     /// Rezzed root cards can change hand limits and trash prices. Keep that
     /// walk separate from the much hotter memory and link calculations.
     pub(crate) fn corp_sources(&self) -> impl Iterator<Item = &Piece> {
+        let status = crate::run::Suppression::new(self);
         std::iter::once(&self.corp.identity)
-            .filter(|p| !self.suppressed(p.uid))
+            .filter(move |p| !status.suppressed(p.uid))
             .chain(self.scored_agendas(Side::Corp))
             .chain(self.currents())
             .chain(self.lockdown())
@@ -118,7 +119,7 @@ impl Game {
                 self.servers
                     .iter()
                     .flat_map(|s| &s.root)
-                    .filter(|p| p.rezzed && !self.suppressed(p.uid)),
+                    .filter(move |p| p.rezzed && !status.suppressed(p.uid)),
             )
     }
 
@@ -140,17 +141,12 @@ impl Game {
                     .sum();
                 (hand != 0).then_some((p, hand))
             })
-            .chain(
-                self.rig
-                    .iter()
-                    .filter(|p| p.faceup && !self.suppressed(p.uid))
-                    .filter_map(|p| {
-                        definition(p.id)?.modifiers.iter().find_map(|m| match m {
-                            Modifier::MaxCorpHand(n) => Some((p, *n)),
-                            _ => None,
-                        })
-                    }),
-            )
+            .chain(self.rig.iter().filter(|p| p.faceup).filter_map(|p| {
+                definition(p.id)?.modifiers.iter().find_map(|m| match m {
+                    Modifier::MaxCorpHand(n) if !self.suppressed(p.uid) => Some((p, *n)),
+                    _ => None,
+                })
+            }))
     }
 
     pub fn runner_hand_sources(&self) -> impl Iterator<Item = (&Piece, i16)> {

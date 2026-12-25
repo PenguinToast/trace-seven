@@ -1756,6 +1756,31 @@ pub(crate) fn available(g: &Game) -> i16 {
 
 pub use crate::pay::debit as payment;
 
+/// A group of ability queries against one immutable position. The physical
+/// rig determines host suppression even when a seat sees a staged removal.
+#[derive(Clone, Copy)]
+pub(crate) struct Suppression<'a> {
+    game: &'a Game,
+    rig_hosts: bool,
+}
+
+impl<'a> Suppression<'a> {
+    pub(crate) fn new(game: &'a Game) -> Self {
+        Self {
+            game,
+            rig_hosts: game.rig.iter().any(|p| p.host.is_some()),
+        }
+    }
+
+    pub(crate) fn has_hosts(self) -> bool {
+        self.rig_hosts
+    }
+
+    pub(crate) fn suppressed(self, uid: Uid) -> bool {
+        self.game.suppression_for(uid, self.rig_hosts)
+    }
+}
+
 impl Game {
     /// Rehosting, trashing and undo all change this relationship. Never
     /// persist a copy of the SuppressHost flag on the affected card.
@@ -1792,28 +1817,33 @@ impl Game {
     }
 
     pub fn suppressed(&self, uid: Uid) -> bool {
+        self.suppression_for(uid, true)
+    }
+
+    fn suppression_for(&self, uid: Uid, check_hosts: bool) -> bool {
         self.runner_state.muted.contains(&(uid, self.serial))
             || self.temporary_suppression(uid).is_some()
-            || self
-                .rig
-                .iter()
-                .find(|p| p.uid == uid)
-                .is_some_and(|program| {
-                    program.host.is_some_and(|host| {
-                        self.piece(host).is_some_and(|p| {
-                            p.rezzed
-                                && definition(p.id).is_some_and(|d| {
-                                    d.modifiers
-                                        .contains(&trace7_cards::Modifier::SuppressHosted)
-                                })
-                        })
-                    }) && !definition(program.id).is_some_and(|d| {
-                        d.modifiers.contains(&trace7_cards::Modifier::SuppressHost)
-                    }) && !self.silenced_by_host(program.host.unwrap_or_default())
-                })
-            || self.silenced_by_host(uid)
+            || (check_hosts && (self.host_blanks_program(uid) || self.silenced_by_host(uid)))
             || self.suppressed_root(uid)
             || self.marked_by(uid, trace7_cards::Modifier::BlankMarked)
+    }
+
+    fn host_blanks_program(&self, uid: Uid) -> bool {
+        let Some(program) = self.rig.iter().find(|p| p.uid == uid) else {
+            return false;
+        };
+        let Some(host) = program.host else {
+            return false;
+        };
+        self.piece(host).is_some_and(|p| {
+            p.rezzed
+                && definition(p.id).is_some_and(|d| {
+                    d.modifiers
+                        .contains(&trace7_cards::Modifier::SuppressHosted)
+                })
+        }) && !definition(program.id)
+            .is_some_and(|d| d.modifiers.contains(&trace7_cards::Modifier::SuppressHost))
+            && !self.silenced_by_host(host)
     }
 
     pub fn has_queued_answer(&self) -> bool {
@@ -1906,11 +1936,11 @@ impl Game {
                         && r.protected_prints.iter().any(|(id, _)| *id == p.id))
             })
             || (p.rezzed
-                && !self.suppressed(p.uid)
                 && definition(p.id).is_some_and(|d| {
                     d.modifiers
                         .contains(&trace7_cards::Modifier::CannotRunnerTrash)
-                }))
+                })
+                && !self.suppressed(p.uid))
     }
 
     /// The active run's resolved terms can differ from its printed source.

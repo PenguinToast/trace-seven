@@ -159,6 +159,21 @@ struct Menu {
     turn: std::cell::OnceCell<(runner::RunnerChoice, Option<intent::Parameter>)>,
 }
 
+/// The ordinary faceup rig is a contiguous slice. Index only exceptions
+/// (hosted, removed or projected tools), keeping physical copies and order.
+#[derive(Default)]
+struct Rig {
+    prefix: usize,
+    rest: Vec<(RigSource, Option<usize>)>,
+}
+
+#[derive(Clone, Copy)]
+enum RigSource {
+    Installed(usize),
+    Projected,
+    Ice(usize, usize),
+}
+
 struct Seat<'a> {
     view: &'a Observation,
     memory: &'a Memory,
@@ -216,20 +231,59 @@ impl Seat<'_> {
             && !self.spent_rig.contains(&p.uid.as_str())
     }
 
+    fn visible_rig(&self) -> Rig {
+        let mut rig = Rig::default();
+        let visible = |p: &Seen| {
+            p.orientation != Some(trace7_rules::observation::Orientation::Facedown)
+                && printed(p).is_some_and(|c| !c.side.is_corp())
+        };
+        let mut collect = |source, p: &Seen| {
+            // Releasing a program removes its children too. A hidden
+            // host may still have a visible Runner installation.
+            if !self.retains(p) {
+                return;
+            }
+            if visible(p) {
+                if rig.rest.is_empty()
+                    && matches!(source, RigSource::Installed(i) if i == rig.prefix)
+                {
+                    rig.prefix += 1;
+                } else {
+                    rig.rest.push((source, None));
+                }
+            }
+            for (i, child) in p.hosted.iter().enumerate() {
+                if self.retains(child) && visible(child) {
+                    rig.rest.push((source, Some(i)));
+                }
+            }
+        };
+        for (i, p) in self.view.rig.iter().enumerate() {
+            collect(RigSource::Installed(i), p);
+        }
+        if let Some(p) = self.projected_install {
+            collect(RigSource::Projected, p);
+        }
+        for (s, site) in self.view.servers.iter().enumerate() {
+            for (i, ice) in site.ice.iter().enumerate() {
+                collect(RigSource::Ice(s, i), ice);
+            }
+        }
+        rig
+    }
+
     fn rig(&self) -> impl Iterator<Item = &Seen> {
-        self.view
-            .rig
+        let rig = self.estimates.rig.get_or_init(|| self.visible_rig());
+        self.view.rig[..rig.prefix]
             .iter()
-            .chain(self.projected_install)
-            .chain(self.view.servers.iter().flat_map(|s| &s.ice))
-            // Releasing a program also removes the cards it hosts.
-            .filter(|p| self.retains(p))
-            .flat_map(|p| std::iter::once(p).chain(&p.hosted))
-            .filter(|p| self.retains(p))
-            .filter(|p| {
-                p.orientation != Some(trace7_rules::observation::Orientation::Facedown)
-                    && printed(p).is_some_and(|c| !c.side.is_corp())
-            })
+            .chain(rig.rest.iter().map(|&(source, child)| {
+                let host = match source {
+                    RigSource::Installed(i) => &self.view.rig[i],
+                    RigSource::Projected => self.projected_install.unwrap(),
+                    RigSource::Ice(s, i) => &self.view.servers[s].ice[i],
+                };
+                child.map_or(host, |i| &host.hosted[i])
+            }))
     }
     fn installed(&self, id: &str) -> bool {
         self.rig()

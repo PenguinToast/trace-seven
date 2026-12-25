@@ -66,6 +66,31 @@ fn a_paid_cycle_exits_across_resume_but_power_or_a_new_turn_makes_progress() {
 }
 
 #[test]
+fn paid_menu_mask_tracks_each_ability_and_only_the_current_board() {
+    let mut v = position(Side::Runner, "response");
+    v.window = Some("response");
+    for ability in [1, 2] {
+        v.offers.push(Offer {
+            card: Some("tool".into()),
+            ability_id: Some(ability),
+            ..offer("ability")
+        });
+    }
+    v.offers.push(offer("pass"));
+    let mut guard = LoopGuard::default();
+    guard.record(&v, 0);
+    guard.record(&v, 1);
+    assert_eq!(guard.allowed(&v), [true, true, true]);
+    guard.record(&v, 1);
+    assert_eq!(guard.allowed(&v), [true, false, true]);
+    assert_eq!(guard.redirect(&v, 1), Some(2));
+    v.offers.swap(0, 1);
+    assert_eq!(guard.allowed(&v), [false, true, true]);
+    v.runner.credits += 1;
+    assert_eq!(guard.allowed(&v), [true, true, true]);
+}
+
+#[test]
 fn a_combined_corp_menu_exits_a_repeated_payout_with_a_click_or_the_end_of_the_turn() {
     let mut v = position(Side::Corp, "action");
     v.window = Some("response");

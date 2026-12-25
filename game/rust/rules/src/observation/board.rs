@@ -7,7 +7,47 @@ use crate::{
 };
 use Side::{Corp, Runner};
 
-impl Board<'_> {
+struct Projection<'a> {
+    board: Board<'a>,
+    status: run::Suppression<'a>,
+    installed_children_possible: bool,
+}
+
+impl<'a> std::ops::Deref for Projection<'a> {
+    type Target = Board<'a>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.board
+    }
+}
+
+impl<'a> Projection<'a> {
+    fn new(g: &'a Game, seat: Side) -> Self {
+        let status = run::Suppression::new(g);
+        // The seat may still see an installation detached from the physical
+        // rig. Use the ordinary staged child walk whenever a removal is pending.
+        let installed_children_possible = status.has_hosts()
+            || !g.runner_state.heap_targets.is_empty()
+            || g.servers
+                .iter()
+                .any(|s| s.root.iter().any(|p| p.host.is_some()));
+        Self {
+            board: Board { g, seat },
+            status,
+            installed_children_possible,
+        }
+    }
+
+    fn own_hand(&self) -> Vec<Card> {
+        let mut hand = Vec::with_capacity(self.g.player(self.seat).hand.len());
+        hand.extend(
+            self.hand(self.seat)
+                .flatten()
+                .map(|p| self.observed(p, Zone::Hand)),
+        );
+        hand
+    }
+
     fn uses(&self, p: &Piece) -> Vec<bool> {
         limits::visible(self.g, p, self.seat)
             .map(|(_, used)| used)
@@ -70,7 +110,7 @@ impl Board<'_> {
             counters: self.counters(p),
             ..Card::default()
         };
-        if installed {
+        if installed && self.installed_children_possible {
             card.hosted.extend(
                 self.installed_children(p)
                     .map(|q| self.observed(q, Zone::Installed)),
@@ -142,7 +182,7 @@ impl Board<'_> {
             return card;
         }
         // Host blanking affects both storage offers and the public status.
-        card.suppressed = g.suppressed(p.uid);
+        card.suppressed = self.status.suppressed(p.uid);
         card.expires_after_discard =
             self.seat == Runner && g.runner_state.expiring_installs.contains(&p.uid);
         card.returns_to_stack = self.seat == Runner
@@ -303,10 +343,13 @@ impl Board<'_> {
         }
         let capacity = live.map_or(ice.subs.len(), |r| r.subs.len());
         card.subs.reserve_exact(capacity);
-        card.subs.extend(self.observed_rows(p, live));
+        card.subs
+            .extend(self.observed_rows(p, live, card.suppressed));
         card
     }
+}
 
+impl Board<'_> {
     /// A row-targeting offer only needs the chosen instruction. Preserve the
     /// same visibility check as the board and evaluate all its predecessors.
     pub(super) fn observed_row(&self, uid: crate::Uid, index: usize) -> Option<Row> {
@@ -321,19 +364,21 @@ impl Board<'_> {
             .as_ref()
             .map(|r| r.displayed())
             .filter(|r| r.ice == Some(uid));
-        self.observed_rows(p, live).nth(index)
+        self.observed_rows(p, live, self.g.suppressed(uid))
+            .nth(index)
     }
 
     fn observed_rows<'a>(
         &'a self,
         p: &'a Piece,
         live: Option<&'a run::Run>,
+        suppressed: bool,
     ) -> impl Iterator<Item = Row> + 'a {
         let g = self.g;
         // A previous unresolved instruction may still change the condition.
         // Only resolve a stop now if every live predecessor is itself a
         // pure stop. Keep speculative prices separate from a live safe-to-fire flag.
-        let blocked = !g.suppressed(p.uid)
+        let blocked = !suppressed
             && crate::definition(p.id).is_some_and(|d| d.blocks_sub_spending(g.threat()));
         run::displayed_subroutines(g, p).scan(true, move |stable, (slot, sub)| {
             let sub = if blocked { sub.without_spending() } else { sub };
@@ -393,7 +438,9 @@ impl Board<'_> {
             Some(row)
         })
     }
+}
 
+impl Projection<'_> {
     fn player_stats(&self, owner: Side) -> Player {
         let g = self.g;
         let p = g.player(owner);
@@ -444,7 +491,7 @@ impl Board<'_> {
                 .collect(),
             visible_hand,
             discard,
-            active_identity: (!g.suppressed(p.identity.uid)).then_some(p.identity.id),
+            active_identity: (!self.status.suppressed(p.identity.uid)).then_some(p.identity.id),
             active_current: g.current(owner).map(|card| g.ability_print(card)),
             credits: p.credits.into(),
             clicks: self.clicks(owner).into(),
@@ -599,7 +646,7 @@ impl Board<'_> {
         })
     }
 
-    pub(super) fn decision_focus(&self, p: &Piece) -> Card {
+    fn decision_focus(&self, p: &Piece) -> Card {
         let (zone, _) = self.focus_zone(p);
         self.observed(p, zone)
     }
@@ -646,7 +693,7 @@ impl Game {
         if self.side != seat || self.is_finished() {
             return Err("No acting decision for this seat".into());
         }
-        let b = Board { g: self, seat };
+        let b = Projection::new(self, seat);
         // The displayed ice can also appear in a server and in the current
         // decision. Share only the same seat's installed projection for that
         // physical copy. A suspended run may display a different encounter.
@@ -952,11 +999,7 @@ impl Game {
             corp: b.player_stats(Corp),
             runner: b.player_stats(Runner),
             damage_attempts: self.runner_state.damage_attempts,
-            hand: b
-                .hand(seat)
-                .flatten()
-                .map(|p| b.observed(p, Zone::Hand))
-                .collect(),
+            hand: b.own_hand(),
             rig: b.installations(b.rig()),
             servers: self
                 .servers
