@@ -2224,5 +2224,12 @@
       "When you access cards in HQ, R&D or a server root, they lift from their places and fan out. Each card after the first lifts faster. Cards you leave slide back.",
       "When you choose which card to access from a group set aside from R&D, the cards now turn face up one by one."
     ]
+  },
+  {
+    "id": "hard-skirmish-access-traces",
+    "title": "Traces in Hard Skirmish",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can save credits by letting a trace succeed if it can still trash the card it ran for."
+    ]
   }
 ]
