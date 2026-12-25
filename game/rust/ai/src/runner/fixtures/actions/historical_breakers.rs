@@ -443,3 +443,115 @@ fn recover_a_tutor_to_buy_and_use_a_decoder_before_lethal_damage() {
             .any(|q| q.id == id("reboot_gs_striker_m1").unwrap())
     );
 }
+
+#[test]
+fn a_retention_counter_pays_for_an_encounter_then_the_last_use_is_disposable() {
+    for layers in [1, 2] {
+        let mut p = access_position(json!({
+            "clicks":2,
+            "runner":{"credits":8,"hand":["sure_gamble","sure_gamble"]},
+            "rig":["crypsis"],
+            "servers":[{"id":"remote1","root":["project_atlas"],"ice":vec![json!({"id":"wall_of_static","rezzed":true});layers]}]
+        }));
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.game.runner.points = p.game.goal - 2;
+        p.opponent = List::from(
+            ["wall_of_static", "project_atlas", "hedge_fund"].map(|n| (id(n).unwrap(), 3)),
+        );
+        assert_eq!(
+            inspect(&mut p, Corp, |s| s.defense_at("remote1", 0).1),
+            layers > 1
+        );
+        if layers == 2 {
+            let a = p.step();
+            assert_eq!(a.kind, "ability", "{a:?}");
+            settle(&mut p);
+            assert_eq!(p.game.rig[0].virus, 1);
+            assert!(!inspect(&mut p, Corp, |s| s.defense_at("remote1", 0).1));
+        }
+        let a = p.step();
+        assert_eq!(a.server.as_deref(), Some("remote1"), "{a:?}");
+        settle(&mut p);
+        assert_eq!(p.game.winner, Some(Runner));
+        assert!(p.game.rig.is_empty());
+    }
+}
+
+#[test]
+fn a_last_disposable_break_cannot_be_used_again_on_the_inner_guard() {
+    for power in [0, 1] {
+        let mut p = access_position(json!({
+            "corp":{"hand":["project_atlas"]},
+            "runner":{"credits":8,"hand":["sure_gamble"]},
+            "rig":[{"id":"revolver","counters":{"power":power}}],
+            "servers":[{"id":"hq","ice":vec![json!({"id":"guard","rezzed":true});2]}]
+        }));
+        assert_eq!(
+            inspect(&mut p, Corp, |s| s.defense_at("hq", 0).1),
+            power == 0
+        );
+        if power == 1 {
+            attack(&mut p, "hq");
+            assert_eq!(p.game.runner.points, 2);
+            assert!(p.game.rig.is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_preparatory_click_keeps_the_sole_breaker_for_the_second_prize() {
+    let mut p = access_position(json!({
+        "clicks":3,
+        "runner":{"credits":8,"hand":["sure_gamble","sure_gamble"]},
+        "rig":["crypsis"],
+        "servers":[
+            {"id":"remote1","root":["project_atlas"],"ice":[{"id":"wall_of_static","rezzed":true}]},
+            {"id":"remote2","root":["project_atlas"],"ice":[{"id":"wall_of_static","rezzed":true}]}
+        ]
+    }));
+    for room in ["remote1", "remote2"] {
+        p.game.server_mut(room).unwrap().root[0].runner_seen = true;
+    }
+    p.game.runner.points = p.game.goal - 4;
+    p.opponent =
+        List::from(["wall_of_static", "project_atlas", "hedge_fund"].map(|n| (id(n).unwrap(), 3)));
+    let charge = p.step();
+    assert_eq!(charge.id, id("crypsis").ok(), "{charge:?}");
+    settle(&mut p);
+    assert_eq!(p.game.rig[0].virus, 1);
+    for retained in [true, false] {
+        let a = p.step();
+        assert_eq!(a.kind, "run", "{a:?}");
+        settle(&mut p);
+        assert_eq!(!p.game.rig.is_empty(), retained);
+        if retained {
+            assert_eq!(p.game.rig[0].virus, 0);
+        }
+    }
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn install_a_fresh_power_balance_only_if_the_old_copy_cannot_close() {
+    for power in [0, 6] {
+        let mut p = access_position(json!({
+            "clicks":2, "runner":{"credits":8,"hand":["revolver","sure_gamble"]},
+            "rig":[{"id":"revolver","counters":{"power":power}}],
+            "servers":[{"id":"remote1","root":["project_atlas"],
+                "ice":vec![json!({"id":"guard","rezzed":true});2]}]
+        }));
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.game.runner.points = p.game.goal - 2;
+        p.opponent =
+            List::from(["guard", "project_atlas", "hedge_fund"].map(|n| (id(n).unwrap(), 3)));
+        let a = p.step();
+        assert_eq!(a.id == id("revolver").ok(), power == 0, "{a:?}");
+        settle(&mut p);
+        if p.game.winner.is_none() {
+            let a = p.step();
+            assert_eq!(a.server.as_deref(), Some("remote1"), "{a:?}");
+            settle(&mut p);
+        }
+        assert_eq!(p.game.winner, Some(Runner));
+    }
+}

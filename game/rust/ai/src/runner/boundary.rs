@@ -258,3 +258,73 @@ impl Seat<'_> {
             .sum()
     }
 }
+
+fn turn_run(d: &Definition) -> Option<trace7_rules::cards::Run> {
+    let step = d.optional_choice(Event::TurnStarted, Default::default())?;
+    if step.side != trace7_rules::Side::Runner
+        || step.yes.price.credits != 0
+        || step.yes.price.clicks != 0
+        || !step.no.instructions()?.is_empty()
+    {
+        return None;
+    }
+    match step.yes.instructions()? {
+        [Effect::StartRun(r)] if matches!(r.target, trace7_rules::cards::Target::Any) => Some(*r),
+        _ => None,
+    }
+}
+
+impl Seat<'_> {
+    /// Evaluate a free offer using the same destination and account limits
+    /// as the later picker. A temporary scoring opportunity is valid now
+    /// but may be gone before a newly installed resource can start a run.
+    pub(super) fn turn_attack(&self, id: PrintId, install: Option<i64>) -> Option<i64> {
+        let plan = turn_run(definition(id)?)?;
+        let value = self
+            .view
+            .servers
+            .iter()
+            .filter_map(|site| {
+                if install.is_some() && !matches!(site.id.as_str(), "rd" | "hq") {
+                    return None;
+                }
+                let (fee, clicks) = runs::entry_fees(self.view, site, true, false);
+                if self.credits - install.unwrap_or(0) < fee || self.clicks < clicks {
+                    return None;
+                }
+                let (fee, clicks) = if self.view.phase == "action" {
+                    (0, 0)
+                } else {
+                    (fee, clicks)
+                };
+                Some(self.route(
+                    &site.id,
+                    Some(id),
+                    fee,
+                    clicks,
+                    Some(&plan),
+                    Launch::AfterCredits(-install.unwrap_or(0)),
+                ))
+            })
+            .max()
+            .unwrap_or(0);
+        Some(match install {
+            Some(cost) if value > 0 => self.priced((2 * value).min(85), cost),
+            Some(_) => 0,
+            None => value,
+        })
+    }
+
+    pub(crate) fn optional_turn_attack(&self, a: &Offer) -> Option<i64> {
+        let yes = a.answer?;
+        if self.level != ARCHITECT
+            || self.corp()
+            || self.view.run.is_some()
+            || self.view.pending_run.is_some()
+        {
+            return None;
+        }
+        let value = self.turn_attack(self.view.focus.as_ref()?.print()?, None)?;
+        Some(if yes { value } else { 0 })
+    }
+}

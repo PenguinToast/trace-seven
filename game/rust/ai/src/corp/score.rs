@@ -298,6 +298,7 @@ struct Search<'a, 's, 'o> {
     refund: i64,
     fills_room: bool,
     lethal: bool,
+    setup: i64,
     batch: Option<BonusPoints>,
     steps: Vec<Step>,
     best: Option<Line<'a>>,
@@ -362,6 +363,7 @@ impl Search<'_, '_, '_> {
                 let quality = (
                     points.min(self.goal),
                     state.credits + 2 * state.clicks - state.spent - exposure
+                        + self.setup
                         + if state.hq > 0 {
                             self.seat
                                 .tagged_follow_up(self.target, state.credits, state.clicks)
@@ -1438,6 +1440,7 @@ impl Seat<'_> {
             return None;
         }
         let lethal = self.lethal_score(p);
+        let setup = p.id.map_or(0, |id| self.score_setup(id));
         if origin.is_none()
             && !location.fresh()
             && let Some(mut action) = self.offer("score", p)
@@ -1481,7 +1484,13 @@ impl Seat<'_> {
                 sequence: vec![action],
                 #[cfg(test)]
                 reward: None,
-                quality: (points, bank.credits + 2 * bank.clicks, 0, bank.clicks, 0),
+                quality: (
+                    points,
+                    bank.credits + 2 * bank.clicks + setup,
+                    0,
+                    bank.clicks,
+                    0,
+                ),
             };
             if let Some(frontier) = frontier {
                 frontier.offer(&ready);
@@ -1589,30 +1598,18 @@ impl Seat<'_> {
             && !lethal
             && !near_win(me, points)
             && pattern.is_none()
-            && let Some(index) = self
-                .view
-                .offers
-                .iter()
-                .position(|a| a.kind == "credit")
-                .and_then(|i| self.fund_corp_action(i))
+            && let Some(index) = self.closing_transaction(delivered.scored(p.id?, 0).credits)
         {
             let a = &self.view.offers[index];
             let price = cost(a);
-            if legal(a)
-                && a.kind == "play"
-                && printed(a).is_some_and(|c| !c.has_subtype("terminal"))
-                && rules(a).is_some_and(|d| d.pay_extra.is_empty())
-                && price > delivered.scored(p.id?, 0).credits
-            {
-                steps.push(Step {
-                    index: Some(index),
-                    category: ActionType::Operation,
-                    movement: Move::Cash(self.cash_gain(a) + price),
-                    price,
-                    clicks: 1,
-                    copies: 1,
-                });
-            }
+            steps.push(Step {
+                index: Some(index),
+                category: ActionType::Operation,
+                movement: Move::Cash(self.cash_gain(a) + price),
+                price,
+                clicks: 1,
+                copies: 1,
+            });
         }
         if !funded {
             for (i, a) in self.view.offers.iter().enumerate() {
@@ -1703,6 +1700,7 @@ impl Seat<'_> {
             goal: me.goal - me.points,
             refund: delivered.refund,
             lethal,
+            setup,
             batch: BonusPoints::new(self.view, p),
             steps,
             best: None,

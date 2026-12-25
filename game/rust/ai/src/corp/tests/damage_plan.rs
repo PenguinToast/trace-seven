@@ -798,3 +798,47 @@ fn withdraw_the_missing_cash_before_playing_and_recovering_the_same_hit() {
     );
     assert_eq!(t.game.winner, Some(Corp));
 }
+
+#[test]
+fn a_new_score_observer_discounts_the_second_score_and_fires_twice() {
+    for grip in [1, 2] {
+        let mut t = setup(1, 0, grip, &[], 1);
+        t.identity("haas_bioroid_precision_design");
+        let plain = t.put("priority_requisition", "new");
+        let discount = t.put("ontological_dependence", "new");
+        let salvo = t.put("salvo_testing", "new");
+        for (uid, n) in [(plain, 4), (discount, 3), (salvo, 4)] {
+            t.game.piece_mut(uid).unwrap().advancement = n;
+        }
+        assert_eq!(t.pick().card, t.handle(salvo));
+        drive(&mut t);
+        assert!(t.scored(salvo) && t.scored(discount));
+        assert_eq!(t.game.winner == Some(Corp), grip == 1);
+    }
+}
+
+#[test]
+fn score_observers_include_each_scored_copy_and_the_incoming_agenda() {
+    let mut t = setup(1, 0, 1, &[], 1);
+    t.identity("haas_bioroid_precision_design");
+    let first = t.copy("salvo_testing");
+    t.game.corp.scored.push(first);
+    let next = t.put("salvo_testing", "new");
+    t.game.piece_mut(next).unwrap().advancement = 4;
+    let mut v = t.observe();
+    let lethal = |v: &trace7_rules::observation::Observation| {
+        let seat = Seat::new(v, &t.memory, t.context());
+        seat.lethal_score(
+            &v.servers
+                .iter()
+                .find(|s| s.id == t.site(next))
+                .unwrap()
+                .root[0],
+        )
+    };
+    assert!(lethal(&v));
+    v.corp.scored[0].suppressed = true;
+    assert!(!lethal(&v));
+    drive(&mut t);
+    assert_eq!(t.game.winner, Some(Corp));
+}

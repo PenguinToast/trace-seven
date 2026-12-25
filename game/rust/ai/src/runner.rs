@@ -4,6 +4,7 @@ mod access;
 pub(crate) mod access_trace;
 mod allocation;
 mod alternatives;
+mod retention;
 mod selection;
 pub(crate) use allocation::{Bank, manual_answer, reduction};
 pub(crate) use selection::RunnerChoice;
@@ -122,6 +123,7 @@ pub(crate) use planning::heap::HeapInstall;
 mod preparation;
 mod pressure;
 mod raid_choices;
+mod receipts;
 mod rig;
 mod routes;
 pub(crate) use routes::printed_break;
@@ -168,6 +170,7 @@ pub(crate) struct BreakCost {
     pub(crate) ordinary: i64,
     power: i64,
     virus: i64,
+    retire: bool,
     pub(crate) grip: i64,
     /// Consumes this copy’s once-per-turn subtype change.
     subtype: bool,
@@ -330,7 +333,8 @@ impl Seat<'_> {
             return Some(index);
         }
         if let Some(i) = self
-            .prepare_break()
+            .retain_breaker()
+            .or_else(|| self.prepare_break())
             .or_else(|| self.selective_break())
             .or_else(|| self.selective_pump())
             .or_else(|| self.choose_boost())
@@ -450,6 +454,7 @@ impl Seat<'_> {
         rows: usize,
     ) -> Option<BreakCost> {
         self.break_cost(tool, ice, strength, rows, EarlierBreaks::default())
+            .map(|price| price.settled(tool))
             .filter(|price| {
                 price.power <= tool.counters.power && price.virus <= tool.counters.virus
             })
@@ -474,6 +479,7 @@ impl Seat<'_> {
             },
             grip,
         )?;
+        let quote = quote.settled(tool);
         (quote.power <= tool.counters.power && quote.virus <= tool.counters.virus)
             .then_some((quote.credits, quote.grip))
     }
@@ -1298,6 +1304,7 @@ impl Seat<'_> {
         use trace7_rules::cards::selection::Instead;
         match via.and_then(definition).and_then(|d| d.run_notes.instead) {
             Some(Instead::TrashTopRd(_)) => self.view.corp.deck > 0,
+            Some(Instead::HeapProgram) if self.level == ARCHITECT => false,
             Some(Instead::PayForTagAccess) | None => false,
             Some(_) => true,
         }
@@ -1372,6 +1379,7 @@ impl Seat<'_> {
     ) -> Option<Approach> {
         if let Some(result) = result.as_deref_mut() {
             result.spent.clear();
+            result.installed = None;
         }
         let remote = !matches!(site, "hq" | "rd" | "archives");
         let mut held = if self.level == ARCHITECT {
@@ -1843,7 +1851,7 @@ impl Seat<'_> {
             if let Some((uid, fee, tags)) = destruction {
                 if let Some(result) = result.as_deref_mut() {
                     if let Some(plan) = allocation.as_ref().filter(|_| allocated.is_some()) {
-                        plan.commit(ice, &mut result.spent);
+                        plan.commit(ice, self, install, result);
                     } else {
                         result.spent.push(uid.to_owned());
                     }
@@ -2000,7 +2008,7 @@ impl Seat<'_> {
                     unbroken = false;
                     if let Some(payment) = payment {
                         if let (Some(result), Some(plan)) = (result.as_deref_mut(), &allocation) {
-                            plan.commit(ice, &mut result.spent);
+                            plan.commit(ice, self, install, result);
                         }
                         entry.clicks -= payment.clicks;
                         if entry.clicks < 0 {
@@ -2115,7 +2123,9 @@ impl Seat<'_> {
         if let Some(result) = result {
             result.tags = projected_tags - self.view.runner.tags;
             if let Some(route) = emergency {
-                result.installed = route.commit(&mut result.spent);
+                if let Some(tool) = route.commit(&mut result.spent) {
+                    result.installed = Some(tool);
+                }
             }
         }
         let traces = traces.flatten();
@@ -2286,6 +2296,26 @@ impl Seat<'_> {
         launch: Launch<'_>,
         result: Option<&mut Option<alternatives::Arrival>>,
     ) -> i64 {
+        // Only breakers are disabled by this run instruction. Keep
+        // other installed programs and their access bonuses available.
+        if via.is_some_and(|id| {
+            trace7_rules::cards::effects(id, trace7_rules::Event::OwnRunStarted)
+                .any(|e| matches!(e, Effect::DisablePrograms))
+        }) {
+            let disabled: Vec<_> = self
+                .rig()
+                .filter(|p| {
+                    printed(p).is_some_and(|c| c.kind == Kind::Program)
+                        && rules(p).is_some_and(|d| d.breaker.is_some())
+                })
+                .map(|p| p.uid.as_str())
+                .collect();
+            if !disabled.is_empty() {
+                return self.with_rig(self.balances(), &disabled, None, |next| {
+                    next.quote_route(name, via, fee, clicks, plan, launch, result)
+                });
+            }
+        }
         // Pay and traverse the entry server. A changed success target
         // uses that root's reactions, a replacement breach does not.
         let alternate = via
@@ -2498,6 +2528,13 @@ impl Seat<'_> {
                 )
             })
         else {
+            if self.level == ARCHITECT
+                && let Some(entry) = entry
+            {
+                return self
+                    .stopped_receipt(target, entry, budget, grip, fee + toll.credits, result)
+                    .unwrap_or(0);
+            }
             return 0;
         };
         // A root can deny success after the last ice but before any
@@ -2767,7 +2804,16 @@ impl Seat<'_> {
                 },
             )
         });
-        if forecast_access && self.level == ARCHITECT {
+        let payout = (forecast_access
+            && succeeds
+            && !self.replaces_access(via)
+            && self.breach_reward(&breach.id).is_none())
+        .then(|| self.optional_receipt(breach, success_source, arrival.cash, value, false))
+        .flatten();
+        if let Some(receipt) = &payout {
+            value = receipt.value;
+        }
+        if forecast_access && self.level == ARCHITECT && payout.is_none() {
             value += self.removal_breach(breach, quota, via, after.clicks, sample);
         }
         if let Some(recovery) =
@@ -2966,7 +3012,7 @@ impl Seat<'_> {
                 .max(0);
         }
         let mut priced_ice = None;
-        if sabotage.is_some() {
+        if sabotage.is_some() || payout.is_some() {
             value -= approach_tax;
         } else if forecast_access {
             if self.level == ARCHITECT
@@ -3384,7 +3430,7 @@ impl Seat<'_> {
         };
         // Allow one credit for the event card. Stopping the run risks
         // its access value, but leaves this unconditional payout intact.
-        let payout = 100 * (end_income - 1).max(0);
+        let exit_income_bid = 100 * (end_income - 1).max(0);
         if after.pending_install {
             value = value.min(1000);
         }
@@ -3415,6 +3461,8 @@ impl Seat<'_> {
         } else {
             0
         };
+        let receipt = receipt + payout.as_ref().map_or(0, |r| r.value);
+        let mut recovery = 0;
         let mut stopped = priced_ice.map_or(0., |reach| 1. - reach);
         if self.opponent.is_some()
             && (priced_ice.is_none() || per_pass > 0)
@@ -3422,16 +3470,18 @@ impl Seat<'_> {
             && !clear
             && let Some(entry) = entry
             && plan
-                .is_some_and(|p| p.rez_tax == 0 && !p.add_printed_rez && p.ice_rez_limit != Some(0))
+                .is_none_or(|p| p.rez_tax == 0 && !p.add_printed_rez && p.ice_rez_limit != Some(0))
             && via
                 .and_then(definition)
-                .is_some_and(|d| d.run_notes.bypasses.is_empty())
+                .is_none_or(|d| d.run_notes.bypasses.is_empty())
         {
             let spent = if self.practice { spend } else { 0 };
             let paid = if self.practice { approach_tax } else { 0 };
             let remaining = (after.credits - (cash - spent)).max(0);
-            let (chance, expected) = self.event_passage(target, entry, cash + remaining, grip);
+            let (chance, expected, draw_value) =
+                self.event_passage(target, entry, cash + remaining, grip);
             passed = expected;
+            recovery = draw_value;
             // The remote forecast already charged for lost access.
             // On centrals keep both the click returned on play and
             // the pressure from inducing the Corp to buy a layer.
@@ -3451,28 +3501,34 @@ impl Seat<'_> {
         }
         // A certain income attack may complete the very same funding
         // plan as banking, with time left to play the transaction.
-        let income = end_income + plan.map_or(0, |p| i64::from(p.gain_after_success));
+        let income = end_income
+            + plan.map_or(0, |p| i64::from(p.gain_after_success))
+            + payout.as_ref().map_or(0, |r| r.cash());
         let tempo = if (receipt > 0 || end_income > 0)
             && succeeds
             && after.discard_stop == 0.
             && swing.tags == 0
             && stopped == 0.
             && after.risk == 0
-            && breach.root.is_empty()
+            && (breach.root.is_empty() || payout.is_some() && breach.root.iter().all(|p| p.rezzed))
             && hit.cards == 0
             && !after.pending_install
         {
-            self.funding_tempo(arrival.cash + income, after.clicks)
+            self.funding_premium(arrival.cash + income, after.clicks)
         } else {
             0
         };
-        let grade = net + payout + extra - risk - credit_price * fee - exit_cost + 100 * tempo;
+        let grade =
+            net + exit_income_bid + recovery + extra - risk - credit_price * fee - exit_cost
+                + tempo;
         if let Some(result) = result {
             let access = !without_access
+                && payout.is_none()
                 && !self.replaces_access(via)
                 && self.breach_reward(&breach.id).is_none();
             let traversal = traversal.unwrap_or_default();
             *result = Some(alternatives::Arrival {
+                replacement: payout.map(|r| r.change(self, breach)),
                 // Conservatively charge the quoted approach even when
                 // stopped further out. No breach toll, successful-run
                 // receipt, draw, or repayment is available on this path.

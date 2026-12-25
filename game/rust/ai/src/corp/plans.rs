@@ -398,6 +398,13 @@ impl Seat<'_> {
                 false,
             );
         }
-        plans.best()
+        let first = plans.best()?;
+        if score.is_none()
+            && !exposed
+            && let Some(income) = self.earn_before_first_counter(first)
+        {
+            return Some(income);
+        }
+        Some(first)
     }
 }

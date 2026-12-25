@@ -336,6 +336,18 @@ impl Seat<'_> {
         if attack.affordable(public, 0, 0, attack.grip) {
             return 1.;
         }
+        if self.charged_reply(
+            change.layers(room).count(),
+            attack.spare,
+            |ready, clicks| {
+                let wall =
+                    ready.defense_for_attack(room, rez, change, Tools::Current, saved, launch);
+                let installs = (attack.installs - i64::from(attack.install_during_run)).max(0);
+                attack.affordable(wall, clicks + installs, 0, attack.grip)
+            },
+        ) {
+            return 1.;
+        }
         let mut answers = answers::Answers::new(self, list, room, change, rez, prior.event);
         if answers.consider(&attack, public, 0, None) {
             return 1.;

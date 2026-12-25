@@ -536,6 +536,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn choice(&self, a: &Offer) -> Option<i64> {
+        if let Some(value) = self.optional_turn_attack(a) {
+            return Some(value);
+        }
         // The event or ability already committed its activation cost.
         // Compare paying the remaining toll against ending the attempt.
         if !self.corp()

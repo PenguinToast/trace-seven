@@ -167,6 +167,77 @@ impl Seat<'_> {
         Some((start, self.protection_price(room, change)))
     }
 
+    /// If advancing now cannot make next turn's score, the same late
+    /// score can start by banking a credit. Keep the advancement
+    /// off the board and the ice funded across the longer attack window.
+    pub(in crate::corp) fn earn_before_first_counter(&self, index: usize) -> Option<usize> {
+        let v = self.view;
+        let a = &v.offers[index];
+        if self.opponent.is_none()
+            || a.kind != "advance"
+            || !agenda(a)
+            || cost(a) != 1
+            || action_clicks(a) != 1
+            || v.corp.deck < 2
+            || self.bank().refund != 0
+            || v.corp.distinct_actions.is_some()
+        {
+            return None;
+        }
+        let (site, target) = v
+            .servers
+            .iter()
+            .find_map(|s| Some((s, s.root.iter().find(|p| Some(&p.uid) == a.card.as_ref())?)))?;
+        let text = rules(target)?;
+        let need = left(target);
+        if target.rezzed
+            || target.cannot_score
+            || !schedule::regular(target)
+            || target.orientation == Some(trace7_rules::observation::Orientation::Faceup)
+            || text.advancement_income().is_some()
+            || self.steal_taxes(site).advancement != 0
+            || self.delayed_advances() > 0
+            || self.advance_for_followup(target).is_some()
+            || self.hand.iter().filter_map(rules).any(|d| {
+                free_placement(d).is_some()
+                    || d.ai.iter().any(|h| matches!(h, Hint::Scoring(_)))
+                    || self.operation_clicks(d).is_some_and(|n| n > 1)
+            })
+            || v.servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .any(|p| score::LocalPlacement::next_turn(p).is_some())
+        {
+            return None;
+        }
+        let clicks = self.clicks + 3;
+        let bank = self
+            .corp_reply_at(self.credits, clicks, 1)
+            .bank(clicks - need);
+        let delayed = need > clicks || bank < need;
+        // Do not assume a probe will consume this reserve. Waiting
+        // for it only helps if today's advance would open the score.
+        if !delayed {
+            let rez = self.protection_price(site, defense::Layer::Current);
+            if bank >= need + rez {
+                return None;
+            }
+            let early = (need - 3).max(1);
+            let earn = |n| self.corp_reply_at(self.credits, self.clicks, 0).bank(n);
+            let face = earn(self.clicks - early) - early;
+            if self.reveal_risk(site, defense::Layer::Current, face.max(0), 0, target)
+                <= self.reveal_risk(site, defense::Layer::Current, earn(self.clicks), 0, target)
+            {
+                return None;
+            }
+        }
+        let wage = v
+            .offers
+            .iter()
+            .position(|b| b.kind == "credit" && legal(b))?;
+        Some(self.fund_corp_action(wage).unwrap_or(wage))
+    }
+
     pub(super) fn protection_price(&self, room: &Server, change: Layer<'_>) -> i64 {
         let cap = change
             .layers(room)

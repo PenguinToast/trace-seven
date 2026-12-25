@@ -1405,7 +1405,7 @@ impl Seat<'_> {
             .map(|(score, _)| score)
     }
 
-    fn discounted_quote(
+    pub(super) fn discounted_quote(
         &self,
         id: PrintId,
         discount: i16,

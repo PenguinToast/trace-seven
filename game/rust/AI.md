@@ -676,6 +676,23 @@ outcomes. Both seats check whether breaking a row forfeits access when
 forecasting an ordinary remote breach. A public success blocker can
 suppress a payout without suppressing the breach. Forecast end-of-run
 money separately from the money available during access.
+[Breach replacements](ai/src/runner/receipts.rs) compete with access.
+Price a hosted withdrawal or a program recovered from the heap in
+the position after passage. Count the replacement on the successful
+branch only, then compare the actual offers again at the breach.
+A first subroutine that unconditionally ends the run may guarantee a
+draw on a stopped run if the initiating event pays for resolved rows.
+Do not fund that outcome from rows after the stop.
+
+[Breaker retention](ai/src/runner/retention.rs) distinguishes payment
+to break from payment to keep the breaker. Charge before departure
+when later encounters require it. A disposable activation can open
+one last layer. Both seats track that use on the route. Future runs
+currently carry forward an exact spent balance for only one breaker.
+Inspect the typed steps of optional triggers for retention, free
+turn-start runs and on-score damage. A free run that prohibits paid
+abilities has a different set of routes from an ordinary run.
+
 [Paid accesses](ai/src/runner/cross_access.rs) use the rules' account
 eligibility, suggested payment and public pile size. The launch estimate
 prices one purchase. The actual menu rechecks remaining accesses and

@@ -17,6 +17,7 @@ pub(super) struct Traversal {
 }
 
 pub(super) struct Arrival {
+    pub replacement: Option<receipts::Change>,
     pub spent: Vec<String>,
     pub installed: Option<Box<Seen>>,
     pub wallet: Wallet,
@@ -265,108 +266,123 @@ impl Seat<'_> {
         if a.kind == "play" {
             consumed.extend(a.card.as_deref());
         }
-        self.with_rig(
-            visit.wallet,
-            &consumed,
-            visit.installed.as_deref(),
-            |next| {
-                let r = &self.view.runner;
-                let mut win = false;
-                let mut claimed = None;
-                let mut threat = r.points.max(self.view.corp.points);
-                let exposed = self.exposed_to_response() || visit.succeeds;
-                let mut after = visit.wallet;
-                let entry_tags = i64::from(a.run_start().is_some_and(|s| s.takes_tag()));
-                after.tags += entry_tags;
-                let drawn = visit.drawn;
-                // The same attack can still win this turn after a draw.
-                // Without one it exposes a lethal card before the steal.
-                // Only compare when the alternative removes the danger.
-                let cover = self
-                    .available_draws(after.clicks)
-                    .min((r.deck - drawn).max(0))
-                    .min(r.draw_limit.map_or(i64::MAX, |n| (n as i64 - drawn).max(0)));
-                if visit.access.is_some()
-                    && after.clicks > 0
-                    && !self.flatline_blocked()
-                    && cover > 0
-                    && self.central_loss(&visit.site, after.grip, after.corp, false)
-                        == Some(danger::Danger::Access)
-                    && self
-                        .central_loss(&visit.site, after.grip + cover, after.corp, false)
-                        .is_none()
-                {
-                    value = value.loss(true);
+        let prior_count = consumed.len();
+        let mut installed = visit.installed.as_deref();
+        match &visit.replacement {
+            Some(receipts::Change::Spent(copy)) => consumed.push(copy),
+            Some(receipts::Change::Installed(tool)) if installed.is_none() => {
+                installed = Some(tool)
+            }
+            _ => {}
+        }
+        self.with_rig(visit.wallet, &consumed, installed, |next| {
+            let r = &self.view.runner;
+            let mut win = false;
+            let mut claimed = None;
+            let mut threat = r.points.max(self.view.corp.points);
+            let exposed = self.exposed_to_response() || visit.succeeds;
+            let mut after = visit.wallet;
+            let entry_tags = i64::from(a.run_start().is_some_and(|s| s.takes_tag()));
+            after.tags += entry_tags;
+            let drawn = visit.drawn;
+            // The same attack can still win this turn after a draw.
+            // Without one it exposes a lethal card before the steal.
+            // Only compare when the alternative removes the danger.
+            let cover = self
+                .available_draws(after.clicks)
+                .min((r.deck - drawn).max(0))
+                .min(r.draw_limit.map_or(i64::MAX, |n| (n as i64 - drawn).max(0)));
+            if visit.access.is_some()
+                && after.clicks > 0
+                && !self.flatline_blocked()
+                && cover > 0
+                && self.central_loss(&visit.site, after.grip, after.corp, false)
+                    == Some(danger::Danger::Access)
+                && self
+                    .central_loss(&visit.site, after.grip + cover, after.corp, false)
+                    .is_none()
+            {
+                value = value.loss(true);
+            }
+            let reachable = self.installation_finish(self.server(&visit.site), a.id) != Some(false);
+            let mut removes_objective = reachable && visit.access.is_some();
+            if reachable && let Some((breach, tags)) = next.public_steals(a, visit) {
+                after.cash = breach.funds.cash;
+                after.clicks = breach.clicks;
+                after.grip = breach.funds.cards;
+                // Access penalties fire even when the agenda is left.
+                // The breach already paid the faceup damage in cards.
+                let added = tags + self.faceup_tags(self.server(&visit.site));
+                after.tags += added;
+                // Exposure has an economic price even without a
+                // registered finisher. Don't invent a lethal operation.
+                if added > 0 && after.clicks + visit.refund == 0 {
+                    value = value.contest(-self.tag_price(
+                        after.cash + visit.income,
+                        0,
+                        after.grip,
+                        added,
+                    ));
                 }
-                let reachable =
-                    self.installation_finish(self.server(&visit.site), a.id) != Some(false);
-                let mut removes_objective = reachable && visit.access.is_some();
-                if reachable && let Some((breach, tags)) = next.public_steals(a, visit) {
-                    after.cash = breach.funds.cash;
-                    after.clicks = breach.clicks;
-                    after.grip = breach.funds.cards;
-                    // Access penalties fire even when the agenda is left.
-                    // The breach already paid the faceup damage in cards.
-                    let added = tags + self.faceup_tags(self.server(&visit.site));
-                    after.tags += added;
-                    // Exposure has an economic price even without a
-                    // registered finisher. Don't invent a lethal operation.
-                    if added > 0 && after.clicks + visit.refund == 0 {
-                        value = value.contest(-self.tag_price(
-                            after.cash + visit.income,
-                            0,
-                            after.grip,
-                            added,
-                        ));
-                    }
-                    claimed = Some((breach.points, breach.taken));
-                    threat = threat.max(breach.points);
-                    removes_objective = breach.taken > 0;
-                    win = visit.certain && breach.points >= r.goal;
-                }
-                after.cash += visit.income;
-                after.clicks += visit.refund;
-                after.grip -= routes::exit_damage(a.id).against(self, after.grip).cards;
-                let except = removes_objective.then_some(visit.site.as_str());
-                let prior = if uses_bid {
-                    visit.contest_cost as f64 / 100.
-                } else {
-                    0.
+                claimed = Some((breach.points, breach.taken));
+                threat = threat.max(breach.points);
+                removes_objective = breach.taken > 0;
+                win = visit.certain && breach.points >= r.goal;
+            }
+            after.cash += visit.income;
+            after.clicks += visit.refund;
+            after.grip -= routes::exit_damage(a.id).against(self, after.grip).cards;
+            let except = removes_objective.then_some(visit.site.as_str());
+            let prior = if uses_bid {
+                visit.contest_cost as f64 / 100.
+            } else {
+                0.
+            };
+            let race = self.contest_delta(next, after, except);
+            let loss = after.grip < 0
+                || next.concedes_known_score(after, except)
+                || !next.reply_reachable(after, drawn, 0, exposed, threat, setup_draw > 0);
+            let finish = claimed.and_then(|(points, taken)| {
+                let intact = a.kind == "run"
+                    && visit.site.starts_with("remote")
+                    && visit.installed.is_none()
+                    && visit.spent.is_empty();
+                next.known_finish(after, points, Some((a, &visit.site, taken)), intact)
+            });
+            let mut options = self.portfolio_delta(
+                next,
+                after,
+                drawn,
+                Some((visit, claimed.is_some_and(|(_, n)| n > 0))),
+                race,
+            );
+            // A contingent receipt only replenishes the bank on
+            // success. Price each wallet separately: average cash
+            // could buy a theft that neither real branch can make.
+            if let Some((chance, mut stopped)) = visit.stopped {
+                stopped.tags += entry_tags;
+                let remaining = |rig: &Seat<'_>| {
+                    let missed = self.contest_delta(rig, stopped, None);
+                    self.portfolio_delta(rig, stopped, setup_draw, None, missed)
                 };
-                let race = self.contest_delta(next, after, except);
-                let loss = after.grip < 0
-                    || next.concedes_known_score(after, except)
-                    || !next.reply_reachable(after, drawn, 0, exposed, threat, setup_draw > 0);
-                let finish = claimed.and_then(|(points, taken)| {
-                    let intact = a.kind == "run"
-                        && visit.site.starts_with("remote")
-                        && visit.installed.is_none()
-                        && visit.spent.is_empty();
-                    next.known_finish(after, points, Some((a, &visit.site, taken)), intact)
-                });
-                let mut options = self.portfolio_delta(
-                    next,
-                    after,
-                    drawn,
-                    Some((visit, claimed.is_some_and(|(_, n)| n > 0))),
-                    race,
-                );
-                // A contingent receipt only replenishes the bank on
-                // success. Price each wallet separately: average cash
-                // could buy a theft that neither real branch can make.
-                if let Some((chance, mut stopped)) = visit.stopped {
-                    stopped.tags += entry_tags;
-                    let missed = self.contest_delta(next, stopped, None);
-                    let backup = self.portfolio_delta(next, stopped, setup_draw, None, missed);
-                    options += chance * (backup - options);
-                }
-                value
-                    .win(win)
-                    .loss(loss)
-                    .contest(prior + options)
-                    .follow(finish)
-            },
-        )
+                let backup = if visit.replacement.is_some() {
+                    self.with_rig(
+                        stopped,
+                        &consumed[..prior_count],
+                        visit.installed.as_deref(),
+                        remaining,
+                    )
+                } else {
+                    remaining(next)
+                };
+                options += chance * (backup - options);
+            }
+            value
+                .win(win)
+                .loss(loss)
+                .contest(prior + options)
+                .follow(finish)
+        })
     }
 
     /// Saving for damage is not a defense against a winning score.

@@ -125,15 +125,17 @@ impl Seat<'_> {
         entry: routes::Entry<'_>,
         bank: i64,
         grip: i64,
-    ) -> (f64, f64) {
+    ) -> (f64, f64, i64) {
         let unknown = |p: &Seen| !p.rezzed && p.print().is_none();
         if !site.ice.iter().any(unknown) {
-            return (0., site.ice.len() as f64);
+            return (0., site.ice.len() as f64, 0);
         }
         let route = super::passage::Route::launch(self, site, None);
         let pool = self.available_guards();
         let total: u32 = pool.values().copied().map(u32::from).sum();
         let bypass = self.automatic_bypass(entry.event);
+        let draw = self.stop_draw(entry.event);
+        let mut recovery = 0.;
         let (mut reach, mut passed) = (1., 0.);
         for (i, layer) in site.ice.iter().rev().enumerate() {
             if unknown(layer) {
@@ -166,13 +168,20 @@ impl Seat<'_> {
                         0,
                         Some(entry),
                     );
+                    if draw > 0 && passage.is_none() && super::receipts::clean_stop(&ice) {
+                        recovery += reach * f64::from(copies) / f64::from(total.max(1));
+                    }
                     closed += f64::from(copies) * passage.map_or(1., |p| p.discard_stop);
                 }
                 reach *= 1. - closed / f64::from(total.max(1));
             }
             passed += reach;
         }
-        (1. - reach, passed)
+        (
+            1. - reach,
+            passed,
+            (recovery * 100. * self.grip_price(grip, draw)).round() as i64,
+        )
     }
 
     /// A tool can open a server but arrive too late for its current

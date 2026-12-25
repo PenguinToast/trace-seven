@@ -93,7 +93,7 @@ pub(super) struct Proposal {
 }
 
 impl Proposals {
-    fn retain(&mut self, proposal: Proposal) {
+    pub(super) fn retain(&mut self, proposal: Proposal) {
         if let Some(prior) = self.0.iter_mut().find(|p| p.first == proposal.first) {
             if (proposal.value, &proposal.parameter) > (prior.value, &prior.parameter) {
                 *prior = proposal;
@@ -616,7 +616,21 @@ impl Seat<'_> {
                     || p.id.and_then(|id| self.declaration(id)).is_some()
                     || self.level == ARCHITECT && self.pays_known_sacrifice(p, print.kind)
                 {
-                    if self.installed(&print.id) || !allow_swap && self.needs_release(a, print) {
+                    // A fresh copy may restore counters spent on an
+                    // earlier attack. Admit it to the route comparison,
+                    // without assigning value to a redundant install.
+                    if self.installed(&print.id)
+                        && !(self.level == ARCHITECT
+                            && !print.unique
+                            && d.breaker
+                                .is_some_and(|b| matches!(b.payment, BreakPayment::Power(_)))
+                            && d.install_power().is_some_and(|n| {
+                                self.rig()
+                                    .filter(|q| q.id == p.id)
+                                    .all(|q| q.counters.power < i64::from(n))
+                            }))
+                        || !allow_swap && self.needs_release(a, print)
+                    {
                         return None;
                     }
                     step.income = -self.install_debit(a, p.print()?);

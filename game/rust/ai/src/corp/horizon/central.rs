@@ -64,6 +64,7 @@ impl Seat<'_> {
                 .len()
                 .checked_sub(removed + usize::from(installed.is_some()))?
                 + later;
+            let size = self.reply_hq_size(size);
             let mass = width.min(size) as f64 / size.max(1) as f64;
             share = mass;
             for id in self

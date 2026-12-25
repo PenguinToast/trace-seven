@@ -807,7 +807,8 @@ impl Seat<'_> {
                 // Do not spend a single-use program or the same finite
                 // supply of counters on both halves of the line.
                 rules(*p).and_then(|d| d.breaker).is_some_and(|b| {
-                    !b.trash_after_run
+                    retention::Ending::of(p) == retention::Ending::Keep
+                        && !b.trash_after_run
                         && b.pump.counter().is_none()
                         && matches!(
                             b.payment,

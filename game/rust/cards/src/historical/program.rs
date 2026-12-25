@@ -1913,31 +1913,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 stores: Some("virus"),
                 ..Offer::new(Key("Place 1 virus counter here."))
             })],
-            triggers: &[when(Event::EncounterEndedAfterBreak, |p| {
-                if p.viruses == 0 {
-                    return Decision::Apply(|g| g.trash_source());
-                }
-                Decision::Choose(Choice {
-                    side: Side::Runner,
-                    prompt: Prompt::Source,
-                    yes: Branch::new(
-                        SelectionLabel::Mode {
-                            id: "virus",
-                            label: Key("Spend virus counter"),
-                            terms: None,
-                        },
-                        |g| g.change_virus(-1),
-                    ),
-                    no: Branch::new(
-                        SelectionLabel::Mode {
-                            id: "trash",
-                            label: Source("Trash {0}"),
-                            terms: None,
-                        },
-                        |g| g.trash_source(),
-                    ),
-                })
-            })],
+            triggers: &[crate::Trigger::retain_for_virus()],
             ..Definition::EMPTY
         },
     ),

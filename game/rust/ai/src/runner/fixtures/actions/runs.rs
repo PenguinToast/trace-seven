@@ -929,3 +929,91 @@ fn choose_the_income_run_using_the_defense_the_corp_can_buy() {
         assert_eq!(p.game.runner.credits, 9);
     }
 }
+
+#[test]
+fn buy_a_remote_payout_only_with_a_run_that_can_collect_it() {
+    let mut p = access_position(json!({
+        "clicks":3,
+        "runner":{"credits":2, "hand":["bank_job","sure_gamble","sure_gamble","sure_gamble"]},
+        "corp":{"credits":0,"hand":[]},
+        "servers":[{"id":"remote1","root":[{"id":"pad_campaign","rezzed":true}]}]
+    }));
+    let act = p.step();
+    assert_eq!(act.id, id("bank_job").ok(), "{act:?}");
+    settle(&mut p);
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 9);
+    assert_eq!(p.step().id, id("sure_gamble").ok());
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 13);
+}
+
+#[test]
+fn a_live_remote_prize_is_worth_more_than_an_optional_withdrawal() {
+    let mut p = access_position(json!({
+        "clicks":1, "runner":{"credits":4},"rig":[{"id":"bank_job","counters":{"credit":8}}],
+        "corp":{"credits":0,"hand":[]},
+        "servers":[{"id":"remote1","root":[{"id":"oaktown_renovation","rezzed":true,"counters":{"advancement":3}}]}]
+    }));
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+}
+
+#[test]
+fn restore_a_missing_breaker_through_archives_and_use_it_this_turn() {
+    let mut p = access_position(json!({
+        "clicks":2, "runner":{"credits":7,"hand":["retrieval_run","diesel","diesel","diesel"],"discard":["corroder"]},
+        "corp":{"hand":[],"credits":1},
+        "servers":[{"id":"remote1","ice":["ice_wall"],"root":[{"id":"oaktown_renovation","rezzed":true,"counters":{"advancement":3}}]}]
+    }));
+    assert_eq!(p.step().id, id("retrieval_run").ok());
+    settle(&mut p);
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+}
+
+#[test]
+fn a_turn_start_run_does_not_have_access_to_disabled_breakers() {
+    use trace7_rules::{Event, Side::Runner, cards::Effect};
+    let mut p = access_position(json!({
+        "clicks":4,"runner":{"credits":9,"hand":["diesel","diesel","diesel"]},
+        "corp":{"hand":["project_atlas"]},
+        "rig":["jak_sinclair","corroder"],
+        "servers":[{"id":"remote1","ice":["ice_wall"],"root":[{"id":"oaktown_renovation","rezzed":true,"counters":{"advancement":3}}]},
+                   {"id":"rd","ice":["ice_wall"]}]
+    }));
+    p.game
+        .ask(
+            Runner,
+            Runner,
+            p.game.rig[0].uid,
+            Effect::Resolve(Event::TurnStarted),
+        )
+        .unwrap();
+    assert_eq!(p.step().answer, Some(true));
+    assert_eq!(p.step().mode.as_deref(), Some("hq"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.clicks, 4);
+    assert_eq!(p.game.runner.points, 2);
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 4);
+}
+
+#[test]
+fn a_stop_can_fund_a_transaction_and_reload_grip_without_a_breach() {
+    let mut p = access_position(json!({
+        "clicks":2,"runner":{"credits":3,"hand":["raindrops_cut_stone","sure_gamble","sure_gamble"],"deck":["diesel","diesel"]},
+        "corp":{"credits":0,"hand":[]},
+        "servers":[{"id":"rd","ice":["ice_wall"]}]
+    }));
+    assert_eq!(p.step().id, id("raindrops_cut_stone").ok());
+    assert_eq!(p.step().mode.as_deref(), Some("rd"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 5);
+    assert_eq!(p.game.runner.hand.len(), 3);
+    assert_eq!(p.step().id, id("sure_gamble").ok());
+}

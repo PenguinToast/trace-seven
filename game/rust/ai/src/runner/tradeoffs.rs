@@ -9,6 +9,19 @@ struct Purchase {
     gain: i64,
 }
 
+impl Purchase {
+    fn credit_bid(&self, bank: i64, time: i64) -> i64 {
+        let deficit = self.cash - bank;
+        if deficit > 0 && deficit + self.clicks <= 4 && self.gain >= 4 {
+            71
+        } else if deficit == 1 && time > self.clicks {
+            56
+        } else {
+            0
+        }
+    }
+}
+
 /// One entry per card in grip. The horizon is the remaining actions plus
 /// one ordinary Runner turn. Hidden ice, future draws and conditional
 /// income are deliberately excluded from positive funding thresholds.
@@ -163,23 +176,18 @@ impl Seat<'_> {
         if self.level != ARCHITECT || self.corp() {
             return 0;
         }
-        let increments = self.options().purchases.iter().map(|p| {
-            let deficit = p.cash - self.credits;
-            if deficit > 0 && deficit + p.clicks <= 4 && p.gain >= 4 {
-                71
-            } else if deficit == 1 && self.clicks > p.clicks {
-                56
-            } else {
-                0
-            }
-        });
+        let increments = self
+            .options()
+            .purchases
+            .iter()
+            .map(|p| p.credit_bid(self.credits, self.clicks));
         increments.max().unwrap_or_default()
     }
 
     /// A solvent transaction needs its *opening* balance as well as a
     /// spare click. Compare a receipt with the other visible ways to
     /// reach that balance, including faster installed withdrawals.
-    pub(super) fn funding_tempo(&self, cash: i64, clicks: i64) -> i64 {
+    pub(super) fn funding_premium(&self, cash: i64, clicks: i64) -> i64 {
         if self.level != ARCHITECT || cash <= self.credits + 1 || clicks <= 0 {
             return 0;
         }
@@ -189,9 +197,16 @@ impl Seat<'_> {
             .iter()
             .filter(|p| p.gain > 0 && clicks >= p.clicks && cash >= p.cash)
             .map(|p| {
-                (used..(p.cash - self.credits).min(4))
+                let saved = (used..(p.cash - self.credits).min(4))
                     .take_while(|&n| self.contest_bank(n) < p.cash)
-                    .count() as i64
+                    .count() as i64;
+                if saved == 0 {
+                    return 0;
+                }
+                // The held play that raises the wage bid also raises
+                // the bid on a faster way to pay for that same play.
+                100 * saved
+                    + 10 * (p.credit_bid(self.credits, self.clicks) - economy::BASIC_CREDIT).max(0)
             })
             .max()
             .unwrap_or(0)

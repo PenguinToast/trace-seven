@@ -359,3 +359,31 @@ fn change_centrals_only_for_accessible_cards_and_a_fully_priced_hand() {
 }
 
 mod joint;
+
+#[test]
+fn a_counter_charge_competes_with_income_before_two_encounters() {
+    let mut t = Office::standard();
+    let outer = t.live("wall_of_static", "new");
+    let name = t.site(outer);
+    t.live("wall_of_static", &name);
+    t.rig("crypsis");
+    let aim = t.add("project_atlas");
+    t.opponent = pool(&[("crypsis", 1)]);
+    for cash in [5, 6] {
+        t.game.runner.credits = cash;
+        let v = t.observe();
+        let seat = crate::Seat::new(&v, &t.memory, t.context());
+        let target = v
+            .hand
+            .iter()
+            .find(|p| Some(&p.uid) == t.handle(aim).as_ref())
+            .unwrap();
+        let risk = seat.contest_risk(
+            seat.server(&name),
+            super::super::defense::Layer::Current,
+            0,
+            target,
+        );
+        assert_eq!(risk, if cash == 6 { 1. } else { 0. });
+    }
+}

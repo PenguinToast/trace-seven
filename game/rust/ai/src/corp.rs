@@ -1580,7 +1580,7 @@ impl Seat<'_> {
             if near_win(&self.view.corp, points) {
                 points_bonus + 14
             } else {
-                points_bonus
+                points_bonus + id.map_or(0, |id| self.score_setup(id))
             }
         };
         let base = if hard {

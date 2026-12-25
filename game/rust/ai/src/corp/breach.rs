@@ -271,7 +271,7 @@ impl Seat<'_> {
             .memory
             .knowledge
             .expected_extra_accesses(self.view, self.opponent, "hq");
-        if hit + extra * agendas as f64 / (self.hand.len() as f64) < 0.5 {
+        if hit + extra * agendas as f64 / (self.reply_hq_size(self.hand.len()) as f64) < 0.5 {
             return false;
         }
         let central = self.guard(hq, funds);
@@ -329,7 +329,7 @@ impl Seat<'_> {
                 prizes.extend(card.id.and_then(|id| prize(id, false)));
             }
         }
-        Exposure::random(size, draws, &prizes, self.needed())
+        Exposure::random(self.reply_hq_size(size), draws, &prizes, self.needed())
     }
 
     pub(super) fn rd_risk(&self, draws: usize) -> Option<(f64, f64)> {
@@ -377,7 +377,12 @@ impl Seat<'_> {
                     .iter()
                     .filter_map(|p| prize(p.id.filter(|&id| payable(id))?, false))
                     .collect();
-                Some(sample(self.hand.len(), draws, &prizes, self.needed()))
+                Some(sample(
+                    self.reply_hq_size(self.hand.len()),
+                    draws,
+                    &prizes,
+                    self.needed(),
+                ))
             }
             _ => {
                 let archives = site.id == "archives";
@@ -708,9 +713,27 @@ impl Seat<'_> {
             .unwrap_or_default()
     }
 
+    /// The Runner sees HQ after the Corp's mandatory discard. A spare
+    /// non-agenda already leaving this hand cannot dilute that breach.
+    /// Bank-based limits and imminent agenda discards require a different
+    /// forecast. A live access always uses the actual visible hand size.
+    pub(super) fn reply_hq_size(&self, proposed: usize) -> usize {
+        let limit = self.view.corp.limit.max(0) as usize;
+        if proposed <= limit
+            || !self.compare_corp_plans()
+            || self.opponent.is_none()
+            || self.bank_hq()
+            || self.hand.iter().filter(agenda).count() >= limit
+        {
+            return proposed;
+        }
+        limit
+    }
+
     /// Share the access stock and without-replacement calculation
     /// with the central breach forecast.
     pub(super) fn hq_share(&self, size: usize, count: usize) -> f64 {
+        let size = self.reply_hq_size(size);
         let tools = tools::Tools::new(self);
         let site = self.server("hq");
         let visits = tools.clicks.min(count);
@@ -730,6 +753,7 @@ impl Seat<'_> {
             .len()
             .saturating_sub(usize::from(removed.is_some()))
             + usize::from(drawn.is_some());
+        let size = self.reply_hq_size(size);
         let mut prizes: Vec<_> = self
             .hand
             .iter()

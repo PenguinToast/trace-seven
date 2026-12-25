@@ -779,10 +779,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::LinkDiscount(1)],
             triggers: &[
-                when(Event::TurnStarted, |_| {
-                    Decision::runner_confirm(Key("Run without using programs?"), |g| {
-                        g.queue(&[Effect::StartRun(crate::Run::ANY)])
-                    })
+                crate::Trigger::optional(Event::TurnStarted, || {
+                    crate::behavior::Choice::runner_steps(
+                        Key("Run without using programs?"),
+                        &[Effect::StartRun(crate::Run::ANY)],
+                    )
                 }),
                 on(Event::OwnRunStarted, Effect::DisablePrograms),
             ],

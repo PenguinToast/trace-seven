@@ -111,7 +111,7 @@ impl Seat<'_> {
             .sum();
         let needed = self.needed().saturating_sub(archives);
         let width = self.installed_accesses("hq") as usize;
-        let size = self.hand.len() - usize::from(removed.is_some());
+        let size = self.reply_hq_size(self.hand.len() - usize::from(removed.is_some()));
         let points = self
             .hand
             .iter()

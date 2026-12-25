@@ -365,3 +365,26 @@ fn take_the_payday_before_a_small_score_if_it_also_finances_a_stop() {
     assert!(t.scored(prize));
     assert!(t.game.corp.credits >= 5 || t.piece(wall).rezzed);
 }
+
+#[test]
+fn a_card_due_to_be_discarded_does_not_dilute_the_next_hq_attack() {
+    let mut t = board();
+    t.add("hedge_fund");
+    let full = hq(&t, &[]);
+    assert!(full.win > 0.);
+    assert!(forecast(&t, "hq", &[], &[], Some("hedge_fund")).win > full.win);
+    t.add("hedge_fund");
+    assert_eq!(hq(&t, &[]), full);
+    assert_eq!(forecast(&t, "hq", &[], &[], Some("hedge_fund")), full);
+}
+
+#[test]
+fn an_income_based_hq_limit_can_still_grow_before_discard() {
+    let mut t = board();
+    t.identity("cerebral_imaging_infinite_frontiers");
+    t.game.corp.credits = 5;
+    t.add("hedge_fund");
+    t.add("hedge_fund");
+    let held = hq(&t, &[]);
+    assert!(forecast(&t, "hq", &[], &[], Some("hedge_fund")).win > held.win);
+}

@@ -821,6 +821,7 @@ enum Body {
 enum TriggerCallback {
     ActivateModifiers,
     Dynamic(behavior::Callback),
+    RetainForVirus(behavior::Callback),
     Ordered(&'static reactions::Reaction, behavior::Callback),
     Ice(ice::Instruction),
     IfTagged(behavior::Handler),
@@ -1021,7 +1022,9 @@ impl Definition {
         let callback = self.binding(event)?;
         Some(move |ctx: &behavior::Context| match callback {
             TriggerCallback::ActivateModifiers => behavior::Decision::Done,
-            TriggerCallback::Dynamic(f) | TriggerCallback::Ordered(_, f) => f(ctx),
+            TriggerCallback::Dynamic(f)
+            | TriggerCallback::RetainForVirus(f)
+            | TriggerCallback::Ordered(_, f) => f(ctx),
             TriggerCallback::IfTagged(f) if ctx.stats.tagged => behavior::Decision::Apply(f),
             TriggerCallback::IfTagged(_) => behavior::Decision::Done,
             TriggerCallback::Optional(choose) => behavior::Decision::Choose(choose()),

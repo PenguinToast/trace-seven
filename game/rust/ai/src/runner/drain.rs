@@ -176,6 +176,9 @@ impl Seat<'_> {
                 return Some(index);
             }
         }
+        if let Some(index) = self.receipt_choice() {
+            return Some(index);
+        }
         let bank = self.view.corp.credits;
         let (drain, take) = match actions.iter().find_map(|a| a.breach).map(|q| q.outcome) {
             Some(Outcome::RandomTrash { .. }) => return self.trash_from_hq(),

@@ -321,7 +321,9 @@ fn another_hq_layer_is_only_urgent_if_it_closes_the_best_winning_turn() {
     use crate::tests::pilot::registered;
     use trace7_rules::id;
     let mut t = Office::standard();
-
+    // All six cards must survive mandatory discard for the two visits
+    // before installation to have the probability below.
+    t.identity("nbn_the_world_is_yours");
     t.opponent = registered("boosted-runner");
     t.game.goal = 7;
     t.game.turn = 7;

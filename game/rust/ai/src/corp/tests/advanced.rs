@@ -600,3 +600,18 @@ fn an_hq_cost_cannot_count_the_agenda_after_install_or_reuse_discarded_tools() {
         assert!(seat.fast_score().is_none(), "{target} {cards:?}");
     }
 }
+
+#[test]
+fn keep_a_long_agenda_hidden_until_advancing_speeds_up_the_score() {
+    for (cash, ask, exposed) in [(2, "credit", 0), (6, "advance", 2)] {
+        let mut t = Office::standard();
+        t.live("vanilla", "new");
+        let room = t.game.servers.last().unwrap().id.clone();
+        let uid = t.put("send_a_message", &room);
+        t.game.corp.credits = cash;
+        t.game.corp.clicks = 2;
+        assert_eq!(t.pick().kind, ask);
+        t.turn(2);
+        assert_eq!(t.game.piece(uid).unwrap().advancement, exposed);
+    }
+}

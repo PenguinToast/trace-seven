@@ -144,10 +144,13 @@ impl Seat<'_> {
             rows,
             EarlierBreaks::default(),
         )?;
-        let keep = !d
-            .triggers
-            .iter()
-            .any(|t| t.on == Event::EncounterEndedAfterBreak);
+        let price = price.settled(tool);
+        let keep = !price.retire
+            && (retention::Ending::of(tool) != retention::Ending::Keep
+                || !d
+                    .triggers
+                    .iter()
+                    .any(|t| t.on == Event::EncounterEndedAfterBreak));
         (price.power <= tool.counters.power
             && price.virus <= tool.counters.virus
             && price.grip == 0)

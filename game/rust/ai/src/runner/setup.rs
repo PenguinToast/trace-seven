@@ -314,6 +314,10 @@ impl Seat<'_> {
         } else if has_hint(|h| matches!(h, Hint::Setup(Setup::GrowingAccess))) {
             75
         } else if d.income_abilities().next().is_some()
+            || matches!(
+                d.alternative_breach,
+                Some(trace7_rules::cards::AlternativeBreach::Payout)
+            )
             || has_hint(|h| matches!(h, Hint::Setup(Setup::SellCounters) | Hint::RunFunding))
         {
             71
@@ -844,6 +848,11 @@ impl Seat<'_> {
         if on_install > 0 && on_install >= self.hand.len() {
             return 0;
         }
+        if self.level == ARCHITECT
+            && let Some(value) = self.turn_attack(id, Some(price))
+        {
+            return value;
+        }
         if let Some(base) = self.tagged_access_setup(d) {
             return self.price_install(base, price, Some(id));
         }
@@ -926,6 +935,11 @@ impl Seat<'_> {
                     0
                 };
             }
+        }
+        if self.level == ARCHITECT
+            && matches!(d.alternative_breach, Some(AlternativeBreach::Payout))
+        {
+            return self.payout_install(id, price);
         }
         if deposit(d).is_some() {
             return 71;

@@ -3,7 +3,36 @@
 //! are separate requirements.
 use super::*;
 
+/// The newly scored copy joins existing observers before the score
+/// triggers resolve. Only promise the free, fixed Corp damage option.
+fn score_observer(id: PrintId) -> Option<(Damage, u16)> {
+    if id.card().kind != Kind::Agenda {
+        return None;
+    }
+    let choice = definition(id)?.optional_choice(Event::AgendaScored, Default::default())?;
+    let [Effect::Damage(kind, amount)] = choice.yes.instructions()? else {
+        return None;
+    };
+    (choice.side.is_corp()
+        && matches!(
+            choice.yes.payment,
+            trace7_rules::cards::behavior::Payment::Ordinary
+        )
+        && choice.yes.price.affordable(0, 0))
+    .then_some((*kind, *amount))
+}
+
 impl Seat<'_> {
+    fn scored_hits(&self) -> impl Iterator<Item = (Damage, u16)> + '_ {
+        self.view
+            .corp
+            .scored
+            .iter()
+            .filter(|p| !p.suppressed)
+            .filter_map(Visible::print)
+            .filter_map(score_observer)
+    }
+
     /// Resolve each score trigger against the same remaining protection.
     /// A psi result can promise only the lesser of its two attacks.
     fn score_triggers(&self, state: &mut Option<Race>, id: PrintId, facts: Facts) {
@@ -71,6 +100,10 @@ impl Seat<'_> {
         }
         if !sacrifice || self.opponent.is_some() {
             self.score_triggers(&mut state, id, facts);
+        }
+        for (kind, n) in self.scored_hits().chain(score_observer(id)) {
+            let hit = self.fixed_hit(kind, n);
+            state.get_or_insert_with(|| self.race()).apply(self, hit);
         }
         let mut least: Option<Strike> = None;
         for p in self.view.servers.iter().flat_map(|s| &s.root) {
@@ -144,6 +177,42 @@ impl Seat<'_> {
 }
 
 impl Seat<'_> {
+    /// Compare persistent score effects at the same point yield.
+    /// Count the first hit and the best reduction on a known follow-up,
+    /// in the same credit and click units as a scoring line. Existing
+    /// observers apply to either choice, so only price the new copy.
+    pub(crate) fn score_setup(&self, id: PrintId) -> i64 {
+        let Some((Damage::Core, amount)) = score_observer(id) else {
+            return 0;
+        };
+        let current = self.agenda_stats(self.view.runner.hand_size);
+        let mut before = current;
+        for (_, n) in self.scored_hits().filter(|(kind, _)| *kind == Damage::Core) {
+            before.core = before.core.saturating_add(n.min(u8::MAX.into()) as u8);
+        }
+        let mut after = before;
+        after.core = before.core.saturating_add(amount.min(u8::MAX.into()) as u8);
+        let savings = self
+            .hand
+            .iter()
+            .chain(self.view.servers.iter().flat_map(|s| &s.root))
+            .filter(|p| !p.cannot_score && p.id != Some(id))
+            .filter_map(|p| {
+                let rule = rules(p)?.requirement?;
+                let reduction = i64::from(rule(before)) - i64::from(rule(after));
+                let print = p.id?;
+                let need = p
+                    .advancement
+                    .unwrap_or_else(|| self.estimated_requirement(print, 0));
+                let needed = need - p.counters.advancement + i64::from(rule(before))
+                    - i64::from(rule(current));
+                Some(reduction.min(needed).max(0))
+            })
+            .max()
+            .unwrap_or_default();
+        2 * i64::from(amount) + 3 * savings
+    }
+
     /// A possible install can be priced by print without identifying a
     /// hidden copy. Prefer the engine's effective requirement when known.
     pub(crate) fn estimated_requirement(&self, id: PrintId, discount: i64) -> i64 {

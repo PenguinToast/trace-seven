@@ -178,6 +178,7 @@ impl Seat<'_> {
         }
         let prepared = self.prepare_breakers(menu);
         let mut attacks = preparation::Proposals::default();
+        self.charge_passage(&mut attacks);
         if let Some((i, score)) =
             self.contest_line(prepared.as_ref().map(|p| p.score), menu, Some(&mut attacks))
         {

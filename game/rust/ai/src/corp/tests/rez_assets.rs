@@ -30,6 +30,23 @@ pub(super) fn actions(t: &mut Office, clicks: u8) -> usize {
 }
 
 #[test]
+fn fund_next_turns_advances_when_the_price_would_close_the_offer() {
+    for (clicks, first, end) in [(2, "play", 8), (1, "advance", 4)] {
+        let mut t = Office::standard();
+        t.live("palisade", "new");
+        let room = t.game.servers.last().unwrap().id.clone();
+        let uid = t.put("offworld_office", &room);
+        t.add("hedge_fund");
+        t.game.corp.credits = 5;
+        t.game.corp.clicks = clicks;
+        assert_eq!(t.pick().kind, first);
+        t.turn(clicks);
+        assert_eq!(t.game.corp.credits, end);
+        assert_eq!(t.game.piece(uid).unwrap().advancement, 1);
+    }
+}
+
+#[test]
 fn an_uncombined_response_can_rez_a_mine_when_a_click_remains() {
     for left in [0, 1] {
         let mut t = Office::standard();

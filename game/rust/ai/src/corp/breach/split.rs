@@ -63,7 +63,7 @@ impl<'a> Plan<'a> {
             seat,
             tools,
             bank,
-            hq,
+            hq: seat.reply_hq_size(hq),
             walls,
         }
     }

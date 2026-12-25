@@ -83,6 +83,8 @@ pub(crate) struct Payment<'a> {
     pub(crate) trash: Option<&'a str>,
     pub(crate) tags: i64,
     partial: bool,
+    retire: bool,
+    tool_power: i64,
 }
 
 #[derive(Default)]
@@ -98,13 +100,55 @@ impl<'a> Plan<'a> {
 
     // Allocation reserves some tools for layers we can later bypass.
     // Carry their loss forward only after paying the allocated price.
-    pub(super) fn commit(&self, layer: &Seen, spent: &mut Vec<String>) {
-        spent.extend(
+    pub(super) fn commit(
+        &self,
+        layer: &Seen,
+        seat: &Seat<'_>,
+        install: Option<&Seen>,
+        result: &mut alternatives::Traversal,
+    ) {
+        result.spent.extend(
             self.trashes
                 .iter()
                 .filter(|(ice, _)| *ice == layer.uid)
                 .map(|(_, tool)| (*tool).to_owned()),
         );
+        let Some(p) = self.layer(layer).flatten() else {
+            return;
+        };
+        let Some(uid) = p.tool else { return };
+        if !p.retire && p.virus == 0 && p.tool_power == 0 {
+            return;
+        }
+        let Some(tool) = seat.rig().chain(install).find(|q| q.uid == uid) else {
+            return;
+        };
+        if p.virus > 0 && rules(tool).is_some_and(viruses::can_spend_shared) {
+            return; // A shared payment need not touch this copy.
+        }
+        // Keep one repriced copy in the downstream projection. Other
+        // spent balances also lose their old quote. Synthetic handles
+        // distinguish a remnant from the pre-encounter inventory.
+        let handle = format!("remaining:{uid}");
+        if p.retire {
+            if result.installed.as_ref().is_some_and(|q| q.uid == handle) {
+                result.installed = None;
+            }
+            return;
+        }
+        if result.installed.is_none() && result.spent.iter().any(|q| q == uid) {
+            return; // Lost the earlier balance, cannot recreate it.
+        }
+        result.spent.push(uid.to_owned());
+        let rest = result.installed.get_or_insert_with(|| {
+            let mut q = tool.clone();
+            q.uid = handle.clone();
+            Box::new(q)
+        });
+        if rest.uid == handle {
+            rest.counters.power -= p.tool_power;
+            rest.counters.virus -= p.virus;
+        }
     }
 
     pub(crate) fn layer(&self, ice: &Seen) -> Option<Option<Payment<'a>>> {
@@ -125,6 +169,8 @@ struct Purchase {
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 struct Balance {
+    ending: retention::Ending,
+    retired: bool,
     changed: bool,
     shared: bool,
     power: i64,
@@ -401,7 +447,7 @@ impl<'a> Budget<'a> {
                         weaken,
                         assistance: assistance.clone(),
                     };
-                    if self.pool.affords(&item) {
+                    if self.pool.quote(&item).is_some() {
                         out.push(item);
                     }
                 }
@@ -417,6 +463,8 @@ impl<'a> Budget<'a> {
             .min_by_key(|t| t.conditional());
         Payment {
             tool: p.tool.map(|i| self.tools[i].uid.as_str()),
+            retire: p.price.retire,
+            tool_power: p.price.power,
             opener: opener
                 .filter(|t| !t.conditional() || p.tool.is_none())
                 .map(|t| t.uid),
@@ -444,20 +492,29 @@ impl<'a> Budget<'a> {
     }
 }
 impl Pool {
-    fn affords(&self, p: &Purchase) -> bool {
-        p.assistance.clicks <= self.clicks
+    fn quote(&self, p: &Purchase) -> Option<BreakCost> {
+        let mut price = p.price;
+        if let Some(i) = p.tool {
+            let account = self.remaining[i];
+            if account.retired {
+                return None;
+            }
+            price = account.ending.settle(price, account.power, account.virus);
+        }
+        (p.assistance.clicks <= self.clicks
             && p.weaken <= self.weaken
-            && p.price.virus + p.weaken <= self.viruses
-            && p.price.grip <= self.grip
+            && price.virus + p.weaken <= self.viruses
+            && price.grip <= self.grip
             && p.tool.is_none_or(|i| {
-                (self.remaining[i].shared || p.price.virus <= self.remaining[i].virus)
-                    && (!p.price.subtype || !self.remaining[i].changed)
-                    && p.price.power <= self.remaining[i].power
+                (self.remaining[i].shared || price.virus <= self.remaining[i].virus)
+                    && (!price.subtype || !self.remaining[i].changed)
+                    && price.power <= self.remaining[i].power
             })
             && p.assistance
                 .spend
                 .iter()
-                .all(|(i, n)| self.aids[*i] >= *n as i64)
+                .all(|(i, n)| self.aids[*i] >= *n as i64))
+        .then_some(price)
     }
     fn change(&mut self, p: &Purchase, direction: i64) {
         self.grip -= direction * p.price.grip;
@@ -467,6 +524,9 @@ impl Pool {
         if let Some(i) = p.tool {
             if !self.remaining[i].shared {
                 self.remaining[i].virus -= direction * p.price.virus;
+            }
+            if p.price.retire {
+                self.remaining[i].retired = direction > 0;
             }
             if p.price.subtype {
                 self.remaining[i].changed = direction > 0;
@@ -515,12 +575,14 @@ impl Search {
         }
         let mut available = false;
         for p in next {
-            if !budget.affords(p) {
+            let Some(price) = budget.quote(p) else {
                 continue;
-            }
+            };
             available = true;
-            budget.change(p, 1);
-            self.current.push(Some(p.clone()));
+            let mut chosen = p.clone();
+            chosen.price = price;
+            budget.change(&chosen, 1);
+            self.current.push(Some(chosen));
             self.visit(
                 budget,
                 rest,
@@ -533,8 +595,9 @@ impl Search {
                     grip: sum.grip + p.price.grip,
                     activations: sum.activations
                         + p.weaken
-                        + p.price.power
-                        + p.price.virus
+                        + price.power
+                        + price.virus
+                        + i64::from(price.retire)
                         + p.assistance
                             .spend
                             .iter()
@@ -542,8 +605,7 @@ impl Search {
                             .sum::<i64>(),
                 },
             );
-            self.current.pop();
-            budget.change(p, -1);
+            budget.change(&self.current.pop().unwrap().unwrap(), -1);
         }
         if !available {
             self.current.push(None);
@@ -692,7 +754,9 @@ impl Seat<'_> {
             {
                 continue;
             }
-            limited |= shared
+            let ending = retention::Ending::of(piece);
+            limited |= ending != retention::Ending::Keep
+                || shared
                 || d.encounter_subtype_fee.is_some()
                 || d.breaker.is_some_and(|b| {
                     b.pump.counter().is_some()
@@ -701,6 +765,8 @@ impl Seat<'_> {
                 || uses_grip(d);
             budget.tools.push(piece);
             budget.pool.remaining.push(Balance {
+                ending,
+                retired: false,
                 changed: piece.encounter_subtype_spent,
                 shared,
                 virus: piece.counters.virus,
@@ -844,6 +910,12 @@ impl Seat<'_> {
                     let aid = &budget.aids[i];
                     (aid.reduction() || aid.trash().is_some()).then_some((ice, aid.uid))
                 })
+                .chain(steps.iter().zip(&search.choices).filter_map(|(&ice, p)| {
+                    let p = p.as_ref()?;
+                    p.price
+                        .retire
+                        .then(|| (ice, budget.tools[p.tool.unwrap()].uid.as_str()))
+                }))
                 .collect(),
             layers: steps
                 .into_iter()
@@ -947,7 +1019,8 @@ impl Seat<'_> {
         }
         let source = pay.tool?;
         if run.phase == "encounter-ice"
-            && (pay.grip > 0
+            && (pay.retire
+                || pay.grip > 0
                 || pay.virus > 0
                 || pay.power > 0 && self.extra_break_price().is_some())
             && !menu
@@ -964,7 +1037,11 @@ impl Seat<'_> {
             };
             return offered()
                 .find(|(_, a)| {
-                    a.direct_break().is_some() || a.direct_ability().is_some_and(viruses::is_break)
+                    (a.direct_break().is_some()
+                        || a.direct_ability().is_some_and(viruses::is_break))
+                        && !(pay.power > 0
+                            && a.direct_ability()
+                                .is_some_and(|b| matches!(b.cost, Cost::TrashAndPay(_))))
                 })
                 .or_else(|| {
                     offered().find(|(_, a)| {

@@ -88,6 +88,25 @@ impl Seat<'_> {
         })
     }
 
+    /// A transaction available now that cannot be played after the
+    /// proposed expense. Keep the usual filters for HQ cover, identity
+    /// payouts, triggers and other liabilities of a basic action.
+    pub(super) fn closing_transaction(&self, after: i64) -> Option<usize> {
+        let credit = self
+            .view
+            .offers
+            .iter()
+            .position(|a| a.kind == "credit" && legal(a))?;
+        let i = self.fund_corp_action(credit)?;
+        let a = &self.view.offers[i];
+        (a.kind == "play"
+            && legal(a)
+            && printed(a).is_some_and(|c| !c.has_subtype("terminal"))
+            && rules(a)?.pay_extra.is_empty()
+            && cost(a) > after)
+            .then_some(i)
+    }
+
     /// Improve a basic credit, or fund a paid layer of ice before its
     /// installation fee would put the transaction out of reach.
     pub(crate) fn fund_corp_action(&self, index: usize) -> Option<usize> {
@@ -99,6 +118,39 @@ impl Seat<'_> {
             || pick.prior_actions > 0
         {
             return None;
+        }
+        // A staged score needs another turn. Spending an advance
+        // first can close the only transaction this turn. Preserve
+        // the deadline and the current score's follow-up.
+        if pick.kind == "advance" && self.compare_corp_plans() && agenda(pick) {
+            let target = v
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .find(|p| Some(&p.uid) == pick.card.as_ref())?;
+            let need = left(target);
+            let text = rules(target)?;
+            if need <= self.clicks
+                || target.cannot_score
+                || text.requirement.is_some()
+                || v.corp.distinct_actions.is_some()
+                || v.corp.deck < 2
+                || text.scoring.is_some_and(|s| s.cost_restriction.is_some())
+                || schedule::Advances::early(need, 0) >= self.clicks
+                || text.advancement_income().is_some()
+                || self.advance_for_followup(target).is_some()
+            {
+                return None;
+            }
+
+            let refund = if target.counters.advancement == 0 {
+                self.bank().refund
+            } else {
+                0
+            };
+            return self
+                .closing_transaction(self.credits - cost(pick) + refund)
+                .filter(|&i| v.offers[i].prior_actions == 0);
         }
         let ice = pick.kind == "play" && printed(pick).is_some_and(|p| p.kind == Kind::Ice);
         if !ice && pick.kind != "credit" {

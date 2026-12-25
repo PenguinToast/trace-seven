@@ -114,3 +114,51 @@ impl Definition {
         })
     }
 }
+
+impl Trigger {
+    /// After breaking any number of rows in an encounter, spend
+    /// one virus counter from this copy or lose the breaker.
+    pub(crate) const fn retain_for_virus() -> Self {
+        use trace7_catalog::Side;
+        use crate::ability::Text::{Key, Source};
+        use crate::behavior::{Branch, Choice, Decision, Label as SelectionLabel, Prompt};
+
+        Self::bound(
+            Event::EncounterEndedAfterBreak,
+            TriggerCallback::RetainForVirus(|p| {
+                if p.viruses == 0 {
+                    return Decision::Apply(|g| g.trash_source());
+                }
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Source,
+                    yes: Branch::new(
+                        SelectionLabel::Mode {
+                            id: "virus",
+                            label: Key("Spend virus counter"),
+                            terms: None,
+                        },
+                        |g| g.change_virus(-1),
+                    ),
+                    no: Branch::new(
+                        SelectionLabel::Mode {
+                            id: "trash",
+                            label: Source("Trash {0}"),
+                            terms: None,
+                        },
+                        |g| g.trash_source(),
+                    ),
+                })
+            }),
+        )
+    }
+}
+
+impl Definition {
+    pub fn retains_for_virus(&self) -> bool {
+        matches!(
+            self.binding(Event::EncounterEndedAfterBreak),
+            Some(TriggerCallback::RetainForVirus(_))
+        )
+    }
+}

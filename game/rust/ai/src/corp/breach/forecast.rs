@@ -459,6 +459,7 @@ impl Seat<'_> {
                 .saturating_sub(removed.iter().flatten().count())
                 + drawn
         };
+        let size = if rd { size } else { self.reply_hq_size(size) };
         if size == 0 {
             return Some(Exposure::default());
         }
