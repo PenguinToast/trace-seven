@@ -49,6 +49,112 @@ pub(crate) struct RunnerAccounts {
     pub program: i64,
 }
 
+/// Recurring accounts whose spending rules are nested. A credit
+/// reserved for HQ can pay there before using a central or general
+/// credit. Neither account can also pay a later visit this turn.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) struct RunFunds {
+    hq: i64,
+    central: i64,
+    any: i64,
+}
+
+fn run_spend(site: &str) -> Spend {
+    Spend::Run {
+        central: matches!(site, "hq" | "rd" | "archives"),
+        hq: site == "hq",
+    }
+}
+
+impl RunFunds {
+    fn bucket(&mut self, d: &Definition) -> Option<&mut i64> {
+        let accepts = d.bonuses.recurring?.accepts;
+        match d.credit_scope {
+            CreditScope::HqRun if accepts(run_spend("hq")) => Some(&mut self.hq),
+            CreditScope::CentralRun if accepts(run_spend("rd")) && accepts(run_spend("hq")) => {
+                Some(&mut self.central)
+            }
+            CreditScope::Run
+                if accepts(run_spend("remote"))
+                    && accepts(run_spend("rd"))
+                    && accepts(run_spend("hq")) =>
+            {
+                Some(&mut self.any)
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn eligible(d: &Definition) -> bool {
+        Self::default().bucket(d).is_some()
+    }
+
+    pub(crate) fn plus(self, other: Self) -> Self {
+        Self {
+            hq: self.hq + other.hq,
+            central: self.central + other.central,
+            any: self.any + other.any,
+        }
+    }
+
+    /// Pass only a bill incurred during the run, after expiring grants.
+    /// Return the remainder due from the permanent credit pool.
+    pub(crate) fn pay(&mut self, site: &str, mut fee: i64) -> i64 {
+        let mut charge = |slot: &mut i64| {
+            let paid = run_charge(fee, *slot);
+            fee = paid.pool;
+            *slot = paid.left;
+        };
+        if site == "hq" {
+            charge(&mut self.hq);
+        }
+        if matches!(site, "hq" | "rd" | "archives") {
+            charge(&mut self.central);
+        }
+        charge(&mut self.any);
+        fee
+    }
+}
+
+impl Seat<'_> {
+    /// Forecast activation or refresh from visible facts only. Future
+    /// counters, points and changes to the ice are not guaranteed.
+    pub(crate) fn recurring_balance(&self, source: &Seen, amount: Balance) -> i64 {
+        match amount {
+            Balance::Fixed(n) => i64::from(n),
+            Balance::Virus => source.counters.virus,
+            Balance::PerRunnerPoints(step) => {
+                self.view.runner.points.max(0) / i64::from(step.get())
+            }
+            Balance::RunnerLink => self.view.runner.link,
+            Balance::Remotes => self.view.servers.len().saturating_sub(3) as i64,
+            Balance::IceProtecting(site) => self.server(site.id()).ice.len() as i64,
+        }
+    }
+
+    pub(crate) fn run_funds<'a>(
+        &self,
+        cards: impl Iterator<Item = &'a Seen>,
+    ) -> (RunFunds, RunFunds) {
+        let mut now = RunFunds::default();
+        let mut next = RunFunds::default();
+        for p in cards {
+            if p.suppressed {
+                continue;
+            }
+            let Some(d) = rules(p) else { continue };
+            if let Some(recurrence) = d.bonuses.recurring
+                && let Some(slot) = now.bucket(d)
+                && let Some(renewal) = next.bucket(d)
+            {
+                *slot += p.counters.credit;
+                *renewal += self.recurring_balance(p, recurrence.amount);
+            }
+        }
+        (now, next)
+    }
+}
+
 /// Split an eligible payment. Carry the unused grant forward only
 /// inside this run. Entry fees and installations precede the grant.
 pub(crate) struct RunCharge {
@@ -271,10 +377,7 @@ impl Seat<'_> {
         if live.is_some_and(|r| r.no_spend) {
             return bank;
         }
-        let run = Spend::Run {
-            central: matches!(site.id.as_str(), "hq" | "rd" | "archives"),
-            hq: site.id == "hq",
-        };
+        let run = run_spend(&site.id);
         let rig = || {
             self.rig()
                 .filter(|p| !p.suppressed && retired.is_none_or(|old| old.uid != p.uid))
@@ -283,7 +386,7 @@ impl Seat<'_> {
             let Some(d) = rules(p) else { continue };
             let recurring = d.bonuses.recurring;
             let balance = match recurring.map(|r| r.amount) {
-                Some(Balance::Fixed(n)) if next_turn => i64::from(n),
+                Some(amount) if next_turn => self.recurring_balance(p, amount),
                 _ => p.counters.credit,
             };
             if balance <= 0 {

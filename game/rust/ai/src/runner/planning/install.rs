@@ -445,6 +445,12 @@ impl Seat<'_> {
             }
         }
         tool.counters.virus += self.fresh_virus_bonus(id);
+        if let Some(d) = definition(id)
+            && crate::accounts::RunFunds::eligible(d)
+            && let Some(b) = d.bonuses.recurring
+        {
+            tool.counters.credit = self.recurring_balance(tool, b.amount);
+        }
     }
 
     /// Installing one program can also change a different breaker's

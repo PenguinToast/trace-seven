@@ -409,8 +409,18 @@ Both seats use the same [cost and value of an agenda](ai/src/plans/goal.rs).
 Split passage and theft against a single [run grant](ai/src/accounts.rs).
 Only the remainder after reaching the prize can pay for it. Success
 income arrives after passage. An unused grant expires on exit and
-bad publicity supplies a fresh grant on the next run. A mandatory
-installation competes for cash before the run and uses only eligible
+bad publicity supplies a fresh grant on the next run.
+
+Track recurring run credits separately. The Runner's schedule can
+install a new source, spend HQ-only credits before central or general
+run credits, and carry the unspent balance into another attack.
+A projected tactical visit reserves eligible balances for the rest
+of that turn when the payment split is uncertain. Both seats estimate
+the refresh from visible counters, points and ice at decision time.
+The forecast does not assume future counter gains or unobserved changes
+to ice. It can undervalue a balance that uses shared virus counters.
+
+A mandatory installation competes for cash before the run and uses only eligible
 sponsors. Reserve prior sponsor spending when buying two tools.
 If a changed rig leaves the source uncertain, the longer schedule
 quotes the next installation without the sponsor.

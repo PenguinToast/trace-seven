@@ -4,6 +4,7 @@
 mod quotes;
 mod schedule;
 use super::*;
+use crate::accounts::RunFunds;
 use crate::plans::window::Chances;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -26,12 +27,14 @@ struct Tool {
     debit: i64,
     grip: i64,
     stack: usize,
+    allowance: RunFunds,
 }
 
 #[derive(PartialEq)]
 struct Lane {
     width: usize,
-    cost: i64,
+    entry: i64,
+    passage: i64,
     grant: i64,
     actions: i64,
     income: i64,
@@ -45,6 +48,8 @@ struct Lane {
 struct Path {
     tool: Option<Tool>,
     lanes: Vec<Option<Lane>>,
+    now: RunFunds,
+    renewed: RunFunds,
 }
 
 /// Fee and expected stake per fresh card (per root in a remote).
@@ -162,13 +167,18 @@ impl Pressure {
         for (site, guards) in sites.iter_mut().zip(&layers) {
             site.rez = guards.iter().find_map(|g| g.installed);
         }
-        let path = |s: &Seat<'_>, tool: Option<Tool>| Path {
-            tool,
-            lanes: sites
-                .iter()
-                .zip(&layers)
-                .map(|(target, g)| Lane::quote(s, s.server(&target.name), g, pool))
-                .collect(),
+        let path = |s: &Seat<'_>, tool: Option<Tool>| {
+            let (now, renewed) = s.run_funds(s.rig());
+            Path {
+                now,
+                renewed,
+                tool,
+                lanes: sites
+                    .iter()
+                    .zip(&layers)
+                    .map(|(target, g)| Lane::quote(s, s.server(&target.name), g, pool))
+                    .collect(),
+            }
         };
         let mut paths = vec![path(s, None)];
         let mut tools = Vec::new();
@@ -188,6 +198,7 @@ impl Pressure {
             ) || d.breaker.is_none()
                 && runs::breach_width(d, "rd", false) == 0
                 && runs::breach_width(d, "hq", true) == 0
+                && !RunFunds::eligible(d)
                 && d.tagged_central_access().is_none()
                 && !central::grows_on_return(id, "rd")
                 && !central::grows_on_return(id, "hq")
@@ -215,13 +226,14 @@ impl Pressure {
                 id,
                 install,
                 debit: s.install_payment(id, install, None, 0).0,
+                allowance: s.run_funds(std::iter::once(&copy)).0,
                 grip: 1 + s.install_damage(id),
                 stack: usize::from(*stack.get(&id).unwrap_or(&0)),
             };
             let proposal = s.with_rig(s.balances(), &[], Some(&copy), |next| {
                 path(next, Some(tool))
             });
-            if proposal.lanes != paths[0].lanes {
+            if proposal.lanes != paths[0].lanes || proposal.now != paths[0].now {
                 paths.push(proposal);
             }
             if tools.len() == 5 {

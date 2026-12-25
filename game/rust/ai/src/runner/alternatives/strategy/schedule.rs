@@ -8,6 +8,7 @@ const INSTALL: usize = 3;
 #[derive(Clone, Copy)]
 struct State {
     bank: Budget,
+    funds: RunFunds,
     first: (i64, i64),
     grip: i64,
     stack: i64,
@@ -244,6 +245,11 @@ impl Schedule<'_> {
     /// for a newly useful tool now or waits, keeping the old rig.
     fn continue_from(&self, at: State) -> f64 {
         let t = at.bank.turn;
+        let path = if at.bank.used(INSTALL) {
+            self.upgrade.unwrap().0
+        } else {
+            self.live
+        };
         let mut best = f64::NEG_INFINITY;
         if self.required.is_none_or(|room| at.bank.used(room))
             && let Some(end) = self.recover(at)
@@ -272,6 +278,7 @@ impl Schedule<'_> {
                             draws: self.draw_limit - draw,
                             left: 1,
                             first: self.model.renewed,
+                            funds: path.renewed,
                             ..end
                         }));
                     }
@@ -289,6 +296,7 @@ impl Schedule<'_> {
         {
             best = best.max(self.continue_from(State {
                 bank: paid,
+                funds: at.funds.plus(path.tool.as_ref().unwrap().allowance),
                 grip: at.grip - path.tool.as_ref().unwrap().grip,
                 ..at
             }));
@@ -296,11 +304,6 @@ impl Schedule<'_> {
         if at.left == 0 || at.bank.clicks == 0 {
             return best;
         }
-        let path = if at.bank.used(INSTALL) {
-            self.upgrade.unwrap().0
-        } else {
-            self.live
-        };
         for (i, lane) in path.lanes.iter().enumerate() {
             let Some(lane) = lane else { continue };
             let site = &self.model.sites[i];
@@ -354,13 +357,16 @@ impl Schedule<'_> {
                         planning::Spend::default()
                     };
                     let passage = crate::accounts::run_charge(cap, lane.grant);
-                    let fee = crate::accounts::run_charge(theft.credits, passage.left).pool;
+                    let theft_due = crate::accounts::run_charge(theft.credits, passage.left).pool;
+                    let mut funds = after.funds;
+                    let crossing = funds.pay(&site.name, lane.passage + passage.pool);
+                    let fee = funds.pay(&site.name, theft_due);
                     // Buy any missing cover before the attack. The
                     // post-steal defense can use only the draws left.
                     let Some(after) = after.fill(theft.cards) else {
                         continue;
                     };
-                    let price = lane.cost + passage.pool + (fee - income).max(0) + at.first.0;
+                    let price = lane.entry + crossing + (fee - income).max(0) + at.first.0;
                     let Some(bank) =
                         self.time
                             .pay(after.bank, lane.actions + at.first.1 + theft.clicks, price)
@@ -377,6 +383,7 @@ impl Schedule<'_> {
                     let result = hits * prob * site.funded_share(band, hits, t)
                         + self.continue_from(State {
                             bank,
+                            funds,
                             grip: after.grip - theft.cards,
                             first: (0, 0),
                             next_rd: if prob == 1. { lane.growth.next_rd } else { 0 },
@@ -480,6 +487,16 @@ impl Pressure {
                 }
             }
         }
+        // The tactical arrival already includes usable hosted money
+        // for passage and theft. Reserve that balance on this turn,
+        // leaving ineligible accounts intact for another server.
+        let mut funds = live.now;
+        if let Some(site) = visit
+            .map(|(v, _)| v.site.as_str())
+            .or(s.view.access_server.as_deref())
+        {
+            funds.pay(site, i64::MAX);
+        }
         let first = match visit {
             None => self.first,
             Some((v, _)) if v.source.is_some() => (0, self.first.1),
@@ -504,6 +521,7 @@ impl Pressure {
         let clear = if r.tagged_with(0) { 0 } else { due };
         let start = State {
             bank,
+            funds,
             first,
             draws: r
                 .draw_limit

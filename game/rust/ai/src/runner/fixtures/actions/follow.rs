@@ -741,6 +741,99 @@ fn a_second_paid_hq_attack_only_buys_the_unseen_share_of_the_hand() {
 }
 
 #[test]
+fn a_held_run_account_buys_the_second_contest_only_after_installation() {
+    let mut p = super::historical_damage::listed_position(
+        json!({"clicks":3,"runner":{"credits":3,"hand":["cezve"]},"rig":["corroder"],
+            "corp":{"credits":5,"hand":["project_atlas"]},
+            "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true,"counters":{"advancement":2}}]},
+                {"id":"remote1","ice":[{"id":"ice_wall","rezzed":true}],"root":["project_atlas"]}]}),
+        &[("project_atlas", 2), ("ice_wall", 2), ("hedge_fund", 8)],
+    );
+    let account = id("cezve").unwrap();
+    p.own = serde_json::from_value(json!({"corroder":1,"cezve":1,"sure_gamble":8})).unwrap();
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    let v = p.observe();
+    p.memory.knowledge.observe(&v, ARCHITECT, true);
+    p.memory.knowledge.remember_public(&[], &["project_atlas"]);
+    let s = Seat::new(&v, &p.memory, p.context());
+    assert!(s.durable_option(account));
+    let play = v
+        .offers
+        .iter()
+        .position(|a| a.kind == "play" && a.id == Some(account))
+        .unwrap();
+    let mut after = s.balances();
+    after.clicks -= 1;
+    after.grip -= 1;
+    let tool = s.install_into(&v.offers[play], account, &mut after);
+    let uid = v.offers[play].card.as_deref().unwrap();
+    s.with_rig(after, &[uid], Some(&tool), |next| {
+        assert_eq!(next.runner_accounts(next.server("hq")).ordinary, 2);
+        assert_eq!(next.runner_accounts(next.server("remote1")).ordinary, 0);
+        let mut drawn = after;
+        drawn.grip += 1;
+        drawn.clicks -= 1;
+        assert!(!s.preserves_schedule(next, uid, after, drawn, 1));
+    });
+    p.apply(p.game.actions()[play].clone());
+    settle(&mut p);
+    assert_eq!(i64::from(p.game.runner.credits), after.cash);
+    super::allocation::attack(&mut p, "remote1");
+    super::allocation::attack(&mut p, "hq");
+    assert_eq!(p.game.runner.points, 4);
+    assert_eq!(p.game.runner.credits, 0);
+}
+
+#[test]
+fn a_recurring_central_account_pays_once_across_two_attacks_before_refresh() {
+    // Each passage costs two. A four-credit trash leaves exactly
+    // enough for one passage from the pool. Only a full account also
+    // buys the second one before the known HQ prize can move.
+    for balance in [0, 1, 2] {
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":3,"runner":{"credits":6},
+                "rig":["corroder", "hq_interface",{"id":"cezve","counters":{"credit":balance}}],
+                "corp":{"credits":5,"hand":["project_atlas","hedge_fund","hedge_fund"]},
+                "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true,"counters":{"advancement":2}}]},
+                    {"id":"remote1","root":["brain_taping_warehouse"]}]}),
+            &[
+                ("project_atlas", 1),
+                ("hedge_fund", 10),
+                ("ice_wall", 1),
+                ("brain_taping_warehouse", 1),
+            ],
+        );
+        p.own = serde_json::from_value(
+            json!({"sure_gamble":8,"corroder":1,"hq_interface":1,"cezve":1}),
+        )
+        .unwrap();
+        p.apply(Action::Run("remote1".into()));
+        for _ in 0..32 {
+            if p.game.side == Runner && p.observe().phase == "access" {
+                break;
+            }
+            p.pass();
+        }
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory.knowledge.remember_public(&[], &["project_atlas"]);
+        let s = Seat::new(&v, &p.memory, p.context());
+        let hq = s.server("hq");
+        let stake = s.attack_stake(hq, id("project_atlas").unwrap()).unwrap().1;
+        assert_eq!(s.return_crossing(hq).unwrap().credits, 2);
+        assert_eq!(s.runner_accounts(hq).ordinary, balance);
+        assert_eq!(s.runner_accounts(s.server("remote1")).ordinary, 0);
+        assert_eq!(s.accounts_after(hq, None, None, true).ordinary, 2);
+        let expected = if balance == 2 { 0. } else { stake * 2. / 9. };
+        let price = s.trash_opportunity(s.credits, 4);
+        assert!(
+            (price - expected).abs() < 1e-9,
+            "{balance}: {price} vs {expected}"
+        );
+    }
+}
+
+#[test]
 fn protect_a_scorable_agenda_run_against_a_random_stop_only_when_the_grip_is_exposed() {
     for odd in [false, true] {
         let filler = if odd { "sure_gamble" } else { "corroder" };
