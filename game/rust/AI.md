@@ -395,14 +395,16 @@ payment only in the successful branch.
   specialized card sequences and verified scores keep their own
   planners. Replan after every action.
 
-  Choose between defensive alternatives by the attack they prevent
-  after accounting for the score they would give up. Use development
-  rank to break ties within that comparison. A wage must improve the
-  forecast over keeping the same hand and letting that click go unused.
-  When replacing a central defense, a global tax or protection for a
-  staged agenda, compare against the same initial development value.
-  An empty scoring room, a draw or another development plan has its
-  own potential return. Such investments still compete separately.
+  Value a defensive investment by the attack it prevents, the
+  scoring window it gives up and the future use of that installation.
+  Putting the same ice on a different server changes future coverage,
+  so each location keeps its own development value. A receipt that
+  funds an existing defense leaves the proposed installation available
+  later. Compare that use of money on equal terms with protecting a
+  central, taxing thefts or shielding a staged agenda. The receipt must
+  reduce exposure even if we keep the current hand and leave the click
+  unused instead. A plan that depends on a second purchase must also
+  improve on buying that second card on its own.
 
   For each resulting board, the [Runner reply](ai/src/corp/breach/split/replies.rs)
   compares staying home, repeat accesses and two different destinations.

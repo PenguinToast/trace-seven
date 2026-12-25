@@ -474,15 +474,13 @@ impl Seat<'_> {
         let Some(baseline) = plans_by_action[base] else {
             return;
         };
-        // Choose among alternative defenses by the change in the
-        // funded outcome. A menu preference breaks a tie only. A
-        // cheap wage that turns on a better stop is itself a defense.
+        // Money can defend the board by switching on an existing
+        // purchase. Its blank-hand income rank misses that use.
         // Price holding the click empty, keeping the same HQ. Earning
         // a credit must buy a concrete improvement over that position,
         // not merely keep a blank in hand to dilute an HQ sample.
         let mut hold = None;
-        let mut alternatives = Plans::default();
-        let mut improvement = 0.;
+        let financing = steps[base].protects_existing_target(self);
         for (k, (p, risk)) in steps.iter().zip(plans_by_action).enumerate() {
             let Some(risk) = risk else {
                 continue;
@@ -508,22 +506,16 @@ impl Seat<'_> {
             if delta <= 0. {
                 continue;
             }
-            alternatives.add(i, Value::new(delta).immediate(grade(ranks[i])));
-            if alternatives.best() == Some(i) {
-                improvement = delta;
-            }
-        }
-        if let Some(i) = alternatives.best() {
-            // A comparison against another defensive installation
-            // already prices the attack that both moves answer. Use
-            // one baseline. Otherwise the lead may be a draw, scoring
-            // sequence or economy play with its own opportunity cost.
-            let basis = if steps[base].protects_existing_target(self) {
+            // Funding a stop delays installation but leaves the
+            // same card and location available. Buying another card
+            // or putting that copy elsewhere changes future coverage.
+            // Retain each such investment's own development value.
+            let basis = if financing && !p.defense() && alone >= paired {
                 incumbent
             } else {
                 i
             };
-            let value = (grade(ranks[basis]) + improvement).min(0.95);
+            let value = (grade(ranks[basis]) + delta).min(0.95);
             plans.add(i, Value::new(value).immediate(grade(ranks[i])));
         }
     }
