@@ -105,6 +105,14 @@ the current prompt and the next legal ability after each payment.
 Outside the allocated route the Corp considers at most one additional
 expendable reduction. This estimate can miss longer combinations.
 
+The [setup planner](ai/src/runner/preparation.rs) can buy a missing
+reduction before the attack. If a basic draw and a flexible income
+ability lead the menu, it checks whether drawing first can open a
+guarded, advanced remote with the current bank. Only the unordered
+remaining stack is available. On a hit it compares the new install
+and run with taking the income, including the clicks left to steal.
+This is an ordering heuristic when the draw was already competitive.
+
 Check both directions when a Runner repeatedly starts and abandons a
 run. Before launch, including an urgent asset removal, check whether
 the bank and remaining clicks can cover a

@@ -35,7 +35,11 @@ impl Step<'_> {
 }
 
 fn passage_tool(d: &Definition) -> bool {
-    d.breaker.is_some() || d.bypass.is_some() || disrupt::removes_ice(d) || directives::sacrifice(d)
+    d.breaker.is_some()
+        || d.bypass.is_some()
+        || disrupt::removes_ice(d)
+        || reduction(d).is_some()
+        || directives::sacrifice(d)
 }
 
 struct SetupLine<'a> {
@@ -46,9 +50,99 @@ struct SetupLine<'a> {
 }
 
 impl Seat<'_> {
+    /// If the next two bids are income and a basic draw, drawing first
+    /// retains the payout on a miss. On a hit the saved click can pay
+    /// for a contest this turn. The stack supplies possibilities only.
+    fn draw_before_income(&self, menu: &crate::Menu) -> Option<usize> {
+        let r = &self.view.runner;
+        if self.opponent.is_none()
+            || self.clicks < 3
+            || r.deck == 0
+            || self.hand.len() as i64 >= r.limit
+        {
+            return None;
+        }
+        let offers = &self.view.offers;
+        let flexible = |a: &Offer| {
+            a.kind == "ability"
+                && a.direct_ability().is_some_and(|b| {
+                    b.cost == Cost::Click(1)
+                        && b.requirement.is_none()
+                        && matches!(
+                            b.effects(),
+                            [Effect::Gain(_) | Effect::Runner(RunnerEffect::CashInVirus(_))]
+                        )
+                })
+        };
+        if !offers.iter().any(flexible) {
+            return None;
+        }
+        let scores = self.menu_scores(menu);
+        let draw = offers
+            .iter()
+            .position(|a| a.kind == "draw" && !a.early_answer)?;
+        let floor = *scores.iter().max()?;
+        if floor <= scores[draw]
+            || offers
+                .iter()
+                .zip(scores)
+                .any(|(a, &bid)| bid > scores[draw] && !flexible(a))
+        {
+            return None;
+        }
+        let stack = self.remaining_stack()?;
+        for a in offers.iter().filter(|a| a.kind == "run" && !a.early_answer) {
+            let Some(site) = a.server.as_deref().map(|s| self.server(s)) else {
+                continue;
+            };
+            if !site.root.iter().any(|p| p.counters.advancement > 0)
+                || !self.has_setup_target(site)
+                || !site.ice.iter().any(|p| p.rezzed)
+            {
+                continue;
+            }
+            let step = Step {
+                draw: self.basic_cards(1),
+                ..Step::default()
+            };
+            if self.prepared_route(site, cost(a), 2, step) >= floor {
+                continue;
+            }
+            for (&id, &n) in &stack {
+                let price = i64::from(id.card().cost.unwrap_or_default());
+                if n == 0
+                    || self.installed(id.name())
+                    || price > self.credits
+                    || r.memory + self.install_memory(id) > r.max_memory
+                    || !definition(id).is_some_and(|d| {
+                        passage_tool(d) && d.pay_extra.is_empty() && !d.has_play_restrictions()
+                    })
+                {
+                    continue;
+                }
+                let tool = Seen {
+                    id: Some(id),
+                    ..Default::default()
+                };
+                let line = Step {
+                    install: Some(&tool),
+                    income: -price,
+                    ..step
+                };
+                if self.prepared_route(site, cost(a), 3, line) > floor {
+                    return Some(draw);
+                }
+            }
+        }
+        None
+    }
+
     /// Spending a cover card leaves a refill to do later. Move that draw
     /// ahead of a flexible play when it preserves the cost and timing.
     pub(super) fn draw_before_play(&self, menu: &crate::Menu) -> Option<usize> {
+        if let Some(draw) = self.draw_before_income(menu) {
+            return Some(draw);
+        }
         let r = &self.view.runner;
         // A paid entry or unbroken row may consume a cover card before
         // the breach. Budget for the combined hit even without a list.
@@ -405,7 +499,8 @@ impl Seat<'_> {
                 step.income = -cost(a);
                 if d.breaker.is_some()
                     || directives::sacrifice(d)
-                    || self.level == ARCHITECT && disrupt::removes_ice(d)
+                    || self.level == ARCHITECT
+                        && (disrupt::removes_ice(d) || reduction(d).is_some())
                     || d.bypass.is_some_and(|b| {
                         matches!(
                             b.cost,

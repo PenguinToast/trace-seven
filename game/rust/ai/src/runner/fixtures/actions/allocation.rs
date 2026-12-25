@@ -416,6 +416,42 @@ fn combine_two_expendable_sources_to_remove_a_stop_without_a_breaker() {
 }
 
 #[test]
+fn draw_for_removal_before_selling_counters_when_the_steal_needs_a_click() {
+    let mut p = access_position(json!({
+        "runner":{"credits":5,"tags":1,"hand":vec!["deep_dive";3],"deck":["devil_charm"]},
+        "rig":["arruaceiras_crew",{"id":"fermenter","counters":{"virus":3}}],
+        "servers":[{"id":"rd","ice":[{"id":"scatter_field","rezzed":true}]},
+            {"id":"hq","ice":[{"id":"scatter_field","rezzed":true}]},
+            {"id":"remote1","ice":[{"id":"scatter_field","rezzed":true}],
+            "root":[{"id":"melies_city_luxury_line","counters":{"advancement":2}}]}]
+    }));
+    p.game.turn = 9;
+    p.game.corp.points = 3;
+    p.own = List::from([
+        (id("arruaceiras_crew").unwrap(), 1),
+        (id("fermenter").unwrap(), 1),
+        (id("deep_dive").unwrap(), 3),
+        (id("devil_charm").unwrap(), 1),
+        (id("sure_gamble").unwrap(), 8),
+    ]);
+    p.opponent = List::from([
+        (id("melies_city_luxury_line").unwrap(), 1),
+        (id("scatter_field").unwrap(), 3),
+        (id("hedge_fund").unwrap(), 8),
+    ]);
+    assert!(inspect(&mut p, Runner, |s| s.server("remote1").root[0]
+        .print()
+        .is_none()));
+    assert_eq!(p.step().kind, "draw");
+    settle(&mut p);
+    assert_eq!(p.step().id, id("devil_charm").ok());
+    settle(&mut p);
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 3);
+}
+
+#[test]
 fn a_hosted_break_discounts_only_its_own_copy_of_the_same_ice() {
     let mut p = remote(
         &["logjam", "logjam"],
