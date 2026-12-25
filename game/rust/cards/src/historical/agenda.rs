@@ -1504,6 +1504,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "15_minutes",
         &Definition {
+            ai: &[crate::ai::Hint::ShuffleFromRunnerScore],
             scoring: Some(&Scoring {
                 score_effect: Some(Side::Corp),
                 ability_area: None,

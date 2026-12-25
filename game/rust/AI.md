@@ -216,6 +216,10 @@ the next Corp turn and retaliation at the end of this run. A Runner
 facing lethal retaliation needs a way to win or remove its source before
 the run ends.
 
+Both seats read the cost of returning a stolen agenda to R&D. Clearing
+a tag protects the points only if the recovery spends a removable tag.
+The Corp still needs a legal activation on that specific stolen copy.
+
 ### Opening plans and changes of target
 
 At the [mulligan](ai/src/opening.rs), Hard considers whether the Corp
@@ -564,7 +568,7 @@ Shared accounts can pay for multiple layers only while credits remain.
 The forecast values publicly announced mission or Heist targets alongside
 the risks of access and theft.
 
-For a [defensive Current](ai/src/corp/upgrade.rs), compare the same
+For a [defensive Current](ai/src/corp/upgrade/placement.rs), compare the same
 rooms before and after paying. Recompute variable ice stops and the
 global steal cost from the card rules. Rank the strongest threatened
 prize with the same estimate used for a local upgrade. A normal play
@@ -574,6 +578,27 @@ Current prevents a possible winning theft or protects that agenda.
 An opportunity to play a Current after scoring costs no normal action.
 This estimate covers visible routes and the next scoring turn. It can
 miss replacement effects and ways the Runner can add funds or tools.
+
+When deciding where to score, [price the theft](ai/src/corp/contest.rs)
+after crossing the ice. Charge the global credit tax once. A local fee
+or a trace can instead be removed by trashing its source and coming
+back. Allow the cheaper path and check if the Corp can also afford to
+raise that trash price. Use this estimate when choosing a room for an
+upgrade, staging or advancing an agenda, and considering attacks from
+the Runner's list. Before taking an optional draw, check whether losing
+an action would weaken the proposed placement. A Current, a held ice
+whose stop it activates and a funded agenda can form one sequence.
+A payment lock can prevent a theft that requires credits on every
+route. Drop that protection if a visible alternative clears the lock.
+An attack can still take a free agenda. The ice and upgrade planners
+can prepare both layers for a longer agenda if a stop or the price
+survives another turn of saving, subject to immediate central danger.
+
+The comparison uses the unboosted trace. It can underestimate the
+cost of the second run, particularly the extra click and finite uses
+of a trash tool. It estimates credit costs and leaves more complex
+access restrictions to their own rules. It does not predict every
+way to remove or bypass a defense.
 
 Both pilots use the [run instruction](cards/src/run.rs) and the number of
 encounters so far. Passing unrezzed ice consumes no encounter. When a bypass

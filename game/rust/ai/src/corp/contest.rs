@@ -136,13 +136,111 @@ impl Seat<'_> {
         for (site, prize) in prizes {
             let Some(id) = prize.id else { continue };
             if crate::prizes::prize(id, false).is_some_and(|n| near_win(&v.runner, n as i64))
-                && !self.can_contest(site, id, self.guard(site, self.credits), true)
-                && next.can_contest(site, id, next.guard(site, next.credits), true)
+                && !self.can_contest(
+                    site,
+                    id,
+                    self.scoring_guard(site, self.guard(site, self.credits), self.credits),
+                    true,
+                )
+                && next.can_contest(
+                    site,
+                    id,
+                    next.scoring_guard(site, next.guard(site, next.credits), next.credits),
+                    true,
+                )
             {
                 return Some(0);
             }
         }
         Some(self.net_income_priority(net) - grant)
+    }
+
+    /// Price the theft, separately from the route. Global prices remain
+    /// payable once on either path. A persistent local price can instead
+    /// be trashed on the first access and crossed again on the second.
+    pub(super) fn scoring_guard(&self, site: &Server, mut wall: Guard, funds: i64) -> Guard {
+        use crate::prizes::SiteTax;
+        if !self.shared_hard_policy() || !remote(site) {
+            return wall;
+        }
+        let global = self.taxes_with_local(SiteTax::default()).pool;
+        let mut direct = 0;
+        let mut return_trip = 0;
+        let mut trash_boost = 0;
+        let mut protected = 0;
+        let mut region_fee = 0;
+        for p in &site.root {
+            if p.rezzed || p.suppressed {
+                continue;
+            }
+            if let Some(n) = rules(p).and_then(|d| {
+                d.modifiers.iter().find_map(|m| {
+                    if let Modifier::RootTrashCostHere(n) = m {
+                        Some(i64::from(*n))
+                    } else {
+                        None
+                    }
+                })
+            }) {
+                trash_boost = n;
+                region_fee = defense::fee(p);
+                break;
+            }
+        }
+        for p in site.root.iter().filter(|p| !p.suppressed) {
+            let Some(id) = p.id else { continue };
+            let fee = defense::fee(p);
+            if wall.paid + fee > funds {
+                continue;
+            }
+            let trace = crate::runner::access_trace::restriction(p)
+                .filter(|_| self.arrival_succeeds(&site.id))
+                .map_or(0, |base| self.trace_floor(base).max(0));
+            let burden = SiteTax::from_print(id).credits + trace;
+            if burden <= 0 {
+                continue;
+            }
+            wall.paid += fee;
+            direct += burden;
+            // Count the unboosted trace only. If it fires instead,
+            // the Runner can trash the source and return. Let them
+            // choose which taxes to remove, paying the route just once.
+            let tool = self.rig().any(|r| {
+                !r.suppressed
+                    && r.access_tool_grip
+                        .is_some_and(|n| n as usize <= self.view.runner.hand_size)
+            });
+            let trash = if tool {
+                0
+            } else {
+                self.trash_price(p, id, true).unwrap_or(burden)
+            };
+            return_trip += burden.min(trash);
+            protected += if tool {
+                0
+            } else {
+                burden.min(trash + trash_boost)
+            };
+        }
+        let repeat = if direct > 0 {
+            (wall.toll - self.view.corp.bad_pub - self.successful_run_income(&site.id)).max(0)
+        } else {
+            0
+        };
+        let mut local = direct.min(return_trip + repeat);
+        let with_region = direct.min(protected + repeat);
+        if local < with_region && wall.paid + region_fee <= funds {
+            wall.paid += region_fee;
+            local = with_region;
+        }
+        // A lock does not prevent a free theft. It denies one
+        // requiring a positive payment on every visit, including
+        // defeating a trace or paying to clear its source.
+        wall.stop |= wall.no_spend && (global > 0 || return_trip > 0);
+        let price = global + local;
+        wall.toll += price;
+        wall.tax += price as f64;
+        wall
     }
 
     fn can_contest(&self, site: &Server, id: PrintId, wall: Guard, race: bool) -> bool {
@@ -216,7 +314,8 @@ impl Seat<'_> {
             if self.stops_by_clicks(site, change, id, funds) {
                 return false;
             }
-            if self.can_contest(site, id, guard, true) || self.can_draw_for_steal(site, change, id)
+            if self.can_contest(site, id, guard, true)
+                || self.can_draw_for_steal(site, change, id, funds)
             {
                 return true;
             }

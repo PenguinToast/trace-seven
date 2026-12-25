@@ -281,7 +281,12 @@ impl Seat<'_> {
             if funds < 0 || (now > 0 && bank.credits == 0) {
                 break;
             }
-            let guard = self.coverage_after(site, funds, None);
+            let route = self.coverage_after(site, funds, None);
+            let guard = if route.stop {
+                route
+            } else {
+                self.scoring_guard(site, route, funds)
+            };
             // Keep the same defensive layer across both contests. Reserve its
             // rez before scoring, and never debit that layer a second time.
             let credits = funds + income - guard.paid - finish.actions;

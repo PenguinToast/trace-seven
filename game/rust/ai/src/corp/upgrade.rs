@@ -3,6 +3,8 @@
 use super::*;
 use trace7_rules::cards::{Event, ability::Requirement, effects, orders::Rule};
 
+mod placement;
+
 fn power_tax(d: &Definition) -> bool {
     d.modifiers
         .iter()
@@ -32,216 +34,8 @@ fn ice_tax(p: &Seen) -> Option<i64> {
         }
     })
 }
-fn denial_rank(burden: i64, denies: bool, prize: f64, win: f64) -> i64 {
-    44 + 4 * burden.min(5) + 8 * i64::from(denies) + (26. * prize + 24. * win).round() as i64
-}
 
 impl Seat<'_> {
-    /// A global tax competes with a local upgrade at the threatened
-    /// room. Count the best protected prize once. A current can also
-    /// give installed ice a stop under its own variable-row formula.
-    pub(super) fn current_denial(&self, a: &Offer, price: i64) -> Option<i64> {
-        let id = a.id?;
-        if !self.shared_hard_policy()
-            || !id.card().has_subtype("current")
-            || self.view.corp.active_current.is_some()
-        {
-            return None;
-        }
-        let bank = self.credits - price;
-        if bank < 0 || price > 0 && self.breaks_reserve(bank, None) {
-            return None;
-        }
-        let mut v = self.view.clone();
-        v.corp.active_current = Some(id);
-        v.runner.active_current = None;
-        v.corp.other.push(Seen {
-            id: Some(id),
-            ..Default::default()
-        });
-        let next = Seat {
-            view: &v,
-            credits: bank,
-            estimates: Default::default(),
-            new_server: Server::default(),
-            ..*self
-        };
-        let source = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref());
-        // A granted current uses no action. A normal play can cost
-        // the last click needed to pay for defense and advancement.
-        let due = (a.kind == "play")
-            .then(|| {
-                self.view.servers.iter().find(|s| {
-                    s.root
-                        .iter()
-                        .any(|p| agenda(p) && self.needs_score_credit(s, p))
-                })
-            })
-            .flatten();
-        let mut best = None;
-        for site in &self.view.servers {
-            let draws = self.installed_accesses(&site.id) as usize;
-            let (prize, win) = match site.id.as_str() {
-                "hq" => self.hq_risk(source, draws),
-                "rd" => self.rd_risk(draws).unwrap_or_default(),
-                _ => {
-                    if let Some(p) = site.root.iter().find(|p| agenda(*p)) {
-                        let pts = printed(p)?.points.unwrap_or_default();
-                        (
-                            1.,
-                            if near_win(&self.view.runner, i64::from(pts)) {
-                                1.
-                            } else {
-                                0.
-                            },
-                        )
-                    } else {
-                        continue;
-                    }
-                }
-            };
-            if prize <= 0. {
-                continue;
-            }
-            let before = self.guard(site, self.credits);
-            if before.stop {
-                continue;
-            }
-            let mut room = site.clone();
-            // Rezzed rows are normally authoritative. Only replace them
-            // when changing the current actually adds an end-the-run row.
-            for p in &mut room.ice {
-                let mut probe = p.clone();
-                probe.rezzed = false;
-                probe.subs.clear();
-                let old = self
-                    .forecast_stop_rows(&probe, site)
-                    .map_or(0, |q| q.subs.len());
-                if let Some(q) = next.forecast_stop_rows(&probe, site)
-                    && q.subs.len() > old
-                {
-                    p.subs = q.subs;
-                }
-            }
-            let guard = next.guard(&room, bank);
-            let tax = self.steal_taxes(site);
-            let extra = next.steal_taxes(&room).pool - tax.pool;
-            let spare = 3 - tax.clicks;
-            if spare < 0 {
-                continue;
-            }
-            let cash = self.contest_bank(spare) + self.run_funding(site) - tax.pool;
-            if cash < before.toll {
-                continue;
-            }
-            let burden = extra + guard.toll - before.toll;
-            if guard.stop || burden > 0 {
-                let denies = guard.stop || cash < extra + guard.toll;
-                if let Some(scoring) = due
-                    && !(denies && (win > 0. || site.id == scoring.id))
-                {
-                    continue;
-                }
-                let value = denial_rank(if guard.stop { 5 } else { burden }, denies, prize, win);
-                best = Some(best.unwrap_or(0_i64).max(value));
-            }
-        }
-        best.or_else(|| due.map(|_| 0))
-    }
-
-    /// A success hit taxes repeated central breaches. A bid to stop
-    /// the run is worth more behind paid layers that must be crossed again.
-    /// The install caller has already checked duplicate and unique copies.
-    pub(super) fn contested_upgrade(&self, a: &Offer, d: &Definition, s: &Server) -> Option<i64> {
-        use trace7_rules::cards::psi::Stakes;
-        if !self.shared_hard_policy() {
-            return None;
-        }
-        let id = a.id?;
-        let bid = d.psi.is_some_and(|q| q.stakes == Stakes::EndRun)
-            && d.triggers.iter().any(|t| t.on == Event::PassedAllIceHere);
-        let hit = self.hit_on_success(std::iter::once(id));
-        let source = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref());
-        let trace = source
-            .and_then(crate::runner::access_trace::restriction)
-            .filter(|_| self.arrival_succeeds(&s.id));
-        let cost = crate::prizes::SiteTax::from_print(id);
-        let denial = matches!(s.id.as_str(), "hq" | "rd")
-            && (cost.credits + cost.clicks + cost.grip + cost.net > 0 || trace.is_some());
-        if !denial
-            && (self.opponent.is_none() || !bid && (hit == 0 || !self.arrival_succeeds(&s.id)))
-        {
-            return None;
-        }
-        if id.card().has_subtype("region")
-            && s.root
-                .iter()
-                .any(|p| printed(p).is_some_and(|c| c.has_subtype("region")))
-        {
-            return Some(0);
-        }
-        let bank = self.credits - a.credit_cost - i64::from(id.card().cost.unwrap_or_default());
-        if bank < i64::from(bid) || bid && s.ice.is_empty() {
-            return None;
-        }
-        let guard = self.guard(s, bank - i64::from(bid));
-        if guard.stop || guard.tax > self.view.runner.credits as f64 + 3. {
-            return None;
-        }
-        if remote(s) {
-            let scoring = s.root.iter().any(agenda)
-                || self.hand.iter().any(agenda)
-                    && s.root
-                        .iter()
-                        .all(|p| printed(p).is_some_and(|c| c.kind == Kind::Upgrade));
-            return (bid && scoring).then_some(65 + guard.tax.min(6.) as i64);
-        }
-        let draws = self.installed_accesses(&s.id) as usize;
-        let (prize, win) = match s.id.as_str() {
-            "hq" => self.hq_risk(source, draws),
-            "rd" => self.rd_risk(draws)?,
-            _ => return None,
-        };
-        if prize == 0. {
-            return None;
-        }
-        if denial {
-            // Reserve the approach and any existing steal cost before
-            // comparing an additional price with a source-only trace.
-            // A second run after trashing the source is still possible.
-            let fees = self.steal_taxes(s);
-            let spare = 3 - fees.clicks;
-            if spare < 0 {
-                return None;
-            }
-            let budget = self.contest_bank(spare) + self.run_funding(s) - guard.toll;
-            if budget < fees.pool {
-                return None;
-            }
-            let mut burden = cost.credits + 2 * cost.clicks + cost.net + cost.grip;
-            let mut denies = cost.clicks > spare
-                || cost.credits > budget - fees.pool
-                || fees.grip + cost.grip + cost.net > self.view.runner.limit;
-            if let Some(base) = trace {
-                let needed = crate::trace::lock_bid(budget, self.trace_floor(base), fees.pool);
-                if needed > bank - guard.paid {
-                    return None;
-                }
-                // The Corp can afford the bid after rezzing this
-                // upgrade and the ice that made the trace winnable.
-                denies = true;
-                burden += (guard.toll + 1).min(4);
-            }
-            return Some(denial_rank(burden, denies, prize, win));
-        }
-        let tax = if bid {
-            guard.tax.min(6.) as i64
-        } else {
-            6 * hit.min(2)
-        };
-        Some(37 + tax + (20. * prize + 24. * win).round() as i64)
-    }
-
     pub(super) fn theft_risk(&self, s: &Server) -> bool {
         match s.id.as_str() {
             "hq" => self.hand.iter().any(agenda),
@@ -458,6 +252,29 @@ impl Seat<'_> {
         };
         if a.kind == "rez" {
             use crate::prizes::SiteTax;
+            if self.shared_hard_policy()
+                && d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::RootTrashCostHere(1..)))
+            {
+                // Cross the ice first and activate the actual theft
+                // defense before paying extra to protect it. Price the
+                // cheaper direct and return routes with the same funds.
+                if !breach || !s.root.iter().any(agenda) || self.breaks_reserve(bank, None) {
+                    return Some(0);
+                }
+                let mut room = s.clone();
+                room.root.retain(|p| p.rezzed || p.uid == f.uid);
+                let route = self.coverage_after(s, bank, None);
+                let protected = self.scoring_guard(&room, route, self.credits);
+                room.root.retain(|p| p.uid != f.uid);
+                let ordinary = self.scoring_guard(&room, route, bank);
+                return Some(if !ordinary.stop && protected.toll > ordinary.toll {
+                    90
+                } else {
+                    0
+                });
+            }
             // Steal prices never help outside an actual theft. In
             // particular, preserve a second defense once a first price
             // already exceeds the Runner's visible budget.

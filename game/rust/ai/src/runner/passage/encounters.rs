@@ -10,7 +10,7 @@ fn subs(ice: &Seen) -> &'static [Subroutine] {
     rules(ice).and_then(|d| d.ice).map_or(&[], |x| x.subs)
 }
 
-pub(in crate::runner) fn payment_lock(ice: &Seen) -> bool {
+pub(crate) fn payment_lock(ice: &Seen) -> bool {
     ice.forecast_rows(None)
         .iter()
         .any(|row| row.unresolved() && row.effect.no_spend)

@@ -387,6 +387,7 @@ pub(super) struct Guard {
     pub paid: i64,
     pub tax: f64,
     pub stop: bool,
+    pub no_spend: bool,
     // An install deterrent need not be a mandatory payment. Track the
     // part a Runner could instead pay in cards or in bioroid clicks.
     pub toll: i64,
@@ -1314,10 +1315,19 @@ impl Seat<'_> {
     /// budget, including any existing ice and root tolls.
     fn secure_install(&self, ice: &Seen, site: &Server, bank: i64, agendas: usize) -> Option<f64> {
         let surcharge = site.ice.len() as i64;
-        let after = self.coverage_after(site, bank - surcharge, Some(ice));
-        if !after.stop {
-            return None;
-        }
+        let route = self.coverage_after(site, bank - surcharge, Some(ice));
+        let after = if route.stop {
+            route
+        } else {
+            // A passable layer can protect a score by making the
+            // combined route and theft unaffordable. Keep the action
+            // only if staging the actual agenda below confirms it.
+            let guarded = self.scoring_guard(site, route, bank - surcharge);
+            if !guarded.stop && guarded.toll <= route.toll {
+                return None;
+            }
+            guarded
+        };
         // Buying a room for next turn gives the Runner a whole turn
         // against the current centrals and a hand with one fewer blank.
         // Reserve the bonus for a first room. A vacant guarded room can
@@ -1352,8 +1362,15 @@ impl Seat<'_> {
             new_server: Server::default(),
             ..*self
         };
+        let mut delayed: Option<f64> = None;
         for p in self.hand.iter().filter(agenda) {
             let face = printed(p)?;
+            if !route.stop
+                && !tomorrow
+                && let Some(value) = probe.prepare_scoring_room(site, ice, p, after)
+            {
+                delayed = Some(delayed.unwrap_or(0.).max(value as f64 / 10.));
+            }
             let rescue = !tomorrow
                 && agendas == 1
                 && self.view.corp.deck > 2
@@ -1372,6 +1389,7 @@ impl Seat<'_> {
                 continue;
             }
             if probe.stage_behind(p.id, face, site, Layer::Outside(ice)) < 100
+                || !route.stop && self.stage_agenda(p.id, face, site) >= 100
                 || self.view.servers.iter().any(|other| {
                     remote(other)
                         && !other.ice.is_empty()
@@ -1392,7 +1410,7 @@ impl Seat<'_> {
                 priority + after.tax.min(10.) * 0.1 - self.grip_answer_risk(ice, site)
             });
         }
-        None
+        delayed
     }
 
     /// Would putting this same ice on a central save a likely steal?
@@ -1494,14 +1512,14 @@ impl Seat<'_> {
 
     pub(super) fn coverage_with(&self, site: &Server, budget: i64, change: Layer<'_>) -> Guard {
         let mut guard = self.price_defense(site, budget, change, None);
-        if guard.stop || guard.tax > 0. {
+        if guard.no_spend || guard.stop || guard.tax > 0. {
             self.heap_breaker(site, budget, change, &mut guard);
             self.stack_breaker(site, budget, change, &mut guard);
         }
         let Some(list) = self.opponent else {
             return guard;
         };
-        if !self.view.active.is_corp() || (!guard.stop && guard.tax == 0.) {
+        if !self.view.active.is_corp() || (!guard.no_spend && !guard.stop && guard.tax == 0.) {
             return guard;
         }
         let runner = &self.view.runner;
@@ -1523,6 +1541,9 @@ impl Seat<'_> {
             };
             let mut next = self.price_defense(site, budget, change, Some(&tool));
             next.tax += (cost + 1) as f64;
+            if !next.stop {
+                guard.no_spend &= next.no_spend;
+            }
             if !next.stop && (guard.stop || next.tax < guard.tax) {
                 // The cheaper route already spends an install and uses a
                 // different set of breakers. It has no quoted damage swap.
@@ -2067,7 +2088,12 @@ impl Seat<'_> {
                         flows.unbroken
                     };
             }
+            let lock = route.is_none()
+                && remote(site)
+                && ice.printed_break(&self.view.runner).is_none()
+                && crate::runner::payment_lock(ice);
             let charge = |guard: &mut Guard| {
+                guard.no_spend |= lock;
                 guard.grip += discards;
                 if self.level == ARCHITECT
                     && threat > 0.

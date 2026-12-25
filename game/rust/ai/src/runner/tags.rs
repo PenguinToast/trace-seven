@@ -151,12 +151,12 @@ impl Seat<'_> {
     fn exposes_point(&self, tags: i64) -> bool {
         self.level == crate::ARCHITECT
             && tags > 0
-            && self
-                .view
-                .runner
-                .scored
-                .iter()
-                .any(|p| crate::prizes::returnable(p).is_some())
+            && self.view.runner.scored.iter().any(|p| {
+                matches!(
+                    crate::prizes::returnable(p),
+                    Some((_, trace7_rules::cards::Cost::ClickRemoveTag))
+                )
+            })
     }
 
     pub(crate) fn keep_tag(&self, tags: i64) -> bool {

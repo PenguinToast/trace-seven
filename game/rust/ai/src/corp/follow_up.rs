@@ -22,6 +22,7 @@ impl Seat<'_> {
         site: &Server,
         change: Layer<'_>,
         agenda: PrintId,
+        funds: i64,
     ) -> bool {
         if self.level != ARCHITECT {
             return false;
@@ -47,6 +48,25 @@ impl Seat<'_> {
                 _ => (),
             }
         }
+        // More cards can lower the crossing price. Assume a repeat
+        // crossing is free and spend all layer fees before pricing the
+        // roots, giving the Runner the cheaper credible removal path.
+        let paid = change
+            .layers(site)
+            .map(|p| defense::fee(p))
+            .sum::<i64>()
+            .min(funds);
+        let extra = self
+            .scoring_guard(
+                site,
+                defense::Guard {
+                    paid,
+                    ..Default::default()
+                },
+                funds,
+            )
+            .toll;
+        let extra = (extra - self.successful_run_income(&site.id)).max(0);
         (1..=clicks).any(|draws| {
             let grip = runner.hand_size as i64 + (draws + bonus).min(runner.deck)
                 - i64::from(text.steal_net);
@@ -61,7 +81,7 @@ impl Seat<'_> {
             ) else {
                 return false;
             };
-            let mut price = self.access_and_steal(site, text);
+            let mut price = self.access_and_steal(site, text) + extra;
             let mut paid_with_grip = false;
             for ice in change.layers(site).filter(|p| !p.suppressed) {
                 let Some(Some(cost)) = plan.layer(ice) else {

@@ -250,6 +250,22 @@ impl Seat<'_> {
         if public.stop || public.tax > 0. {
             self.stack_breaker(room, rez, change, &mut public);
         }
+        let mut attack = attack;
+        if agenda.id.is_some_and(|id| id.card().kind == Kind::Agenda) {
+            // Other public answers may lower the cost of a second
+            // crossing. Do not assume that tax repeats for all tools.
+            let price = self
+                .scoring_guard(
+                    room,
+                    defense::Guard {
+                        paid: public.paid,
+                        ..Default::default()
+                    },
+                    rez,
+                )
+                .toll;
+            attack.funding -= price;
+        }
         let mut answers = answers::Answers::new(self, list, room);
         if answers.consider(&attack, public, 0, None) {
             return 1.;

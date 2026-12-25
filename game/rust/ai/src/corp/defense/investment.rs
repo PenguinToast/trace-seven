@@ -151,6 +151,14 @@ impl Seat<'_> {
         let Approach { pay, pass, bypass } = self.approach_routes(run, site, pos);
         let stops = pay.denies_entry(credits, r.clicks) || Self::pass_reserve(ice) > r.clicks;
         let held = pass.denies_entry(credits, r.clicks);
+        if pay.no_spend
+            && !pass.no_spend
+            && !held
+            && site.root.iter().any(agenda)
+            && self.scoring_guard(site, pay, self.credits).stop
+        {
+            return 160;
+        }
         let on_rez = self.valuable_reaction(action);
         if bypass && !on_rez && (held || !stops && pay.tax <= pass.tax) {
             return 0;

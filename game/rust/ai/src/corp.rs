@@ -1148,8 +1148,23 @@ impl Seat<'_> {
         let dest = plan.server.as_deref().unwrap_or_default();
         let ice = installed.filter(|p| p.kind == Kind::Ice);
         let fee = i64::from(ice.and_then(|p| p.cost).unwrap_or_default());
-        if agendas > 0 && self.clicks == 2 && ice.is_some() && remote(self.server(dest)) {
-            return None;
+        if agendas > 0 && remote(self.server(dest)) {
+            if self.clicks == 2 && ice.is_some() {
+                return None;
+            }
+            // Drawing first can strand a funded sequence. Ask the
+            // upgrade planner again with one fewer action to spend.
+            if installed.is_some_and(|c| c.kind == Kind::Upgrade) {
+                let later = Seat {
+                    clicks: self.clicks - 1,
+                    estimates: Default::default(),
+                    new_server: Server::default(),
+                    ..*self
+                };
+                if later.development_rank(plan) < self.development_rank(plan) {
+                    return None;
+                }
+            }
         }
         // Protect against an immediate win before looking for a better
         // layer. A bonus access on its own does not make a draw unsafe.
@@ -1361,7 +1376,8 @@ impl Seat<'_> {
     ) -> i64 {
         let points = i64::from(face.points.unwrap_or(0));
         let needed = self.staging_need(id, face, site);
-        if site.ice.is_empty() && !matches!(change, defense::Layer::Outside(_)) {
+        let bare = site.ice.is_empty() && !matches!(change, defense::Layer::Outside(_));
+        if bare && (!self.shared_hard_policy() || site.root.is_empty()) {
             return 0;
         }
         // Keep only one exposed scoring attempt. An immediate score
@@ -1399,7 +1415,27 @@ impl Seat<'_> {
         // next, never both. The first credit must already be available.
         let refund = self.bank().refund;
         let funds = (self.credits - now + if now > 0 { refund } else { 0 }).max(0);
-        let mut guard = self.coverage_with(site, funds, change);
+        let route = self.coverage_with(site, funds, change);
+        let mut guard = if route.stop {
+            route
+        } else {
+            self.scoring_guard(site, route, funds)
+        };
+        if bare {
+            // Never expose an open root on the strength of a tax alone
+            // if three setup clicks and a normal run already pay it.
+            let Some(target) = self.hand.iter().find(|p| p.id == id) else {
+                return 0;
+            };
+            let income = self.successful_run_income(&site.id);
+            let price = guard.toll + rules(target).map_or(0, |d| self.access_and_steal(site, d));
+            if guard.toll <= 0
+                || price <= self.contest_bank(3) + self.run_funding(site) + income
+                || self.funded_reveal_risk(site, change, funds, 0, target, income) >= 1. / 3.
+            {
+                return 0;
+            }
+        }
         let hard = self.level == ARCHITECT;
         // Mandatory encounter clicks can make even a cheap route
         // impossible. Keep this separate from the cost of the first pass.

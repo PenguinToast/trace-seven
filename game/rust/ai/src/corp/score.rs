@@ -780,7 +780,7 @@ impl Seat<'_> {
     /// Prefer a score, full recovery, or an executable tag finish.
     /// Otherwise remove exposed points before the Runner clears the tag.
     pub(super) fn return_stolen(&self) -> Option<usize> {
-        if self.level != ARCHITECT || self.view.runner.tags == 0 {
+        if self.level != ARCHITECT {
             return None;
         }
         self.view
@@ -788,13 +788,17 @@ impl Seat<'_> {
             .scored
             .iter()
             .filter_map(|p| {
-                let points = crate::prizes::returnable(p)?;
+                let (points, price) = crate::prizes::returnable(p)?;
+                if matches!(price, Cost::ClickRemoveTag) && self.view.runner.tags == 0 {
+                    return None;
+                }
                 let i = self.view.offers.iter().position(|a| {
                     legal(a)
                         && a.kind == "ability"
                         && a.card.as_ref() == Some(&p.uid)
-                        && a.direct_ability()
-                            .is_some_and(|ab| matches!(ab.cost, Cost::ClickRemoveTag))
+                        && a.direct_ability().is_some_and(|ab| {
+                            matches!(ab.cost, Cost::ClickRemoveTag | Cost::Click(1))
+                        })
                 })?;
                 Some((points, i))
             })

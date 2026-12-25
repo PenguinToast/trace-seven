@@ -304,3 +304,18 @@ fn sol_recovers_a_live_click_tax_over_an_ice_buff_on_an_empty_table() {
     assert!(t.in_hq(held));
     assert_eq!(t.game.current(Corp).unwrap().uid, uid);
 }
+
+#[test]
+fn recover_a_stolen_point_for_a_click_even_with_no_tag() {
+    let mut t = setup();
+    let mut taken = t.copy("15_minutes");
+    taken.faceup = true;
+    let uid = taken.uid;
+    t.game.runner.scored.push(taken);
+    t.game.runner.points = 1;
+    t.game.corp.clicks = 1;
+    assert_eq!(t.pick().card, t.handle(uid));
+    t.act();
+    assert_eq!(t.game.runner.points, 0);
+    assert!(t.game.corp.deck.iter().any(|p| p.uid == uid));
+}

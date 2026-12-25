@@ -27,15 +27,27 @@ impl Seat<'_> {
     /// visible global, local, hosted and lingering modifiers. A hypothetical
     /// hidden print has no such quote. Estimate it from public roots only.
     pub(crate) fn trash_price(&self, card: &Seen, id: PrintId, installed: bool) -> Option<i64> {
-        let mut price = i64::from(id.card().trash?);
+        let base = i64::from(id.card().trash?);
         if !installed {
-            return Some(price);
+            return Some(base);
         }
         if let Some(fee) = card.trash_cost {
             return Some(i64::from(fee));
         }
+        let here = self
+            .view
+            .servers
+            .iter()
+            .find(|s| s.root.iter().any(|p| p.uid == card.uid));
+        self.projected_trash_price(id, here)
+    }
+
+    /// An installation in a proposed room has no live quote yet. Use
+    /// the same active modifiers as for a known print in that room.
+    pub(crate) fn projected_trash_price(&self, id: PrintId, room: Option<&Server>) -> Option<i64> {
+        let mut price = i64::from(id.card().trash?);
         for site in &self.view.servers {
-            let here = site.root.iter().any(|p| p.uid == card.uid);
+            let here = room.is_some_and(|s| s.id == site.id);
             for m in site
                 .root
                 .iter()

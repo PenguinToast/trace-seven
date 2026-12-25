@@ -191,6 +191,9 @@ impl Seat<'_> {
             let mut next =
                 self.prepared_defense(site, budget, change, Tools::Swap { spare, tool: &tool }, 0);
             next.tax += f64::from((c.cost.unwrap_or_default() - chip.discount).max(0));
+            if !next.stop {
+                guard.no_spend &= next.no_spend;
+            }
             if !next.stop && (guard.stop || next.tax < guard.tax) {
                 *guard = next;
             }
@@ -251,6 +254,9 @@ impl Seat<'_> {
                 0,
             );
             alt.tax += setup as f64;
+            if !alt.stop {
+                guard.no_spend &= alt.no_spend;
+            }
             if !alt.stop && (guard.stop || alt.tax < guard.tax) {
                 *guard = alt;
             }

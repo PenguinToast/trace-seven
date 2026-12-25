@@ -109,6 +109,7 @@ mod mission;
 mod objectives;
 mod ordered;
 mod passage;
+pub(crate) use passage::encounters::payment_lock;
 mod planning;
 pub(crate) use planning::heap::HeapInstall;
 mod preparation;

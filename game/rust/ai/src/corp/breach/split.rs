@@ -79,7 +79,23 @@ impl<'a> Plan<'a> {
                 .seat
                 .price_defense(site, budget, placed.change(site), None);
         }
-        self.seat.guard(site, budget)
+        let wall = self.seat.guard(site, budget);
+        if !wall.stop
+            && self.staging.is_some_and(|(s, _)| s.id == site.id)
+            && self.seat.shared_hard_policy()
+        {
+            let mut guarded = self.seat.scoring_guard(site, wall, budget);
+            // The prize odds already charge all active steal prices.
+            let paid = self
+                .seat
+                .steal_taxes(site)
+                .pool
+                .min(guarded.toll - wall.toll);
+            guarded.toll -= paid;
+            guarded.tax -= paid as f64;
+            return guarded;
+        }
+        wall
     }
     fn evaluate(
         &self,
