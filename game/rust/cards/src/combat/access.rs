@@ -226,6 +226,18 @@ impl Ambush {
 }
 
 impl Definition {
+    /// Charged per installation before revealing a card in a remote root.
+    /// The identity must be active, regardless of which server was run.
+    pub fn remote_access_fee(&self) -> i16 {
+        self.modifiers
+            .iter()
+            .filter_map(|m| match m {
+                crate::Modifier::RemoteAccessCost(n) => Some(*n),
+                _ => None,
+            })
+            .sum()
+    }
+
     pub fn ambush(&self, site: AccessSite) -> Option<Ambush> {
         self.triggers
             .iter()

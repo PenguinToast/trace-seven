@@ -124,7 +124,7 @@ impl Seat<'_> {
                 if cash
                     >= fees.pool
                         + slot.counters.advancement * fees.advancement
-                        + i64::from(d.steal_fee)
+                        + self.access_and_steal(site, d)
                     && self.clicks >= fees.clicks + i64::from(d.steal_clicks)
                     && self.hand.len() as i64 >= fees.grip + i64::from(d.steal_net)
                 {

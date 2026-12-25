@@ -126,7 +126,7 @@ impl Seat<'_> {
             spare -= wall.bioroid;
             price -= wall.bioroid_tax;
         }
-        let funds = self.run_funding(site) - i64::from(text.steal_fee);
+        let funds = self.run_funding(site) - self.access_and_steal(site, text);
         let payable = |n: i64, cash: i64| {
             if n < 0 {
                 return false;
@@ -233,7 +233,7 @@ impl Seat<'_> {
         {
             let success = self
                 .successful_run_income(&site.id)
-                .min(i64::from(text.steal_fee));
+                .min(self.access_and_steal(site, text));
             let risk =
                 self.funded_reveal_risk(site, defense::Layer::Current, funds, 0, target, success);
             if risk < 1. / 3. {
@@ -267,7 +267,7 @@ impl Seat<'_> {
             return None;
         }
         let toll = (guard.toll - self.run_funding(site)).max(0);
-        let first = toll + i64::from(text.steal_fee);
+        let first = toll + self.access_and_steal(site, text);
         if first == 0 {
             return None;
         }

@@ -61,7 +61,7 @@ impl Seat<'_> {
             ) else {
                 return false;
             };
-            let mut price = i64::from(text.steal_fee);
+            let mut price = self.access_and_steal(site, text);
             let mut paid_with_grip = false;
             for ice in change.layers(site).filter(|p| !p.suppressed) {
                 let Some(Some(cost)) = plan.layer(ice) else {
@@ -132,7 +132,8 @@ impl Seat<'_> {
                 continue;
             }
             let Some(text) = rules(first) else { continue };
-            let opening = (wall.toll - self.run_funding(site)).max(0) + i64::from(text.steal_fee);
+            let opening =
+                (wall.toll - self.run_funding(site)).max(0) + self.access_and_steal(site, text);
             let available = self.contest_bank(3 - i64::from(text.steal_clicks));
             if opening > available {
                 continue;

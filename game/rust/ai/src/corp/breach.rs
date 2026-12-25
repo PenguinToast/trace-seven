@@ -349,7 +349,7 @@ impl Seat<'_> {
         let payable = |id| {
             definition(id).is_none_or(|d| {
                 r.clicks >= fees.clicks + i64::from(d.steal_clicks)
-                    && cash >= fees.pool + i64::from(d.steal_fee)
+                    && cash >= fees.pool + self.access_and_steal(site, d)
                     && r.hand_size as i64 >= fees.grip + i64::from(d.steal_net)
                     && (d.steal_trash.is_none()
                         || self

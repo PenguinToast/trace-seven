@@ -262,7 +262,15 @@ score affordable.
 
 [Run selection and access](ai/src/runner/access.rs) use the live fee for
 each visible or remembered installation. Unknown cards have no quote.
-The effective pool payment accounts for expiring and restricted credits.
+The rules and both seats read the remote entry fee from the active
+identity's [access terms](cards/src/combat/access.rs). Charge it before
+each installation, including a replacement access from another server.
+Forecast a whole steal when planning a run or bid. During an ordered
+breach, debit entry once before pricing the remaining steal or trash.
+Temporary credits used for entry cannot pay again. Trash-only credits
+cannot fund entry. When the breaker would prevent access, also consider
+passing without it if the remaining damage is survivable and no row
+would stop the run.
 The rules expose which installed alternatives are ready, including the
 charges and per-turn use required to trash without paying credits.
 The Runner can therefore recheck a known remote when the fee, funds,

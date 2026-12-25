@@ -238,7 +238,7 @@ impl Seat<'_> {
                     cards:trace7_rules::cards::selection::GripInstall::ProgramsDuringRun,..})]))),
             bank: [0, 1, 2, 3].map(|n| self.contest_bank(n) + saved + extra),
             spare: 3 - text.map_or(0, |d| i64::from(d.steal_clicks)),
-            funding: self.run_funding(room) - text.map_or(0, |d| i64::from(d.steal_fee)),
+            funding: self.run_funding(room) - text.map_or(0, |d| self.access_and_steal(room, d)),
         };
         let launch = defense::Launch {
             grip: attack.grip + draws as i64,

@@ -1945,14 +1945,7 @@ fn trash(g: &mut Game, uid: Uid, reward: Option<crate::effects::Task>) -> Result
 /// replacement access can be from a different server than the run.
 fn root_fee(g: &Game, uid: Uid) -> i16 {
     let identity = &g.corp.identity;
-    let fee: i16 = definition(identity.id)
-        .into_iter()
-        .flat_map(|d| d.modifiers)
-        .filter_map(|m| match *m {
-            Modifier::RemoteAccessCost(n) => Some(n),
-            _ => None,
-        })
-        .sum();
+    let fee = definition(identity.id).map_or(0, |d| d.remote_access_fee());
     if fee > 0 && !g.suppressed(identity.uid) && g.remote_roots().any(|p| p.uid == uid) {
         fee
     } else {

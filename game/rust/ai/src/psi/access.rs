@@ -100,6 +100,10 @@ impl Seat<'_> {
             ..Seen::default()
         };
         let fees = self.steal_taxes(site);
+        let credits = credits - self.root_entry_fee(site);
+        if credits < 0 {
+            return Value(0.);
+        }
         let no_steal = v.run.as_ref().is_some_and(|r| r.no_steal);
         let mut value = 0.;
         let mut unknown = false;

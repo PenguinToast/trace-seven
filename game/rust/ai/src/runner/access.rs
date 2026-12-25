@@ -16,21 +16,7 @@ impl Seat<'_> {
     /// Bad publicity can pay either bill once, and restricted trash
     /// credits cannot pay the earlier fee.
     pub(super) fn enter_root(&self, site: &Server, mut funds: Funding) -> Option<Funding> {
-        if matches!(site.id.as_str(), "hq" | "rd" | "archives") {
-            return Some(funds);
-        }
-        let fee: i64 = self
-            .view
-            .corp
-            .active_identity
-            .and_then(definition)
-            .into_iter()
-            .flat_map(|d| d.modifiers)
-            .filter_map(|m| match m {
-                Modifier::RemoteAccessCost(n) => Some(i64::from(*n)),
-                _ => None,
-            })
-            .sum();
+        let fee = self.root_entry_fee(site);
         let temporary = fee.min(funds.temporary);
         funds.temporary -= temporary;
         funds.cash -= fee - temporary;
@@ -366,7 +352,9 @@ impl Breach {
             return Some(Outcome::Leave);
         };
         let taxes = seat.steal_taxes(site);
-        let cost = (fee + advances * taxes.advancement).max(0);
+        // The future quote includes entry. This visit already debited it,
+        // even if the agenda must ultimately be left behind.
+        let cost = (fee - seat.root_entry_fee(site) + advances * taxes.advancement).max(0);
         let temporary = cost.min(self.funds.temporary);
         if self.funds.cash + temporary < cost || self.clicks < clicks || self.funds.cards < cards {
             return Some(Outcome::Leave);
@@ -427,7 +415,7 @@ impl Breach {
         };
         let archives = place == AccessSite::Archives;
         let mut after = *self;
-        if installed && seat.view.access_server.is_none() {
+        if installed {
             let Some(funds) = seat.enter_root(site, after.funds) else {
                 return Some(Outcome::Leave);
             };

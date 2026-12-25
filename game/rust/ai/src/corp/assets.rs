@@ -254,11 +254,7 @@ impl Seat<'_> {
             });
         }
         let identity = definition(self.view.corp.active_identity?)?;
-        if !identity
-            .modifiers
-            .iter()
-            .any(|m| matches!(m, Modifier::RemoteAccessCost(_)))
-        {
+        if identity.remote_access_fee() == 0 {
             return None;
         }
         if a.kind == "rez" && funds_rez(id, d) {

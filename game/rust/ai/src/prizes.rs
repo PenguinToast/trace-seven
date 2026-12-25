@@ -3,6 +3,22 @@ use super::{Kind, Modifier, PrintId, Server, Visible, definition};
 use trace7_rules::{Side, cards::behavior::ScoreEntry};
 
 impl super::Seat<'_> {
+    pub(crate) fn root_entry_fee(&self, site: &Server) -> i64 {
+        if matches!(site.id.as_str(), "hq" | "rd" | "archives") {
+            return 0;
+        }
+        self.view
+            .corp
+            .active_identity
+            .and_then(definition)
+            .map_or(0, |d| i64::from(d.remote_access_fee()))
+    }
+
+    /// Cost to reach and steal one prize, excluding other local taxes.
+    pub(crate) fn access_and_steal(&self, site: &Server, d: &super::Definition) -> i64 {
+        self.root_entry_fee(site) + i64::from(d.steal_fee)
+    }
+
     /// Shuffle-for-steal selects from the rig itself. Hosted cards are
     /// not extra choices, and a program already retired is unavailable.
     pub(crate) fn shuffle_shortfall(&self, d: &super::Definition) -> i64 {

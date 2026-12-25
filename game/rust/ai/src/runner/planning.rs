@@ -270,6 +270,7 @@ impl Seat<'_> {
             prize.spend.clicks += taxes.clicks;
             prize.spend.cards += taxes.grip;
             if place == AccessSite::Installed {
+                prize.spend.credits += self.root_entry_fee(site);
                 prize.spend.cards += self.faceup_damage(site);
             }
             if active {

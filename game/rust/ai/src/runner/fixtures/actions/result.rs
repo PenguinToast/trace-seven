@@ -697,3 +697,35 @@ fn a_global_steal_limit_removes_blind_agenda_rewards_but_preserves_growth() {
     v.rig.clear();
     assert!(rank(&v, "rd") <= 0);
 }
+
+#[test]
+fn the_remote_entry_fee_and_a_paid_steal_share_one_purse() {
+    for (bank, temporary, wins) in [(4, 0, false), (5, 0, true), (4, 1, true)] {
+        let mut p = access_position(json!({
+            "corp":{"identity":"gagarin_deep_space_expanding_the_horizon"},
+            "runner":{"credits":bank},
+            "servers":[{"id":"remote1","root":["napd_contract"]}]
+        }));
+        p.game.runner.points = p.game.goal - 2;
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.game.bad_pub = temporary;
+        let prize = id("napd_contract").unwrap();
+        p.opponent.insert(prize, 1);
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let room = seat.server("remote1");
+        assert_eq!(seat.known_steal_cost(room).unwrap().credits, 5);
+        assert_eq!(seat.access_and_steal(room, definition(prize).unwrap()), 5);
+        let mut b = breach(&seat);
+        assert_eq!(
+            b.visit(&seat, room, &room.root[0], true),
+            Some(if wins { Outcome::Steal } else { Outcome::Leave })
+        );
+        if wins {
+            assert_eq!(b.funds.cash + b.funds.temporary, 0);
+            p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("remote1"));
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+        }
+    }
+}

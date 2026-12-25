@@ -82,6 +82,10 @@ pub(super) fn settle(
             } else {
                 0
             };
+        if slot.is_some() && seat.root_entry_fee(site) > b.funds.cash + b.funds.temporary {
+            // The slot is consumed without revealing the card or triggering access.
+            return Some(false);
+        }
         if damage > b.funds.cards {
             return None;
         }

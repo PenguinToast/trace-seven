@@ -301,8 +301,13 @@ impl Seat<'_> {
                 restricted_spent: 0,
                 cards: grip - damage,
             };
+            let before = funds.cash;
+            let funds = self.enter_root(site, funds)?;
+            let temporary = funds.temporary;
             let triggered = self.installed_trash_damage() as i64;
-            let host = self.host_fee(id).filter(|&fee| fee <= bank);
+            let host = self
+                .host_fee(id)
+                .filter(|&fee| fee <= funds.cash + temporary);
             let (fee, damage) = if let Some(fee) = host {
                 ((fee - temporary).max(0), damage)
             } else if self.tool_trash(face, funds.cards) {
@@ -315,7 +320,7 @@ impl Seat<'_> {
                 return None;
             }
             let value = self.removal_reward(face) + denial;
-            Some((value - 35 * fee - 100 * damage).max(0))
+            Some((value - 35 * (before - funds.cash + fee) - 100 * damage).max(0))
         };
         if let Some(id) = target
             .print()
