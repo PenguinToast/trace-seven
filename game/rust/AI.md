@@ -163,15 +163,25 @@ that can elicit a paid stop submits both the cost of its first click
 and the value of the resulting attack as one proposal. The Runner
 chooses again once the Corp actually responds.
 
+On a short grip, distinguish an uncertain stop from a harmful hidden
+encounter. A [paid hit at rez](ai/src/runner/passage/responses.rs)
+can end the game before breaking or bypassing would help. Test the
+outer guard against the Corp's payment options, remaining HQ cards,
+projected grip and prevention. Use the share of remaining copies that
+can do this. A hidden installation is a choice, so this estimate can
+differ from how the opponent selected its ice.
+
 A [spare draw](ai/src/runner/preparation/refill.rs) can precede a
 funded play. Price both actions together. Check timing restrictions,
 draw modifiers, available grip and the actual proceeds of the chosen
-draw. A transaction can fund a second purchase absent from today's
-menu. An installation can enable [a run or wider breach](ai/src/runner/preparation/activation.rs)
+draw. Leave room for a follow-up that keeps the original card. A
+transaction can fund a second purchase absent from today's menu. An installation can enable [a run or wider breach](ai/src/runner/preparation/activation.rs)
 that needs a further click for tag removal. Compare reachable contests
 before and after the refill and check for lethal replies or a winning
-Corp score. Specialized lines already committed to a sequence keep
-their timing. Replan after seeing the card, even if that means choosing
+Corp score. Compare with the same time and payments but without the
+purchase's benefits. An unrelated speculative run competes on its own
+merits. A funded attack reserves a click only if it can compete with
+the ordinary line. Replan after seeing the card, even if that means choosing
 a different play. These checks can miss a follow-up outside the modeled
 routes or reserve time for a possible answer the Corp never plays.
 

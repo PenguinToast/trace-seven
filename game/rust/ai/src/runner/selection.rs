@@ -397,7 +397,9 @@ impl Seat<'_> {
                 && l.improvements == 0
                 && site.is_none()
                 && l.choice.goal.is_none()
-                && !attacks.0.iter().any(|p| p.first == action)
+                // Funding a different line does not commit this
+                // click unless that sequence actually wins the bid.
+                && !attacks.0.iter().any(|p| p.first == action && p.value >= value)
                 && let Some(draw) = self.draw_on_spare_click(action, menu)
             {
                 plans.add(

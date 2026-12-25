@@ -188,7 +188,13 @@ impl Seat<'_> {
     /// Estimate the first harmful encounter separately from the chance
     /// of being stopped. Count physical copies once across all the hidden
     /// layers; unknown triggers and compound instructions stay dangerous.
-    pub(super) fn hidden_grip_risk(&self, layers: usize) -> f64 {
+    pub(super) fn hidden_grip_cost(
+        &self,
+        layers: usize,
+        site: &Server,
+        via: Option<PrintId>,
+        outer_grip: Option<i64>,
+    ) -> i64 {
         use trace7_rules::cards::{
             CorpEffect, Subroutine, effects,
             ice::{Row, RowLabel},
@@ -242,18 +248,25 @@ impl Seat<'_> {
                     }),
                 })
         };
+        let pool = self.available_guards();
         let mut total = 0;
         let mut safe = 0;
-        for (id, copies) in self.available_guards() {
+        for (&id, &copies) in &pool {
             total += usize::from(copies);
             if !dangerous(id) {
                 safe += usize::from(copies);
             }
         }
         if total < layers {
-            return 1.;
+            return 300;
         }
-        1. - prizes::all_miss(total, safe, layers)
+        let harm = 1. - prizes::all_miss(total, safe, layers);
+        // A payable flatline before the first encounter rules out
+        // even a winning access. Charge at least that lost hit on its
+        // branch, replacing the ordinary exposure charge once.
+        let lethal = outer_grip.map_or(0, |grip| self.lethal_rez_copies(site, via, grip, &pool));
+        let fatal = lethal as f64 / total as f64;
+        (300. * (harm - fatal).max(0.) + closing::PAYABLE_HIT * fatal).round() as i64
     }
 
     pub(super) fn available_guards(&self) -> List {

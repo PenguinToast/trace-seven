@@ -1468,6 +1468,7 @@ impl Seat<'_> {
         }
         let mut penalty = 0;
         let mut thin_grip = 0;
+        let mut outer_grip = None;
         let mut paid_clicks = 0;
         let mut drained = 0;
         let mut encounter_income = 0;
@@ -1654,6 +1655,9 @@ impl Seat<'_> {
                 }
                 if bank >= 4 && grip < 2 {
                     if self.level == ARCHITECT && budget >= 4 && self.opponent.is_some() {
+                        if position == 0 && ice.print().is_none() {
+                            outer_grip = Some(grip);
+                        }
                         thin_grip += 1;
                     } else {
                         penalty += 300;
@@ -2255,7 +2259,12 @@ impl Seat<'_> {
         }
         let traces = traces.flatten();
         if thin_grip > 0 {
-            penalty += (300. * self.hidden_grip_risk(thin_grip)).round() as i64;
+            penalty += self.hidden_grip_cost(
+                thin_grip,
+                self.server(site),
+                approach.and_then(|e| e.event),
+                outer_grip,
+            );
         }
         if paid_clicks > 0 {
             let cash = approach.map_or(0, |a| a.cash.min(budget));

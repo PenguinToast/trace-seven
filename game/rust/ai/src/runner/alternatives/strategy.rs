@@ -307,6 +307,7 @@ impl Seat<'_> {
     pub(in crate::runner) fn preserves_schedule(
         &self,
         next: &Seat<'_>,
+        uid: &str,
         after: Wallet,
         drawn: Wallet,
         cards: i64,
@@ -314,8 +315,27 @@ impl Seat<'_> {
         let Some(p) = self.portfolio() else {
             return true;
         };
-        let before = p.reach(next, after, 0, None, Aim::Pressure);
-        before <= 0. || p.reach(next, drawn, cards as usize, None, Aim::Pressure) >= before
+        let reach = |seat: &Seat<'_>, w, n| p.reach(seat, w, n, None, Aim::Pressure);
+        let before = reach(next, after, 0);
+        if before <= 0. {
+            return true;
+        }
+        let left = reach(next, drawn, cards as usize);
+        if left >= before {
+            return true;
+        }
+        // Preserve urgent contests outright. For a routine play,
+        // distinguish an attack the purchase enables from a speculative
+        // use of the click that was already available. The latter must
+        // still beat drawing in the ordinary action comparison.
+        if p.sites.iter().any(|s| s.until == 1 && s.known_prize) {
+            return false;
+        }
+        let mut without = after;
+        without.cash = without.cash.min(self.credits);
+        self.with_rig(without, &[uid], None, |base| {
+            reach(base, without, 0) >= before
+        })
     }
 
     /// During access neither the optional payment nor its denial value

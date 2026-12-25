@@ -163,6 +163,19 @@ fn price_the_last_card_against_possible_damage_not_a_known_pool_of_stops() {
                 .risk
         };
         assert!(price(&g, 1) > price(&g, 2), "{hit}");
+        if hit == "anemone" {
+            // The hidden assignment is unchanged. Losing the means to
+            // pay for damage removes the pre-encounter flatline branch
+            // but the uncertain ordinary encounter still has a cost.
+            let live = price(&g, 1);
+            let hand = std::mem::take(&mut g.corp.hand);
+            let without = price(&g, 1);
+            assert!(
+                live > without && without > price(&g, 2),
+                "{live} vs {without}"
+            );
+            g.corp.hand = hand;
+        }
         g.corp.discard[0].faceup = true;
         assert_eq!(price(&g, 1), price(&g, 2), "{hit}");
     }

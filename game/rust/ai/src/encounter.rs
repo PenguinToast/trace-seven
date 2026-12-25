@@ -1039,7 +1039,10 @@ impl Seat<'_> {
     }
 
     pub(crate) fn lethal_pass(&self, hit: i64) -> bool {
-        let grip = self.view.runner.hand_size as i64;
+        self.lethal_pass_at(hit, self.view.runner.hand_size as i64)
+    }
+
+    pub(crate) fn lethal_pass_at(&self, hit: i64, grip: i64) -> bool {
         hit > grip && !self.flatline_blocked() && hit - self.net_prevention(hit, true) > grip
     }
 

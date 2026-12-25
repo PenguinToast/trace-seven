@@ -48,11 +48,16 @@ impl Seat<'_> {
                 && action_clicks(o) == 1
         })?;
         let count = self.available_draws(1);
-        let room = r.limit - grip + 1;
+        // The draw must leave room to pivot even if the better
+        // action no longer plays a card from grip.
+        let room = r.limit - grip;
         if count == 0 || count > room {
             return None;
         }
         let (after, tool) = self.delayed_play(a)?;
+        // Buying a held play first must leave the transaction's
+        // buy-in intact, even when either play alone is affordable.
+        let before = self.credits - if tool.is_none() { cost(a) } else { 0 };
         // Test each substitute before falling back. A free but
         // incompatible stored refill must not hide a paid draw.
         let basic = Refill {
@@ -65,7 +70,7 @@ impl Seat<'_> {
             let q = self.refill_yield(&offers[i])?;
             (count <= q.kept
                 && q.kept <= room
-                && self.spare_refill(menu, after, uid, tool.as_ref(), q))
+                && self.spare_refill(menu, after, uid, tool.as_ref(), before, q))
             .then_some(i)
         };
         self.substitute_draw(draw)
@@ -73,7 +78,7 @@ impl Seat<'_> {
             .or_else(|| self.better_income(draw).and_then(eligible))
             .or_else(|| self.efficient_draw(draw).and_then(eligible))
             .or_else(|| {
-                self.spare_refill(menu, after, uid, tool.as_ref(), basic)
+                self.spare_refill(menu, after, uid, tool.as_ref(), before, basic)
                     .then_some(draw)
             })
     }
@@ -179,6 +184,7 @@ impl Seat<'_> {
         after: Wallet,
         uid: &str,
         tool: Option<&Seen>,
+        before: i64,
         refill: Refill,
     ) -> bool {
         let mut both = after;
@@ -188,7 +194,7 @@ impl Seat<'_> {
         let Some((refill, mut attack)) = self.with_rig(after, &[uid], tool, |next| {
             let attack = tool.map_or(0, |p| next.new_attack_clicks(p));
             if attack >= after.clicks
-                || next.unlocks_last_play(self.credits)
+                || next.unlocks_last_play(before)
                 || !next.safe_development(
                     both,
                     refill.kept + refill.returned,
@@ -196,7 +202,7 @@ impl Seat<'_> {
                     self.exposed_to_response(),
                     refill.basic,
                 )
-                || !self.preserves_schedule(next, after, both, refill.kept)
+                || !self.preserves_schedule(next, uid, after, both, refill.kept)
             {
                 return None;
             }

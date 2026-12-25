@@ -375,6 +375,30 @@ fn keep_both_clicks_for_a_wider_return_to_rd() {
 }
 
 #[test]
+fn leave_room_to_choose_a_followup_that_uses_no_grip_card() {
+    let mut p = access_position(json!({
+        "clicks": 2,
+        "runner":{"credits":5,"hand":["easy_mark","femme_fatale","femme_fatale","femme_fatale","femme_fatale"]},
+        "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+    }));
+    p.opponent = list(json!({"ice_wall":3}));
+    let can_refill = |p: &Pilot| {
+        inspect(p, |s| {
+            let i = s
+                .view
+                .offers
+                .iter()
+                .position(|a| a.id == Some(print("easy_mark")))
+                .unwrap();
+            s.draw_on_spare_click(i, &crate::Menu::default()).is_some()
+        })
+    };
+    assert!(!can_refill(&p));
+    p.game.runner.hand.pop();
+    assert!(can_refill(&p));
+}
+
+#[test]
 fn a_purchase_absent_from_the_menu_can_already_claim_the_last_click() {
     for clicks in [2, 3] {
         let mut p = access_position(json!({

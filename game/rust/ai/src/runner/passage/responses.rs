@@ -41,6 +41,40 @@ pub(super) fn rez_damage(rez: Rez, hq: usize) -> i64 {
 }
 
 impl Seat<'_> {
+    /// Price the outer payment before a breaker, bypass or jack-out
+    /// could help. Count a hidden print only once across its payment
+    /// options, weighting by the remaining physical copies.
+    pub(in crate::runner) fn lethal_rez_copies(
+        &self,
+        site: &Server,
+        via: Option<PrintId>,
+        grip: i64,
+        pool: &List,
+    ) -> usize {
+        let hq = self.view.corp.hand_size;
+        if hq == 0
+            || !pool
+                .keys()
+                .any(|&id| crate::encounter::hq_rez_hit(id).is_some())
+        {
+            return 0;
+        }
+        let via = via.filter(|id| id.card().kind == Kind::Event || self.alternate(*id).is_some());
+        let Some(route) = Route::launch(self, site, via) else {
+            return 0;
+        };
+        route
+            .replies(pool)
+            .filter_map(Reply::payment)
+            .filter(|&r| self.lethal_pass_at(rez_damage(r, hq), grip))
+            .map(|r| r.id)
+            .collect::<std::collections::BTreeSet<_>>()
+            .iter()
+            .filter_map(|id| pool.get(id))
+            .map(|&n| usize::from(n))
+            .sum()
+    }
+
     /// Delay a speculative attack only while there is time to recover.
     /// Keep visible wins, contested scores and a race against a Corp
     /// that can already score out on the board.
