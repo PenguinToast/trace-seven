@@ -348,6 +348,13 @@ impl Boundary {
     }
 }
 
+/// A projected copy without an ice assignment cannot stand in for
+/// the actual installation when pricing the next action.
+pub(crate) fn ice_bound(id: PrintId) -> bool {
+    definition(id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce))
+        || effects(id, Event::Installed).any(|e| matches!(e, Effect::Runner(RunnerEffect::MarkIce)))
+}
+
 pub(crate) fn site_bound(id: PrintId) -> bool {
     definition(id).is_some_and(|d| {
         d.modifiers
@@ -441,9 +448,7 @@ fn prepare(s: &Seat<'_>, id: PrintId, credits: i64) -> Option<Parameter> {
     {
         return Some(Parameter::Ice(target));
     }
-    if definition.modifiers.contains(&Modifier::HostIce)
-        || triggers().any(|e| matches!(e, Effect::Runner(RunnerEffect::MarkIce)))
-    {
+    if ice_bound(id) {
         return v
             .servers
             .iter()

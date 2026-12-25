@@ -220,6 +220,7 @@ impl Seat<'_> {
                 && routes::first_success_reward(id, &self.view.runner).0 > 0
             || d.abilities.iter().any(|b| {
                 setup::draw_charge(b)
+                    || draw_priority::stored_draw(b)
                     || draw_priority::filters_draw(b)
                     || Self::income_draw(b, 0).is_some()
             })
@@ -251,7 +252,8 @@ impl Seat<'_> {
         d.breaker.is_some_and(|b| {
             self.layers()
                 .any(|p| p.rezzed && matches_class(p, b.class) && self.row_price(p).is_none())
-        }) || d.run_notes.instead.is_some()
+        }) || crate::intent::ice_bound(id) && self.layers().next().is_some()
+            || d.run_notes.instead.is_some()
             || central::pays_designated(id)
             || d.program_host.is_some_and(|h| h.search.is_some())
             || economy::loaded_income(id)

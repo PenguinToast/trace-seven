@@ -189,9 +189,11 @@ a further click for tag removal. Compare contests with and without
 the refill. Check that the purchase actually enables the contest by
 removing its benefit while keeping its time and payments. These
 projections filter current offers. Skip reordering for newly enabled
-run or stack-search abilities and other effects that could change
-the next action. The projection can miss a sequence outside the
-modeled routes or reserve time for an answer the Corp never plays.
+run or stack-search abilities, a clickless refill recognized by the
+[draw planner](ai/src/runner/draw_priority.rs), or an install needing
+an [ice target](ai/src/intent.rs) the projection cannot assign.
+The projection can miss a sequence outside the modeled routes or
+reserve time for an answer the Corp never plays.
 
 The [Corp](ai/src/corp/race.rs) can also move a likely draw ahead of
 income if hand space and defenses are preserved. Keep known R&D cover

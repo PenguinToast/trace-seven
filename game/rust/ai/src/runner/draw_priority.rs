@@ -3,6 +3,14 @@
 use super::*;
 use trace7_rules::cards::Target;
 
+/// An installation can supply cards without using another click.
+/// The live menu additionally checks charges and competing uses.
+pub(super) fn stored_draw(b: &trace7_rules::cards::Ability) -> bool {
+    matches!(b.cost, Cost::TrashAndPay(0))
+        && b.extra.is_none()
+        && matches!(b.effects(), [Effect::Draw(2..)])
+}
+
 pub(super) fn filters_draw(a: &trace7_rules::cards::Ability) -> bool {
     matches!(a.cost, Cost::Click(1))
         && a.extra.is_none()
@@ -321,11 +329,7 @@ impl Seat<'_> {
             || a.play_warning
             || a.early_answer
             || a.secondary
-            || !a.direct_ability().is_some_and(|b| {
-                matches!(b.cost, Cost::TrashAndPay(0))
-                    && b.extra.is_none()
-                    && matches!(b.effects(), [Effect::Draw(2..)])
-            })
+            || !a.direct_ability().is_some_and(stored_draw)
         {
             return false;
         }

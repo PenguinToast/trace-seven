@@ -429,3 +429,29 @@ fn a_purchase_absent_from_the_menu_can_already_claim_the_last_click() {
         }
     }
 }
+
+#[test]
+fn a_basic_draw_cannot_replace_an_install_that_supplies_two_cards_without_a_click() {
+    let mut p = access_position(json!({
+        "clicks":2, "runner":{"credits":5,"hand":["stoneship_chart_room","femme_fatale","femme_fatale"],
+            "deck":["sure_gamble","easy_mark"]},
+        "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+    }));
+    p.opponent = list(json!({"ice_wall":3}));
+    let install = inspect(&p, |s| {
+        let i = s
+            .view
+            .offers
+            .iter()
+            .position(|a| a.id == Some(print("stoneship_chart_room")))
+            .unwrap();
+        assert!(s.draw_on_spare_click(i).is_none());
+        i
+    });
+    p.apply(p.game.actions()[install].clone());
+    // Offer paid abilities alongside the ordinary actions, just as
+    // Smart timing does before the response window has passed.
+    p.game.combine().unwrap();
+    assert_eq!(step(&mut p).kind, "ability");
+    assert_eq!((p.game.runner.hand.len(), p.game.runner.clicks), (4, 1));
+}
