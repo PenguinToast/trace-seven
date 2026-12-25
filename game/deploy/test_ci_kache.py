@@ -37,7 +37,7 @@ class CompilerCacheTests(unittest.TestCase):
     def test_disk_pressure_bypasses_cache_without_skipping_the_build(self):
         disk = SimpleNamespace(free=cache.RESERVE + cache.BUDGET - 1)
         command = ["cargo", "test", "--locked", "--no-run"]
-        with patch("shutil.disk_usage", return_value=disk), patch("subprocess.run") as run:
+        with patch("shutil.disk_usage", return_value=disk), patch("subprocess.run") as run, patch("builtins.print"):
             cache.compile_with_cache(command, Path("/build"))
         run.assert_called_once()
         self.assertEqual(run.call_args.args[0], command)
@@ -48,7 +48,7 @@ class CompilerCacheTests(unittest.TestCase):
         command = ["cargo", "build", "--release"]
         disk = SimpleNamespace(free=cache.RESERVE + cache.BUDGET)
         failure = subprocess.CalledProcessError(101, command)
-        with patch("shutil.disk_usage", return_value=disk), patch("subprocess.run") as run:
+        with patch("shutil.disk_usage", return_value=disk), patch("subprocess.run") as run, patch("builtins.print"):
             run.side_effect = [None, failure, None]
             with self.assertRaises(subprocess.CalledProcessError) as caught:
                 cache.compile_with_cache(command, Path("/build"))

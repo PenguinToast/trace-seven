@@ -32,6 +32,14 @@ tests that read language packs in `tests/ui/`. The separate
 target starts the old TypeScript game server. Its media fixtures support
 local and packed files only. Rust owns the hosted SQLite redirect path.
 
+The four parallel Bake targets share a read-only check of the filtered
+context root. Without a common source selection, BuildKit can materialize
+a separate 2.5 GiB checkout for each target. The check passes only an empty,
+timestamp-normalized file to the media stage after export. Keep the
+[context allowlist](Dockerfile.dockerignore) narrow. The decoder and export
+still depend on their specific inputs. Compare completed context transfers
+and free space at compilation when changing the build graph.
+
 The release compiler uses four Cargo jobs with the workspace's optimized
 profile and line tables. PostgreSQL tools are cached with the compiler
 before copying Rust sources. The test build shares the Cargo cache and

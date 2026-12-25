@@ -64,14 +64,17 @@ def install(arch, root, destination):
 
 def compile_with_cache(command, build):
     free = shutil.disk_usage(build).free
-    print(f"Build volume before compilation: {free // MIB} MiB free", flush=True)
+    threshold = RESERVE + BUDGET
+    print(f"Build volume before compilation: {free // MIB} MiB free, "
+          f"{threshold // MIB} MiB required for Kache", flush=True)
     try:
         # The recovery floor triggers asynchronous GC. Leave room for the
         # entire cache budget before starting the wrapper.
-        if free < RESERVE + BUDGET:
+        if free < threshold:
             print("Skipping Kache to preserve the builder's free space", flush=True)
             subprocess.run(command, check=True, env=dict(os.environ, RUSTC_WRAPPER=""))
             return
+        print(f"Using local Kache with a {BUDGET // MIB} MiB target", flush=True)
         with tempfile.TemporaryDirectory() as runtime:
             env = dict(os.environ, RUSTC_WRAPPER="kache", KACHE_LOCAL_ONLY="1",
                        KACHE_CACHE_DIR=str(build / "kache"),

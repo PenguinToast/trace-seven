@@ -42,6 +42,15 @@ FROM base AS decoder
 COPY --link game/server/mediaManifest.ts game/server/archiveFaces.ts ./server/
 COPY --link game/deploy/stage-media.mjs ./deploy/
 
+# Each concurrent Bake target must request the same filtered context.
+# A root bind unifies their source paths without copying media into layers.
+FROM base AS media-input-check
+RUN --network=none --mount=type=bind,source=.,target=/inputs \
+    test -s /inputs/game/data/faceArchive/index.json && \
+    test -d /inputs/game/public/translations && \
+    test -d /inputs/library/art/objects && \
+    touch -d @0 /tmp/media-inputs-ok
+
 FROM decoder AS media
 # Keep the verification key in this intermediate layer only. Changing the
 # decoder invalidates it. The mutable SSD cache never supplies media bytes.
@@ -52,6 +61,9 @@ RUN --network=none --mount=type=bind,source=game/public,target=/srv/netrunner/ga
     --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     --mount=type=cache,id=trace7-faces,target=/verified,sharing=locked \
     node --experimental-strip-types deploy/stage-media.mjs /tmp/media-paths.json /export /verified/faces /tmp/media-key
+
+# Keep the broad preflight outside the decoder and verified export keys.
+COPY --link --from=media-input-check /tmp/media-inputs-ok /tmp/media-inputs-ok
 
 # Generate the small origin lookup from exactly the manifest sent to CI.
 FROM media AS redirects
