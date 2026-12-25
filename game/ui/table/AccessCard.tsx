@@ -19,7 +19,7 @@ import { richText } from '../richText.tsx'
 import { boardFlash, midX, midY, visibleBox } from './motionElements.ts'
 import { beam } from './beam.ts'
 import { afterBoardScroll, appendEffect, prepareFlight, clearFlight } from './motionLifecycle.ts'
-import { accessSweep, hqArrival, hqLift, linkHQ, pulseHQ } from './hqPulse.ts'
+import { accessSweep, linkHQ, pulseHQ } from './hqPulse.ts'
 import { eventRef } from '../../engine/eventWindow.ts'
 import { useFaceArt, spec } from './presentation.ts'
 import { bridgeArrival } from './runBridge.ts'
@@ -51,7 +51,7 @@ function currentAccess(v: View) {
 
 type Access = ReturnType<typeof currentAccess>
 
-function scan(card: Element, uid: string | undefined, from: string | undefined, direct: boolean, bridge: boolean, pulse?: HTMLElement, pace = 1, choice?: DOMRect | false) {
+function scan(card: Element, uid: string | undefined, from: string | undefined, direct: boolean, bridge: boolean, pulse?: ReturnType<typeof pulseHQ>, pace = 1, choice?: DOMRect | false) {
   const table = card.closest('.table')!
   const server = from ? table.querySelector('[data-site="' + CSS.escape(from) + '"]') : undefined
   // Public access notices identify a server, never a particular hidden
@@ -95,7 +95,7 @@ function scan(card: Element, uid: string | undefined, from: string | undefined, 
   const image = card.querySelector('.scanImage, .readingArt')
   const light = card.querySelector('.scanLight')
   const hand = pulse && image && light ? pulse : undefined
-  const arrival = hand ? delay + hqArrival * pace : origin ? delay + 98 * pace : 0
+  const arrival = hand ? delay + hand.timing.arrival * pace : origin ? delay + 98 * pace : 0
   const timing: KeyframeAnimationOptions = {
     duration: duration(accessSweep * pace), delay: duration(arrival),
     fill: 'backwards', easing: 'cubic-bezier(.22,.45,.24,1)',
@@ -105,8 +105,8 @@ function scan(card: Element, uid: string | undefined, from: string | undefined, 
     // The panel comes into view at the wrist turn. The arriving scan
     // brightens the artwork while the choices are already live.
     const lift = image.animate([{ scale: 1.05 }, { scale: 1 }],
-      { duration: duration(delay + hqLift * pace), easing: 'ease-out' })
-    lift.onfinish = () => { unlink = linkHQ(hand, card, pace) }
+      { duration: duration(delay + hand.timing.lift * pace), easing: 'ease-out' })
+    lift.onfinish = () => { unlink = linkHQ(hand.face, card, hand.timing.travel * pace) }
     moves.push(lift, image.animate([
       { filter: 'brightness(.65)' }, { filter: 'brightness(1.2)', offset: .55 }, { filter: 'brightness(1)' },
     ], timing))
@@ -158,7 +158,7 @@ export function useAccessScan(view: View, timeline: string, shown: boolean, moti
       const pace = motion.pull.paceFor(view)
       const aside = motion.aside.origin(view)
       const pulse = inHQ && table ? pulseHQ(table, uid, bridge ? bridgeArrival : 0, pace) : undefined
-      const sweep = card ? scan(card, uid, pulse ? undefined : access.from, direct, bridge, pulse?.face, pace, aside?.box ?? (aside?.known ? false : undefined)) : undefined
+      const sweep = card ? scan(card, uid, pulse ? undefined : access.from, direct, bridge, pulse, pace, aside?.box ?? (aside?.known ? false : undefined)) : undefined
       return () => {
         // The table measures a confirmed departure in its layout effect,
         // after this cleanup. If the card remained in HQ, let it settle.

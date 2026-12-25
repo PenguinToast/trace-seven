@@ -19,7 +19,8 @@
   padding-top: 5%;
   align-items: start;
 }
-.table[data-access-turn] :is(.accessFace, .task[data-accessing] .commands, .eventLine:last-child, .logNotice),
+/* Keep the card frame and access number in place while the sleeve turns. */
+.table[data-access-turn] :is(.task[data-accessing] .commands, .eventLine:last-child, .logNotice),
 .table[data-access-turn] :is(.accessFace, .task[data-accessing] .commands) * { visibility: hidden !important; }
 .table[data-access-fan] .accessReceipt img { visibility: hidden; }
 .table[data-access-compact] .accessReceipt { position: relative; overflow: clip; }

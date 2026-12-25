@@ -3,6 +3,7 @@ import type { Pull } from './accessHistory.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
 import { midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { hqBackPose, deferHQMix } from './hqFlip.ts'
+import { pullEdge } from './hqPulse.ts'
 import { handPose, type HandSlot } from './handOrigins.ts'
 import { paintedPose } from './cardPose.ts'
 import { settledCenter } from './glide.ts'
@@ -134,23 +135,25 @@ export function paintFan(table: Element, cards: Borrowed[], space: Space, art: A
   const { el, rotor, face } = printing(batch, card, art, end)
   if (table.querySelector('.accessFace[data-type=agenda]')) el.classList.add('accessPrize')
   current.at = wide ? end : undefined
-  const edge = hq ? 402 : 108, ms = hq ? 740 : 446
+  // Start turning during the HQ lift. The same edge opens the decision
+  // on every server, leaving the longer trip from the hand free to finish.
+  const ms = 446
   if (motion) {
     const peak = wide ? pose(end.x - dir * 21, end.y - 34, Math.min(200, end.width * 1.21), -dir * 2) : end
     const lift = hq ? pose(midX(box!), midY(box!) + src.width * .23, src.width * 1.23, src.angle - dir * 4) : src
     const bow = pose(dir * peak.width * .30, 0, peak.width * .13, dir * (hq ? 12 : -12))
-    const frames = arc(lift, peak, bow, (hq ? 282 : 0) / ms, (hq ? 600 : 271) / ms)
+    const frames = arc(lift, peak, bow, (hq ? 66 : 0) / ms, (hq ? 322 : 271) / ms)
     if (hq) frames.unshift({ transform: transform(src), offset: 0, easing: 'ease-in-out' })
     frames.at(-1)!.easing = 'ease-in-out'
     frames.push({ transform: transform(end), offset: 1 })
     batch.fx(el, frames, ms * pace)
     const turn = (y: number, x = 0) => 'perspective(700px) rotateX(' + x + 'deg) rotateY(' + y + 'deg)'
-    const half = hq ? 108 : 87
+    const half = 87
     batch.fx(rotor, [
       { transform: turn(known ? 0 : -180), easing: 'ease-in' },
       { transform: turn(known ? -12 : -90, 10), offset: 1 / 3, easing: 'ease-out' },
       { transform: turn(7), offset: 2 / 3, easing: 'ease-in-out' }, { transform: turn(0) },
-    ], 3 * half * pace, (edge - half) * pace)
+    ], 3 * half * pace, (pullEdge - half) * pace)
     if (!wide) batch.fx(el, [{ opacity: 1 }, { opacity: 0 }], 107 * pace, (ms - 107) * pace)
   }
   appendEffect(table, batch.layer)
@@ -161,7 +164,7 @@ export function paintFan(table: Element, cards: Borrowed[], space: Space, art: A
     const turn = Math.atan2(m.m31, m.m11) * 180 / Math.PI
     return { ...p, surface: face, back: false, clip: 'inset(0px)', turn: clamp(turn, -90, 90) }
   }
-  return { batch, sample, edge: edge * pace, hq: !!hq }
+  return { batch, sample, edge: pullEdge * pace }
 }
 
 export function returnCards(table: HTMLElement, held: Borrowed[], art: Artwork, score: boolean) {

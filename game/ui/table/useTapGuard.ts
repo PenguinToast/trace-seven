@@ -88,6 +88,13 @@ export function useTapGuard(board: BoardControls, drawOnly: boolean) {
 
   function pointer(e: PointerEvent) {
     activation.current = undefined
+    // A touch can start on the frame and synthesize a click on a paid
+    // choice after the wrist turn. A short tap still skips the reveal.
+    if (e.currentTarget.hasAttribute('data-access-turn') &&
+        (e.target as Element).closest('.task[data-accessing], [data-access-slot]')) {
+      down.current = { blocked: true }
+      return
+    }
     // WebKit sometimes moves a synthesized click toward the new button's
     // center despite consecutive touches at the same screen position.
     const tap = { x: e.clientX, y: e.clientY, at: e.timeStamp }

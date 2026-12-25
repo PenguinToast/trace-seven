@@ -7,15 +7,19 @@ import { returnHQ, trackHQ } from './hqReturn.ts'
 import { runLight } from './runLight.ts'
 import { hqTurn } from './hqTurn.ts'
 
-export const hqLift = hqTurn + 135
-const hqTravel = 340
 // runLight's tip reaches the artwork 60% through the streak. Let the
 // card settle during the scan, so attention follows the light to the panel.
-export const hqArrival = hqLift + hqTravel * .6
+export const pullEdge = 108
 export const accessSweep = 216
-const ms = hqArrival + accessSweep
+function scanTiming(lift: number, travel: number) {
+  return { lift, travel, arrival: lift + travel * .6 }
+}
+const pull = scanTiming(pullEdge, 200)
+const inPlace = scanTiming(hqTurn + 135, 340)
+const incoming = scanTiming(42, 440)
+const ms = inPlace.arrival + accessSweep
 const turned = hqTurn / ms
-const arrived = hqArrival / ms
+const arrived = inPlace.arrival / ms
 
 // Route the signal above the servers even when the artwork extends behind them.
 function fanEdge(fan: Element) {
@@ -36,7 +40,7 @@ function traceHQ(flight: CardFlight, hq: Element, box: DOMRect, lane: number, x:
     { opacity: .9, offset: .8 }, { strokeDasharray: '100 102', opacity: 0 },
   ], ms * pace)
   light.ring(a, b, delay, 370 * pace, box.width / 2)
-  light.streak(route, 440 * pace, delay + 42 * pace)
+  light.streak(route, incoming.travel * pace, delay + incoming.lift * pace)
   flight.moves.push(...light.moves)
 }
 
@@ -61,7 +65,9 @@ export function pulseHQ(table: Element, uid: string, delay: number, pullPace?: n
   const box = visibleBox(hq)
   if (hq && box) {
     const edge = fanEdge(fan)
-    traceHQ(flight, hq, box, edge + 3, x, Math.min(y + height * .28, edge - 8), delay, pullPace)
+    // Have the incoming tip reach the selected sleeve as it turns.
+    const pace = pullPace === undefined ? 1 : pullPace * pullEdge / incoming.arrival
+    traceHQ(flight, hq, box, edge + 3, x, Math.min(y + height * .28, edge - 8), delay, pace)
   }
 
   // The pull owns both printings. Route the scan from the marked slot
@@ -69,7 +75,7 @@ export function pulseHQ(table: Element, uid: string, delay: number, pullPace?: n
   if (pullPace !== undefined) {
     document.body.append(layer)
     const finish = trackFlight(flight.moves, () => layer.remove(), hq ? [card, hq] : [card])
-    return { face: card, finish }
+    return { face: card, timing: pull, finish }
   }
 
   // The original button keeps its hit target and preview throughout.
@@ -83,7 +89,7 @@ export function pulseHQ(table: Element, uid: string, delay: number, pullPace?: n
   for (const child of (surface ?? card).children) face.append(child.cloneNode(true))
   layer.append(face)
   function lift(el: Element, from: Keyframe, to: Keyframe) {
-    fx(el, [from, { ...from, offset: turned, easing: 'ease-out' }, { ...to, offset: hqLift / ms },
+    fx(el, [from, { ...from, offset: turned, easing: 'ease-out' }, { ...to, offset: inPlace.lift / ms },
       { ...to, offset: arrived, easing: 'ease-in-out' }, from], ms)
   }
   const glow = '0 5px 11px #010610a8, 0 0 0 3px #73f5d7, 0 0 20px #73f5d7b3'
@@ -115,7 +121,7 @@ export function pulseHQ(table: Element, uid: string, delay: number, pullPace?: n
   // Pressing a decision precedes confirmation. Let the face keep moving
   // through the press (including keyboard navigation and replay steps).
   const clear = trackHQ(card, face, flight, hq ? [card, hq] : [card])
-  return { face, finish() {
+  return { face, timing: inPlace, finish() {
     // A steal or trash took the slot, or the closing flip already
     // picked up the foreground. Only an unchanged face returns here.
     if (layer.isConnected && card.isConnected) returnHQ(card, surface ?? card)
@@ -125,7 +131,7 @@ export function pulseHQ(table: Element, uid: string, delay: number, pullPace?: n
 
 // The desk slides into place while the card turns. Measure both ends at
 // the top of the lift and follow the gutter, clear of the action buttons.
-export function linkHQ(face: HTMLElement, decision: Element, pace = 1) {
+export function linkHQ(face: HTMLElement, decision: Element, travel: number) {
   if (!face.isConnected || !decision.isConnected) return
   const source = visibleBox(face), target = visibleBox(decision)
   if (!source || !target) return
@@ -139,7 +145,7 @@ export function linkHQ(face: HTMLElement, decision: Element, pace = 1) {
   light.moves.push(light.path(route, 1.5).animate([
     { strokeDasharray: '0 102', opacity: 0 }, { opacity: .74, offset: .15 },
     { strokeDasharray: '100 102', opacity: .65, offset: .6 }, { opacity: 0 },
-  ], duration(hqTravel * pace)))
-  light.streak(route, hqTravel * pace)
+  ], duration(travel)))
+  light.streak(route, travel)
   return clearFlight(light.svg, light.moves, face, decision)
 }

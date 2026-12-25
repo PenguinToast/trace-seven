@@ -94,6 +94,10 @@ In a live two-seat match at 1366 × 768 with chat open, a full Grip originally f
 
 Against `6b5bf6c9`, two trials per build on the reference server used the same seed, media and Chromium 149. At Steady speed a visible HQ hand revealed the first choice in 688 ms and the next two in 488 and 484 ms. Across three pulls and the score and return, median layout time fell from 52 to 42 ms and paint from 139 to 118 ms. The compact phone timings were similar between builds. The longest desktop frame gap grew from 42 to 108 ms on a busy machine. Gzipped scripts and styles grew by 9,606 bytes (0.65%). The [throttled opening](bench/coldLoad.mjs) at 390 × 844 reached Keep in 9.25 s versus 9.13 s and decoded five prints in 12.31 s versus 11.99 s.
 
+Overlapping the HQ lift and turn brought the Steady reveal to the same 189 ms as R&D, then 132 ms per consecutive pull. Against `6baa4f3a7`, two live trials per build at 1366 × 768 measured 1.67 s versus 0.41 s total with choices concealed across three HQ accesses. Two cards returned and the third scored. The timing change passed animated and reduced-motion checks on all 80 browser profiles above.
+
+Holding an emulated touch through the turn in Chromium could release onto a newly visible choice. The [tap guard](ui/table/useTapGuard.ts) now remembers that the press began before the reveal. On all 80 profiles, an early press over Trash spent nothing and a fresh tap worked. Three Chromium tablets used the duplicate-card scenario to keep the answer hidden until the press began. WebKit touch emulation covered short taps only.
+
 ### Home screen updates · December 25, 2026
 
 On build 318, wrapping the score text before switching the resume button from a solo game to a multiplayer game left a blank page. The first five stack locations matched one production trace. Both traces pointed to React inserting a node. They could not identify what had moved the original node.
