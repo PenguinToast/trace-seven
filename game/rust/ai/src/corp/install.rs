@@ -14,6 +14,13 @@ enum Route {
     Delayed(i64),
 }
 
+pub(super) struct Removal<'a> {
+    pub price: i64,
+    pub tags: i64,
+    pub uid: &'a str,
+    pub aid: Option<&'a str>,
+}
+
 impl Seat<'_> {
     /// A counted batch draws and earns before its first install. Plan
     /// one useful remote placement from the known hand. Later placements
@@ -724,7 +731,7 @@ impl Seat<'_> {
     /// layer has no hosted viruses. Exclude a removal that the Runner
     /// cannot pay for even after clicking for credits before the run.
     pub(super) fn removal_price(&self, gate: &Seen, room: &Server) -> Option<i64> {
-        self.removal_tool(gate, room, &[]).map(|(price, _)| price)
+        self.removal_tool(gate, room, &[]).map(|r| r.price)
     }
 
     pub(super) fn removal_tool(
@@ -732,11 +739,9 @@ impl Seat<'_> {
         gate: &Seen,
         room: &Server,
         spent: &[&str],
-    ) -> Option<(i64, &str)> {
+    ) -> Option<Removal<'_>> {
         use trace7_rules::cards::eligibility::IceRemoval;
-        let strength = gate
-            .strength
-            .or_else(|| crate::runner::projected_strength(gate.id?, &room.id, gate))?;
+        let strength = self.guard_strength(gate, room)?;
         let cash = self.contest_bank(3);
         let ready = || {
             self.rig()
@@ -744,30 +749,58 @@ impl Seat<'_> {
                 .filter_map(|p| Some((p, rules(p)?)))
                 .flat_map(|(p, d)| d.timing.ice_removal.iter().map(move |&method| (p, method)))
         };
-        let reduction: i64 = ready()
-            .filter_map(|(p, method)| match method {
-                IceRemoval::ReducePerVirus => Some(p.counters.virus),
-                IceRemoval::ReduceOnce(n)
-                    if self.view.active.is_corp() || p.used.first() != Some(&true) =>
-                {
-                    Some(i64::from(n))
-                }
-                _ => None,
+        let protected = !gate.suppressed
+            && rules(gate).is_some_and(|d| d.modifiers.contains(&Modifier::CannotLower));
+        let viruses: i64 = ready()
+            .filter_map(|(p, m)| {
+                matches!(m, IceRemoval::ReducePerVirus).then_some(p.counters.virus)
             })
             .sum();
+        let strength = strength - if protected { 0 } else { viruses };
         ready()
-            .filter_map(|(p, method)| match method {
-                IceRemoval::DerezPerPower if p.counters.power + reduction >= strength => {
-                    Some((0, p.uid.as_str()))
+            .filter_map(|(p, method)| {
+                if !matches!(method, IceRemoval::DerezPerPower | IceRemoval::Trash { .. }) {
+                    return None;
                 }
-                IceRemoval::Trash { price, threshold }
-                    if i64::from(price) <= cash && i64::from(threshold) + reduction >= strength =>
-                {
-                    Some((i64::from(price), p.uid.as_str()))
-                }
-                _ => None,
+                let reset;
+                let tool = if self.view.active.is_corp() && p.used.iter().any(|&v| v) {
+                    reset = Seen {
+                        used: Default::default(),
+                        ..p.clone()
+                    };
+                    &reset
+                } else {
+                    p
+                };
+                let buy = |strength| match method {
+                    IceRemoval::DerezPerPower if p.counters.power >= strength => Some((0, 0)),
+                    IceRemoval::Trash { .. } => crate::runner::removal(gate, strength, tool),
+                    _ => None,
+                };
+                let ((price, tags), aid) = if let Some(terms) = buy(strength) {
+                    (terms, None)
+                } else if protected {
+                    return None;
+                } else {
+                    self.rig()
+                        .filter(|x| {
+                            !x.suppressed && x.uid != p.uid && !spent.contains(&x.uid.as_str())
+                        })
+                        .find_map(|x| {
+                            Some((
+                                buy(strength - crate::runner::reduction(rules(x)?)?)?,
+                                Some(x.uid.as_str()),
+                            ))
+                        })?
+                };
+                (price <= cash).then_some(Removal {
+                    price,
+                    tags,
+                    uid: p.uid.as_str(),
+                    aid,
+                })
             })
-            .min_by_key(|(price, _)| *price)
+            .min_by_key(|r| (r.price, r.tags, r.aid.is_some()))
     }
 
     fn covered_remote(&self, gate: &Seen, room: &Server, cash: i64, need: i64) -> bool {

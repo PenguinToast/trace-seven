@@ -161,3 +161,51 @@ fn one_spare_card_funds_either_remaining_discard_to_stop_row() {
         assert_eq!(stops, if spare { 2 } else { 0 });
     }
 }
+
+#[test]
+fn a_strength_sacrifice_enables_a_paid_removal_before_and_after_rez() {
+    for active in [false, true] {
+        let mut t = fixture("arruaceiras_crew");
+        if active {
+            t.live("scatter_field", "new");
+        } else {
+            t.put("scatter_field", "new");
+        }
+        t.game.corp.credits = 10;
+        t.game.runner.credits = 5;
+        let quote = |t: &Office| {
+            let v = t.observe();
+            let seat = Seat::new(&v, &t.memory, t.context());
+            seat.coverage_after(seat.server("remote1"), v.corp.credits, None)
+        };
+        assert!(quote(&t).stop, "active {active}");
+        t.rig("devil_charm");
+        let wall = quote(&t);
+        assert!(!wall.stop, "active {active}");
+        assert_eq!(wall.toll, 2, "active {active}");
+    }
+}
+
+#[test]
+fn two_strong_layers_require_two_physical_sacrifices() {
+    for active in [false, true] {
+        let mut t = fixture("arruaceiras_crew");
+        t.rig("arruaceiras_crew");
+        t.rig("devil_charm");
+        for name in ["new", "remote1"] {
+            if active {
+                t.live("wall_of_thorns", name);
+            } else {
+                t.put("wall_of_thorns", name);
+            }
+        }
+        t.game.corp.credits = 20;
+        t.game.runner.credits = 5;
+        let v = t.observe();
+        let seat = Seat::new(&v, &t.memory, t.context());
+        assert!(
+            seat.coverage_after(seat.server("remote1"), v.corp.credits, None)
+                .stop
+        );
+    }
+}

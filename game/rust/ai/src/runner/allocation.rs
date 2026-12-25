@@ -4,6 +4,7 @@
 mod tools;
 mod viruses;
 use super::*;
+pub(crate) use tools::reduction;
 use tools::{Aid, Assist};
 use trace7_rules::cards::ability::Encounter;
 pub(super) use viruses::shared_price;
@@ -66,15 +67,22 @@ pub(crate) struct Payment<'a> {
     tool: Option<&'a str>,
     opener: Option<&'a str>,
     remove: Option<&'a str>,
+    pub(crate) trash: Option<&'a str>,
+    pub(crate) tags: i64,
     partial: bool,
 }
 
 #[derive(Default)]
 pub(crate) struct Plan<'a> {
     layers: Vec<(&'a str, Option<Payment<'a>>)>,
+    trashes: Vec<&'a str>,
     pub(super) spare_weaken: i64,
 }
 impl<'a> Plan<'a> {
+    pub(crate) fn trashes(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.trashes.iter().copied()
+    }
+
     pub(crate) fn layer(&self, ice: &Seen) -> Option<Option<Payment<'a>>> {
         self.layers
             .iter()
@@ -102,7 +110,9 @@ struct Balance {
 #[derive(Default, Clone, Copy, PartialOrd, Ord, PartialEq, Eq)]
 struct Total {
     blocked: usize,
+    tags: i64,
     credits: i64,
+    ordinary: i64,
     clicks: i64,
     grip: i64,
     activations: i64,
@@ -119,17 +129,21 @@ pub(crate) enum Bank<'a> {
 /// rebate can compensate that click, but only after the steal.
 struct Exchange {
     spendable: i64,
+    ordinary: i64,
     spare_clicks: i64,
     surplus: i64,
     click_value: i64,
 }
 
 impl Exchange {
-    fn price(&self, cost: Total) -> (usize, i64, i64, i64, i64, Total) {
+    fn price(&self, cost: Total) -> (usize, i64, i64, i64, i64, i64, Total) {
         (
             cost.blocked,
-            (cost.credits - self.spendable).max(0),
+            (cost.credits - self.spendable)
+                .max(cost.ordinary - self.ordinary)
+                .max(0),
             (cost.clicks - self.spare_clicks).max(0),
+            cost.tags,
             (cost.credits - self.surplus).max(0),
             cost.credits + self.click_value * cost.clicks,
             cost,
@@ -184,6 +198,47 @@ impl<'a> Budget<'a> {
         }
         let rows = seat.breaks_needed(ice);
         let mut options = Assist::options(ice, rows, &self.aids, seat);
+        // Destroying the ice replaces all its rows. Only reductions may
+        // precede it. Debit each single-use source in the same finite pool.
+        for (i, aid) in self.aids.iter().enumerate() {
+            let Some(source) = aid.trash() else { continue };
+            if seat.ice_threat(ice) < 75 && seat.unbroken_damage(ice) <= self.pool.grip {
+                continue;
+            }
+            for option in &options {
+                if !option.spend.iter().all(|&(j, _)| self.aids[j].reduction()) {
+                    continue;
+                }
+                let mut last = None;
+                for weaken in 0..=n {
+                    let Some((fee, tags)) =
+                        disrupt::removal(ice, strength - option.reduction - weaken, source)
+                    else {
+                        continue;
+                    };
+                    if last == Some(tags) {
+                        continue;
+                    }
+                    last = Some(tags);
+                    let mut assistance = option.clone();
+                    assistance.spend.push((i, 1));
+                    assistance.tags = tags;
+                    out.push(Purchase {
+                        tool: None,
+                        price: BreakCost {
+                            credits: fee,
+                            ordinary: fee,
+                            ..Default::default()
+                        },
+                        weaken,
+                        assistance,
+                    });
+                    if tags == 0 {
+                        break;
+                    }
+                }
+            }
+        }
         // Clicks, cards from grip and a second source can cover disjoint
         // rows. The remaining resources belong to the whole approach.
         if !ice.suppressed
@@ -312,10 +367,10 @@ impl<'a> Budget<'a> {
         out
     }
 
-    fn payment(&self, p: &Purchase) -> Payment<'a> {
+    fn payment(&self, p: &Purchase, focus: Option<&str>) -> Payment<'a> {
         let support = || p.assistance.spend.iter().map(|(i, _)| &self.aids[*i]);
         let opener = support()
-            .filter(|t| !t.reduction())
+            .filter(|t| !t.reduction() && t.trash().is_none())
             .min_by_key(|t| t.conditional());
         Payment {
             tool: p.tool.map(|i| self.tools[i].uid.as_str()),
@@ -325,7 +380,12 @@ impl<'a> Budget<'a> {
             printed: p.assistance.printed,
             clicks: p.assistance.clicks,
             partial: (opener.is_some() || p.assistance.printed) && p.tool.is_some(),
-            remove: support().find(|t| t.reduction()).map(|t| t.uid),
+            remove: support()
+                .filter(|t| t.reduction())
+                .min_by_key(|t| Some(t.uid) != focus)
+                .map(|t| t.uid),
+            trash: support().find(|t| t.trash().is_some()).map(|t| t.uid),
+            tags: p.assistance.tags,
             weaken: p.weaken,
             credits: p.price.credits,
             ordinary: p.price.ordinary,
@@ -423,7 +483,9 @@ impl Search {
                 rest,
                 Total {
                     blocked: sum.blocked,
+                    tags: sum.tags + p.assistance.tags,
                     credits: sum.credits + p.price.credits,
+                    ordinary: sum.ordinary + p.price.ordinary,
                     clicks: sum.clicks + p.assistance.clicks,
                     grip: sum.grip + p.price.grip,
                     activations: sum.activations
@@ -588,7 +650,28 @@ impl Seat<'_> {
         let mut steps = Vec::new();
         let mut menus = Vec::new();
         let mut entry = 0;
-        for ice in layers.filter(|p| p.rezzed && p.id.is_some()) {
+        let removal = budget.aids.iter().any(|t| t.trash().is_some());
+        for layer in layers {
+            let mut projected;
+            let ice = if layer.rezzed && layer.id.is_some() {
+                layer
+            } else if removal
+                && !self.corp()
+                && !layer.rezzed
+                && let Some(Bank::Live(site, _) | Bank::Launch(site, _)) = bank
+                && let Some(id) = layer.print()
+                && layer
+                    .rez_cost
+                    .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)))
+                    <= self.view.corp.credits
+            {
+                projected = horizon::possible_layer(layer, id, &site.id);
+                projected.strength = self.guard_strength(layer, site);
+                projected.rezzed = true;
+                &projected
+            } else {
+                continue;
+            };
             if self
                 .view
                 .run
@@ -631,21 +714,23 @@ impl Seat<'_> {
             {
                 options.retain(|p| p.price.credits <= cash);
             }
-            steps.push(ice.uid.as_str());
+            steps.push(layer.uid.as_str());
             menus.push(options);
         }
         if steps.is_empty() {
             return None;
         }
         let exchange = if let Some(Bank::Live(site, cash) | Bank::Launch(site, cash)) = bank
-            && menus
-                .iter()
-                .any(|m| m.len() > 1 && m.iter().any(|p| p.assistance.clicks > 0))
+            && (removal
+                || menus
+                    .iter()
+                    .any(|m| m.len() > 1 && m.iter().any(|p| p.assistance.clicks > 0)))
         {
             let steal = self.known_steal_cost(site).unwrap_or_default();
             let spendable = (cash - entry - steal.credits).max(0);
             Some(Exchange {
                 spendable,
+                ordinary: (spendable - self.runner_funds(site).program).max(0),
                 spare_clicks: (clicks - steal.clicks).max(0),
                 surplus: (spendable - self.cash_reserve()).max(0),
                 click_value: i64::from(self.click_repayment(1) == 0),
@@ -659,15 +744,25 @@ impl Seat<'_> {
             ..Search::default()
         };
         search.visit(&mut budget.pool, &menus, Total::default());
+        let focus = self.view.focus.as_ref().map(|f| f.uid.as_str());
         Some(Plan {
             spare_weaken: search.spare_weaken,
+            trashes: search
+                .choices
+                .iter()
+                .flatten()
+                .flat_map(|p| &p.assistance.spend)
+                .map(|(i, _)| &budget.aids[*i])
+                .filter(|t| t.reduction() || t.trash().is_some())
+                .map(|t| t.uid)
+                .collect(),
             layers: steps
                 .into_iter()
                 .zip(
                     search
                         .choices
                         .into_iter()
-                        .map(|p| p.map(|p| budget.payment(&p))),
+                        .map(|p| p.map(|p| budget.payment(&p, focus))),
                 )
                 .collect(),
         })
@@ -698,13 +793,35 @@ impl Seat<'_> {
         let ice = run.ice.as_ref()?;
         let pay = self.encounter_payment(ice, BreakGoal::Pass)?;
         let menu = &self.view.offers;
+        let funded = pay.trash.is_none()
+            || pay.ordinary <= self.runner_funds(self.server(&run.server)).ordinary;
         // Optional on-encounter removal resolves before paid abilities.
         if let Some(source) = self.view.focus.as_ref()
             && rules(source).and_then(tools::reduction).is_some()
         {
             return menu
                 .iter()
-                .position(|a| a.answer == Some(pay.remove == Some(source.uid.as_str())));
+                .position(|a| a.answer == Some(funded && pay.remove == Some(source.uid.as_str())));
+        }
+        if pay.trash.is_some() && (!funded || pay.remove.is_some() || run.phase != "encounter-ice")
+        {
+            return None;
+        }
+        if let Some(source) = pay.trash
+            && pay.weaken == 0
+        {
+            return menu.iter().position(|a| {
+                a.card.as_deref() == Some(source)
+                    && a.kind == "ability"
+                    && a.direct_ability()
+                        .is_some_and(|b| match (b.cost, b.encounter()) {
+                            (Cost::TakeTags(_), Some(Encounter::Weaken(_))) => pay.tags > 0,
+                            (Cost::TrashAndPay(_), Some(Encounter::TrashIce { .. })) => {
+                                pay.tags == 0
+                            }
+                            _ => false,
+                        })
+            });
         }
         if pay.weaken > 0 {
             // Hold counters for a funded solution. An otherwise stranded

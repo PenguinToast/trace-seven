@@ -1,5 +1,4 @@
-//! Select a legal answer from the active menu, reserving single-use
-//! removal for a live stop rather than an incidental encounter tax.
+//! Disruption targets and executable removal costs.
 use super::*;
 use trace7_rules::cards::{ability::Encounter, selection::BoardAction};
 
@@ -48,70 +47,38 @@ impl Seat<'_> {
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(choice, _)| choice)
     }
-
-    pub(super) fn remove_encountered_ice(&self) -> Option<usize> {
-        if self.level != ARCHITECT || self.view.phase != "encounter-ice" {
-            return None;
-        }
-        let run = self.view.run.as_ref()?;
-        let ice = run.ice.as_ref()?;
-        if !ice
-            .subs
-            .iter()
-            .any(|r| !r.broken && !r.fired && (r.effect.end.is_some() || r.effect.no_steal))
-        {
-            return None;
-        }
-        if self
-            .row_price(ice)
-            .is_some_and(|price| price <= self.credits + run.credits)
-        {
-            return None;
-        }
-        let menu = &self.view.offers;
-        let printed = |a: &Offer| {
-            if a.kind != "ability" {
-                return None;
-            }
-            let d = rules(a)?;
-            let ability = d
-                .abilities
-                .iter()
-                .find(|ability| ability.mode.and_then(|m| m.id) == a.ability_mode)?;
-            Some((ability.encounter()?, ability.cost))
-        };
-        if let Some(i) = menu
-            .iter()
-            .position(|a| matches!(printed(a), Some((Encounter::TrashIce { .. }, _))))
-        {
-            return Some(i);
-        }
-        // A paid weakening is useful here only if the same source can
-        // immediately finish the removal after the effect resolves.
-        menu.iter().position(|a| {
-            let Some((Encounter::Weaken(n), Cost::TakeTags(_))) = printed(a) else {
-                return false;
-            };
-            rules(a)
-                .and_then(|d| removal(d, ice.strength?, i64::from(n)))
-                .is_some_and(|fee| fee <= self.credits + run.credits)
-        })
-    }
 }
 
-/// The strength reduction belongs to the activating copy. The trash
-/// ability consumes that same copy, even when no reduction was needed.
-fn removal(d: &Definition, strength: i64, reduction: i64) -> Option<i64> {
-    d.abilities
+/// Quote one physical removal after any assistance already allocated
+/// to this ice. The remover can supply its own unused reduction too.
+pub(crate) fn removal(ice: &Seen, strength: i64, source: &Seen) -> Option<(i64, i64)> {
+    let protected = |m| !ice.suppressed && rules(ice).is_some_and(|d| d.modifiers.contains(&m));
+    if source.suppressed || protected(Modifier::ImmuneToTrash) {
+        return None;
+    }
+    let d = rules(source)?;
+    let (price, maximum) = d
+        .abilities
         .iter()
         .find_map(|a| match (a.cost, a.encounter()) {
-            (Cost::TrashAndPay(price), Some(Encounter::TrashIce { maximum }))
-                if strength <= i64::from(maximum) + reduction =>
-            {
-                Some(i64::from(price))
+            (Cost::TrashAndPay(fee), Some(Encounter::TrashIce { maximum })) => {
+                Some((i64::from(fee), i64::from(maximum)))
             }
             _ => None,
-        })
+        })?;
+    if strength <= maximum {
+        return Some((price, 0));
+    }
+    if protected(Modifier::CannotLower) {
+        return None;
+    }
+    d.abilities.iter().enumerate().find_map(|(i, a)| {
+        let (Cost::TakeTags(n), Some(Encounter::Weaken(drain))) = (a.cost, a.encounter()) else {
+            return None;
+        };
+        (source.used.get(i) != Some(&true) && strength - i64::from(drain) <= maximum)
+            .then_some((price, i64::from(n)))
+    })
 }
 
 pub(super) fn removes_ice(d: &Definition) -> bool {
@@ -135,25 +102,8 @@ impl Seat<'_> {
             .chain(install)
             .filter(|p| !p.suppressed && !spent.contains(&p.uid.as_str()))
             .filter_map(|p| {
-                let d = rules(p)?;
-                if let Some(fee) = removal(d, strength, 0) {
-                    return Some((p.uid.as_str(), fee, 0));
-                }
-                d.abilities.iter().enumerate().find_map(|(i, a)| {
-                    let (Cost::TakeTags(n), Some(Encounter::Weaken(drain))) =
-                        (a.cost, a.encounter())
-                    else {
-                        return None;
-                    };
-                    if p.used.get(i) == Some(&true) {
-                        return None;
-                    }
-                    Some((
-                        p.uid.as_str(),
-                        removal(d, strength, i64::from(drain))?,
-                        i64::from(n),
-                    ))
-                })
+                let (fee, tags) = removal(ice, strength, p)?;
+                Some((p.uid.as_str(), fee, tags))
             })
             .filter(|(_, fee, _)| *fee <= bank)
             .min_by_key(|(_, fee, tags)| (*tags, *fee))

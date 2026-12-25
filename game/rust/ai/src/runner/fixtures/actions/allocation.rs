@@ -395,6 +395,27 @@ fn save_a_one_shot_reduction_for_the_more_expensive_decoder_pump() {
 }
 
 #[test]
+fn combine_two_expendable_sources_to_remove_a_stop_without_a_breaker() {
+    let tools = json!(["devil_charm", "arruaceiras_crew"]);
+    let mut p = remote(&["scatter_field"], tools.clone(), 2);
+    defense(&mut p, "remote1", Some(2.));
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 2);
+    assert!(p.game.server("remote1").is_none_or(|s| s.ice.is_empty()));
+    assert_eq!(p.game.runner.tags, 0);
+    assert_eq!(p.game.runner.credits, 0);
+
+    // Neither a missing ordinary credit nor a second guarded layer
+    // can be covered by promising the same two pieces twice.
+    let mut poor = remote(&["scatter_field"], tools.clone(), 1);
+    contest(&mut poor, false);
+    assert!(poor.game.runner.removed.is_empty());
+    let mut two = remote(&["hive", "hive"], tools, 4);
+    defense(&mut two, "remote1", None);
+}
+
+#[test]
 fn a_hosted_break_discounts_only_its_own_copy_of_the_same_ice() {
     let mut p = remote(
         &["logjam", "logjam"],

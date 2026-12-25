@@ -130,10 +130,7 @@ impl Seat<'_> {
         if rows == 0 {
             return Clicks::default();
         }
-        let strength = ice
-            .strength
-            .or_else(|| crate::runner::projected_strength(ice.id?, &site.id, ice))
-            .unwrap_or_default();
+        let strength = self.guard_strength(ice, site).unwrap_or_default();
         if self
             .rig()
             .any(|p| self.breaker_price_at(p, ice, strength, rows).is_some())

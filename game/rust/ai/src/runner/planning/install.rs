@@ -185,16 +185,32 @@ impl Strength for Installation<'_> {
             .any(|p| printed(p).is_some_and(|c| c.has_subtype("current")))
     }
     fn protecting_outermost(&self) -> bool {
-        false
+        self.guard.is_some_and(|ice| {
+            self.id.card().kind == Kind::Ice
+                && !self
+                    .target
+                    .ice
+                    .iter()
+                    .rev()
+                    .skip(1)
+                    .any(|p| p.uid == ice.uid)
+        })
     }
     fn only_ice(&self) -> bool {
-        false
+        self.protecting_count() == 1
     }
     fn server_name(&self) -> Option<&str> {
-        None
+        (self.guard.is_some() && self.id.card().kind == Kind::Ice)
+            .then_some(self.target.id.as_str())
     }
     fn protecting_count(&self) -> usize {
-        0
+        // An ice in HQ is being proposed as a new outer layer.
+        self.guard
+            .filter(|_| self.id.card().kind == Kind::Ice)
+            .map_or(0, |ice| {
+                self.target.ice.len()
+                    + usize::from(!self.target.ice.iter().any(|p| p.uid == ice.uid))
+            })
     }
     fn matching_stack(&self) -> u8 {
         0
@@ -236,6 +252,34 @@ fn forecast_guard_strength_distinguishes_tagged_status_from_tag_amounts() {
 }
 
 impl Seat<'_> {
+    /// Prefer observed strength. For a known future rez, evaluate the
+    /// printed formula at its intended destination from this seat's board.
+    pub(crate) fn guard_strength(&self, ice: &Seen, site: &Server) -> Option<i64> {
+        if ice.rezzed
+            && let Some(strength) = ice.strength
+        {
+            return Some(strength);
+        }
+        let id = ice.print()?;
+        let base = crate::runner::projected_strength(id, &site.id, ice)?;
+        let Some(bonus) = definition(id)
+            .filter(|_| !ice.suppressed)
+            .and_then(|d| d.strength)
+        else {
+            return Some(base);
+        };
+        let context = Installation {
+            board: self.view,
+            id,
+            target: site,
+            retired: None,
+            guard: Some(ice),
+            grip: self.view.runner.hand_size as i16,
+            core: i16::from(self.view.runner.core),
+        };
+        Some(base + i64::from(bonus(&context)))
+    }
+
     /// Reprice only the card's contribution. Observed strength already
     /// includes the server and other live modifiers.
     fn counter_strength(

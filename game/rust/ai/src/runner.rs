@@ -3,6 +3,7 @@
 mod access;
 pub(crate) mod access_trace;
 mod allocation;
+pub(crate) use allocation::reduction;
 mod bankhar;
 mod benefits;
 mod boundary;
@@ -21,6 +22,7 @@ mod denial;
 mod deployment;
 mod development;
 mod disrupt;
+pub(crate) use disrupt::removal;
 mod drain;
 mod draw_priority;
 mod economy;
@@ -319,7 +321,6 @@ impl Seat<'_> {
             .or_else(|| self.remove_or_open())
             .or_else(|| self.kill_host())
             .or_else(|| self.use_allocation())
-            .or_else(|| self.remove_encountered_ice())
             && !self.sacrifices_access(&self.view.offers[i])
         {
             return Some(i);
@@ -1390,15 +1391,26 @@ impl Seat<'_> {
             Some((ice, skip))
         });
         let allocation = self.allocate_prepared(
-            encounters
-                .clone()
-                .filter_map(|(ice, skip)| (!skip).then_some(ice)),
+            encounters.clone().filter_map(|(ice, skip)| {
+                let overpriced = !ice.rezzed
+                    && rez_tax > 0
+                    && ice.print().is_some_and(|id| {
+                        ice.rez_cost
+                            .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)))
+                            + rez_tax
+                            > self.view.corp.credits
+                    });
+                (!skip && !overpriced).then_some(ice)
+            }),
             grip,
             approach.map(|_| allocation::Bank::Launch(self.server(site), budget + held)),
             approach.as_ref().map_or(self.clicks, |a| a.clicks),
             install,
             goal,
         );
+        if let Some(plan) = &allocation {
+            consumed_removals.extend(plan.trashes());
+        }
         let mut emergency = self.reactive_route(install, allocation.as_ref());
         let mut projected_tags = self.view.runner.tags;
         let mut slid = false;
@@ -1451,6 +1463,7 @@ impl Seat<'_> {
                     continue;
                 }
                 projected = horizon::possible_layer(ice, id, site);
+                projected.strength = self.guard_strength(ice, self.server(site));
                 projected.rezzed = true;
                 let n = self.pass_loss(tolls::layer_damage(&projected), &mut pass_hit);
                 if n > grip {
@@ -1546,7 +1559,7 @@ impl Seat<'_> {
                 )
                 && bypasses
                     .as_mut()
-                    .is_some_and(|plan| plan.pay(ice, self.server(site)))
+                    .is_some_and(|plan| plan.pay(self, ice, self.server(site)))
             {
                 penalty += 40;
                 projected_tags += i64::from(Self::pass_without_decoder(ice));
@@ -1603,7 +1616,7 @@ impl Seat<'_> {
                         && self.closed_guard(target, other, budget, install)
                         && !self
                             .bypass_plan(self.rig().chain(install))
-                            .pay(other, target)
+                            .pay(self, other, target)
                 }) {
                     return None;
                 }
@@ -1771,6 +1784,45 @@ impl Seat<'_> {
                 )
                 .filter(|(bill, _, _)| expense(*bill).0 <= budget)
                 .min_by_key(|(bill, _, _)| expense(*bill));
+            // Destroying the ice is not a full break. Pay with ordinary
+            // funds and carry any tags into inner encounters. Only price
+            // an independent removal on layers the allocator did not see.
+            let destruction = activation
+                .as_ref()
+                .and_then(|(_, payment, _)| {
+                    let p = payment.as_ref()?;
+                    Some((p.trash?, p.credits, p.tags))
+                })
+                .or_else(|| {
+                    if allocated.is_some() || activation.is_some() || risk < 75 || native.is_some()
+                    {
+                        return None;
+                    }
+                    let q = self.forecast_removal(ice, budget, &consumed_removals, install)?;
+                    consumed_removals.push(q.0);
+                    Some(q)
+                });
+            if let Some((_, fee, tags)) = destruction {
+                budget -= fee;
+                if budget < 0 || tags > 0 && self.tag_stops_run(site) {
+                    return None;
+                }
+                if let Some(entry) = &mut approach {
+                    entry.cash = entry.cash.min(budget);
+                }
+                if tags > 0 {
+                    projected_tags += tags;
+                    let (cash, clicks) = approach
+                        .as_ref()
+                        .map_or((budget, self.clicks), |a| (a.cash, a.clicks));
+                    penalty += if self.level == ARCHITECT {
+                        (58. * self.tag_price(cash, clicks, grip, tags)).round() as i64
+                    } else {
+                        100 * tags
+                    };
+                }
+                continue;
+            }
             if carried.is_none()
                 && self.level == ARCHITECT
                 && install.is_none()
@@ -1804,18 +1856,6 @@ impl Seat<'_> {
                 continue;
             }
             let quote = activation.as_ref().map(|(bill, _, _)| expense(*bill).0);
-            if quote.is_none()
-                && risk >= 75
-                && native.is_none()
-                && let Some((source, fee, tags)) =
-                    self.forecast_removal(ice, budget, &consumed_removals, install)
-            {
-                consumed_removals.push(source);
-                projected_tags += tags;
-                budget -= fee;
-                penalty += 100 * tags;
-                continue;
-            }
             // Only pay a discard when that particular break is used.
             // Spare cards are still needed to survive damage on the way in.
             let cards = activation

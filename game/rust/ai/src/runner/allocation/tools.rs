@@ -16,7 +16,8 @@ enum Restriction {
 }
 
 #[derive(Clone, Copy)]
-enum Benefit {
+enum Benefit<'a> {
+    Trash(&'a Seen),
     Break {
         per: BreakLimit,
         repeat: bool,
@@ -32,10 +33,10 @@ pub(super) struct Aid<'a> {
     pump: Option<(i64, i64, i64)>,
     pub uses: usize,
     pub clicks: i64,
-    benefit: Benefit,
+    benefit: Benefit<'a>,
 }
 
-pub(super) fn reduction(d: &Definition) -> Option<i64> {
+pub(crate) fn reduction(d: &Definition) -> Option<i64> {
     d.ai.iter().find_map(|h| match *h {
         Hint::RemoveToWeaken(n) if n > 0 => Some(i64::from(n)),
         _ => None,
@@ -117,6 +118,17 @@ impl<'a> Aid<'a> {
             });
         }
 
+        if disrupt::removes_ice(d) {
+            return Some(Self {
+                uid: &source.uid,
+                mark: None,
+                power: 0,
+                pump: None,
+                uses: 1,
+                clicks: 0,
+                benefit: Benefit::Trash(source),
+            });
+        }
         if let Some(n) = reduction(d) {
             return Some(Self {
                 uid: &source.uid,
@@ -220,6 +232,13 @@ impl<'a> Aid<'a> {
         }
         Some((strength - base + step - 1) / step * price)
     }
+    pub fn trash(&self) -> Option<&'a Seen> {
+        match self.benefit {
+            Benefit::Trash(p) => Some(p),
+            _ => None,
+        }
+    }
+
     pub fn reduction(&self) -> bool {
         matches!(self.benefit, Benefit::Reduce(_))
     }
@@ -237,6 +256,8 @@ impl<'a> Aid<'a> {
             !ice.suppressed && rules(ice).is_some_and(|d| d.modifiers.iter().any(test))
         };
         match self.benefit {
+            // A trash only combines with reductions, never partial breaks.
+            Benefit::Trash(_) => false,
             Benefit::Reduce(_) => !locked(|m| matches!(m, Modifier::CannotLower)),
             Benefit::Break { restriction, .. } => {
                 if let Restriction::TraceBypass(_) = restriction {
@@ -271,6 +292,7 @@ impl<'a> Aid<'a> {
 pub(super) struct Assist {
     pub spend: Vec<(usize, usize)>,
     pub reduction: i64,
+    pub tags: i64,
     pub clicks: i64,
     pub discards: i64,
     pub printed: bool,
@@ -306,6 +328,7 @@ impl Assist {
                     continue;
                 }
                 let (uses, width) = match t.benefit {
+                    Benefit::Trash(_) => continue,
                     Benefit::Reduce(_) => (
                         usize::from(ice.strength.unwrap_or(0) > options[j].reduction),
                         0,
@@ -336,6 +359,7 @@ impl Assist {
                 for n in 1..=uses {
                     let mut added = options[j].clone();
                     match t.benefit {
+                        Benefit::Trash(_) => continue,
                         Benefit::Reduce(strength) => added.reduction += strength,
                         Benefit::Break { .. } if t.conditional() => added.following += n * width,
                         Benefit::Break { .. } => added.any += n * width,

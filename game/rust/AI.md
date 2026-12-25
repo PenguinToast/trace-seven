@@ -94,6 +94,17 @@ an existing target. A known prize can justify buying a program even
 when it adds no ice coverage. The more conservative multi-server
 search avoids planning another contest with a rig it just spent.
 
+For a known guard, the [strength forecast](ai/src/runner/planning/install.rs)
+uses the observed active value or evaluates its printed formula at the
+proposed server. The [encounter planner](ai/src/runner/allocation.rs)
+can combine an optional strength reduction, virus counters and a
+[paid ice removal](ai/src/runner/disrupt.rs). Both seats reserve the
+allocated copies across layers. Removal needs ordinary run money and
+may also take a tag. The live policy rechecks the exposed strength,
+the current prompt and the next legal ability after each payment.
+Outside the allocated route the Corp considers at most one additional
+expendable reduction. This estimate can miss longer combinations.
+
 Check both directions when a Runner repeatedly starts and abandons a
 run. Before launch, including an urgent asset removal, check whether
 the bank and remaining clicks can cover a

@@ -12,7 +12,7 @@ impl Seat<'_> {
             return false;
         }
         let mut plan = self.bypass_plan(self.rig());
-        need.iter().all(|ice| plan.pay(ice, site))
+        need.iter().all(|ice| plan.pay(self, ice, site))
     }
 
     // A known guard with a payable bypass is a cheap route. If the
@@ -33,7 +33,7 @@ impl Seat<'_> {
                     self.credits + self.view.corp.bad_pub + accounts.ordinary,
                     self.row_price(ice),
                     accounts.program,
-                ) && plan.pay(ice, site)
+                ) && plan.pay(self, ice, site)
             })
     }
 
@@ -95,14 +95,14 @@ impl BypassPlan {
 
     /// Only commit if a source can cover this layer. A declined or
     /// unaffordable bypass leaves the same options for the next layer.
-    pub(crate) fn pay(&mut self, ice: &Seen, site: &Server) -> bool {
+    pub(crate) fn pay(&mut self, seat: &Seat<'_>, ice: &Seen, site: &Server) -> bool {
         if self.states.is_empty() || central::bypass_blocked(ice, site) {
             return false;
         }
         // The Corp knows its planned rez. The Runner may not substitute
         // a printed estimate when the strength is hidden.
         let strength = match ice.strength {
-            None if self.project_rez => ice.id.and_then(|id| projected_strength(id, &site.id, ice)),
+            None if self.project_rez => seat.guard_strength(ice, site),
             known => known,
         };
         let mut next = Vec::new();

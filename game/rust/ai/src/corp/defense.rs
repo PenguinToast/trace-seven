@@ -553,8 +553,7 @@ impl Seat<'_> {
             .iter()
             .filter(|r| r.unresolved())
             .count();
-        let strength =
-            crate::runner::projected_strength(ice.print()?, &site.id, ice).unwrap_or_default();
+        let strength = self.guard_strength(ice, site).unwrap_or_default();
         self.breaker_quote_at(tool, ice, strength, rows)
             .map(|price| (price.credits, price.grip))
     }
@@ -1470,7 +1469,7 @@ impl Seat<'_> {
             .servers
             .iter()
             .find(|site| site.ice.iter().any(|gate| gate.uid == ice.uid))
-            .is_some_and(|site| self.bypass_plan(self.rig()).pay(ice, site))
+            .is_some_and(|site| self.bypass_plan(self.rig()).pay(self, ice, site))
     }
 
     #[cfg(test)]
@@ -1680,7 +1679,8 @@ impl Seat<'_> {
                 .chain(extra)
         };
         let mut bypasses = None;
-        let mut spent_removals = Vec::new();
+        let mut spent_removals: Vec<_> =
+            allocation.iter().flat_map(|plan| plan.trashes()).collect();
         let mut spent_click_tools = Vec::new();
         let mut purged = matches!(tools, Tools::Purged { .. });
         let mut marked = match tools {
@@ -1818,6 +1818,7 @@ impl Seat<'_> {
                 })
                 .min();
             let mut ordinary = 0;
+            let mut removed_for = None;
             if !purged
                 && let Some(step) = allocation.as_ref().and_then(|plan| plan.layer(ice))
                 && step.is_none_or(|price| price.clicks == 0)
@@ -1827,6 +1828,9 @@ impl Seat<'_> {
                 // to raise money, get through another ice, or steal.
                 payment = step.map(|price| (price.credits, price.grip));
                 ordinary = step.map_or(0, |price| price.ordinary);
+                removed_for = step
+                    .filter(|p| p.trash.is_some())
+                    .map(|p| (p.credits, p.tags));
             }
             let rows = ice
                 .forecast_rows(None)
@@ -1974,23 +1978,49 @@ impl Seat<'_> {
                         && self.layer_threat(ice, route.map(|n| n + discards)) > 0.)
                     && bypasses
                         .get_or_insert_with(|| self.bypass_plan(attack_tools()))
-                        .pay(ice, site)
+                        .pay(self, ice, site)
                 {
                     continue;
                 }
                 if stop(ice)
                     && self.opponent.is_some()
-                    && let Some((n, uid)) = self.removal_tool(ice, site, &spent_removals)
-                    && payment.is_none_or(|p| p > (n, 0))
+                    && let Some(install::Removal {
+                        price: n,
+                        tags,
+                        uid,
+                        aid,
+                    }) = self.removal_tool(ice, site, &spent_removals)
+                    && payment.is_none_or(|p| p > (entry.with_pool(n).ordinary(0), 0))
                 {
                     discards = 0;
-                    // Removed ice has no active pass trigger.
-                    pass_hit = previous_hit;
-                    passage = previous;
                     spent_removals.push(uid);
+                    spent_removals.extend(aid);
+                    removed_for = Some((n, tags));
                     best = None;
-                    route = Some(n);
+                    route = Some(entry.with_pool(n).ordinary(0));
                 }
+            }
+            if let Some((_, tags)) =
+                removed_for.filter(|(n, _)| route == Some(entry.with_pool(*n).ordinary(0)))
+            {
+                tagged |= tags > 0;
+                // Removal pays the encounter entry but avoids pass triggers.
+                pass_hit = previous_hit;
+                passage = previous;
+                let paid = route.unwrap_or_default();
+                activation_losses += self.encounter_funds(ice, &site.id, None).entry;
+                if paid > 0 {
+                    preceding_loss = activation_losses;
+                }
+                let charge = |g: &mut Guard| {
+                    g.toll += paid;
+                    g.tax += paid as f64;
+                };
+                if let Some(pool) = &mut power {
+                    pool.charge(rows, route, charge);
+                }
+                charge(&mut guard);
+                continue;
             }
 
             // A once-per-turn interface also works on a proposed or
