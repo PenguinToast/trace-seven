@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { privateProfile } from '../../playerCard.ts'
-import { replayLifetime, sweepReplays } from '../../server/replayRetention.ts'
 import { session } from '../server/testServer.ts'
-import { responsive, reachable } from './responsive.mjs'
+import { expireReplay, responsive, reachable } from './responsive.mjs'
 
 responsive('Public opponents in recent games and match history', async ({ server, open, press, choose, touch, viewport, feature, t }) => {
   const name = 'Opponent' + 'W'.repeat(16)
@@ -81,7 +80,7 @@ responsive('Public opponents in recent games and match history', async ({ server
   await page.goBack()
   await link(row).waitFor()
 
-  await sweepReplays(server.db, '', Date.now() + replayLifetime + 1000)
+  await expireReplay(server, match)
   await page.reload()
   await row.getByText('Replay expired').waitFor()
   await press(button(row, 'Result'))

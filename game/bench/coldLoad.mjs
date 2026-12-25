@@ -13,9 +13,8 @@ import { openings, prepareOpenings } from '../rust/seeded.mjs'
 import { mediaPath } from '../server/mediaManifest.ts'
 import { localServer, peerSeat, session, testDB } from '../tests/server/testServer.ts'
 
-const reference = process.argv[2] === '--reference'
-if (process.argv.length !== (reference ? 3 : 2) || process.versions.bun)
-  throw Error('Usage: node --experimental-strip-types bench/coldLoad.mjs [--reference]')
+if (process.argv.length !== 2 || process.versions.bun)
+  throw Error('Usage: node --experimental-strip-types bench/coldLoad.mjs')
 const rounds = Number(process.env.ROUNDS ?? 5)
 assert(Number.isSafeInteger(rounds) && rounds > 0, 'Expected a positive integer for ROUNDS')
 const game = fileURLToPath(new URL('../', import.meta.url))
@@ -24,19 +23,16 @@ const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' + Buffer.fr
 if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== local || !lstatSync(socket).isDirectory())
   throw Error('Run ./postgres run with DATABASE_URL and TEST_DATABASE_URL unset on this checkout.')
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
-if (reference) delete process.env.TRACE7_SERVER
-else {
-  const binary = resolve(process.env.CARGO_TARGET_DIR || game + 'rust/target', 'release/trace7-server')
-  accessSync(binary, constants.X_OK)
-  process.env.TRACE7_SERVER = binary
-  prepareOpenings()
-}
+const binary = resolve(process.env.CARGO_TARGET_DIR || game + 'rust/target', 'release/trace7-server')
+accessSync(binary, constants.X_OK)
+process.env.TRACE7_SERVER = binary
+prepareOpenings()
 
 // Keep one game in each lobby regardless of the number of samples. Only the
 // test harness can choose a Rust deal. Restart the release binary to serve it.
 async function opening(t) {
   const database = await testDB(t)
-  const { db, url } = database
+  const { url } = database
   const env = {
     ...Object.fromEntries(Object.keys(process.env).map(key => [key, undefined])),
     PATH: process.env.PATH, HOST: '127.0.0.1', PORT: '0', DATABASE_URL: url,
@@ -51,17 +47,7 @@ async function opening(t) {
   }
   await bootstrap.stop()
   const title = 'Cold load', room = 'cold', options = { room, seed: 'cold', private: true, format: 'standard' }
-  let id
-  if (reference) {
-    const { matchStore } = await import('../server/matchStore.ts')
-    const store = matchStore(db)
-    const match = await store.create(seats, title, options)
-    id = match.id
-    await store.saveRoom({ id: room, format: options.format, private: true, title, seats, match: id })
-  } else {
-    const ids = await openings(database, [{ seats, title, options }])
-    id = ids[0]
-  }
+  const [id] = await openings(database, [{ seats, title, options }])
   const server = await boot()
   const corp = await server.peer('Lex'), runner = await server.peer('Kai')
   t.after(() => { corp.ws.close(); runner.ws.close() })
@@ -162,7 +148,7 @@ async function timeline(cdp, page) {
   }
 }
 
-const backend = reference ? 'typescript' : 'rust'
+const backend = 'rust'
 const locale = process.env.LOCALE ?? 'en'
 for (let round = 1; round <= rounds; round++) {
   test(`cold Standard board (${backend}, ${round})`, async t => {

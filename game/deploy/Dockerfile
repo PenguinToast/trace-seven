@@ -10,7 +10,7 @@ RUN --mount=type=cache,id=netrunner-npm,target=/root/.npm \
 FROM dependencies AS shared
 # Keep the browser shell and translations out of the simulations. The
 # packaging check follows imports at each RUN and rejects missing sources.
-COPY --link --exclude=public --exclude=data/faceArchive --exclude=deploy --exclude=server --exclude=server.ts --exclude=rust \
+COPY --link --exclude=public --exclude=data/faceArchive --exclude=deploy --exclude=server --exclude=rust \
     --exclude=**/*.tsx --exclude=**/*.css --exclude=index.html --exclude=build.mjs --exclude=data/languages \
     --exclude=tests/**/*.test.ts --exclude=tests/audit/logGames.ts \
     --exclude=tests/checkProgressSchema.mjs --exclude=tests/checkEffects.mjs \
@@ -78,7 +78,6 @@ COPY --link game/tests/audit/logGames.ts ./tests/audit/
 RUN --network=none TRACE7_AUDIT_WORKERS=2 npm run audit:log && touch /tmp/log-verified
 
 FROM source AS checked
-COPY --link game/server.ts ./
 COPY --link game/server/ ./server/
 COPY --link game/tests/ ./tests/
 # Check the same stage inputs locally and in CI without invalidating the

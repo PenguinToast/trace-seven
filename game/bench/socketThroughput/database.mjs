@@ -5,9 +5,9 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import pg from 'pg'
-import { initializeDatabase } from '../../server/initialize.ts'
 
 export async function disposable(t, init) {
+  assert(init, 'Expected the trace7-init binary')
   if (process.getuid?.() === 0 || ['TEST_DATABASE_URL', 'DATABASE_URL', 'PGHOST', 'PGHOSTADDR', 'PGSERVICE', 'PGDATA'].some(k => process.env[k]))
     throw Error('Run without PostgreSQL connection settings as an unprivileged user. The benchmark starts a throwaway cluster.')
   const path = process.env.PATH
@@ -45,10 +45,6 @@ export async function disposable(t, init) {
   sql('postgres', 'CREATE ROLE bench_owner LOGIN; CREATE ROLE bench_runtime LOGIN; CREATE DATABASE bench OWNER bench_owner;')
   sql('bench', 'ALTER SCHEMA public OWNER TO bench_owner; REVOKE CREATE ON SCHEMA public FROM PUBLIC; REVOKE CONNECT ON DATABASE bench FROM PUBLIC;')
   await db.connect()
-  if (init) {
-    execFileSync(init, [], { env: { ...env, DATABASE_URL: owner, GAME_RUNTIME_ROLE: 'bench_runtime' }, timeout: 30_000 })
-  } else {
-    await initializeDatabase(db, 'bench_runtime', { dedicatedRole: true })
-  }
+  execFileSync(init, [], { env: { ...env, DATABASE_URL: owner, GAME_RUNTIME_ROLE: 'bench_runtime' }, timeout: 30_000 })
   return { db, url, owner, beforeDrop, env, close }
 }

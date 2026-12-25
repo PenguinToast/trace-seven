@@ -4,17 +4,12 @@ import { deal } from '../../server/recording.ts'
 import { course } from '../../story/course.ts'
 import { lessons } from '../../story/lessons.ts'
 import { snapshot } from '../../server/model.ts'
-import { startSolo } from '../../server/solo.ts'
+import { lessonMatch } from './lessonMatch.mjs'
 import { browser, tablePage } from './browserTable.mjs'
 
 async function play(e, {p, press, sent, touch}) {
   const lesson = lessons[e.key]
-  const create = (seats, title, options) => ({
-    ...options, seats, title, seed: lesson.seed, setup: lesson.setup, id: e.key, branch: 0, chat: [], votes: [], shares: [],
-  })
-  const {match} = await startSolo({create}, {start() {}}, {owner: 'learner'}, {
-    side: e.side, runId: 'lessons', level: 0, lesson: e.key,
-  })
+  const match = { ...lessonMatch(e), id: e.key, chat: [], votes: [], shares: [] }
   const g = deal(match)
   let partial = false
   for (let i = 0, revision = 0; i < lesson.steps.length; i++, revision++) {

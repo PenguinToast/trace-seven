@@ -2,9 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { playedMove, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { gripBreakMoves } from '../../gripBreak.ts'
-import { movePrefix } from '../../protocol.ts'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
-import { localServer, session } from './testServer.ts'
 
 function encounter(ice = 'pharos', virus = 1) {
   const game = fixture()
@@ -97,41 +95,4 @@ test('A full grip break pays one virus counter per pair, including the last odd 
   assert.deepEqual(attack.subs.map(s => s.broken), [true, true, true])
   assert.equal(breaker.counters.virus, 0)
   assert.equal(game.runner.credits, credits)
-})
-
-test('A grip break stops for Steelskin, survives a restart and spends no virus until a new break', async t => {
-  const { peer, restart } = await localServer(t)
-  let player = await peer('a')
-  const game = session(await player.send('solo', { puzzle: 'scar-tissue' }))
-  const watch = () => game.watch(player)
-  const choose = async (label: string) => game.move(player, (await watch()).view.actions.find(a => a.label === label)!.key)
-  await game.move(player, (await watch()).view.actions.find(a => a.id === 'finality')!.key)
-  for (const label of ['Strike Fund', 'Yes', 'Buffer Drive', 'Strike Fund', 'Yes']) await choose(label)
-  const select = async (breakIce: boolean) => {
-    const state = await watch()
-    const pump = state.view.actions.find(a => a.gripPump)!
-    const quote = breakIce ? pump.gripBreak! : undefined
-    const cards = state.view.runner.hand.slice(0, quote?.cards ?? 1).map(f => f.uid)
-    const gripBreak = { ice: quote?.ice, subs: breakIce ? [0] : [], cards }
-    return { ...game.stamp(state), key: movePrefix.gripBreak + pump.key, gripBreak }
-  }
-  const boost = await select(false)
-  await assert.rejects(player.send('move', { ...boost, key: boost.key.slice(movePrefix.gripBreak.length) }))
-  await assert.rejects(player.send('move', { ...boost, gripBreak: undefined }))
-  assert.equal(await player.send('move', boost), boost.revision + 2)
-  await choose('Yes')
-  const attempt = await select(true)
-  assert.equal(attempt.gripBreak.cards.length, 2)
-  assert.equal(await player.send('move', attempt), attempt.revision + 2)
-  await restart()
-  player = await peer('a')
-  await choose('Yes')
-  const resumed = (await watch()).view
-  assert(resumed.runner.hand.some(f => f.uid === attempt.gripBreak.cards[1]))
-  assert.equal(resumed.rig.find(p => p.id === 'audrey_v2')!.counters?.virus, 1)
-  const finish = await select(true)
-  assert.equal(finish.gripBreak.cards.length, 1)
-  assert.equal(await player.send('move', finish), finish.revision + 3)
-  await assert.rejects(player.send('move', finish), /board changed/)
-  assert.equal((await watch()).view.rig.find(p => p.id === 'audrey_v2')!.counters?.virus ?? 0, 0)
 })

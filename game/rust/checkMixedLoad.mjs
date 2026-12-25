@@ -1,6 +1,6 @@
-// From game/, after building the release server and initializer. Each lane uses
+// From game/, after building the release server and initializer. Each run uses
 // a fresh Unix-socket-only PostgreSQL cluster and identical starting seeds.
-// env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun node --experimental-strip-types rust/checkMixedLoad.mjs [--smoke] [--pairs 2]
+// env -u DATABASE_URL -u TEST_DATABASE_URL node --experimental-strip-types rust/checkMixedLoad.mjs [--smoke] [--pairs 2]
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
@@ -16,8 +16,8 @@ const { values } = parseArgs({ options: {
 } })
 const pairs = Number(values.pairs ?? (values.smoke ? 1 : 2))
 assert(Number.isInteger(pairs) && pairs >= 1 && pairs <= 8)
-assert([undefined, 'ts', 'rust'].includes(values.lane))
-if (values.lane !== 'ts') prepareOpenings()
+assert([undefined, 'rust'].includes(values.lane), 'Expected --lane rust')
+prepareOpenings()
 const settings = values.smoke
   ? { depth: 20, warmup: 2, moves: 10, readers: 6, downloads: 1, stalled: 2, spectators: 2 }
   // Each replay costs 20 of a 120-unit per-account burst. The Runner's
@@ -200,16 +200,15 @@ function checkTape(file, positions) {
   }
 }
 
-async function immutable(f, lane, matches) {
-  const steps = lane === 'rust' ? 'native_steps' : 'steps'
-  return (await f.db.query('SELECT id, rev, parent, xmin FROM ' + steps + ' WHERE id=ANY($1) ORDER BY id, rev', [matches])).rows
+async function immutable(f, matches) {
+  return (await f.db.query('SELECT id, rev, parent, xmin FROM native_steps WHERE id=ANY($1) ORDER BY id, rev', [matches])).rows
 }
 
-async function run(t, lane, roundNumber) {
+async function run(t, roundNumber) {
   const solo = skirmish()
   const seed = 'mixed-live-' + roundNumber
   const f = await fixture(t, {
-    lane, count: 5, timing: 'smart', spectators: true,
+    lane: 'rust', count: 5, timing: 'smart', spectators: true,
     seeds: [seed, seed, 'mixed-spectated', 'mixed-cold', 'mixed-tape'],
     solo,
   })
@@ -226,7 +225,7 @@ async function run(t, lane, roundNumber) {
     const [, tape] = await Promise.all([play(cold, depth), play(archive, depth)])
     await move(archive, [], true)
     tape.positions.push(facts(archive))
-    const saved = await immutable(f, lane, [cold.id, archive.id])
+    const saved = await immutable(f, [cold.id, archive.id])
     assert.equal(saved.length, 2 * depth + 3)
     const before = cold.boards
     // Neither deep branch is opened in the new process before measurement.
@@ -298,7 +297,7 @@ async function run(t, lane, roundNumber) {
     const mixedResources = resources(mixedStart, f.resources())
     assert.equal(drained, stalled)
     assert.deepEqual(result.positions, baseline.positions, 'Load changed unrelated play')
-    assert.deepEqual(await immutable(f, lane, [cold.id, archive.id]), saved, 'Read mutated the recording')
+    assert.deepEqual(await immutable(f, [cold.id, archive.id]), saved, 'Read mutated the recording')
     // Deserialize after timing, to keep synchronous browser restoration
     // work on the load generator out of the reported socket measurements.
     for (const side of sides) {
@@ -314,7 +313,7 @@ async function run(t, lane, roundNumber) {
     }
     const bytes = Buffer.byteLength(JSON.stringify(buffered[0].file))
     const load = {
-      lane, pair: roundNumber, idleJoinMs: idleWatch, loadedJoinMs: loadedWatch, coldJoinMs: deepMs,
+      lane: 'rust', pair: roundNumber, idleJoinMs: idleWatch, loadedJoinMs: loadedWatch, coldJoinMs: deepMs,
       idle: baseline.metrics, loaded: result.metrics, spectatorTable: published.metrics,
       replayMs: summary(files.rows.map(r => r.ms)), ai, stalledReplies: drained,
       stalledDecodedBytes: bytes * drained, idleResources, mixedResources,
@@ -326,7 +325,6 @@ async function run(t, lane, roundNumber) {
     const resumed = { ...cold, boards: before }
     await move(resumed)
     console.log(JSON.stringify(load))
-    return [result.positions, published.positions, tape.positions, facts(cold), facts(resumed)]
   } finally {
     for (const ws of sockets) ws.terminate()
     await f.close()
@@ -335,13 +333,5 @@ async function run(t, lane, roundNumber) {
 
 test('mixed socket load preserves seats, spectator privacy, signed recovery and replay', { timeout: 600_000 }, async t => {
   console.log(JSON.stringify({ settings, pairs }))
-  for (let i = 0; i < pairs; i++) {
-    const lanes = values.lane ? [values.lane] : i % 2 ? ['rust', 'ts'] : ['ts', 'rust']
-    let expected
-    for (const lane of lanes) {
-      const positions = await run(t, lane, i)
-      if (expected) assert.deepEqual(positions, expected, 'Paired lanes diverged')
-      expected = positions
-    }
-  }
+  for (let i = 0; i < pairs; i++) await run(t, i)
 })

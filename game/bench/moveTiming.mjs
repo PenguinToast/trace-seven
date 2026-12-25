@@ -1,4 +1,4 @@
-// From game/: ./with-bun ./postgres run node --experimental-strip-types bench/moveTiming.mjs [rounds]
+// From game/: ./postgres run node --experimental-strip-types bench/moveTiming.mjs [rounds]
 // Measure the first watch of a stored table, then commit and delivery to both seats.
 // AI selection, hashing, checks and setup are outside the timers. Compare the digest
 // across builds. Run fresh processes in alternating order to compare cold timings.
@@ -7,13 +7,15 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { choose } from '../ai.ts'
-import { matchStore } from '../server/matchStore.ts'
+import { openings, prepareOpenings } from '../rust/seeded.mjs'
 import { stableJSON } from '../stableJSON.ts'
 import { localServer, nextRevision, peerSeat, session } from '../tests/server/testServer.ts'
 import { archiveFixture } from './archiveFixture.ts'
 
 const rounds = Number(process.argv[2] ?? 3)
-assert(Number.isInteger(rounds) && rounds > 0)
+assert(process.argv.length <= 3 && Number.isInteger(rounds) && rounds > 0 && rounds <= 129,
+  'The native deals fixture accepts 1 to 129 rounds')
+prepareOpenings()
 const { seed, length, corpDeck, runnerDeck } = archiveFixture()
 function summary(values) {
   values.sort((a, b) => a - b)
@@ -28,19 +30,21 @@ function summary(values) {
 function digest({ corp, runner }) {
   const body = stableJSON([corp, runner].map(({ view, step, undo, lastRewind }) => ({ view, step, undo, lastRewind })))
     .replace(/(["/]\d+\.)[\w-]{43}(?=\/|")/g, '$1')
+    .replace(/("archivesQuote":")[\w-]{43}"/g, '$1"')
   return createHash('sha256').update(body).digest('hex')
 }
 
 test('WebSocket move, takeback and finish latency', { timeout: 180000 }, async t => {
-  const { db, peer } = await localServer(t)
+  const { db, peer, database } = await localServer(t)
   const players = { corp: await peer('North'), runner: await peer('South') }
-  const store = matchStore(db)
+  t.after(() => { players.corp.ws.terminate(); players.runner.ws.terminate() })
   const seats = { corp: { ...peerSeat('North'), deck: corpDeck }, runner: { ...peerSeat('South'), deck: runnerDeck } }
+  const games = Array.from({ length: rounds }, (_, i) => ({
+    seats, title: 'Timing', options: { room: 'timing' + i, seed, format: corpDeck.format, private: true },
+  }))
+  const ids = await openings(database, games)
   const samples = [], trace = []
-  for (let round = 0; round < rounds; round++) {
-    const room = 'timing' + round
-    const { id } = await store.create(seats, 'Timing', { room, seed })
-    await store.saveRoom({ id: room, format: corpDeck.format, seats, private: true, title: 'Timing', match: id })
+  for (const [round, id] of ids.entries()) {
     const { watch, stamp } = session(id)
     const start = performance.now()
     const [corp, runner] = await Promise.all([watch(players.corp), watch(players.runner)])
@@ -90,7 +94,7 @@ test('WebSocket move, takeback and finish latency', { timeout: 180000 }, async t
     assert(undos > 0)
     // Finish on the same large position even if the two decks are still racing.
     if (!boards.corp.brief.winner) await move('runner', 'concede', 'terminal')
-    const saved = await store.get('matches', id)
+    const { rows: [{ data: saved }] } = await db.query('SELECT data FROM native_matches WHERE id=$1', [id])
     assert(saved.winner)
     assert.equal(saved.revision, trace.length - 1)
     assert.equal(saved.branch, undos)

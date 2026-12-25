@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { button } from './choiceMatch.mjs'
 import { responsive, reachable } from './responsive.mjs'
 import { translated } from '../../ui/i18n/messages.ts'
 import { language } from '../../ui/i18n/translator.ts'
 
+const button = (root, name) => root.getByRole('button', { name, exact: true })
 let next = 0
 responsive('Historical rulings in card details', async ({ server, t, open, press }) => {
   const locale = translated[next++ % translated.length]

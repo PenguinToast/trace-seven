@@ -13,7 +13,6 @@ import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { puzzleChoice, puzzleMoment, puzzlePlan, puzzleReply } from '../../puzzles/moves.ts'
 import { puzzleSolution } from '../../server/puzzleSolution.ts'
 import { checkAuthoredSolution, checkPuzzle, validateDraft } from '../../server/puzzleValidation.ts'
-import { localServer, session } from './testServer.ts'
 
 const run: PuzzleMove = { kind: 'run', actor: 'runner', server: 'remote1' }
 const leave: PuzzleMove = { kind: 'pass', actor: 'corp' }
@@ -322,55 +321,6 @@ test('Moving Hush before the run changes the matching Corp reply on that ice', (
   const replay = puzzleSolution(p, 1)
   assert(replay.views.every(v => !v.servers.find(s => s.id === 'remote1')?.ice[0]?.id))
   assert.equal(replay.views.at(-1)?.winner, 'runner')
-})
-
-test('A shared puzzle rechecks a rez on rewind and shows the winning line for that reply', async t => {
-  const { p, at } = firstApproach()
-  p.moves = [run, breakIce, ...finish]
-  p.decisions = [{ at, move: rez }]
-  p.alternatives = [{
-    moves: [credit, run, ...finish],
-    decisions: [{ at, move: leave, when: { all: [
-      { zone: 'rig', card: 'cleaver', atLeast: 1 },
-      { side: 'runner', resource: 'credits', atLeast: 6 },
-    ] } }],
-  }]
-  // The original win can also be entirely Architect-driven. In that case
-  // its five-credit opening still has to work with the new rule in place.
-  checkAuthoredSolution(validateDraft({ ...p, decisions: [] }), p.id)
-  p.alternatives.push({
-    defense: true, moves: [{ actor: 'runner', kind: 'draw' }, run],
-    decisions: [{ at, move: leave, when: { zone: 'grip', card: 'unity', equals: 1 } }],
-  })
-  const { peer } = await localServer(t)
-  const owner = await peer('author')
-  const player = await peer('solver')
-  const { id: draft, revision } = await owner.send('savePuzzleDraft', { puzzle: p })
-  const { publication } = await owner.send('publishPuzzle', { draft, revision, visibility: 'link' })
-  const match = await player.send('solo', { puzzle: publication.id, puzzleKey: publication.key })
-  const game = session(match)
-  async function ready() {
-    for (let i = 0; i < 200; i++) {
-      const snap = await game.watch(player)
-      assert.equal(snap.botError, undefined)
-      if (snap.view.actions.length || snap.view.winner) return snap
-      await new Promise(resolve => setTimeout(resolve, 25))
-    }
-    throw Error('Waiting for Corp reply')
-  }
-  for (const [i, line] of [p, ...p.alternatives].entries()) {
-    // Solvers can still win after a defense by playing an unrecorded continuation.
-    for (const move of line.defense ? [...line.moves, ...finish] : line.moves) {
-      const snap = await ready()
-      const { action } = puzzleChoice(snap.view, move, 'Solver')
-      await player.send('move', { ...game.stamp(snap), key: action.key })
-    }
-    const solved = await ready()
-    assert.equal(solved.view.winner, 'runner')
-    const tape = await player.send('puzzleSolution', { match })
-    assert.deepEqual(tape.decisions, puzzleSolution(p, line.defense ? 0 : i, publication.id).decisions)
-    if (i < p.alternatives.length) await player.send('rewind', { ...game.stamp(solved), to: 0 })
-  }
 })
 
 test('A common reply keeps both continuations until a later approach distinguishes them', () => {

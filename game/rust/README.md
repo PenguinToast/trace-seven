@@ -1,17 +1,15 @@
 # Rust backend
 
-The [launcher](../../play) starts the Rust server, engine and AI. The
-browser build uses Node. The backend builds and runs independently of Node
-and Bun. No language bridge or subprocess handles game decisions. The
-TypeScript implementation remains an independent reference for tests.
+The [launcher](../../play) starts the Rust server, engine and AI in one
+process. Node builds the browser and runs the TypeScript reference tests.
 
 See the [performance comparison](PERFORMANCE.md) for measurements of cold
 loads, two-seat delivery and persistence. The [engine checks](MANUAL.md)
 explain which parts of each decision were compared. Run the
 [coverage report](catalog/COVERAGE.md) to see which decks and scenarios
 load. The [bot comparison](AI.md) tracks completed games by matchup.
-The [test migration ledger](coverage/README.md) links individual reference
-cases and assertions to Rust tests. Run its full check to see open cases.
+The [development checks](#development-and-parity) cover the native crates
+and selected comparisons with the TypeScript rules.
 [Decision ownership](DECISIONS.md) traces the path from a legal move to a
 signed offer, a policy input or a recorded command. The
 [card behavior review](CARD-REVIEW.md) follows individual effects through
@@ -37,7 +35,7 @@ The CSP hashes come directly from [openingShell.ts](../openingShell.ts).
 
 | Command | Use |
 | --- | --- |
-| `./play` or `TRACE7_BACKEND=native ./play` | Optimized Rust server and game engine, no Bun |
+| `./play` or `TRACE7_BACKEND=native ./play` | Optimized Rust server and game engine |
 | `TRACE7_BACKEND=native-dev ./play` | Incremental Rust development build |
 
 From `game/rust/`, run `cargo build --locked -p trace7-server` for an
@@ -143,12 +141,11 @@ the allowlist and runs the [ruling assertions](../rulingChecks.mjs) used
 by the card inspector. The [release checks](../deploy/README.md) run
 the Rust rules, AI, server, database and recovery suites in `native-tests`.
 The `browser-tests` target exercises the generated site and packed media.
-A separate `native-client` image contains the [external Node probe](../deploy/check-native.mjs). The historical TypeScript
-server suite remains available for [local comparisons](../README.md#development-checks).
+A separate `native-client` image contains the [external Node probe](../deploy/check-native.mjs).
 
 The final image runs `/usr/local/bin/trace7-server` as UID 1000 with native
-push and metrics support. It contains no Node, Bun, npm dependencies or
-server sources. `GAME_COMMIT_SHA` stamps the browser manifest and
+push and metrics support. It omits the JavaScript toolchain, npm dependencies
+and server sources. `GAME_COMMIT_SHA` stamps the browser manifest and
 `GAME_RELEASE_NUMBER` identifies the release. Omit them for a local image.
 
 The image expects PostgreSQL via `DATABASE_URL` and the existing media
@@ -391,11 +388,11 @@ including changes made while a replica is delayed.
 | Storage | [timeline](server/src/native/matches/timeline.rs), [checkpoint](live/src/manual/save.rs) | Verify each link from a full position to the selected step. Keep the signing key, room metadata and ancestry together. |
 
 For a controller change, run the [differential driver](MANUAL.md#server-boundary).
-For changes to a server operation, use the [socket checks below](#native-checkpoint-format)
-and the affected tests under `tests/server`. A test that creates games by calling the
-TypeScript match store directly exercises legacy tables. Use a socket client to create
-a native game. [Exercise installation and recovery](checkHosted.mjs) on a disposable
-database after changing schema adoption or managed grants.
+For server operations, run the affected Rust tests and [socket checks](#native-checkpoint-format).
+The [client harness](../tests/server/testServer.ts) starts the release
+`trace7-server` from the Cargo target directory or uses the binary specified
+by `TRACE7_SERVER`. [Exercise installation and recovery](checkHosted.mjs) on
+a disposable database after changing schema adoption or managed grants.
 
 ### Checking native saves
 
@@ -1001,9 +998,10 @@ Bit 3 protects an answer waiting for the other player to pass priority.
 The browser continues to use JSON. Protect database access and backups
 separately from frame authentication.
 
-From `game/`, run the isolated socket and restart check against the checkout's
-private PostgreSQL cluster. The harness uses a temporary schema and strips
-Bun and Node from the server's PATH. The client uses Node.
+From `game/`, build the browser with `npm run build` if its files are
+missing or stale. Run the socket and restart checks against the checkout's
+private PostgreSQL cluster. Node drives the clients. The Rust server runs
+on loopback in a disposable schema.
 
 ```sh
 cargo build --manifest-path rust/Cargo.toml --release --locked -p trace7-server
@@ -1023,7 +1021,7 @@ For changes to request admission, database pools, replay scheduling or
 opponent workers, build the matching release `trace7-init` as well. Run the
 [blocked writer regression](PERFORMANCE.md#isolating-a-blocked-writer) and
 [mixed load check](PERFORMANCE.md#replay-reconnect-and-opponent-load).
-Both create private local clusters. Use the [paired socket driver](../bench/socketThroughput/README.md)
+Both create private local clusters. Use the [socket driver](../bench/socketThroughput/README.md)
 for latency, throughput, CPU and memory measurements across table counts.
 
 The puzzle check also installs a virus, runs R&D, and spends its last
@@ -1055,13 +1053,11 @@ cargo clippy --locked --workspace --all-targets --features trace7-server/native-
 cargo build --locked --release -p trace7-server --features native-metrics
 ```
 
-From `game/`, run `node rust/checkParity.mjs` to check the runtime dependency
-graph, coverage, scripted decisions, print fixtures, Heist and shared
-definitions. The [coverage check](coverage/README.md) requires a reviewed
-native counterpart or explicit disposition for every reference test,
-including generated cases and helper assertions. It reports which checks
-remain on the frontend and which intentionally changed under current rules.
-Execution results can be verified separately against a native test log.
+From `game/`, run [the comparison driver](checkParity.mjs) with
+`node rust/checkParity.mjs`. It checks the runtime dependency graph,
+[catalog coverage](coverage.mjs), scripted decisions, print fixtures,
+Heist openings and shared definitions. The [rules guide](MANUAL.md)
+explains what each probe compares and how to run it separately.
 [The graph check](checkEngineDeps.mjs) rejects a runtime
 `serde_json` path from the rules, including paths enabled by the server's
 production features. Build-time catalog readers and the browser presentation

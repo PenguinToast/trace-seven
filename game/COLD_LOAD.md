@@ -37,7 +37,7 @@ done
 
 [The benchmark](bench/coldLoad.mjs) requires this checkout’s private PostgreSQL socket. Each round uses a fresh disposable schema and loopback ports. The [Rust test harness](rust/seeded.mjs) prepares the Standard opening with Overtime, Wrecking Crew and seed `cold`. The release server then loads that save and serves the board. Set `CARGO_TARGET_DIR` consistently for both commands if you use a separate build directory.
 
-To measure the independent TypeScript reference with the same decks, seed and checks, use `./with-bun ./postgres run node --experimental-strip-types bench/coldLoad.mjs --reference`. The reference creates its own save. Group samples by `backend` (`rust` or `typescript`) and locale.
+Group samples by build and locale. Each round reports `backend: "rust"`.
 
 Each round starts a fresh Chromium with the HTTP cache disabled, touch, 390 × 844 CSS pixels, 3× display scale and 4× CPU slowdown. The gzip proxy and throttling simulate 150 ms latency, 200,000 bytes/s down and 93,750 bytes/s up. The default is five rounds in English. Set `TIMELINE=1` for request and WebSocket timings.
 

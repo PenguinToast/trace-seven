@@ -1,5 +1,5 @@
-// The two servers share only a deterministic opening. Every subsequent
-// action, notification, checkpoint and restore goes through that server.
+// Start each trial with a deterministic opening. Every subsequent action,
+// notification, checkpoint and restore goes through the native server.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -11,13 +11,12 @@ import { decks } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
 import { digest, secret } from '../../server/accounts/credentials.ts'
 import { saveTiming } from '../../server/accounts/timing.ts'
-import { matchStore } from '../../server/matchStore.ts'
-import { publicOrigin } from '../../tests/server/publicServer.ts'
 import { localServer, peerSeat, session } from '../../tests/server/testServer.ts'
 import { decodeLiveFrame } from '../../ui/liveMessages.ts'
 import { openings } from '../../rust/seeded.mjs'
 import { disposable } from './database.mjs'
 
+const publicOrigin = 'https://game.example.org'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const release = resolve(process.env.CARGO_TARGET_DIR || resolve(root, 'rust/target'), 'release')
 const timeout = 30_000
@@ -110,21 +109,16 @@ export async function joinAll(games, join) {
   }))
 }
 
-export async function fixture(t, { lane, count, timing = 'smart', spectators = false, solo, debug = false,
+export async function fixture(t, { lane = 'rust', count, timing = 'smart', spectators = false, solo, debug = false,
   peerIndex = i => i, metricsPort,
   seeds = Array.from({ length: count }, (_, i) => 'socket-bench-' + i) }) {
   assert.equal(process.versions.bun, undefined)
-  assert(['ts', 'rust'].includes(lane))
+  assert.equal(lane, 'rust', 'Use the native Rust server for socket benchmarks')
   assert(['smart', 'manual'].includes(timing))
   assert(Number.isInteger(count) && count > 0 && count <= 128 && seeds.length === count)
-  const native = lane === 'rust'
   const binary = resolve(release, debug ? '../debug/trace7-server' : 'trace7-server')
-  const select = () => {
-    if (native) process.env.TRACE7_SERVER = binary
-    else delete process.env.TRACE7_SERVER
-  }
-  select()
-  const database = await disposable(t, native ? resolve(release, 'trace7-init') : undefined)
+  process.env.TRACE7_SERVER = binary
+  const database = await disposable(t, resolve(release, 'trace7-init'))
   const { db, url, owner } = database
   const env = {
     ...Object.fromEntries(Object.keys(process.env).map(key => [key, undefined])),
@@ -167,25 +161,12 @@ export async function fixture(t, { lane, count, timing = 'smart', spectators = f
     deals.push(solo.deal)
   }
   await bootstrap.stop()
-  let ids
-  if (native) {
-    ids = await openings(database, deals)
-  } else {
-    const store = matchStore(db)
-    ids = []
-    for (const { seats, title, options } of deals) {
-      const { id } = await store.create(seats, title, options)
-      ids.push(id)
-      if (options.room) await store.saveRoom({ id: options.room, format: 'starter', seats,
-        private: true, title, match: id, spectators: options.spectators, publicSpectators: options.publicSpectators })
-    }
-  }
+  const ids = await openings(database, deals)
   for (const [i, game] of games.entries()) Object.assign(game, { id: ids[i], ...session(ids[i]) })
   if (metricsPort !== undefined) {
-    assert(native && Number.isInteger(metricsPort) && metricsPort > 0 && metricsPort <= 65535)
+    assert(Number.isInteger(metricsPort) && metricsPort > 0 && metricsPort <= 65535)
     env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT = 'http://127.0.0.1:' + metricsPort + '/v1/metrics'
   }
-  select()
   let { value: server, pid } = await launching(() => localServer(t, env, database))
   const sockets = new Set()
   let address = 0
@@ -223,7 +204,6 @@ export async function fixture(t, { lane, count, timing = 'smart', spectators = f
     resources: () => usage(pid),
     async restart() {
       disconnect()
-      select()
       pid = (await launching(() => server.restart())).pid
     },
     async close() { disconnect(); await database.close() },

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
-import { replayLifetime, sweepReplays } from '../../server/replayRetention.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { session } from '../server/testServer.ts'
-import { responsive, reachable } from './responsive.mjs'
+import { expireReplay, responsive, reachable } from './responsive.mjs'
 import { checkPlayerArt } from './playerArt.mjs'
 
 const button = (root, name) => root.getByRole('button', { name, exact: true })
@@ -80,7 +79,7 @@ responsive('Player card, privacy and personalization', async ctx => {
     } else await page.goBack()
     await pc.waitFor()
   }
-  await sweepReplays(server.db, '', Date.now() + replayLifetime + 1000)
+  await expireReplay(server, match)
   await page.reload()
   await pick(pc.locator('.pcGame'))
   await show('Replay expired')

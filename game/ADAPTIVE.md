@@ -4,11 +4,11 @@
 
 ## Existing games
 
-- [Loading a resumable solo match](server/model.ts) converts the old level to Medium and drops obsolete skill estimates. The opponent becomes Operator. Expired and completed matches keep their original result.
-- A rematch starts at Medium. Rewinding a completed Adaptive game to a playable position resumes on Medium. [Rewind recovery](server/matchStore.ts) retains the bot’s earlier observations from the old checkpoint.
+- [Loading a resumable solo match](rust/server/src/native/matches/bot.rs) converts the old level to Medium and drops obsolete skill estimates. The opponent becomes Operator. Expired and completed matches keep their original result.
+- A rematch starts at Medium. Rewinding a completed Adaptive game to a playable position resumes on Medium. [Rewind recovery](rust/server/src/native/matches/bot/tests/saved.rs) retains the bot’s earlier observations from the old checkpoint.
 - The [protocol](protocol.ts) keeps the old opponent name for recordings and results. Use `levels` and `skillLabels` when offering a choice. The historical fourth entry in `difficulty` is for reading old records.
 
-The [server tests](tests/server/botMemory.test.ts) cover decklist visibility, rematches, rewinds and saved observations. [Solo network tests](tests/server/networkSolo.test.ts) exercise an older client’s level selection.
+The [Rust server tests](rust/server/src/native/matches/bot/tests/saved.rs) check which decks a bot can inspect and which observations survive restarts and rewinds. The [solo difficulty selector](rust/server/src/native/rooms.rs) maps the old level 3 to Operator outside lessons.
 
 ## Historical evaluation
 

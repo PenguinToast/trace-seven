@@ -437,7 +437,7 @@ impl Match {
 pub(super) enum Opening {
     Registered(Pair),
     #[cfg(test)]
-    Seeded(Pair, String),
+    Seeded(Box<ManualMatch>, String),
     Puzzle,
     Heist(Box<heist::Opening>),
 }
@@ -525,13 +525,9 @@ async fn deal(
     m.admit(tx, actor, quota::Admission::New).await?;
     let mut game = match opening {
         #[cfg(test)]
-        Opening::Seeded(decks, seed) => {
+        Opening::Seeded(game, seed) => {
             m.seed = seed;
-            if m.option("room").is_string() {
-                ManualMatch::from_room(&m.seed, decks)?
-            } else {
-                ManualMatch::from_pair(&m.seed, decks)?
-            }
+            *game
         }
         Opening::Heist(raid) => m.open_heist(*raid)?,
         Opening::Puzzle => {

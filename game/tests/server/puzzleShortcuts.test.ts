@@ -8,7 +8,6 @@ import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { puzzleSolution } from '../../server/puzzleSolution.ts'
 import { validateDraft } from '../../server/puzzleValidation.ts'
 import type { View } from '../../types.ts'
-import { localServer, session } from './testServer.ts'
 
 function opening() {
   const puzzle = sample('corp', s => s)
@@ -137,7 +136,7 @@ test('Trashing Steelskin interrupts a scripted break and leaves the remaining pa
   assert.equal(after.actions.find(a => a.gripBreak)?.gripBreak?.cards, 1)
 })
 
-test('The published opponent and solution replay the same targeted run and selective grip break', async t => {
+test('The authored solution replays the targeted run and selective grip break', () => {
   const { puzzle, input, capture, record, cards, pay } = encounter()
   const move = pay([cards[1], cards[2]])
   const edit = puzzleAuthorPlay({ ...input, stop: 1 }).offer!
@@ -159,26 +158,6 @@ test('The published opponent and solution replay the same targeted run and selec
   assert.equal(solution.views.at(-1)?.winner, 'corp')
   assert(solution.views.some(v => v.run?.server === 'hq' && broken(v)?.[2]))
   assert(!JSON.stringify(solution.moves).includes('gripBreak'))
-
-  const { peer } = await localServer(t)
-  const owner = await peer('author')
-  const player = await peer('solver')
-  const { id: draft, revision } = await owner.send('savePuzzleDraft', { puzzle })
-  const { publication } = await owner.send('publishPuzzle', { draft, revision, visibility: 'link' })
-  const match = await player.send('solo', { puzzle: publication.id, puzzleKey: publication.key })
-  const game = session(match)
-  for (let i = 0; i < 200; i++) {
-    const { view, botError } = await game.watch(player)
-    assert.equal(botError, undefined)
-    if (view.decision === 'corp') {
-      assert.deepEqual(view.runner.discard.map(c => c.id), ['sure_gamble', 'creative_commission', 'jailbreak'])
-      assert.equal(view.rig[0].counters?.virus ?? 0, 0)
-      assert.equal(view.runner.tags, 0)
-      return
-    }
-    await new Promise(resolve => setTimeout(resolve, 25))
-  }
-  assert.fail('Runner did not finish the scripted turn')
 })
 
 test('A Runner script in a Corp puzzle can host one specific Archives copy and decline the others', () => {

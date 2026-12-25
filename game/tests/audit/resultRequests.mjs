@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
-import { replayLifetime, sweepReplays } from '../../server/replayRetention.ts'
 import { session } from '../server/testServer.ts'
-import { responsive } from './responsive.mjs'
+import { expireReplay, responsive } from './responsive.mjs'
 
 async function fits(control) {
   assert(await control.evaluate(el => {
@@ -213,8 +212,7 @@ responsive('Saved results and on-demand recordings', async ({ server, open, pres
   assert.deepEqual(calls.splice(0), ['watch', 'stats'])
   summary = 'saved'
 
-  // Expire the same recording with the real retention code and start a fresh session.
-  await sweepReplays(server.db, '', Date.now() + replayLifetime + 1000)
+  await expireReplay(server, match)
   await page.goto(new URL('/history', server.url()).href)
   await page.locator('.matchRecord .expired').filter({ hasText: 'Replay expired' }).waitFor()
   assert.equal(await page.locator('.matchRecord button').count(), 1)

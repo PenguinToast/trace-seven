@@ -28,11 +28,11 @@ The browser build reads the result through a read-only mount from the
 same build. It checks the test inventory, validates the observed keys
 against the current translations, runs the UI and Heist name tests and checks the
 combined assertions against the ruling index before generating the card
-inspector. A local `npm run build` runs all the tests directly. Keep
+inspector. A local `npm run build` runs the ruling checks directly. Keep
 tests that read language packs in `tests/ui/`. The separate
-`netrunner-native-client:ci` image runs an external Node client. Neither
-target starts the old TypeScript game server. Its media fixtures support
-local and packed files only. Rust owns the hosted SQLite redirect path.
+`netrunner-native-client:ci` image runs an [external Node client](check-native.mjs)
+against the packaged Rust server. Browser media fixtures cover local and
+packed files. Rust handles the hosted SQLite redirect path.
 
 The four parallel Bake targets share a read-only check of the filtered
 context root. Without a common source selection, BuildKit can materialize
@@ -161,6 +161,20 @@ Run [the browser handoff audit](../tests/audit/rollout.mjs) with the [responsive
 ### Browser files during a rollout
 
 The [publisher](publish_media.py) reads each digest-pinned image without starting it. It verifies the shell's main script, stylesheet and three module hashes, each module's main import and the 63 JSON hashes embedded in the main script. Keep [the file list](browser_files.py), the edge rules and the runner's retention parser in sync. An incomplete generation stops promotion.
+
+### Public asset verification
+
+The publisher sends the full SHA-256 with each conditional public PUT.
+After creation or a precondition conflict it checks the stored checksum,
+size, ETag, media type and cache policy with HEAD. Only an older object
+without a stored SHA-256 requires downloading and hashing its body.
+A conflicting checksum or metadata mismatch stops the release.
+
+On a retry, the workload and intended release may already point to the same
+candidate. The last confirmed Ready receipt identifies a verified manifest
+even in that case. Its objects can skip individual requests when the current
+listing matches the expected key, size and ETag. Registering a candidate
+before uploads finish cannot certify its own objects. No backfill is needed.
 
 CI preloads the pinned Skopeo image during the media handoff. The planner
 lists public objects while verifying the release image and private manifests.

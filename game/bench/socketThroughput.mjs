@@ -1,5 +1,5 @@
 // From game/, with release trace7-init and trace7-server already built:
-//   ./with-bun node --experimental-strip-types bench/socketThroughput.mjs --rounds=2 --out=/tmp/pairs.json
+//   node --experimental-strip-types bench/socketThroughput.mjs --rounds=2 --out=/tmp/socket.json
 // --smoke checks the same invariants without reporting performance.
 // --games=1,8 --timing=smart --warmup=16 --moves=32 --resume=8 selects a subset.
 // CARGO_TARGET_DIR can point to a different release/ directory's parent.
@@ -53,7 +53,7 @@ function choose(view) {
 }
 
 // Hash gameplay, including both private hands, at each step. A comparison
-// fails on a different path even if both servers ultimately reach one score.
+// fails on a different path even if repeated trials reach the same score.
 // No raw hands, credentials, session-specific keys or full frames are saved.
 function facts({ corp: { view: v }, runner: { view: w } }) {
   const ids = cards => cards.map(c => c.id)
@@ -164,17 +164,17 @@ async function measure(f, stage, iterations) {
   return result
 }
 
-async function laneRun(t, lane, count, timing) {
-  console.error(`${timing} ${lane} × ${count} opening`)
-  const f = await fixture(t, { lane, count, timing })
+async function trial(t, count, timing) {
+  console.error(`${timing} × ${count} opening`)
+  const f = await fixture(t, { count, timing })
   try {
-    console.error(`${timing} ${lane} × ${count} playing`)
+    console.error(`${timing} × ${count} playing`)
     for (const game of f.games) {
       game.trace = [fingerprint(game.boards)]
       game.kinds = {}
     }
     const stages = [await measure(f, 'warmup', config.warmup), await measure(f, 'warm', config.moves)]
-    console.error(`${timing} ${lane} × ${count} restarting`)
+    console.error(`${timing} × ${count} restarting`)
     const start = performance.now()
     await f.restart()
     const restartMs = round(performance.now() - start)
@@ -184,7 +184,7 @@ async function laneRun(t, lane, count, timing) {
       for (const [k, n] of Object.entries(game.kinds)) kinds[k] = (kinds[k] ?? 0) + n
     }
     return {
-      report: { lane, ...(values.smoke ? {} : { restartMs }), stages, kinds },
+      report: { lane: 'rust', ...(values.smoke ? {} : { restartMs }), stages, kinds },
       traces: f.games.map(g => g.trace),
     }
   } finally {
@@ -192,36 +192,32 @@ async function laneRun(t, lane, count, timing) {
   }
 }
 
-test('matched two-owner socket workload', { timeout: 3_600_000 }, async t => {
-  const pairs = []
+test('native two-owner socket workload', { timeout: 3_600_000 }, async t => {
+  const runs = [], baselines = new Map()
   const host = {
     platform: process.platform, arch: process.arch, parallelism: availableParallelism(), node: process.version,
     start: new Date().toISOString(), startLoad: loadavg(),
   }
   for (let roundNumber = 1; roundNumber <= config.rounds; roundNumber++) {
     for (const timing of config.timing) for (const count of config.games) {
-      const order = roundNumber % 2 ? ['ts', 'rust'] : ['rust', 'ts']
-      const pair = { timing, count, round: roundNumber, order, lanes: [], matched: 0, mismatches: [] }
-      let first
-      for (const lane of order) {
-        const { report, traces } = await laneRun(t, lane, count, timing)
-        pair.lanes.push(report)
-        if (!first) first = traces
-        else for (const [i, trace] of traces.entries()) {
-          const previous = first[i]
-          let step = 0
-          while (step < trace.length && trace[step] === previous[step]) step++
-          if (step === 2 + config.warmup + config.moves + config.resume) pair.matched++
-          else pair.mismatches.push({ game: i, step })
-        }
+      const { report, traces } = await trial(t, count, timing)
+      const key = timing + '/' + count
+      const first = baselines.get(key)
+      const run = { timing, count, round: roundNumber, ...report, mismatches: [] }
+      const expected = 2 + config.warmup + config.moves + config.resume
+      for (const [i, trace] of traces.entries()) {
+        const step = first ? trace.findIndex((hash, j) => hash !== first[i][j]) : -1
+        if (step >= 0 || trace.length !== expected)
+          run.mismatches.push({ game: i, step: step >= 0 ? step : trace.length })
       }
-      pairs.push(pair)
-      console.log(JSON.stringify(pair))
+      if (!first) baselines.set(key, traces)
+      runs.push(run)
+      console.log(JSON.stringify(run))
     }
   }
   host.end = new Date().toISOString()
   host.endLoad = loadavg()
-  if (values.out) writeFileSync(values.out, JSON.stringify({ config, host, pairs }, null, 2) + '\n', { flag: 'wx' })
-  assert(pairs.every(p => p.matched === p.count && p.lanes.every(l => l.stages.every(s => !s.errors && !s.skipped))),
-    'Reject the comparison: failed, incomplete or divergent games')
+  if (values.out) writeFileSync(values.out, JSON.stringify({ config, host, runs }, null, 2) + '\n', { flag: 'wx' })
+  assert(runs.every(run => !run.mismatches.length && run.stages.every(s => !s.errors && !s.skipped)),
+    'Reject the benchmark for failed, incomplete or divergent games')
 })

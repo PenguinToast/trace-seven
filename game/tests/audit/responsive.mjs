@@ -4,6 +4,15 @@ import test from 'node:test'
 import { localServer } from '../server/testServer.ts'
 
 const playwright = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+
+// Move only this result's deadline. Native history and profile reads enforce
+// expiry even when the background sweep hasn't removed the recording yet.
+export async function expireReplay(server, match) {
+  const result = await server.db.query(`UPDATE native_matches SET data=jsonb_set(data,'{replayExpiresAt}','1')
+    WHERE id=$1 AND data ? 'winner'`, [match])
+  assert.equal(result.rowCount, 1)
+}
+
 const sizes = [
   [382,580], [382,618], [594,368], [594,406], [669,867], [669,902], [951,585], [951,620], [385,571], [385,609],
   [320,568], [568,320], [375,667], [667,375], [390,844], [844,390], [932,430], [812,320],

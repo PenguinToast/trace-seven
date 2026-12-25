@@ -38,17 +38,17 @@ responsive('Multiplayer lobby pages', async ({ server, open, press, touch, t }) 
   const last = await newRoom()
   // The directory rounds activity to the minute. Give these rooms the
   // same older timestamp so only the replacement moves to the first page.
-  await server.db.query(`UPDATE rooms SET data=(data::jsonb || jsonb_build_object('lastActiveAt', $2::bigint))::text
+  await server.db.query(`UPDATE native_rooms SET data=data || jsonb_build_object('lastActiveAt', $2::bigint)
     WHERE id=$1`, [last, Date.now() - 60_000])
   // Seed only the bulk listings. Open, close and re-create the last
   // room through its real seat so the directory must handle live pushes.
-  await server.db.query(`INSERT INTO rooms(id,data)
-    SELECT 'room'||i, (data::jsonb || jsonb_build_object('id','room'||i,'title','Open '||i))::text
-    FROM rooms CROSS JOIN generate_series(1,20) i WHERE id=$1`, [last])
-  await server.db.query(`INSERT INTO matches(id,c,r,data)
-    SELECT 'offer'||i,c,r,(data::jsonb || jsonb_build_object(
-      'id','offer'||i,'title','Offer '||i,'winner','corp','votes',jsonb_build_array('runner')))::text
-    FROM matches CROSS JOIN generate_series(1,19) i WHERE id=$1`, [active])
+  await server.db.query(`INSERT INTO native_rooms(id,data)
+    SELECT 'room'||i, data || jsonb_build_object('id','room'||i,'title','Open '||i)
+    FROM native_rooms CROSS JOIN generate_series(1,20) i WHERE id=$1`, [last])
+  await server.db.query(`INSERT INTO native_matches(id,owners,updated,data)
+    SELECT 'offer'||i,owners,updated,data || jsonb_build_object(
+      'id','offer'||i,'title','Offer '||i,'winner','corp','votes',jsonb_build_array('runner'))
+    FROM native_matches CROSS JOIN generate_series(1,19) i WHERE id=$1`, [active])
 
   const page = await open('/multiplayer', me)
   const group = name => page.getByRole('group', { name, exact: true })

@@ -12,9 +12,9 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 
 | Change | What to run and check |
 | --- | --- |
-| Rust backend or engine | Follow the [native checks](rust/README.md#development-and-parity). Compare the reference and native paths on the same signed moves, including both seat views. Use matched first-watch and board-update timings for performance work. |
+| Rust backend or engine | Follow the [native checks](rust/README.md#development-and-parity). For rule changes, use the [decision probes](rust/MANUAL.md) to compare both seat views. Use the Rust socket checks for signed moves. Use matched first-watch and board-update timings for performance work. |
 | Game code or translation | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
-| Solo opponent pace | Run the [Rust pace tests](rust/server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/pace.rs) against the checkout’s private PostgreSQL socket. For a reference comparison, run `tests/server/opponentSteps.test.ts` with the wrapper below. Run `node --experimental-strip-types tests/audit/opponentTip.mjs` and `node --experimental-strip-types tests/audit/opponentSteps.mjs`. Check the opening tip and untouched hand, the shared preference across AI modes, public costs and outcomes, repeated taps, Auto and reconnect on both sides. |
+| Solo opponent pace | Run the [Rust pace tests](rust/server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/pace.rs) against the checkout’s private PostgreSQL socket. Run `node --experimental-strip-types tests/audit/opponentTip.mjs` and `node --experimental-strip-types tests/audit/opponentSteps.mjs`. Check the opening tip and untouched hand, the shared preference across AI modes, public costs and outcomes, repeated taps, Auto and reconnect on both sides. |
 | Priced ability badges | Run `node --experimental-strip-types tests/audit/abilityBadges.mjs`. Check costs, translated effects, both sides of the tap target and the exposed copy in a stack. Include wrapped double-digit counters and keyboard focus on Inspect in every locale. |
 | Card shortcuts and repeats | Run `node --experimental-strip-types --test tests/ui/{cardIntent,counterExchanges,repeatAction}.test.ts` and `node --experimental-strip-types tests/audit/counterPayouts.mjs`. Check the board, selected card and right-click menu before and after a receipt, including the last counter on a duplicate. |
 | Run controls | Run `node --experimental-strip-types tests/audit/runProgression.mjs` for both seats in every layout and language. Also run `node --experimental-strip-types tests/audit/runSequences.mjs` for deliberate clicks and taps during encounters. |
@@ -26,7 +26,7 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 | AI or hints | Select tests in `tests/ai/` for the changed decision. [Replay fixed games](AI.md#checking-a-refactor) and compare choices when behavior should stay the same. For strategic changes use paired deals, report each seat separately and include new matchups. |
 | Server or storage | Check [access and isolation](SECURITY.md), [save compatibility](REPLAY.md), [delivery](SERVING.md) and the [monitoring budget](monitoring/README.md#scrape-budget) where affected. Use the [hosted drill](rust/checkHosted.mjs) for initialization, upgrade guards, grants or cross-replica access. It creates a disposable cluster. |
 
-[CI](../.github/workflows/production.yml) runs Rust backend tests with frozen recordings and disposable PostgreSQL. Node builds the browser, runs [in-process TypeScript tests](rulingChecks.mjs) for browser behavior and published ruling coverage, checks packed media and drives an [external client](deploy/check-native.mjs) against the Rust image. The Bun server suite is available locally with `npm test` for comparisons on disposable schemas.
+[CI](../.github/workflows/production.yml) runs Rust backend tests with frozen recordings and disposable PostgreSQL. Node builds the browser, runs [in-process TypeScript tests](rulingChecks.mjs) for browser behavior and published ruling coverage, checks packed media and drives an [external client](deploy/check-native.mjs) against the Rust image. For local validation, `npm run test:reference` runs the Node suite and `npm run test:server` runs Rust server tests, including the PostgreSQL cases. [`npm test`](README.md#development-checks) runs both.
 
 Local `npm run audit:log` uses one worker by default. Set `TRACE7_AUDIT_WORKERS=2` to match the production build, which shares six cores with the four-way rules suite. Values from 1 to 4 are supported. Use `npm run audit:log -- my-seed` to repeat a named series. The schedule assigns each deal its seed before workers claim games. Both targeted checks run once, and every scheduled deal must finish exactly once before the combined coverage checks can pass.
 
@@ -40,10 +40,10 @@ For new stored fields, add a focused compatibility check to the reader that owns
 
 For a local refresh, run `npm run build:browser`, restart this checkout on port 4310 and verify the served build. This reuses the media and ruling data from a previous successful `npm run build`. If that data is missing or the catalog has changed, do the full build once. The refresh does not run the ruling tests or validate a release.
 
-Use this database wrapper for TypeScript reference tests that need PostgreSQL. Replace the path below with the affected test. Refresh generated files only when the test reads them and they are stale.
+Run an in-process TypeScript reference test directly with Node. Replace the path below with the affected test. Refresh generated files only when the test reads them and they are stale.
 
 ```sh
-./with-bun ./postgres run node --experimental-strip-types --test --import ./tests/auditGameplay.ts tests/server/continuations.test.ts
+node --experimental-strip-types --test --import ./tests/auditGameplay.ts tests/server/continuations.test.ts
 ```
 
 ## Responsive UI checks
@@ -65,11 +65,12 @@ For every UI change, walk through **each affected interaction** in Chromium and 
 
 Try both **Preferred hand** settings in square, landscape and unfolded Duo matches. Resize from the cover to the inner screen and back with a decision or dialog open. Check that actions stay in the chosen corner at 660×660 and 660×659. Include horizontal scrolling, keyboard focus, a crowded board and a translated decision with long labels. At 594×368, 600×600 and 951×585, check the source, first and last choices together. With a reported fold, check both hands without moving anything across the hinge. Verify that recent moves yield space to a long decision and that the full log still opens.
 
-Use the [shared Playwright runner](tests/audit/responsive.mjs) for new walkthroughs. The [replay example](tests/audit/replaySharing.mjs) checks the sharing dialog, rotation, move links, guest access, reload and revocation. Run it from the game directory with Playwright, Chromium and WebKit installed. For external installations set `PLAYWRIGHT_MODULE` to the module entry point and `CHROMIUM` and `WEBKIT` to the corresponding executables.
+Use the [shared Playwright runner](tests/audit/responsive.mjs) for new walkthroughs. The [replay example](tests/audit/replaySharing.mjs) checks the sharing dialog, rotation, move links, guest access, reload and revocation. Run it from `game/` with Playwright, Chromium and WebKit installed. The [server harness](tests/server/testServer.ts) opens a disposable PostgreSQL schema and starts the release binary from `CARGO_TARGET_DIR` or the default `rust/target`. Set `TRACE7_SERVER` to select a specific binary. For external installations set `PLAYWRIGHT_MODULE` to the module entry point and `CHROMIUM` and `WEBKIT` to the corresponding executables.
 
 ```sh
 npm run build
-./with-bun ./postgres run node --experimental-strip-types --test tests/audit/replaySharing.mjs
+cargo build --locked --release --manifest-path rust/Cargo.toml -p trace7-server --bin trace7-server
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types --test tests/audit/replaySharing.mjs
 ```
 
 Call `responsive(name, walk)` with the interactions for the feature you changed. Each layout gets its own server and disposable database schema. Use `open(path, peer)` for a signed-in player, `open(path)` for a guest and `press(locator)` for taps or clicks. Pass a locale as the third argument to `open` to set the initial language. An optional fourth argument, `beforeNavigate(page)`, can intercept the first connection without reloading. Set `WALK_WORKERS=1` to run the live profiles serially. The runner checks the viewport and display overrides. Include assertions for the visible result and layout of your own controls. Keep the sizes here and in the runner in sync.
@@ -217,7 +218,7 @@ The final browser JS and CSS grew by 2,257 bytes gzipped (+0.154%). For [cold st
 | Finish | 36 | 16.97 | 5.53 | 23.62 | 9.33 |
 
 - The [recording benchmark](bench/engineTiming.mjs) replayed 3,742 positions from 16 deals four times per build. With a fixed header, every run produced the same digest of compressed steps. The median of the four mean encoding times fell from 1.61 to 1.44 ms per position. The median of the four p95s fell from 2.47 to 2.13 ms.
-- The [lesson test](tests/server/rewindHistory.test.ts) restored the practice step across three warm and cold undos. Extra timeline rows read fell from 47 to zero. The [immediate undo tests](tests/server/playback.test.ts) verify the stored parent, reject damage and issue new choices on the restored branch. The [finish test](tests/server/moveStorage.test.ts) compares all perspectives to a cold reload and checks a subsequent change in sharing.
+- The lesson test restored the practice step across three warm and cold undos. Extra timeline rows read fell from 47 to zero. The immediate undo tests verified the stored parent, rejected damage and issued new choices on the restored branch. The finish test compared all perspectives to a cold reload and checked a subsequent change in sharing.
 - All 270 position, visibility and tracing cases and 75 PostgreSQL/server cases passed. Repeated all 11 tracing tests in Bun. Compared 5,000 generated audience combinations with the previous writer and canonical JSON reference.
 
 ### Paid windows after a remote disappears · December 22, 2026
@@ -260,7 +261,7 @@ The final browser JS and CSS grew by 2,257 bytes gzipped (+0.154%). For [cold st
 
 ### Verification lookup tracing · December 22, 2026
 
-- Reproduced the timing failure in `tests/server/gameTelemetry.test.ts` by blocking a storage-size query on the same table while delaying the verification request at the rate limiter. The test now waits for the proof lookup itself. Both PostgreSQL tests passed normally and in two runs with the competing query. The proof span must still exceed 250 ms.
+- Reproduced the timing failure in the game telemetry test by blocking a storage-size query on the same table while delaying the verification request at the rate limiter. The updated test waited for the proof lookup itself. Both PostgreSQL tests passed normally and in two runs with the competing query. The proof span still had to exceed 250 ms.
 
 ### Paying for triggered abilities · December 21, 2026
 
@@ -429,7 +430,7 @@ Each report is a snapshot of a particular change. Counts of unpublished entries,
 
 ### Reopening a finished match · December 21, 2026
 
-- [Retention and rewind tests](tests/server/reopenExpiry.test.ts) covered the exact deadline, multiplayer consent, live and reopened games, both seats’ playback, reported forks, totals, link revocation during cleanup and a damaged recording. [Puzzle tests](tests/server/puzzles.test.ts) covered fresh attempts and retained solve credit. Two successive worker runs on a disposable database compacted only eligible finishes.
+- [Retention and rewind tests](tests/server/reopenExpiry.test.ts) covered the exact deadline, multiplayer consent, live and reopened games, both seats’ playback, reported forks, totals, link revocation during cleanup and a damaged recording. Puzzle tests covered fresh attempts and retained solve credit. Two successive worker runs on a disposable database compacted only eligible finishes.
 - On the local checkout, 61 finished matches went from 3,464,739 to 2,463,189 compressed frame bytes. Cleanup removed 4,197 decision rows. A cold read verified all 4,302 retained positions with no engine image or live offer. These counts exclude PostgreSQL overhead. Save preflight found zero blocked games. Seed 555531 passed with 162 decisions, reversed restored menus and 163 playback frames.
 - Both seats passed in all 45 Chromium and 35 WebKit profiles with the development bundle, rotating languages and opposite hand preferences. Checks included resizing, approval, expiry with a proposal or picker open, chat, sharing, rematch, playback and puzzle restart. The matrix simulated expiry with reduced motion. With the split bundle and motion enabled, the timer and reload passed at 568×320 and 1280×600 in both browsers. Some browser loads needed retries. Physical devices and screen readers remain untested.
 
@@ -514,7 +515,7 @@ The [match study](bench/access-exits/README.md) compares playing strength on fre
 
 All 7,924 tests passed in the full run begun at `af0941e01`. After the last stall fix, all 1,166 AI, bot-memory, Skirmish preset and recording tests passed on the final source. Both persisted match tests passed too. Two socket tests that timed out under load in an earlier run passed on retry and in the full run. `npm run check` and the append-only release-note validator passed.
 
-The [restarted local build](bench/access-exits/service.md) returned the same decisions as the source on all 701 sampled inputs in Chromium. In the two [persisted Adam games](bench/access-pairs/README.md#does-the-saved-game-actually-make-these-choices), reconnecting before each run movement reproduced all 350 menus and all 192 Runner choices. Both the old and current replay readers could open all three perspectives.
+The [restarted local build](bench/access-exits/service.md) returned the same decisions as the source on all 701 sampled inputs in Chromium. In the two [persisted Adam games](bench/access-pairs/README.md#did-the-saved-game-make-these-choices), reconnecting before each run movement reproduced all 350 menus and all 192 Runner choices. Both readers in that comparison could open all three perspectives.
 
 Recording those games exposed a hosted install that prevented the server from saving the Corp's move. After the fix, the [install and replay](bench/access-pairs/service.md#hosted-corp-installs--december-20-2026) worked in all 80 browser emulations, including short landscape phones and all ten iPhone Duo layouts. The Runner's replay kept the installed card's name private. One longer replay at 600×600 timed out in German and passed on retry. The existing German Moves label overhung its button by up to six pixels in some layouts, remained legible and opened the list. Physical devices were not tested.
 
@@ -781,7 +782,7 @@ The guides needed no game bundle, language pack, account or socket. Their combin
 ## Historical Skirmish presets · December 19, 2026
 
 - Verified 25 NetrunnerDB publication IDs, sides, identities and card counts against the AI tour archive and the published lists. The [rotation and list manifest](data/formatHistory.py) passed its archive check. Nine tournament pairs cover the 36 previously empty Standard editions, including 14 without a list. Beyoken’s seven decks pass all 39 Eternal editions.
-- The [Skirmish regression](tests/server/skirmishPresets.test.ts) made 386 successful starts on disposable PostgreSQL schemas. It used the browser’s initial selection, side swap and submission without saved decks, then checked the stored seats and editions. Included 136 Standard editions, 15 Startup, 39 Eternal, two teaching games and each deck’s own rules.
+- The Skirmish regression made 386 successful starts on disposable PostgreSQL schemas. It used the browser’s initial selection, side swap and submission without saved decks, then checked the stored seats and editions. Included 136 Standard editions, 15 Startup, 39 Eternal, two teaching games and each deck’s own rules.
 - Sampled 12 deals on Medium and 12 on Hard for each suggested Standard matchup with the local AI during development. All 216 games finished and both sides won games in every pairing. All 12 Eternal matchups finished two deals each on Medium. Small self-play samples helped choose the Standard pairings. They do not measure human balance.
 - In Chromium and WebKit, empty guests passed all 80 [responsive layouts](#responsive-ui-checks), including short landscape phones, iPhone Duo cover and inner screens, hinges and mixed input. Tested four Standard pools, both deck groups and seats, list inspection, selection, all seven Eternal faction buttons, seat swaps and match starts as Corp in Standard and Runner in Eternal. Also checked workshop search, loading and Test. Signed-in German accounts passed at 320 × 568 and 568 × 320 in both engines.
 - Measured visible titles separately from their larger touch targets. Stacked folds could scroll controls clear of the hinge. Retried timeouts and interrupted server starts during concurrent edits. Four Chromium workshop cases ran separately from Skirmish. Physical devices, screen readers and full games in the browser were outside this check.

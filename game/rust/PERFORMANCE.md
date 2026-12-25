@@ -2,19 +2,19 @@
 
 ## Native engine
 
-The current Rust engine runs in the server process. Only use results from
-this implementation when evaluating the migration. The earlier training
-prototype had a different card interpreter and save representation. Its
-measurements have been retired.
+The [two-seat benchmark](matchBench.mjs) runs the Rust engine in the
+server process. Node drives two WebSocket clients, checks the same deal
+after restart and times recovery, log reads and replay delivery. The
+paired results below record earlier comparisons. To compare new changes,
+run the same commands on each revision under similar load.
 
-From `game/`, build with `cargo build --manifest-path rust/Cargo.toml
---locked --release -p trace7-server`. Run the
-[two-seat benchmark](matchBench.mjs) on a private PostgreSQL cluster.
-Bun starts the TypeScript reference only. Node drives the WebSocket clients.
+From `game/`, build the release server and use the checkout’s private
+PostgreSQL cluster.
 
 ```sh
-env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs 6 100 smart --board
-env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs 6 100 manual --board
+cargo build --manifest-path rust/Cargo.toml --locked --release -p trace7-server
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/matchBench.mjs 6 100 smart --board
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/matchBench.mjs 6 100 manual --board
 ```
 
 ### Reading a long game · December 25, 2026
@@ -62,16 +62,17 @@ native schema sets `toast_tuple_target` to 4,096 bytes on `native_steps`.
 These are end-to-end measurements of the two implementations, including
 their databases and transports. They do not isolate the effect of a codec.
 
-Each mode used six process pairs with two signed WebSocket clients per server
-and a disposable PostgreSQL schema. The reference is the TypeScript game on
-Bun. Rust runs the independent rules in the release server. Fresh openings
-use the same room, deck and ready requests with independent shuffles. For
-restart and moves the two servers reopen the same deal. The starting server
-alternates between pairs. The script compares decision seats, phase, turn,
-installed cards, counters, hands, discards and scores before continuing.
+The original comparison used six process pairs per mode, with two signed
+WebSocket clients per server and a disposable PostgreSQL schema. The
+TypeScript implementation ran on Bun. Rust ran the rules in the release
+server. Fresh openings used the same room, deck and ready requests with
+independent shuffles. For restart and moves the two servers reopened the
+same deal. The starting server alternated between pairs. The script
+compared decision seats, phase, turn, installed cards, counters, hands,
+discards and scores before continuing.
 
-The board policy installs cards, takes credits, rezzes cards when available
-and runs undefended centrals. Each pair plays 100 moves and concedes.
+The board policy installed cards, took credits, rezzed cards when available
+and ran undefended centrals. Each pair played 100 moves and conceded.
 Ready runs from the last ready request through inspection and both watches.
 Opening resume measures both watches after a restart. The first three timing
 columns are medians of six games. Each warm column uses 480 moves per row,
@@ -138,11 +139,13 @@ about ordering against lock release. Eight *independent* slow transactions
 can still saturate a pool. Monitor admission, lease and lock waits separately
 in [Commands](../monitoring/README.md#database-contention).
 
-Run from `game/` with the release binaries and local PostgreSQL tools.
-Omit the lane to include the TypeScript control.
+For the lock and mixed-load checks, build the release server above and the
+initializer below. Run from `game/` with PostgreSQL tools on `PATH` and
+connection settings unset. Each check creates a private local cluster.
 
 ```sh
-env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun node --experimental-strip-types rust/checkContention.mjs rust
+cargo build --manifest-path rust/Cargo.toml --locked --release -p trace7-database --bin trace7-init
+env -u DATABASE_URL -u TEST_DATABASE_URL node --experimental-strip-types rust/checkContention.mjs
 ```
 
 In a separate [instrumented run](../monitoring/README.md#check-contention-metrics-locally)
@@ -155,8 +158,8 @@ The stages overlap, so summing their durations would overstate latency.
 
 ### Replay, reconnect and opponent load
 
-The [mixed workload](checkMixedLoad.mjs) uses matched deals and separate
-local PostgreSQL clusters. Each lane times 72 foreground moves after 12
+The [mixed workload](checkMixedLoad.mjs) uses a fresh local PostgreSQL
+cluster for each run. It times 72 foreground moves after 12
 warmups. It repeats the same sequence during six concurrent downloads
 of a 182-position replay, three requests from a paused reader, a cold
 reconnect 180 steps deep, a Hard opponent turn and 72 moves at another
@@ -166,12 +169,13 @@ The test verifies the two hands on reconnect, a choice signed before
 restart, spectator masking, identical replays and immutable saved rows.
 
 ```sh
-env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun node --experimental-strip-types rust/checkMixedLoad.mjs --pairs 2
+env -u DATABASE_URL -u TEST_DATABASE_URL node --experimental-strip-types rust/checkMixedLoad.mjs --pairs 2
 ```
 
-The first pair ran TypeScript first, the second Rust first. Times are
-milliseconds to the slower seat. With 72 observations p99 equals the
-maximum. CPU includes server work through the end of the concurrent batch.
+In the original comparison, the first pair ran TypeScript first and the
+second ran Rust first. Times are milliseconds to the slower seat. With
+72 observations p99 equals the maximum. CPU includes server work through
+the end of the concurrent batch.
 RSS is the server process at the end of that batch, excluding PostgreSQL.
 
 | Pair | Server | Idle p95 | Loaded p50 | Loaded p95 | Loaded max | Loaded moves/s | Cold rejoin | CPU ms | RSS MiB |
@@ -191,19 +195,20 @@ hardware before setting latency objectives.
 
 ### Concurrent games and reconnects
 
-The [paired socket driver](../bench/socketThroughput/README.md) starts
-each server on the same opening deals with separate disposable PostgreSQL
-clusters and two authenticated owners per table. After four warmup moves
-per game it measures ten more, restarts the application, reconnects the
-owners and measures the first move and four subsequent moves. The database
-and operating system caches stay warm. Six pairs reconnect at a time to
-respect handshake limits. All tables participate in each move wave.
+The [socket driver](../bench/socketThroughput/README.md) starts the Rust
+server on a disposable PostgreSQL cluster with two authenticated owners
+per table. After four warmup moves per game it measures ten more, restarts
+the application, reconnects the owners and measures the first move and
+four subsequent moves. The database and operating system caches stay warm.
+Six pairs reconnect at a time to respect handshake limits. All tables
+participate in each move wave.
 
-Both run orders matched all 676 paired gameplay traces. Across both
-servers, 25,688 moves produced 25,688 acknowledgements and 51,376 owner
-updates. All 1,352 pairs rejoined. There were no failures or skipped
-commands. This checks the selected actions and board facts in early
-starter-deck games. It does not cover every payload field or every deck.
+The historical comparison matched all 676 paired gameplay traces in both
+run orders. Across both servers, 25,688 moves produced 25,688
+acknowledgements and 51,376 owner updates. All 1,352 pairs rejoined.
+There were no failures or skipped commands. This comparison covered
+selected actions and board facts in early starter-deck games. It did
+not cover every payload field or every deck.
 
 Each cell lists **TypeScript / Rust**. Warm throughput divides the total
 number of completed moves by the combined wall time of the two warm

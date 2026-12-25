@@ -13,7 +13,7 @@ For implementation guidance, start with [Adding a card](engine/cards/README.md).
 
 ## Reproduce the checks
 
-Run from `game/`. Start with the [project setup](README.md) for Node, Bun and PostgreSQL. Build before running the full server and media tests so they can verify the exact browser files.
+Run from `game/`. Start with the [project setup](README.md) for Node, Rust and PostgreSQL. Build before running the full server and media tests so they can verify the exact browser files.
 
 ```sh
 npm run check
@@ -45,8 +45,9 @@ node --experimental-strip-types tests/audit/handTargets.mjs
 node --experimental-strip-types tests/audit/decisionMatrix.mjs
 node --experimental-strip-types tests/audit/archivesQuick.mjs
 node --experimental-strip-types tests/audit/breakAmounts.mjs
-./with-bun ./postgres run node --experimental-strip-types --test tests/audit/nestedBreaks.mjs
-./with-bun ./postgres run node --experimental-strip-types --test tests/audit/resumeOffers.mjs
+cargo build --locked --release --manifest-path rust/Cargo.toml -p trace7-server --bin trace7-server
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types --test tests/audit/nestedBreaks.mjs
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types --test tests/audit/resumeOffers.mjs
 ```
 
 The [collector](tests/audit/matchBoards.mjs) keeps the first checked move for each effect and answer category. It adds moves for missing designs, including passive cards and cards hidden from the acting seat when their effects ran. It uses only synthetic positions. Use `npm run check:matches` separately to mutate the answers.
@@ -55,7 +56,7 @@ The [input walkthrough](tests/audit/cardInputs.mjs) mounts each position, uses b
 
 For grouped cards in a discard pile, open the pile to select the recorded copy. For identical hidden deck offers or batch picks by distinct title, the walkthrough permutes the copies so the recorded key represents that title. It checks that their projected terms are identical. Players do not see deck order.
 
-The focused scripts cover overlapping hand cards and linked decisions. The first four use the real Table with synthetic matches and seat projections. The last two run both players in separate browser contexts against a disposable server and PostgreSQL schema. See the [walkthrough results](CHECKS.md#card-choices-and-recovery) for the combinations tested and limitations.
+The focused scripts cover overlapping hand cards and linked decisions. The first four use the real Table with synthetic matches and seat projections. The last two run both players in separate browser contexts against the Rust server and a disposable PostgreSQL schema. See the [walkthrough results](CHECKS.md#card-choices-and-recovery) for the combinations tested and limitations.
 
 ### Seeded games
 
@@ -358,7 +359,7 @@ We scanned all 613 printed definitions across the six cycles, including 644 gene
 
 The updated digest separated all 15 pairs. Shared cases included Jailbreak's destination during the Cold Site Server toll, visited upgrades during an HQ breach and the order of pending discards. The 40 Heist faces use shared effects and payout choices. We found no separate Heist selection requiring special handling. The audit sampled interactions and cannot exhaust all trigger combinations.
 
-The [choice regressions](tests/engine/suspendedChoices.test.ts) exercise a direct selection and a nested trigger. The [resume tests](tests/server/concurrentMatches.test.ts) cover order, prices, stale buttons and rewinds. [Recovery limits](REPLAY.md#an-update-while-someone-is-choosing) explain why changing a calculation behind identical answers still needs a gameplay test.
+The [choice regressions](tests/engine/suspendedChoices.test.ts) exercise a direct selection and a nested trigger. The [browser checks](tests/audit/resumeOffers.mjs) cover changed prices and rewinds. The [Rust timing check](rust/checkTiming.mjs) rejects stale passes. [Recovery limits](REPLAY.md#an-update-while-someone-is-choosing) explain why changing a calculation behind identical answers still needs a gameplay test.
 
 ### Modern card checks before the expansion
 

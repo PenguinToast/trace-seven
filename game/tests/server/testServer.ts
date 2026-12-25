@@ -2,21 +2,14 @@ import { decodeLiveFrame } from '../../ui/liveMessages.ts'
 import type { TestContext } from 'node:test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { WebSocket, type RawData } from 'ws'
 import pg from 'pg'
 import { digest, secret } from '../../server/accounts/credentials.ts'
-import { createEmailProof } from '../../server/accounts/email.ts'
 import { english } from '../../engine/messages.ts'
 import type { HistoryPoint, LobbyChatLine, RoomInfo, Snapshot, SpectatorRoom } from '../../protocol.ts'
-
-// The test mailbox issues the same single-use database proof as a delivery
-// accepted by the transactional mail service. No external messages are sent.
-export async function verifiedSignup(db: pg.Client, username: string, email = username.toLowerCase() + '@example.org') {
-  return { username, email, emailToken: await createEmailProof(db, {
-    email, purpose: 'verify', owner: null, google_subject: null,
-  }) }
-}
 
 export async function testDB(t: TestContext) {
   const url = new URL(process.env.TEST_DATABASE_URL || process.env.DATABASE_URL!)
@@ -41,17 +34,17 @@ export function peerSeat(key: string) {
   return { owner: digest('test-peer:' + key), name: key.length < 3 ? 'Player_' + key : key, account: true, ready: true }
 }
 
-export async function localServer(t: TestContext, env: Record<string, string> = {}, database?: Awaited<ReturnType<typeof testDB>>, preload?: string) {
+export async function localServer(t: TestContext, env: Record<string, string> = {}, database?: Awaited<ReturnType<typeof testDB>>) {
   const { db, url, beforeDrop } = database ?? await testDB(t)
   beforeDrop.push(async () => {
     if (server?.proc.exitCode === null && !server.proc.killed) await stop()
   })
   const boot = async () => {
-    const native = process.env.TRACE7_SERVER
-    const proc = spawn(native || 'bun', native ? [] : ['--no-env-file', '--no-install', ...(preload ? ['--preload', preload] : []), 'server.ts'], {
+    const target = process.env.CARGO_TARGET_DIR || fileURLToPath(new URL('../../rust/target/', import.meta.url))
+    const binary = process.env.TRACE7_SERVER || resolve(target, 'release', 'trace7-server')
+    const proc = spawn(binary, [], {
       env: {
         ...process.env,
-        TRACE7_TEST_PRELOAD: native ? preload : undefined,
         PORT: '0',
         AI_DELAY: '20',
         DATABASE_URL: url,
@@ -144,6 +137,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     browserGuest: (cookie: string, token = '', address?: string) => connect(token, undefined, cookie, address),
     signed: (user: string, cookie: string) => connect('', user, cookie),
     db,
+    database: { db, url, beforeDrop },
     url: origin,
     stop,
     restart: async () => {
@@ -197,7 +191,6 @@ export function viewingClosed(peer: Peer, match: string) {
 
 export function session(match: string) {
   const watch = (p: Peer): Promise<Snapshot> => p.send('watch', { match })
-  // Exercise the localized wire data even when the reference server also sends English.
   const history = async (p: Peer) => {
     const points: HistoryPoint[] = (await p.send('history', { match })).history
     return points.map(point => ({

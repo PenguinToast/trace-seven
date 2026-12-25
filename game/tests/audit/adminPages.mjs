@@ -38,13 +38,13 @@ responsive('Admin directory pages', async ({ server, open, press, choose, touch,
 
   // The oldest game has the freshest activity. Only this private game
   // needs real recording frames and a live subscription.
-  await db.query(`UPDATE matches SET data=(data::jsonb ||
-    jsonb_build_object('at',(data::json->>'at')::bigint - 3600000))::text WHERE id=$1`, [match])
-  await db.query(`INSERT INTO matches(id,c,r,data)
-    SELECT 'copy-'||i,c,r,(data::jsonb || jsonb_build_object(
+  await db.query(`UPDATE native_matches SET data=data ||
+    jsonb_build_object('at',(data->>'at')::bigint - 3600000) WHERE id=$1`, [match])
+  await db.query(`INSERT INTO native_matches(id,owners,updated,data)
+    SELECT 'copy-'||i,owners,(data->>'at')::bigint + 1800000,data || jsonb_build_object(
       'id','copy-'||i,'title','Fixture '||i,'publicSeats',true,
-      'at',(data::json->>'at')::bigint + 1,'lastActiveAt',(data::json->>'at')::bigint + 1800000))::text
-    FROM matches CROSS JOIN generate_series(1,40) i WHERE id=$1`, [match])
+      'at',(data->>'at')::bigint + 1,'lastActiveAt',(data->>'at')::bigint + 1800000)
+    FROM native_matches CROSS JOIN generate_series(1,40) i WHERE id=$1`, [match])
   await db.query(`INSERT INTO accounts(owner,username,recovery,profile)
     SELECT 'acct-'||i,'North_'||i,'none','{}' FROM generate_series(1,40) i`)
   await db.query(`INSERT INTO bug_reports(id,reporter,description,context)

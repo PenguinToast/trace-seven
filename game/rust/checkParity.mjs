@@ -30,8 +30,6 @@ const env = {
   TRACE7_SERVER: executable('trace7-server'),
 }
 const checks = [
-  ['coverage/collect.mjs', '--mapped'],
-  ['coverage/report.mjs', '--observed', '--check', '--verify-maps', '--by-suite'],
   ['coverage.mjs', '--summary', '--require-all'],
   ['rules/causes.mjs'],
   ['rules/timing.mjs'],

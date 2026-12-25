@@ -15,6 +15,7 @@ import { deal } from '../server/recording.ts'
 import { course } from '../story/course.ts'
 import { getChapter } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
+import { lessonMatch } from '../tests/audit/lessonMatch.mjs'
 import { localServer, testDB } from '../tests/server/testServer.ts'
 import { soloSession } from './soloSession.mjs'
 
@@ -23,22 +24,7 @@ const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' +
   Buffer.from(game + '.postgres').toString('hex').replace(/../g, '%$&')
 if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== local)
   throw Error('Run ./postgres run with DATABASE_URL and TEST_DATABASE_URL unset on this checkout.')
-process.env.TRACE7_SERVER = resolve(game, 'rust/target', process.argv[2] === '--debug' ? 'debug' : 'release', 'trace7-server')
-
-function reference({ key, side, setup, chapter }) {
-  const lesson = lessons[key]
-  setup ??= getChapter(chapter)
-  const other = rival(side)
-  const deck = library[setup === 'starter' ? 'starter-' + side : setup.deck]
-  const base = library[setup === 'starter' ? 'starter-' + other : setup.enemyDeck]
-  const opponent = lesson.opponent?.(base) ?? base
-  return {
-    id: 'reference', branch: 0, revision: 0, level: 0, runId: 'lessons', lesson: key,
-    chapter, campaign: chapter ? 'second-shift' : undefined, setup: lesson.setup,
-    mission: setup !== 'starter' && !lesson.decksOnly ? setup.mission : undefined,
-    seed: lesson.seed, seats: { [side]: { owner: 'student', deck }, [other]: { owner: 'AI', deck: opponent } },
-  }
-}
+process.env.TRACE7_SERVER = resolve(process.env.CARGO_TARGET_DIR || resolve(game, 'rust/target'), process.argv[2] === '--debug' ? 'debug' : 'release', 'trace7-server')
 
 // Capabilities and physical piece handles are independently allocated.
 function instruction(cue, view) {
@@ -61,7 +47,7 @@ test('native scripted lessons match the TypeScript course', { timeout: 90000 }, 
   for (const exercise of course) await t.test(exercise.key, async () => {
     const { key, side } = exercise
     const lesson = lessons[key]
-    const table = reference(exercise)
+    const table = lessonMatch(exercise)
     const original = deal(table)
     let stats = advanceTotals(undefined, original.project(side), { kind: 'opening' })
     const p = await server.peer(key.toLowerCase())

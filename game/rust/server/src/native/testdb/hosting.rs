@@ -171,6 +171,45 @@ async fn request(client: &mut Wire, op: &str, id: &str, mut args: Value) -> Valu
 
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
+async fn registration_rejects_declared_and_streamed_oversize_saves() {
+    replicas(async |_, left, _| {
+        let api = Local::new(left, true);
+        let headers = format!(
+            "POST /api/register HTTP/1.1\r\n{}content-type: application/json\r\n",
+            site(HOST)
+        );
+        let limit = 1024 * 1024;
+        let body = json!({
+            "username":"medic", "password":"station nineteen", "data":{"draft":"a".repeat(limit)}
+        })
+        .to_string();
+        // Withhold the declared body entirely. For the stream, only the
+        // second chunk crosses the limit, so checking each chunk isn't enough.
+        let (first, last) = body.split_at(limit);
+        for upload in [
+            format!("content-length: {}\r\n\r\n", body.len()),
+            format!(
+                "transfer-encoding: chunked\r\n\r\n{limit:x}\r\n{first}\r\n{:x}\r\n{last}\r\n0\r\n\r\n",
+                last.len()
+            ),
+        ] {
+            let (mut response, _) = api.http(&format!("{headers}{upload}"), 413).await;
+            let mut bytes = Vec::new();
+            tokio::time::timeout(Duration::from_secs(5), response.read_to_end(&mut bytes))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(&bytes).unwrap()["error"],
+                "Save is too large (maximum 1 MB)."
+            );
+        }
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
 async fn established_players_on_six_shared_networks_release_all_hello_permits() {
     replicas(|_, left, _| {
         Box::pin(async move {

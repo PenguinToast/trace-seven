@@ -13,3 +13,4 @@ tests/server/printIds.json text eol=lf
 /postgres text eol=lf
 /with-bun text eol=lf
 /deploy/ci_native_tests.sh text eol=lf
+/tests/server/native.sh text eol=lf

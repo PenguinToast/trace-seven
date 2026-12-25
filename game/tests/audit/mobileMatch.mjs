@@ -3,10 +3,12 @@
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
-import { choose } from '../../ai.ts'
+import { decide } from '../../ai.ts'
 import { library } from '../../lists.ts'
+import { openings, prepareOpenings } from '../../rust/seeded.mjs'
 import { digest } from '../../server/accounts/credentials.ts'
-import { matchStore } from '../../server/matchStore.ts'
+import { jsonEncoder } from '../../stableJSON.ts'
+import { decodeLiveFrame } from '../../ui/liveMessages.ts'
 import { localServer, session } from '../server/testServer.ts'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
@@ -14,6 +16,8 @@ const reduced = process.argv.includes('--reduced')
 const stillArt = process.argv.includes('--still-art')
 const delay = 1020
 const seed = 'power-2'
+// Native move signatures are specific to a match. Compare the choice itself.
+const decision = jsonEncoder(field => field === 'key' || field === 'archivesQuote')
 
 async function record(cdp) {
   const counts = { Paint: 0, RasterTask: 0, DrawFrame: 0, DroppedFrame: 0 }
@@ -58,10 +62,13 @@ async function tap(page, key) {
 
 async function play(page, server, peer) {
   const token = 'd'.repeat(64)
-  const { id } = await matchStore(server.db).create({
-    corp: { name: 'Opponent', owner: 'AI', ready: true, deck: library['spar-jinteki'] },
-    runner: { name: 'Guest', owner: digest(token), account: false, ready: true, deck: library['spar-anarch'] },
-  }, 'Mobile profile', { level: 2, seed })
+  const [id] = await openings(server.database, [{
+    seats: {
+      corp: { name: 'Opponent', owner: 'AI', account: false, ready: true, deck: library['spar-jinteki'] },
+      runner: { name: 'Guest', owner: digest(token), account: false, ready: true, deck: library['spar-anarch'] },
+    },
+    title: 'Mobile profile', options: { level: 2, seed },
+  }])
   const game = session(id)
   const decisions = createHash('sha256')
   const memory = {}
@@ -70,8 +77,9 @@ async function play(page, server, peer) {
   const errors = []
   page.on('pageerror', e => errors.push(e))
   page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
-    const { snapshot } = JSON.parse(payload)
-    if (snapshot?.brief.id !== id || snapshot.brief.revision <= revision) return
+    const frame = decodeLiveFrame(JSON.parse(payload))
+    const snapshot = frame.snapshot ?? frame.value
+    if (snapshot?.brief?.id !== id || snapshot.brief.revision <= revision) return
     revision = snapshot.brief.revision
     queue.push({ snapshot, at: Date.now() })
   }))
@@ -105,8 +113,9 @@ async function play(page, server, peer) {
         digest: decisions.digest('hex').slice(0, 16), ...await finish() }
     }
     if (view.decision !== 'runner') continue
-    const key = choose({ ...view, decklist: snapshot.decklist }, 'hard', memory)
-    decisions.update(key)
+    const { action } = decide({ ...view, decklist: snapshot.decklist }, 'hard', memory, undefined, true, 0.5)
+    const { key } = action
+    decisions.update(decision(action))
     await wait(Math.max(0, at + delay - Date.now()))
     if (await tap(page, key)) {
       const limit = Date.now() + 460
@@ -123,6 +132,7 @@ async function play(page, server, peer) {
 
 const cleanup = []
 try {
+  prepareOpenings()
   const server = await localServer({ after: fn => cleanup.push(fn) }, { AI_DELAY: String(delay) })
   const peer = await server.browserGuest('', 'd')
   cleanup.push(() => peer.ws.close())

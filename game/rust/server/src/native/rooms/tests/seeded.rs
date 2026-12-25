@@ -1,7 +1,88 @@
 //! Deterministic deals for the socket and timing comparisons. This is a
 //! test-only entry point. The game executable never accepts a caller's seed.
 use super::*;
-use trace7_live::manual::{RegisteredDeck, Side as Player};
+use trace7_live::manual::{ManualMatch, RegisteredDeck, Side as Player};
+use trace7_rules::{CURRENT_CARD_POOL, Deck, Phase, PrintId, puzzle::analysis};
+
+// Historical draw starts in an action window, not a puzzle. The analysis
+// constructor checks the two inventories, including stolen Corp agendas
+// and a Runner with no cards left, without adding a solver or a turn limit.
+fn action_window(seed: &str, seats: &Value, position: &Value) -> ManualMatch {
+    let seat = |side: Player| {
+        let list = &seats[side.name()]["deck"];
+        let state = &position[side.name()];
+        assert_eq!(list["identity"], state["identity"]);
+        let cards = BTreeMap::<String, u16>::deserialize(&list["cards"]).unwrap();
+        let deck = Deck {
+            identity: PrintId::deserialize(&list["identity"]).unwrap(),
+            format: list["format"].as_str().unwrap().to_owned(),
+            copies: cards
+                .into_iter()
+                .flat_map(|(name, count)| {
+                    std::iter::repeat_n(trace7_rules::id(&name).unwrap(), usize::from(count))
+                })
+                .collect(),
+        };
+        let piles = analysis::Piles {
+            credits: i16::deserialize(&state["credits"]).unwrap(),
+            hand: state
+                .get("hand")
+                .map_or_else(Vec::new, |v| Vec::deserialize(v).unwrap()),
+            scored: Vec::deserialize(&state["scored"]).unwrap(),
+            deck: vec![],
+            discard: vec![],
+        };
+        (deck, piles)
+    };
+    let (left, corp) = seat(Player::Corp);
+    let (right, runner) = seat(Player::Runner);
+    let mut game = analysis::Position {
+        active: Player::deserialize(&position["side"]).unwrap(),
+        turn: 5,
+        clicks: u8::deserialize(&position["clicks"]).unwrap(),
+        corp,
+        runner,
+        rig: vec![],
+        servers: vec![],
+    }
+    .open(seed, [left, right])
+    .unwrap();
+    game.runner.tags = u16::deserialize(&position["runner"]["tags"]).unwrap();
+    game.phase = Phase::Action;
+    game.begin_recording();
+    ManualMatch::opened(game)
+}
+
+fn opening(seed: &str, seats: &Value, options: &Value) -> ManualMatch {
+    if let Some(position) = options.get("position") {
+        assert!(options["setup"].is_null());
+        return action_window(seed, seats, position);
+    }
+    // Some timing cases deliberately stack a single print to isolate
+    // a private response. Use the engine's trusted fixture registration.
+    let deck = |side: Player| {
+        let list = &seats[side.name()]["deck"];
+        RegisteredDeck::from_recording(
+            side,
+            list["format"].as_str().unwrap(),
+            list["identity"].as_str().unwrap(),
+            &serde_json::from_value(list["cards"].clone()).unwrap(),
+        )
+        .unwrap()
+    };
+    let pair = Pair::new(deck(Player::Corp), deck(Player::Runner)).unwrap();
+    let pool = options
+        .get("cardPoolVersion")
+        .map_or(CURRENT_CARD_POOL, |v| u8::deserialize(v).unwrap());
+    if let Some(setup) = options.get("setup") {
+        ManualMatch::scenario_at(seed, pair, None, Some(setup), pool)
+    } else if options["room"].is_string() {
+        ManualMatch::from_room_at(seed, pair, pool)
+    } else {
+        ManualMatch::from_pair_at(seed, pair, pool)
+    }
+    .unwrap()
+}
 
 #[tokio::test]
 #[ignore = "invoked by rust/seeded.mjs with an isolated database"]
@@ -29,19 +110,6 @@ async fn openings() {
         let ordinal: i32 = row.get(0);
         let body: Value = row.get(1);
         let seats: Seats = serde_json::from_value(body["seats"].clone()).unwrap();
-        // Some timing cases deliberately stack a single print to isolate
-        // a private response. Use the engine's trusted fixture registration.
-        let deck = |side: Player| {
-            let list = &body["seats"][side.name()]["deck"];
-            RegisteredDeck::from_recording(
-                side,
-                list["format"].as_str().unwrap(),
-                list["identity"].as_str().unwrap(),
-                &serde_json::from_value(list["cards"].clone()).unwrap(),
-            )
-            .unwrap()
-        };
-        let pair = Pair::new(deck(Player::Corp), deck(Player::Runner)).unwrap();
         let title = body["title"].as_str().unwrap();
         let options = &body["options"];
         let seed = options["seed"].as_str().unwrap().to_owned();
@@ -61,12 +129,13 @@ async fn openings() {
             Some(table) => table.policy.match_options(&table.id).unwrap(),
             None => json!({"level":options["level"]}),
         };
+        let game = opening(&seed, &body["seats"], options);
         let update = matches::start_solo(
             &tx,
             &seats,
             title,
             &settings,
-            matches::Opening::Seeded(pair, seed),
+            matches::Opening::Seeded(Box::new(game), seed),
         )
         .await
         .unwrap();

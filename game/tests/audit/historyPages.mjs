@@ -45,10 +45,10 @@ responsive('Player history pages', async ({ server, open, press, touch, viewport
   await session(match).move(runner, 'concede')
   // Tied start times cross both page boundaries. Keep the game with a
   // complete recording on the last page and open it from there.
-  const copies = (id, count, prefix) => server.db.query(`INSERT INTO matches(id,c,r,data)
-    SELECT $3::text||i,c,r,(data::jsonb || jsonb_build_object(
-      'id',$3::text||i,'title','Other table '||i,'at',(data::json->>'at')::bigint+1))::text
-    FROM matches CROSS JOIN generate_series(1,$2::int) i WHERE id=$1`, [id, count, prefix])
+  const copies = (id, count, prefix) => server.db.query(`INSERT INTO native_matches(id,owners,updated,data)
+    SELECT $3::text||i,owners,updated,data || jsonb_build_object(
+      'id',$3::text||i,'title','Other table '||i,'at',(data->>'at')::bigint+1)
+    FROM native_matches CROSS JOIN generate_series(1,$2::int) i WHERE id=$1`, [id, count, prefix])
   await copies(match, 60, 'game-')
   const lesson = { side: 'corp', runId: 'lessons', level: 0 }
   await corp.send('solo', lesson)

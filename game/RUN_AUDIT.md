@@ -36,7 +36,7 @@ In a room, **Respond** takes priority in the paid window before an action. Eithe
 - The first valid input for that board revision and branch wins. A late response cannot change the previous click or carry into another window. Ignoring the option adds no stop or timer.
 - **Pause next** and manual stops preserve first priority. Smart still checks for changes before combining menus. Mirrormorph’s special action, runs, resolutions and closed windows use their usual controls.
 
-See the [engine tests](tests/engine/paidResponses.test.ts) and [room tests](tests/server/paidResponses.test.ts) for the click race, privacy, restart and interruption cases.
+The [engine tests](tests/engine/paidResponses.test.ts) exercise the click race and interrupted decisions. The [two-seat timing check](rust/checkTiming.mjs) verifies private controls across restarts and rewinds on the Rust server.
 
 ## Combining two choices
 
@@ -49,7 +49,7 @@ Smart offers two optional shortcuts alongside the ordinary controls. Each covers
 
 The Corp still gets the full window between ice. While the Corp decides, the Runner can use **Pause next** to take back the pending pass privately. A Corp play cancels it. After a plain pass, the same ice, position, server, rez state, legal choices and prices must still match. The shortcut cannot cross a matching approach trigger or pass an encounter.
 
-The [engine checks](tests/engine/approachPass.test.ts) cover real and bluff hands, changed offers and manual timing. The [room checks](tests/server/approachPass.test.ts) cover stale moves, restart, private history, consent to rewind and a late hold. A [separate check](tests/engine/corpIcePriority.test.ts) follows Yagi with a real swap or a bluff. A Corp pass before a rezzed ice covers the same offer at approach. M.I.C. still gets its decision after each break.
+The [engine checks](tests/engine/approachPass.test.ts) cover real and bluff hands, changed offers and manual timing. The [room checks](rust/checkTiming.mjs) cover stale passes, private holds and consent to rewind. A [separate check](tests/engine/corpIcePriority.test.ts) follows Yagi with a real swap or a bluff. A Corp pass before a rezzed ice covers the same offer at approach. M.I.C. still gets its decision after each break.
 
 ## Remaining passes with both shortcuts · December 4, 2026
 

@@ -1,8 +1,8 @@
 # Independent rules engine
 
-From `game/` run the following checks. The JavaScript driver compares
-synthetic positions against the existing TypeScript engine. It does not
-supply any choices, labels or card data to a running native server.
+From `game/`, run the checks for the affected rules. The JavaScript driver
+compares positions from the TypeScript reference engine with independent
+Rust traces. The server makes its own decisions from the saved game.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml --locked -p trace7-rules -p trace7-cards
@@ -30,12 +30,17 @@ the Runner must combine movement with a conditional choice. The test fails
 if an applicable case goes unobserved. Some scripts restore authenticated
 native frames between decisions before comparing the next opportunity.
 
-[The socket comparison](checkTiming.mjs) adds private timing preferences,
+The [socket check](checkTiming.mjs) adds private timing preferences,
 held windows, between-click responses, prepared actions, repeated turn
-passes, early answers, interruptions and accepted rewinds. It runs on
-disposable PostgreSQL schemas and reopens native games across process
-restarts. Run the [local server checks](README.md) with a matching binary.
-Use `--debug` for a development build.
+passes, early answers, interruptions and accepted rewinds. It reopens
+games across process restarts in disposable PostgreSQL schemas. Build the
+[release server](README.md#native-checkpoint-format), then run the check from `game/`.
+
+```sh
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkTiming.mjs
+```
+
+Add `--debug` for a development build.
 
 [The catalog comparison](rules/sweep.mjs) asks the compiled Rust registry
 for every supported print. It compares both seats in prepared positions

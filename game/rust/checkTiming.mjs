@@ -1,20 +1,16 @@
 // After building trace7-server, from game/:
 // ./postgres run node --experimental-strip-types rust/checkTiming.mjs [--debug]
-// Only the opening is shared. TypeScript resolves each subsequent command
-// through its match store while Rust receives signed commands over the wire.
+// Seed only the opening. Two authenticated sockets exercise the real server,
+// including the decisions restored after a full process restart.
 import assert from 'node:assert/strict'
 import { lstatSync } from 'node:fs'
+import { resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { decks } from '../catalog.ts'
+import { validMessageData } from '../engine/messages.ts'
 import { boardMoveKey, rival, sides } from '../protocol.ts'
-import { matchStore } from '../server/matchStore.ts'
-import { initializeDatabase } from '../server/initialize.ts'
-import { snapshot } from '../server/model.ts'
-import { localServer, peerSeat, session, testDB } from '../tests/server/testServer.ts'
-import { controlsComparison } from './rules/controls.mjs'
-import { projection } from './rules/projection.mjs'
-import { difference } from './rules/structured.mjs'
+import { localServer, peerSeat, session } from '../tests/server/testServer.ts'
 import { openings, prepareOpenings } from './seeded.mjs'
 
 const game = fileURLToPath(new URL('../', import.meta.url))
@@ -24,8 +20,8 @@ if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== local || !lsta
   throw Error('Run ./postgres run with DATABASE_URL and TEST_DATABASE_URL unset on this checkout.')
 if (process.argv.length > 3 || (process.argv[2] && process.argv[2] !== '--debug'))
   throw Error('Usage: node rust/checkTiming.mjs [--debug]')
-const binary = game + 'rust/target/' + (process.argv[2] ? 'debug' : 'release') + '/trace7-server'
-process.env.TRACE7_SERVER = binary
+const target = process.env.CARGO_TARGET_DIR || resolve(game, 'rust/target')
+process.env.TRACE7_SERVER = resolve(target, process.argv[2] ? 'debug' : 'release', 'trace7-server')
 prepareOpenings()
 
 // Fixed stacks isolate the timing decision from the shuffle. Each physical
@@ -47,7 +43,7 @@ function opening(room, fixture) {
     if (side === 'runner' && fixture.identity) deck.identity = fixture.identity
     seats[side] = { ...peerSeat(side), deck }
   }
-  return { seats, title: room, options: { room, seed: fixture.seed ?? 'timing-' + room } }
+  return { seats, title: room, options: { room, private: true, seed: fixture.seed ?? 'timing-' + room } }
 }
 
 async function connect(server) {
@@ -58,118 +54,116 @@ function close(peers) {
   for (const side of sides) peers[side].ws.close()
 }
 
-function compare(reference, native, label, mismatches) {
-  const expected = reference.view, actual = native.view
-  assert.equal(native.brief.branch, reference.brief.branch, label)
-  assert.equal(actual[rival(actual.side)].hand.some(c => c.id), false, label)
-  const detail = difference(projection(actual, { native: true }), projection(expected), label)
-  if (detail) mismatches.push(detail)
-  controlsComparison(expected, actual, (_, problem) => mismatches.push(label + ' ' + problem))
+function checkSeat(side, view, label) {
+  assert.equal(view.side, side, label)
+  assert(view[rival(side)].hand.every(card => !card.id), label)
+  assert(!view.corp.deckOrder && !view.runner.deckOrder, label)
+  if (view.decision !== side) assert.deepEqual(view.actions, [], label)
+  for (const [domain, menu] of [['respond', view.responses], ['prepare', view.prepare?.actions], ['next', view.nextActions]]) {
+    if (!menu) continue
+    assert.equal(new Set(menu.map(a => a.key)).size, menu.length, label)
+    for (const action of menu) {
+      assert.match(action.key, new RegExp('^' + domain + '/\\d+\\.[\\w-]{43}$'), label)
+      assert(validMessageData(action.labelMessage), label)
+    }
+  }
+  if (view.prepared) assert(view.prepare.actions.some(a => a.key === view.prepared), label)
 }
 
-test('private timing controls across TypeScript and Rust server decisions', { timeout: 120000 }, async t => {
-  const database = await testDB(t)
-  const { url } = database
-  const { db } = await testDB(t)
-  await initializeDatabase(db, (await db.query('SELECT current_user AS role')).rows[0].role)
-  const env = { PATH: '/usr/bin:/bin', DATABASE_URL: url }
-  const first = await localServer(t, env, database)
-  close(await connect(first))
-  await first.stop()
-  const games = {}
-  let store = matchStore(db)
-  const deals = Object.entries(cases).map(([name, fixture]) => opening(name, fixture))
-  const ids = await openings(database, deals)
-  for (const [i, { title, seats, options }] of deals.entries()) {
-    const m = await store.create(seats, title, options)
-    await store.saveRoom({ id: title, format: 'starter', private: true, title, seats, match: m.id })
-    games[title] = { m, id: ids[i] }
-  }
-  const server = await localServer(t, env, database)
+test('native timing controls stay private across restarts and rewinds', { timeout: 120000 }, async t => {
+  const server = await localServer(t, { PATH: '/usr/bin:/bin' })
   let peers = await connect(server)
-  const mismatches = []
+  t.after(() => close(peers))
+  const deals = Object.entries(cases).map(([name, fixture]) => opening(name, fixture))
+  const ids = await openings(server.database, deals)
+  const games = Object.fromEntries(deals.map(({ title }, i) => [title, ids[i]]))
   const coverage = {
     seats: 0, private: 0, hold: 0, preference: 0, queue: 0, preparation: 0, cancelled: 0,
     early: 0, interrupted: 0, repeat: 0, response: 0, movement: 0, reconnect: 0, rewind: 0, stale: 0,
   }
   async function scenario(name, play) {
-    let { m, id } = games[name]
+    const id = games[name]
     const { watch, stamp } = session(id)
-    const ts = {}, rust = {}
-    const label = event => `${name} / ${m.head} / ${event}`
+    let boards
+    const label = event => name + ' / ' + (boards?.corp.step ?? 0) + ' / ' + event
     async function check(event) {
-      const head = await store.head(m)
-      await Promise.all(sides.map(async side => {
-        ts[side] = snapshot(m, side, head)
-        rust[side] = await watch(peers[side])
-        compare(ts[side], rust[side], label(event + ' / ' + side), mismatches)
+      boards = Object.fromEntries(await Promise.all(sides.map(async side => [side, await watch(peers[side])])))
+      const { rows: [saved] } = await server.db.query(
+        "SELECT data->'head' AS head, data->'revision' AS revision, data->'branch' AS branch FROM native_matches WHERE id=$1", [id])
+      for (const side of sides) {
+        const state = boards[side]
+        assert.equal(state.step, saved.head, label(event))
+        assert.deepEqual(stamp(state), { match: id, revision: saved.revision, branch: saved.branch }, label(event))
+        checkSeat(side, state.view, label(event + ' / ' + side))
         coverage.seats++
-      }))
+      }
+      assert.equal(boards.corp.view.decision, boards.runner.view.decision, label(event))
     }
     async function move(side, pick, plan = {}, action = String(pick)) {
-      const select = view => typeof pick === 'string' ? pick : pick(view)?.key
-      const reference = select(ts[side].view), key = select(rust[side].view)
-      assert.ok(reference && key, label(action))
-      const fields = { ...stamp(rust[side]), key: boardMoveKey(key, plan), ...plan }
-      const head = m.head, other = rival(side), active = rust[other]
-      await store.move(m, side, reference, plan)
-      await peers[side].send('move', fields)
+      const key = typeof pick === 'string' ? pick : pick(boards[side].view)?.key
+      assert.ok(key, label(action))
+      const fields = { ...stamp(boards[side]), key: boardMoveKey(key, plan), ...plan }
+      const other = rival(side), active = boards[other]
+      const revision = await peers[side].send('move', fields)
       await check(side + ' ' + action)
-      // Off-turn private updates must leave the opponent's actual signed
-      // options usable. A key-free comparison alone cannot establish this.
-      if (m.head === head && active.view.decision === other) {
-        assert.deepEqual(stamp(rust[other]), stamp(active))
-        assert.deepEqual(rust[other].view, active.view)
+      assert.equal(boards[side].brief.revision, revision, label(action))
+      // Off-turn preferences must preserve the opponent's signed offers.
+      if (boards[other].step === active.step && active.view.decision === other) {
+        assert.deepEqual(stamp(boards[other]), stamp(active))
+        assert.deepEqual(boards[other].view, active.view)
         coverage.private++
       }
     }
     async function act(kind, terms = {}, plan) {
-      const side = ts.corp.view.decision
+      const side = boards.corp.view.decision
       await move(side, v => v.actions.find(a => a.kind === kind && Object.entries(terms).every(([k, x]) => a[k] === x)), plan, kind)
     }
     async function sequence(...kinds) {
       for (const kind of kinds) await act(kind)
     }
     async function reconnect() {
+      const before = boards
       close(peers)
       await server.restart()
       peers = await connect(server)
-      store = matchStore(db)
-      m = await store.get('matches', m.id)
       await check('cold reconnect')
+      for (const side of sides) {
+        assert.deepEqual(stamp(boards[side]), stamp(before[side]))
+        assert.equal(boards[side].step, before[side].step)
+        assert.deepEqual(boards[side].view, before[side].view, label('restored ' + side))
+      }
       coverage.reconnect++
     }
-    // Each backend supplies its own recorded step as the rewind target.
     function bookmark() {
-      const side = ts.corp.view.decision
-      const pass = records => records[side].view.actions.find(a => a.kind === 'continue').key
-      return { ts: m.head, rust: rust.corp.step, side, oldReference: pass(ts), oldKey: pass(rust) }
+      const side = boards.corp.view.decision
+      const { step, brief, view } = boards[side]
+      return { step, branch: brief.branch, side, oldKey: view.actions.find(a => a.kind === 'continue').key }
     }
     async function rewind(side, target) {
       const other = rival(side)
-      await store.requestRewind(m, side, target.ts)
-      await peers[side].send('rewind', { ...stamp(rust[side]), to: target.rust })
+      await peers[side].send('rewind', { ...stamp(boards[side]), to: target.step })
       const vote = await watch(peers[other])
-      assert.equal(!!vote.rewind, !!m.rewind)
-      if (m.rewind) {
-        await store.answerRewind(m, other, m.rewind.proposal, true)
+      if (vote.rewind) {
         await peers[other].send('answer', { ...stamp(vote), proposal: vote.rewind.proposal, agree: true })
       }
       await check('accepted rewind')
-      assert.equal(rust.corp.step, target.rust)
+      assert.equal(boards.corp.step, target.step)
+      assert.equal(boards.corp.brief.branch, target.branch + 1)
       coverage.rewind++
       // Even with a fresh revision stamp, the signed pass from the old
       // branch cannot release an answer or consume priority on the fork.
       assert.equal(target.side, side)
-      await assert.rejects(store.move(m, side, target.oldReference))
-      await assert.rejects(peers[side].send('move', { ...stamp(rust[side]), key: target.oldKey }))
+      const restored = boards[side]
+      await assert.rejects(peers[side].send('move', { ...stamp(restored), key: target.oldKey }))
       await check('rejected stale pass')
-      assert.equal(rust.corp.step, target.rust)
+      assert.deepEqual(stamp(boards[side]), stamp(restored))
+      assert.equal(boards[side].step, target.step)
+      assert.deepEqual(boards[side].view, restored.view)
       coverage.stale++
     }
     await check('opening')
     await sequence('keep', 'keep')
-    await play({ move, act, sequence, reconnect, bookmark, rewind, view: side => rust[side].view })
+    await play({ move, act, sequence, reconnect, bookmark, rewind, view: side => boards[side].view })
   }
 
   await scenario('settings', async ({ move, view, reconnect }) => {
@@ -326,8 +320,6 @@ test('private timing controls across TypeScript and Rust server decisions', { ti
     coverage.response++
     await reconnect()
   })
-  close(peers)
   for (const [key, count] of Object.entries(coverage)) assert.ok(count > 0, 'Missing timing coverage for ' + key)
-  console.log('Smart timing comparisons', coverage)
-  assert.deepEqual(mismatches, [])
+  console.log('Native timing checks', coverage)
 })

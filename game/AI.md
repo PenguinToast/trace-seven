@@ -85,11 +85,13 @@ copy target. Replaying a committed choice records it unchanged. Human
 play retains the full menu. The [copy rules](rust/rules/src/run/copying.rs)
 separately check whether a mandatory copy chain has any way to finish.
 
-[Older Adaptive games](ADAPTIVE.md) resume on Medium. The [server](server/solo.ts) supplies registered counts separately from the seat view. These include custom decks. The bot still has to infer hidden cards from observations. It never receives the deal seed, a hidden pile order or the contents of an unrevealed opposing hand. Even when a player can inspect the opposing deck, a hint does not receive that list.
+[Older Adaptive games](ADAPTIVE.md) resume on Medium. The [server](rust/server/src/native/matches/bot.rs) supplies registered counts separately from the seat view. These include custom decks. The bot still has to infer hidden cards from observations. It never receives the deal seed, a hidden pile order or the contents of an unrevealed opposing hand. Even when a player can inspect the opposing deck, a hint does not receive that list.
 
 ## Where decisions are made
 
-1. [The server](server/botTurn.ts) asks for one move from the acting seat’s view. [Memory](ai/memory.ts) records observations. [Context](ai/context.ts) builds lookups and estimates lazily for this decision. Use `x.face(uid)` for visible copies, including hosted cards and ice encountered during access.
+The [Rust server](rust/server/src/native/matches/bot.rs) asks the [native policy](rust/ai/src/lib.rs) for one move from the acting seat’s view. The TypeScript reference follows the same decision process.
+
+1. [Memory](ai/memory.ts) records observations. [Context](ai/context.ts) builds lookups and estimates lazily for this decision. Use `x.face(uid)` for visible copies, including hosted cards and ice encountered during access.
 2. [Policy](ai/policy.ts) evaluates legal actions and compares possible plans. [Choices](ai/choices.ts) handle prompts. [Intent](ai/intent.ts) connects a planned target to its resolving ability. Bind it to the source copy and check the offer again. If a target, price or window changes, reconsider from the live menu.
 3. [Selection](ai.ts) handles tutor targets and repeated optional choices, then remembers the selected action. Hypothetical lines must leave seat memory untouched. On a rewind the server restores the observations for that branch.
 4. [Browser hints](ui/table/useTableControls.ts) load the strategy module on demand. `recommend` calls the ranker with fresh memory. It can suggest a different move from a Hard opponent that has tracked the game or can see the opposing list.

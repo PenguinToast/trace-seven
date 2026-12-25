@@ -25,17 +25,13 @@ We found a second problem while testing. On game point, even a poor chance to wi
 
 Both replays became wins. These decisions can be justified from Adam's seat. The later cards he happened to access are specific to those shuffles.
 
-### Does the saved game actually make these choices?
+### Did the saved game make these choices?
 
-We also ran the two deals against the current Corp through the server's [bot turn](../../server/botTurn.ts). Iris initially stopped on the fourth move with “This recording is incomplete.” The Corp hosted an asset on an upgrade. The recorder tried to save the host as a server name. We fixed this separately. It affects the saved move and its caption. Neither the rules nor the evaluated policy changed.
+We also ran the two deals against the Corp policy of that build through the server. Iris initially stopped on the fourth move with “This recording is incomplete.” The Corp hosted an asset on an upgrade. The recorder tried to save the host as a server name. We fixed the saved move and its caption separately. Neither the rules nor the evaluated policy changed.
 
-The [check](live.mjs) plays the current Corp's moves into a real match store with a disposable PostgreSQL schema. Before every Runner movement decision it creates a fresh store to exercise recovery. All 350 menus and all 192 Runner choices matched the offline games, including after 32 reloads. The scores were 8–2 against Iris and 7–1 against Near-Earth Hub. Both the current reader and the reader at `970b84768` opened each game from all three perspectives. The Runner replay kept every Corp decision private.
+The check played the Corp's moves into a match store with a disposable PostgreSQL schema. Before every Runner movement decision it created a fresh store to exercise recovery. All 350 menus and all 192 Runner choices matched the offline games, including after 32 reloads. The scores were 8–2 against Iris and 7–1 against Near-Earth Hub. Both the reader under test and the reader at `970b84768` opened each game from all three perspectives. The Runner replay kept every Corp decision private.
 
-To repeat this check from `game/`, set `STOCK` to the earlier game directory and run
-
-```sh
-PREVIOUS_GAME="$STOCK" ./with-bun ./postgres run node --experimental-strip-types --test bench/access-pairs/live.mjs
-```
+For current checks, see the [Rust bot’s saved observations](../../rust/server/src/native/matches/bot/tests/saved.rs) and [recovery across replicas](../../rust/checkResume.mjs).
 
 ## Testing beyond the examples
 

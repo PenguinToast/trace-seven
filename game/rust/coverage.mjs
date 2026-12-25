@@ -23,7 +23,7 @@ const formatIds = unique([
 const deck = ({ name, side, format, identity, cards }) => ({ name, side, format, identity, cards })
 const registrations = Object.fromEntries(Object.entries(library).map(([key, d]) => [key, deck(d)]))
 
-// server/solo.ts applies the lesson's own opponent edit after selecting
+// Apply the lesson's own opponent edit after selecting
 // the default chapter. Keep the stock list in the AI library unchanged.
 const exercises = course.map(({ key, side, setup, chapter }) => {
   const base = setup ?? getChapter(chapter)

@@ -21,15 +21,15 @@ const cases = [
   { kind: 'account', games: writers },
   { kind: 'receipts', games: writers },
 ]
-const deadline = 1500 // Well below the reference server's five-second lock timeout.
+const deadline = 1500
 const diagnostics = process.argv.slice(2).includes('--metrics')
 const lanes = process.argv.slice(2).filter(arg => arg !== '--metrics')
 if (diagnostics) {
   if (!lanes.length) lanes.push('rust')
   assert.deepEqual(lanes, ['rust'], 'Metrics require the native server with native-metrics enabled')
-} else if (!lanes.length) lanes.push('ts', 'rust')
-else assert(lanes.length === 1 && ['ts', 'rust', 'rust-baseline'].includes(lanes[0]), 'Expected ts, rust or rust-baseline')
-if (lanes.some(lane => lane !== 'ts')) prepareOpenings()
+} else if (!lanes.length) lanes.push('rust')
+else assert(lanes.length === 1 && ['rust', 'rust-baseline'].includes(lanes[0]), 'Expected rust or rust-baseline')
+prepareOpenings()
 
 const ms = n => Math.round(n * 10) / 10
 const owner = game => peerSeat(game.keys.corp).owner
@@ -74,13 +74,13 @@ async function flush(peer) {
   await pong
 }
 
-async function locked(f, prefix, kind, game, visit) {
+async function locked(f, kind, game, visit) {
   const lock = new pg.Client({ connectionString: f.url })
   await lock.connect()
   try {
     await lock.query('BEGIN')
     if (kind === 'match') {
-      const row = await lock.query('SELECT FROM ' + prefix + 'matches WHERE id=$1 FOR UPDATE', [game.id])
+      const row = await lock.query('SELECT FROM native_matches WHERE id=$1 FOR UPDATE', [game.id])
       assert.equal(row.rowCount, 1)
     } else {
       await lock.query(`SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || $1 || $2,0))`,
@@ -98,14 +98,14 @@ async function locked(f, prefix, kind, game, visit) {
 
 // Compare the durable decision and the exact successful receipt. A retry
 // must leave even the original receipt tuple untouched.
-async function saved(db, prefix, game) {
+async function saved(db, game) {
   const { rows: [head] } = await db.query(`
     SELECT (data::jsonb->>'revision')::int AS revision,
            (data::jsonb->>'branch')::int AS branch, (data::jsonb->>'head')::int AS head,
-           (SELECT count(*)::int FROM ${prefix}steps WHERE id=$1) AS steps,
+           (SELECT count(*)::int FROM native_steps WHERE id=$1) AS steps,
            (SELECT jsonb_object_agg(id, xmin::text) FROM receipts WHERE owner=$2) AS receipts,
            (SELECT count(*)::int FROM receipts WHERE owner=$3) AS rival
-    FROM ${prefix}matches WHERE id=$1`, [game.id, owner(game), peerSeat(game.keys.runner).owner])
+    FROM native_matches WHERE id=$1`, [game.id, owner(game), peerSeat(game.keys.runner).owner])
   assert(head)
   return { ...head, receipts: head.receipts ?? {} }
 }
@@ -190,7 +190,6 @@ function submit(peer, plan) {
 }
 
 async function scenario(f, lane, { kind, crossSeat }, blocked, other) {
-  const prefix = lane === 'ts' ? '' : 'native_'
   const [hot] = blocked
   const plan = keep(hot)
   const tabs = blocked.map(game => game.players.corp)
@@ -206,15 +205,15 @@ async function scenario(f, lane, { kind, crossSeat }, blocked, other) {
   const seats = ['corp', 'runner'].map(side => monitor([other], side, other.players[side]))
   const capture = async () => {
     const rows = []
-    for (const game of blocked) rows.push(await saved(f.db, prefix, game))
+    for (const game of blocked) rows.push(await saved(f.db, game))
     return rows
   }
   const before = await capture()
-  const prior = await saved(f.db, prefix, other)
+  const prior = await saved(f.db, other)
   const attempts = []
   let independent, start, released, persisted, overlap, opposed, dbWaiters
   const drained = () => independent.at && seats.every(s => s.arrived())
-  await locked(f, prefix, kind, hot, async lock => {
+  await locked(f, kind, hot, async lock => {
     attempts.push(submit(tabs[0], plan))
     await waitForWriter(f.db, lock, kind)
     // Another authenticated seat races with the Corp's signed choice.
@@ -228,7 +227,7 @@ async function scenario(f, lane, { kind, crossSeat }, blocked, other) {
     // the original pushes directly, without polling the server for a board.
     while (!drained() && performance.now() - start < deadline) await delay(5)
     overlap = !!drained()
-    const unrelated = await saved(f.db, prefix, other)
+    const unrelated = await saved(f.db, other)
     persisted = unrelated.revision !== prior.revision
     if (persisted) committed(prior, unrelated, [independent.id])
     else assert.deepEqual(unrelated, prior)
@@ -264,7 +263,7 @@ async function scenario(f, lane, { kind, crossSeat }, blocked, other) {
   const after = await capture()
   const ids = successful.map(a => a.id)
   for (const [i, row] of after.entries()) committed(before[i], row, ids)
-  committed(prior, await saved(f.db, prefix, other), [independent.id])
+  committed(prior, await saved(f.db, other), [independent.id])
   const retry = tabs[(attempts.indexOf(winner) + 1) % tabs.length]
   assert.equal(await retry.send('move', plan, winner.id), winner.value)
   // The wire exposes no rejection code. Compare to a fresh rejection of
@@ -301,7 +300,7 @@ for (const lane of lanes) {
     }
     const metrics = diagnostics ? await collect(t) : undefined
     const f = await fixture(t, {
-      lane: lane === 'ts' ? 'ts' : 'rust',
+      lane: 'rust',
       count: principals.length,
       metricsPort: metrics?.port,
       peerIndex: (i, side) => side === 'corp' ? principals[i] : i,

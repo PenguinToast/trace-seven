@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import { deflateSync, inflateSync } from 'node:zlib'
-import type { Client, QueryResultRow } from 'pg'
 import { packBoard } from '../engine/playback.ts'
 import { compactLog, readLogEntry, restoreLog, type StructuredLog } from '../engine/logMessages.ts'
 import { readBoard, type Board } from '../engine/playbackDelta.ts'
@@ -17,10 +16,9 @@ import { positionEncoder } from './positionJSON.ts'
 import { winLabels } from '../outcomes.ts'
 import { validRecordedAt } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
-import type { Recording, Step } from './recording.ts'
+import type { Recording } from './recording.ts'
 import { captureEngine, type EngineImage } from '../engine/restore/engineState.ts'
 import { check, isRecord } from './validation.ts'
-import { annotateStep, traceStep, traceSync, tracingActive, verificationTotals } from './tracing.ts'
 
 // Distinct from both the recovery schema and the downloadable file format.
 export const storageVersion = 3
@@ -44,9 +42,7 @@ export type Archived = {
   base?: number
   reversible: boolean
 }
-type Row = Pick<Step, 'rev' | 'parent' | 'frame'>
 const broken = 'This recording is incomplete.'
-const missing = 'This position was removed when the match was rewound.'
 
 // Logical v3 has no mandatory extensions. Never interpret an unsupported
 // requirement as optional metadata, including during compaction.
@@ -91,18 +87,9 @@ function digest(json: string | Uint8Array) {
 }
 
 function checkPosition(rev: number, state: Position, header: Header, hash: string, canonical?: ReturnType<typeof positionEncoder>) {
-  const totals = verificationTotals()
-  const start = totals ? performance.now() : 0
   const record = positionRecord(rev, state, header)
   const json = canonical ? canonical(record) : stableJSON(record)
-  const encoded = totals ? performance.now() : 0
   check(digest(typeof json === 'string' ? json : json.bytes) === hash, broken)
-  if (totals) {
-    const end = performance.now()
-    totals.verified_steps++
-    totals.verify_us += Math.round((end - start) * 1000)
-    totals.digest_us += Math.round((end - encoded) * 1000)
-  }
   return typeof json === 'string' ? json.length : json.chars
 }
 
@@ -321,61 +308,6 @@ export function expandRecording(bytes: Uint8Array, rev: number, previous?: Pick<
   return recording(saved, expandArchive(saved, rev, previous))
 }
 
-// Keep statement text, arguments and saved boards out of traces.
-export function queryArchive<T extends QueryResultRow>(db: Client, sql: string, params: unknown[]) {
-  if (!tracingActive()) return db.query<T>(sql, params)
-  return traceStep('db.archive_read', async () => {
-    const result = await db.query<T>(sql, params)
-    annotateStep({ rows: result.rows.length })
-    return result
-  })
-}
-
-// Recovery can ask for arbitrary revisions, including pinned forks, without
-// a timeline. Follow their actual parents until reaching a cached base.
-async function readBatch(db: Client, id: string, revisions: number[], {
-  restore, cached, rewindTo,
-}: { restore?: boolean; cached?: ArchiveBase; rewindTo?: number }) {
-  const records = new Map<number, Recording>()
-  if (!revisions.length) return { records, base: cached }
-  const { rows } = await queryArchive<Row>(db, `
-    WITH RECURSIVE line AS (
-      SELECT rev,parent,frame FROM steps WHERE id=$1 AND rev=ANY($2::int[])
-      UNION
-      SELECT s.rev,s.parent,s.frame FROM line l
-      JOIN steps s ON s.id=$1 AND s.rev=l.parent
-      WHERE l.parent>=0 AND l.parent<l.rev AND l.parent<>$3
-        AND NOT (l.parent=ANY($2::int[]))
-    ) SELECT rev,parent,frame FROM line ORDER BY rev`, [id, revisions, cached?.rev ?? -1])
-  return traceSync('game.expand', () => {
-    const requested = new Set(revisions)
-    // Keep only live branch tips. A seek may traverse thousands of deltas
-    // but a linear path needs just one materialized parent at a time.
-    const lastChild = new Map(rows.map(row => [row.parent, row.rev]))
-    const bases = new Map<number, ArchiveBase>()
-    if (cached) bases.set(cached.rev, cached)
-    let base: ArchiveBase | undefined
-    for (const row of rows) {
-      const { rev, parent } = row
-      check(row.frame.length, missing)
-      const wanted = requested.delete(rev)
-      const saved = readStored(row.frame)
-      check(rev === 0 ? parent === -1 : saved.base === parent, broken)
-      base = expandArchive(saved, rev, bases.get(parent))
-      if (rev === rewindTo) check(base.state.engine, broken)
-      if (wanted && restore) records.set(rev, recording(saved, base))
-      if (lastChild.has(rev)) bases.set(rev, base)
-      if (lastChild.get(parent) === rev) bases.delete(parent)
-    }
-    check(!requested.size, missing)
-    return { records, base }
-  })
-}
-
-export async function readRecordings(db: Client, id: string, revisions: number[], options?: { rewindTo: number }) {
-  return (await readBatch(db, id, revisions, { restore: true, ...options })).records
-}
-
 // Rolling windows retain many of the same entries at different indices.
 function reuseLines(read: (entry: StructuredLog) => StructuredLog) {
   const lines = new WeakMap<StructuredLog, StructuredLog>()
@@ -452,12 +384,4 @@ export function logProjection(side: keyof Boards) {
     const messages = board.logMessages.map(restore)
     return { board, chars, messages, playback: readPlaybackMove(saved.playback), caption: saved.caption && recordedMessage(saved.caption) }
   }
-}
-
-// Recover the exact recorded parent. A new engine can project different
-// facts after a rules update.
-export async function readArchiveBase(db: Client, id: string, rev: number, cached?: ArchiveBase) {
-  const { base } = await readBatch(db, id, [rev], { cached })
-  check(base?.rev === rev, broken)
-  return base
 }
