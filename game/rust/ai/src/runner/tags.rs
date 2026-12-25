@@ -129,11 +129,20 @@ impl Seat<'_> {
         let knowledge = &self.memory.knowledge;
         let unknown = knowledge.copies(Some(list), id) > 0;
         let required = self.estimated_requirement(id, 0);
-        let ready =
-            |advances: i64, clicks: i64| advances + (advances - corp.credits).max(0) <= clicks;
+        let ready = |from: i64, need: i64, clicks: i64| {
+            let spare = clicks - need;
+            spare >= 0
+                && crate::corp::advances_fit(
+                    id,
+                    self.first_advance_income(),
+                    corp.credits + spare,
+                    from,
+                    need,
+                )
+        };
         if unknown
             && (corp.hand_size > 0 || corp.deck > 0)
-            && ready(required, 2)
+            && ready(0, required, 2)
             && !self.blocks_same_turn_score(&id)
         {
             return true;
@@ -163,7 +172,7 @@ impl Seat<'_> {
                                 .map(crate::corp::local_discount)
                                 .sum::<i64>()
                     }) - p.counters.advancement;
-                    ready(need, 3)
+                    ready(p.counters.advancement, need, 3)
                         || s.root
                             .iter()
                             .filter_map(crate::corp::LocalPlacement::next_turn)

@@ -210,7 +210,7 @@ impl Seat<'_> {
                 .advancement
                 .unwrap_or_else(|| self.estimated_requirement(id, budget.discount))
                 - p.counters.advancement;
-            let ready = budget.ready(need, cash);
+            let ready = budget.ready(id, need, cash);
             let win = near_win(
                 &self.view.corp,
                 i64::from(id.card().points.unwrap_or_default()),
@@ -317,6 +317,7 @@ impl Seat<'_> {
             let points = i64::from(id.card().points.unwrap_or_default());
             let score = if near_win(&v.corp, points) {
                 budget.ready(
+                    id,
                     self.estimated_requirement(id, budget.discount) - placed,
                     v.corp.credits,
                 )
@@ -399,15 +400,15 @@ impl Seat<'_> {
             }
             total += n;
             let need = self.estimated_requirement(id, budget.discount) - placed;
-            let before = n as f64 * budget.ready(need, balance);
+            let before = n as f64 * budget.ready(id, need, balance);
             staged += before;
             if let Some(old) = past {
-                ready_then += n as f64 * budget.ready(need, old);
+                ready_then += n as f64 * budget.ready(id, need, old);
             }
             let after = if balance == bank {
                 before
             } else {
-                n as f64 * budget.ready(need, bank)
+                n as f64 * budget.ready(id, need, bank)
             };
             if after > 0. {
                 candidates.push((id, before, after));

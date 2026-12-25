@@ -246,9 +246,15 @@ known misses. Taking an affordable fresh R&D card before the mandatory
 draw fulfills that part of the schedule. The [route forecast](ai/src/runner/contest.rs)
 discounts access for an unseen guard the Corp can afford and the
 Runner cannot pass. Keep a [probe](ai/src/runner/pressure.rs) in
-the comparison if that very payment opens a second attack. Use the
-likelihood for ordinary and repeated attempts. Ordered settlement of
-complex multiaccess still approximates unseen hands by physical counts.
+the comparison if that very payment opens a second attack.
+
+The [card-by-card forecast](ai/src/runner/closing/access.rs) uses
+the same HQ odds for each unknown draw. It removes the sampled copy
+and keeps the chance of drawing a known card unchanged. A
+[second visit](ai/src/runner/closing/visits/progress.rs) can draw
+a retained card again. For several accesses, applying the odds on
+each draw can give a different result from adjusting the chance of
+at least one hit across the entire breach.
 
 Recompute after every observed action. The short schedules include
 only a few replies and omit many triggered effects, optional draws,

@@ -197,29 +197,43 @@ fn tutor_rez_funding_and_stop_after_the_last_alliance_target_leaves_rd() {
 }
 
 #[test]
-fn an_uniced_archives_may_be_breached_before_the_recycling_ability_gets_priority() {
-    let mut t = Office::standard();
-    t.identity(GAGARIN);
-    t.live("jackson_howard", "new");
-    for name in [
-        "project_atlas",
-        "oaktown_renovation",
-        "global_food_initiative",
-        "ice_wall",
-        "ice_wall",
-        "hive",
-    ] {
-        t.add(name);
+fn preserve_hq_agendas_when_their_defense_holds_or_the_recycler_is_blanked() {
+    for blanked in [false, true] {
+        let mut t = Office::standard();
+        t.identity(GAGARIN);
+        t.live("jackson_howard", "new");
+        if blanked {
+            t.add("rumor_mill");
+            t.game.active = Runner;
+            t.game.side = Runner;
+            t.game.runner.clicks = 1;
+            t.choose(|a| a.kind == "play" && a.id == trace7_rules::id("rumor_mill").ok());
+            t.settle();
+            t.game.side = Corp;
+            t.game.active = Corp;
+        } else {
+            t.live("enigma", "hq");
+        }
+        for name in [
+            "project_atlas",
+            "oaktown_renovation",
+            "global_food_initiative",
+            "ice_wall",
+            "ice_wall",
+            "hive",
+        ] {
+            t.add(name);
+        }
+        close(&mut t);
+        assert!(
+            t.game
+                .corp
+                .discard
+                .iter()
+                .all(|p| p.id.card().kind != Kind::Agenda)
+        );
+        assert_eq!(t.game.corp.hand.len(), 5);
     }
-    close(&mut t);
-    assert!(
-        t.game
-            .corp
-            .discard
-            .iter()
-            .all(|p| p.id.card().kind != Kind::Agenda)
-    );
-    assert_eq!(t.game.corp.hand.len(), 5);
 }
 
 #[test]
@@ -372,4 +386,76 @@ fn divert_spare_income_to_power_only_when_the_sale_will_return_more() {
     assert_eq!(t.act().card, t.handle(income));
     assert_eq!(t.piece(asset).power, 2);
     assert_eq!(t.game.corp.credits, 8);
+}
+
+#[test]
+fn move_a_duplicate_out_of_open_hq_and_recover_it_before_archives_is_breached() {
+    for active in [false, true] {
+        let mut t = Office::standard();
+        if active {
+            t.live("jackson_howard", "new");
+        } else {
+            t.put("jackson_howard", "new");
+        }
+        for name in [
+            "project_atlas",
+            "project_atlas",
+            "ice_wall",
+            "ice_wall",
+            "hive",
+            "hedge_fund",
+            "hedge_fund",
+        ] {
+            t.add(name);
+        }
+        close(&mut t);
+        assert_eq!(
+            t.game
+                .corp
+                .hand
+                .iter()
+                .filter(|p| p.id.card().kind == Kind::Agenda)
+                .count(),
+            1
+        );
+        // Skip every voluntary window until the first attack.
+        for _ in 0..20 {
+            if t.game.side == Runner && t.game.phase == Phase::Action {
+                break;
+            }
+            t.apply(Action::Continue);
+        }
+        assert!(
+            t.game
+                .corp
+                .discard
+                .iter()
+                .any(|p| p.id.card().kind == Kind::Agenda)
+        );
+        t.apply(Action::Run("archives".into()));
+        for _ in 0..12 {
+            if t.game.window() == Some("approach-server") && t.game.side == Corp {
+                break;
+            }
+            t.apply(Action::Continue);
+        }
+        use trace7_rules::priority::{Decision, Mode, policy};
+        assert_eq!(t.game.window(), Some("approach-server"));
+        for kind in (!active).then_some("rez").into_iter().chain(["ability"]) {
+            assert_eq!(
+                policy(&t.game, &t.game.actions(), Mode::Smart, true),
+                Decision::Stop
+            );
+            assert_eq!(t.step().kind, kind);
+        }
+        t.ai_both_until(45, |t| t.game.run.is_none());
+        assert!(
+            t.game
+                .corp
+                .deck
+                .iter()
+                .any(|p| p.id.card().kind == Kind::Agenda)
+        );
+        assert_eq!(t.game.runner.points, 0);
+    }
 }

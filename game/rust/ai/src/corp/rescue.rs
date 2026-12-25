@@ -288,12 +288,21 @@ impl Seat<'_> {
             .root
             .iter()
             .find(|p| !p.suppressed && rules(*p).and_then(research::recycler).is_some())?;
-        let slots = research::recycler(rules(asset)?)?;
+        let (ability, slots) = rules(asset)?.archive_recovery()?;
         if self.needed_in_archives() {
             return None;
         }
         if asset.rezzed {
-            return self.offer("ability", asset);
+            // A different ability on this copy can consume a click
+            // required by the score. Match the free shuffle exactly.
+            return self.view.offers.iter().position(|a| {
+                a.kind == "ability"
+                    && a.card.as_ref() == Some(&asset.uid)
+                    && a.ability_id == Some(ability.id)
+                    && a.click_cost == 0
+                    && cost(a) == 0
+                    && legal(a)
+            });
         }
         let draw = rez_draws(asset.id?);
         if draw == 0 {
@@ -302,7 +311,7 @@ impl Seat<'_> {
         let i = self.offer("rez", asset)?;
         (cost(&self.view.offers[i]) == 0
             && c.deck >= draw as i64
-            && slots.min(c.discard.len()) >= draw)
+            && usize::from(slots).min(c.discard.len()) >= draw)
             .then_some(i)
     }
 }

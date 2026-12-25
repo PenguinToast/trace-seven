@@ -92,7 +92,9 @@ impl Seat<'_> {
             if spare < 0 {
                 return false;
             }
-            window.bank(spare) >= need
+            let from = target.counters.advancement;
+            let cash = window.bank(spare);
+            crate::corp::advances_fit(id, self.first_advance_income(), cash, from, need)
         })
     }
 

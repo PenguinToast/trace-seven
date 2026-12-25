@@ -240,3 +240,36 @@ fn missing_miss_and_oversized_hidden_breach_are_inconclusive() {
         .is_none()
     );
 }
+
+#[test]
+fn the_hq_read_never_duplicates_a_prize_or_changes_the_chance_of_a_known_miss() {
+    let [prize, risk, blank] = ids();
+    for odds in [0.5, 2.] {
+        let rows = Breach {
+            held: vec![(risk, 1)],
+            unseen: vec![(prize, 1), (blank, 3)],
+            hq_odds: Some(odds),
+            ..Default::default()
+        }
+        .collect(
+            &site("hq"),
+            &Player {
+                hand_size: 3,
+                deck: 2,
+                ..Default::default()
+            },
+            3,
+        )
+        .unwrap();
+        let mut first = 0.;
+        for row in &rows {
+            let ids = names(row);
+            assert_eq!(ids.iter().filter(|&&p| p == risk).count(), 1);
+            assert!(ids.iter().filter(|&&p| p == prize).count() <= 1);
+            if ids[0] == risk {
+                first += row.probability;
+            }
+        }
+        assert!((first - 1. / 3.).abs() < EPS);
+    }
+}

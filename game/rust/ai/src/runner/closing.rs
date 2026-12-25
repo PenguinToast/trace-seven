@@ -1061,19 +1061,28 @@ mod tests {
                 },
             );
             ["hq", "rd"].map(|name| {
-                s.central_sample(
-                    s.server(name),
-                    Access::None,
-                    None,
-                    super::super::access::Funding {
-                        cash: 8,
-                        cards: 4,
-                        ..Default::default()
-                    },
-                    1,
-                )
-                .unwrap()
-                .hit
+                let aggregate = s
+                    .central_sample(
+                        s.server(name),
+                        Access::None,
+                        None,
+                        super::super::access::Funding {
+                            cash: 8,
+                            cards: 4,
+                            ..Default::default()
+                        },
+                        1,
+                    )
+                    .unwrap()
+                    .hit;
+                let rows = s.access_samples(name, 1).unwrap();
+                let settled = rows
+                    .iter()
+                    .filter(|row| row.cards[0].print.card().kind == Kind::Agenda)
+                    .map(|row| row.probability)
+                    .sum::<f64>();
+                assert!((settled - aggregate).abs() < 1e-10);
+                aggregate
             })
         };
         let [hq, rd] = hits(&v);

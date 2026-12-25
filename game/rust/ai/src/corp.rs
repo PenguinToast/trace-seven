@@ -42,6 +42,7 @@ mod rescue;
 mod research;
 mod retrieval;
 mod schedule;
+pub(crate) use schedule::advances_fit;
 mod score;
 pub(super) use score::{
     LocalPlacement, discount as local_discount, placement_count, placement_payment, transfer_all,

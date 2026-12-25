@@ -14,7 +14,7 @@ struct Breaches<'a> {
     samples: Vec<access::Row>,
     site: &'a Server,
     pass: Spend,
-    slots: usize,
+    stock: Pool,
 }
 
 impl Breaches<'_> {
@@ -53,15 +53,35 @@ impl Breaches<'_> {
         };
         let next = self.approach(prior)?;
         let miss = self.price(seat, next, 2, 0.);
+        // The public read changes *where* a prize is likely to be.
+        // Removing a print changes its physical count, not the odds.
+        let hit = usize::from(first.card().kind == Kind::Agenda);
+        let remaining = self.stock.agendas.checked_sub(hit)?;
+        if remaining == 0 {
+            return Some(miss);
+        }
+        let agenda = access::next_hit(
+            self.stock.placement,
+            self.stock.hq_odds,
+            [hit, 1 - hit],
+            remaining,
+            (self.stock.slots - 1).checked_sub(remaining)?,
+        )?;
         let mut value = miss;
         for sample in &self.samples {
             let id = sample.cards.first()?.print;
             if id.card().kind != Kind::Agenda {
                 continue;
             }
-            let removed = f64::from(id == first);
-            let chance = (1. - repeat) * (sample.probability * self.slots as f64 - removed).max(0.)
-                / (self.slots - 1) as f64;
+            let count = seat
+                .memory
+                .knowledge
+                .unlocated(seat.opponent?, id)?
+                .checked_sub(usize::from(id == first))?;
+            if count == 0 {
+                continue;
+            }
+            let chance = (1. - repeat) * agenda * count as f64 / remaining as f64;
             let mut after = next;
             after.visit(
                 seat,
@@ -231,7 +251,7 @@ impl Seat<'_> {
             samples,
             site,
             pass,
-            slots: pool.slots,
+            stock: pool,
         })
     }
 

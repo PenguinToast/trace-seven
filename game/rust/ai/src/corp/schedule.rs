@@ -83,21 +83,25 @@ pub(super) fn regular(card: &Seen) -> bool {
 }
 
 impl Seat<'_> {
-    pub(super) fn bank(&self) -> Bank {
-        let c = &self.view.corp;
-        let refund = c
+    pub(crate) fn first_advance_income(&self) -> i64 {
+        self.view
+            .corp
             .active_identity
             .into_iter()
             .flat_map(|id| effects(id, Event::AdvancedFromZero))
             .filter_map(|e| e.credit_gain().map(i64::from))
-            .sum();
+            .sum()
+    }
+
+    pub(super) fn bank(&self) -> Bank {
+        let c = &self.view.corp;
         Bank {
             credits: self.credits,
             clicks: self.clicks,
             deck: c.deck,
             points: c.points,
             goal: c.goal,
-            refund,
+            refund: self.first_advance_income(),
         }
     }
 }
@@ -107,6 +111,17 @@ impl Seat<'_> {
 pub(super) fn advance_receipt(extra: Option<fn(usize) -> i16>, refund: i64, previous: i64) -> i64 {
     extra.map_or(0, |amount| i64::from(amount(previous as usize + 1)))
         + if previous == 0 { refund } else { 0 }
+}
+
+/// A future scoring budget spends the same first credit as a live
+/// advance. Only check the sequence when it needs a rebate.
+pub(crate) fn advances_fit(id: PrintId, refund: i64, cash: i64, from: i64, need: i64) -> bool {
+    if cash >= need {
+        return true;
+    }
+    let extra = definition(id).and_then(Definition::advancement_income);
+    (extra.is_some() || refund > 0 && from == 0)
+        && paid_advances(extra, refund, cash, from, from + need).is_some()
 }
 
 pub(super) fn paid_advances(

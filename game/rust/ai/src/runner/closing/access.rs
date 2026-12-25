@@ -74,10 +74,35 @@ struct Breach<'a> {
     rd: &'a [Option<PrintId>],
     reserve: Reserve,
     placement: Option<f64>,
+    hq_odds: Option<f64>,
     // Prior for a hidden installation, which need not be a random draw.
     prior: &'a [(PrintId, f64)],
     path: Vec<Face>,
     rows: Vec<Row>,
+}
+
+// Condition the most plausible remote score on the hits and misses
+// already sampled. Never remove another copy for a second remote.
+pub(super) fn next_hit(
+    placement: Option<f64>,
+    odds: f64,
+    [a, b]: [usize; 2],
+    prizes: usize,
+    misses: usize,
+) -> Option<f64> {
+    let hits = prizes as f64;
+    let slots = (prizes + misses) as f64;
+    let p = if let Some(placed) = placement {
+        let yes = placed * hits / (prizes + a).max(1) as f64;
+        let no = (1. - placed) * misses as f64 / (misses + b).max(1) as f64;
+        (hits - yes / (yes + no)) / (slots - 1.)
+    } else {
+        hits / slots
+    };
+    (-EPS..=1. + EPS).contains(&p).then(|| {
+        let p = p.clamp(0., 1.);
+        p * crate::knowledge::likelihood(p, odds)
+    })
 }
 
 impl Breach<'_> {
@@ -253,21 +278,6 @@ impl Breach<'_> {
         Some(())
     }
 
-    // Condition the most plausible remote score on the hits and misses
-    // already sampled. Never remove another copy for a second remote.
-    fn next_hit(&self, [a, b]: [usize; 2], prizes: usize, misses: usize) -> Option<f64> {
-        let hits = prizes as f64;
-        let slots = (prizes + misses) as f64;
-        let p = if let Some(placed) = self.placement {
-            let yes = placed * hits / (prizes + a).max(1) as f64;
-            let no = (1. - placed) * misses as f64 / (misses + b).max(1) as f64;
-            (hits - yes / (yes + no)) / (slots - 1.)
-        } else {
-            hits / slots
-        };
-        (-EPS..=1. + EPS).contains(&p).then(|| p.clamp(0., 1.))
-    }
-
     fn central(
         &mut self,
         i: usize,
@@ -309,7 +319,13 @@ impl Breach<'_> {
         }
         let (total, prizes) = self.counts()?;
         let misses = total.checked_sub(prizes)?;
-        let p = self.next_hit(sampled, prizes, misses)?;
+        let p = next_hit(
+            self.placement,
+            self.hq_odds.unwrap_or(1.),
+            sampled,
+            prizes,
+            misses,
+        )?;
         for j in 0..self.unseen.len() {
             let (print, n) = self.unseen[j];
             if n == 0 {
@@ -392,6 +408,17 @@ impl Seat<'_> {
         }
         breach.held = held.into_iter().collect();
         for s in &v.servers {
+            // A remembered guard is no longer a blind reservation,
+            // but its particular copy still cannot appear in the pile.
+            for id in s
+                .ice
+                .iter()
+                .filter(|p| p.id.is_none())
+                .filter_map(|p| p.seen_id)
+            {
+                let (_, n) = breach.unseen.iter_mut().find(|(p, _)| *p == id)?;
+                *n = n.checked_sub(1)?;
+            }
             let reserve = Reserve::on(s);
             breach.reserve.ice += reserve.ice;
             breach.reserve.upgrades += reserve.upgrades;
@@ -402,7 +429,15 @@ impl Seat<'_> {
                 breach.placement = Some(breach.placement.unwrap_or_default().max(probability));
             }
         }
-        let (_, agendas) = breach.counts()?;
+        let (slots, agendas) = breach.counts()?;
+        if server == "hq" {
+            breach.hq_odds = Some(memory.hq_odds(
+                v,
+                list,
+                slots.saturating_sub(usize::from(breach.placement.is_some())),
+                agendas as f64 - breach.placement.unwrap_or_default(),
+            ));
+        }
         let mut prior = vec![];
         if !matches!(server, "rd" | "hq" | "archives") && agendas > 0 {
             if let Some(odds) = self.remote_forecast(site).map(|f| f.agenda) {

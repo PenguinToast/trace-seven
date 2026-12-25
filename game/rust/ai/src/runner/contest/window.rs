@@ -23,6 +23,8 @@ pub(super) struct Budget<'a> {
     clicks: i64,
     wages: crate::plans::window::Income,
     free: i64,
+    placed: i64,
+    refund: i64,
     unseen: usize,
     draws: usize,
     deck: bool,
@@ -99,6 +101,8 @@ impl<'a> Budget<'a> {
                     0
                 },
             free,
+            placed: target.map_or(0, |p| p.counters.advancement),
+            refund: seat.first_advance_income(),
             wages: seat.corp_withdrawals(removed),
             clicks: 3,
             unseen: (c.deck as usize
@@ -203,7 +207,7 @@ impl<'a> Budget<'a> {
         result
     }
 
-    pub(super) fn ready(&self, requirement: i64, bank: i64) -> f64 {
+    pub(super) fn ready(&self, id: PrintId, requirement: i64, bank: i64) -> f64 {
         let need = (requirement - self.free).max(0);
         if need == 0 {
             return 1.;
@@ -232,10 +236,14 @@ impl<'a> Budget<'a> {
                     earn += refund;
                 }
             }
-            if earn < 0
-                || tool.cost > cash + self.wages.available(base.min(earn))
-                || left > cash + self.wages.available(earn) + tool.income - tool.cost
-            {
+            if earn < 0 || tool.cost > cash + self.wages.available(base.min(earn)) {
+                continue;
+            }
+            // Pay the accelerator first. Placed counters earn no
+            // advance income, and a rebate cannot fund its own action.
+            let bank = cash + self.wages.available(earn) + tool.income - tool.cost;
+            let from = self.placed + self.free + tool.amount;
+            if !crate::corp::advances_fit(id, self.refund, bank, from, left) {
                 continue;
             }
             let Some(n) = tool.copies else { return 1. };
@@ -283,7 +291,7 @@ impl Seat<'_> {
                     }
                     let points = i64::from(id.card().points.unwrap_or_default());
                     let premium = if near_win(corp, points) { 8. } else { 0. };
-                    budget.ready(need, corp.credits) * (points as f64 + premium)
+                    budget.ready(id, need, corp.credits) * (points as f64 + premium)
                 };
                 if install {
                     for id in knowledge.known_hq().chain(knowledge.top()) {
@@ -371,7 +379,7 @@ impl Seat<'_> {
                 continue;
             }
             let need = self.estimated_requirement(id, budget.discount);
-            let ready = budget.ready(need, self.view.corp.credits) * n as f64 / slots as f64;
+            let ready = budget.ready(id, need, self.view.corp.credits) * n as f64 / slots as f64;
             window.ready += ready;
             window.points += ready * f64::from(card.points.unwrap_or_default());
             if near_win(&self.view.corp, i64::from(card.points.unwrap_or_default())) {
@@ -408,7 +416,7 @@ impl Seat<'_> {
                 continue;
             }
             let need = self.estimated_requirement(id, budget.discount);
-            let ready = budget.ready(need, self.view.corp.credits);
+            let ready = budget.ready(id, need, self.view.corp.credits);
             let points = id.card().points.unwrap_or_default();
             let win = near_win(&self.view.corp, i64::from(points));
             prevented = prevented.max(ready * urgency(f64::from(points), f64::from(win)));

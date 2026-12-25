@@ -713,3 +713,27 @@ fn the_install_batch_counts_cards_and_declines_an_exposed_agenda() {
     assert!(t.game.corp.hand.iter().any(|p| p.uid == agenda));
     assert_eq!(t.game.corp.credits, 3);
 }
+
+#[test]
+fn preserve_score_clicks_when_replacing_a_recycler_with_two_abilities() {
+    let mut t = Office::listed(&[("sure_gamble", 8)]);
+    t.identity("earth_station_sea_headquarters");
+    let wall = t.live("pharos", "new");
+    let room = t.site(wall);
+    let source = t.live("jackson_howard", &room);
+    archived(&mut t, "hedge_fund");
+    let prize = t.add("breaking_news");
+    t.game.corp.credits = 8;
+    t.game.corp.clicks = 3;
+    let v = t.observe();
+    let actions: Vec<_> = v
+        .offers
+        .iter()
+        .filter(|a| a.card == t.handle(source))
+        .map(|a| (a.kind, a.ability_id, a.click_cost))
+        .collect();
+    assert!(actions.len() >= 2, "{actions:?}");
+    t.turn(3);
+    assert!(t.scored(prize));
+    assert!(t.game.corp.removed.iter().any(|p| p.uid == source));
+}

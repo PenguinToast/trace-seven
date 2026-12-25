@@ -498,3 +498,39 @@ fn buy_the_lock_only_when_it_closes_a_live_score_from_hand() {
         }
     }
 }
+
+#[test]
+fn the_scoring_deadline_uses_the_same_advance_income_as_the_corp() {
+    let t = board(
+        json!([{"id":"remote1","root":["project_atlas"]}]),
+        1,
+        &[("project_atlas", 3)],
+    );
+    let mut v = t.observe();
+    v.corp.active_identity = id("weyland_consortium_built_to_last").ok();
+    let room = root(&v, "remote1");
+    assert!(v.servers[room].root[0].print().is_none());
+    let check = |v: &Observation, name, ready| {
+        let seat = read(&t, v);
+        let site = &v.servers[room];
+        let prize = id(name).unwrap();
+        assert_eq!(seat.score_window(site).ready > 0., ready);
+        assert_eq!(seat.can_score_next_turn(prize, &t.opponent), ready);
+        assert_eq!(
+            seat.score_time(site, &site.root[0], prize, seat.balances()) == Some(1),
+            ready
+        );
+    };
+    check(&v, "project_atlas", true);
+    v.corp.credits = 0;
+    check(&v, "project_atlas", false);
+    // Placing one counter makes one click available for income,
+    // but the identity no longer pays for the remaining two.
+    v.servers[room].root[0].counters.advancement = 1;
+    check(&v, "project_atlas", false);
+    v.corp.active_identity = None;
+    v.servers[room].root[0].id = id("oaktown_renovation").ok();
+    check(&v, "oaktown_renovation", false);
+    v.corp.credits = 1;
+    check(&v, "oaktown_renovation", true);
+}

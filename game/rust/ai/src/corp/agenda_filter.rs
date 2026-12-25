@@ -165,6 +165,24 @@ pub(super) fn setup_for_damage(d: &Definition) -> bool {
 }
 
 impl Seat<'_> {
+    /// Compare an exposed agenda in the final hand with one fresh
+    /// R&D sample after returning that card. Ignore all other
+    /// shuffles and give the Runner free entry at R&D.
+    fn discard_to_shelter(&self, id: PrintId) -> bool {
+        let hq = self.server("hq");
+        let size = self.view.corp.limit;
+        let visits = self.cash_visits(self.guard(hq, self.credits)).0;
+        if visits == 0
+            || size <= 0
+            || !matches!(self.attack_stake(hq, id), Some((0, _)))
+            || self.steal_once(false)
+        {
+            return false;
+        }
+        let rd = self.central_access_width("rd", false) as f64 / (self.view.corp.deck + 1) as f64;
+        rd < self.hq_share(size as usize, visits)
+    }
+
     /// A recycler with two slots can rescue only two physical agendas,
     /// including those already committed to Archives.
     pub(super) fn protected_discard(&self, a: &Offer) -> Option<i64> {
@@ -173,28 +191,45 @@ impl Seat<'_> {
             return None;
         }
         let sites = || self.view.servers.iter().flat_map(|s| &s.root);
-        // A future rescue can mitigate an involuntary loss. Do not
-        // deliberately discard an agenda if it would force us to rez
-        // an asset or give up a repeatable ability to recover it.
+        // Give up a repeatable draw ability only to move a vulnerable
+        // prize into the safer pile. Smart timing offers a free
+        // recycler on approach to Archives or to its own server.
+        let transfer = || {
+            a.pick_purpose == Some("discard")
+                && self.view.active.is_corp()
+                && self.clicks == 0
+                && self.hand.len() as i64 > self.view.corp.limit
+                && self.shared_hard_policy()
+                && self.opponent.is_some()
+                && self.discard_to_shelter(id)
+        };
+        let mut safer = None;
         let slots = sites()
-            .filter(|p| p.rezzed && rules(*p).is_some_and(|d| d.abilities.len() == 1))
-            .filter_map(|p| p.archive_recovery)
-            .map(|r| usize::from(r.slots))
+            .filter_map(|p| {
+                let r = p.archive_recovery?;
+                if p.suppressed || r.rez != 0 || r.draws > 0 {
+                    return None;
+                }
+                let spent = p.rezzed && rules(p).is_some_and(|d| d.abilities.len() == 1);
+                if !spent && !*safer.get_or_insert_with(transfer) {
+                    return None;
+                }
+                Some(usize::from(r.slots))
+            })
             .sum::<usize>();
+        if slots == 0 {
+            return None;
+        }
         // The discard is atomic. Earlier selected copies remain in HQ until
         // the last choice and disappear only from the pending menu.
-        let reserved = self
-            .hand
-            .iter()
-            .filter(|p| {
-                agenda(*p)
-                    && !self
-                        .view
-                        .offers
-                        .iter()
-                        .any(|o| o.card.as_ref() == Some(&p.uid) && !o.unselect)
-            })
-            .count();
+        let remaining = |p: &&Seen| {
+            self.view
+                .offers
+                .iter()
+                .any(|o| o.card.as_ref() == Some(&p.uid) && !o.unselect)
+        };
+        let held = || self.hand.iter().filter(agenda).filter(remaining);
+        let reserved = self.hand.iter().filter(agenda).count() - held().count();
         let committed = self.view.corp.discard.iter().filter(agenda).count() + reserved;
         if slots <= committed {
             return None;
@@ -206,7 +241,7 @@ impl Seat<'_> {
         let fuel = sites()
             .filter(|p| !p.suppressed)
             .any(|p| rules(p).and_then(recycle::capacity).is_some());
-        let keep = self.hand.iter().filter(agenda).min_by_key(|p| {
+        let keep = held().min_by_key(|p| {
             let n = p.id.and_then(|id| id.card().points).map_or(0, i64::from);
             (
                 i64::from(!(fuel && near_win(&self.view.corp, n) && left(p) <= 4)),
@@ -214,10 +249,7 @@ impl Seat<'_> {
                 -n,
             )
         })?;
-        if !installs
-            && keep.id == Some(id)
-            && self.hand.iter().filter(|p| p.id == Some(id)).count() == 1
-        {
+        if !installs && keep.id == Some(id) && held().filter(|p| p.id == Some(id)).count() == 1 {
             return None;
         }
         Some(
