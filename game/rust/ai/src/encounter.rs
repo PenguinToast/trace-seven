@@ -1141,6 +1141,12 @@ impl Seat<'_> {
         if refund {
             return None;
         }
+        // The layer can appear *after* the last chance to jack out.
+        // A clean stop preserves exactly the alternatives that paying
+        // and then retreating can no longer recover.
+        if self.preserve_contest(site, run.ice_ahead) {
+            return Some(advance);
+        }
         let grip = self.hand.len() as i64 - lost;
         if grip < 0 && !self.flatline_blocked() {
             return Some(advance);

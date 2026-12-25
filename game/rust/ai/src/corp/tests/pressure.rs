@@ -304,3 +304,59 @@ fn a_held_global_price_opens_a_payment_lock_room() {
     assert_eq!(t.pick().card, t.handle(prize));
     assert_eq!(t.pick().server.as_deref(), Some(t.site(layer).as_str()));
 }
+
+#[test]
+fn combine_two_payable_layers_when_the_runner_cannot_pay_for_both() {
+    let mut t = Office::standard();
+    t.game.corp.clicks = 2;
+    t.game.corp.credits = 7;
+    t.rig("corroder");
+    let inner = t.live("wall_of_static", "new");
+    let room = t.site(inner);
+    let layer = t.add("wall_of_static");
+    let prize = t.add("project_beale");
+    let funds_a_score = |t: &Office| {
+        let v = t.observe();
+        let x = crate::Seat::new(&v, &t.memory, t.context());
+        let p = x
+            .hand
+            .iter()
+            .find(|p| Some(&p.uid) == t.handle(layer).as_ref())
+            .unwrap();
+        x.secure_install(p, x.server(&room), x.credits, 1).is_some()
+    };
+    t.game.runner.credits = 1;
+    assert!(!funds_a_score(&t)); // Three wages and a run pay four.
+    t.game.runner.credits = 0;
+    assert!(funds_a_score(&t)); // Each barrier costs two.
+    assert_eq!(t.pick().card, t.handle(layer));
+    assert_eq!(t.pick().server.as_deref(), Some(room.as_str()));
+    t.act();
+    assert_eq!(t.pick().card, t.handle(prize));
+    assert_eq!(t.pick().server.as_deref(), Some(room.as_str()));
+}
+
+#[test]
+fn a_runner_who_accepts_tags_can_reach_a_scoring_room() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 11;
+    t.game.runner.credits = 0;
+    t.rig("curupira");
+    let ice = t.put("unsmiling_tsarevna", "new");
+    let room = t.site(ice);
+    let layer = t.add("ping");
+    t.add("kingmaking");
+    for _ in 0..3 {
+        t.add("sure_gamble");
+    }
+    // One wage breaks the only stop. The Runner can suffer both
+    // tags and two net damage instead of paying more credits.
+    let v = t.observe();
+    let x = crate::Seat::new(&v, &t.memory, t.context());
+    let p = x
+        .hand
+        .iter()
+        .find(|p| Some(&p.uid) == t.handle(layer).as_ref())
+        .unwrap();
+    assert!(x.secure_install(p, x.server(&room), x.credits, 1).is_none());
+}

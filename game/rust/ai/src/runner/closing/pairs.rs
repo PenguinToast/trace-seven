@@ -574,7 +574,7 @@ impl Seat<'_> {
         let Some(run) = &v.run else { return false };
         if self.level != ARCHITECT
             || self.clicks <= 0
-            || v.phase != "movement"
+            || !matches!(v.phase, "movement" | "encounter-ice")
             || ahead == 0
             || ahead > site.ice.len()
             || !matches!(site.id.as_str(), "hq" | "rd")
@@ -621,7 +621,7 @@ impl Seat<'_> {
         else {
             return false;
         };
-        if left.cash >= before.cash {
+        if left.cash >= before.cash && left.grip >= before.grip && left.clicks >= before.clicks {
             return false;
         }
         let after = Wallet {

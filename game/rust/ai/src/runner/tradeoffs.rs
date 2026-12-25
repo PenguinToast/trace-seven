@@ -70,7 +70,8 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                let install = offer.map_or_else(|| i64::from(id.card().cost.unwrap_or(0)), cost);
+                let gross = offer.map_or_else(|| i64::from(id.card().cost.unwrap_or(0)), cost);
+                let install = self.uncommitted_install(id, gross);
                 let best = v
                     .servers
                     .iter()
@@ -99,7 +100,8 @@ impl Seat<'_> {
                         }
                         let (fee, extra) = runs::entry_fees(v, site, true, true);
                         let lane = LayerCost::enter(ice).with_break(q.credits).ordinary(0);
-                        let cash = install + fee + (lane - v.corp.bad_pub).max(0);
+                        let cash =
+                            install + fee + crate::accounts::run_charge(lane, v.corp.bad_pub).pool;
                         (extra <= 2 && cash > 0).then_some(Purchase {
                             cash,
                             clicks: 2 + extra,
@@ -230,7 +232,8 @@ impl Seat<'_> {
                 downtime = downtime.max(delay + clicks + draws);
                 steal = steal.max(credits);
             }
-            let cost = fee + (price + steal - self.view.corp.bad_pub).max(0);
+            let cost =
+                fee + crate::accounts::run_charge(price + steal, self.view.corp.bad_pub).pool;
             visit = visit.max(cost);
             repeat = Some(repeat.map_or(cost, |n| n.min(cost)));
         }
@@ -263,8 +266,14 @@ impl Seat<'_> {
                 let payout = economy::Income::from_print(id, None)
                     .filter(|e| e.clicks == 1)
                     .map_or(0, |e| e.credits.max(0));
-                self.upfront_cost(id)
-                    .saturating_sub(visit.min(payout) as usize)
+                let mut cost = self.upfront_cost(id);
+                if matches!(
+                    id.card().kind,
+                    Kind::Program | Kind::Resource | Kind::Hardware
+                ) {
+                    cost = self.uncommitted_install(id, cost as i64) as usize;
+                }
+                cost.saturating_sub(visit.min(payout) as usize)
             })
             .max()
             .unwrap_or_default();

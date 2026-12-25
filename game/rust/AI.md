@@ -248,6 +248,9 @@ also replace today's wage with a larger withdrawal.
   simultaneous two-central case covers only simple stops. Use the
   [tactical comparison](ai/src/corp/horizon/central.rs) when the
   joint forecast cannot price a reply.
+  Two passable layers can together protect a funded score. Before
+  qualifying that room, consider the crossing if the Runner pays only
+  for mandatory stops and the chance of drawing a cheaper answer.
 * The [Runner](ai/src/runner/alternatives/strategy.rs) reuses prices
   for the rig and up to five held or drawable tools. Compare the
   [ordered attacks](ai/src/runner/alternatives/strategy/schedule.rs)
@@ -1074,6 +1077,8 @@ funded score with the earliest affordable contest, including the needed
 clicks, grip and time to clear a dangerous tag. Hard uses this comparison
 on discretionary central runs, certain exits after a reveal, break
 subsets, trash payments, bids and the Corp's choice to rez elsewhere.
+Reconsider a clean stop on the last layer revealed after the chance
+to jack out. Count the other contests *before* committing the payment.
 The Corp considers the Runner saving their money by retreating. Use
 still-located public reveals for a specific card in the other hand.
 A projected random loss invalidates that certainty. An advanced unknown single root is weighted

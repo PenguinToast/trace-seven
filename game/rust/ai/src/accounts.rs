@@ -97,6 +97,16 @@ impl Seat<'_> {
         (due - paid, used + paid)
     }
 
+    /// Without a record of an earlier projected purchase, reserve
+    /// all its potential sponsor payments against the next one.
+    pub(crate) fn uncommitted_install(&self, id: PrintId, fee: i64) -> i64 {
+        if self.projected_install.is_none() {
+            self.install_payment(id, fee, None, 0).0
+        } else {
+            fee.max(0)
+        }
+    }
+
     /// Dedicated installation balances cannot also pay for the approach.
     /// The sponsor may fund a purchase only when its printed restriction
     /// allows this equipment. Exclude the source retired to pay for it.

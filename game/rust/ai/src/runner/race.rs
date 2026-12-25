@@ -165,13 +165,7 @@ impl Seat<'_> {
                     .is_some()
                 {
                     let fee = i64::from(id.card().cost.unwrap_or_default());
-                    // A preceding install may have exhausted the same
-                    // sponsor. Do not reuse it without a spend ledger.
-                    let price = if self.projected_install.is_none() {
-                        self.install_payment(id, fee, None, 0).0
-                    } else {
-                        fee
-                    };
+                    let price = self.uncommitted_install(id, fee);
                     lines.push((pass, 1, price));
                 }
             }

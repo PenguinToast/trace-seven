@@ -7,6 +7,44 @@ use super::{
 use trace7_rules::Side::Corp;
 
 #[test]
+fn a_revealed_clean_stop_can_preserve_a_second_contest() {
+    for cash in [4, 5] {
+        let mut p = listed_position(
+            json!({
+                "clicks":2,"rig":["corroder"],
+                "runner":{"credits":cash,"hand":["easy_mark","sure_gamble"]},
+                "corp":{"credits":8,"hand":[],"deck":["project_atlas","hedge_fund","hedge_fund","hedge_fund"]},
+                "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":false}]},
+                    {"id":"remote1","root":[{"id":"napd_contract","counters":{"advancement":1}}]}]
+            }),
+            &[
+                ("ice_wall", 1),
+                ("project_atlas", 1),
+                ("napd_contract", 1),
+                ("hedge_fund", 3),
+            ],
+        );
+        p.game.corp.deck.truncate(4);
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.apply(Action::Run("rd".into()));
+        for _ in 0..12 {
+            if p.game.side == Corp && p.observe().offers.iter().any(|a| a.kind == "rez") {
+                p.choose(|a| a.kind == "rez");
+                break;
+            }
+            p.pass();
+        }
+        settle(&mut p);
+        assert!(p.game.server("rd").unwrap().ice[0].rezzed);
+        assert_eq!(p.game.runner.credits, 4);
+        assert_eq!(p.game.runner.points, if cash == 4 { 0 } else { 2 });
+        assert_eq!(p.step().server.as_deref(), Some("remote1"));
+        settle(&mut p);
+        assert_eq!(p.game.runner.points, if cash == 4 { 2 } else { 4 });
+    }
+}
+
+#[test]
 fn a_toll_saves_the_last_card_unless_it_would_cost_the_steal() {
     for (cash, agenda, retained) in [
         (16, "napd_contract", 1),

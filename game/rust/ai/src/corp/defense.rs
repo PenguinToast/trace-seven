@@ -1365,12 +1365,14 @@ impl Seat<'_> {
             // A passable layer can protect a score by making the
             // combined route and theft unaffordable. Keep the action
             // only if staging the actual agenda below confirms it.
-            let guarded = self.scoring_guard(site, route, bank - surcharge);
-            if !guarded.stop && guarded.toll <= route.toll {
-                return None;
-            }
-            guarded
+            self.scoring_guard(site, route, bank - surcharge)
         };
+        // A passable layer can also close a route without a root
+        // upgrade. Require an imminent scoring plan on this budget.
+        let toll_only = !after.stop && after.toll <= route.toll;
+        if toll_only && (!self.shared_hard_policy() || self.clicks < 2 || route.toll == 0) {
+            return None;
+        }
         // Buying a room for next turn gives the Runner a whole turn
         // against the current centrals and a hand with one fewer blank.
         // Reserve the bonus for a first room. A vacant guarded room can
@@ -1408,6 +1410,15 @@ impl Seat<'_> {
         let mut delayed: Option<f64> = None;
         for p in self.hand.iter().filter(agenda) {
             let face = printed(p)?;
+            // A Runner can accept harm instead of paying to break
+            // every row, or find a cheaper answer before we score.
+            if toll_only
+                && (self.can_contest(site, p.id?, after.mandatory_cost())
+                    || self.reveal_risk(site, Layer::Outside(ice), bank - surcharge, 0, p)
+                        >= 1. / 3.)
+            {
+                continue;
+            }
             if !tomorrow && let Some(value) = probe.prepare_scoring_room(site, ice, p, after) {
                 delayed = Some(delayed.unwrap_or(0.).max(value as f64 / 10.));
             }
