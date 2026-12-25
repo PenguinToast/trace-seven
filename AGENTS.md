@@ -1,5 +1,7 @@
 Work on the game in `game/`. Keep the project documentation current, run the relevant checks, and commit completed changes. Only add tests for meaningful business logic. Leave saves, secrets and generated builds out of Git.
 
+When mise is available, use `mise exec --` for Rust builds and commands that launch Cargo, including `./play`. This selects the [project toolchain and shared Kache store](game/rust/README.md#rust-builds-across-worktrees) even in shells opened before the setup changed. Keep Cargo targets separate per worktree.
+
 Choose tests by the behavior this task changes, even in a shared file or a dirty checkout. Start with the affected test files. Add a suite or integration check only for a specific risk those tests cannot cover. Explain the risk before expanding scope. Reserve full builds and test runs for release validation, broad changes that require them, or an explicit request. Leave CI and release checks intact.
 
 For AI decisions and card hints, run the relevant AI scenarios and the deck comparisons needed to evaluate the change. Add a focused replay or browser parity check only if the change affects saved data or browser-specific behavior. A local server refresh alone does not call for a full build, database tests, a ruling audit or UI checks.

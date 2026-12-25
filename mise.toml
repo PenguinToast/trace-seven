@@ -1,0 +1,12 @@
+[tools]
+# Put Kache ahead of older binaries installed in Cargo's bin directory.
+"github:kunobi-ninja/kache" = "2.5.1"
+rust = "1.100.1"
+
+[env]
+RUSTC_WRAPPER = { value = "{{ tools['github:kunobi-ninja/kache'].path }}/kache{% if os() == 'windows' %}.exe{% endif %}", tools = true }
+KACHE_CONFIG = "{{ config_root }}/game/rust/kache.toml"
+# The per-user macOS temporary directory is writable from sandboxed worktrees.
+KACHE_CACHE_DIR = "{% if os() == 'macos' and env.TMPDIR is defined %}{{ env.TMPDIR | trim_end_matches(pat='/') }}{% else %}{{ xdg_cache_home }}{% endif %}/trace7-kache-v2"
+# Run data generators in their own checkout. Only reuse their compiled binaries.
+KACHE_BUILD_SCRIPT_CACHE = "0"

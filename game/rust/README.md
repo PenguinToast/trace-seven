@@ -44,6 +44,35 @@ incremental build with notification support. The production image enables
 metrics as well. Dependencies and the game compile separately. The standard
 development profile omits debug information for third-party dependencies.
 
+## Rust builds across worktrees
+
+The [mise configuration](../../mise.toml) pins Rust and Kache for local
+development. In a fresh worktree, review the configuration and [lockfile](../../mise.lock),
+then run these commands from the repository root.
+
+```sh
+mise trust mise.toml
+mise install --locked
+mise exec -- kache doctor --probe
+```
+
+An activated mise shell picks up the tools on entering the project. In an
+agent or an existing shell, prefix the whole command with `mise exec --`,
+including scripts that spawn Cargo. For example, use `mise exec -- ./play`
+at the root or `mise exec -- cargo test --locked -p trace7-formats --test admission`
+in `game/rust/`. Check reuse with `mise exec -- kache stats`. For a comparison
+with plain Cargo, run `mise exec -- env RUSTC_WRAPPER= cargo …` with a fresh
+target directory.
+
+Keep `game/rust/target` private to each worktree. The [local cache](kache.toml)
+shares compiled outputs and coordinates matching builds. Kache can seed
+private incremental state for later edits. Build scripts run locally so
+generated card data comes from the current checkout. On macOS the store
+lives in the user's temporary directory so sandboxed agents can share it.
+The OS can reclaim it. The 4 GiB budget applies to the store only. Kache
+can evict cache entries below 18 GiB free and leaves worktree cleanup to
+the owner.
+
 ## Building a native image
 
 From the repository root with the media inputs available, use BuildKit to
