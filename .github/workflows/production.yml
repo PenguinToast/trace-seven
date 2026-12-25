@@ -73,8 +73,14 @@ jobs:
       digest: ${{ steps.publish.outputs.digest }}
       media_artifact: ${{ steps.media-handoff.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
+      # A stuck TLS handshake can consume minutes before Git's fetch
+      # retries start. Bound the first attempt and retry the same checkout.
+      - name: Check out release sources
+        id: sources
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &release-sources
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -89,11 +95,19 @@ jobs:
             /library/raw/netrunnerdb-cards.json
             /library/raw/netrunnerdb-rulings.json
             /reference/rulings-index.json
+      - name: Retry release checkout
+        if: steps.sources.outcome == 'failure'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        timeout-minutes: 3
+        with: *release-sources
 
       - name: Check append-only release notes
         env:
           GH_RELEASE_SOURCE_TOKEN: ${{ github.token }}
-        run: python3 -B game/deploy/check_release_notes.py
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B game/deploy/check_release_notes.py
 
       - name: Restore verified media for this commit
         env:

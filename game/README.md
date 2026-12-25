@@ -431,7 +431,13 @@ The protected `pin-release` job runs alongside media retention. It checks the au
 
 ### Building and running the production image
 
-Each build job gets a fresh sparse checkout and Docker daemon. CI fetches the commit history and explicitly requests each historical version of the release notes by its Git object ID. This keeps the append-only check independent of which files the checkout already has.
+Each build job gets a fresh sparse checkout and Docker daemon. The release
+job allows one minute for checkout, then retries once with a three-minute
+limit if the first attempt fails or stalls. It checks the resulting commit
+against the workflow SHA before running repository code. CI fetches the
+commit history and explicitly requests each historical version of the
+release notes by its Git object ID. This keeps the append-only check
+independent of which files the checkout already has.
 
 The Docker build includes only the benchmark helpers and fixtures imported by the AI tests and log audit. Run `npm run check` in a full checkout to also type-check the standalone benchmarks in [tsconfig.json](tsconfig.json). The production image excludes the benchmark directory.
 
