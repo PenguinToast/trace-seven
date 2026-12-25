@@ -1,5 +1,30 @@
 use super::*;
 
+#[test]
+fn preserve_the_buy_in_for_a_transaction_when_both_plays_fit() {
+    for (cash, clicks) in [(4, 3), (5, 2)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":clicks,"rig":["grimoire"],
+                "runner":{"credits":cash,"hand":["sure_gamble","parasite","corroder"]},
+                "corp":{"credits":5,"hand":["hedge_fund"]},
+                "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+            }),
+            &[("ice_wall", 2), ("hedge_fund", 3), ("project_atlas", 3)],
+        );
+        if cash == 4 {
+            assert_eq!(p.step().kind, "credit");
+            settle(&mut p);
+        }
+        assert_eq!(p.step().id, id("sure_gamble").ok());
+        settle(&mut p);
+        assert_eq!(p.step().id, id("parasite").ok());
+        settle(&mut p);
+        assert_eq!(p.game.runner.credits, 7);
+        assert!(p.game.server("rd").unwrap().ice.is_empty());
+    }
+}
+
 // tests/ai/bioroidFunding.test.ts
 #[test]
 fn reserve_run_credits_for_inner_ice_but_stop_a_funded_bioroid_install() {

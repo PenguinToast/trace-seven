@@ -2,6 +2,7 @@
 //! The bid already prices the chosen objective. Compare what remains
 //! possible in the other rooms and whether there is a surviving reply.
 mod continuation;
+mod financing;
 mod strategy;
 use super::*;
 use crate::plans::Value;
@@ -42,6 +43,17 @@ impl Seat<'_> {
         site: Option<&str>,
         uses_bid: bool,
     ) -> Value {
+        self.after_prefix(index, baseline, site, uses_bid, None)
+    }
+
+    fn after_prefix(
+        &self,
+        index: usize,
+        baseline: f64,
+        site: Option<&str>,
+        uses_bid: bool,
+        payment: Option<(&str, &crate::plans::budget::Budget)>,
+    ) -> Value {
         let a = &self.view.offers[index];
         let value = Value::new(baseline);
         if a.early_answer || a.secondary || a.play_warning {
@@ -57,6 +69,12 @@ impl Seat<'_> {
             a.kind == "ability" && a.direct_ability().is_some_and(draw_priority::filters_draw);
         let mut draw_charge = false;
         let mut drawn = 0;
+        if let Some((card, bank)) = payment {
+            consumed.push(card);
+            after.cash = bank.cash;
+            after.clicks = bank.clicks;
+            after.grip -= 1;
+        }
         after.clicks -= action_clicks(a);
         if a.kind == "play" {
             consumed.extend(a.card.as_deref());

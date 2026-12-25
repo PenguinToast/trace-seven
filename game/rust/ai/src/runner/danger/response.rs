@@ -451,10 +451,91 @@ impl Seat<'_> {
         {
             return false;
         }
-        let cash = self.view.corp.credits + self.start_income();
+        self.next_tag_kill(grip, tags, self.view.corp.credits)
+    }
+
+    /// Only money left after resolving the threat can buy the reply.
+    /// Budget the actual operation clicks, public automatic income
+    /// and a known transaction. For the Runner a title located deeper
+    /// in R&D cannot also be in HQ after the mandatory draw.
+    fn next_tag_kill(&self, grip: i64, tags: i64, cash: i64) -> bool {
         self.payable_tag_kill(grip, tags, |id, fee| {
             let spare = 3 - i64::from(trace7_rules::printed_play_clicks(id));
-            spare >= 0 && fee <= cash + spare
+            spare >= 0
+                && (self.corp() || self.incoming_copies(id) > 0)
+                && fee <= self.corp_reply_at(cash, 3, 1).bank(spare)
+        })
+    }
+
+    /// Delay a nonwinning, last-click check of an unknown remote when
+    /// one paid trap and one plausible, funded operation can flatline.
+    /// Earlier clicks leave a chance to clear the tag or rebuild grip.
+    pub(super) fn trap_tag_reply(&self, site: &Server, grip: i64, bank: i64) -> bool {
+        let [root] = site.root.as_slice() else {
+            return false;
+        };
+        let Some(list) = self.opponent else {
+            return false;
+        };
+        let known = &self.memory.knowledge;
+        let v = self.view;
+        let r = &v.runner;
+        if root.counters.advancement > 0
+            || root.suppressed
+            || root.print().is_some()
+            || known.known_root(&root.uid).is_some()
+            || v.corp.deck == 0
+            || r.tagged()
+        {
+            return false;
+        }
+        let possible = |id| known.unlocated(list, id).unwrap_or_default() > 0;
+        // No location is inferred. Preserve the chance to finish now
+        // and any public response that could avoid the tag entirely.
+        if list.keys().any(|&id| {
+            crate::prizes::prize(id, false).is_some_and(|n| near_win(r, n as i64)) && possible(id)
+        }) || r
+            .active_identity
+            .into_iter()
+            .chain(self.rig().filter(|p| !p.suppressed).filter_map(|p| p.id))
+            .filter_map(definition)
+            .any(|d| {
+                d.triggers
+                    .iter()
+                    .any(|t| t.on == trace7_rules::cards::Event::BeforeTag)
+                    || d.modifiers.contains(&Modifier::PreventFirstTagEachRun)
+                    || d.modifiers.contains(&Modifier::PreventTagsOnOwnRun)
+            })
+        {
+            return false;
+        }
+        list.keys().any(|&id| {
+            if id.card().kind != Kind::Asset {
+                return false;
+            }
+            let Some(d) = definition(id) else {
+                return false;
+            };
+            let Some(tags) = d.access_tags() else {
+                return false;
+            };
+            let Some(hit) = d.ambush(AccessSite::Installed) else {
+                return false;
+            };
+            if tags.tags == 0 || tags.credits != hit.cost || !possible(id) {
+                return false;
+            }
+            let Some(raw) = hit.affordable_damage(bank, 0) else {
+                return false;
+            };
+            let left = grip - (raw - self.access_shield(hit.kind(), raw)).max(0);
+            // Immediate losses already have an access decision.
+            left >= 0
+                && self.next_tag_kill(
+                    left.min(r.limit),
+                    i64::from(tags.tags),
+                    bank - i64::from(hit.cost),
+                )
         })
     }
 

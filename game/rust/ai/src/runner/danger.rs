@@ -346,11 +346,13 @@ impl Seat<'_> {
     /// activated threat. Leave urgent scoring contests to the race policy.
     pub(super) fn ambush_reply(&self, site: &Server, grip: i64, clicks: i64, bank: i64) -> bool {
         let r = &self.view.runner;
-        if !site.id.starts_with("remote")
-            || near_win(&self.view.corp, 3)
-            || near_win(r, 3)
-            || self.flatline_blocked()
-        {
+        if !site.id.starts_with("remote") || self.flatline_blocked() {
+            return false;
+        }
+        if clicks == 0 && !self.corp_match_point() && self.trap_tag_reply(site, grip, bank) {
+            return true;
+        }
+        if near_win(r, 3) || near_win(&self.view.corp, 3) {
             return false;
         }
         self.view

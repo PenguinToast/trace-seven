@@ -127,17 +127,19 @@ impl Access {
     /// One payment queues both effects. Avoiding the tag does not
     /// cancel the hit, and preventing the hit does not undo the tag.
     fn tagged_hit(self) -> Option<(TagOffer, ScaledDamage)> {
-        let Self::Paid {
-            credits,
-            steps: [Effect::Tag(tags), Effect::Damage(kind, amount)],
-        } = self
-        else {
+        let Self::Paid { credits, steps } = self else {
             return None;
         };
-        let tags = u8::try_from(*tags).ok()?;
+        let (tags, kind, amount) = match steps {
+            [Effect::TagThenNet { tags, net }] => (*tags, Damage::Net, (*net).into()),
+            [Effect::Tag(tags), Effect::Damage(kind, amount)] => {
+                (u8::try_from(*tags).ok()?, *kind, *amount)
+            }
+            _ => return None,
+        };
         Some((
             TagOffer { credits, tags },
-            ScaledDamage::advanced(*kind, *amount, 0),
+            ScaledDamage::advanced(kind, amount, 0),
         ))
     }
 
@@ -267,13 +269,6 @@ impl Definition {
                     Body::Callback(TriggerCallback::Access(Access::Damage { credits, hit })) => {
                         (credits, hit)
                     }
-                    Body::Callback(TriggerCallback::Access(Access::Paid {
-                        credits,
-                        steps: [Effect::TagThenNet { net, .. }],
-                    })) => (
-                        credits,
-                        ScaledDamage::advanced(Damage::Net, (*net).into(), 0),
-                    ),
                     Body::Callback(TriggerCallback::Access(access)) => {
                         let (tag, hit) = access.tagged_hit()?;
                         (tag.credits, hit)

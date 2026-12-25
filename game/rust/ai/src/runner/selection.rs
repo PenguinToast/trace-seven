@@ -340,6 +340,9 @@ impl Seat<'_> {
                             }),
                 );
             plans.add(slot, value.immediate(bid(l.choice.index)));
+            if !l.finish && l.uses_bid && site.is_none() {
+                self.finance_install(l.choice.index, l.payoff, &mut attacks);
+            }
         }
         // Setup lines are already priced at arrival, including the
         // resources committed to the attack and the surviving tools.

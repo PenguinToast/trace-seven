@@ -117,6 +117,12 @@ piece when available. An older search that reports only a first click
 enters at the ordinary action's value. It receives no priority over
 another search by virtue of being called earlier. Equivalent means of
 paying for an action preserve its destination.
+If a discretionary installation would consume the buy-in for a held
+transaction, [compare both orders](ai/src/runner/alternatives/financing.rs).
+The financing prefix allows one wage and a known, unconditional payout.
+The ordinary installation forecast then uses the money, actions and
+surviving hand after paying for both cards. Decline a delayed purchase
+when it forfeits a more urgent contest. Only the first click is committed.
 [Prepared attacks](ai/src/runner/preparation.rs) can return up to
 eight distinct first steps. Quote the arrival after paying for setup
 and passage, and reprice the other contests from there. Compare
@@ -1069,6 +1075,16 @@ that opens a known central competes with a paid trash, trace, break or
 sequence of visits. Counts of surviving copies reflect random damage.
 Repeatable income changes how soon the bank recovers. Credible tag and
 net damage replies also change which costs are tolerable.
+
+A [paid tag and hit](cards/src/combat/access.rs) can be a single
+instruction or two steps. Read the same consequences for the Corp's
+payment, the Runner's launch and the last opportunity to leave. For
+an unadvanced unknown singleton, a possible lethal operation after
+the hit can justify checking the room earlier next turn. Test surviving
+grip and tag protection, the Corp's *remaining* bank, known income and
+spare actions. This precaution applies on the last click, when neither
+seat has a plausible one-agenda finish. It checks possibility rather
+than estimating the joint probability of the trap and the operation.
 
 [Contests for staged agendas](ai/src/runner/race.rs) compare positions
 after spending and saving. From the rest of the Runner turn, alternate

@@ -740,6 +740,32 @@ fn a_survivable_remote_ambush_can_leave_too_few_draws_to_cover_a_known_hit() {
 }
 
 #[test]
+fn a_last_click_remote_probe_prices_the_tag_and_hit_on_one_trap() {
+    for trap in ["snare", "byte"] {
+        let mut p = listed_position(
+            json!({"clicks":1,
+                "runner":{"credits":17,"hand":vec!["sure_gamble";6]},
+                "corp":{"credits":9,"hand":["scorched_earth"],"deck":["project_atlas"]},
+                "servers":[{"id":"remote1","root":[{"id":trap,"rezzed":false}]}]}),
+            &[(trap, 1), ("scorched_earth", 1), ("project_atlas", 2)],
+        );
+        p.game.runner.points = p.game.goal - 3;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let site = s.server("remote1");
+        assert!(s.ambush_reply(site, 6, 0, 5));
+        assert!(!s.ambush_reply(site, 6, 0, 4));
+        assert!(!s.ambush_reply(site, 7, 0, 9));
+        assert!(!s.ambush_reply(site, 6, 1, 9));
+        assert!(s.run("remote1", 0) <= 0);
+        p.apply(Action::Run("remote1".into()));
+        settle(&mut p);
+        assert!(p.game.successful.is_empty());
+        assert_eq!(p.game.runner.hand.len(), 6);
+    }
+}
+
+#[test]
 fn access_and_its_possible_response_share_the_corp_bank() {
     let mut p = listed_position(
         json!({"runner":{"credits":4,"hand":vec!["surfer";4],"deck":vec!["sure_gamble";8]},
