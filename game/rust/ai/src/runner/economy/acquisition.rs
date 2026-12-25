@@ -78,6 +78,18 @@ impl Seat<'_> {
         cover / copies.max(1) as f64
     }
 
+    /// Reverse the preparation bought by a draw. Losing surplus
+    /// cards above the discard limit needn't delay the next theft.
+    pub(in crate::runner) fn lost_preparation(&self, grip: i64, hits: i64) -> f64 {
+        let before = grip.min(self.view.runner.limit).max(0);
+        let after = (grip - hits).clamp(0, before);
+        if before == after {
+            return 0.;
+        }
+        self.theft_preparation(after, before) * self.grip_price(after, 1) * BASIC_CREDIT as f64
+            / 10.
+    }
+
     fn purchase_option(&self, after: Wallet, drawn: i64, stack: List, per: f64) -> f64 {
         let r = &self.view.runner;
         let reply = self.turn_end_hit()

@@ -118,3 +118,64 @@ fn a_search_during_a_score_cost_keeps_the_winning_agenda_in_place() {
         assert!(t.game.corp.scored.iter().any(|p| p.uid == prize));
     }
 }
+
+#[test]
+fn keep_the_unique_installed_recycler_when_it_covers_a_winning_archives_theft() {
+    let mut t = Office::standard();
+    let recycler = t.live("spin_doctor", "new");
+    let account = t.live("regolith_mining_license", "new");
+    t.game.piece_mut(account).unwrap().credits = 1;
+    let prize = t.put("azef_protocol", "new");
+    t.game.piece_mut(prize).unwrap().advancement = 3;
+    let exposed = t.copy("off_the_books");
+    t.game.corp.discard.push(exposed);
+    t.game.runner.points = t.game.goal - 2;
+    t.add("sure_gamble");
+    t.add("sure_gamble");
+    t.apply(Action::Score(prize));
+    assert_eq!(t.step().id, id("regolith_mining_license").ok());
+    assert!(t.game.piece(recycler).unwrap().rezzed);
+}
+
+#[test]
+fn sacrifice_a_passable_layer_only_for_a_live_replacement_of_the_offered_cost() {
+    for (print, used) in [
+        ("regolith_mining_license", false),
+        ("anthill_excavation_contract", false),
+        ("regolith_mining_license", true),
+    ] {
+        let mut t = Office::standard();
+        t.identity("ob_superheavy_logistics_extract_export_excel");
+        if used {
+            t.game.corp.identity.used = Some(t.game.serial);
+        }
+        t.own = super::office::pool(&[
+            ("hedge_fund", 8),
+            ("spin_doctor", 1),
+            ("afshar", 1),
+            ("azef_protocol", 1),
+            (print, 1),
+        ]);
+        t.live("afshar", "new");
+        t.live("spin_doctor", "new");
+        let prize = t.put("azef_protocol", "new");
+        t.game.piece_mut(prize).unwrap().advancement = 3;
+        t.game.corp.credits = 2;
+        t.rig("euler");
+        t.add("sure_gamble");
+        t.add("sure_gamble");
+        let replacement = t.top(print);
+        t.apply(Action::Score(prize));
+        if !used && print == "regolith_mining_license" {
+            assert_eq!(t.step().id, id("afshar").ok());
+            assert_eq!(t.step().answer, Some(true));
+            assert_eq!(t.step().id, id(print).ok());
+            t.settle();
+            assert!(t.game.piece(replacement).unwrap().rezzed);
+            assert_eq!(t.game.corp.credits, 2);
+            assert_eq!(t.game.corp.points, 2);
+        } else {
+            assert_eq!(t.step().id, id("spin_doctor").ok());
+        }
+    }
+}

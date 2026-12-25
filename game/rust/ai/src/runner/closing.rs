@@ -1056,15 +1056,14 @@ impl Seat<'_> {
             payable,
             placed_payable: placed(hidden_payable),
             placement,
-            hq_odds: if site.id == "hq" {
-                memory.hq_odds(
+            pile_odds: {
+                let (hq, rd) = memory.central_odds(
                     v,
                     list,
                     slots.saturating_sub(usize::from(placement.is_some())),
                     agendas as f64 - placement.unwrap_or_default(),
-                )
-            } else {
-                1.
+                );
+                if site.id == "hq" { hq } else { rd }
             },
             slots,
             wins,
@@ -1086,7 +1085,7 @@ struct Pool {
     payable: usize,
     placed_payable: Option<f64>,
     placement: Option<f64>,
-    hq_odds: f64,
+    pile_odds: f64,
     slots: usize,
     wins: usize,
     blocks: usize,
@@ -1111,14 +1110,14 @@ impl Pool {
     /// a forced outcome when every unlocated card must be in HQ.
     fn value(&self, pile: Pile, prizes: usize, width: usize, placed: Option<f64>) -> f64 {
         let chance = pile.central_hit(self.slots, prizes, width, placed);
-        let Pile::Hq { size, held } = pile else {
+        if self.pile_odds == 1. || chance == 0. {
             return chance;
+        }
+        let Pile::Hq { size, held } = pile else {
+            let any = pile.central_hit(self.slots, self.agendas, width, self.placement);
+            return chance * crate::knowledge::likelihood(any, self.pile_odds);
         };
-        if self.hq_odds == 1.
-            || self.agendas >= self.slots
-            || self.slots <= size.saturating_sub(held)
-            || chance == 0.
-        {
+        if self.agendas >= self.slots || self.slots <= size.saturating_sub(held) {
             return chance;
         }
         let fresh = if held == 0 || width > held {
@@ -1130,7 +1129,7 @@ impl Pool {
         // is there. Preserve the share that pays or wins at access.
         let any = pile.central_hit(self.slots, self.agendas, width, self.placement);
         let estimate = (any / fresh).min(1.);
-        chance * crate::knowledge::likelihood(estimate, self.hq_odds)
+        chance * crate::knowledge::likelihood(estimate, self.pile_odds)
     }
 }
 

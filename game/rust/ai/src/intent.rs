@@ -112,6 +112,7 @@ pub(crate) enum Payment {
 
 enum Placement {
     Transfer(i64),
+    Mode([Option<trace7_rules::cards::orders::modes::ModeId>; 2]),
     Payment,
     Distribution(i64),
 }
@@ -139,6 +140,7 @@ fn placement(v: &Observation) -> Option<Placement> {
             amount_limit: Some((n, _)),
             ..
         } => Some(Placement::Transfer(i64::from(*n))),
+        Rule::Modes(_) => crate::corp::placement_play(d).map(|p| Placement::Mode(p.modes)),
         Rule::Distribution { total, .. } => Some(Placement::Distribution(i64::from(*total))),
         _ if d.tag_placement().is_some() => Some(Placement::Payment),
         _ => None,
@@ -821,6 +823,17 @@ impl Intent {
                 .iter()
                 .flat_map(|s| &s.root)
                 .find(|p| &p.uid == uid && crate::agenda(*p) && !p.cannot_score)?;
+            if let Placement::Mode(row) = plan {
+                for mode in row.into_iter().flatten() {
+                    if let Some(i) = v
+                        .offers
+                        .iter()
+                        .position(|o| o.mode.as_deref() == Some(mode.name()))
+                    {
+                        return Some(i);
+                    }
+                }
+            }
             if let Placement::Transfer(limit) = plan
                 && v.offers.iter().any(|o| o.pick_purpose == Some("moveFrom"))
             {
@@ -950,6 +963,10 @@ impl Intent {
         // decisions on this physical source. Drop a mismatched choice.
         if matches!(g.want, Want::Advance(_))
             && match placement(v) {
+                Some(Placement::Mode(row)) => row
+                    .into_iter()
+                    .flatten()
+                    .any(|id| a.mode.as_deref() == Some(id.name())),
                 Some(Placement::Payment) => a.amount.is_some(),
                 Some(_) => g.want.matches(v, a) == Some(true),
                 None => false,

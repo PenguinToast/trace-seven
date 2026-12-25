@@ -5,15 +5,18 @@ use super::*;
 impl Knowledge {
     /// `slots` excludes assigned guards, known prints and staged roots.
     /// An ambiguous remote contributes its expected number of copies.
-    pub(crate) fn hq_odds(&self, v: &Observation, list: &List, slots: usize, agendas: f64) -> f64 {
+    /// Return odds for a fresh HQ and R&D card respectively. A change
+    /// to either pile must fit the registered stock across both.
+    pub(crate) fn central_odds(
+        &self,
+        v: &Observation,
+        list: &List,
+        slots: usize,
+        agendas: f64,
+    ) -> (f64, f64) {
         let hand = v.corp.hand_size.saturating_sub(self.known_hq().count());
-        if v.side.is_corp()
-            || hand == 0
-            || slots <= hand
-            || agendas <= 0.
-            || agendas >= slots as f64
-        {
-            return 1.;
+        if v.side.is_corp() || slots <= hand || agendas <= 0. || agendas >= slots as f64 {
+            return (1., 1.);
         }
         let (mut hq, mut rd, mut deep) = (0, 0, 0);
         for site in &v.servers {
@@ -58,44 +61,118 @@ impl Knowledge {
             .identity
             .is_some_and(|id| cards >= usize::from(id.card().min_size));
         let mut read = f64::from(sampled.clamp(-4, 4));
+        let mills = self.unseen_mills();
+        let unseen =
+            (v.corp.deck.max(0) as usize).saturating_sub(self.rd_sample(usize::MAX).count());
+        let discards = self.archive_slots.len().saturating_sub(mills);
         if full && prizes > 0 {
             // R&D and observed mills were not selected out of HQ. When
             // they cannot typically explain the unlocated copies, a
             // defended hand is more likely to be flooded. Unknown
             // Archives slots may be chosen discards, but need not be.
-            let mills = self.unseen_mills();
-            let unseen =
-                (v.corp.deck.max(0) as usize).saturating_sub(self.rd_sample(usize::MAX).count());
             let expected = (hand + unseen + mills) as f64 * prizes as f64 / cards as f64;
-            let discards = self.archive_slots.len().saturating_sub(mills).min(4);
             // Long agendas stay in hand for setup. A Corp converting
             // them into points is less likely to retain the whole surplus.
             read += f64::from(defense)
                 + (agendas - expected).clamp(-3., 3.)
-                + 0.5 * discards as f64
+                + 0.5 * discards.min(4) as f64
                 + slow as f64 / prizes as f64
                 - 0.5 * v.corp.points.clamp(0, 4) as f64;
         } else if installed {
             // A partial profile gives no starting density.
             read += f64::from(defense);
         }
-        // These are weak, correlated clues. Cap the odds, and never
-        // assign HQ more agendas (or misses) than remain in the pool.
-        let mut odds = (0.25 * read).clamp(-2., 2.).exp();
-        let misses = slots as f64 - agendas;
-        let hand = hand as f64;
-        if agendas < hand {
-            odds = odds.min(misses / (hand - agendas));
+        // Defense, recent samples and retention are correlated, weak
+        // clues. Limit the shift from the remaining agenda density.
+        let odds = (0.25 * read).clamp(-2., 2.).exp();
+        let (hq, outside) = apportion(slots, hand, agendas, odds);
+        let rest = slots - hand;
+        let chosen = discards.min(rest.saturating_sub(unseen + mills));
+        if !full || chosen == 0 {
+            return (hq, outside);
         }
-        if misses < hand {
-            odds = odds.max((hand - misses) / agendas);
-        }
-        odds
+        let p = agendas / slots as f64;
+        let left = rest as f64 * p * likelihood(p, outside);
+        (hq, outside * deck_odds(rest, chosen, left))
     }
 }
 
-/// Multiplying *all* eligible subsets by this factor changes the hand
-/// density without privileging a particular print or a known location.
+/// Multiplying all eligible subsets by this factor shifts the chance
+/// of an agenda without privileging one title over another.
 pub(crate) fn likelihood(probability: f64, odds: f64) -> f64 {
     1. / ((1. - probability) / odds + probability)
+}
+
+/// Infer HQ from the unsorted stock, then allocate the rest elsewhere.
+/// A small residual pile can imply an implausibly large opposite shift.
+/// Bound it by the same evidence and return the excess to HQ.
+fn apportion(slots: usize, hand: usize, agendas: f64, odds: f64) -> (f64, f64) {
+    if odds == 1. || hand == 0 {
+        return (1., 1.);
+    }
+    let p = agendas / slots as f64;
+    let outside = (slots - hand) as f64;
+    let relative = |q: f64| q * (1. - p) / (p * (1. - q));
+    let hq = p * likelihood(p, odds);
+    let rd = (agendas - hand as f64 * hq) / outside;
+    let bound = p * likelihood(p, odds.recip());
+    if odds > 1. && rd < bound || odds < 1. && rd > bound {
+        let hq = (agendas - bound * outside) / hand as f64;
+        (relative(hq), odds.recip())
+    } else {
+        (odds, relative(rd))
+    }
+}
+
+/// A chosen discard is less likely to hold an agenda than an unknown
+/// draw or mill. Keep a nonzero chance for deliberate burials. Solve
+/// for the odds multiplier on deck slots that conserves the expected
+/// stock when discards have one third of those odds.
+fn deck_odds(slots: usize, chosen: usize, agendas: f64) -> f64 {
+    let discount = 1. / 3.;
+    let misses = slots as f64 - agendas;
+    // If x is the new odds of an agenda in the deck, the expected
+    // stock is (slots - chosen)*x/(1+x) + chosen*x/(3+x).
+    let b = (slots - chosen) as f64 + chosen as f64 * discount - agendas * (1. + discount);
+    let d = (b * b + 4. * discount * agendas * misses).sqrt();
+    // Equivalent roots, avoiding subtraction of nearby values.
+    if b >= 0. {
+        2. * misses / (d + b)
+    } else {
+        (d - b) / (2. * discount * agendas)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guarded_hands_and_chosen_discards_share_one_hidden_inventory() {
+        // A staged card contributes a fraction until it is identified.
+        for (slots, hand, prizes, discards) in [
+            (40, 4, 9., 3),
+            (9, 5, 6.2, 2),
+            (6, 5, 1., 0),
+            (12, 0, 3., 4),
+        ] {
+            for read in [0.15, 1., 7.] {
+                let p = prizes / slots as f64;
+                let mass = |count: usize, factor| count as f64 * p * likelihood(p, factor);
+                let (hq, outside) = apportion(slots, hand, prizes, read);
+                let rest = slots - hand;
+                let deck = outside * deck_odds(rest, discards, mass(rest, outside));
+                let total =
+                    mass(hand, hq) + mass(rest - discards, deck) + mass(discards, deck / 3.);
+                assert!((total - prizes).abs() < 1e-9);
+                assert!(deck > 0. && deck.is_finite());
+                if discards > 0 {
+                    assert!(deck > outside);
+                }
+                if hand > 0 && read > 1. {
+                    assert!(hq > 1. && outside < 1.);
+                }
+            }
+        }
+    }
 }

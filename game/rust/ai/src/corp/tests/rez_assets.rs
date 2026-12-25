@@ -635,3 +635,113 @@ fn income_from_the_score_can_leave_the_transaction_affordable() {
     assert_eq!(t.game.corp.points, 2);
     assert!(t.game.corp.credits >= 11);
 }
+
+#[test]
+fn modal_advance_finances_the_finish_on_the_selected_copy() {
+    let mut t = Office::standard();
+    let bait = t.put("hostile_takeover", "new");
+    let target = t.put("project_vitruvius", "new");
+    let op = t.add("key_performance_indicators");
+    let ice = t.add("palisade");
+    t.game.corp.points = t.game.goal - 2;
+    t.game.corp.clicks = 3;
+    t.game.corp.credits = 1;
+    assert_eq!(t.act().card, t.handle(op));
+    assert_eq!(t.game.corp.credits, 2);
+    assert_eq!(t.piece(bait).advancement, 0);
+    assert_eq!(t.piece(target).advancement, 1);
+    assert!(t.in_hq(ice));
+    t.turn(2);
+    assert!(t.scored(target));
+    assert_eq!(t.game.winner, Some(Corp));
+}
+
+#[test]
+fn modal_advance_splits_a_batch_across_distinct_targets() {
+    for print in ["business_as_usual", "shipment_from_kaguya"] {
+        let mut t = Office::standard();
+        let other = t.put("offworld_office", "new");
+        let target = t.put("offworld_office", "new");
+        t.game.piece_mut(target).unwrap().advancement = 2;
+        let op = t.add(print);
+        t.game.corp.credits = 0;
+        t.game.corp.clicks = 1;
+        let v = t.observe();
+        assert!(
+            crate::Seat::new(&v, &t.memory, t.context())
+                .fast_score()
+                .is_none()
+        );
+        t.game.piece_mut(target).unwrap().advancement += 1;
+        assert_eq!(t.act().card, t.handle(op));
+        assert_eq!(t.piece(target).advancement, 4);
+        assert_eq!(t.piece(other).advancement, 1);
+        t.turn(0);
+        assert!(t.scored(target));
+    }
+}
+
+#[test]
+fn modal_advance_does_not_also_collect_a_paid_advance_reward() {
+    let mut t = Office::standard();
+    let target = t.put("oaktown_renovation", "new");
+    let p = t.game.piece_mut(target).unwrap();
+    p.faceup = true;
+    p.advancement = 3;
+    let op = t.add("key_performance_indicators");
+    t.game.corp.credits = 1;
+    t.turn(1);
+    assert!(t.scored(target));
+    assert!(t.in_hq(op));
+    assert_eq!(t.game.corp.credits, 2);
+}
+
+#[test]
+fn modal_advance_can_open_a_grid_after_installing_the_agenda() {
+    let mut t = Office::standard();
+    let grid = t.put("sansan_city_grid", "new");
+    let target = t.add("hostile_takeover");
+    let op = t.add("key_performance_indicators");
+    t.game.corp.points = t.game.goal - 1;
+    t.game.corp.clicks = 2;
+    t.game.corp.credits = 4;
+    let v = t.observe();
+    assert!(
+        crate::Seat::new(&v, &t.memory, t.context())
+            .fast_score()
+            .is_none()
+    );
+    t.game.corp.credits = 5;
+    assert_eq!(t.pick().card, t.handle(target));
+    t.act();
+    assert_eq!(t.site(target), t.site(grid));
+    assert_eq!(t.act().card, t.handle(op));
+    for _ in 0..3 {
+        if t.game.winner.is_none() {
+            t.act();
+        }
+    }
+    assert!(t.piece(grid).rezzed);
+    assert!(t.scored(target));
+    assert_eq!(t.game.winner, Some(Corp));
+}
+
+#[test]
+fn modal_income_is_worth_spending_now_if_it_funds_the_reply() {
+    for spare in [false, true] {
+        let mut t = Office::standard();
+        let wall = t.put("palisade", "hq");
+        t.live("palisade", "rd");
+        let target = t.put("project_vitruvius", "new");
+        t.game.piece_mut(target).unwrap().advancement = 2;
+        t.add("project_beale");
+        let op = t.add("key_performance_indicators");
+        t.game.runner.points = t.game.goal - 2;
+        let price = t.piece(wall).id.card().cost.unwrap();
+        t.game.corp.credits = price + i16::from(spare);
+        t.turn(1);
+        assert!(t.scored(target));
+        assert_eq!(t.in_hq(op), spare);
+        assert!(t.game.corp.credits >= price);
+    }
+}

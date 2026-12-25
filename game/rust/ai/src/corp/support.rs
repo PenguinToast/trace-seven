@@ -1,29 +1,90 @@
 //! Corp support cards whose value depends on the next use of a server,
 //! the cards left in Archives, or the Runner's visible scoring locks.
 use super::*;
+use crate::income::credit_mode;
 use trace7_rules::cards::{CorpEffect, Event, ability::Cost, effects};
 
-/// A two-benefit operation can pay for itself while installing the
-/// same ice. The menu supplies both mode identities and the payout.
-fn ice_and_income(d: &Definition) -> Option<(&'static str, &'static str, i64)> {
-    use trace7_rules::cards::{
-        Orders,
-        orders::{
-            Filter, InstallPrice, Rule,
-            modes::{Benefit, Count},
-        },
-    };
+use trace7_rules::cards::orders::{
+    Batch, Orders, Rule,
+    modes::{Benefit, Count, Menu, ModeId, Target},
+};
+
+fn operation_menu(d: &Definition) -> Option<&Menu> {
     let Rule::Modes(menu) = d.order_rule? else {
         return None;
     };
+    (d.triggers.is_empty()
+        && d.pay_extra.is_empty()
+        && matches!(d.play, [Effect::Corp(CorpEffect::Orders(Orders::Modes(_)))]))
+    .then_some(menu)
+}
+
+pub(crate) struct PlacementPlay {
+    /// Cash first, then placement. A direct batch needs no mode pick.
+    pub modes: [Option<ModeId>; 2],
+    pub(crate) amount: i64,
+    pub(crate) income: i64,
+}
+
+pub(crate) fn placement_play(d: &Definition) -> Option<PlacementPlay> {
+    // Batch recipients must be distinct. Only price this agenda's share.
+    let share = |effect| match effect {
+        Effect::Corp(CorpEffect::Batch(Batch::Advance { max: 1.., each, .. })) => {
+            Some(i64::from(each))
+        }
+        _ => None,
+    };
+    if let [instruction] = d.play
+        && let Some(amount) = share(*instruction)
+        && d.triggers.is_empty()
+        && d.pay_extra.is_empty()
+    {
+        return Some(PlacementPlay {
+            amount,
+            income: 0,
+            modes: [None; 2],
+        });
+    }
+    let menu = operation_menu(d)?;
+    let (advance, amount) = menu.rows.iter().find_map(|(mode, benefit)| {
+        let amount = match benefit {
+            Benefit::Advance(_) => 1,
+            Benefit::Targeted {
+                requires: Target::Advanceable,
+                effect,
+                ..
+            } => share(*effect)?,
+            _ => return None,
+        };
+        Some((*mode, amount))
+    })?;
+    // With an optional second benefit, price only the guaranteed counter.
+    let (credit, income) = match menu.count {
+        Count::TwoDifferent => {
+            let (id, amount) = credit_mode(menu).filter(|&(_, n)| n > 0)?;
+            (Some(id), amount)
+        }
+        Count::One(_) | Count::SecondAtThreat(_) => (None, 0),
+        _ => return None,
+    };
+    Some(PlacementPlay {
+        amount,
+        income,
+        modes: [credit, Some(advance)],
+    })
+}
+
+/// A two-benefit operation can pay for itself while installing the
+/// same ice. The menu supplies both mode identities and the payout.
+fn ice_and_income(d: &Definition) -> Option<(ModeId, ModeId, i64)> {
+    use trace7_rules::cards::orders::{Filter, InstallPrice};
+    let menu = operation_menu(d)?;
     let spec = menu.install?;
     if !matches!(menu.count, Count::TwoDifferent)
         || !matches!(spec.price, InstallPrice::Free)
         || !matches!(spec.filter, Filter::Ice)
         || spec.remote
         || spec.unprotected
-        || !d.triggers.is_empty()
-        || !matches!(d.play, [Effect::Corp(CorpEffect::Orders(Orders::Modes(_)))])
     {
         return None;
     }
@@ -31,11 +92,8 @@ fn ice_and_income(d: &Definition) -> Option<(&'static str, &'static str, i64)> {
         .rows
         .iter()
         .find(|(_, b)| matches!(b, Benefit::Install { .. }))?;
-    let (gain, cash) = menu.rows.iter().find_map(|(id, b)| match b {
-        Benefit::Credits(n) => Some((id, *n)),
-        _ => None,
-    })?;
-    Some((install.name(), gain.name(), i64::from(cash)))
+    let (gain, cash) = credit_mode(menu)?;
+    Some((*install, gain, cash))
 }
 
 impl Seat<'_> {
@@ -51,9 +109,9 @@ impl Seat<'_> {
                 .any(|p| p.kind == Kind::Ice)
         {
             // Take cash first so the installation sees the new reserve.
-            return Some(if mode == gain {
+            return Some(if mode == gain.name() {
                 120
-            } else if mode == install {
+            } else if mode == install.name() {
                 115
             } else {
                 0

@@ -101,6 +101,7 @@ pub(super) fn placement(action: &Offer) -> bool {
             )
             || placement_count(d.play, true).is_some()
             || free_placement(d).is_some()
+            || placement_play(d).is_some()
             || d.abilities
                 .iter()
                 .any(|a| placement_count(a.effects(), true).is_some())
@@ -146,6 +147,7 @@ pub(crate) fn discount(card: &Seen) -> i64 {
 enum Move {
     Advance(Option<fn(usize) -> i16>),
     Place(i64),
+    FundedPlacement(i64, i64),
     Expend(i64),
     TrashHq {
         amount: i64,
@@ -484,6 +486,14 @@ impl Search<'_, '_, '_> {
                 Move::Cash(gain) => {
                     next.credits += gain;
                     0
+                }
+                Move::FundedPlacement(n, gain) if state.installed => {
+                    // The alternative keeps a card that can earn this
+                    // net income later. Debit that option in quality,
+                    // but carry the full actual bank into the reply.
+                    next.spent += (gain - price).max(0);
+                    next.credits += gain;
+                    n
                 }
                 Move::Place(n) | Move::Expend(n) if state.installed => n,
                 Move::TrashHq { amount, minimum } if state.installed && next.hq >= minimum => {
@@ -1142,6 +1152,11 @@ impl Seat<'_> {
                 } else {
                     Move::Place(n)
                 }
+            } else if self.shared_hard_policy()
+                && can_advance
+                && let Some(mode) = placement_play(d)
+            {
+                Move::FundedPlacement(mode.amount, mode.income)
             } else if remotes::placement(d) {
                 let occupied = self.protected_rooms() + usize::from(extra_protected);
                 let fills = installing && !site.ice.is_empty() && site.root.is_empty();
@@ -1545,6 +1560,7 @@ impl Seat<'_> {
                 Move::Tag(n) => s.copies * n,
                 Move::Recycle(n)
                 | Move::Place(n)
+                | Move::FundedPlacement(n, _)
                 | Move::Expend(n)
                 | Move::TrashHq { amount: n, .. }
                 | Move::DoublePlacement { amount: n, .. }

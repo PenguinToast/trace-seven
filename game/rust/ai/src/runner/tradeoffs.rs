@@ -28,6 +28,7 @@ impl Purchase {
 pub(crate) struct Options {
     purchases: Vec<Purchase>,
     reserve: i64,
+    target: i64,
     repeatable: bool,
     debits: Vec<(trace7_rules::cards::economy::Debit, f64)>,
 }
@@ -151,9 +152,12 @@ impl Seat<'_> {
                     debits.push((debit, 1. - (1. - sample).powi(i32::from(copies))));
                 }
             }
+            let (opening, second) = self.working_capital().unwrap_or((base, 8));
+            let reserve = opening.max(key + clear).clamp(2, 14);
             Options {
                 purchases,
-                reserve: base.max(key + clear).min(14),
+                reserve,
+                target: (reserve + second).clamp(4, 22),
                 repeatable,
                 debits,
             }
@@ -162,6 +166,122 @@ impl Seat<'_> {
 
     pub(crate) fn minor_tag(&self, tags: i64) -> bool {
         self.open_tag_priority(tags) == Some(10) && self.tag_damage_at(tags, true) == 0
+    }
+
+    /// Price keeping a purchase and an attack available. This is a
+    /// liquidity estimate for uncommitted cash. Actual attacks and
+    /// purchases still use their own ordered, executable payments.
+    /// Do not assume the drawn card or a second payment is guaranteed.
+    fn working_capital(&self) -> Option<(i64, i64)> {
+        if self.level != ARCHITECT || self.corp() {
+            return None;
+        }
+        let corp = self.opponent?;
+        // A fragment cannot put an upper bound on what a breach costs.
+        let minimum = usize::from(self.view.corp.identity?.card().min_size);
+        if corp.values().map(|&n| usize::from(n)).sum::<usize>() < minimum {
+            return None;
+        }
+        let stack = self.remaining_stack()?;
+        let reserve_for = |id: PrintId| {
+            let c = id.card();
+            let price = c.cost.unwrap_or_default().clamp(0, 20) as usize;
+            if price == 0 || c.unique && self.installed(id.name()) {
+                return 0;
+            }
+            price
+        };
+        let held = self
+            .hand
+            .iter()
+            .filter_map(Visible::print)
+            .map(reserve_for)
+            .max()
+            .unwrap_or_default();
+        let mut prices = [0; 21];
+        for (&id, &n) in &stack {
+            prices[reserve_for(id)] += n as usize;
+        }
+        let deck = self.view.runner.deck.max(0) as usize;
+        let draws = deck.min(self.basic_cards(2).max(0) as usize);
+        let mut expected = 0.;
+        let mut highest = held as f64;
+        let mut cheap = 0usize;
+        // The expected highest purchase cost is the sum, over
+        // thresholds, of the chance of drawing above each threshold.
+        // Draw without replacement. Held cards already satisfy every
+        // cheaper threshold and cannot be drawn a second time.
+        for (i, &n) in prices.iter().enumerate().take(20) {
+            cheap += n;
+            let chance = 1.
+                - (0..draws)
+                    .map(|j| cheap.saturating_sub(j) as f64 / (deck - j) as f64)
+                    .product::<f64>();
+            expected += chance;
+            if i >= held {
+                highest += chance;
+            }
+        }
+        // Price each central separately. Avoid saving an uncapped
+        // amount for a stop with no visible answer. This estimate
+        // omits unrevealed ice, expiring aids and conditional income.
+        let mut visit = 0;
+        let mut repeat: Option<i64> = None;
+        for site in self
+            .view
+            .servers
+            .iter()
+            .filter(|s| matches!(s.id.as_str(), "hq" | "rd"))
+        {
+            let mut price = 0;
+            let mut blocked = false;
+            for ice in site.ice.iter().filter(|ice| ice.rezzed) {
+                let layer = self.quoted_layer(ice, BreakGoal::Access);
+                if layer.is_none() && ice.subs.iter().any(|row| row.effect.end == Some("run")) {
+                    blocked = true;
+                    break;
+                }
+                price += layer
+                    .unwrap_or_else(|| LayerCost::enter(ice))
+                    .with_pool(crate::tolls::passing(site))
+                    .ordinary(0);
+            }
+            if blocked {
+                continue;
+            }
+            let (fee, _) = runs::entry_fees(self.view, site, true, true);
+            let k = &self.memory.knowledge;
+            let steal = corp
+                .keys()
+                .filter(|id| id.card().kind == Kind::Agenda)
+                .filter(|&&id| {
+                    k.unlocated(corp, id).is_some_and(|n| n > 0)
+                        || if site.id == "rd" {
+                            k.rd_sample(usize::MAX).any(|p| p == id)
+                        } else {
+                            k.known_hq().chain(k.top()).any(|p| p == id)
+                        }
+                })
+                .filter_map(|&id| self.future_steal(site, id).map(|p| p.0))
+                .max()
+                .unwrap_or_default();
+            let cost = fee + (price + steal - self.view.corp.bad_pub).max(0);
+            visit = visit.max(cost);
+            repeat = Some(repeat.map_or(cost, |n| n.min(cost)));
+        }
+        // Before the second attack the Runner can choose a cheaper
+        // central and replace two wages with installed income. The
+        // same account cannot pay two withdrawals beyond its stock.
+        let refill = (self.contest_bank(2) - self.view.runner.credits).max(0);
+        let later = (expected.ceil() as i64 + repeat.unwrap_or_default() - refill).max(0);
+        Some((highest.ceil() as i64 + visit, later))
+    }
+
+    pub(super) fn cash_goal(&self) -> i64 {
+        if self.corp() {
+            return 14;
+        }
+        self.options().target
     }
 
     pub(crate) fn cash_reserve(&self) -> i64 {

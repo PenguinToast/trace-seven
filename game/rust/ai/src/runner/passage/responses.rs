@@ -117,6 +117,13 @@ impl<'a> Route<'a> {
             .chain([Reply::Decline])
     }
 
+    /// An uncertain additional payment still counts as a possible defense.
+    pub(in crate::runner) fn might_rez(&self, layer: &'a Seen) -> bool {
+        layer
+            .print()
+            .is_none_or(|id| self.guard_replies(layer, id).next().is_some())
+    }
+
     fn guard_replies(&self, layer: &'a Seen, id: PrintId) -> impl Iterator<Item = Reply> {
         use trace7_rules::cards::rez;
         let price = self.estimate(layer, id);

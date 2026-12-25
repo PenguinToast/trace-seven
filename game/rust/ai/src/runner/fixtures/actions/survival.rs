@@ -6,6 +6,46 @@ use super::{
 };
 use trace7_rules::Side::Corp;
 
+#[test]
+fn accept_a_clean_stop_before_spending_the_grip_to_reach_a_forced_retreat() {
+    for (grip, known_win) in [(2, false), (3, false), (2, true)] {
+        let mut p = listed_position(
+            json!({
+                "clicks":1,"rig":["faust"],
+                "runner":{"hand":vec!["sure_gamble";grip]},
+                "corp":{"identity":"jinteki_personal_evolution","credits":11,
+                        "hand":["neural_emp"],"deck":["project_vitruvius","fetal_ai","fetal_ai"]},
+                "servers":[{"id":"rd","ice":[{"id":"kakugo","rezzed":false}]}]
+            }),
+            &[
+                ("kakugo", 1),
+                ("neural_emp", 1),
+                ("fetal_ai", 2),
+                ("project_vitruvius", 1),
+            ],
+        );
+        p.game.runner.points = p.game.goal - if known_win { 2 } else { 3 };
+        if known_win {
+            p.memory = p.memory.observed(&p.observe());
+            p.memory
+                .knowledge
+                .remember_public(&["project_vitruvius"], &[]);
+        }
+        p.apply(Action::Run("rd".into()));
+        for _ in 0..12 {
+            if p.game.side == Corp && p.observe().offers.iter().any(|a| a.kind == "rez") {
+                p.choose(|a| a.kind == "rez");
+                break;
+            }
+            p.pass();
+        }
+        settle(&mut p);
+        assert!(p.game.server("rd").unwrap().ice[0].rezzed);
+        assert_eq!(p.game.winner, known_win.then_some(Runner));
+        assert_eq!(p.game.runner.hand.len(), if known_win { 0 } else { grip });
+    }
+}
+
 fn finish(p: &mut Pilot) {
     for _ in 0..24 {
         if p.game.winner.is_some() || p.game.runner.clicks == 0 {
@@ -1278,6 +1318,34 @@ fn a_blind_hit_can_leave_the_runner_alive_but_exposed_to_a_known_reply() {
             attack_now,
             "{clicks} {reply} {points}: {strike:?} {save:?}"
         );
+    }
+}
+
+#[test]
+fn surviving_an_ambush_can_cost_the_cards_saved_for_a_later_steal() {
+    for (prize, delay) in [("obokata_protocol", true), ("priority_requisition", false)] {
+        let p = listed_position(
+            json!({
+                "clicks":1,
+                "corp":{"identity":"palana_foods_sustainable_growth","credits":4},
+                "runner":{"hand":vec!["unity";5]}
+            }),
+            &[(prize, 2), ("snare", 3), ("hedge_fund", 9)],
+        );
+        let v = p.observe();
+        let m = p.memory.observed(&v);
+        let s = Seat::new(&v, &m, p.context());
+        assert_eq!(s.lost_preparation(5, 3) > 0., delay);
+        assert_eq!(s.lost_preparation(8, 3), 0.);
+        let strike = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))
+            .unwrap();
+        let bank = v.offers.iter().position(|a| a.kind == "credit").unwrap();
+        let attack = s.runner_forecast(strike, 1.5, None, false);
+        let save = s.runner_forecast(bank, 1., None, false);
+        assert_eq!(attack < save, delay, "{prize}: {attack:?} {save:?}");
     }
 }
 

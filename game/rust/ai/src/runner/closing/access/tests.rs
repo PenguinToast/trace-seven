@@ -248,7 +248,7 @@ fn the_hq_read_never_duplicates_a_prize_or_changes_the_chance_of_a_known_miss() 
         let rows = Breach {
             held: vec![(risk, 1)],
             unseen: vec![(prize, 1), (blank, 3)],
-            hq_odds: Some(odds),
+            pile_odds: Some(odds),
             ..Default::default()
         }
         .collect(

@@ -158,6 +158,9 @@ impl<'a> Budget<'a> {
             if d.has_play_restrictions() {
                 continue;
             }
+            // The same distinct modes can pay for and advance a
+            // score. Credit their shared receipt to just one play.
+            let placement = crate::corp::placement_play(d);
             let amount = match d.order_rule {
                 Some(Rule::Transfer {
                     ice_only: false,
@@ -169,14 +172,18 @@ impl<'a> Budget<'a> {
                 _ if crate::corp::protected_placement(d) => {
                     seat.protected_roots(removed, install && result.discount == 0) as i64
                 }
-                _ => crate::corp::placement_count(d.play, !install).unwrap_or(0),
+                _ => placement
+                    .as_ref()
+                    .map(|p| p.amount)
+                    .or_else(|| crate::corp::placement_count(d.play, !install))
+                    .unwrap_or(0),
             };
             let income = match d.order_rule {
                 Some(Rule::Target(p)) if p.remote_root => match p.destination {
                     Destination::AdvancementCredits { per, trash: true } => root * i64::from(per),
                     _ => 0,
                 },
-                _ => 0,
+                _ => placement.map_or(0, |p| p.income),
             };
             let extra = seat.operation_clicks(d).unwrap_or_default();
             if amount == 0 && extra == 0 && income == 0 {

@@ -174,6 +174,30 @@ fn identifying_one_facedown_asset_eliminates_only_that_room() {
 }
 
 #[test]
+fn the_runner_prices_the_same_modal_advance_as_the_corp() {
+    let mut t = board(
+        json!([{"id":"remote1","root":["project_vitruvius"]}]),
+        1,
+        &[
+            ("project_vitruvius", 1),
+            ("key_performance_indicators", 1),
+            ("hedge_fund", 8),
+        ],
+    );
+    t.memory
+        .knowledge
+        .remember_public(&[], &["key_performance_indicators"]);
+    let v = t.observe();
+    let seat = read(&t, &v);
+    let budget = Budget::new(&seat, seat.server("remote1"), seat.opponent.unwrap(), false);
+    let prize = id("project_vitruvius").unwrap();
+    // The credit mode funds the final two advances, but the Corp
+    // must pay for the operation before collecting either benefit.
+    assert_eq!(budget.ready(prize, 3, 1), 1.);
+    assert_eq!(budget.ready(prize, 3, 0), 0.);
+}
+
+#[test]
 fn only_a_known_mandatory_draw_and_paid_clicks_can_accelerate_the_score() {
     let mut t = board(
         json!([{"id":"remote1","root":["napd_contract"]}]),

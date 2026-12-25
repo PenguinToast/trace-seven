@@ -1,6 +1,7 @@
 //! Plan from the Runner's visible board and remembered reveals. Every
 //! encounter and follow-up run is repriced from current legal offers.
 mod access;
+pub(crate) use access::TrashQuote;
 pub(crate) mod access_trace;
 mod allocation;
 mod alternatives;
@@ -772,7 +773,11 @@ impl Seat<'_> {
     /// Price an upcoming encounter with an installed breaker. Keep
     /// restricted activations separate from the mandatory entry charge.
     pub(crate) fn layer_cost(&self, ice: &Seen) -> Option<LayerCost> {
-        let rows = self.row_price(ice)?;
+        self.quoted_layer(ice, BreakGoal::Pass)
+    }
+
+    fn quoted_layer(&self, ice: &Seen, goal: BreakGoal) -> Option<LayerCost> {
+        let rows = self.row_price_with_grip(ice, self.view.runner.hand_size as i64, goal)?;
         Some(LayerCost::enter(ice).with_break(rows))
     }
 
@@ -1427,23 +1432,33 @@ impl Seat<'_> {
         // Use the same encounter order for budgeting and for traversal.
         let bypass = approach.and_then(|a| self.automatic_bypass(a.event));
         let encounters = layers.rev().scan(0, |count, ice| {
-            let skip = bypass.is_some_and(|via| {
-                if !ice.rezzed {
-                    let fee = ice.print().map_or(1, |id| {
-                        ice.rez_cost
-                            .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)))
-                    });
-                    if fee + rez_tax > self.opening_bank() {
-                        return false;
+            // A remembered guard that requires an unavailable forfeit
+            // spends neither the first bypass nor a breaker charge.
+            let dormant = self.level == ARCHITECT
+                && !ice.rezzed
+                && !ice.suppressed
+                && rules(ice)
+                    .and_then(|d| d.rez_cost)
+                    .is_some_and(|c| c.requires_forfeit())
+                && self.view.corp.forfeit_cost_capacity() == 0;
+            let skip = !dormant
+                && bypass.is_some_and(|via| {
+                    if !ice.rezzed {
+                        let fee = ice.print().map_or(1, |id| {
+                            ice.rez_cost
+                                .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)))
+                        });
+                        if fee + rez_tax > self.opening_bank() {
+                            return false;
+                        }
                     }
-                }
-                *count += 1;
-                self.skips_encounter(self.server(site), ice, via, *count)
-            });
-            Some((ice, skip))
+                    *count += 1;
+                    self.skips_encounter(self.server(site), ice, via, *count)
+                });
+            Some((ice, skip, dormant))
         });
         let allocation = self.allocate_prepared(
-            encounters.clone().filter_map(|(ice, skip)| {
+            encounters.clone().filter_map(|(ice, skip, dormant)| {
                 let overpriced = !ice.rezzed
                     && rez_tax > 0
                     && ice.print().is_some_and(|id| {
@@ -1452,7 +1467,7 @@ impl Seat<'_> {
                             + rez_tax
                             > self.opening_bank()
                     });
-                (!skip && !overpriced).then_some(ice)
+                (!skip && !overpriced && !dormant).then_some(ice)
             }),
             grip,
             approach.map(|_| allocation::Bank::Launch(self.server(site), budget + held)),
@@ -1468,7 +1483,7 @@ impl Seat<'_> {
         let mut slid = false;
         let mut pass_hit = false;
         let passed = tolls::passing(self.server(site));
-        for (position, (ice, skip)) in encounters.enumerate() {
+        for (position, (ice, skip, dormant)) in encounters.enumerate() {
             if passed > 0 {
                 budget -= passed;
                 drained += passed;
@@ -1484,7 +1499,7 @@ impl Seat<'_> {
                 grip -= n;
                 penalty += 85 * n;
             }
-            if std::mem::take(&mut slid) || skip {
+            if std::mem::take(&mut slid) || skip || dormant {
                 continue;
             }
             if position == 0 && bankhar && !ice.rezzed && ice.print().is_none() {
@@ -3736,7 +3751,8 @@ impl Seat<'_> {
                 )]
             )
         {
-            return self.priced(self.derez_bid(None, self.clicks > 1), cost(action));
+            let bid = self.derez_target(Some(action)).map_or(0, |(bid, _)| bid);
+            return self.priced(bid, cost(action));
         }
         if self.level == ARCHITECT
             && matches!(
@@ -3848,7 +3864,10 @@ impl Seat<'_> {
             return self.priced(86, price);
         }
         if d.ai.iter().any(|h| matches!(h, Hint::IndependentIncome)) {
-            return 71;
+            return action
+                .id
+                .and_then(|id| self.campaign_income(id, d, price))
+                .unwrap_or(71);
         }
         if let Some((score, _)) = action
             .id

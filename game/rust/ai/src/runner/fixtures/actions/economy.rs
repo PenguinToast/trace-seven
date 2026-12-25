@@ -117,6 +117,25 @@ fn known_credit_clicks_beat_an_unlikely_or_unnecessary_shortcut() {
 }
 
 #[test]
+fn an_upcoming_purchase_and_steal_share_the_bank_used_to_price_denial() {
+    for (prize, hold) in [("priority_requisition", 5), ("napd_contract", 9)] {
+        let mut p = access_position(json!({
+            "clicks":2,"runner":{"credits":9,"hand":["inti"],"deck":vec!["sure_gamble";8]}
+        }));
+        p.game.runner.deck.truncate(8);
+        p.own = List::from([(id("inti").unwrap(), 1), (id("sure_gamble").unwrap(), 8)]);
+        p.opponent = List::from([(id(prize).unwrap(), 9), (id("hedge_fund").unwrap(), 41)]);
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.cash_reserve(), hold);
+        // Paying three now can keep either option open alone.
+        // Only the cheaper theft also keeps a funded purchase open.
+        assert_eq!(s.trash_score(100, 3, 9) > 75, hold == 5);
+        assert_eq!(s.cash_price(14, 2) < 2., hold == 5);
+    }
+}
+
+#[test]
 fn economic_options_count_the_best_funded_hit_and_subtract_the_best_held_payout() {
     let mut stack = vec!["sure_gamble", "sure_gamble"];
     stack.extend(BLANKS);

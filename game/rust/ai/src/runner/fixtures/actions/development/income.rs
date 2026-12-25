@@ -323,3 +323,33 @@ fn planned_credit_can_withdraw_without_removing_the_account() {
         });
     }
 }
+
+#[test]
+fn keep_a_second_campaign_while_it_can_still_repay_the_investment() {
+    // Three points short of winning, with the only three-point
+    // agenda either still available or already stolen.
+    for (left, stolen, invest) in [(5, false, false), (5, true, true), (1, true, false)] {
+        let prize = vec!["priority_requisition"; usize::from(stolen)];
+        let mut p = access_position(json!({
+            "clicks":1,
+            "rig":[{"id":"daily_casts","counters":{"credit":4}}],
+            "runner":{"credits":8,"scored":prize,"hand":["daily_casts","femme_fatale","femme_fatale"]},
+            "corp":{"scored":["offworld_office","offworld_office"],
+                "hand":if stolen {vec!["offworld_office"]} else {vec!["offworld_office","priority_requisition"]}}
+        }));
+        p.game.goal = 7;
+        p.game.corp.deck.truncate(left);
+        p.opponent = list(json!({"hedge_fund":left,"offworld_office":3,"priority_requisition":1}));
+        inspect(&p, |s| {
+            assert_eq!(s.view.corp.goal - s.view.corp.points, 3);
+            let card = s
+                .view
+                .offers
+                .iter()
+                .find(|o| o.kind == "play" && o.id == Some(print("daily_casts")))
+                .unwrap();
+            assert_eq!(s.play(card) > 0, invest);
+            assert_eq!(s.discard_from_grip(card) < 200, invest);
+        });
+    }
+}

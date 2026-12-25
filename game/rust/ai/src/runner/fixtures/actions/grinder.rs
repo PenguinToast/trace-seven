@@ -255,3 +255,51 @@ fn a_first_installed_trash_penalty_is_spent_before_the_second_purchase() {
     assert!(p.game.winner.is_none());
     assert!(p.game.corp.discard.iter().any(|c| c.uid == uid));
 }
+
+#[test]
+fn voluntary_removal_and_a_paid_theft_protect_the_same_next_reply() {
+    let list = &[
+        ("hostile_infrastructure", 1),
+        ("neural_emp", 1),
+        ("hedge_fund", 9),
+    ];
+    for (clicks, removed) in [(0, false), (1, true)] {
+        let mut p = listed_position(
+            json!({
+                "clicks":clicks,
+                "runner":{"credits":6, "hand":["sure_gamble"], "deck":["unity","unity"]},
+                "corp":{"credits":5,"hand":["neural_emp"]},
+                "servers":[{"id":"remote1","root":[{"id":"hostile_infrastructure","rezzed":true}]}],
+            }),
+            list,
+        );
+        let uid = p.game.server("remote1").unwrap().root[0].uid;
+        let v = p.observe();
+        p.memory.knowledge.observe(&v, ARCHITECT, true);
+        p.memory.knowledge.remember_public(&[], &["neural_emp"]);
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.exposed_after_steal(0, clicks, 1), !removed);
+        let mut b = crate::runner::access::Breach::start(
+            &s,
+            crate::runner::access::Funding {
+                cash: 6,
+                cards: 1,
+                ..Default::default()
+            },
+            clicks,
+        );
+        let room = s.server("remote1");
+        let outcome = b.visit(&s, room, &room.root[0], true);
+        assert_eq!(
+            outcome == Some(crate::runner::access::Outcome::Trash),
+            removed
+        );
+        access(&mut p, "remote1");
+        assert_eq!(p.game.corp.discard.iter().any(|c| c.uid == uid), removed);
+        if removed {
+            assert_eq!(p.step().kind, "draw");
+            settle(&mut p);
+            assert_eq!(p.game.runner.hand.len(), 1);
+        }
+    }
+}

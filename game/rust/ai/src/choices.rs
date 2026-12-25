@@ -68,7 +68,7 @@ impl Seat<'_> {
     // paidTrash in the reference policy, in twentieths. A leave has value
     // 0.7. Apply the same offset to both answers to keep them comparable
     // with special, non-credit access options.
-    fn access_trash_score(&self, a: &Offer, accessed: &Seen) -> i64 {
+    fn access_trash_score(&self, a: &Offer, accessed: &Seen, fee: i64) -> i64 {
         let installed = self.accessed_installation();
         let root = installed.map(|(_, p)| p);
         let site = root.is_some();
@@ -87,23 +87,6 @@ impl Seat<'_> {
         }
         if site && self.risky_raid_trash() {
             return -50;
-        }
-        let fee = a
-            .trash_pool_cost
-            .unwrap_or_else(|| (cost(a) - self.view.run.as_ref().map_or(0, |r| r.credits)).max(0));
-        if self.view.runner.successful_run
-            && self.trash_loses_defense(
-                root,
-                self.hand.len() as i64
-                    - i64::from(a.trash_grip)
-                    - i64::from(a.return_grip)
-                    - self.trash_damage(accessed, site, self.trash_hits(site) as i64),
-                self.credits,
-                fee,
-                self.clicks,
-            )
-        {
-            return -1;
         }
         if cost(a) > 0
             && let Some(id) = accessed.print()
@@ -548,10 +531,30 @@ impl Seat<'_> {
                     // Use the stable installation for both tactical and economic
                     // bids, including unrezzed cards revealed only to this seat.
                     let face = root.filter(|p| p.print() == card.print()).unwrap_or(card);
-                    if let Some(value) = self.tactical_trash(face, installed, grip) {
+                    let fee = a.trash_pool_cost.unwrap_or_else(|| {
+                        (cost(a) - self.view.run.as_ref().map_or(0, |r| r.credits)).max(0)
+                    });
+                    let assessment = if self.view.runner.successful_run {
+                        let hand = self.hand.len() as i64;
+                        self.checked_trash(
+                            face,
+                            installed,
+                            &runner::TrashQuote {
+                                cash: self.credits,
+                                fee,
+                                grip: hand,
+                                committed: hand - grip,
+                                hits: self.trash_hits(installed) as i64,
+                                left: self.clicks,
+                            },
+                        )
+                    } else {
+                        self.tactical_trash(face, installed, grip)
+                    };
+                    if let Some(value) = assessment {
                         return value;
                     }
-                    return self.access_trash_score(a, face);
+                    return self.access_trash_score(a, face, fee);
                 }
                 0
             }

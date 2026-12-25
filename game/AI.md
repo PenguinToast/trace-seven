@@ -56,6 +56,23 @@ During a run the [break planner](rust/ai/src/runner/planning/reserves.rs)
 can leave damage unbroken to pay for known inner ice if the Runner can
 survive the remaining hits and the expected access costs.
 
+On a basic run, if the last guard offers only unconditional stops,
+Hard Runner [checks the next movement decision](rust/ai/src/encounter.rs)
+before spending to pass it. The estimate deducts the break, pass fees
+and unprevented damage. It uses the remaining grip size without guessing
+which cards survive. When the Runner would jack out anyway, it lets the
+stop fire. Hosted tools, extra rewards and uncertain payments can leave
+the decision to the usual encounter policy.
+
+When an event changes one piece of ice, Hard Runner [prices the next
+run](rust/ai/src/runner/benefits/events.rs) after paying for the event.
+It checks the remaining guards and known steal fees again when picking
+the target. A derez can open a route if the Corp lacks the credits or
+required forfeit. Otherwise its value depends on what the Corp might
+spend to defend that server again. For a visible winning steal, the
+Runner can first visit unguarded HQ to unlock the event. It reassesses
+after that access, which may change its grip or funds.
+
 For a possible attack from a hidden grip, [`opening_run_price`](rust/rules/src/runner/install.rs)
 holds the visible board fixed apart from the proposed ice placement. It
 checks the known prerequisites and whether the Runner can survive the

@@ -7,6 +7,7 @@ pub(super) struct Stock {
     unknown: usize,
     staged: f64,
     hq: f64,
+    rd: f64,
 }
 
 impl Stock {
@@ -45,11 +46,12 @@ impl Stock {
             .map(|(_, n)| *n)
             .sum::<usize>();
         let free = total as f64 - staged;
-        let odds = k.hq_odds(s.view, s.opponent?, slots, free);
+        let (odds, other) = k.central_odds(s.view, s.opponent?, slots, free);
         Some(Self {
             slots,
             unknown,
             staged,
+            rd: crate::knowledge::likelihood((free / slots.max(1) as f64).min(1.), other),
             hq: crate::knowledge::likelihood((free / slots.max(1) as f64).min(1.), odds),
         })
     }
@@ -94,7 +96,7 @@ impl Contest {
                 }
                 stock.hq * held as f64 / hand as f64
             } else {
-                1.
+                stock.rd
             };
             share / stock.slots.max(1) as f64
         } else if site.id.starts_with("remote") {

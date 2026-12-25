@@ -55,6 +55,7 @@ impl Seat<'_> {
         if base >= 1. {
             return None;
         }
+        let mut repair = Vec::new();
         let mut lost = 0.;
         for sample in self.access_samples(name, 1)? {
             let id = sample.cards.first()?.print;
@@ -75,7 +76,18 @@ impl Seat<'_> {
                 continue;
             }
             let bank = w.corp - price;
-            let leave = (risk(w.grip - hits, w.clicks, bank, w.cash) - base).max(0.) * WIN;
+            // A surviving hit can still leave us short of a future
+            // steal. Recovery and immediate danger describe the same
+            // missing cards. A paid steal already prices its own cost.
+            let shortfall = match repair.iter().find(|(count, _)| *count == hits) {
+                Some((_, value)) => *value,
+                None => {
+                    let value = self.lost_preparation(w.grip, hits);
+                    repair.push((hits, value));
+                    value
+                }
+            };
+            let leave = ((risk(w.grip - hits, w.clicks, bank, w.cash) - base) * WIN).max(shortfall);
             let mut cost = leave;
             if agenda && let Some((spend, points, stake)) = self.priced_stake(site, id) {
                 let face = Seen {

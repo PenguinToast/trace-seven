@@ -109,6 +109,22 @@ fn saved(need: usize, reward: usize, others: impl Iterator<Item = usize>) -> f64
 }
 
 impl Seat<'_> {
+    fn remaining_stakes(&self) -> Option<&Stakes> {
+        self.estimates
+            .stakes
+            .get_or_init(|| Stakes::remaining(self))
+            .as_ref()
+    }
+
+    /// A remaining award can end the game in one score. Its location
+    /// and the earliest funded scoring turn are separate questions.
+    pub(crate) fn corp_match_point(&self) -> bool {
+        self.remaining_stakes().map_or_else(
+            || near_win(&self.view.corp, 3),
+            |s| s.awards.iter().any(|(_, award)| award[0] >= s.need[0]),
+        )
+    }
+
     /// Both seats use the same fee and goal progress for a central
     /// steal. A credit-only forecast leaves the rig and grip intact.
     pub(crate) fn attack_stake(&self, site: &Server, id: PrintId) -> Option<(i64, f64)> {
@@ -166,10 +182,7 @@ impl Seat<'_> {
             stolen.min(v.runner.goal - v.runner.points).max(0) as usize,
         ];
         let [a, b] = self
-            .estimates
-            .stakes
-            .get_or_init(|| Stakes::remaining(self))
-            .as_ref()
+            .remaining_stakes()
             .and_then(|s| s.price(id, amount))
             .unwrap_or_else(|| amount.map(|n| n as f64));
         (a, b)

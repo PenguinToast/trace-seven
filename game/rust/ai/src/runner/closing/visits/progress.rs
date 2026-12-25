@@ -62,7 +62,7 @@ impl Breaches<'_> {
         }
         let agenda = access::next_hit(
             self.stock.placement,
-            self.stock.hq_odds,
+            self.stock.pile_odds,
             [hit, 1 - hit],
             remaining,
             (self.stock.slots - 1).checked_sub(remaining)?,

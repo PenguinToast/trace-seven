@@ -162,11 +162,20 @@ pub(crate) fn mode_income(d: &Definition) -> Option<i64> {
 }
 
 pub(crate) fn mode_credits(menu: &trace7_rules::cards::orders::modes::Menu) -> Option<i64> {
+    credit_mode(menu).map(|(_, gain)| gain)
+}
+
+pub(crate) fn credit_mode(
+    menu: &trace7_rules::cards::orders::modes::Menu,
+) -> Option<(trace7_rules::cards::orders::modes::ModeId, i64)> {
     use trace7_rules::cards::orders::modes::Benefit;
-    menu.rows.iter().find_map(|(_, b)| match b {
-        Benefit::Credits(n) => Some(i64::from(*n)),
-        _ => None,
-    })
+    menu.rows
+        .iter()
+        .filter_map(|(id, benefit)| match benefit {
+            Benefit::Credits(n) => Some((*id, i64::from(*n))),
+            _ => None,
+        })
+        .max_by_key(|(id, n)| (*n, id.name()))
 }
 
 pub(crate) fn scores_from_archives(id: PrintId) -> bool {

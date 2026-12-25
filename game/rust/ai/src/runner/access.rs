@@ -11,6 +11,16 @@ pub(super) struct Funding {
     pub cards: i64,
 }
 
+/// Amounts at access, after passage but before paying for removal.
+pub(crate) struct TrashQuote {
+    pub cash: i64,
+    pub fee: i64,
+    pub grip: i64,
+    pub committed: i64,
+    pub hits: i64,
+    pub left: i64,
+}
+
 impl Seat<'_> {
     pub(crate) fn steal_once(&self, archives: bool) -> bool {
         self.view
@@ -141,7 +151,18 @@ impl Seat<'_> {
             if !self.safe_trash_payment(grip, cost, extra, self.damage_on_own_trash(target), true) {
                 return false;
             }
-            if let Some(score) = self.tactical_trash(target, true, grip - i64::from(cost) - extra) {
+            if let Some(score) = self.checked_trash(
+                target,
+                true,
+                &TrashQuote {
+                    grip,
+                    committed: i64::from(cost) + extra,
+                    hits: self.trash_hits(true) as i64,
+                    cash: self.credits,
+                    fee: 0,
+                    left: self.clicks - i64::from(self.view.run.is_none()),
+                },
+            ) {
                 return score > 75;
             }
             let denial = self
@@ -314,25 +335,44 @@ impl Seat<'_> {
         !safe(cash - fee) && safe(cash)
     }
 
-    /// Removing the actual source of the threat can itself be a defense.
-    /// Only rebuild the public board when a payment crosses the threshold.
-    pub(crate) fn trash_loses_defense(
+    /// Protect the same recovery line at an optional trash and an optional
+    /// steal. Reprice the reply without the departing card only when the
+    /// loss of money or grip would otherwise change the answer.
+    pub(crate) fn checked_trash(
         &self,
-        installed: Option<&Seen>,
-        grip: i64,
-        cash: i64,
-        fee: i64,
-        left: i64,
-    ) -> bool {
-        if !self.spends_response_defense(grip, cash, fee, left) {
-            return false;
+        card: &Seen,
+        installed: bool,
+        q: &TrashQuote,
+    ) -> Option<i64> {
+        let held = q.grip - q.committed;
+        let chosen = self.trash_consequences(card, installed, held, q.hits);
+        if self.level != ARCHITECT
+            || self.finale()
+            || self.opponent.is_none()
+            || chosen.is_some_and(|n| n <= 75 || n >= 400)
+        {
+            return chosen;
         }
-        let Some(target) = installed.filter(|p| p.rezzed) else {
-            return true;
-        };
+        let grip = held - self.trash_damage(card, installed, q.hits);
+        let cash = q.cash - q.fee;
+        let left = q.left.max(0);
+        let guard = q.fee > 0
+            && self
+                .rig()
+                .any(|p| rules(p).is_some_and(|d| d.prevention.is_some()));
+        let net = (grip < q.grip || guard)
+            && self.net_uncovered(grip, cash, left)
+            && !self.net_uncovered(q.grip, q.cash, left);
+        let response = chosen.is_none() && self.spends_response_defense(grip, q.cash, q.fee, left);
+        if !net && !response {
+            return chosen;
+        }
+        if !installed || !card.rezzed {
+            return Some(-1);
+        }
         let mut view = self.view.clone();
         for site in &mut view.servers {
-            site.root.retain(|p| p.uid != target.uid);
+            site.root.retain(|p| p.uid != card.uid);
         }
         let after = Seat {
             view: &view,
@@ -340,39 +380,30 @@ impl Seat<'_> {
             new_server: Default::default(),
             ..*self
         };
-        !after.can_recover(
-            grip,
-            cash - fee,
-            left.max(0),
-            view.runner.deck,
-            view.corp.points.max(view.runner.points),
-            false,
-        )
+        if net && after.net_uncovered(grip, cash, left)
+            || response
+                && !after.can_recover(
+                    grip,
+                    cash,
+                    left,
+                    view.runner.deck,
+                    view.corp.points.max(view.runner.points),
+                    false,
+                )
+        {
+            Some(-1)
+        } else {
+            chosen
+        }
     }
 
     /// Use the same economic and score-denial test before and during access.
-    fn would_trash(
-        &self,
-        card: &Seen,
-        fee: i64,
-        cash: i64,
-        installed: bool,
-        grip: i64,
-        hits: i64,
-    ) -> bool {
-        if let Some(priority) = self.trash_consequences(card, installed, grip, hits) {
+    fn would_trash(&self, card: &Seen, installed: bool, q: &TrashQuote) -> bool {
+        if let Some(priority) = self.checked_trash(card, installed, q) {
             return priority > 75;
         }
-        let damage = self.trash_damage(card, installed, hits);
-        if self.trash_loses_defense(
-            installed.then_some(card),
-            grip - damage,
-            cash,
-            fee,
-            self.clicks - i64::from(self.view.run.is_none()),
-        ) {
-            return false;
-        }
+        let fee = q.fee;
+        let cash = q.cash;
         let value = self.trash_value(card, installed);
         if self.trash_score(value, fee, cash) > 75 {
             return true;
@@ -394,7 +425,14 @@ impl Seat<'_> {
         forced: bool,
         funds: Funding,
     ) -> Option<Funding> {
-        self.purchase_on(card, installed, forced, funds, Trashes::default())
+        self.purchase_on(
+            card,
+            installed,
+            forced,
+            funds,
+            Trashes::default(),
+            self.clicks - i64::from(self.view.run.is_none()),
+        )
     }
 
     fn purchase_on(
@@ -404,6 +442,7 @@ impl Seat<'_> {
         forced: bool,
         funds: Funding,
         prior: Trashes,
+        left: i64,
     ) -> Option<Funding> {
         if installed && card.trash_blocked {
             return None;
@@ -421,7 +460,18 @@ impl Seat<'_> {
             return None;
         }
         if !forced
-            && !self.would_trash(card, cash, funds.cash, installed, funds.cards - extra, hits)
+            && !self.would_trash(
+                card,
+                installed,
+                &TrashQuote {
+                    cash: funds.cash,
+                    fee: cash,
+                    grip: funds.cards,
+                    committed: extra,
+                    hits,
+                    left,
+                },
+            )
         {
             return None;
         }
@@ -642,8 +692,14 @@ impl Breach {
                 after.trashable = true;
                 if !archives
                     && (forced || optional_trash)
-                    && let Some(next) =
-                        seat.purchase_on(card, installed, forced, after.funds, after.trashes)
+                    && let Some(next) = seat.purchase_on(
+                        card,
+                        installed,
+                        forced,
+                        after.funds,
+                        after.trashes,
+                        after.clicks,
+                    )
                 {
                     if installed && card.rezzed && !card.suppressed {
                         let tax = SiteTax::from_print(id);

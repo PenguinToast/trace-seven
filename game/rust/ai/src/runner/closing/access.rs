@@ -74,7 +74,7 @@ struct Breach<'a> {
     rd: &'a [Option<PrintId>],
     reserve: Reserve,
     placement: Option<f64>,
-    hq_odds: Option<f64>,
+    pile_odds: Option<f64>,
     // Prior for a hidden installation, which need not be a random draw.
     prior: &'a [(PrintId, f64)],
     path: Vec<Face>,
@@ -321,7 +321,7 @@ impl Breach<'_> {
         let misses = total.checked_sub(prizes)?;
         let p = next_hit(
             self.placement,
-            self.hq_odds.unwrap_or(1.),
+            self.pile_odds.unwrap_or(1.),
             sampled,
             prizes,
             misses,
@@ -430,13 +430,14 @@ impl Seat<'_> {
             }
         }
         let (slots, agendas) = breach.counts()?;
-        if server == "hq" {
-            breach.hq_odds = Some(memory.hq_odds(
+        if matches!(server, "rd" | "hq") {
+            let (hq, rd) = memory.central_odds(
                 v,
                 list,
                 slots.saturating_sub(usize::from(breach.placement.is_some())),
                 agendas as f64 - breach.placement.unwrap_or_default(),
-            ));
+            );
+            breach.pile_odds = Some(if server == "hq" { hq } else { rd });
         }
         let mut prior = vec![];
         if !matches!(server, "rd" | "hq" | "archives") && agendas > 0 {

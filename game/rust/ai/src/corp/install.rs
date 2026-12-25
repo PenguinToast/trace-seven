@@ -330,6 +330,99 @@ impl Seat<'_> {
         Some(self.corp_play(&action, face, d) as f64 / 10.)
     }
 
+    /// Value the remaining use of a physical installation. A unique
+    /// asset here is never its own spare copy, unlike another copy in HQ.
+    fn installed_return(&self, site: &Server, card: &Seen) -> Option<i64> {
+        let id = card.id?;
+        let hold = self.print_preservation(id);
+        let value = match id.card().kind {
+            Kind::Agenda => return Some(200),
+            Kind::Ice if defense::fee(card) <= self.credits => {
+                hold.max((10. * self.install_threat(card, site)).round() as i64)
+            }
+            Kind::Asset if card.rezzed && !card.suppressed => {
+                if let Some(remaining) = self.remaining_bank_value(card) {
+                    10 * remaining
+                } else if rules(card).is_some_and(|d| {
+                    research::recycler(d).is_some() && crate::income::click_draw(d).is_none()
+                }) && self.view.corp.deck > 3
+                    && !self.view.corp.discard.iter().any(agenda)
+                {
+                    // Its opening draw has already resolved and there is no prize to rescue.
+                    20
+                } else {
+                    hold.max(10 * self.root_income(card))
+                }
+            }
+            _ => hold,
+        };
+        Some((value + 10 * (card.counters.advancement + card.hosted.len() as i64)).min(150))
+    }
+
+    pub(super) fn installed_loss(&self, site: &Server, card: &Seen) -> Option<i64> {
+        let value = self.installed_return(site, card)?;
+        Some(value - self.replacement_return(site, card).unwrap_or(0))
+    }
+
+    /// Cost-bound search after giving up a rezzed card. Price only
+    /// replacements present in a fully accounted-for R&D. The real
+    /// menu still decides eligibility and destination. Cap this option
+    /// at the ordinary install click and rez payment it could save.
+    fn replacement_return(&self, site: &Server, card: &Seen) -> Option<i64> {
+        use trace7_rules::cards::{
+            Event, effects_on,
+            orders::{Build, Filter, InstallPrice},
+        };
+        let corp = &self.view.corp;
+        if !card.rezzed || corp.identity_used.first() == Some(&true) || corp.deck <= 1 {
+            return None;
+        }
+        let source = corp.active_identity?;
+        let price =
+            effects_on(source, Event::TrashedOwnRezzed, None, card.id).find_map(|e| match e {
+                Effect::Corp(CorpEffect::Build(Build::OfferSearch(price))) if price >= 0 => {
+                    Some(price)
+                }
+                _ => None,
+            })?;
+        let spec = definition(source)?.install_order(false)?;
+        if !matches!(spec.filter, Filter::NonAgenda)
+            || !matches!(spec.price, InstallPrice::Free)
+            || !matches!(
+                (spec.after?)(self.install_facts(0))?,
+                Benefit::WaiveRezCredits { .. } | Benefit::RezFree
+            )
+        {
+            return None;
+        }
+        let pool = self.remaining_corp_deck()?;
+        pool.keys()
+            .filter_map(|&id| {
+                let face = id.card();
+                if face.cost != Some(price)
+                    || face.unique
+                    || definition(id)?.rez_cost.is_some()
+                    || !matches!(face.kind, Kind::Asset | Kind::Ice)
+                {
+                    return None;
+                }
+                let mut fresh = Seen {
+                    id: Some(id),
+                    rezzed: face.kind == Kind::Asset,
+                    rez_cost: Some(0),
+                    ..Default::default()
+                };
+                for e in trace7_rules::cards::effects(id, Event::Rezzed) {
+                    if let Effect::Load(n) = e {
+                        fresh.counters.credit += i64::from(n);
+                    }
+                }
+                self.installed_return(site, &fresh)
+            })
+            .max()
+            .map(|payoff| payoff.min(10 * (1 + i64::from(price))))
+    }
+
     /// Some searches offer just a print, without the ordinary install
     /// purpose or site quote. The source declares the granted rez. Rate
     /// those legal ice against the live rig at a fresh remote, then use

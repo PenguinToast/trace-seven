@@ -123,6 +123,53 @@ fn use_an_hq_success_to_open_the_unaffordable_remote() {
 }
 
 #[test]
+fn a_shutdown_must_open_the_whole_scoring_route_and_leave_the_steal_fee() {
+    for (cash, scored_agenda, win) in [(5, false, true), (4, false, false), (5, true, false)] {
+        let scored_cards = if scored_agenda {
+            vec!["project_atlas"]
+        } else {
+            vec![]
+        };
+        let mut p = setup(json!({
+            "clicks":3, "rig":["corroder"],
+            "runner":{"credits":cash,"hand":["emergency_shutdown","diesel","diesel"]},
+            "corp":{"credits":12,"scored":scored_cards,"hand":["hedge_fund"]},
+            "servers":[{"id":"rd","ice":[{"id":"wall_of_thorns","rezzed":true}]},
+                {"id":"remote1","ice":[{"id":"ice_wall","rezzed":true},{"id":"archer","rezzed":true}],
+                 "root":[{"id":"napd_contract","faceup":true}]}]
+        }));
+        p.game.runner.points = p.game.goal - 2;
+        if win {
+            assert_eq!(act(&mut p).server.as_deref(), Some("hq"));
+        } else {
+            launch(&mut p, "hq");
+        }
+        let bid = decide(&p, |s| {
+            let event = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.id == id("emergency_shutdown").ok())
+                .unwrap();
+            s.derez_target(Some(event)).unwrap().0
+        });
+        assert_eq!(
+            bid > 72,
+            win,
+            "cash={cash} scored={scored_agenda} bid={bid}"
+        );
+        if win {
+            assert_eq!(act(&mut p).id, id("emergency_shutdown").ok());
+            assert!(!p.game.server("remote1").unwrap().ice[1].rezzed);
+            let target = p.game.server("remote1").unwrap().root[0].uid;
+            assert_eq!(act(&mut p).server.as_deref(), Some("remote1"));
+            assert!(scored(&p, target));
+            assert_eq!(p.game.runner.credits, 0);
+        }
+    }
+}
+
+#[test]
 fn a_corp_score_offers_a_free_stack_search_without_a_named_focus() {
     let mut p = setup(json!({
         "rig":["reboot_logos"],

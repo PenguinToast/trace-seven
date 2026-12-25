@@ -855,14 +855,20 @@ impl Seat<'_> {
             return Some(self.discard_from_hq(a));
         }
         if a.pick_purpose == Some("trash")
-            && let Some(target) = self
-                .view
-                .servers
-                .iter()
-                .flat_map(|s| s.root.iter().chain(&s.ice))
-                .find(|p| a.card.as_ref() == Some(&p.uid))
+            && let Some((site, target)) = self.view.servers.iter().find_map(|s| {
+                s.root
+                    .iter()
+                    .chain(&s.ice)
+                    .find(|p| a.card.as_ref() == Some(&p.uid))
+                    .map(|p| (s, p))
+            })
         {
-            return Some(160 - self.hq_preservation(target.id?));
+            let loss = if self.shared_hard_policy() {
+                self.installed_loss(site, target)?
+            } else {
+                self.hq_preservation(target.id?)
+            };
+            return Some(160 - loss);
         }
         if let (Some(id), Some(mode)) = (source, mode)
             && let Some(value) = self.funded_ice_mode(id, mode)

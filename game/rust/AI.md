@@ -283,7 +283,11 @@ prevention with the post-purchase balance. Later contests use a
 conservative reserve without paid prevention. A draw can also prepare
 for a theft. Weight cards still needed by each prize's remaining copies.
 Include known start hits and cover for one possible operation only
-when the theft leaves play ongoing.
+when the theft leaves play ongoing. Losing those cards to an ambush
+can undo preparation for a later steal. On the first blind central
+access, compare that shortfall with the chance of a lethal reply.
+Charge the larger cost once if the Runner takes the hit without
+stealing. A successful theft already prices its own payment.
 
 A [paid trash](ai/src/runner/access.rs) carries damage from active
 observers to the next card in an ordered breach, even for trashing
@@ -291,7 +295,11 @@ from a pile. The departing observer fires before removal. Later trashes
 lose its contribution and respect the spent first-installation limit.
 Both the tactic and the live prompt check the total against remaining
 grip. This forecast does not count speculative rezzes or prevention of
-the harm triggered by trashing.
+the harm triggered by trashing. Voluntary trashes and steals compare
+survival with and without payment. Both reserve the remaining clicks
+for drawing cards or funding prevention. If removing a card could
+stop a lethal reply, repeat the check after taking it out of the
+visible server. Count its final hit before removing it.
 
 The [value of an income card found by a draw](ai/src/runner/economy/acquisition.rs)
 is its improvement over held plays and wages available in the same time.
@@ -301,9 +309,25 @@ Do not spend it in the position that pays for the draw. Separate estimates
 for finding useful tools and income can overvalue draws when using both
 would exhaust the same bank.
 
-With both lists available, the [HQ estimate](ai/src/knowledge/hq.rs)
-adjusts the odds of unlocated agendas using relative protection,
-recent sightings and likely installations. HQ breaches can revisit
+With a complete Runner stack estimate and an open Corp list, the
+[reserve for uncommitted credits](ai/src/runner/tradeoffs.rs)
+leaves room for a purchase and a central breach. It estimates the
+largest printed price in grip or in two draw actions and includes
+visible passage costs and a possible steal fee. A later visit can take
+the cheaper route and replenish cash with two actions. Drawing, earning,
+trashing and tolerating harm use this estimate when pricing ordinary
+credits. It can overvalue unused expensive cards and omits hidden ice
+and some restricted payments. The ordered schedules still check the
+actual purchases and payments before recommending a sequence.
+
+With the Corp list available, the [central estimate](ai/src/knowledge/hq.rs)
+adjusts the odds in HQ using relative protection, recent sightings
+and likely installations. A higher expected agenda count in HQ leaves
+fewer copies for the other locations. When enough slots remain to
+identify chosen discards, their estimated agenda odds are one third
+those of a random unseen card. Blind mills retain the deck odds.
+These assumptions can fail against a Corp that bluffs or routinely
+discards agendas. HQ breaches can revisit
 known misses. Confirmed payable winners keep their actual share of the hand
 ahead of the estimate for unobserved slots. Taking an affordable fresh R&D card before the mandatory
 draw fulfills that part of the schedule. The [route forecast](ai/src/runner/contest.rs)
@@ -312,7 +336,7 @@ Runner cannot pass. Keep a [probe](ai/src/runner/pressure.rs) in
 the comparison if that very payment opens a second attack.
 
 The [card-by-card forecast](ai/src/runner/closing/access.rs) uses
-the same HQ odds for each unknown draw. It removes the sampled copy
+the corresponding central odds for each unknown draw. It removes the sampled copy
 and keeps the chance of drawing a known card unchanged. A
 [second visit](ai/src/runner/closing/visits/progress.rs) can draw
 a retained card again. For several accesses, applying the odds on
@@ -366,6 +390,29 @@ many activations it can fit before the next mandatory draw.
 Test both a situation where the plan pays and one where changing
 the budget or the opponent's reply makes an alternative better.
 Follow the winning proposal through the next legal menus.
+
+Hard Corp's [score search](ai/src/corp/score.rs) can pay for an
+[operation](ai/src/corp/support.rs) that earns credits and places a
+counter. It takes the income first and carries the chosen agenda
+through the mode and target prompts. A split placement counts only
+that agenda's share. A placement cannot collect a paid advance bonus.
+For otherwise equal scores, the search accounts for the income the
+Corp could earn by keeping the operation. The next score and defensive
+reply use the actual remaining balance. The Runner's
+[score forecast](ai/src/runner/contest/window.rs) uses the same
+placement and income, checking the opening payment before applying
+either. An unlocated operation contributes only its chance of being
+available.
+
+When a cost requires trashing an [installed card](ai/src/corp/install.rs),
+Hard Corp weighs its remaining income, protection, counters and hosted
+cards. A unique installation is never its own spare copy. An unused
+identity ability can reduce the expected loss if the cost triggers a
+search with free installation and rez. The estimate requires an exact
+inventory of R&D, checks the printed price and caps the benefit at the
+click and credits saved. It excludes unique replacements and those with
+additional rez costs. The subsequent legal menus determine the card and
+destination. The estimate does not predict whether it will survive.
 
 The Corp looks for a funded combination of installed net damage and
 legal operations with any identity. A recurring hit that requires
@@ -843,6 +890,17 @@ cost. The [scoring forecast](ai/src/runner/contest/window.rs) compares
 the opponent's next score with and without the source, keeping its
 duplicates. Even a last installment can matter if it makes a winning
 score affordable.
+
+When considering a [new Runner campaign](ai/src/runner/setup.rs),
+Hard prices each copy separately for both installation and discard.
+Compare attainable payouts with the purchase price and a basic credit
+for the install click. Spending a hosted credit on an eligible held
+card reduces the balance available for later payouts. Count at most
+five turn starts, capped by the remaining cards in R&D. Use two starts
+when a [remaining agenda](ai/src/plans/goal.rs) could win the game for
+the Corp in one score. Without a usable list, assume a three-point
+agenda is possible. This rough horizon cannot predict when the Corp
+will draw, defend or score that agenda.
 
 [Run selection and access](ai/src/runner/access.rs) use the live fee for
 each visible or remembered installation. Unknown cards have no quote.

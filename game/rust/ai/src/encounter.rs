@@ -1021,7 +1021,7 @@ impl Seat<'_> {
         }
         let ice = self.ice()?;
         if !self.lethal_pass(tolls::layer_damage(ice)) {
-            return None;
+            return self.stop_before_retreat(ice);
         }
         if v.runner.deck > 0
             && v.runner.draw_limit != Some(0)
@@ -1039,6 +1039,122 @@ impl Seat<'_> {
         } else {
             None
         }
+    }
+
+    /// A newly rezzed last guard can change the cost of reaching the
+    /// server. A clean stop saves the payment and any on-pass damage if
+    /// the next window would already require us to retreat.
+    fn stop_before_retreat(&self, ice: &Seen) -> Option<usize> {
+        use trace7_rules::observation::row::Passage;
+        let run = self.view.run.as_ref()?;
+        let site = self.server(&run.server);
+        if self.level != ARCHITECT
+            || run.ice_ahead != 1
+            || run.source.is_some()
+            || !ice.subs.iter().any(|r| r.unresolved())
+            || ice
+                .subs
+                .iter()
+                .any(|r| r.unresolved() && r.passage != Passage::EndRun)
+            || !ice.hosted.is_empty()
+            || rules(ice)?
+                .triggers
+                .iter()
+                .any(|t| t.on != Event::PassedIce)
+            || self.breach_reward(&site.id).is_some()
+        {
+            return None;
+        }
+        let advance = self.view.offers.iter().position(|a| a.kind == "continue")?;
+        let hit = tolls::layer_damage(ice);
+        let (fee, cards, clicks) = if let Some(p) = self.encounter_payment(ice, BreakGoal::Access) {
+            if p.trash.is_some() {
+                return None;
+            }
+            (
+                LayerCost::activations(p.credits, p.ordinary),
+                p.grip,
+                p.clicks,
+            )
+        } else {
+            (LayerCost::paid().with_break(self.row_price(ice)?), 0, 0)
+        };
+        let funds = self.runner_funds(site);
+        let payment = fee
+            .with_pool(tolls::passing(site))
+            .quote(funds.ordinary - self.credits, funds.program);
+        let cash = self.credits - payment.pool;
+        let lost = cards + (hit - self.net_prevention(hit, true)).max(0);
+        if cash < 0
+            || payment.temporary > run.credits
+            || lost == 0 && payment.pool == 0 && clicks == 0
+        {
+            return None;
+        }
+        // An extra receipt can make passage worthwhile by itself.
+        let refund = self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.id)
+            .chain(self.view.runner.active_identity)
+            .chain(self.hand.iter().filter_map(|p| p.id))
+            .filter_map(definition)
+            .any(|d| {
+                d.triggers.iter().any(|t| {
+                    matches!(
+                        t.on,
+                        Event::Break
+                            | Event::FirstWeakBreak
+                            | Event::FirstFullBreak
+                            | Event::FullBreak
+                            | Event::FullBreakObserved
+                            | Event::FirstFullBreakObserved
+                            | Event::FirstIcePassed
+                            | Event::PassedIce
+                            | Event::PassedRezzedAtCentralDepth
+                            | Event::PassedWithRezzedCopy
+                            | Event::FirstBrokenOuterPassed
+                            | Event::FirstFullOuterBreak
+                            | Event::FirstMatchingIcePassed
+                            | Event::PassedFullyBroken
+                            | Event::NetOrMeatDamageTrash
+                            | Event::NetDamageSuffered
+                            | Event::JackedOut
+                    )
+                })
+            });
+        if refund {
+            return None;
+        }
+        let grip = self.hand.len() as i64 - lost;
+        if grip < 0 && !self.flatline_blocked() {
+            return Some(advance);
+        }
+        // Keep unknown damage discards unidentified. Price the breach
+        // from the remaining count and the unspent run credits.
+        let mut view = self.view.clone();
+        view.phase = "movement";
+        view.runner.credits = cash;
+        view.runner.clicks -= clicks;
+        if lost > 0 {
+            view.hand = vec![Seen::default(); grip.max(0) as usize];
+            view.runner.hand_size = view.hand.len();
+        }
+        let run = view.run.as_mut()?;
+        run.phase = "movement";
+        run.ice_ahead = 0;
+        run.broke_subroutine = true;
+        run.credits -= payment.temporary;
+        let after = Seat {
+            view: &view,
+            hand: &view.hand,
+            credits: cash,
+            clicks: self.clicks - clicks,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        };
+        (after.jack_out() > 0).then_some(advance)
     }
 
     pub(super) fn jack_out(&self) -> i64 {

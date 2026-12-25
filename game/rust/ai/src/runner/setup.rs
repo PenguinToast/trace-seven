@@ -145,7 +145,7 @@ impl Seat<'_> {
 
     pub(super) fn money_goal(&self) -> i64 {
         if self.level == ARCHITECT {
-            self.cash_reserve() + 8
+            self.cash_goal()
         } else {
             7
         }
@@ -711,7 +711,7 @@ impl Seat<'_> {
         self.widens_access(face, d)
             || self.level == ARCHITECT && !face.unique && economy::loaded_income(id)
             || !face.unique
-                && d.hosted_credits.is_some()
+                && (self.level == ARCHITECT || d.hosted_credits.is_some())
                 && matches!(
                     crate::income::AssetBank::read(id),
                     Some(crate::income::AssetBank::Campaign { .. })
@@ -1418,10 +1418,9 @@ impl Seat<'_> {
 
     /// A loaded campaign may let us spend its balance on a purchase
     /// before the scheduled payouts. The two uses share one balance.
-    fn campaign_income(&self, id: PrintId, d: &Definition, price: i64) -> Option<i64> {
+    pub(super) fn campaign_income(&self, id: PrintId, d: &Definition, price: i64) -> Option<i64> {
         use crate::income::AssetBank;
         use trace7_rules::cards::{Event, bonuses::Spend, effects};
-        let spend = d.hosted_credits?;
         if self.level != ARCHITECT || id.card().kind != Kind::Resource {
             return None;
         }
@@ -1432,25 +1431,30 @@ impl Seat<'_> {
             Effect::Load(n) if n > 0 => Some(i64::from(n)),
             _ => None,
         })?;
-        let early = self
-            .hand
-            .iter()
-            .filter_map(|p| p.id)
-            .filter(|&p| p != id && !self.installed(p.name()) && spend(Spend::Install(p)))
-            .map(|p| i64::from(p.card().cost.unwrap_or_default()))
-            .max()
-            .unwrap_or(0)
-            .min(load);
+        let early = d.hosted_credits.map_or(0, |spend| {
+            self.hand
+                .iter()
+                .filter_map(|p| p.id)
+                .filter(|&p| p != id && !self.installed(p.name()) && spend(Spend::Install(p)))
+                .map(|p| i64::from(p.card().cost.unwrap_or_default()))
+                .max()
+                .unwrap_or(0)
+                .min(load)
+        });
         let turns = self
             .view
             .corp
             .deck
-            .min(if near_win(&self.view.corp, 3) { 2 } else { 5 });
+            .min(if self.corp_match_point() { 2 } else { 5 });
         let profit = early + bank.surplus(turns, load - early) - price;
-        Some(if profit > 1 {
-            self.priced(Self::cash_bid(profit), (price - early).max(0))
-        } else {
+        Some(if profit <= 1 {
             0
+        } else if d.hosted_credits.is_none() {
+            // Ordinary campaign priority, including other copies on
+            // their own clock. The cash arrives only on later turns.
+            71
+        } else {
+            self.priced(Self::cash_bid(profit), (price - early).max(0))
         })
     }
 

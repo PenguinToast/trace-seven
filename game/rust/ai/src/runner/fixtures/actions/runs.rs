@@ -427,6 +427,18 @@ fn price_the_next_rd_access_after_a_steal_and_a_paid_remote_trash() {
     earlier.servers.retain(|s| s.id != "remote5");
     p.memory = p.memory.observed(&earlier);
     p.game.phase = Phase::Start;
+    // With no hand evidence, four HQ guards suggest that part
+    // of the remaining inventory is being protected there. Earlier
+    // sightings of misses shift that mass back to the R&D route.
+    let view = p.observe();
+    assert!(
+        Seat::new(&view, &p.memory, p.context())
+            .start_visit_goal()
+            .is_none()
+    );
+    p.memory
+        .knowledge
+        .remember_public(&[], &["seamless_launch", "palisade", "diviner", "tithe"]);
     let pass = p.step();
     assert_eq!(pass.kind, "continue");
     assert!(p.memory.runs.following(trace7_rules::cards::Central::Rd));

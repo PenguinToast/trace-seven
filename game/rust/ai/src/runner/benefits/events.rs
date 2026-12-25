@@ -91,6 +91,9 @@ impl Seat<'_> {
         if self.clicks < 2 {
             return None;
         }
+        if let Some(i) = self.hq_opens_finish() {
+            return Some(i);
+        }
         let i = self.view.offers.iter().position(|a| {
             a.kind == "play"
                 && rules(a).is_some_and(|d| {
@@ -100,20 +103,26 @@ impl Seat<'_> {
         if self.winning_run().is_some() {
             return None;
         }
-        self.subtype_target(Some(&self.view.offers[i])).map(|_| i)
+        self.alter_guard(Some(&self.view.offers[i]), RunnerPile::AddPrimarySubtypes)
+            .map(|_| i)
     }
 
     /// Project the turn-long change on one physical layer. Use the ordinary
     /// route planner again when picking the target, after paying the event.
-    fn subtype_target(&self, event: Option<&Offer>) -> Option<&Seen> {
-        if !self
-            .rig()
-            .any(|p| rules(p).is_some_and(|d| d.breaker.is_some()))
+    fn alter_guard(&self, event: Option<&Offer>, change: RunnerPile) -> Option<(i64, &Seen)> {
+        let derez = change == RunnerPile::DerezIce;
+        if self.clicks <= event.map_or(0, |a| a.click_cost.max(1))
+            || !derez
+                && !self
+                    .rig()
+                    .any(|p| rules(p).is_some_and(|d| d.breaker.is_some()))
         {
             return None;
         }
         let mut view = self.view.clone();
         view.phase = "action";
+        view.runner.credits = self.credits;
+        view.runner.clicks = self.clicks;
         if let Some(a) = event {
             view.runner.credits -= cost(a);
             view.runner.clicks -= a.click_cost.max(1);
@@ -130,15 +139,17 @@ impl Seat<'_> {
             if event.is_some() && attack.is_none() {
                 continue;
             }
-            let fee = attack.map_or(0, cost);
-            let clicks = attack.map_or(1, |a| a.click_cost.max(1));
+            let (fee, extra) = runs::entry_fees(&view, site, true, true);
+            let fee = attack.map_or(fee, cost);
+            let clicks = attack.map_or(1 + extra, |a| a.click_cost.max(1));
             if view.runner.clicks < clicks || view.runner.credits < fee {
                 continue;
             }
-            let plain = self.route(&site.id, None, fee, clicks, None, Launch::Now);
+            let mut plain = None;
             for (i, ice) in site.ice.iter().enumerate() {
                 if !ice.rezzed
-                    || self.row_price(ice).is_some()
+                    || derez && ice.suppressed
+                    || !derez && self.row_price(ice).is_some()
                     || event.is_none()
                         && !self
                             .view
@@ -148,12 +159,19 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                let old = view.servers[s].ice[i].ice_types.replace(
-                    [Class::Barrier, Class::CodeGate, Class::Sentry]
-                        .into_iter()
-                        .filter_map(|c| c.subtype())
-                        .collect(),
-                );
+                let layer = &mut view.servers[s].ice[i];
+                if derez {
+                    layer.rezzed = false;
+                    layer.seen_id = ice.print();
+                    layer.id = None;
+                } else {
+                    layer.ice_types = Some(
+                        [Class::Barrier, Class::CodeGate, Class::Sentry]
+                            .into_iter()
+                            .filter_map(|c| c.subtype())
+                            .collect(),
+                    );
+                }
                 let projected = Seat {
                     view: &view,
                     hand: &view.hand,
@@ -165,25 +183,34 @@ impl Seat<'_> {
                 };
                 let layer = &view.servers[s].ice[i];
                 let funds = projected.runner_funds(&view.servers[s]);
-                if projected
-                    .row_price(layer)
-                    .is_some_and(|n| n <= funds.ordinary + funds.program - fee)
-                {
+                let useful = if derez {
+                    passage::Route::launch(&projected, &view.servers[s], None)
+                        .is_some_and(|r| !r.might_rez(layer))
+                } else {
+                    projected
+                        .row_price(layer)
+                        .is_some_and(|n| n <= funds.ordinary + funds.program - fee)
+                };
+                if useful {
+                    let plain = *plain.get_or_insert_with(|| {
+                        self.route(&site.id, None, fee, clicks, None, Launch::Now)
+                    });
                     let score = projected.route(&site.id, None, fee, clicks, None, Launch::Now);
                     // Even a passable trace can destroy the paid-for rig.
-                    let preserve = plain >= 100
+                    let preserve = !derez
+                        && plain >= 100
                         && ice.subs.iter().any(|r| r.effect.trash)
                         && score >= plain - 45;
-                    if (score >= 85 && score >= plain + 15 || preserve)
+                    if ((derez || score >= 85) && score >= plain.max(0) + 15 || preserve)
                         && best.is_none_or(|(value, _)| score > value)
                     {
                         best = Some((score, ice));
                     }
                 }
-                view.servers[s].ice[i].ice_types = old;
+                view.servers[s].ice[i].clone_from(ice);
             }
         }
-        best.map(|(_, ice)| ice)
+        best
     }
 
     /// Prefer information about a possible score, then a guard we
@@ -247,9 +274,9 @@ impl Seat<'_> {
         best
     }
 
-    /// A derez on a relevant route either charges the Corp again
-    /// or opens that route. Give priority to an immediate opening.
-    pub(in crate::runner) fn derez_bid(&self, target: Option<&str>, again: bool) -> i64 {
+    /// Requiring another payment puts pressure on the Corp. This bid
+    /// alone promises neither access nor an actual payment.
+    fn derez_pressure(&self, picking: bool, again: bool) -> Option<(i64, &Seen)> {
         self.view
             .servers
             .iter()
@@ -265,46 +292,129 @@ impl Seat<'_> {
                 site.ice.iter().filter_map(move |p| {
                     if !p.rezzed
                         || p.suppressed
-                        || target.is_some_and(|uid| uid != p.uid)
-                        || rules(p).is_some_and(|d| d.rez_cost.is_some())
+                        || picking
+                            && !self
+                                .view
+                                .offers
+                                .iter()
+                                .any(|a| a.kind == "select" && a.card.as_ref() == Some(&p.uid))
                     {
                         return None;
                     }
                     let price = p
                         .rez_cost
                         .or_else(|| p.print()?.card().cost.map(i64::from))?;
-                    let opens = again
+                    let corp = &self.view.corp;
+                    let sacrifice = match rules(p).and_then(|d| d.rez_cost) {
+                        Some(c) if c.requires_forfeit() => true,
+                        Some(_) => return None,
+                        None => false,
+                    };
+                    // A real scoring setback only when every substitute
+                    // and zero-point payment is unavailable. An unpriced
+                    // price reduction is not evidence of a credit drain.
+                    let setback = sacrifice
+                        && corp.forfeit_substitutes == 0
+                        && corp.forfeit_cost_capacity() > 0
+                        && corp.forfeitable_agendas().all(|p| {
+                            p.score_points
+                                .or_else(|| p.id?.card().points)
+                                .is_some_and(|n| n > 0)
+                        });
+                    let bid = if setback { 72 } else { (price * 8).min(72) };
+                    // Without a priced follow-up, retain the estimate for
+                    // loosening a sole hard stop. This is not a steal.
+                    let locked = again
                         && site.ice.len() == 1
-                        && price > self.view.corp.credits
-                        && p.subs.iter().any(|row| row.effect.end == Some("run"));
-                    Some((price * 8).min(72) + if opens { 50 } else { 0 })
+                        && price > self.opening_bank()
+                        && self.closed_guard(site, p, self.runner_funds(site).ordinary, None);
+                    let bid = bid + if locked { 50 } else { 0 };
+                    Some((bid, p))
                 })
             })
-            .max()
-            .unwrap_or_default()
+            .max_by_key(|&(bid, _)| bid)
+    }
+
+    pub(in crate::runner) fn derez_target(&self, event: Option<&Offer>) -> Option<(i64, &Seen)> {
+        // Reserve a click for preparation. Compare real follow-ups against
+        // long-term pressure, including the legal targets after payment.
+        let opening = self
+            .alter_guard(event, RunnerPile::DerezIce)
+            .map(|(score, p)| (score - 15, p));
+        let left = self.clicks - event.map_or(0, |a| a.click_cost.max(1));
+        self.derez_pressure(event.is_none(), opening.is_none() && left > 0)
+            .into_iter()
+            .chain(opening)
+            .max_by_key(|&(bid, _)| bid)
+    }
+
+    fn hq_unlock(&self) -> Option<&Seen> {
+        if self.memory.runs.reached_server("hq") || self.view.central_runs.iter().any(|s| s == "hq")
+        {
+            return None;
+        }
+        self.hand.iter().find(|p| {
+            rules(p).is_some_and(|d| {
+                matches!(d.play, [Effect::RunnerPile(RunnerPile::DerezIce)])
+                    && d.has_play_restrictions()
+                    && d.first_unmet(false, |c| c == trace7_rules::cards::Condition::SuccessfulHq)
+                        .is_none()
+            })
+        })
+    }
+
+    /// Scout open HQ to unlock a known finish. Charge both actions before
+    /// pricing the last run, and check the real event again after access.
+    /// A guarded HQ might consume tools the second visit would need.
+    fn hq_opens_finish(&self) -> Option<usize> {
+        let hq = self.server("hq");
+        if self.clicks < 3 || !hq.ice.is_empty() || !hq.root.is_empty() {
+            return None;
+        }
+        let piece = self.hq_unlock()?;
+        let id = piece.id?;
+        let (i, run) = self.view.offers.iter().enumerate().find(|(_, a)| {
+            a.kind == "run" && !a.early_answer && a.server.as_deref() == Some("hq")
+        })?;
+        if !self
+            .view
+            .servers
+            .iter()
+            .any(|s| !s.ice.is_empty() && self.visible_win(s))
+            || self.winning_run().is_some()
+            || self.offered_route(run, "hq") < 0
+        {
+            return None;
+        }
+        let event = Offer {
+            id: Some(id),
+            card: Some(piece.uid.clone()),
+            click_cost: run.click_cost.max(1) + crate::play_clicks(id),
+            credit_cost: cost(run) + i64::from(id.card().cost?),
+            ..Default::default()
+        };
+        let (bid, ice) = self.alter_guard(Some(&event), RunnerPile::DerezIce)?;
+        (bid >= 100
+            && self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.ice.iter().any(|p| p.uid == ice.uid) && self.visible_win(s)))
+        .then_some(i)
     }
 
     pub(in crate::runner) fn hq_derez(&self, server: &str, clicks: i64) -> i64 {
-        if server != "hq"
-            || clicks <= 0
-            || self.memory.runs.reached_server(server)
-            || self.view.central_runs.iter().any(|s| s == server)
-            || !self.hand.iter().any(|p| {
-                rules(p).is_some_and(|d| {
-                    matches!(d.play, [Effect::RunnerPile(RunnerPile::DerezIce)])
-                        && d.has_play_restrictions()
-                        && d.first_unmet(false, |c| {
-                            c == trace7_rules::cards::Condition::SuccessfulHq
-                        })
-                        .is_none()
-                })
-            })
-        {
+        if server != "hq" || clicks <= 0 || self.hq_unlock().is_none() {
             return 0;
         }
         // The event consumes another action. Do not credit a follow-up
         // that would be weaker than an ordinary refill.
-        (self.derez_bid(None, clicks > 1) - 42).clamp(0, 40) * 4
+        (self
+            .derez_pressure(false, clicks > 1)
+            .map_or(0, |(bid, _)| bid)
+            - 42)
+            .clamp(0, 40)
+            * 4
     }
 
     fn hq_heap_pair(&self) -> bool {
@@ -465,12 +575,10 @@ impl Seat<'_> {
             return menu.iter().position(|a| a.card.as_deref() == Some(uid));
         }
         if matches!(d.play, [Effect::RunnerPile(RunnerPile::DerezIce)]) {
+            let (_, ice) = self.derez_target(None)?;
             return menu
                 .iter()
-                .enumerate()
-                .filter(|(_, a)| a.kind == "select" && a.card.is_some())
-                .max_by_key(|(_, a)| self.derez_bid(a.card.as_deref(), self.clicks > 0))
-                .map(|(i, _)| i);
+                .position(|a| a.kind == "select" && a.card.as_ref() == Some(&ice.uid));
         }
         if let Some(hit) = d.tag_or_damage_on_steal() {
             return answer(
@@ -517,7 +625,7 @@ impl Seat<'_> {
             return self.spares(choices).first().copied().or_else(stop);
         }
         if matches!(d.play, [Effect::RunnerPile(RunnerPile::AddPrimarySubtypes)]) {
-            let ice = self.subtype_target(None)?;
+            let (_, ice) = self.alter_guard(None, RunnerPile::AddPrimarySubtypes)?;
             return menu
                 .iter()
                 .position(|a| a.kind == "select" && a.card.as_ref() == Some(&ice.uid));

@@ -62,13 +62,14 @@ impl Seat<'_> {
         if self.level != ARCHITECT || self.flatline_blocked() {
             return false;
         }
-        let exposed = |grip, money, left| {
-            self.recovery_risk(grip, money, left, 0, |s, hand| {
-                if s.net_exposed(hand, true) { 1. } else { 0. }
-            }) > 0.
-        };
-        exposed(cards as i64, cash, clicks)
-            && !exposed(self.hand.len() as i64, self.credits, self.clicks)
+        self.net_uncovered(cards as i64, cash, clicks)
+            && !self.net_uncovered(self.hand.len() as i64, self.credits, self.clicks)
+    }
+
+    pub(in crate::runner) fn net_uncovered(&self, grip: i64, money: i64, left: i64) -> bool {
+        self.recovery_risk(grip, money, left, 0, |s, hand| {
+            if s.net_exposed(hand, true) { 1. } else { 0. }
+        }) > 0.
     }
 
     pub(in crate::runner) fn agenda_host_card(d: &Definition) -> bool {

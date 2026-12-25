@@ -157,7 +157,7 @@ fn check_a_possible_remote_before_a_singleton_hq_only_with_ambush_cover() {
 #[test]
 fn repeated_breaches_can_revisit_a_miss_but_multiaccess_cannot() {
     let mut pool = Pool {
-        hq_odds: 1.,
+        pile_odds: 1.,
         agendas: 1,
         payable: 1,
         placed_payable: None,
