@@ -1224,11 +1224,16 @@ fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint)
 }
 
 pub(crate) fn interrupt(g: &mut Game, pending: Pending) -> Result<()> {
+    set_return(g, (g.phase, g.side))?;
+    ask(g, pending)
+}
+
+pub(super) fn set_return(g: &mut Game, resume: (crate::Phase, crate::Side)) -> Result<()> {
     if g.runner_state.return_to.is_some() {
         return Err("Runner reaction already in progress");
     }
-    g.runner_state.return_to = Some((g.phase, g.side));
-    ask(g, pending)
+    g.runner_state.return_to = Some(resume);
+    Ok(())
 }
 
 pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {

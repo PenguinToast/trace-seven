@@ -302,6 +302,13 @@ impl Payment {
                 g.piece_mut(self.source).ok_or(INVALID)?.used = Some(g.serial);
                 g.queue
                     .push(Task::RunnerAfter(After::DiscountCost(Box::new(self))));
+                // The install itself may be a reaction. Give trash triggers
+                // their own return point, then restore the install's before
+                // resuming payment. The queue resolves last-in first-out.
+                if let Some(resume) = g.runner_state.return_to.take() {
+                    g.queue
+                        .push(Task::RunnerAfter(After::ResumeReaction(resume)));
+                }
                 g.trash_as_cost(uid)
             }
             _ => Err(INVALID),

@@ -457,6 +457,39 @@ fn patchwork_locks_the_event_before_steelskin_draws() {
 }
 
 #[test]
+fn patchwork_resumes_the_prices_heap_install_after_a_nested_trash_reward() {
+    use runner::Choice::{Confirm, Pass, Pick};
+
+    let mut g = table();
+    let discount = rig(&mut g, "patchwork");
+    let cost = add(&mut g, "steelskin_scarring");
+    let incoming = top(&mut g, "torch");
+    cast(&mut g, "the_price");
+    g.apply(Action::Runner(Pass)).unwrap(); // Save Patchwork for the install.
+    g.apply(Action::Runner(Pick(incoming))).unwrap();
+    let credits = g.runner.credits;
+    g.apply(Action::Runner(Pick(cost))).unwrap();
+    assert!(matches!(
+        g.runner_pending,
+        Some(runner::Pending::TrashReward { source, .. }) if source == cost
+    ));
+    assert!(has(&g.runner.discard, incoming) && has(&g.runner.discard, cost));
+    assert_eq!(g.runner.credits, credits);
+    assert_eq!(piece(&g, discount).used, Some(g.serial));
+
+    for draw in [true, false] {
+        let mut g = super::super::ice_rows::restore(&g);
+        g.apply(Action::Runner(Confirm(draw))).unwrap();
+        assert_eq!(g.runner.hand.len(), if draw { 2 } else { 0 });
+        assert!(has(&g.rig, incoming));
+        assert_eq!(g.runner.credits, credits - 4); // Torch, less 3 and 2.
+        assert_eq!(g.runner.clicks, 3);
+        assert_eq!((g.phase, g.side), (Phase::Response, Runner));
+        assert!(g.runner_pending.is_none());
+    }
+}
+
+#[test]
 fn news_team_cannot_turn_brain_chip_into_a_memory_or_hand_size_penalty() {
     let mut g = table();
     rig(&mut g, "brain_chip");

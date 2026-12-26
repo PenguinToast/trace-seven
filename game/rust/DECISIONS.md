@@ -128,7 +128,9 @@ remaining exceptions and tests for the next conversions.
 * [Optional discounts](rules/src/runner/discount.rs) reserve a physical copy
   in the grip, in the heap or on its original host. The Runner can trash
   a different copy of the same print from the grip. A payment reaction
-  may draw more cards or supply the last credits for the play. If the
+  may draw more cards or supply the last credits for the play. When an
+  install interrupts another effect, the payment queue saves that effect's
+  return point until the grip cost's own trash reactions finish. If the
   play still cannot be paid for, the original copy has never moved and
   the paid costs stand. A selection already moved out of its pile carries
   the detached card instead.

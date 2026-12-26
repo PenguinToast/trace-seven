@@ -106,6 +106,7 @@ pub enum After {
     },
     CountAccess,
     CheckMemory,
+    ResumeReaction((crate::Phase, crate::Side)),
 }
 
 pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
@@ -187,6 +188,7 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             Ok(())
         }
         After::DiscountCost(offer) => offer.resume(g),
+        After::ResumeReaction(resume) => super::reactions::set_return(g, resume),
         After::TrashInspected(handles) => {
             let start = g.runner.discard.len();
             for handle in handles {
