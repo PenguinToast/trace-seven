@@ -61,6 +61,79 @@ fn resolve(p: &mut Pilot, mut inspect: impl FnMut(&Observation, &Offer)) {
 }
 
 #[test]
+fn repeated_mind_game_redirects_end_when_herald_refunds_both_bids() {
+    use trace7_rules::corp_extra::orders::Choice::MoveTo;
+
+    let mut p = Pilot::open(json!({
+        "side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":1,"deck":vec!["hedge_fund";8]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":0,"deck":vec!["sure_gamble";8]},
+        "servers":[
+            {"id":"rd","ice":[{"id":"mind_game","rezzed":true}]},
+            {"id":"hq","ice":[{"id":"mind_game","rezzed":true},{"id":"herald","rezzed":true}]}
+        ]
+    }));
+    p.until_action();
+    p.apply(Action::Run("rd".into()));
+    let mut guard = LoopGuard::default();
+    let mut bids = 0;
+    for _ in 0..120 {
+        if p.game.run.is_none() {
+            break;
+        }
+        let v = p.observe();
+        let menu = p.game.actions();
+        let index = |a| menu.iter().position(|o| *o == a).unwrap();
+        let site = v.run.as_ref().unwrap().server.as_str();
+        let destination = if site == "rd" { "hq" } else { "rd" };
+        let redirect = Action::CorpChoice(MoveTo(destination.into()));
+        let selected = if let Some(psi) = &v.psi {
+            let zero = index(Action::Bid(0));
+            if v.side == Runner {
+                zero
+            } else {
+                // The first redirect makes jacking out unaffordable. Every
+                // subsequent HQ visit offers the same two funded bids.
+                assert_eq!(site, if bids % 2 == 0 { "rd" } else { "hq" });
+                assert_eq!(psi.available, [if site == "rd" { 1 } else { 2 }, 0]);
+                bids += 1;
+                let repeated = bids == 6;
+                let allowed = guard.allowed(&v);
+                for (i, legal) in allowed.iter().enumerate() {
+                    let avoid = repeated && i != zero;
+                    assert_eq!(*legal, !avoid, "bid {bids}: {menu:?}");
+                    assert_eq!(guard.redirect(&v, i), avoid.then_some(zero));
+                }
+                let one = index(Action::Bid(1));
+                if repeated {
+                    let mut funded = p.game.clone();
+                    funded.runner.credits = 1;
+                    let changed = funded.observe(Corp, &funded.actions()).unwrap();
+                    assert_eq!(changed.psi.as_ref().unwrap().available, [2, 1]);
+                    assert!(guard.allowed(&changed).into_iter().all(|ok| ok));
+                    assert_eq!(guard.redirect(&changed, one), None);
+                }
+                guard.redirect(&v, one).unwrap_or(one)
+            }
+        } else if menu.contains(&redirect) {
+            index(redirect)
+        } else if menu.contains(&Action::Answer(false)) {
+            index(Action::Answer(false))
+        } else {
+            index(Action::Continue)
+        };
+        if v.side == Corp {
+            guard.record(&v, selected);
+            guard = serde_json::from_slice(&serde_json::to_vec(&guard).unwrap()).unwrap();
+        }
+        p.apply(menu[selected].clone());
+    }
+    assert_eq!(bids, 6);
+    assert!(p.game.run.is_none());
+    assert!(p.game.successful.servers().iter().any(|s| s == "hq"));
+}
+
+#[test]
 fn portal_repetitions_stop_on_sustainable_income_but_continue_for_a_funded_break() {
     for income in [None, Some("compromised_employee"), Some("ice_analyzer")] {
         for route in ["drain", "reset", "locked", "breaker", "tags"] {

@@ -49,6 +49,7 @@ fn vault(side: Side, temporary: i64) -> Observation {
         uid: "gate".into(),
         available: [5, 5 + temporary],
         limit: 2,
+        exit_returns: 0,
         pool_locked: false,
         copied_from: None,
     });

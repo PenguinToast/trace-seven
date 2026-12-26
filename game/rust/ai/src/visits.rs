@@ -454,6 +454,51 @@ fn fingerprint(v: &Observation, a: &Offer) -> u64 {
     offer_hash(v, a, position_hash(v))
 }
 
+/// When the Runner's only legal bid is zero, every positive Corp bid
+/// redirects. A tie advances past this subroutine without another trip.
+/// Never predict a hidden opposing bid from the Runner's credit pool.
+fn redirect_bid(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
+    let psi = v.psi.as_ref()?;
+    if !v.side.is_corp()
+        || v.run.is_none()
+        || v.ordering
+        || a.kind != "choice"
+        || a.amount? <= 0
+        || psi.available[1].min(psi.limit) != 0
+        || definition(psi.copied_from.unwrap_or(psi.id))?.psi?.stakes
+            != trace7_rules::cards::psi::Stakes::Redirect
+    {
+        return None;
+    }
+    let tie = v
+        .offers
+        .iter()
+        .position(|o| !o.early_answer && o.kind == "choice" && o.amount == Some(0))?;
+    // Another card still matters until the Runner can no longer pay.
+    // The encounter count keeps growing even on an unchanged round trip.
+    let returns = psi.exit_returns.min(v.rig.len() + 1);
+    let mut runner = v.runner.clone();
+    runner.passage.encounters = 0;
+    let mut h = DefaultHasher::new();
+    (&v.run, &v.corp, &runner, &v.hand, &v.rig, &v.servers).hash(&mut h);
+    (
+        "redirect-bid",
+        &psi.uid,
+        psi.id,
+        psi.copied_from,
+        psi.available,
+        psi.limit,
+        psi.pool_locked,
+        returns,
+    )
+        .hash(&mut h);
+    Some((h.finish(), tie))
+}
+
+fn repeated_choice(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
+    replacement::cycle(v, a).or_else(|| redirect_bid(v, a))
+}
+
 impl LoopGuard {
     pub(crate) fn accepted_replacement(&self, site: &str) -> bool {
         self.replacement.as_deref() == Some(site)
@@ -518,7 +563,7 @@ impl LoopGuard {
         if self.turn != v.turn || a.early_answer {
             return None;
         }
-        if let Some((key, decline)) = replacement::cycle(v, a) {
+        if let Some((key, decline)) = repeated_choice(v, a) {
             return self.repeated(key).then_some(decline);
         }
         if v.ordering {
@@ -633,7 +678,7 @@ impl LoopGuard {
         }
         self.copies = None;
         if !a.early_answer
-            && let Some((key, _)) = replacement::cycle(v, a)
+            && let Some((key, _)) = repeated_choice(v, a)
         {
             self.remember(key);
             return;

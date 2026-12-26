@@ -375,6 +375,8 @@ pub struct Psi {
     pub pool_locked: bool,
     pub available: [i64; 2],
     pub limit: i64,
+    /// Installed cards already required to jack out during this run.
+    pub exit_returns: usize,
 }
 
 #[derive(Clone, Default, Debug, Hash, PartialEq)]

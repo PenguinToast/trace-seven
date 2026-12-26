@@ -99,7 +99,13 @@ in hand. Only a live offer authorizes a play.
 
 The [loop guard](rust/ai/src/visits.rs) remembers each seat's visible progress.
 It can favor a legal exit when swaps repeat a layout, or try a different
-copy target. Replaying a committed choice records it unchanged. Human
+copy target. A redirect can also repeat across several servers when the
+Corp recovers its bids on the way back. If zero is the Runner's only
+possible psi bid, the Corp can tie to let the run continue. Compare
+the same source, server, visible board and funding before doing so.
+Each extra card required to jack out matters until the Runner has too
+few installed cards to pay. Never assume the Runner's hidden bid.
+Replaying a committed choice records it unchanged. Human
 play retains the full menu. The [copy rules](rust/rules/src/run/copying.rs)
 separately check whether a mandatory copy chain has any way to finish.
 

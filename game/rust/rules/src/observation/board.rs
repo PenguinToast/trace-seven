@@ -781,6 +781,7 @@ impl Game {
                         available: [Corp, Runner]
                             .map(|owner| crate::psi::available(self, owner).into()),
                         limit: crate::psi::limit(self).into(),
+                        exit_returns: self.run.as_ref().map_or(0, |r| r.stack_exit.len()),
                     })
                 }
                 Effect::Trace(bid) => {
