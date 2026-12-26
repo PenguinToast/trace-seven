@@ -369,6 +369,34 @@ fn a_resume_preserves_encounter_spending_and_a_retry_pays_the_launch_tax_again()
 }
 
 #[test]
+fn a_break_lock_excludes_only_the_named_copy_until_the_next_run() {
+    for spare in [false, true] {
+        let rig = vec!["corroder"; 1 + usize::from(spare)];
+        let p = table(json!(["ice_wall"]), json!(rig), &[]);
+        let mut v = p.observe();
+        v.phase = "movement";
+        v.run = Some(Run {
+            server: "hq".into(),
+            phase: "movement",
+            ice_ahead: 1,
+            break_locks: vec![v.rig[0].uid.clone()],
+            ..Default::default()
+        });
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let live = attack(&seat, "");
+        let wall = &live.site.ice[0];
+        assert_eq!(seat.breaker_price(&v.rig[0], wall), None);
+        assert_eq!(seat.row_price(wall), spare.then_some(1));
+        let first = live.cross();
+        assert_eq!(first.stopped, !spare);
+        let retry = first.retry().unwrap();
+        let passed = retry.cross();
+        assert!(!passed.stopped);
+        assert_eq!(passed.left.cash, retry.left.cash - 1);
+    }
+}
+
+#[test]
 fn a_retry_refreshes_rows_and_run_boosts_but_keeps_the_turn_modifier() {
     let p = table(json!(["bumi_1_0"]), json!(["carmen"]), &[]);
     let mut v = p.observe();

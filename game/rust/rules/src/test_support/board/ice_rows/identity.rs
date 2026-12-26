@@ -535,14 +535,20 @@ fn hafrun(hidden: bool) -> (Game, Uid, Uid, Uid, Uid) {
     (g, ice, barrier, tool, cost)
 }
 
+fn observed_break_locks(g: &Game) -> Vec<String> {
+    g.observe(g.side, &[]).unwrap().run.unwrap().break_locks
+}
+
 #[test]
 fn hafrun_lock_survives_the_source_but_not_the_next_run() {
     let (mut g, ice, barrier, tool, _) = hafrun(false);
     g.trash(ice).unwrap();
     g = restore(&g);
     assert!(g.run.as_ref().unwrap().break_lock(tool).is_some());
+    assert_eq!(observed_break_locks(&g), [g.handle(g.piece(tool).unwrap())]);
     g.run = None;
     encounter(&mut g, barrier);
+    assert!(observed_break_locks(&g).is_empty());
     boosted(&mut g, tool);
     break_rows(&mut g, tool, &[0]);
 }
@@ -552,6 +558,7 @@ fn hafrun_facedown_targets_and_hq_costs_stay_private() {
     let (g, _, _, tool, cost) = hafrun(true);
     assert!(g.public_piece(tool).is_none());
     assert!(g.public_piece(cost).is_none());
+    assert!(observed_break_locks(&g).is_empty());
 }
 
 #[test]

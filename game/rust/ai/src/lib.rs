@@ -184,6 +184,8 @@ struct Seat<'a> {
     hand: &'a [Seen],
     retired: Option<&'a Seen>,
     spent_rig: &'a [&'a str],
+    /// Run-scoped prohibitions, including a proposed lock when comparing defenses.
+    break_locks: &'a [String],
     projected_install: Option<&'a Seen>,
     credits: i64,
     clicks: i64,
@@ -569,6 +571,7 @@ impl<'a> Seat<'a> {
             hand: &view.hand,
             retired: None,
             spent_rig: &[],
+            break_locks: view.run.as_ref().map_or(&[], |r| &r.break_locks),
             projected_install: None,
             credits: actor.credits,
             clicks: actor.clicks,

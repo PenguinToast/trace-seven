@@ -73,6 +73,7 @@ pub(crate) struct Estimates {
     pub(crate) runner_pressure: OnceCell<Option<crate::runner::tradeoffs::Pressure>>,
 
     pub(crate) live_guard: OnceCell<Option<Box<Seen>>>,
+    break_locks: OnceCell<Vec<(String, i64)>>,
     ice_profile: OnceCell<defense::IceProfile>,
     opening_tools: OnceCell<Vec<Seen>>,
     central_risk: OnceCell<f64>,

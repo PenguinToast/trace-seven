@@ -2288,5 +2288,12 @@
     "changes": [
       "When an ice subroutine lets the Corp install a card, the game now offers only cards the Corp can legally install and pay for."
     ]
+  },
+  {
+    "id": "corp-bot-hafrun",
+    "title": "Using Hafrún",
+    "changes": [
+      "Before trashing a card from HQ for Hafrún, the Corp bot now checks which cards the Runner could use to break subroutines this run."
+    ]
   }
 ]

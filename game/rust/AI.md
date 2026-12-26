@@ -1595,6 +1595,20 @@ Shared accounts can pay for multiple layers only while credits remain.
 The forecast values publicly announced mission or Heist targets alongside
 the risks of access and theft.
 
+For an optional HQ payment that prevents a card from breaking subroutines,
+compare the remaining route with and without each visible copy's break
+abilities. Do this when deciding to rez the ice and again when offered the
+payment. Keep other copies, credit sources and bypasses available. A
+new stop is worth more than an increase in the cost of getting through.
+Decline when the best improvement cannot justify the card lost from HQ.
+At the target prompt, repeat the comparison on the board after payment.
+If a payment is already committed and all the tools are redundant, prefer
+the cheapest installed copy that could provide passage on its own. A
+breaker the Runner could fetch later affects the decision to pay, but it
+cannot be chosen for the lock. A lock applies to the named
+installation until it leaves play or the run ends. Both seats use the
+same public targeting information as the game board.
+
 For a [defensive Current](ai/src/corp/upgrade/placement.rs), compare the same
 rooms before and after paying. Recompute variable ice stops and the
 global steal cost from the card rules. Rank the strongest threatened
@@ -1893,6 +1907,14 @@ in `runner/passage.rs` and `trash_credits` in `runner/routes.rs`. These use
 the shared recurring credit rules and the target and reason in `Spend::Trash`.
 Record these adaptations with the results. For the MirrorMorph sample use
 `--seed local --corp adv-hb --runner adv-anarch --rounds 128`.
+
+For the run-long break restriction, the unmodified `73501f8f2` policy
+won 35 of 96 deals as Corp. Replacing the Corp policy gained eight wins
+and lost five. Replacing only the Runner changed no winners. All 288
+games finished. This checks decks with Hafrún and does not establish
+an overall win rate. To repeat, use `--seed hafrun-330 --rounds 8` with
+`--corp` for each of `adv-jinteki`, `adv-hb`, `worlds26-16-corp` and
+`--runner` for each of `spar-shaper`, `adv-anarch`, `adv-criminal`, `adv-shaper`.
 
 ```sh
 python3 -B ../bench/scratch.py "${RESULTS_PARENT:?}" bash -euc '

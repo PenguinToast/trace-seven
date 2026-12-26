@@ -4,6 +4,10 @@ use super::*;
 use trace7_rules::observation::Run;
 
 impl Guard {
+    fn pressure(self) -> f64 {
+        self.tax + self.grip as f64
+    }
+
     /// Do not treat optional pressure (taking damage, tags or discarding
     /// a program) as a guaranteed stop. A spare click can substitute for
     /// credits on some layers, but cannot pay a second toll as well.
@@ -28,31 +32,153 @@ struct Approach {
 }
 
 impl Seat<'_> {
-    fn approach_routes(&self, run: &Run, site: &Server, pos: usize) -> Approach {
+    /// Only the unpassed part of the route can still change. Keep any
+    /// automatic bypass and the rez order when comparing two defenses.
+    fn remaining_defense(
+        &self,
+        run: &Run,
+        site: &Server,
+        count: usize,
+        price: impl FnOnce(i64, Layer<'_>) -> Guard,
+    ) -> (Guard, bool) {
         let opened = usize::from(self.view.runner.passage.encounters);
         let via = run.source.filter(|&id| {
             definition(id).is_some_and(|d| {
                 d.run_notes.automatic.is_some() || !d.run_notes.bypasses.is_empty()
             })
         });
-        let mut bypass = false;
-        let mut forecast = |pay: bool| {
-            let count = pos + usize::from(pay);
-            let Some(source) = via else {
-                return self.coverage_with(site, self.credits, Layer::Inside(count));
-            };
-            let inners = site.ice.iter().take(count).rev();
-            let route = self.event_route(site, inners, self.credits, source, opened);
-            bypass |= pay && route.bypass;
-            route.evaluate(self.credits, |budget, layers| {
+        let Some(source) = via else {
+            return (price(self.credits, Layer::Inside(count)), false);
+        };
+        let inners = site.ice.iter().take(count).rev();
+        let route = self.event_route(site, inners, self.credits, source, opened);
+        (route.evaluate(self.credits, price), route.bypass)
+    }
+
+    fn approach_routes(&self, run: &Run, site: &Server, pos: usize) -> Approach {
+        let forecast = |count| {
+            self.remaining_defense(run, site, count, |budget, layers| {
                 self.coverage_with(site, budget, layers)
             })
         };
-        Approach {
-            pay: forecast(true),
-            pass: forecast(false),
-            bypass,
+        let (pay, bypass) = forecast(pos + 1);
+        let (pass, _) = forecast(pos);
+        Approach { pay, pass, bypass }
+    }
+
+    /// The HQ payment and the later installed-card prompt buy the same
+    /// effect. Price it once per observation, then requote after payment
+    /// in case a trash reaction changed the rig or the remaining ice.
+    pub(in crate::corp) fn break_lock_choice(&self, a: &Offer) -> Option<i64> {
+        if !crate::encounter::hq_break_lock(self.view.focus.as_ref()?.id?) {
+            return None;
         }
+        if a.answer == Some(false) {
+            return Some(1);
+        }
+        if a.kind != "select" {
+            return None;
+        }
+        let uid = a.card.as_ref()?;
+        let run = self.view.run.as_ref()?;
+        if self.hand.iter().any(|p| &p.uid == uid) {
+            return Some(self.break_lock_value(run) - self.hq_preservation(a.id?));
+        }
+        let bids = self
+            .estimates
+            .break_locks
+            .get_or_init(|| self.break_lock_bids(run, false));
+        Some(
+            bids.iter()
+                .find(|(id, _)| id == uid)
+                .map_or(0, |&(_, value)| value),
+        )
+    }
+
+    fn break_lock_value(&self, run: &Run) -> i64 {
+        self.estimates
+            .break_locks
+            .get_or_init(|| self.break_lock_bids(run, true))
+            .iter()
+            .map(|(_, value)| *value)
+            .max()
+            .unwrap_or(0)
+    }
+
+    fn break_lock_bids(&self, run: &Run, paying: bool) -> Vec<(String, i64)> {
+        let site = self.server(&run.server);
+        let cash = self.runner_funds(site).ordinary;
+        let runner = &self.view.runner;
+        let denied = |g: Guard| g.denies_entry(cash, runner.clicks);
+        // A lock is narrower than removing or blanking a card. Leave
+        // accounts, bypasses, hosted cards and other copies intact.
+        let route = |break_locks: &[String], include_replacements: bool| {
+            let probe = Seat {
+                break_locks,
+                estimates: Default::default(),
+                new_server: Server::default(),
+                ..*self
+            };
+            probe
+                .remaining_defense(run, site, run.ice_ahead, |budget, layers| {
+                    if include_replacements {
+                        probe.coverage_with(site, budget, layers)
+                    } else {
+                        probe.price_defense(site, budget, layers, None)
+                    }
+                })
+                .0
+        };
+        let gain = |before: Guard, after: Guard| {
+            // Use the same HQ preservation scale as other optional
+            // discards. A stop beats a tax, but keep an agenda in hand.
+            if denied(before) {
+                0
+            } else if denied(after) {
+                160
+            } else {
+                (20. * (after.pressure() - before.pressure()))
+                    .round()
+                    .min(120.) as i64
+            }
+        };
+        let tools = || {
+            self.rig()
+                .filter(|p| !p.suppressed && !self.break_locked(&p.uid))
+        };
+        let mut locks = self.break_locks.to_vec();
+        let before = route(&locks, true);
+        let mut bids = Vec::new();
+        if !denied(before) {
+            for tool in tools() {
+                locks.push(tool.uid.clone());
+                let value = gain(before, route(&locks, true));
+                locks.pop();
+                if value > 0 {
+                    bids.push((tool.uid.clone(), value));
+                }
+            }
+        }
+        // A resumed or interrupted payment can leave a compulsory
+        // choice with only redundant tools. A future replacement is not
+        // a target. Prefer the cheapest installed copy that could open
+        // the route alone. Never use this fallback to justify paying.
+        if !paying && bids.is_empty() {
+            locks.extend(tools().map(|p| p.uid.clone()));
+            let blocked = route(&locks, false);
+            let mut cheapest = f64::INFINITY;
+            for i in self.break_locks.len()..locks.len() {
+                let uid = locks.remove(i);
+                let alone = route(&locks, false);
+                locks.insert(i, uid.clone());
+                if gain(alone, blocked) > 0 && alone.pressure() < cheapest {
+                    cheapest = alone.pressure();
+                    bids.clear();
+                    bids.push((uid, 1));
+                }
+            }
+        }
+        bids
     }
 
     /// Compare the surviving scoring plans across rooms. The Runner may
@@ -165,7 +291,7 @@ impl Seat<'_> {
         {
             return 160;
         }
-        let on_rez = self.valuable_reaction(action);
+        let on_rez = self.valuable_reaction(action, run);
         let refund = self.level == ARCHITECT && self.exchange_income(ice) >= price.max(1);
         if bypass && !on_rez && !refund && (held || !stops && pay.tax <= pass.tax) {
             return 0;
@@ -249,9 +375,8 @@ impl Seat<'_> {
             // marginal pressure only if both purchases remain possible.
             // Spending a grip card costs a future draw. Count it here
             // without charging it again to the Runner's credit pool.
-            let pressure = |g: Guard| g.tax + g.grip as f64;
             let baseline = if pass.paid <= after {
-                pressure(pass)
+                pass.pressure()
             } else {
                 0.
             };
@@ -261,7 +386,7 @@ impl Seat<'_> {
                 && !stops
                 && !held
                 && price > 0
-                && pressure(pay) + recurring as f64 <= baseline
+                && pay.pressure() + recurring as f64 <= baseline
             {
                 return 0;
             }
@@ -273,13 +398,20 @@ impl Seat<'_> {
 impl Seat<'_> {
     /// Prefer immediate pressure over merely loading this layer with
     /// power or taking bad publicity, especially on a bypassed encounter.
-    fn valuable_reaction(&self, action: &Offer) -> bool {
+    fn valuable_reaction(&self, action: &Offer, run: &Run) -> bool {
         use trace7_rules::observation::IceRez;
         action.rez.ice.iter().any(|effect| match *effect {
             IceRez::Tag(n) | IceRez::Damage(n) => n > 0,
             IceRez::Gain(n) => n > 0,
             IceRez::LoseClicks(n) => n > 0 && self.view.runner.clicks > 0,
             IceRez::Purge => self.rig().any(|p| p.counters.virus > 0),
+            IceRez::MayTrashFromHq if action.id.is_some_and(crate::encounter::hq_break_lock) => {
+                let value = self.break_lock_value(run);
+                self.hand
+                    .iter()
+                    .filter_map(|p| p.id)
+                    .any(|id| value > self.hq_preservation(id))
+            }
             IceRez::MayTrashFromHq => self.hand.iter().any(|p| !agenda(p)),
             IceRez::MayTrashRunnerCard => true,
         })

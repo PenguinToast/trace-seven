@@ -100,6 +100,9 @@ impl<'a> Aid<'a> {
                 && interface.end_run_only
                 && interface.cost == InterfaceCost::TrashInstalled
             {
+                if seat.break_locked(&source.uid) {
+                    return None;
+                }
                 let uses = seat.sacrifice_supply();
                 return (uses > 0).then_some(Self {
                     uid: &source.uid,
@@ -312,7 +315,7 @@ impl<'a> Aid<'a> {
                         .find(|s| s.ice.iter().any(|p| p.uid == ice.uid))
                         .is_some_and(|s| !central::bypass_blocked(ice, s));
                 }
-                if !seat.permits_break_source(ice, None) {
+                if seat.break_locked(self.uid) || !seat.permits_break_source(ice, None) {
                     return false;
                 }
                 match restriction {

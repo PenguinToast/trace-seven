@@ -623,6 +623,12 @@ impl Projection<'_> {
                     .any(|q| q.uid == p.uid && self.other_zone(q) != Zone::Hand)
         });
         Some(Run {
+            break_locks: r
+                .break_locks
+                .iter()
+                .filter_map(|lock| lock.public_target(g))
+                .map(|p| g.handle(p))
+                .collect(),
             instruction: source.map(|_| r.spec),
             rezzed_on_approach: r.ice.is_some_and(|uid| r.rezzed_on_approach.contains(&uid)),
             source_handle: source.map(|p| g.handle(p)),

@@ -533,6 +533,9 @@ pub struct Counters {
 
 #[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct Run {
+    /// Public installation handles whose break abilities are disabled for this run.
+    /// Their other abilities and hosted cards are still available.
+    pub break_locks: Vec<String>,
     /// The resolved instruction can identify its source. Both share visibility.
     pub instruction: Option<trace7_cards::Run>,
     /// The currently approached ice was rezzed on this approach.

@@ -393,6 +393,9 @@ impl Seat<'_> {
     }
 
     pub(crate) fn corp_prompt(&self, a: &Offer) -> Option<i64> {
+        if let Some(rank) = self.break_lock_choice(a) {
+            return Some(rank);
+        }
         if a.kind == "select"
             && let Some(bid) = self.exchange_layer(a)
         {

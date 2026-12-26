@@ -538,6 +538,9 @@ impl Seat<'_> {
         prior: EarlierBreaks<'_>,
         grip: i64,
     ) -> Option<BreakCost> {
+        if !prior.new_run && self.break_locked(&tool.uid) {
+            return None;
+        }
         let d = rules(tool)?;
         let mut breaker = d
             .breaker
@@ -731,7 +734,7 @@ impl Seat<'_> {
         // rig instead of activating a power-limited breaker again.
         let (batches, extra) = if batches > 1
             && matches!(breaker.payment, BreakPayment::Power(_))
-            && let Some(fee) = self.extra_break_price()
+            && let Some(fee) = self.extra_break_price_for(self.corp() || !prior.new_run)
         {
             (1, (rows - capacity) as i64 * fee)
         } else {

@@ -88,7 +88,9 @@ fn power(tool: &Seen) -> Option<(usize, usize)> {
 }
 impl Seat<'_> {
     fn power_tools(&self) -> impl Iterator<Item = (usize, usize)> {
-        self.rig().filter_map(power)
+        self.rig()
+            .filter(|p| !self.break_locked(&p.uid))
+            .filter_map(power)
     }
     pub(super) fn shared_breaks(&self, site: &Server, change: Layer<'_>) -> Option<Pool> {
         if self.level != ARCHITECT {

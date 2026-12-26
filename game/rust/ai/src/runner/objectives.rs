@@ -220,7 +220,11 @@ impl Seat<'_> {
         }
         let marked = self
             .rig()
-            .filter(|p| !p.suppressed && p.marked_ice.as_ref() == Some(&ice.uid))
+            .filter(|p| {
+                !p.suppressed
+                    && !self.break_locked(&p.uid)
+                    && p.marked_ice.as_ref() == Some(&ice.uid)
+            })
             .filter_map(rules)
             .flat_map(|d| d.abilities)
             .filter_map(|a| match (a.cost, a.encounter()) {
@@ -238,7 +242,7 @@ impl Seat<'_> {
         let coverage = ice
             .hosted
             .iter()
-            .filter(|p| !p.suppressed)
+            .filter(|p| !p.suppressed && !self.break_locked(&p.uid))
             .filter_map(|p| Some(hosted_breaks(rules(p)?, p.counters.virus)))
             .sum::<usize>();
         // A limited breaker can leave a harmless credit loss unbroken.

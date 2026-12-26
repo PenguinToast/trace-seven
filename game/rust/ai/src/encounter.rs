@@ -43,6 +43,14 @@ pub(crate) fn hq_rez_hit(id: PrintId) -> Option<i64> {
     Some(i64::from(*amount))
 }
 
+pub(crate) fn hq_break_lock(id: PrintId) -> bool {
+    use trace7_rules::cards::Orders;
+    matches!(
+        hq_rez(id),
+        Some([Effect::Corp(CorpEffect::Orders(Orders::PreventBreaking))])
+    )
+}
+
 /// Passing ice and accessing a card behind it require different tools.
 #[derive(Clone, Copy)]
 pub(crate) enum BreakGoal {
@@ -62,6 +70,10 @@ mod cost;
 pub(crate) use cost::LayerCost;
 
 impl Seat<'_> {
+    pub(crate) fn break_locked(&self, uid: &str) -> bool {
+        self.break_locks.iter().any(|locked| locked == uid)
+    }
+
     pub(super) fn ice(&self) -> Option<&Seen> {
         let ice = self.view.run.as_ref()?.ice.as_ref()?;
         let projected = self.estimates.live_guard.get_or_init(|| {

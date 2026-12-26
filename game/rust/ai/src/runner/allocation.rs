@@ -828,7 +828,7 @@ impl Seat<'_> {
                 budget.pool.aids.push(aid.uses as i64);
                 budget.aids.push(aid);
             }
-            if !goal.allows(piece) {
+            if !goal.allows(piece) || self.break_locked(&piece.uid) {
                 continue;
             }
             let shared = viruses::can_spend_shared(d);

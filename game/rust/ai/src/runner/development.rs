@@ -1212,8 +1212,12 @@ impl Seat<'_> {
     }
 
     pub(crate) fn extra_break_price(&self) -> Option<i64> {
+        self.extra_break_price_for(true)
+    }
+
+    pub(super) fn extra_break_price_for(&self, this_run: bool) -> Option<i64> {
         self.rig()
-            .filter(|p| !p.suppressed)
+            .filter(|p| !p.suppressed && (!this_run || !self.break_locked(&p.uid)))
             .filter_map(|p| p.id)
             .filter_map(Self::extra_break_fee)
             .min()
@@ -1229,10 +1233,19 @@ impl Seat<'_> {
     }
 
     pub(crate) fn extend_break(&self, rows: usize, width: usize) -> Option<i64> {
+        self.extend_break_for(rows, width, true)
+    }
+
+    pub(super) fn extend_break_for(
+        &self,
+        rows: usize,
+        width: usize,
+        this_run: bool,
+    ) -> Option<i64> {
         if rows <= width {
             return Some(0);
         }
-        (width > 0).then_some(self.extra_break_price()? * (rows - width) as i64)
+        (width > 0).then_some(self.extra_break_price_for(this_run)? * (rows - width) as i64)
     }
 }
 

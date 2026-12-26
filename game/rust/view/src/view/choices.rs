@@ -169,10 +169,7 @@ fn runner_cards(g: &Game, choices: &mut Vec<Value>) {
 fn run_declarations(g: &Game, choices: &mut Vec<Value>) {
     if let Some(run) = &g.run {
         for lock in &run.break_locks {
-            if let Some(target) = g
-                .public_piece(lock.target.uid)
-                .filter(|p| p.handle == lock.target.handle)
-            {
+            if let Some(target) = lock.public_target(g) {
                 let effect = msg("Can’t break subroutines this run");
                 choices.push(
                     json!({"source":g.journal_handle(lock.source),"id":lock.source.print,

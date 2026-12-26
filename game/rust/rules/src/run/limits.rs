@@ -12,6 +12,14 @@ pub struct BreakLock {
     pub target: Source,
 }
 
+impl BreakLock {
+    /// Project only the original, publicly identifiable installation.
+    pub fn public_target(self, game: &Game) -> Option<&Piece> {
+        game.public_piece(self.target.uid)
+            .filter(|p| p.handle == self.target.handle)
+    }
+}
+
 impl Run {
     pub fn break_lock(&self, uid: Uid) -> Option<Source> {
         self.break_locks

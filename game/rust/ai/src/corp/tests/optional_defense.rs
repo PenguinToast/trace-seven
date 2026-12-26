@@ -225,6 +225,170 @@ fn reveal_two_useful_rows_without_spending_the_cards_in_hq() {
     assert!(t.in_hq(stop) && t.in_hq(hit));
 }
 
+fn reach_rez(t: &mut Office) {
+    for _ in 0..12 {
+        if t.game.side == Corp && t.observe().offers.iter().any(|a| a.kind == "rez") {
+            return;
+        }
+        t.pass();
+    }
+    panic!("missing approach rez")
+}
+
+fn rez_on_approach(t: &mut Office) {
+    reach_rez(t);
+    t.choose(|a| a.kind == "rez");
+}
+
+#[test]
+fn hafrun_keeps_hq_when_a_lock_would_not_change_passage() {
+    for level in 0..=2 {
+        for tools in [&[][..], &["carmen"], &["cleaver", "cleaver"]] {
+            let mut t = Office::new();
+            t.level = level;
+            let cost = t.add("hedge_fund");
+            t.put("hafrun", "rd");
+            let resource = t.rig("dr_nuka_vrolyck");
+            t.game.piece_mut(resource).unwrap().power = 2;
+            for print in tools {
+                t.rig(print);
+            }
+            attack(&mut t, "rd");
+            rez_on_approach(&mut t);
+            assert_eq!(t.step().answer, Some(false), "level={level}, {tools:?}");
+            assert!(t.in_hq(cost));
+        }
+    }
+}
+
+#[test]
+fn hafrun_after_a_committed_payment_prefers_a_redundant_breaker_to_an_unrelated_card() {
+    let mut t = Office::new();
+    let cost = t.add("hedge_fund");
+    t.put("hafrun", "rd");
+    t.rig("dr_nuka_vrolyck");
+    t.rig("carmen");
+    let copies = [t.rig("cleaver"), t.rig("cleaver")];
+    attack(&mut t, "rd");
+    rez_on_approach(&mut t);
+    assert_eq!(t.pick().answer, Some(false));
+    t.apply(Action::Select(cost));
+    t.step();
+    let run = t.game.run.as_ref().unwrap();
+    assert!(copies.iter().any(|&uid| run.break_lock(uid).is_some()));
+}
+
+#[test]
+fn hafrun_cannot_lock_a_replacement_in_the_heap() {
+    let mut t = Office::new();
+    let cost = t.add("hedge_fund");
+    t.put("hafrun", "rd");
+    t.rig("dr_nuka_vrolyck");
+    t.rig("simulchip");
+    t.rig("conduit");
+    let target = t.rig("propeller");
+    t.game.piece_mut(target).unwrap().power = 4;
+    let mut spare = t.copy("euler");
+    spare.faceup = true;
+    t.game.runner.discard.push(spare);
+    attack(&mut t, "rd");
+    rez_on_approach(&mut t);
+    // Simulchip can replace the breaker, but that new installation
+    // isn't a target for a payment already made by a previous policy.
+    assert_eq!(t.pick().answer, Some(false));
+    t.apply(Action::Select(cost));
+    t.step();
+    assert!(t.game.run.as_ref().unwrap().break_lock(target).is_some());
+}
+
+#[test]
+fn hafrun_pays_to_lock_the_breaker_needed_on_this_or_an_inner_layer() {
+    for level in 0..=2 {
+        for inner in [false, true] {
+            for first in [false, true] {
+                let mut t = Office::new();
+                t.level = level;
+                let cost = t.add("hedge_fund");
+                let prize = t.add("offworld_office");
+                if inner {
+                    // Both tools pass Hafrún for 1 credit. Only Cleaver passes Palisade.
+                    t.live("palisade", "rd");
+                    t.rig("buzzsaw");
+                }
+                t.put("hafrun", "rd");
+                let resource = t.rig("dr_nuka_vrolyck");
+                t.game.piece_mut(resource).unwrap().power = 2;
+                t.rig("carmen");
+                let target = t.rig("cleaver");
+                if first {
+                    t.game.rig.reverse();
+                }
+                attack(&mut t, "rd");
+                check_hafrun_lock(&mut t, target, true);
+                assert!(
+                    !t.in_hq(cost) && t.in_hq(prize),
+                    "level={level}, inner={inner}"
+                );
+            }
+        }
+    }
+}
+
+fn check_hafrun_lock(t: &mut Office, target: Uid, pay: bool) {
+    rez_on_approach(t);
+    let payment = t.step();
+    if pay {
+        assert_eq!(payment.kind, "select");
+        t.step();
+        assert!(t.game.run.as_ref().unwrap().break_lock(target).is_some());
+    } else {
+        assert_eq!(payment.answer, Some(false));
+    }
+}
+
+#[test]
+fn hafrun_locks_a_directive_only_with_enough_clicks_to_use_it() {
+    use trace7_rules::Side::Runner;
+    for remaining in [1, 2] {
+        let mut t = Office::new();
+        t.add("hedge_fund");
+        t.put("hafrun", "rd");
+        t.rig("carmen");
+        let directive = t.rig("always_be_running");
+        t.game.side = Runner;
+        t.game.active = Runner;
+        t.game.runner.clicks = remaining + 1;
+        t.apply(Action::Run("rd".into()));
+        check_hafrun_lock(&mut t, directive, remaining == 2);
+    }
+}
+
+#[test]
+fn hafrun_prices_only_the_ice_beyond_an_inside_job_bypass() {
+    use trace7_rules::Side::Runner;
+    for inner in [false, true] {
+        let mut t = Office::new();
+        t.add("hedge_fund");
+        if inner {
+            t.live("palisade", "rd");
+        }
+        t.put("hafrun", "rd");
+        t.rig("carmen");
+        let target = t.rig("cleaver");
+        let event = t.add("inside_job");
+        t.game.side = Runner;
+        t.game.active = Runner;
+        let handle = t.handle(event);
+        t.choose(|a| a.kind == "play" && a.card == handle);
+        t.choose(|a| a.mode.as_deref() == Some("rd"));
+        reach_rez(&mut t);
+        assert_eq!(t.pick().kind == "rez", inner);
+        // Even if an older policy already paid for the rez, the
+        // discard is a separate decision on the resulting board.
+        check_hafrun_lock(&mut t, target, inner);
+    }
+}
+
 #[test]
 fn muting_a_central_access_resource_is_worth_the_gift_only_while_loaded() {
     for power in [0, 2] {
@@ -234,13 +398,7 @@ fn muting_a_central_access_resource_is_worth_the_gift_only_while_loaded() {
         let resource = t.rig("the_twinning");
         t.game.piece_mut(resource).unwrap().power = power;
         attack(&mut t, "rd");
-        for _ in 0..12 {
-            if t.game.side == Corp && t.observe().offers.iter().any(|a| a.kind == "rez") {
-                break;
-            }
-            t.pass();
-        }
-        t.choose(|a| a.kind == "rez");
+        rez_on_approach(&mut t);
         let chosen = t.pick();
         if power > 0 {
             assert_eq!(chosen.card, t.handle(resource), "{chosen:?}");

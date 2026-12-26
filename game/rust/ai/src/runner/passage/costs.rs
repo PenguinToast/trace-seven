@@ -108,7 +108,9 @@ impl<'a> Route<'a> {
             .sum::<i64>();
         let mut best = None;
         for (i, tool) in self.tools.iter().enumerate() {
-            if self.disappeared.contains(&tool.face.uid.as_str()) {
+            if self.disappeared.contains(&tool.face.uid.as_str())
+                || self.transient && self.actor.break_locked(&tool.face.uid)
+            {
                 continue;
             }
             if let Some(virus) =
@@ -216,13 +218,16 @@ impl<'a> Route<'a> {
         }
         for i in 0..self.tools.len() {
             let tool = &self.tools[i];
-            if tool.changed || self.disappeared.contains(&tool.face.uid.as_str()) {
+            if tool.changed
+                || self.disappeared.contains(&tool.face.uid.as_str())
+                || self.transient && self.actor.break_locked(&tool.face.uid)
+            {
                 continue;
             }
             if let Some((width, clicks)) = ready_click_break(tool.face, false)
                 && clicks <= self.left.clicks
                 && self.actor.permits_break_source(ice, Some(tool.face))
-                && let Some(extra) = self.actor.extend_break(rows, width)
+                && let Some(extra) = self.actor.extend_break_for(rows, width, self.transient)
                 && self.pay(extra)
             {
                 // Like an already purchased subtype change, the copy

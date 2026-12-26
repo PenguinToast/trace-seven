@@ -45,9 +45,12 @@ pub(super) fn marked_break(id: PrintId) -> Option<(usize, i64)> {
     })
 }
 
-fn hosted_breaks(ice: &Seen, rows: usize, next_turn: bool, purged: bool) -> bool {
+fn hosted_breaks(seat: &Seat<'_>, ice: &Seen, rows: usize, next_turn: bool, purged: bool) -> bool {
     rows > 0
         && ice.hosted.iter().filter(|p| !p.suppressed).any(|tool| {
+            if seat.break_locked(&tool.uid) {
+                return false;
+            }
             let Some(d) = rules(tool) else { return false };
             let refill = if next_turn {
                 tool.id
@@ -1967,7 +1970,7 @@ impl Seat<'_> {
                 .or_else(|| self.conditional_stop(ice, grip, change.proposed()));
             let ice = projected.as_ref().unwrap_or(ice);
             let mut payment = attack_tools()
-                .filter(|tool| goal.allows(*tool))
+                .filter(|tool| goal.allows(*tool) && !self.break_locked(&tool.uid))
                 .filter(|p| {
                     !purged
                         || !rules(*p)
@@ -2069,6 +2072,7 @@ impl Seat<'_> {
                 rows
             };
             if hosted_breaks(
+                self,
                 ice,
                 targeted,
                 self.view.run.is_none() && self.view.active.is_corp(),
@@ -2154,7 +2158,9 @@ impl Seat<'_> {
                     && let Some(cost) = self
                         .rig()
                         .filter(|p| {
-                            !p.suppressed && p.marked_ice.as_ref().is_some_and(|u| *u == ice.uid)
+                            !p.suppressed
+                                && !self.break_locked(&p.uid)
+                                && p.marked_ice.as_ref().is_some_and(|u| *u == ice.uid)
                         })
                         .filter_map(|p| p.id.and_then(marked_break))
                         .filter_map(|(n, cost)| (n >= needed).then_some(cost))
@@ -2232,6 +2238,9 @@ impl Seat<'_> {
                 && stop(ice)
                 && ice.printed_break(&self.view.runner).is_none()
                 && let Some((uid, clicks, extra)) = attack_tools().find_map(|p| {
+                    if self.break_locked(&p.uid) {
+                        return None;
+                    }
                     let (width, clicks) = crate::runner::ready_click_break(p, next_turn)?;
                     let projected = (!ice.rezzed && ice.subs.is_empty()).then(|| {
                         let mut guard = ice.clone();
