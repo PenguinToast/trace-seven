@@ -128,6 +128,18 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Opponent update bar · December 26, 2026
+
+Checked all 45 Chromium and 35 WebKit profiles with both hands, including the ten ordinary Duo sizes, short landscape phones, display overrides and mixed input. All 160 runs passed. Used English with reduced motion and German with motion. Checked earlier actions, expanding the folded row, opening the log, the unread dot, dismissal by swipe, Close and Escape, interrupted gestures and a move arriving during a swipe. Where the inline log was readable, checked suppression before hiding it to exercise the bar. A missing hinge value had collapsed the bar in left-handed WebKit. Both engines now pass 40 additional German decision checks, including a 16-remote board.
+
+Used the real six-second timeout at 382 × 580 in both engines and advanced the scheduled callback on the other profiles. Checked holds, keyboard focus, cancellation, reopening and resizing with a dialog open. Used native Chromium touch input, simulated WebKit touch pointer events, browser taps and mouse drags. No physical devices were tested.
+
+The 37 focused recap, receipt and rejoin tests passed. The log audit covered 230 games and 214,340 seat projections. Checked linked play costs, repeated draws, hidden installs, separate campaign payouts, and a full break followed by a refund.
+
+Compared the prior bar with the history strip in headless Chromium at 390 × 844 using the [table harness](tests/audit/browserTable.mjs), local assets, touch and reduced motion. Used one warm-up pair and 12 alternating pairs of fresh pages on the same four logical CPUs. Median first table mount and layout measured 127.7 ms before and 100.8 ms after. The three updates together (take a credit, draw, play Hedge Fund) measured 78.8 and 62.9 ms through synchronous layout, with five layouts and 23 paint events each. The test bundle grew by 4,647 bytes gzipped. Concurrent builds produced wide variation and the opposite timing direction in unrestricted trials, so these measurements establish no speedup. This check excludes server and network startup.
+
+With motion enabled, an 18-move Chromium touch swipe translated the bar 108 px with no changes to its child nodes or text and no game commands. During the drag the page used 3.48 ms of scripting and 0.75 ms of layout. Release dismissed the bar.
+
 ### Access fan and compact returns · December 26, 2026
 
 Used the [responsive profiles](tests/audit/responsive.mjs) with the match header and a three-card R&D access at Quick. Repeated each of 45 Chromium and 35 WebKit profiles with English on the right and a crowded German board on the left. With both hands, all 480 pulls finished (294 corner, 96 low, 90 full fan). All 800 choice centers were clear. The 640 taps and clicks sent the expected commands. Checked 48 resizes and 14 horizontal pans. Of the 390 tucks, 369 met the decision edge and 21 stayed on the mat side of a wider gap. A second hand measurement on the inner Duo had been cutting the second pull short. Both engines now complete it.

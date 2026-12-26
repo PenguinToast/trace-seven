@@ -18,7 +18,7 @@ import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import { cards } from '../../catalog.ts'
 import { boardEvents, logWindow } from '../../logEvents.ts'
-import type { PricedLog } from './logReceipts.ts'
+import type { IncomingLog } from './recapEntries.ts'
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
 import { richText } from '../shared.tsx'
 import { LogAmount, LogProse, LogText } from './LogTextParts.tsx'
@@ -40,7 +40,7 @@ import './changes.css'
 type Announcement = { step: number; rows: ChangeRow[]; discards: string[] }
 type Observed = {
   history: ChangeStep[]
-  incoming?: PricedLog[]
+  incoming?: IncomingLog[]
   announcement?: Announcement
   matPool?: { step: number; batches: PublicPileBatch[]; play: boolean }
 }

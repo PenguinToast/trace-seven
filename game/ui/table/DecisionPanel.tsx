@@ -549,7 +549,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   const showLog = hasLog && !pace && (keepLog || (!focus && !funding))
   const logMode = dockChat ? 'chat' : !showLog ? 'hidden' : keepLog ? 'solo' : 'inline'
   const recap = useLogRecap(desk, review || snap.spectator || scripted || v.winner ? undefined : changes.incoming,
-    controls.board.timeline, controls.logOpen || !!v.winner || !!pace, logMode)
+    changes.liveStep, controls.board.timeline, controls.logOpen || !!v.winner || !!pace, logMode)
   const compactLog = !review && (
     <button className="bare compactLog" data-unread={!!recap.lines || undefined} aria-haspopup="dialog" aria-label={t('Match log')}
       title={t('Match log')} aria-keyshortcuts={keyboard.binding('log')} onClick={() => open('log')}>
@@ -953,7 +953,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
       data-opponent-bar={opponentMove && !pace && !puzzle && !snap.spectator && !v.run && !v.prepare && !nextAction && !discardOnly || undefined}
       data-log-mode={review?.playback ? 'replay' : logMode === 'hidden' ? undefined : logMode}
       data-break-picker={!!encounterList || undefined}>
-      {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
+      {!!recap.lines?.length && <LogRecap lines={recap.lines} open={openLog} dismiss={recap.dismiss} />}
       {puzzle}
       {(dockChat || hasLog) && (
         <div className={dockChat ? 'deskFeeds' : keepLog && !pace ? 'soloLog' : 'inlineLog'}>

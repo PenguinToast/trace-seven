@@ -2446,5 +2446,12 @@
       "Reinstalled ice no longer keeps subroutines it copied before leaving play.",
       "The Corp bot can now break out of a loop when it keeps reinstalling copies of the same ice."
     ]
+  },
+  {
+    "id": "recent-opponent-moves",
+    "title": "Recent opponent moves",
+    "changes": [
+      "When the match log is hidden, the preview now shows your opponent’s latest move and its result alongside up to two earlier updates. Swipe to dismiss it."
+    ]
   }
 ]

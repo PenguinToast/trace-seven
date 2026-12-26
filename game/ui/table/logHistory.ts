@@ -8,6 +8,7 @@ import type { View } from '../../types.ts'
 import { breakCaptions, groupBreakLog } from './breakLog.ts'
 import { hasLogMetadata, summarizeChanges, type ChangeStep } from './changeSummary.ts'
 import { clickCaptions } from './logReceipts.ts'
+import type { IncomingLog } from './recapEntries.ts'
 
 // Caption positions are local to the viewer. A silent receipt has no
 // caption position of its own, so use its decision instead.
@@ -53,7 +54,7 @@ export function projectStep(previous: View | undefined, view: View, step: number
 
 // An empty preview lights the unread indicator without showing a partial
 // price or a stale result. The full log recovers skipped moves from history.
-function opponentPreview(previous: View, view: View, batch: ChangeStep, lines: StructuredLog[], consecutive: boolean) {
+function opponentPreview(previous: View, view: View, batch: ChangeStep, lines: StructuredLog[], consecutive: boolean): IncomingLog[] | undefined {
   if (!consecutive) {
     const clipped = (view.logCount ?? 0) - (previous.logCount ?? 0) > lines.length
     return clipped || lines.some(l => l.turn === undefined && l.side !== view.side) ? [] : undefined
@@ -64,13 +65,20 @@ function opponentPreview(previous: View, view: View, batch: ChangeStep, lines: S
   const opponent = rival(view.side)
   const before = previous[opponent].identity, after = view[opponent].identity
   if (before.uid === after.uid && (before.id !== after.id || (before.face ?? 0) !== (after.face ?? 0))) return []
-  const captions = breakCaptions(batch.breaks ?? [])
-  const priced = clickCaptions([batch])
-  const preview = lines.flatMap((line, i) => {
+  if (!lines.length) return
+  const captions = batch.breaks?.length ? breakCaptions(batch.breaks) : undefined
+  const priced = batch.clickCosts?.length ? clickCaptions([batch]) : undefined
+  const preview: IncomingLog[] = []
+  // Keep the viewer's original ordinal. A filtered caption or a grouped
+  // break must not shift a later payment onto the wrong action.
+  for (const [i, line] of lines.entries()) {
     const at = (view.logCount ?? 0) - lines.length + i + 1
-    const group = captions.get(at)
-    return group && group.last !== at ? [] : [priced(group?.caption ?? line, at)]
-  }).filter(line => line.turn === undefined && (line.side ?? previous.decision) !== view.side)
+    const group = captions?.get(at)
+    if (group && group.last !== at) continue
+    const entry = group?.caption ?? line
+    if (entry.turn === undefined && (entry.side ?? previous.decision) !== view.side)
+      preview.push({ ...(priced ? priced(entry, at) : entry), at })
+  }
   return preview.length ? preview : undefined
 }
 

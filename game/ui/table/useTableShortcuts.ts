@@ -151,7 +151,9 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
       keyboardMove.current = true
       if (e.key === 'Escape') {
         if (document.querySelector('.statTip:popover-open')) return
-        if (preparing) {
+        const dismiss = table.querySelector<HTMLButtonElement>('.logDismiss')
+        if (dismiss && target.closest('.logNotice')) dismiss.click()
+        else if (preparing) {
           e.preventDefault()
           setPreparing(false)
           focusTarget(table.querySelector<HTMLElement>('.prepareToggle'))
@@ -167,6 +169,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
           e.preventDefault()
           board.togglePlan?.()
         } else if (hints) setShow(false)
+        else if (dismiss && !document.querySelector('.chatPreview, .rewindNotice:popover-open')) dismiss.click()
         else if (target.closest('.serverrow')) table.querySelector<HTMLElement>('.task')?.focus()
         return
       }

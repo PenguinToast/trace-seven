@@ -262,7 +262,9 @@ If two actions cost the same, expand each one to check its own payment. A card t
 
 A full break in one uninterrupted action appears once, with its total cost. Expand **Bukhgalter fully breaks Karunā · 4₡** to see the 2₡ strength boost, 2₡ for subroutines #1 and #2, and any split between funding sources. Select a funding card to read it. Bukhgalter’s first full break each turn earns 2₡ in a separate entry. Manual steps and effects that interrupt a break stay in play order.
 
-When the log is hidden, a short preview shows up to two recent actions from your opponent. Tap it to open the log or close it to return to the board. The preview fades after six seconds. A dot stays on the log button until you open the log or the list becomes visible.
+When the log is hidden, the update bar shows your opponent’s latest move and up to two earlier ones. For a play with a direct credit payout, you can see the cost and gain together. The net change appears when the whole cost came from the credit pool.
+
+After six seconds the bar folds into a single row. Tap the row to expand it, or tap the expanded update or its history to open the log. Swipe left, right or up, use the close button, or press Escape to dismiss the bar. The dot on the log button stays until you open the log or the list becomes visible.
 
 When you rejoin a match or refresh the page, you can still expand earlier payments, draws and ice breaks. You can inspect the cards you drew while your opponent sees only the count. Older recordings may show the original actions separately when there isn’t enough information to group them.
 

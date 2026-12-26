@@ -96,8 +96,11 @@
     grid-template-areas: 'players arena' 'desk arena';
     &[data-reading] { grid-template-areas: 'players reader' 'desk arena'; }
     .logNotice, .chatPreview {
-      left: max(var(--right-pane-start) + 8px, var(--safe-left) + var(--desk-width) + 2 * var(--gutter));
+      left: calc(var(--safe-left) + var(--desk-width) + 2 * var(--gutter));
       right: calc(var(--safe-right) + 8px);
+      @media (horizontal-viewport-segments: 2) {
+        left: max(var(--right-pane-start) + 8px, var(--safe-left) + var(--desk-width) + 2 * var(--gutter));
+      }
     }
   }
 }
