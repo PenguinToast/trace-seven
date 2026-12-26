@@ -536,7 +536,15 @@ Paying a Corp trash cost preserves the card's visibility in Archives, including
 when the Corp pays with a random hidden card from HQ.
 [Rez costs](rules/src/corp/rez.rs) reserve distinct cards for a printed
 payment and any mandatory random trash. Carry that obligation through a
-suspended selection. When an [install effect](rules/src/corp_extra/orders/install.rs)
+suspended selection. For a [discounted rez](rules/src/corp_extra/orders.rs),
+filter targets with `discounted_rez_cost` and pass the quoted price to
+`begin_rez`. Affordability can depend on an optional exchange. The Corp
+chooses the payment before revealing the card, even when the credit price
+falls to zero and a printed additional cost remains. Record the granting
+effect's reduction separately from any subsequent forfeiture on the same
+receipt. Only a full cost waiver skips the payment choice.
+
+When an [install effect](rules/src/corp_extra/orders/install.rs)
 waives only credits, check the remaining costs after installation. If HQ
 is empty under Hacktivist Meeting, Ob leaves the new non-ice card installed
 and reveals it without rezzing it. [Remembered passes](rules/src/turn_pass.rs) check

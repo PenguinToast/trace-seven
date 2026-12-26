@@ -2401,5 +2401,12 @@
     "changes": [
       "If ice would move the Runner during a breach, the encounter now resolves and access can continue without getting stuck."
     ]
+  },
+  {
+    "id": "ice-rez-discounts",
+    "title": "Rez discounts",
+    "changes": [
+      "When rezzing ice at a discount, the Corp now sees only ice it can afford and can choose a printed alternative cost, such as forfeiting an agenda."
+    ]
   }
 ]

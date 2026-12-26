@@ -14,13 +14,23 @@ impl RezPrice {
         if g.activity.is_none() {
             return Self::default();
         }
-        let Some(q) = g
+        let Some(mut q) = g
             .piece(uid)
             .and_then(|p| g.rez_quote(p))
-            .filter(|q| q.paid == paid)
+            .filter(|q| q.paid >= paid)
         else {
             return Self::default();
         };
+        // Freeze the granting effect's reduction alongside the ordinary
+        // modifiers. A later forfeit reduces this price a second time.
+        if paid < q.paid {
+            let source = g
+                .queue
+                .origin()
+                .and_then(|o| o.cause.source())
+                .filter(|s| s.uid != uid);
+            q.parts.push((source, paid - q.paid));
+        }
         Self {
             parts: q.parts,
             ..Self::default()

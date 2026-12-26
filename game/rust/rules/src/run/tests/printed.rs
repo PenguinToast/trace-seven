@@ -142,6 +142,112 @@ fn tyr_keeps_the_mandatory_target_and_pays_once_under_the_firing_ice() {
 }
 
 #[test]
+fn discounted_ice_keeps_the_printed_rez_choice_and_both_price_adjustments() {
+    use crate::{AdditionalRez, ModifierChange};
+    let mut g = table();
+    let ice = install(&mut g, "biawak");
+    g.piece_mut(ice).unwrap().rezzed = false;
+    let grant = install(&mut g, "mycoweb");
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("offworld_office").unwrap();
+    agenda.faceup = true;
+    let agenda_id = agenda.uid;
+    g.corp.scored.push(agenda);
+    g.corp.points = 2;
+    g.corp.credits = 2;
+    start(&mut g);
+    fire(&mut g, 1);
+    let mut poor = restore(&g);
+    poor.apply(Action::Select(ice)).unwrap();
+    let mut poor = restore(&poor);
+    assert_eq!(poor.actions(), [Action::Select(agenda_id)]);
+    assert!(
+        !crate::view::view(&poor, Runner, &[])
+            .to_string()
+            .contains("biawak")
+    );
+    poor.begin_recording();
+    poor.apply(Action::Select(agenda_id)).unwrap();
+    assert_eq!((poor.corp.credits, poor.corp.points), (0, 0));
+    assert!(poor.piece(ice).unwrap().rezzed);
+    let changes = &poor.activity().modifiers;
+    let receipt = changes
+        .iter()
+        .find_map(|change| match change {
+            ModifierChange::AdditionalRez {
+                receipt,
+                base: 14,
+                paid: 2,
+                cost: AdditionalRez::ForfeitDiscount { amount: -10, .. },
+            } => Some(*receipt),
+            _ => None,
+        })
+        .unwrap();
+    assert!(
+        changes
+            .iter()
+            .any(|change| matches!(change, ModifierChange::Price {
+        receipt: r, source: Some(s), base: 14, paid: 2, amount: -2,
+    } if *r == receipt && s.uid == grant))
+    );
+
+    let mut rich = restore(&g);
+    rich.corp.credits = 12;
+    rich.apply(Action::Select(ice)).unwrap();
+    let mut rich = restore(&rich);
+    assert!(rich.actions().contains(&Action::Select(agenda_id)));
+    rich.apply(Action::Answer(false)).unwrap();
+    assert_eq!((rich.corp.credits, rich.corp.points), (0, 2));
+    assert!(rich.piece(ice).unwrap().rezzed);
+}
+
+#[test]
+fn discounted_ice_requires_the_printed_additional_payment() {
+    let mut g = table();
+    let ice = install(&mut g, "bloop");
+    g.piece_mut(ice).unwrap().rezzed = false;
+    let payment = install(&mut g, "pulse");
+    install(&mut g, "mycoweb");
+    start(&mut g);
+    let price = g.discounted_rez_cost(g.piece(ice).unwrap(), 2).unwrap();
+    let before = g.corp.credits;
+    fire(&mut g, 1);
+    g.apply(Action::Select(ice)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Action::Select(payment)]);
+    assert_eq!(g.corp.credits, before);
+    g.apply(Action::Select(payment)).unwrap();
+    assert_eq!(g.corp.credits, before - price);
+    assert!(g.piece(ice).unwrap().rezzed);
+    assert!(!g.piece(payment).unwrap().rezzed);
+}
+
+#[test]
+fn discounted_ice_only_offers_payable_targets_but_old_prompts_can_decline() {
+    let mut g = table();
+    let cost = install(&mut g, "biawak");
+    g.piece_mut(cost).unwrap().rezzed = false;
+    let cheap = install(&mut g, "eli_1_0");
+    g.piece_mut(cheap).unwrap().rezzed = false;
+    install(&mut g, "mycoweb");
+    g.corp.credits = 1;
+    start(&mut g);
+    let mut none = g.clone();
+    none.corp.credits = 0;
+    fire(&mut g, 1);
+    assert_eq!(g.actions(), [Action::Select(cheap), Action::Answer(false)]);
+    // Older saves could already be waiting for a choice with no payable ice.
+    g.corp.credits = 0;
+    let mut old = restore(&g);
+    assert_eq!(old.actions(), [Action::Answer(false)]);
+    old.apply(Action::Answer(false)).unwrap();
+    fire(&mut none, 1);
+    assert!(none.prompt.is_none());
+    assert_eq!(old.actions(), none.actions());
+    assert!(!old.piece(cheap).unwrap().rezzed && !old.piece(cost).unwrap().rezzed);
+}
+
+#[test]
 fn mycoweb_and_the_inner_tyr_settle_inside_out_without_replaying_the_payment() {
     let mut g = table();
     let tyr = install(&mut g, "tyr");

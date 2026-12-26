@@ -556,10 +556,24 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
         Modes(progress) => modes::options(g, source, progress, out),
         TrashGripToBreak => out.extend(g.runner.hand.iter().map(|p| Select(p.uid))),
         LeaseInward(_) => {}
-        DiscountIceRez(_) => optional_pick(
-            out,
-            g.servers.iter().flat_map(|s| &s.ice).filter(|p| !p.rezzed),
-        ),
+        DiscountIceRez(discount) | RezForDiscount(discount) => {
+            let start = out.len();
+            optional_pick(
+                out,
+                g.corp_targets().filter(|p| {
+                    (!matches!(order, DiscountIceRez(_)) || p.id.card().kind == Kind::Ice)
+                        && g.discounted_rez_cost(p, discount).is_some()
+                }),
+            );
+            // Older saves could offer only unaffordable ice. Allow those prompts
+            // to finish, but let ask skip a new offer with no payable target.
+            if out.len() == start
+                && g.prompt
+                    .is_some_and(|p| p.source == source && p.effect == rule(order))
+            {
+                out.push(Answer(false));
+            }
+        }
         ReturnForExit => out.extend(g.rig.iter().map(|p| Select(p.uid))),
         RedirectAndTaxExit => {
             if let Some(r) = &g.run {
@@ -938,11 +952,6 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 .iter()
                 .map(|s| CorpChoice(Choice::MoveTo(s.id.clone()))),
         ),
-        RezForDiscount(discount) => optional_pick(
-            out,
-            g.corp_targets()
-                .filter(|p| g.discounted_rez_cost(p, discount).is_some()),
-        ),
         TrashIceForInstall => out.extend(modes::reinstallation_targets(g).map(Select)),
         ReduceMemory(n) => {
             crate::runner::memory::loss_options(g, n, out);
@@ -1093,7 +1102,7 @@ pub(super) fn apply(
             let n = super::installed_runner_kind(g, kind).count();
             g.card_gain(source, Corp, rate.saturating_mul(n as i16))?;
         }
-        (RezForDiscount(n), Some(Select(uid))) => {
+        (RezForDiscount(n) | DiscountIceRez(n), Some(Select(uid))) => {
             let price = g
                 .piece(uid)
                 .and_then(|p| g.discounted_rez_cost(p, n))
@@ -1770,14 +1779,6 @@ pub(super) fn apply(
             g.trash_as_cost(uid)?;
         }
         (LeaseInward(uid), None) => crate::run::lease_inward(g, source, uid)?,
-        (DiscountIceRez(discount), Some(Select(uid))) => {
-            if let Some(cost) = g
-                .piece(uid)
-                .and_then(|p| g.discounted_rez_cost(p, discount))
-            {
-                g.rez(uid, cost)?;
-            }
-        }
         (RedirectAndTaxExit, Some(CorpChoice(Choice::MoveTo(server)))) => {
             crate::run::reroute::redirect_outside(g, &server)?;
             let run = g.run.as_mut().ok_or("Missing run")?;
@@ -1809,7 +1810,7 @@ pub(super) fn apply(
                 .and_then(|p| g.discounted_rez_cost(p, 0))
                 .ok_or("Cannot rez")?;
             g.effects(Corp, source, &[rule(Intercept)])?;
-            g.rez(source, cost)?;
+            g.begin_rez(source, cost)?;
         }
         (Intercept, None) => return crate::run::reroute::intercept(g, source),
         (DamageOrEnd(n), None) => {
