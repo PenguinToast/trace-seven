@@ -283,8 +283,39 @@ fn recycled_zone(cards: &[Seen], h: &mut DefaultHasher) {
     keys.hash(h);
 }
 
-fn board(v: &Observation, mask: Option<&str>, amounts: &mut Vec<i64>, h: &mut DefaultHasher) {
-    if mask.is_some() && v.side.is_corp() {
+#[derive(Clone, Copy)]
+enum Renewal<'a> {
+    Breach(&'a str),
+    FromArchives,
+}
+
+// An installation during a lap can replace a card on a different server.
+// Only compare copies the acting player sees as interchangeable. In
+// particular a facedown Archives card gives the Runner no private title.
+fn recycles_from_archives(v: &Observation) -> bool {
+    let Some(run) = &v.run else { return false };
+    v.servers
+        .iter()
+        .filter(|s| s.id == run.server)
+        .flat_map(|s| &s.ice)
+        .filter(|ice| ice.rezzed)
+        .flat_map(|ice| &ice.subs)
+        .any(|row| {
+            row.effect.ice_only.is_none()
+                && matches!(
+                    row.effect.install_from.as_deref(),
+                    Some("archives" | "hqArchives")
+                )
+        })
+}
+
+fn board(
+    v: &Observation,
+    renewal: Option<Renewal<'_>>,
+    amounts: &mut Vec<i64>,
+    h: &mut DefaultHasher,
+) {
+    if matches!(renewal, Some(Renewal::Breach(_))) && v.side.is_corp() {
         recycled_zone(&v.hand, h);
     } else {
         v.hand.hash(h);
@@ -301,16 +332,27 @@ fn board(v: &Observation, mask: Option<&str>, amounts: &mut Vec<i64>, h: &mut De
         // Two copies can take turns being accessed and reinstalled. On
         // the next visit even the *other* copy has a new handle. Keep all
         // observed state, including counters, and every unrelated handle.
-        let source = mask.and_then(|uid| site.root.iter().find(|p| p.uid == uid));
+        let source = match renewal {
+            Some(Renewal::Breach(uid)) => site.root.iter().find(|p| p.uid == uid),
+            _ => None,
+        };
         for p in &site.root {
-            let renewed = source
-                .is_some_and(|r| r.id == p.id && r.seen_id == p.seen_id && r.rezzed == p.rezzed);
+            let same = |r: &Seen| r.id == p.id && r.seen_id == p.seen_id;
+            let renewed = source.is_some_and(|r| same(r) && r.rezzed == p.rezzed)
+                || (matches!(renewal, Some(Renewal::FromArchives))
+                    && !p.rezzed
+                    && v.corp.discard.iter().any(same));
             piece(p, renewed, amounts, h);
         }
     }
 }
 
-fn balance(p: &Player, recycling: bool, amounts: &mut Vec<i64>, h: &mut DefaultHasher) {
+fn balance(
+    p: &Player,
+    renewal: Option<Renewal<'_>>,
+    amounts: &mut Vec<i64>,
+    h: &mut DefaultHasher,
+) {
     (p.identity, &p.scored, p.other.len()).hash(h);
     // A resolving event can gain power on every encounter. Track each
     // copy's balance just like installed cards so spending still counts
@@ -318,7 +360,7 @@ fn balance(p: &Player, recycling: bool, amounts: &mut Vec<i64>, h: &mut DefaultH
     for card in &p.other {
         piece(card, false, amounts, h);
     }
-    if recycling {
+    if matches!(renewal, Some(Renewal::Breach(_))) {
         recycled_zone(&p.visible_hand, h);
     } else {
         p.visible_hand.hash(h);
@@ -334,7 +376,7 @@ fn balance(p: &Player, recycling: bool, amounts: &mut Vec<i64>, h: &mut DefaultH
         p.hand_size,
     )
         .hash(h);
-    if recycling {
+    if renewal.is_some() {
         recycled_zone(&p.discard, h);
     } else {
         p.discard.hash(h);
@@ -355,8 +397,13 @@ fn encounter(
         v.runner.limit,
         v.corp.limit,
     ];
-    balance(&v.runner, false, &mut amounts, &mut h);
-    balance(&v.corp, access.is_some(), &mut amounts, &mut h);
+    let renewal = match access {
+        Some(x) => Some(Renewal::Breach(x.root)),
+        None if recycles_from_archives(v) => Some(Renewal::FromArchives),
+        None => None,
+    };
+    balance(&v.runner, None, &mut amounts, &mut h);
+    balance(&v.corp, renewal, &mut amounts, &mut h);
     if let Some(x) = access {
         (
             v.side.is_corp(),
@@ -369,7 +416,7 @@ fn encounter(
         )
             .hash(&mut h);
     }
-    board(v, access.map(|x| x.root), &mut amounts, &mut h);
+    board(v, renewal, &mut amounts, &mut h);
     while amounts.len() > 2 && amounts.last() == Some(&0) {
         amounts.pop();
     }

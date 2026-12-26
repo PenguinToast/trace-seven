@@ -217,6 +217,77 @@ fn repeated_inward_installs_decline_only_the_recycled_ice() {
 }
 
 #[test]
+fn portal_resets_recognize_the_same_facedown_install_on_another_server() {
+    // Crick can replace an asset with a copy from Archives on every lap.
+    // Errand Boy and Negotiator together pay for the next Cell Portal.
+    // Either seat can be the only bot. Force the other seat to keep going.
+    for bot in [Corp, Runner] {
+        let mut p = Pilot::open(json!({
+            "side":"runner","clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":0,
+                "deck":vec!["hedge_fund";8],"discard":[{"id":"museum_of_history","faceup":false}]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":0,
+                "deck":vec!["sure_gamble";8],"hand":["diesel"]},
+            "servers":[
+                {"id":"rd","ice":[{"id":"cell_portal"},{"id":"negotiator","rezzed":true},
+                    {"id":"crick","rezzed":true},{"id":"errand_boy","rezzed":true}]},
+                {"id":"remote1","root":["museum_of_history"]}
+            ]
+        }));
+        p.until_action();
+        p.apply(Action::Run("rd".into()));
+        let mut guard = LoopGuard::default();
+        let mut visits = 0;
+        let mut previous = None;
+        for _ in 0..200 {
+            let v = p.observe();
+            let index = |kind| v.offers.iter().position(|o| o.kind == kind);
+            let reset = v
+                .offers
+                .iter()
+                .position(|o| restarts(&v, o) && (o.kind == "rez" || o.answer == Some(false)));
+            let selected = if let Some(i) = reset {
+                if v.side == bot {
+                    visits += 1;
+                    let root = &v.servers.iter().find(|s| s.id == "remote1").unwrap().root[0];
+                    assert_eq!(root.id.is_some(), bot == Corp);
+                    assert!(previous.replace(root.uid.clone()).as_ref() != Some(&root.uid));
+                    let leave = guard.redirect(&v, i);
+                    assert_eq!(leave.is_some(), visits == if bot == Corp { 3 } else { 2 });
+                    assert_eq!(guard.allowed(&v)[i], leave.is_none());
+                    if let Some(stop) = leave {
+                        assert!(guard.allowed(&v)[stop]);
+                        if bot == Corp {
+                            assert_eq!(v.offers[stop].kind, "continue");
+                        } else {
+                            assert_eq!(v.offers[stop].answer, Some(true));
+                        }
+                        let mut spent = v.clone();
+                        spent.runner.hand_size -= 1;
+                        assert_eq!(guard.redirect(&spent, i), None);
+                        break;
+                    }
+                }
+                i
+            } else {
+                v.offers
+                    .iter()
+                    .position(|o| o.server.as_deref() == Some("remote1"))
+                    .or_else(|| index("select"))
+                    .or_else(|| index("continue"))
+                    .unwrap_or(0)
+            };
+            if v.side == bot {
+                guard.record(&v, selected);
+                guard = serde_json::from_value(json!(guard)).unwrap();
+            }
+            p.apply(p.game.actions()[selected].clone());
+        }
+        assert_eq!(visits, if bot == Corp { 3 } else { 2 });
+    }
+}
+
+#[test]
 fn portal_repetitions_stop_on_sustainable_income_but_continue_for_a_funded_break() {
     for income in [None, Some("compromised_employee"), Some("ice_analyzer")] {
         for route in ["drain", "reset", "locked", "breaker", "tags"] {

@@ -2463,5 +2463,12 @@
       "When the Runner pays to break a subroutine, abilities triggered by that payment now resolve first. If that changes which subroutines can be broken, the Runner may need to choose again.",
       "With manual payments, you now choose which credits to spend even if you decide early to keep a companion at turn end."
     ]
+  },
+  {
+    "id": "run-loops-with-archives",
+    "title": "Loops during runs",
+    "changes": [
+      "Bots can now break out of a loop when the Runner keeps returning to the outermost ice and the Corp reinstalls copies of the same card from Archives."
+    ]
   }
 ]

@@ -38,6 +38,16 @@ moving another card into HQ can make the next encounter different. A
 growing balance alone cannot keep the bot in the same breach forever.
 The guard recommends an existing exit and leaves the legal menu intact.
 
+When ice can install a card from Archives, each lap of a run can replace
+a facedown card on another server with an equivalent copy. At a decision
+to restart the route, compare the cards visible in Archives and the
+installed slot on each server. Ignore a fresh handle on a facedown card
+that matches an observed copy in Archives. The Runner can compare hidden
+slots without learning their titles. A different visible card, a changed
+server or a dwindling resource can justify another lap. Otherwise the
+Corp can pass on rezzing the ice or the Runner can choose to jack out
+when offered.
+
 An ice subroutine can install a second copy from Archives ahead of the
 Runner and send the original to Archives. At the optional install prompt,
 compare the Corp's visible position without the two rotating handles or
