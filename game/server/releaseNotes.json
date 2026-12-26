@@ -2302,5 +2302,13 @@
     "changes": [
       "Runs no longer get stuck when one ability trashes the card you’re accessing before another requires you to trash it."
     ]
+  },
+  {
+    "id": "runs-against-bots",
+    "title": "Runs against bots",
+    "changes": [
+      "Bots can now break out of a loop when reinstalling a card keeps triggering the same ice encounter.",
+      "The Runner bot is less likely to waste clicks on runs that would redirect it to another server or leave it with no cards to access."
+    ]
   }
 ]

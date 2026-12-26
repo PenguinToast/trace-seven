@@ -41,6 +41,16 @@ struct Encounter {
     repeats: u8,
 }
 
+impl Encounter {
+    // The streak allows renewable income. For longer cycles require an
+    // exact return to the same resources, even across other ice targets.
+    fn access_key(&self) -> u64 {
+        let mut h = DefaultHasher::new();
+        ("renewed-access", self.fingerprint, &self.amounts).hash(&mut h);
+        h.finish()
+    }
+}
+
 /// A small rolling history catches most cycles. Keep one older sample
 /// over successively doubled intervals as well, so a periodic sequence
 /// longer than the rolling history cannot evict all its own evidence.
@@ -103,12 +113,15 @@ fn exit(v: &Observation, a: &Offer) -> Option<usize> {
     if v.phase != "choice" {
         return None;
     }
-    if a.kind == "choice" && a.answer == Some(true) && a.pick_purpose == Some("optional") {
+    if a.kind == "choice"
+        && a.answer == Some(true)
+        && (a.pick_purpose == Some("optional") || inclusion(v, a).is_some())
+    {
         return v.offers.iter().position(|o| {
             !o.early_answer
                 && o.kind == "choice"
                 && o.answer == Some(false)
-                && o.pick_purpose == Some("optional")
+                && o.pick_purpose == a.pick_purpose
         });
     }
     if a.kind == "select" || (a.kind == "choice" && a.card_pick) {
@@ -160,15 +173,46 @@ pub(super) fn resets_run(ice: &Seen) -> bool {
 }
 
 // An optional encounter can reinstall its source under another opaque handle.
-// Ignore exactly that root's handle, retaining every other physical copy.
+// Identify its server and the copies the acting seat can distinguish.
 struct Reinstall<'a> {
     root: &'a str,
     ice: &'a str,
     remaining: Option<usize>,
 }
 
+// A Runner may be the only bot. During a fired install the public server
+// appends the new root before asking whether to include it in the breach.
+// Never infer its title from the Corp's recovery or private install offers.
+fn inclusion<'a>(v: &'a Observation, a: &Offer) -> Option<Reinstall<'a>> {
+    if v.side.is_corp() || a.pick_purpose != Some("includeInBreach") || a.answer != Some(true) {
+        return None;
+    }
+    let run = v.run.as_ref()?;
+    let ice = run.ice.as_ref()?;
+    if !ice.rezzed
+        || !ice.subs.iter().any(|s| {
+            s.fired && !s.broken && s.effect.install_from.is_some() && s.effect.ice_only.is_none()
+        })
+    {
+        return None;
+    }
+    let site = v.servers.iter().find(|s| s.id == run.server)?;
+    let root = site.root.last()?;
+    if crate::agenda(root) || !site.ice.iter().any(|p| p.uid == ice.uid) {
+        return None;
+    }
+    Some(Reinstall {
+        root: &root.uid,
+        ice: &ice.uid,
+        remaining: v.access_total.map(|n| n.saturating_sub(v.access_index)),
+    })
+}
+
 fn reinstall<'a>(v: &'a Observation, a: &'a Offer) -> Option<Reinstall<'a>> {
-    if !v.side.is_corp() || a.kind != "select" {
+    if !v.side.is_corp() {
+        return inclusion(v, a);
+    }
+    if a.kind != "select" {
         return None;
     }
     let focus = v.focus.as_ref()?;
@@ -188,13 +232,13 @@ fn reinstall<'a>(v: &'a Observation, a: &'a Offer) -> Option<Reinstall<'a>> {
 }
 
 pub(crate) fn access_ice(v: &Observation, a: &Offer) -> bool {
-    reinstall(v, a).is_some()
+    v.side.is_corp() && reinstall(v, a).is_some()
 }
 
 // Separate renewable credit and power from the rest of the physical board.
 // Credits earned on one card cannot compensate for draining a different card.
-fn piece(p: &Seen, mask: Option<&str>, amounts: &mut Vec<i64>, h: &mut DefaultHasher) {
-    if amounts.is_empty() && mask != Some(p.uid.as_str()) {
+fn piece(p: &Seen, renewed: bool, amounts: &mut Vec<i64>, h: &mut DefaultHasher) {
+    if amounts.is_empty() {
         p.hash(h);
         return;
     }
@@ -202,7 +246,7 @@ fn piece(p: &Seen, mask: Option<&str>, amounts: &mut Vec<i64>, h: &mut DefaultHa
     (
         p.id,
         p.seen_id,
-        (mask != Some(p.uid.as_str())).then_some(&p.uid),
+        (!renewed).then_some(&p.uid),
         p.rezzed,
         p.installed_this_turn,
         p.suppressed,
@@ -215,37 +259,64 @@ fn piece(p: &Seen, mask: Option<&str>, amounts: &mut Vec<i64>, h: &mut DefaultHa
     if let Some(types) = &p.modified_ice_types {
         types.hash(h);
     }
-    if amounts.is_empty() {
-        p.counters.hash(h);
-    } else {
-        (p.counters.advancement, p.counters.virus, p.counters.agenda).hash(h);
-        amounts.extend([p.counters.credit, p.counters.power]);
-    }
+    (p.counters.advancement, p.counters.virus, p.counters.agenda).hash(h);
+    amounts.extend([p.counters.credit, p.counters.power]);
     p.hosted.len().hash(h);
     for child in &p.hosted {
-        piece(child, None, amounts, h);
+        piece(child, false, amounts, h);
     }
 }
 
+// An interchangeable copy can rotate through Archives, HQ and the root.
+// Compare the contents of each observed zone separately, including counts
+// and visibility, without following physical copies through hidden zones.
+fn recycled_zone(cards: &[Seen], h: &mut DefaultHasher) {
+    let mut keys = Vec::with_capacity(cards.len());
+    for card in cards {
+        let mut visible = card.clone();
+        visible.uid.clear();
+        let mut key = DefaultHasher::new();
+        visible.hash(&mut key);
+        keys.push(key.finish());
+    }
+    keys.sort_unstable();
+    keys.hash(h);
+}
+
 fn board(v: &Observation, mask: Option<&str>, amounts: &mut Vec<i64>, h: &mut DefaultHasher) {
-    v.hand.hash(h);
+    if mask.is_some() && v.side.is_corp() {
+        recycled_zone(&v.hand, h);
+    } else {
+        v.hand.hash(h);
+    }
     v.rig.len().hash(h);
     for p in &v.rig {
-        piece(p, None, amounts, h);
+        piece(p, false, amounts, h);
     }
     for site in &v.servers {
         (&site.id, site.marked, site.ice.len(), site.root.len()).hash(h);
         for p in &site.ice {
-            piece(p, None, amounts, h);
+            piece(p, false, amounts, h);
         }
+        // Two copies can take turns being accessed and reinstalled. On
+        // the next visit even the *other* copy has a new handle. Keep all
+        // observed state, including counters, and every unrelated handle.
+        let source = mask.and_then(|uid| site.root.iter().find(|p| p.uid == uid));
         for p in &site.root {
-            piece(p, mask, amounts, h);
+            let renewed = source
+                .is_some_and(|r| r.id == p.id && r.seen_id == p.seen_id && r.rezzed == p.rezzed);
+            piece(p, renewed, amounts, h);
         }
     }
 }
 
-fn balance(p: &Player, h: &mut DefaultHasher) {
-    (p.identity, &p.scored, &p.other, &p.visible_hand).hash(h);
+fn balance(p: &Player, recycling: bool, h: &mut DefaultHasher) {
+    (p.identity, &p.scored, &p.other).hash(h);
+    if recycling {
+        recycled_zone(&p.visible_hand, h);
+    } else {
+        p.visible_hand.hash(h);
+    }
     (
         p.active_identity,
         p.clicks,
@@ -255,9 +326,13 @@ fn balance(p: &Player, h: &mut DefaultHasher) {
         p.memory,
         p.max_memory,
         p.hand_size,
-        &p.discard,
     )
         .hash(h);
+    if recycling {
+        recycled_zone(&p.discard, h);
+    } else {
+        p.discard.hash(h);
+    }
 }
 
 fn encounter(
@@ -267,10 +342,12 @@ fn encounter(
 ) -> (Encounter, bool) {
     let mut h = DefaultHasher::new();
     (v.turn, v.run.as_ref().map(|r| &r.server)).hash(&mut h);
-    balance(&v.runner, &mut h);
-    balance(&v.corp, &mut h);
+    balance(&v.runner, false, &mut h);
+    balance(&v.corp, access.is_some(), &mut h);
     if let Some(x) = access {
         (
+            v.side.is_corp(),
+            v.run_event_count,
             &v.run,
             &v.access_server,
             x.ice,
@@ -314,7 +391,7 @@ fn encounter(
     )
 }
 
-fn position_hash(v: &Observation, access: Option<&Reinstall<'_>>) -> DefaultHasher {
+fn position_hash(v: &Observation) -> DefaultHasher {
     let mut h = DefaultHasher::new();
     (
         v.side.is_corp(),
@@ -330,19 +407,14 @@ fn position_hash(v: &Observation, access: Option<&Reinstall<'_>>) -> DefaultHash
     )
         .hash(&mut h);
     let mut amounts = Vec::new();
-    let mask = access.map(|x| x.root);
     if let Some(focus) = &v.focus {
-        piece(focus, mask, &mut amounts, &mut h);
+        focus.hash(&mut h);
     }
     if let Some(card) = &v.accessing {
-        piece(card, mask, &mut amounts, &mut h);
+        card.hash(&mut h);
     }
-    if let Some(x) = access {
-        x.remaining.hash(&mut h);
-    } else {
-        (v.access_index, v.access_total).hash(&mut h);
-    }
-    board(v, mask, &mut amounts, &mut h);
+    (v.access_index, v.access_total).hash(&mut h);
+    board(v, None, &mut amounts, &mut h);
     h
 }
 
@@ -378,8 +450,8 @@ fn offer_hash(v: &Observation, a: &Offer, mut h: DefaultHasher) -> u64 {
     h.finish()
 }
 
-fn fingerprint(v: &Observation, a: &Offer, access: Option<&Reinstall<'_>>) -> u64 {
-    offer_hash(v, a, position_hash(v, access))
+fn fingerprint(v: &Observation, a: &Offer) -> u64 {
+    offer_hash(v, a, position_hash(v))
 }
 
 impl LoopGuard {
@@ -470,8 +542,8 @@ impl LoopGuard {
         let leave = exit(v, a)?;
         let repeated = if let Some(x) = reinstall(v, a) {
             // This root's handle and access count have special semantics.
-            encounter(v, self.access.as_ref(), Some(&x)).0.repeats >= 2
-                || self.repeated(fingerprint(v, a, Some(&x)))
+            let next = encounter(v, self.access.as_ref(), Some(&x)).0;
+            next.repeats >= 2 || self.repeated(next.access_key())
         } else {
             ordinary_repeat()
         };
@@ -490,7 +562,7 @@ impl LoopGuard {
         let (done, first) = crate::runner::repeatable_swap(v)?;
         // The second pick completes a swap or cancels one. Neither repeats
         // a layout decision. Never redirect it to cancellation.
-        let finish = first && self.repeated(fingerprint(v, &v.offers[done], None));
+        let finish = first && self.repeated(fingerprint(v, &v.offers[done]));
         Some((0..v.offers.len()).map(|i| !finish || i == done).collect())
     }
 
@@ -512,7 +584,7 @@ impl LoopGuard {
                     if !*possible.get_or_insert_with(|| self.can_repeat()) {
                         return false;
                     }
-                    let prefix = position.get_or_insert_with(|| position_hash(v, None));
+                    let prefix = position.get_or_insert_with(|| position_hash(v));
                     self.repeated(offer_hash(v, a, prefix.clone()))
                 })
                 .is_none()
@@ -532,7 +604,7 @@ impl LoopGuard {
             };
         }
         self.optional_exit(v, a, || {
-            self.can_repeat() && self.repeated(fingerprint(v, a, None))
+            self.can_repeat() && self.repeated(fingerprint(v, a))
         })
     }
 
@@ -573,7 +645,7 @@ impl LoopGuard {
             // The progress is the layout, independent of which ice a
             // policy tries next. Cancelling a second pick is not a finish.
             if first && selected != done {
-                self.remember(fingerprint(v, &v.offers[done], None));
+                self.remember(fingerprint(v, &v.offers[done]));
             }
             return;
         }
@@ -583,11 +655,13 @@ impl LoopGuard {
         if exit(v, a).is_none() {
             return;
         }
-        let access = reinstall(v, a);
-        if let Some(x) = &access {
-            self.access = Some(encounter(v, self.access.as_ref(), Some(x)).0);
+        if let Some(x) = reinstall(v, a) {
+            let next = encounter(v, self.access.as_ref(), Some(&x)).0;
+            self.remember(next.access_key());
+            self.access = Some(next);
+        } else {
+            self.remember(fingerprint(v, a));
         }
-        self.remember(fingerprint(v, a, access.as_ref()));
     }
 
     /// Recommend and commit in one step for a policy-owned decision.
@@ -690,12 +764,104 @@ mod tests {
             };
             v.accessing = Some(root());
             v.focus = Some(root());
-            v.servers[0].root = vec![root()];
+            v.servers[0].root = vec![
+                root(),
+                Seen {
+                    uid: format!("handle{}", i + 1),
+                    ..root()
+                },
+                Seen {
+                    uid: "other-upgrade".into(),
+                    id: id("crisium_grid").ok(),
+                    ..Default::default()
+                },
+            ];
             v.access_index = i;
             v.access_total = Some(i + 1);
             v.runner.tags += 1;
+            // The Corp recovers one copy and installs another. Both the
+            // root handle and the order/handles of HQ change each time.
+            v.hand = vec![
+                Seen {
+                    uid: format!("copy{i}"),
+                    ..root()
+                },
+                Seen {
+                    id: id("hedge_fund").ok(),
+                    uid: "other".into(),
+                    ..Default::default()
+                },
+            ];
+            if i % 2 == 0 {
+                v.hand.reverse();
+            }
+            if i == 3 {
+                let mut changed = v.clone();
+                changed.hand[0].id = id("project_atlas").ok();
+                assert_eq!(m.redirect(&changed, 0), None);
+                changed = v.clone();
+                changed.run_event_count += 1;
+                assert_eq!(m.redirect(&changed, 0), None);
+                changed = v.clone();
+                changed.servers[0].root[2].uid = "replaced-upgrade".into();
+                assert_eq!(m.redirect(&changed, 0), None);
+            }
             assert_eq!(m.choose(&v, 0), usize::from(i == 3));
         }
+    }
+
+    #[test]
+    fn runner_can_stop_renewed_access_even_if_the_corp_keeps_installing() {
+        use trace7_rules::observation::Row;
+        let mut v = position(Side::Runner, "choice");
+        v.offers = vec![
+            answer("includeInBreach", true),
+            answer("includeInBreach", false),
+        ];
+        v.runner.hand_size = 4;
+        let mut row = Row::default();
+        row.fired = true;
+        row.effect.install_from = Some("hqArchives".into());
+        let ice = Seen {
+            uid: "ice".into(),
+            rezzed: true,
+            subs: vec![row],
+            ..Default::default()
+        };
+        v.run = Some(Run {
+            server: "hq".into(),
+            ice: Some(ice.clone()),
+            ..Default::default()
+        });
+        v.servers = vec![Server {
+            id: "hq".into(),
+            ice: vec![ice],
+            root: vec![Seen::default(); 2],
+            ..Default::default()
+        }];
+        let mut m = LoopGuard::default();
+        for i in 0..2 {
+            v.servers[0].root[0].uid = format!("installed{i}");
+            v.servers[0].root[1].uid = format!("installed{}", i + 1);
+            assert_eq!(m.choose(&v, 0), 0);
+        }
+        let m: LoopGuard = serde_json::from_value(serde_json::to_value(m).unwrap()).unwrap();
+        v.servers[0].root[0].uid = "installed2".into();
+        v.servers[0].root[1].uid = "next".into();
+        v.offers.reverse();
+        assert_eq!(m.allowed(&v), [true, false]);
+        assert_eq!(m.redirect(&v, 1), Some(0));
+        let mut changed = v.clone();
+        changed.runner.hand_size -= 1;
+        assert_eq!(m.redirect(&changed, 1), None);
+        changed = v.clone();
+        changed.servers[0].root[1].seen_id = id("project_atlas").ok();
+        assert_eq!(m.redirect(&changed, 1), None);
+        changed = v.clone();
+        changed.run.as_mut().unwrap().ice = None;
+        assert_eq!(m.redirect(&changed, 1), None);
+        v.offers[0].pick_purpose = Some("accessLimit");
+        assert_eq!(m.redirect(&v, 1), None);
     }
 }
 

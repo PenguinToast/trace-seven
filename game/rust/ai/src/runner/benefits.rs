@@ -10,7 +10,7 @@ impl Seat<'_> {
     pub(super) fn known_rd_points(
         &self,
         site: &Server,
-        access: Access,
+        access: impl Into<ProjectedAccess>,
         via: Option<PrintId>,
         cash: i64,
         clicks: i64,

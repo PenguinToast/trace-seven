@@ -77,6 +77,134 @@ fn route_value(p: &Pilot, name: &str) -> i64 {
 }
 
 #[test]
+fn fired_rows_redirect_to_archives_only_if_the_encounter_is_not_answered() {
+    for (site, ice) in [
+        ("hq", "susanoo_no_mikoto"),
+        ("rd", "reboot_susanoo_no_mikoto"),
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"credits":0,"hand":["inside_job"]},
+            "corp":{"hand":["project_atlas"]},
+            "servers":[{"id":site,"ice":[{"id":ice,"rezzed":true}]}]
+        }));
+        assert_eq!(route_value(&p, site), route_value(&p, "archives"));
+        assert_ne!(p.pick().server.as_deref(), Some(site));
+
+        // A real bypass keeps the original successful run and breach.
+        p.game.runner.credits = 3;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let event = v.offers.iter().find(|a| a.kind == "play").unwrap();
+        assert!(s.offered_route(event, site) > s.run(site, 0));
+    }
+}
+
+#[test]
+fn fired_rows_redirect_the_breach_without_an_hq_only_transfer() {
+    let p = access_position(json!({
+        "runner":{"credits":3,"hand":["account_siphon","sure_gamble"]},
+        "corp":{"credits":5},
+        "servers":[{"id":"hq","ice":[{"id":"susanoo_no_mikoto","rezzed":true}]}]
+    }));
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let play = v
+        .offers
+        .iter()
+        .find(|o| o.kind == "play" && o.id == id("account_siphon").ok())
+        .unwrap();
+    let mut visit = None;
+    s.quote_offer(play, "hq", 0, Launch::Now, Some(&mut visit));
+    let visit = visit.unwrap();
+    assert_eq!(visit.site, "archives");
+    assert!(visit.access.is_some());
+    assert_eq!(
+        (visit.wallet.corp, visit.wallet.cash, visit.wallet.tags),
+        (5, 3, 0)
+    );
+}
+
+#[test]
+fn fired_rows_reduce_the_entire_breach_but_keep_independent_success_rewards() {
+    let mut p = access_position(json!({
+        "runner":{"credits":0},
+        "corp":{"credits":0,"hand":["project_atlas","project_atlas"]},
+        "rig":["hq_interface","security_testing"],
+        "servers":[{"id":"hq","ice":[{"id":"sync_bre","rezzed":true},
+                                     {"id":"sync_bre","rezzed":true}]}]
+    }));
+    p.game.runner.points = p.game.goal - 2;
+    p.opponent = serde_json::from_value(
+        json!({"project_atlas":2, "hedge_fund":8, "sync_bre":2, "crisium_grid":1}),
+    )
+    .unwrap();
+    p.memory
+        .knowledge
+        .remember_public(&[], &["project_atlas", "project_atlas"]);
+    let denied = route_value(&p, "hq");
+    assert!(denied <= 0, "{denied}");
+    assert_ne!(p.pick().server.as_deref(), Some("hq"));
+    // A third option can be omitted instead of losing the last HQ access.
+    let mut root = p.game.corp.deck.pop().unwrap();
+    root.id = id("crisium_grid").unwrap();
+    p.game.server_mut("hq").unwrap().root.push(root);
+    let win = route_value(&p, "hq");
+    assert!(win > 0, "{win}");
+    p.game.server_mut("hq").unwrap().root.clear();
+    mark(&mut p, "hq");
+    // The trace penalties still apply to access, but the independent
+    // payout improves the bid even when two possible tags are expensive.
+    let replacement = route_value(&p, "hq");
+    assert!(replacement > denied, "{replacement} vs {denied}");
+}
+
+#[test]
+fn fired_rows_cap_installed_multiaccess_before_valuing_the_known_second_agenda() {
+    let mut p = access_position(json!({
+        "runner":{"identity":"noise_hacker_extraordinaire"},
+        "corp":{"credits":0,"deck":["ice_wall","project_atlas","hedge_fund"]},
+        "rig":["r_d_interface"],
+        "servers":[{"id":"rd","ice":[{"id":"sync_bre","rezzed":true}]}]
+    }));
+    p.memory
+        .knowledge
+        .remember_public(&["ice_wall", "project_atlas"], &[]);
+    for (credits, width, points) in [(1, 1, None), (2, 2, Some(2))] {
+        p.game.runner.credits = credits;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let run = v
+            .offers
+            .iter()
+            .find(|o| o.kind == "run" && o.server.as_deref() == Some("rd"))
+            .unwrap();
+        let mut visit = None;
+        s.quote_offer(run, "rd", 0, Launch::Now, Some(&mut visit));
+        let quota = visit.unwrap().access.unwrap();
+        assert_eq!(s.access_width(true, quota, None), width);
+        assert_eq!(
+            s.known_rd_points(s.server("rd"), quota, None, 0, 1, 0),
+            points
+        );
+    }
+}
+
+#[test]
+fn fired_rows_lose_an_access_only_when_the_runner_cannot_tie_the_trace() {
+    let mut p = access_position(json!({
+        "runner":{"credits":1,"identity":"noise_hacker_extraordinaire"},
+        "corp":{"credits":0},
+        "servers":[{"id":"remote1","root":["oaktown_renovation"],
+                    "ice":[{"id":"sync_bre","rezzed":true}]}]
+    }));
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    p.game.runner.points = p.game.goal - 2;
+    assert!(route_value(&p, "remote1") <= 0);
+    p.game.runner.credits = 2;
+    assert!(route_value(&p, "remote1") > 0);
+}
+
+#[test]
 fn security_testing_keeps_success_income_and_central_charges_without_access() {
     // RP vs Andromeda, compare-0, decision 65. The extra R&D access
     // competes with an unobstructed Security Testing assignment.

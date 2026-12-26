@@ -49,6 +49,23 @@ pub(crate) struct Prices {
     prizes: crate::corp::Quotes<(usize, Option<(i64, i64, i64)>), Option<closing::Pool>>,
 }
 
+/// A reduction caps the completed breach, after all installed and
+/// conditional bonuses. Keep the source for bottom and virus accesses.
+#[derive(Clone, Copy)]
+pub(crate) struct ProjectedAccess {
+    source: Access,
+    limit: i64,
+}
+
+impl From<Access> for ProjectedAccess {
+    fn from(source: Access) -> Self {
+        Self {
+            source,
+            limit: i64::MAX,
+        }
+    }
+}
+
 /// Estimates depend on the whole approach, including any paid accesses.
 /// Only a payable removal contributes the installation's denial reward.
 #[derive(Default, Clone, Copy)]
@@ -916,10 +933,12 @@ impl Seat<'_> {
     fn reward(
         &self,
         site: &Server,
-        access: Access,
+        access: impl Into<ProjectedAccess>,
         via: Option<PrintId>,
         breach: BreachEstimate<'_>,
     ) -> i64 {
+        let quota = access.into();
+        let access = quota.source;
         let BreachEstimate {
             agenda: mut estimate,
             grip,
@@ -1192,7 +1211,7 @@ impl Seat<'_> {
             }
             "archives" => 4,
             "rd" if corp.deck > 0 => {
-                let count = self.access_width(true, access, via).max(1) as usize;
+                let count = self.access_width(true, quota, via).max(1) as usize;
                 let listed = self.opponent.is_some() && access != Access::Bottom;
                 let prefix = || self.memory.knowledge.prefix().take(count);
                 if listed && prefix().any(offered_prize) {
@@ -1462,6 +1481,8 @@ impl Seat<'_> {
         if let Some(result) = result.as_deref_mut() {
             result.spent.clear();
             result.installed = None;
+            result.outside_archives = None;
+            result.access_penalty = 0;
         }
         let remote = !matches!(site, "hq" | "rd" | "archives");
         let mut held = if self.level == ARCHITECT {
@@ -2107,6 +2128,30 @@ impl Seat<'_> {
                 budget -= price;
                 continue;
             }
+            // Only an unresolved instruction can change our breach. All
+            // bypasses and removals above have already left this layer.
+            if self.level == ARCHITECT && activation.is_none() {
+                use trace_passage::BreachChange;
+                match trace_passage::breach_change(ice) {
+                    Some(BreachChange::OutsideArchives) if site != "archives" => {
+                        if let Some(result) = result.as_deref_mut() {
+                            result.outside_archives = Some(position);
+                        }
+                        return None;
+                    }
+                    Some(BreachChange::Reduce { base, count }) => {
+                        if let Some(result) = result.as_deref_mut()
+                            && let Some(trace) = traces.get_or_insert_with(|| {
+                                trace_passage::TraceBudget::new(self, self.server(site))
+                            })
+                            && !trace.defend_access(base, &mut budget)
+                        {
+                            result.access_penalty += count;
+                        }
+                    }
+                    _ => {}
+                }
+            }
             if let Some(entry) = &mut approach {
                 if protect.is_some() && quote.is_none() {
                     return None;
@@ -2463,6 +2508,38 @@ impl Seat<'_> {
                 });
             }
         }
+        self.quote_destination(name, via, fee, clicks, plan, launch, None, result)
+    }
+
+    fn quote_destination(
+        &self,
+        origin: &str,
+        via: Option<PrintId>,
+        launch_fee: i64,
+        launch_clicks: i64,
+        instruction: Option<&trace7_rules::cards::Run>,
+        launch: Launch<'_>,
+        outside_archives: Option<usize>,
+        result: Option<&mut Option<alternatives::Arrival>>,
+    ) -> i64 {
+        let name = if outside_archives.is_some() {
+            "archives"
+        } else {
+            origin
+        };
+        let entry_site = self.server(origin);
+        let (fee, clicks, plan) = (launch_fee, launch_clicks, instruction);
+        // The event still paid for the launch and supplied its run
+        // credits. A success tied to another central pays no reward.
+        let applies = outside_archives.is_none()
+            || plan.is_none_or(|p| {
+                use trace7_rules::cards::Target;
+                match p.target {
+                    Target::Hq | Target::Rd | Target::HqOrRd => false,
+                    Target::UnrunCentral => self.memory.runs.visits(name) == 0,
+                    _ => true,
+                }
+            });
         // Pay and traverse the entry server. A changed success target
         // uses that root's reactions, a replacement breach does not.
         let alternate = via
@@ -2471,7 +2548,7 @@ impl Seat<'_> {
         let breach = self.server(alternate.map_or(name, |a| a.breach.id()));
         let success_site = alternate.map_or(name, |a| a.success.id());
         let succeeds = self.arrival_succeeds(success_site);
-        let success_source = via.filter(|_| succeeds);
+        let success_source = via.filter(|_| succeeds && applies);
         let priced_plan = plan.copied().map(|mut p| {
             if let Some(a) = alternate
                 && a.bonus > 0
@@ -2482,9 +2559,15 @@ impl Seat<'_> {
             // static access bonuses, but cannot trigger rewards for success.
             if !succeeds {
                 p.gain_after_success = 0;
+            }
+            if !succeeds || !applies {
                 p.take_on_success = 0;
                 p.draw_on_success = 0;
-                p.extra_access = p.extra_access.on_arrival(succeeds);
+                p.extra_access = if applies {
+                    p.extra_access.on_arrival(succeeds)
+                } else {
+                    Access::None
+                };
             }
             p
         });
@@ -2545,7 +2628,7 @@ impl Seat<'_> {
         } else {
             None
         };
-        let recharge = self.first_run_charge(name);
+        let recharge = self.first_run_charge(origin);
         let cross_access = self.replaces_with_remote_access(success_source);
         // All launchers supply the gross event price in the action
         // phase. Later target and confirmation prompts follow payment.
@@ -2561,19 +2644,19 @@ impl Seat<'_> {
         let fee = fee - event_spend;
         let (fee, extra, due) = match via {
             Some(id) if self.view.phase == "action" => {
-                let (entry, extra) = runs::card_fees(self.view, target, id, true);
+                let (entry, extra) = runs::card_fees(self.view, entry_site, id, true);
                 (fee + entry, extra, entry)
             }
             _ if self.view.pending_run.is_some() => {
                 // The source has been paid; the initiation toll has
                 // not. A destination or confirmation can carry no
                 // action price even when the server charges a fee.
-                let (entry, extra) = runs::entry_fees(self.view, target, true, false);
+                let (entry, extra) = runs::entry_fees(self.view, entry_site, true, false);
                 (fee.max(entry), extra, entry)
             }
             Some(_) => (fee, 0, 0),
             None => {
-                let (entry, _) = runs::entry_fees(self.view, target, true, true);
+                let (entry, _) = runs::entry_fees(self.view, entry_site, true, true);
                 (fee.max(entry), 0, entry)
             }
         };
@@ -2660,10 +2743,26 @@ impl Seat<'_> {
             setup,
             pending_install: false,
         });
-        let layers = if clear { &[][..] } else { &target.ice[..] };
+        // An outside redirect ends this encounter without passing its
+        // ice. Cross the outer prefix and the new server's ice with one
+        // budget, one allocation of counters and one paid launch.
+        let redirected;
+        let layers = if let Some(crossed) = outside_archives {
+            redirected = target
+                .ice
+                .iter()
+                .chain(&entry_site.ice[entry_site.ice.len() - crossed..])
+                .cloned()
+                .collect::<Vec<_>>();
+            &redirected[..]
+        } else if clear {
+            &[][..]
+        } else {
+            &target.ice[..]
+        };
         let now = matches!(launch, Launch::Now | Launch::FromHeap { .. });
         let bypass = via
-            .filter(|_| now)
+            .filter(|_| now && outside_archives.is_none())
             .and_then(|id| self.bypass_passage(target, id));
         let bypassed = bypass.is_some();
         // Quote passage with access first. A second quote may use a
@@ -2673,9 +2772,11 @@ impl Seat<'_> {
             .and_then(definition)
             .and_then(|d| d.run_notes.first_matching_break)
             .is_some_and(|class| layers.iter().any(|p| removable_match(p, class)));
-        let optional_drain = drain::Drain::from_source(via);
-        let mut traversal =
-            (result.is_some() || optional_drain.is_some()).then(alternatives::Traversal::default);
+        let optional_drain = drain::Drain::from_source(via.filter(|_| applies));
+        let mut traversal = (result.is_some()
+            || optional_drain.is_some()
+            || self.level == ARCHITECT && layers.iter().any(trace_passage::affects_breach))
+        .then(alternatives::Traversal::default);
         let Some(mut after) = bypass
             .or_else(|| {
                 let goal = if entry.is_some() {
@@ -2719,6 +2820,18 @@ impl Seat<'_> {
                 )
             })
         else {
+            if let Some(crossed) = traversal.as_ref().and_then(|t| t.outside_archives) {
+                return self.quote_destination(
+                    origin,
+                    via,
+                    launch_fee,
+                    launch_clicks,
+                    instruction,
+                    launch,
+                    Some(crossed),
+                    result,
+                );
+            }
             if self.level == ARCHITECT
                 && let Some(entry) = entry
             {
@@ -2728,6 +2841,7 @@ impl Seat<'_> {
             }
             return 0;
         };
+        let via = via.filter(|_| applies);
         // A root can deny success after the last ice but before any
         // income from success. An earlier toll may have spent the bid.
         if self.level == ARCHITECT
@@ -2806,6 +2920,7 @@ impl Seat<'_> {
         } else {
             (0, 0)
         };
+        let passed = outside_archives.unwrap_or(0) + target.ice.len();
         let success = if succeeds {
             swing.gained
                 + ongoing
@@ -2813,7 +2928,7 @@ impl Seat<'_> {
                 + identity
                 + self.designated_income(success_site)
                 + raid.income
-                + routes::success_income_at(via, target.ice.len())
+                + routes::success_income_at(via, passed)
                 + plan.map_or(0, |p| i64::from(p.take_on_success))
         } else {
             0
@@ -2835,7 +2950,7 @@ impl Seat<'_> {
                     && !self.tool_trash(defense, funds.cards);
             }
         }
-        if without_access && !self.replaces_access(via) {
+        let success_only = |after: &Approach, denial: i64| {
             // A central sweep, income and removing ice survive an
             // access lock. An agenda or installed asset does not.
             let objective = if removal || self.success_payoff(success_site) {
@@ -2847,7 +2962,10 @@ impl Seat<'_> {
                 + self.breach_reward(success_site).unwrap_or(0)
                 + plan.map_or(0, |p| i64::from(p.gain_after_success));
             let spent = fee + (cash - after.credits).max(0);
-            return objective + denial + draw_value + 100 * (payout - spent) - after.risk;
+            objective + denial + draw_value + 100 * (payout - spent) - after.risk
+        };
+        if without_access && !self.replaces_access(via) {
+            return success_only(&after, denial);
         }
         // Redirects can change which hosted accounts pay for the breach.
         let spent = (budget - after.credits).max(0);
@@ -2923,6 +3041,18 @@ impl Seat<'_> {
         } else {
             (access, bank, 0)
         };
+        let penalty = traversal.as_ref().map_or(0, |t| t.access_penalty);
+        let quota = if penalty > 0
+            && !self.replaces_access(via)
+            && self.breach_reward(&breach.id).is_none()
+        {
+            let Some(reduced) = self.reduced_breach(breach, quota, via, penalty) else {
+                return success_only(&after, denial);
+            };
+            reduced
+        } else {
+            quota.into()
+        };
         let prize = if forecast_access && self.level != APPRENTICE {
             self.known_rd_points(breach, quota, via, left, after.clicks, after.grip)
         } else {
@@ -2946,7 +3076,9 @@ impl Seat<'_> {
         let rd_unpayable = forecast_access
             && self.level == ARCHITECT
             && prize.is_none()
-            && (quota != access || via.is_none() && self.memory.runs.fresh_rd() == Some(false))
+            && (quota.source != access
+                || quota.limit != i64::MAX
+                || via.is_none() && self.memory.runs.fresh_rd() == Some(false))
             && self.view.heist.is_none()
             && self.view.mission.is_none();
         // The approach can be open even when the server we breach is
@@ -3593,7 +3725,16 @@ impl Seat<'_> {
                                 path,
                                 charge((budget - path.credits).max(0), path),
                             );
-                            at_access(path, blind, width, bank - left, None)
+                            at_access(
+                                path,
+                                blind,
+                                ProjectedAccess {
+                                    source: width,
+                                    ..quota
+                                },
+                                bank - left,
+                                None,
+                            )
                         })
                 {
                     pressure = weighted;
@@ -3706,7 +3847,7 @@ impl Seat<'_> {
         let later = self.level == APPRENTICE && self.memory.runs.attempts() > 0;
         let revenue = plan.map_or(0, |p| {
             i64::from(p.take_on_success + p.gain_after_success)
-                + routes::success_income_at(success_source, target.ice.len())
+                + routes::success_income_at(success_source, passed)
         });
         let investment = (fee + after.drained.max(cash - after.credits) - revenue).max(0);
         let fresh = if sabotage.is_some() {

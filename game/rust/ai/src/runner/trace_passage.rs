@@ -3,6 +3,62 @@
 use super::*;
 use trace7_rules::cards::{CorpEffect, ice::Subroutine};
 
+/// These instructions change the destination or size of the breach, not
+/// whether the run succeeds. Match printed rows by position, ignoring
+/// grants. A replacement damage row no longer has the printed effect.
+pub(super) enum BreachChange {
+    OutsideArchives,
+    Reduce { base: i64, count: i64 },
+}
+
+fn change(sub: &Subroutine) -> Option<BreachChange> {
+    use trace7_rules::cards::ice::Outside;
+    match sub {
+        Subroutine::Resolve([Effect::RedirectOutside(Outside::OtherArchives)]) => {
+            Some(BreachChange::OutsideArchives)
+        }
+        Subroutine::Trace(trace)
+            if trace.ice_base.is_none()
+                && trace.ice_success.is_none()
+                && trace.on_success.is_none()
+                && trace.failure.is_empty()
+                && trace.repeat_at.is_none() =>
+        {
+            let [Effect::ReduceBreach(count)] = trace.success else {
+                return None;
+            };
+            Some(BreachChange::Reduce {
+                base: i64::from(trace.base),
+                count: i64::from(*count),
+            })
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn affects_breach(ice: &Seen) -> bool {
+    rules(ice)
+        .and_then(|d| d.ice)
+        .is_some_and(|i| i.subs.iter().any(|s| change(s).is_some()))
+}
+
+pub(super) fn breach_change(ice: &Seen) -> Option<BreachChange> {
+    if !ice.rezzed || ice.suppressed {
+        return None;
+    }
+    let subs = rules(ice)?.ice?.subs;
+    let rows = ice.subs.iter().filter(|row| !row.granted);
+    if rows.clone().count() != subs.len() {
+        return None;
+    }
+    rows.zip(subs).find_map(|(row, sub)| {
+        if !row.unresolved() || row.effect.damage.is_some() {
+            return None;
+        }
+        change(sub)
+    })
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct TraceBudget {
     bank: i64,
@@ -139,9 +195,53 @@ impl TraceBudget {
         self.accounts -= hosted;
         price - hosted
     }
+
+    /// Only assume a reduction when even an unboosted trace wins. A
+    /// successful defense spends trace accounts before ordinary credits.
+    pub(super) fn defend_access(&mut self, base: i64, credits: &mut i64) -> bool {
+        let mut trial = *self;
+        let price = trial.contest(base, 0);
+        if price > *credits {
+            return false;
+        }
+        *self = trial;
+        *credits -= price;
+        true
+    }
 }
 
 impl Seat<'_> {
+    /// A reduction applies to the actual breach, not just the printed
+    /// multiaccess bonus. The Runner can omit roots to keep pile accesses.
+    pub(super) fn reduced_breach(
+        &self,
+        site: &Server,
+        access: Access,
+        via: Option<PrintId>,
+        penalty: i64,
+    ) -> Option<ProjectedAccess> {
+        let corp = &self.view.corp;
+        let pile = match site.id.as_str() {
+            "hq" => self
+                .access_width(false, access, via)
+                .min(corp.hand_size as i64),
+            "rd" => self.access_width(true, access, via).min(corp.deck),
+            "archives" => corp.discard.len() as i64,
+            _ => 0,
+        };
+        let skipped = penalty - site.root.len() as i64;
+        if skipped >= pile {
+            return None;
+        }
+        if skipped <= 0 {
+            return Some(access.into());
+        }
+        Some(ProjectedAccess {
+            source: access,
+            limit: pile - skipped,
+        })
+    }
+
     pub(super) fn trace_crossing(&self, site: &Server) -> Option<i64> {
         if site.ice.is_empty() || site_tolls(site).next().is_some() {
             return None;

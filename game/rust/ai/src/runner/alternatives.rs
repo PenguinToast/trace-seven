@@ -15,6 +15,9 @@ pub(super) struct Traversal {
     pub spent: Vec<String>,
     pub installed: Option<Box<Seen>>,
     pub tags: i64,
+    /// Number of outer layers already crossed before a forced redirect.
+    pub outside_archives: Option<usize>,
+    pub access_penalty: i64,
 }
 
 pub(super) struct Arrival {
@@ -26,7 +29,7 @@ pub(super) struct Arrival {
     pub site: String,
     pub source: Option<PrintId>,
     pub succeeds: bool,
-    pub access: Option<Access>,
+    pub access: Option<ProjectedAccess>,
     pub displaces_score: bool,
     pub temporary: i64,
     pub income: i64,

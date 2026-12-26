@@ -128,12 +128,13 @@ impl Seat<'_> {
     pub(super) fn central_sample(
         &self,
         site: &Server,
-        quota: Access,
+        quota: impl Into<ProjectedAccess>,
         via: Option<PrintId>,
         funds: super::access::Funding,
         clicks: i64,
     ) -> Option<Sample> {
-        if self.opponent.is_none() || quota == Access::Bottom {
+        let quota = quota.into();
+        if self.opponent.is_none() || quota.source == Access::Bottom {
             return None;
         }
         let rd = match site.id.as_str() {
@@ -438,7 +439,9 @@ impl Seat<'_> {
                 funds.cards += draw;
                 let early = self.sample_width(
                     site,
-                    narrow.width(self.source_access(quota, None)),
+                    narrow
+                        .width(self.source_access(quota.source, None))
+                        .min(quota.limit),
                     None,
                     funds,
                     clicks + extra,
@@ -470,7 +473,7 @@ impl Seat<'_> {
     pub(super) fn removal_breach(
         &self,
         site: &Server,
-        quota: Access,
+        quota: ProjectedAccess,
         via: Option<PrintId>,
         clicks: i64,
         sample: Option<Sample>,
@@ -479,7 +482,7 @@ impl Seat<'_> {
             return 0;
         };
         let rd = site.id == "rd";
-        if rd && first || !rd && site.id != "hq" || quota == Access::Bottom {
+        if rd && first || !rd && site.id != "hq" || quota.source == Access::Bottom {
             return 0;
         }
         let size = if rd {
@@ -509,16 +512,17 @@ impl Seat<'_> {
     pub(super) fn hq_denial(
         &self,
         site: &Server,
-        quota: Access,
+        quota: impl Into<ProjectedAccess>,
         via: Option<PrintId>,
         funds: super::access::Funding,
         clicks: i64,
         sample: Option<Sample>,
     ) -> i64 {
+        let quota = quota.into();
         let size = self.view.corp.hand_size;
         if site.id != "hq"
             || size < 2
-            || quota == Access::Bottom
+            || quota.source == Access::Bottom
             || self.access_width(false, quota, via) < size as i64
             || !prizes::SiteTax::may_steal(&self.view.runner, false)
             || sample.is_none()
@@ -704,9 +708,16 @@ impl Seat<'_> {
     }
 
     /// Resolution and opening estimates use the same public access count.
-    pub(crate) fn access_width(&self, rd: bool, access: Access, via: Option<PrintId>) -> i64 {
+    pub(crate) fn access_width(
+        &self,
+        rd: bool,
+        access: impl Into<ProjectedAccess>,
+        via: Option<PrintId>,
+    ) -> i64 {
+        let quota = access.into();
         self.central_quota(rd, false)
-            .width(self.source_access(access, via))
+            .width(self.source_access(quota.source, via))
+            .min(quota.limit)
     }
 
     /// Before launch use the best available copy. During play only the
@@ -849,7 +860,7 @@ impl Seat<'_> {
     pub(super) fn access_pressure(
         &self,
         site: &Server,
-        access: Access,
+        access: ProjectedAccess,
         via: Option<PrintId>,
         after: &Approach,
         income: Receipts,
@@ -889,7 +900,7 @@ impl Seat<'_> {
         after: &Approach,
         income: Receipts,
     ) -> f64 {
-        self.pressure_for(site, access, via, after, income, || {
+        self.pressure_for(site, access.into(), via, after, income, || {
             self.prize_pool(
                 site,
                 after.credits + income.success,
@@ -902,7 +913,7 @@ impl Seat<'_> {
     fn pressure_for(
         &self,
         site: &Server,
-        access: Access,
+        access: ProjectedAccess,
         via: Option<PrintId>,
         after: &Approach,
         income: Receipts,
@@ -910,7 +921,7 @@ impl Seat<'_> {
     ) -> f64 {
         let v = self.view;
         let name = site.id.as_str();
-        if (!near_win(&v.runner, 3) && !near_win(&v.corp, 3)) || access == Access::Bottom {
+        if (!near_win(&v.runner, 3) && !near_win(&v.corp, 3)) || access.source == Access::Bottom {
             return 0.;
         }
         let memory = &self.memory.knowledge;
@@ -923,7 +934,7 @@ impl Seat<'_> {
         };
         let spent = after.drained.max(income.bank - after.credits);
         let permanent = income.bank - spent + income.success;
-        let mut source = self.source_access(access, via);
+        let mut source = self.source_access(access.source, via);
         for p in self.rig().filter(|p| !p.suppressed) {
             if rules(p).is_some_and(|d| {
                 d.ai.iter().any(|h| {
@@ -937,7 +948,10 @@ impl Seat<'_> {
                 source += 1;
             }
         }
-        let width = self.central_quota(rd, false).width(source);
+        let width = self
+            .central_quota(rd, false)
+            .width(source)
+            .min(access.limit);
         let width = size.min(width.max(0) as usize);
         if width == 0 {
             return 0.;

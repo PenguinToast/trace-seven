@@ -389,7 +389,7 @@ impl Seat<'_> {
     pub(super) fn fresh_central(
         &self,
         site: &Server,
-        access: Access,
+        access: ProjectedAccess,
         after: &Approach,
         via: Option<PrintId>,
         investment: i64,
@@ -400,7 +400,7 @@ impl Seat<'_> {
         let server = site.id.as_str();
         let knowledge = &self.memory.knowledge;
         if !matches!(server, "rd" | "hq")
-            || access == Access::Bottom
+            || access.source == Access::Bottom
             || (server != "hq" || sample.is_none())
                 && self
                     .memory

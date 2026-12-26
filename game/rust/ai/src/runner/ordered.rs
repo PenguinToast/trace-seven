@@ -7,8 +7,13 @@ use trace7_rules::cards::{AlternativeBreach, Central};
 impl Seat<'_> {
     /// Only the contiguous prefix observed by this seat is reliable. The
     /// bottom of R&D is a different access even on a fully known deck.
-    pub(super) fn known_rd_width(&self, access: Access, via: Option<PrintId>) -> Option<usize> {
-        if access == Access::Bottom {
+    pub(super) fn known_rd_width(
+        &self,
+        access: impl Into<ProjectedAccess>,
+        via: Option<PrintId>,
+    ) -> Option<usize> {
+        let access = access.into();
+        if access.source == Access::Bottom {
             return None;
         }
         self.memory.knowledge.top()?;

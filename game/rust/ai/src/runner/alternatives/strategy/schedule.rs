@@ -504,7 +504,7 @@ impl Pressure {
         };
         let visit = visit.and_then(|(v, paid)| {
             let access = v.access?;
-            if !v.succeeds || access == Access::Bottom {
+            if !v.succeeds || access.source == Access::Bottom {
                 return None;
             }
             let width = s.access_width(v.site == "rd", access, v.source).max(1) as usize;
