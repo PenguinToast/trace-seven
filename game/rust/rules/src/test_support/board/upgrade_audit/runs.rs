@@ -134,6 +134,50 @@ fn letheia_can_decline_after_unequal_bids_or_redirect_and_allow_jack_out() {
 }
 
 #[test]
+fn letheia_keeps_the_jack_out_choice_when_trashing_her_removes_the_remote() {
+    for (protected, jack_out, locked) in [
+        (false, false, false),
+        (false, true, false),
+        (false, true, true),
+        (true, true, false),
+    ] {
+        let mut b = table(Runner);
+        let root = live(&mut b, "letheia_nisei", "new");
+        let server = site(&b, root);
+        if protected {
+            install(&mut b, "ice_wall", &server);
+        }
+        start(&mut b, &server);
+        through(&mut b, |b| b.game.actions().contains(&Bid(2)));
+        b.game.run.as_mut().unwrap().no_jack_out = locked;
+        take(&mut b, Bid(2));
+        take(&mut b, Bid(0));
+        answer(&mut b, root, true);
+        assert!(has(&b.game.corp.discard, root));
+        assert_eq!(b.game.server(&server).is_some(), protected);
+        assert_eq!(
+            b.game.activity().events.iter().any(|e| matches!(
+                &e.fact,
+                crate::Occurrence::Redirected { server: to, outside: true, .. } if to == &server
+            )),
+            protected
+        );
+        assert_eq!(b.game.side, Runner);
+        assert!(matches!(
+            b.game.prompt.map(|p| p.effect),
+            Some(Effect::OfferJackOut { named: true })
+        ));
+        answer(&mut b, root, jack_out);
+        // Only paid windows may remain. Neither answer counts as a
+        // failed run if the attacked server has disappeared.
+        through(&mut b, |b| b.game.phase == Phase::Action);
+        assert!(b.game.run.is_none());
+        assert!(!success(&b, &server));
+        assert_eq!(b.game.failed_run, protected.then_some(b.game.serial));
+    }
+}
+
+#[test]
 fn batty_trashes_and_charges_both_equal_bids_without_firing_ice_wall() {
     let mut b = table(Runner);
     let root = live(&mut b, "marcus_batty", "rd");

@@ -2359,5 +2359,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot can let ice end a run if spending clicks would only help the Corp recycle the same card each turn."
     ]
+  },
+  {
+    "id": "psi-games-on-remote-servers",
+    "title": "Psi games on remote servers",
+    "changes": [
+      "After a psi game, the run now ends normally if the Corp trashes the last card in an unprotected remote server."
+    ]
   }
 ]

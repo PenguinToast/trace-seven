@@ -118,6 +118,13 @@ pub(crate) fn outside(g: &mut Game, target: trace7_cards::ice::Outside) -> Resul
         return Ok(());
     };
     match target {
+        // Trashing the last card can remove this remote. Suspend the
+        // original approach without recording a move to a missing server.
+        // After any jack-out offer, continue_outside ends the run neutrally.
+        Outside::Same if g.server(&r.server).is_none() => {
+            current(g)?.redirecting = Some(Arrival::Approach);
+            Ok(())
+        }
         Outside::Same => {
             let server = r.server.clone();
             redirect_outside(g, &server)

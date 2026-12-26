@@ -78,6 +78,10 @@ quote, a mistaken automatic choice or a repeated cost fails the test.
   [Follow-up runs](cards/src/run.rs) bind the route, success requirement,
   toll, bypass and carried credits. [Route tests](rules/src/run/tests/routes.rs)
   cover redirection and a toll that becomes unaffordable.
+  For a [redirect back outside](rules/src/run/reroute.rs), test the last
+  card in a remote as well as a protected server. Removing the remote
+  skips the move and its log entry. Resolve the remaining instructions,
+  including an explicit jack-out choice, before normal run cleanup.
 * [Runner decisions](rules/src/runner/source.rs) identify the physical
   source separately from the card in focus. The archive reader can check
   this identity even when an observer cannot see it. The [Smart policy](rules/src/priority/automation.rs)
