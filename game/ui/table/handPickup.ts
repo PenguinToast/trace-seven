@@ -70,12 +70,16 @@ export function liftHand(batch: CardFlight, slot: HandSlot, delay: number, ms = 
 export function liftCarry(batch: CardFlight, slot: HandSlot, delay = 0, ms = 120) {
   if (typeof slot.clip === 'string') return liftHand(batch, slot, delay, ms)
   const { top, bottom } = slot.clip
+  return liftEdges(batch, 'Y', [top, -top - bottom, bottom], delay, ms)
+}
+
+export function liftEdges(batch: CardFlight, axis: 'X' | 'Y', offsets: number[], delay: number, ms = 120) {
   let parent = batch.layer
-  for (const dy of [top, -top - bottom, bottom]) {
-    if (!dy) continue
+  for (const offset of offsets) {
+    if (!offset) continue
     const edge = part(parent, 'trashLift', 0, 0)
     edge.style.overflow = 'clip'
-    batch.fx(edge, [{ transform: `translateY(${dy}px)` }, { transform: 'none' }], ms, delay)
+    batch.fx(edge, [{ transform: `translate${axis}(${offset}px)` }, { transform: 'none' }], ms, delay)
     parent = edge
   }
   return parent

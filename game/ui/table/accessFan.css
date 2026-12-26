@@ -22,7 +22,7 @@
 /* Keep the card frame and access number in place while the sleeve turns. */
 .table[data-access-turn] :is(.task[data-accessing] .commands, .eventLine:last-child, .logNotice),
 .table[data-access-turn] :is(.accessFace, .task[data-accessing] .commands) * { visibility: hidden !important; }
-.table[data-access-fan] .accessReceipt img { visibility: hidden; }
+.table[data-access-fan=wide] .accessReceipt img { visibility: hidden; }
 .table[data-access-compact] .accessReceipt { position: relative; overflow: clip; }
 .table[data-access-compact] .accessReceipt::before {
   content: "";
@@ -44,7 +44,7 @@
   left: -100px; top: -140px;
   width: 200px; height: 280px;
 }
-.accessPrior::after {
+.table[data-access-fan=wide] .accessPrior::after {
   content: attr(data-index);
   position: absolute;
   top: 29%; left: -7%;
@@ -53,7 +53,7 @@
   border: 2px solid var(--edge);
   border-radius: 50%; background: #102739;
 }
-.accessFan[data-side=left] .accessPrior::after { right: -7%; left: auto; }
+.table .accessFan[data-side=left] .accessPrior::after { right: -7%; left: auto; }
 .accessRotor { width: 100%; height: 100%; transform-style: preserve-3d; }
 .accessPrint .accessRotor > * {
   position: absolute; inset: 0; width: 100%; height: 100%;

@@ -191,7 +191,7 @@ button.bare.timingHelp {
    Switch its colors immediately instead of repainting the card or
    toolbar behind a composited dialog for the next 200 ms. */
 @media (hover: none) {
-  .tablePage :is(.peek, .focusCard, .playMenu, .matchOptions, .exit) {
+  .tablePage :is(.peek, .focusCard, .playMenu, .matchOptions, .exit, .progressDock .panelCommand, [data-accessing] .panelCommand) {
     transition-property: transform;
   }
 }

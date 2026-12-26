@@ -110,6 +110,12 @@ function scan(card: Element, uid: string | undefined, from: string | undefined, 
     moves.push(lift, image.animate([
       { filter: 'brightness(.65)' }, { filter: 'brightness(1.2)', offset: .55 }, { filter: 'brightness(1)' },
     ], timing))
+  } else if (image?.parentElement?.classList.contains('scanWindow')) {
+    // Move the crop and its contents in opposite directions. The artwork
+    // stays still as the scan opens, without repainting a clip each frame.
+    const sweep = { ...timing, delay: duration(origin ? 98 * pace : 0) }
+    moves.push(image.parentElement.animate([{ transform: 'translateX(-100%)' }, { transform: 'none' }], sweep),
+      image.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], sweep))
   } else if (image) moves.push(image.animate([
     { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' },
   ], { ...timing, delay: duration(origin ? 98 * pace : 0) }))
@@ -278,7 +284,7 @@ export function AccessCard({ face, access, inspect }: { face: Face; access: Acce
       <button className="accessCard" data-uid={face.uid} data-preview={art} aria-haspopup="dialog"
         aria-label={t('View full card') + ' · ' + title} aria-description={kind} onClick={inspect}
         style={{ '--illustration': 'url(' + fullArt(art) + ')' } as CSSProperties}>
-        <span className="scanImage" aria-hidden="true" />
+        <span className="scanWindow" aria-hidden="true"><span className="scanImage" /></span>
         <span className="scanLight" aria-hidden="true" />
         {access?.repeat && <span className="sameTitle">{t('Same title')}</span>}
         <span className="accessKind">{card.points != null && <><Glyph name="points" /> </>}{kind}</span>

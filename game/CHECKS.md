@@ -128,6 +128,18 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Access fan and compact returns · December 26, 2026
+
+Used the [responsive profiles](tests/audit/responsive.mjs) with the match header and a three-card R&D access at Quick. Repeated each of 45 Chromium and 35 WebKit profiles with English on the right and a crowded German board on the left. With both hands, all 480 pulls finished (294 corner, 96 low, 90 full fan). All 800 choice centers were clear. The 640 taps and clicks sent the expected commands. Checked 48 resizes and 14 horizontal pans. Of the 390 tucks, 369 met the decision edge and 21 stayed on the mat side of a wider gap. A second hand measurement on the inner Duo had been cutting the second pull short. Both engines now complete it.
+
+Of 160 returns, two were cut short after Steal. At 768 × 1024 with the crowded board, the score tray grew and Auto removed the opponent’s hand. Two scroll events invalidated R&D’s position. Holding the two unclaimed prints until the hand cleared let the final return finish in both engines on a focused Quick rerun. Chrome also finished this sequence at Steady on 768 × 1024, 390 × 844 and 568 × 320.
+
+Checked HQ, theft, trash, skipped turns, held touches, rotation and reduced motion in 24 separate Chromium cases. In WebKit with reduced motion, both hands on the Duo cover, inner screen and short landscape made 18 reveals without travel. Both seats completed the [run sequences](tests/audit/runSequences.mjs) at 390 × 844, 568 × 320 and 1440 × 900. These are emulated screens. Physical devices and assistive technology were not tested.
+
+Compared the old fade and the shared fan in Chrome 149 with GPU compositing and rasterization enabled. Used fresh contexts, local assets, DPR 3 and four trials per version in alternating order. At 390 × 844 and 4× CPU slowdown, median time to an actionable Keep went from 3,223 to 3,247 ms, with all five cards decoded at 3,401 and 3,438 ms respectively. Both made 13 requests. Individual starts varied by nearly two seconds.
+
+At normal CPU speed and Steady, continued into R&D and left all three cards. At 390 × 844, median layout events went from 52.5 to 50.5, layout time from 36.1 to 33.9 ms and paint time from 53.7 to 21.5 ms. At 568 × 320, layout events went from 52 to 47.5, layout time from 23.5 to 24.8 ms and paint time from 39.8 to 21.2 ms. Chrome flagged three fan animations per old trace and none on the new card layers. Scan, flash and run path effects still reported compositing limitations. The 95th percentile frame interval changed by less than 0.2 ms in both layouts.
+
 ### Run controls and off-board card art · December 26, 2026
 
 At 1440 × 900, loading a font changed which abilities shared a row. The first funding action then moved the encounter panel up 23.3 px before it settled. Measuring the panel edge after the rows settled removed that shift in three fresh trials. Across the 45 Chromium and 35 WebKit profiles, both hands passed 480 encounters covering funding, weakening and installing a breaker during a run. All 9,022 hittable samples on 3,360 controls still reached the same target. Nine rapid repeats sent no extra commands. Three navigation batches and seven action timeouts passed with less concurrency.

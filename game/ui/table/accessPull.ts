@@ -38,6 +38,7 @@ export class AccessPull {
   private display?: ReturnType<typeof paintFan>
   private markers: HTMLElement[] = []
   private stop?: () => void
+  private flight?: { view: View; refit: boolean }
   private reveal?: () => void
   private returns?: () => void
   private pending = 0
@@ -54,6 +55,7 @@ export class AccessPull {
   private clearPaint() {
     cancelAnimationFrame(this.pending)
     this.pending = 0
+    this.flight = undefined
     this.stop?.()
     this.stop = undefined
     this.reveal?.()
@@ -93,6 +95,7 @@ export class AccessPull {
       return
     }
     const gone = last && accessLoss(last.card, before, events, v)
+    const hold = gone?.kind === 'steal' && last?.tuck ? this.display?.batch.layer : undefined
     this.outgoing = reduce ? undefined : this.display?.sample()
     const departure = gone && this.outgoing && { event: gone, slot: this.outgoing }
     if (last?.at && this.outgoing) {
@@ -120,7 +123,7 @@ export class AccessPull {
       this.fresh = before !== v && !reduce
     } else if (!v.accessing && !v.priorAccess) {
       if (this.cards.length && !reduce && !v.winner && !events.some(e => e.kind === 'run' && e.start))
-        this.returns = returnCards(table, this.cards, art, events.some(e => e.kind === 'steal'))
+        this.returns = returnCards(table, this.cards, art, events.some(e => e.kind === 'steal'), hold)
       this.cards = []
     }
     return departure
@@ -131,6 +134,12 @@ export class AccessPull {
   fit(art: Artwork, reduce: boolean, choice?: { known: boolean; box?: DOMRect }) {
     const table = this.table, view = this.active
     if (!table || !view || !this.cards.length) return
+    // An opponent hand ResizeObserver can report a second fit just
+    // after takeoff. Finish this pull before rechecking the resting fan.
+    if (!reduce && this.flight?.view === view && this.art === art) {
+      this.flight.refit = true
+      return
+    }
     const current = this.cards.at(-1)!.card
     const old = this.previous?.servers.find(s => s.id === current.from)?.root.find(f => f.uid === current.focus.uid)
     const known = !!(choice?.known || current.focus.rezzed || old?.id || old?.seenId)
@@ -141,35 +150,41 @@ export class AccessPull {
     const show = (animate: boolean) => {
       this.pending = 0
       this.fresh = false
-      const space = fanSpace(table), { stage, wide } = space
-      if (!wide) {
+      const space = fanSpace(table, this.cards.length), { stage, layout } = space
+      const compact = layout.mode === 'compact'
+      if (compact) {
         table.dataset.accessCompact = ''
-        for (const c of this.cards) c.at = undefined
+        for (const c of this.cards) c.at = c.tuck = undefined
         if (this.cards.length > 2 && this.cards.at(-2)?.card.index === view.priorAccess?.index) {
           const image = previousFace('corp', this.cards.at(-3)!.card.focus, art)
           if (image instanceof HTMLImageElement) table.style.setProperty('--access-earlier', 'url("' + image.src + '")')
         }
-      } else table.dataset.accessFan = ''
+      } else table.dataset.accessFan = layout.mode
       if (!animate) { this.reveal?.(); this.reveal = undefined }
-      if (!wide && !animate) return
+      if (compact && !animate) return
       const display = this.display = paintFan(table, this.cards, space, art,
         { motion: animate, known, choice: choice?.box, pace: this.pace })
       if (!animate) return
       const { batch, edge } = display
-      if (this.reveal) {
+      if (this.reveal && edge) {
         const release = this.reveal
-        onMotionEnd(batch.fx(batch.layer, [{}, {}], edge), () => {
+        onMotionEnd(edge, () => {
           if (this.reveal === release) { release(); this.reveal = undefined }
         })
       }
       startTogether(batch.moves)
+      this.flight = { view, refit: false }
       this.stop = trackFlight(batch.moves, () => {
+        const refit = this.flight?.refit
+        this.flight = undefined
         this.reveal?.()
         this.reveal = undefined
-        if (!wide) { batch.layer.remove(); this.display = undefined }
+        if (compact) { batch.layer.remove(); this.display = undefined }
+        if (refit) reframe()
       }, [stage], { input: 'keep' })
     }
     const reframe = () => {
+      this.flight = undefined
       if (this.art) { this.fresh = false; this.fit(this.art, reduce, choice) }
     }
     this.framing = new AbortController()
