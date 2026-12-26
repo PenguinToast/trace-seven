@@ -2366,5 +2366,19 @@
     "changes": [
       "After a psi game, the run now ends normally if the Corp trashes the last card in an unprotected remote server."
     ]
+  },
+  {
+    "id": "ice-encounters-during-a-breach",
+    "title": "Ice encounters during a breach",
+    "changes": [
+      "In Hard Skirmish, bots can now break the loop when an upgrade keeps forcing the same ice encounter and a run event gains counters each time."
+    ]
+  },
+  {
+    "id": "nested-ice-encounters",
+    "title": "Nested ice encounters",
+    "changes": [
+      "If accessing a card interrupts an ice encounter, the next piece of ice no longer copies extra subroutines from the first and stalls the run."
+    ]
   }
 ]

@@ -1106,7 +1106,9 @@ impl Frame<'_> {
             )?;
         }
         match (
-            g.run.as_ref().and_then(|r| r.displayed().temporary_ice()),
+            g.run
+                .as_ref()
+                .and_then(|r| r.displayed_encounter().temporary_ice()),
             omni["run"].get("temporaryIce"),
         ) {
             (Some(p), Some(face)) => self.face(p, face, "temporary ice"),

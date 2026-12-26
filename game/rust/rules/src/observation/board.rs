@@ -331,7 +331,7 @@ impl<'a> Projection<'a> {
         let live = g
             .run
             .as_ref()
-            .map(|r| r.displayed())
+            .map(|r| r.displayed_encounter())
             .filter(|r| r.ice == Some(p.uid));
         if live.is_some() || p.rezzed && g.runner_state.primary_types.contains(&p.uid) {
             card.ice_types = Some(
@@ -362,7 +362,7 @@ impl Board<'_> {
             .g
             .run
             .as_ref()
-            .map(|r| r.displayed())
+            .map(|r| r.displayed_encounter())
             .filter(|r| r.ice == Some(uid));
         self.observed_rows(p, live, self.g.suppressed(uid))
             .nth(index)
@@ -614,6 +614,7 @@ impl Projection<'_> {
             return None;
         }
         let r = live.displayed();
+        let encounter = live.displayed_encounter();
         let ahead = r.ice_ahead(g);
         let source = r.source.and_then(|uid| g.piece(uid)).filter(|p| {
             p.id.card().side == self.seat
@@ -632,15 +633,17 @@ impl Projection<'_> {
                 .map(|p| g.handle(p))
                 .collect(),
             instruction: source.map(|_| r.spec),
-            rezzed_on_approach: r.ice.is_some_and(|uid| r.rezzed_on_approach.contains(&uid)),
+            rezzed_on_approach: encounter
+                .ice
+                .is_some_and(|uid| encounter.rezzed_on_approach.contains(&uid)),
             source_handle: source.map(|p| g.handle(p)),
             phase: live.displayed_phase().name(),
             source: source.map(|p| p.id),
             server: r.server.clone(),
             position: r.position,
-            temporary: r.temporary_ice().is_some(),
+            temporary: encounter.temporary_ice().is_some(),
             ice_ahead: if r.off_run() { 0 } else { ahead },
-            ice: r
+            ice: encounter
                 .ice
                 .and_then(|uid| g.piece(uid))
                 .map(|p| self.ice_slot(p, self.observed(p, Zone::Installed))),
@@ -648,7 +651,7 @@ impl Projection<'_> {
             no_access: r.breaks.no_access || r.access_limit == Some(0),
             no_steal: r.locked && !r.single_access,
             prevent_success: r.prevent_success,
-            broke_subroutine: r.broke_subroutine || r.subs.iter().any(|row| row.broken),
+            broke_subroutine: r.broke_subroutine || encounter.subs.iter().any(|row| row.broken),
             no_spend: r.no_spend,
             credits: r.displayed_credits(g).into(),
         })
@@ -717,7 +720,7 @@ impl Game {
         let displayed = self
             .run
             .as_ref()
-            .and_then(|r| r.displayed().ice)
+            .and_then(|r| r.displayed_encounter().ice)
             .zip(run.as_ref().and_then(|r| r.ice.as_ref()));
         let installed = |p: &Piece| match displayed {
             Some((uid, seen)) if uid == p.uid => seen.clone(),

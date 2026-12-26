@@ -357,7 +357,7 @@ fn break_target(
     g: &Game,
     played: &Value,
 ) -> Option<(Uid, Vec<usize>, Vec<trace7_rules::run::RowId>)> {
-    let run = g.run.as_ref()?.displayed();
+    let run = g.run.as_ref()?.displayed_encounter();
     let ice = run.ice.filter(|&ice| refs::card(g, &played["ice"], ice))?;
     let selected = played["subroutines"].as_array()?;
     // TS records row positions. Bind them to the verified encounter here.

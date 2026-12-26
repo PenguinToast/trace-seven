@@ -345,7 +345,7 @@ impl ManualMatch {
     /// Decode the runner's ordered selection against the current encounter.
     /// Validate the entire set before starting a payment or spending a click.
     pub fn break_rows(&self, handles: &[String]) -> Option<Vec<RowId>> {
-        let run = self.game.run.as_ref()?.displayed();
+        let run = self.game.run.as_ref()?.displayed_encounter();
         if handles.is_empty() || handles.len() > run.subs.len() {
             return None;
         }

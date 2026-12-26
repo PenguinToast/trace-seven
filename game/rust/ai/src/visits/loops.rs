@@ -202,6 +202,114 @@ fn portal_repetitions_stop_on_sustainable_income_but_continue_for_a_funded_break
 }
 
 #[test]
+fn raindrops_power_does_not_keep_reopening_the_same_ganked_access() {
+    use Action::{Answer, Continue, Encounter, Select};
+    use trace7_rules::run::Choice::{Central, Decline, Root, Steal};
+
+    for advance in [false, true] {
+        let mut p = Pilot::open(json!({
+            "side":"runner","clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+                "deck":vec!["hedge_fund";8],"hand":["project_atlas"],
+                "discard":[{"id":"ipo","faceup":true}]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":1,
+                "deck":vec!["sure_gamble";12],"hand":["raindrops_cut_stone"]},
+            "servers":[{"id":"hq","root":["ganked"],"ice":[{"id":"drafter","rezzed":true}]}]
+        }));
+        p.until_action();
+        let hq = p.game.server("hq").unwrap();
+        let drafter = hq.ice[0].uid;
+        let trap = hq.root[0].uid;
+        let operation = p.game.corp.discard[0].uid;
+        p.apply(Action::Play {
+            uid: p.game.runner.hand[0].uid,
+            cost: 1,
+        });
+        p.choose(|o| o.mode.as_deref() == Some("hq"));
+        let mut guard = LoopGuard::default();
+        let mut visits = 0;
+        let mut last = None;
+        for _ in 0..100 {
+            let v = p.observe();
+            let menu = p.game.actions();
+            let index = |a| menu.iter().position(|o| *o == a).unwrap();
+            let selected =
+                if let Some(yes) = v.offers.iter().position(|o| {
+                    o.pick_purpose == Some("includeInBreach") && o.answer == Some(true)
+                }) {
+                    assert_eq!(v.side, Runner);
+                    let no = index(Answer(false));
+                    visits += 1;
+                    let root = &v.servers.iter().find(|s| s.id == "hq").unwrap().root[0];
+                    let event = v
+                        .runner
+                        .other
+                        .iter()
+                        .find(|p| p.id == id("raindrops_cut_stone").ok())
+                        .unwrap();
+                    let power = event.counters.power;
+                    if let Some((handle, prior)) = last.replace((root.uid.clone(), power)) {
+                        assert_ne!(handle, root.uid);
+                        assert_eq!(power, prior + 2);
+                    }
+                    let moved = advance && visits == 3;
+                    assert_eq!(v.corp.hand_size, 1 + usize::from(moved));
+                    let stop = visits == 3 && !moved;
+                    let allowed = guard.allowed(&v);
+                    assert!(allowed[no]);
+                    assert_eq!(guard.redirect(&v, no), None);
+                    assert_eq!(allowed[yes], !stop, "visit {visits}, moved {moved}");
+                    assert_eq!(guard.redirect(&v, yes), stop.then_some(no));
+                    if moved {
+                        break;
+                    }
+                    guard.redirect(&v, yes).unwrap_or(yes)
+                } else {
+                    // Drafter normally returns Ganked to HQ and reinstalls it.
+                    // It can also keep IPO and install Ganked from Archives.
+                    let recover = if advance && visits == 2 {
+                        operation
+                    } else {
+                        trap
+                    };
+                    let action = [
+                        Encounter(Root(trap)),
+                        Select(drafter),
+                        Select(recover),
+                        Select(trap),
+                        Action::Install {
+                            uid: trap,
+                            server: Some("hq".into()),
+                            cost: 0,
+                        },
+                        Encounter(Central),
+                        Encounter(Steal),
+                        Answer(false),
+                        Encounter(Decline),
+                        Continue,
+                    ]
+                    .into_iter()
+                    .find(|a| menu.contains(a))
+                    .unwrap_or_else(|| panic!("{menu:?}"));
+                    index(action)
+                };
+            if v.side == Runner {
+                guard.record(&v, selected);
+                guard = serde_json::from_slice(&serde_json::to_vec(&guard).unwrap()).unwrap();
+            }
+            p.apply(menu[selected].clone());
+            if !p.game.runner.scored.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(visits, 3);
+        if !advance {
+            assert_eq!(p.game.runner.scored[0].id.name(), "project_atlas");
+        }
+    }
+}
+
+#[test]
 fn repeated_access_ignores_reinstalled_handles_and_rewards_but_still_pursues_lethal_damage() {
     for damage in [false, true] {
         for reward in [None, Some("yakov_erikovich_avdakov"), Some("alix_t4lb07")] {

@@ -139,7 +139,7 @@ impl Menu<'_> {
             (quote.source, rows, cost)
         } else {
             let q = terms.full_break?;
-            let r = g.run.as_ref()?.displayed();
+            let r = g.run.as_ref()?.displayed_encounter();
             let rows = q
                 .rows
                 .iter()

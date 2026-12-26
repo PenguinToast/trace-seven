@@ -329,6 +329,7 @@ impl Board<'_> {
     ) {
         let g = self.g;
         let r = live.displayed();
+        let encounter = live.displayed_encounter();
         let passed =
             matches!(r.displayed_phase(), Window::Movement | Window::JackOut) && r.ice.is_some();
         let ahead = r.ice_ahead(g);
@@ -354,9 +355,9 @@ impl Board<'_> {
         {
             state["traversal"]["bypassed"] = g.handle(ice).into();
         }
-        if let Some(ice) = r.ice.and_then(|uid| g.piece(uid)) {
+        if let Some(ice) = encounter.ice.and_then(|uid| g.piece(uid)) {
             state["ice"] = g.handle(ice).into();
-            if r.temporary_ice().is_some() {
+            if encounter.temporary_ice().is_some() {
                 state["temporaryIce"] = self.face(ice, Zone::Installed);
             }
         }

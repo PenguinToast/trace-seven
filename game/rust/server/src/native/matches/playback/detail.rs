@@ -143,7 +143,7 @@ impl Detail {
         if let Some(choice) = super::choice::Choice::capture(g, &selected.action, prior) {
             return Some(Self::Choice(choice));
         }
-        let encounter = g.run.as_ref()?.displayed();
+        let encounter = g.run.as_ref()?.displayed_encounter();
         let ice = encounter.ice?;
         let handles = selected.break_rows();
         let pump = |uid| breaker(g, g.piece(uid)?.id)?.pump.counter();

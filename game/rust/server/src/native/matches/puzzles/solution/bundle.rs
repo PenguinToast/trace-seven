@@ -205,7 +205,7 @@ pub(super) fn selected(menu: &Menu<'_>, key: &str, plan: &Map<String, Value>) ->
             if menu.seat.run.as_ref()?.ice.as_ref()?.uid != ice.resolve(menu)? {
                 return None;
             }
-            let run = menu.game.trusted_game().run.as_ref()?.displayed();
+            let run = menu.game.trusted_game().run.as_ref()?.displayed_encounter();
             let handles = subs.into_iter().map(str::to_owned).collect::<Vec<_>>();
             menu.game
                 .break_rows(&handles)?
@@ -332,7 +332,7 @@ impl Step {
                 .ok_or(UNAVAILABLE)?
                 .uid
                 .clone();
-            let r = g.run.as_ref().ok_or(UNAVAILABLE)?.displayed();
+            let r = g.run.as_ref().ok_or(UNAVAILABLE)?.displayed_encounter();
             let subs = subroutines
                 .iter()
                 .map(|&i| r.row_id(i).map(|id| g.row_handle(id)))
@@ -354,7 +354,7 @@ impl Step {
             let g = game.trusted_game();
             subs.into_iter()
                 .map(|i| {
-                    let run = g.run.as_ref()?.displayed();
+                    let run = g.run.as_ref()?.displayed_encounter();
                     run.row_id(i).map(|id| g.row_handle(id))
                 })
                 .collect::<Option<Vec<_>>>()

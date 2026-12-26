@@ -100,10 +100,16 @@ impl Game {
             _ => return None,
         };
         let ice = self.piece(uid)?;
-        let (run, mut rows) = live_layout(self, ice);
+        let (_, mut rows) = live_layout(self, ice);
         let (origin, row) = rows.nth(index)?;
         let template = Template::capture(ice.id, row.label)?;
-        let sub = run
+        // Existing signed picks bind rows outside the original attack
+        // by ordinal, even when a nested breach has its own encounter.
+        let sub = self
+            .run
+            .as_ref()
+            .map(|r| r.displayed())
+            .filter(|r| r.ice == Some(ice.uid))
             .and_then(|r| r.subs.get(index))
             .filter(|s| s.origin == origin);
         let instance = if let Some(sub) = sub {

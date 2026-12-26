@@ -742,7 +742,7 @@ impl Menu<'_> {
             if !self.public_card(breaker, full.source) {
                 return false;
             }
-            let Some(run) = g.run.as_ref().map(|r| r.displayed()) else {
+            let Some(run) = g.run.as_ref().map(|r| r.displayed_encounter()) else {
                 return false;
             };
             if subroutines.len() != full.rows.len()

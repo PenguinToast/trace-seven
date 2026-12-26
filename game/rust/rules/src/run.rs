@@ -1253,6 +1253,18 @@ impl Run {
         self.attack().unwrap_or(self)
     }
 
+    /// A nested breach retains the original attack's server and funds.
+    /// Its own forced encounter takes over the ice and rows until it ends.
+    pub fn displayed_encounter(&self) -> &Self {
+        if !self.forced_encounter()
+            && self.interrupted.is_some_and(|i| i.during_run)
+            && let Some(outer) = self.suspended.as_deref()
+        {
+            return outer.displayed_encounter();
+        }
+        self
+    }
+
     /// Redirecting in an open paid window changes the attacked server
     /// immediately. Both players still get priority before the next approach.
     /// A forced encounter finishes before its redirect takes effect.
@@ -1287,7 +1299,7 @@ impl Run {
             // Its cost prompt does not start another encounter.
             window
         } else if self.single_access {
-            self.displayed().phase
+            self.displayed_encounter().phase
         } else {
             self.phase
         }

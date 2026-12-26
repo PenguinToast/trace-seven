@@ -403,7 +403,7 @@ impl Intent {
                 },
                 Encounter::ClickBreak(_) | Encounter::CreditBreak(_) | Encounter::GripBreak => {
                     Self::Ability {
-                        source: card(g.run.as_ref()?.displayed().ice?),
+                        source: card(g.run.as_ref()?.displayed_encounter().ice?),
                         target: None,
                         index: None,
                         mode: Some("break"),
@@ -425,7 +425,7 @@ impl Intent {
                     price: price(),
                 },
                 Encounter::Sub(i) => {
-                    let run = g.run.as_ref()?.displayed();
+                    let run = g.run.as_ref()?.displayed_encounter();
                     let (ice, effect) = if run.phase == Window::CopyRow {
                         (run.focus?, "fire")
                     } else if g

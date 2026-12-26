@@ -310,8 +310,14 @@ fn board(v: &Observation, mask: Option<&str>, amounts: &mut Vec<i64>, h: &mut De
     }
 }
 
-fn balance(p: &Player, recycling: bool, h: &mut DefaultHasher) {
-    (p.identity, &p.scored, &p.other).hash(h);
+fn balance(p: &Player, recycling: bool, amounts: &mut Vec<i64>, h: &mut DefaultHasher) {
+    (p.identity, &p.scored, p.other.len()).hash(h);
+    // A resolving event can gain power on every encounter. Track each
+    // copy's balance just like installed cards so spending still counts
+    // as progress but accumulating the same reward cannot hide a loop.
+    for card in &p.other {
+        piece(card, false, amounts, h);
+    }
     if recycling {
         recycled_zone(&p.visible_hand, h);
     } else {
@@ -342,8 +348,15 @@ fn encounter(
 ) -> (Encounter, bool) {
     let mut h = DefaultHasher::new();
     (v.turn, v.run.as_ref().map(|r| &r.server)).hash(&mut h);
-    balance(&v.runner, false, &mut h);
-    balance(&v.corp, access.is_some(), &mut h);
+    let mut amounts = vec![
+        v.runner.credits,
+        v.corp.credits,
+        v.runner.tags,
+        v.runner.limit,
+        v.corp.limit,
+    ];
+    balance(&v.runner, false, &mut amounts, &mut h);
+    balance(&v.corp, access.is_some(), &mut amounts, &mut h);
     if let Some(x) = access {
         (
             v.side.is_corp(),
@@ -356,13 +369,6 @@ fn encounter(
         )
             .hash(&mut h);
     }
-    let mut amounts = vec![
-        v.runner.credits,
-        v.corp.credits,
-        v.runner.tags,
-        v.runner.limit,
-        v.corp.limit,
-    ];
     board(v, access.map(|x| x.root), &mut amounts, &mut h);
     while amounts.len() > 2 && amounts.last() == Some(&0) {
         amounts.pop();

@@ -82,6 +82,12 @@ quote, a mistaken automatic choice or a repeated cost fails the test.
   card in a remote as well as a protected server. Removing the remote
   skips the move and its log entry. Resolve the remaining instructions,
   including an explicit jack-out choice, before normal run cleanup.
+  When an access interrupts a run, keep the attacked server and run
+  credits on the original run. Use `Run::displayed_encounter` for the
+  ice, its temporary abilities and the status of each subroutine. A
+  forced encounter during that access has its own rows. Check that
+  [resuming a trace](rules/src/run/tests/fired.rs) preserves signed
+  choices and restores the suspended ice with its fired rows intact.
 * [Runner decisions](rules/src/runner/source.rs) identify the physical
   source separately from the card in focus. The archive reader can check
   this identity even when an observer cannot see it. The [Smart policy](rules/src/priority/automation.rs)

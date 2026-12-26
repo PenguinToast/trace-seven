@@ -422,7 +422,7 @@ impl<'a> Board<'a> {
         let live = g
             .run
             .as_ref()
-            .map(|r| r.displayed())
+            .map(|r| r.displayed_encounter())
             .filter(|r| r.ice == Some(p.uid));
         if let Some(types) = stats::IceTypes::displayed(g, p) {
             f["iceTypes"] = types.labels();

@@ -30,6 +30,14 @@ canonical order as the visible choices, independent of private hand order.
 For example, two copies of a revealed agenda offer the same pair of
 numbers regardless of the gaps between them or any unoffered duplicates.
 
+The [loop guard](ai/src/visits.rs) compares repeated encounters from each
+seat separately. A run event can keep accumulating power while the same
+upgrade returns to the server. Track credit and power balances per card
+on resolving events as well as installed cards. Spending a counter or
+moving another card into HQ can make the next encounter different. A
+growing balance alone cannot keep the bot in the same breach forever.
+The guard recommends an existing exit and leaves the legal menu intact.
+
 Treat revealed HQ cards as a multiset. The [observation builder](rules/src/observation/board.rs)
 orders the visible prints by ID and assigns local slots for that decision.
 The current access, focus, and matching offers share a slot, including when

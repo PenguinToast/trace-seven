@@ -948,7 +948,7 @@ pub fn displayed_subroutines<'a>(
 fn current_ice<'a>(g: &'a Game, p: &Piece) -> Option<&'a Run> {
     g.run
         .as_ref()
-        .map(Run::displayed)
+        .map(Run::displayed_encounter)
         .filter(|r| r.ice == Some(p.uid))
 }
 
@@ -971,10 +971,7 @@ fn layout<'a>(
     entering: bool,
 ) -> impl Iterator<Item = (grants::RowOrigin, Row)> + 'a {
     use grants::RowOrigin;
-    let copies = g
-        .run
-        .as_ref()
-        .map(Run::displayed)
+    let copies = current_ice(g, p)
         .filter(|_| entering && !g.silenced_by_host(p.uid))
         .map_or(0, |r| r.copies);
     let facts = IceContext::new(g, p);

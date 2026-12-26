@@ -110,7 +110,7 @@ pub fn replacement(
 ) -> Option<&'static trace7_cards::ice::Assignment> {
     g.run
         .as_ref()
-        .map(|r| r.displayed())
+        .map(|r| r.displayed_encounter())
         .filter(|r| r.ice == Some(ice.uid))
         .and_then(|r| r.subs.get(i))
         .and_then(|sub| {

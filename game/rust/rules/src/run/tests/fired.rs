@@ -1082,6 +1082,54 @@ fn first_hq_access_is_chosen_then_the_source_is_trashed_before_movement() {
 }
 
 #[test]
+fn a_copied_kitsune_row_suspends_for_archangels_own_trace() {
+    let mut g = table();
+    let kitsune = install(&mut g, "kitsune");
+    install(&mut g, "tl_dr");
+    g.corp.hand[0].id = id("archangel").unwrap();
+    let original = g.corp.hand[0].uid;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Movement);
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(active(&g).unwrap().ice, Some(kitsune));
+    assert_eq!(active(&g).unwrap().subs.len(), 2);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    // Decline the printed row. The copy opens a breach while both
+    // Kitsune rows are suspended beneath Archangel's encounter.
+    g.apply(Action::Answer(false)).unwrap();
+    g.apply(Action::Select(original)).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    let mut g = restore(&g);
+    let encounter = g.observe(Runner, &g.actions()).unwrap().run.unwrap();
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    g.apply(Action::Bid(0)).unwrap();
+    let mut g = restore(&g);
+    let bid = g.observe(Runner, &g.actions()).unwrap().run.unwrap();
+    g.apply(Action::Bid(6)).unwrap();
+    for (run, fired) in [(encounter, false), (bid, true)] {
+        assert!(run.temporary);
+        let ice = run.ice.unwrap();
+        assert_eq!(ice.id, Some(id("archangel").unwrap()));
+        assert_eq!(ice.subs.len(), 1);
+        assert_eq!(ice.subs[0].fired, fired);
+    }
+    let mut g = restore(&g);
+    assert_eq!(active(&g).unwrap().access, Some(original));
+    let outer = g.observe(Runner, &g.actions()).unwrap().run.unwrap();
+    assert!(!outer.temporary);
+    let ice = outer.ice.unwrap();
+    assert_eq!(ice.uid, g.uid(kitsune));
+    assert_eq!(ice.subs.len(), 2);
+    assert!(ice.subs.iter().all(|row| row.fired));
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    assert!(g.corp.hand.iter().any(|p| p.uid == original));
+    assert!(g.corp.discard.iter().any(|p| p.uid == kitsune));
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+}
+
+#[test]
 fn a_passive_allowance_does_not_take_over_a_resumed_breach() {
     // A passive extra access changes the quota, but must not take
     // ownership of the chosen card or the interrupted subroutine.
