@@ -66,6 +66,7 @@ Follow the [responsive matrix](CHECKS.md#responsive-ui-checks) for affected inte
 - Hold the script and CSS independently, check first paint and reduced motion, then fail each. Verify the refresh control appears on failure or after a 25-second wait and retains a match URL and its fragment.
 - Switch languages mid-install, including from a second tab. Hold a reply until after a later switch. Keep the socket, selection, open inspector and revision. Accept the same move. Changing the log clock alone should leave the translator unchanged.
 - Interrupt translated text, art and historical rules separately. When the preferred locale fails, the displayed language still needs its own rules. Retry from the same search or decision. Block the historical image index and inspect the thumbnail and full print.
+- Inspect a card that has appeared only as text. Hold the original response and check that the selected thumbnail fills the same box. A sustained touch can preload that one thumbnail after 120 ms. Cancel on early release or scroll and skip the preload on data-saving connections. Avoid warming hidden cards or a whole list. Also let the original finish first and switch cards mid-request.
 - Navigate away from a loading screen, cancel a hint and retry a failed script. A late response must leave the current decision and screen intact. Check an old tab across a build change and verify stale requests cannot mix releases.
 
 ## Release cleanup since build 268

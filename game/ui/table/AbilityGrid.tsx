@@ -1,4 +1,5 @@
 import { Children, isValidElement, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { AbilityButton } from './AbilityButton.tsx'
 import { ActionWithTip } from './ActionReason.tsx'
 import { ResolvedEffect } from './EffectChoices.tsx'
@@ -88,11 +89,14 @@ function MixedGrid({ items, fixed, reservedQuotes, ...props }: Grid & { items: R
     })
     content?.observe(grid, { subtree: true, childList: true, characterData: true,
       attributeFilter: ['data-shared', 'data-shared-break'] })
-    document.fonts.addEventListener('loadingdone', measure)
+    // Commit the new tile pairs before fonts.ready records the panel edge.
+    // Otherwise the first spend can replay a height change from font loading.
+    const refit = () => flushSync(measure)
+    document.fonts.addEventListener('loadingdone', refit)
     return () => {
       content?.disconnect()
       stop()
-      document.fonts.removeEventListener('loadingdone', measure)
+      document.fonts.removeEventListener('loadingdone', refit)
     }
   }, [keys, reservedQuotes])
 

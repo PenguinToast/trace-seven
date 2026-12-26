@@ -135,7 +135,6 @@ export async function tablePage(width, height, motion = true, options = {}) {
   const touch = width < (options.layout ? touchWidth : 600)
   const p = await (options.browser ?? browser).newPage({ locale: 'en-US', isMobile: touch && !!options.layout, screen: { width, height }, viewport: {width, height}, hasTouch: touch, reducedMotion: motion ? 'no-preference' : 'reduce' })
   await p.context().addInitScript({ path: import.meta.dirname + '/muteAudio.js' })
-  p.setDefaultTimeout(1500)
   const errors = []
   p.on('pageerror', e => errors.push(e.message))
   // The opening style stays on the page during play. Omitting its body
@@ -161,6 +160,9 @@ export async function tablePage(width, height, motion = true, options = {}) {
   if (options.layout) await emulate(p, options.layout)
   await p.goto('http://localhost/')
   await p.addScriptTag({ content: js })
+  // Keep the short deadline for controls. Loading a fresh browser page
+  // and injecting the complete game bundle can take longer in parallel.
+  p.setDefaultTimeout(1500)
   if (options.layout) await checkLayout(p, options.layout, options.mixedPrimary)
   if (options.locale) await setLocale(p, options.locale)
   const press = control => touch ? control.tap() : control.click()

@@ -5,10 +5,7 @@ import { fullArt, showLoadedPrint } from './cardArt.ts'
 // thumbnail to the original should only sharpen it.
 function revealPrint(img: HTMLImageElement | null) {
   if (!img) return
-  showLoadedPrint(img)
-  const reveal = () => { img.dataset.printReady = '' }
-  if (img.style.backgroundImage || img.naturalWidth) reveal()
-  else img.addEventListener('load', reveal, { once: true })
+  showLoadedPrint(img, () => { img.dataset.printReady = '' })
 }
 
 export function CardPrint({ art, alt, className, reveal }: { art: string; alt?: LocalizedTitle; className?: string; reveal?: boolean }) {

@@ -126,6 +126,18 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Run controls and off-board card art · December 26, 2026
+
+At 1440 × 900, loading a font changed which abilities shared a row. The first funding action then moved the encounter panel up 23.3 px before it settled. Measuring the panel edge after the rows settled removed that shift in three fresh trials. Across the 45 Chromium and 35 WebKit profiles, both hands passed 480 encounters covering funding, weakening and installing a breaker during a run. All 9,022 hittable samples on 3,360 controls still reached the same target. Nine rapid repeats sent no extra commands. Three navigation batches and seven action timeouts passed with less concurrency.
+
+[Run progression](tests/audit/runProgression.mjs) passed all 1,040 layout and language combinations for both seats in Smart and Always pause. The match header exposed an 8 px shift on the 1114 × 720 hinge when Hint disappeared. After reserving the same height for the paired tools, all 130 affected combinations passed on rerun. Compact access hides an unavailable Continue. A repeat in that position must never steal the agenda. The [two-seat sequences](tests/audit/runSequences.mjs) now inspect the installed Self-modifying Code in its ability row, verify dismissal spends nothing and wait for the reveal and repeat guard before deliberate access choices. Both seats completed all nine scenarios in Chromium at 390 × 844, 568 × 320 and 1440 × 900.
+
+When inspecting a text-only card mention at 390 × 844, delaying the original used to leave a blank print. The matching thumbnail filled the same 329 × 460 box, with one request for each size. In a separate hold, Chrome requested the thumbnail at 132 ms and the original at 388 ms. A quick touch, blank back, scroll and simulated data-saving mode started no preloads. Repeated holds reused one request. Checked the original arriving first, a failed thumbnail and changing cards with requests in flight.
+
+On WebKit a portrait hold at 669 × 867 used to narrow from 600 to 566 px when the original decoded. Sizing the row first also fixed translated notes at 382 × 580. Across the 80 profiles, 144 holds, 144 dialogs, 28 hovers and 14 keyboard previews passed, including short landscape phones, Duo cover and inner sizes, both hinge orientations and both hands on wide touch layouts. Each of the 308 cold previews requested one matching thumbnail. None of the 320 upgrades moved the image or its container. Also checked 41 previews with Russian notes and 24 with Russian art. Chromium used emulated touch. WebKit used synthetic holds and Playwright taps. No physical device or screen reader was tested.
+
+Compared with `e9d801700` in Chrome 149, eight alternating samples per version used fresh contexts, local media and no concurrent audits. At 390 × 844, 3× scale and 4× CPU slowdown, median time to a hittable Keep went from 3.71 to 3.45 s and five decoded cards from 3.82 to 3.63 s. All 16 openings made 13 requests and sent one correct command. At 1440 × 900 and normal CPU speed the funding action took a median 15 layouts in both builds, 6.81 → 7.04 ms of layout and 40.17 → 41.01 ms of style work. Times varied substantially. The timings include the tap and 400 ms of settling. The first four samples per version with parallel audits also had equal median layout counts (16).
+
 ### Inspect, Back and table dialogs · December 26, 2026
 
 All 45 Chromium and 35 WebKit profiles passed 131 animated and 131 reduced-motion walkthroughs, including short landscape, Duo cover and inner sizes, both hands on wide touch layouts, hinges, safe areas and mixed input. Checked both seats, full cards, the match menu, Escape, the log where offered, a crowded scrolling hand, an early Back, one Gain command and resizing an open dialog. Used the isolated table with English and German, local media and emulated input. The animated sweep passed with fewer parallel WebKit pages after a timeout and crashes. One reduced-motion locale timeout at 382 × 580 passed on retry. No physical device or screen reader was tested.
@@ -140,7 +152,7 @@ With four fresh Chrome processes per version at 4× CPU slowdown, median time to
 
 With the corrected fixture, all 158 cases passed across the same 80 profiles. We rotated through English and all 12 translations. Checked rapid Inspect and Back, full cards, Menu, closing each dialog and a single Gain. Repeated 72 cases left-handed, six with reduced motion and four with a held press during unfolding. At 594 × 368 a horizontal pan brought both ends of the server row into reach together. All WebKit cases passed with two pages after a timeout in the three-page run.
 
-Two wider run audits remain incomplete. The progression check requires a visible unavailable Continue button on compact access screens where [the stylesheet](ui/table/accessCard.css) hides it. The same 20 cases failed on both builds. The sequence check targets a retired Self-modifying Code review button. Both builds lacked it at all three widths. A local retry used the current ability inspector and spaced picks beyond the tap guard. The phone encounters passed. On both builds the desktop breaker funding check found that some coordinates missed their buttons after two frames.
+The initial wider audits found a compact access visibility mismatch, a retired inspector selector and a desktop funding shift on both builds. See the follow-up above for the corrected checks and results.
 
 ### Rust boards in the browser · December 26, 2026
 

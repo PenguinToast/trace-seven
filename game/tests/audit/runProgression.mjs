@@ -55,6 +55,9 @@ async function walk({ touch, hand, timing, seat }) {
   let points, lastPass, stage, time = performance.now()
   const baseline = new Map(), inspected = new Set()
   const check = (ok, message) => { if (!ok) throw Error(stage + ': ' + message) }
+  // Mount the match header and Menu as in play. The standalone Match
+  // button can wrap when a hint appears and move the entire dock.
+  const render = (view, id, revision) => window.show(view, id, revision, undefined, undefined, {})
   const tap = ([clientX, clientY], target = document.elementFromPoint(clientX, clientY), duringPress) => {
     const init = { clientX, clientY, pointerType: touch ? 'touch' : 'mouse', bubbles: true, cancelable: true }
     // Model a fixed burst. Rendering a new CJK font subset or a busy
@@ -85,7 +88,7 @@ async function walk({ touch, hand, timing, seat }) {
   }
   for (const [i, { view, play, pass, danger, caption }] of window.runs[timing][seat].entries()) {
     stage = [timing, seat, view.window ?? view.phase, i].join(' ')
-    window.show(view, timing + seat, i + 1)
+    render(view, timing + seat, i + 1)
     if (!i) {
       // Force layout to start pending subset loads before taking the
       // baseline. A newly resized page may have a stale ready promise.
@@ -102,22 +105,31 @@ async function walk({ touch, hand, timing, seat }) {
     const find = key => document.querySelector('.desk button[data-action="' + key + '"]')
     const buttons = document.querySelectorAll('.progressDock button, button[data-progress="ordinary"]')
     const button = buttons[0]
+    // On short and square mats the Runner's access choice takes the
+    // space of an unavailable Continue. A live pass must never disappear.
+    const compactAccess = play?.access && !pass && ['--short-access', '--flat-square'].some(name =>
+      getComputedStyle(document.querySelector('.desk')).getPropertyValue(name).trim() === 'yes')
     if (view.run) {
       check(buttons.length === 1 && button.closest('.progressDock'), 'missing or duplicate docked command')
-      const r = fixed('progress', button)
+      if (compactAccess) {
+        check(!button.getClientRects().length, 'unavailable progress crowds the access choice')
+        check(find(play.key)?.closest('.task[data-accessing]'), 'missing access choice')
+      } else {
+        const r = fixed('progress', button)
+        check(button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1, 'clipped destination')
+        if (!points) {
+          const fractions = [0.5, 0.2, 0.8]
+          points = fractions.flatMap(x => fractions.map(y => [r.x + x * r.width, r.y + y * r.height]))
+        }
+        for (const point of points) {
+          const hit = document.elementFromPoint(...point)
+          check(button.contains(hit), 'old target at ' + point.join(',') + ' now hits ' + hit?.textContent?.slice(0, 70))
+        }
+      }
       for (const resource of ['credits', 'hand']) {
         const cell = document.querySelector('.runTotals [data-resource="' + resource + '"] .basicCell')
         check(cell?.matches(':disabled') && !cell.dataset.action, 'missing read-only ' + resource)
-        check(fixed(resource, cell).top >= r.bottom - 1, resource + ' must sit below progress')
-      }
-      check(button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1, 'clipped destination')
-      if (!points) {
-        const fractions = [0.5, 0.2, 0.8]
-        points = fractions.flatMap(x => fractions.map(y => [r.x + x * r.width, r.y + y * r.height]))
-      }
-      for (const point of points) {
-        const hit = document.elementFromPoint(...point)
-        check(button.contains(hit), 'old target at ' + point.join(',') + ' now hits ' + hit?.textContent?.slice(0, 70))
+        check(fixed(resource, cell).top >= baseline.get('progress').bottom - 1, resource + ' must sit below progress')
       }
     }
     if (pass) {
@@ -129,12 +141,12 @@ async function walk({ touch, hand, timing, seat }) {
     if (!pass && lastPass) {
       tap(points[0])
       check(!window.moved.length, 'repeat dispatched another command')
-      // Independently verify the input guard, even when the layout
-      // already keeps Fire away from this point. A browser can redirect
-      // a tap to a nearby button. Both the press and click must be inert.
-      if (danger) {
-        const { down, click } = tap(points[0], find(danger.key))
-        check(!down && !click && !window.moved.length, 'redirected repeat reached Fire')
+      // A browser can redirect a tap to Fire or to a choice that took
+      // Continue's place. Both the press and click must be inert.
+      const redirected = danger || (compactAccess && play)
+      if (redirected) {
+        const { down, click } = tap(points[0], find(redirected.key))
+        check(!down && !click && !window.moved.length, 'redirected repeat reached ' + redirected.label)
       }
       lastPass = false
     }
@@ -148,7 +160,11 @@ async function walk({ touch, hand, timing, seat }) {
       const described = document.getElementById(button.getAttribute('aria-describedby'))
       const tip = described?.closest('[role=tooltip]')
       check(tip && described.textContent === window.lang.t(reason), 'wrong explanation for ' + reason)
-      if (!inspected.has(reason)) {
+      if (compactAccess) {
+        // The same spot can now be Steal. Finish the burst before the
+        // deliberate choice, even though there's no tooltip to inspect.
+        time += 500
+      } else if (!inspected.has(reason)) {
         // A deliberate tap after the burst should explain the disabled
         // command, without changing the game or covering the next step.
         time += 500
@@ -184,7 +200,7 @@ async function walk({ touch, hand, timing, seat }) {
     const frames = window.runs[timing][seat]
     const next = frames.findIndex((f, i) => f.pass && frames[i - 1]?.pass)
     const show = i => {
-      window.show(frames[i].view, 'held', i)
+      render(frames[i].view, 'held', i)
       return document.querySelector('button[data-progress="ordinary"]')
     }
     const { down, click } = tap(points[0], show(next - 1), () => show(next))
@@ -194,10 +210,10 @@ async function walk({ touch, hand, timing, seat }) {
     // disabled reason. Tapping again to close it must not pass priority.
     stage = 'disabled to active'
     const active = frames.findIndex((f, i) => i > 0 && f.pass && !frames[i - 1].play)
-    window.show(frames[active - 1].view, 'waiting', active)
+    render(frames[active - 1].view, 'waiting', active)
     tap(points[0])
     check(document.querySelector('.progressDock [role=tooltip]:popover-open'), 'missing waiting tooltip')
-    window.show(frames[active].view, 'waiting', active + 1)
+    render(frames[active].view, 'waiting', active + 1)
     tap(points[0])
     check(!window.moved.length, 'tooltip repeat passed a new decision')
     time += 500

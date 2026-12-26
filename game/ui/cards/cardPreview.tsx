@@ -4,7 +4,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useEffect } from 'react'
 import { isHoverMove } from '../device.ts'
 import type { Language } from '../i18n/translator.ts'
-import { cardSurface, fullArt, previewTranslation, rememberCardPrint, showLoadedPrint } from './cardArt.ts'
+import { cardSurface, fullArt, preparePrint, previewTranslation, rememberCardPrint, showLoadedPrint } from './cardArt.ts'
 import { previewArt, useCardArt } from './artwork.ts'
 import { systemPrintingForArt } from './systemArt.ts'
 import { systemPreview } from './SystemRules.tsx'
@@ -240,12 +240,14 @@ export function CardPreview() {
     let preview: HTMLElement | undefined
     let dialog: HTMLDialogElement | undefined
     let timer: number | undefined
+    let warm: number | undefined
     let press: PointerEvent | undefined
     let keyboard = false
     let reading = false
     let consumed = false
     const clear = () => {
       clearTimeout(timer)
+      clearTimeout(warm)
       changes.disconnect()
       dialog?.close()
       dialog?.remove()
@@ -274,6 +276,13 @@ export function CardPreview() {
       press = touch
       keyboard = focus
       const thumb = el.dataset.preview
+      // A held card gets a head start. Skip quick taps, scrolling, blank
+      // backs and data-saving connections. Only the preview needs the original.
+      if (touch && thumb && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) {
+        warm = window.setTimeout(() => {
+          if (el.isConnected && thumb === el.dataset.preview) preparePrint(previewArt(cardArt, el, thumb))
+        }, 120)
+      }
       timer = window.setTimeout(() => {
         if (!el.isConnected || thumb !== el.dataset.preview || (!touch && !el.matches(keyboard ? ':focus-within' : ':hover'))) return clear()
         preview = document.createElement('div')

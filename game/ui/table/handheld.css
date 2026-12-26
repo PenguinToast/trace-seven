@@ -89,7 +89,8 @@
         }
       }
     }
-    .tools > button, .commands > button:not(.abilityInspect) { min-height: 44px; }
+    /* Hold the same toolbar height when Hint leaves during a handoff. */
+    .tools > :is(button, .toolPair), .commands > button:not(.abilityInspect) { min-height: 44px; }
   }
   [data-action-hand=left] .screen.tablePage > .table:not(.replay, [data-viewing]) {
     grid-template-areas: 'players arena' 'desk arena';
@@ -142,7 +143,7 @@
       .inlineLog, .puzzleIntel { display: none; }
       .compactLog, .compactIntel { display: inline-flex; }
     }
-    .tools > button, .commands > button:not(.abilityInspect) { min-height: 44px; }
+    .tools > :is(button, .toolPair), .commands > button:not(.abilityInspect) { min-height: 44px; }
     @container tools (max-width: 336px) {
       .historyTools { flex-basis: 62px; }
       .pauseTools { flex-basis: 66px; }

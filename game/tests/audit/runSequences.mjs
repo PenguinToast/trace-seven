@@ -13,6 +13,14 @@ async function reviewCard(runner, button) {
   await runner.p.waitForTimeout(360)
 }
 
+// When a dialog opens or closes, the next paid choice can land under the
+// last tap. These are deliberate gestures. runProgression covers bursts.
+async function chooseNext(seat, test) {
+  await seat.p.waitForTimeout(360)
+  await seat.p.locator('.table[data-access-turn]').waitFor({ state: 'detached' })
+  await seat.pick(test)
+}
+
 async function approach(g, server, width, extra = 0) {
   g.program = (function* () {
     yield* g.makeRun(server, undefined, { extra })
@@ -149,7 +157,7 @@ async function installBeforeRez(width) {
     assert.doesNotMatch(await stopText(runner), /agenda|Offworld Office|No rez/i)
     await corp.pick(pass)
     assert.match(await stopText(corp), /Accessing Offworld Office/i)
-    await runner.pick(a => a.access === 'steal')
+    await chooseNext(runner, a => a.access === 'steal')
     assert.equal(g.run, undefined)
     assert(g.runner.scored.includes(agenda))
   } finally { await t.close() }
@@ -172,26 +180,36 @@ async function searchDuringEncounter(width) {
     await corp.pick(a => a.kind === 'rez' && a.card === ice.uid)
     if (runner.view().window === 'approach-ice') await runner.pick(pass)
     assert.equal(await runner.p.locator('.task button.subRow, .task [data-full-break]').count(), 0)
-    await reviewCard(runner, runner.p.locator('.windowTools button').filter({hasText: 'Self-modifying Code'}))
+    // The encounter picker pairs the printed ability with its inspector.
+    // Inspect the installed copy without activating it or spending a virus.
+    const use = runner.p.locator('.abilityUse[data-run-ability="' + code.uid + '"]')
+    const offer = runner.p.locator('.breakPicker .abilityOffer').filter({ has: use })
+    await runner.press(offer.locator('.abilityInspect'))
+    const details = runner.p.locator('dialog[open]')
+    assert.match(await details.innerText(), /Self-modifying Code/i)
+    await runner.press(details.locator('.exit'))
+    await details.waitFor({ state: 'hidden' })
+    assert.deepEqual(await runner.sent(), [])
+    assert.equal(g.runner.credits, 7)
     assert.equal(leech.counters.virus, 1)
     assert.equal(code.zone, 'installed')
-    await runner.pick(a => a.card === code.uid)
+    await runner.click(use)
     assert.equal(code.zone, 'discard')
     assert.equal(g.runner.credits, 5)
     const picker = runner.p.locator('dialog[open]')
     assert.match(await picker.innerText(), /Palisade/i)
     assert.match(await picker.innerText(), /fracter/i)
     assert.doesNotMatch(await stopText(corp), /Cleaver|Unity/)
-    await runner.pick(a => a.card === breaker.uid)
+    await chooseNext(runner, a => a.card === breaker.uid)
     assert.equal(breaker.zone, 'installed')
     assert.equal(g.runner.credits, 2)
     assert.ok(await runner.p.locator('.task [data-full-break]').count())
-    await runner.pick(a => a.dynamic === 'auto-pump-and-break')
+    await chooseNext(runner, a => a.dynamic === 'auto-pump-and-break')
     assert.equal(g.runner.credits, 1)
     await runner.pick(pass)
     assert.equal(runner.view().focus.id, 'bellona')
     assert.doesNotMatch(await stopText(corp), /Bellona/)
-    await runner.pick(a => a.access === 'leave')
+    await chooseNext(runner, a => a.access === 'leave')
     assert.equal(g.run, undefined)
     assert.equal(g.runner.scored.length, 0)
   } finally { await t.close() }
@@ -218,7 +236,7 @@ async function secretBids(width, bid) {
       assert.match(await result.innerText(), bid ? /Access only Adrian Seis/ : /Skip Adrian Seis/)
     }
     assert.equal(runner.view().focus.id, bid ? upgrade.id : agenda.id)
-    await runner.pick(a => a.access === (bid ? 'leave' : 'steal'))
+    await chooseNext(runner, a => a.access === (bid ? 'leave' : 'steal'))
     assert.equal(g.run, undefined)
     assert.equal(g.runner.scored.includes(agenda), !bid)
   } finally { await t.close() }
@@ -237,20 +255,20 @@ async function payDuringBreach(width) {
     await runner.pick(pass)
     assert.doesNotMatch(await stopText(corp), /Nico Campaign/i)
     const grip = g.runner.hand.length
-    await runner.pick(a => a.accessUid === gourmand.uid)
+    await chooseNext(runner, a => a.accessUid === gourmand.uid)
     assert(g.corp.discard.includes(asset))
     assert(g.runner.discard.includes(gourmand))
     assert.equal(g.runner.hand.length, grip + 1)
     assert.match(await runner.p.locator('.task .accessReceipt').innerText(), /Gourmand/i)
     // Decline the first costly steal. A consecutive copy is another access.
     assert.doesNotMatch(await stopText(corp), /Bellona/i)
-    await runner.pick(a => a.access === 'leave')
+    await chooseNext(runner, a => a.access === 'leave')
     assert.equal(g.runner.credits, 5)
     assert.match(await stopText(runner), /access 3 of 3/i)
     assert.match(await runner.p.locator('.task .accessReceipt').innerText(), /Left in R&D/i)
     assert.doesNotMatch(await stopText(corp), /Bellona/i)
     assert.equal(runner.view().actions.find(a => a.access === 'steal').poolAfter, 0)
-    await runner.pick(a => a.access === 'steal')
+    await chooseNext(runner, a => a.access === 'steal')
     assert.equal(g.run, undefined)
     assert.equal(g.corp.deck[0], decline)
     assert(g.runner.scored.includes(steal))
