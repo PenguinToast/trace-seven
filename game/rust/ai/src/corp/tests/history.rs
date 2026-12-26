@@ -100,3 +100,44 @@ fn sustained_flood_with_recirculating_draws_contests_a_defended_room() {
         "stop banking for an unreachable ideal room"
     );
 }
+
+#[test]
+fn a_spare_ice_rez_cannot_turn_a_funded_contest_into_endless_banking() {
+    let mut t = Office::standard();
+    t.game.corp.clicks = 1;
+    t.game.corp.credits = 40;
+    t.game.corp.points = 6;
+    t.game.runner.points = 6;
+    t.game.runner.credits = 30;
+    t.game.corp.deck.truncate(1);
+    t.rig("gordian_blade");
+    t.live("wall_of_static", "hq");
+    let wall = t.live("enigma", "new");
+    let room = t.site(wall);
+    t.own = pool(&[
+        ("project_vitruvius", 3),
+        ("hedge_fund", 39),
+        ("wall_of_static", 2),
+        ("enigma", 1),
+    ]);
+    t.add("project_vitruvius");
+    t.add("project_vitruvius");
+    // Both states can already pay every rez. Comparing the unused
+    // Archives defense must not give a basic credit the value of waiting.
+    for spare in [false, true] {
+        if spare {
+            t.put("wall_of_static", "archives");
+        }
+        let mut v = t.observe();
+        let mut memory = crate::Memory::default();
+        for turn in 46..=51 {
+            v.turn = turn;
+            v.corp_draws = turn as u64;
+            memory.knowledge.observe(&v, ARCHITECT, true);
+        }
+        let i = crate::decide(&v, &memory, t.context()).unwrap().index;
+        let action = &v.offers[i];
+        assert_eq!(action.kind, "play", "spare defense: {spare}");
+        assert_eq!(action.server.as_ref(), Some(&room));
+    }
+}

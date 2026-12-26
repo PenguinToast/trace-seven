@@ -476,6 +476,8 @@ impl Seat<'_> {
         };
         let mut hold = None;
         let financing = steps[base].protects_existing_target(self);
+        let contest = matches!(steps[base].step, Step::Stage(..))
+            && self.break_stalemate(&self.view.offers[incumbent]).is_some();
         for (k, (p, risk)) in steps.iter().zip(plans_by_action).enumerate() {
             let Some(risk) = risk else {
                 continue;
@@ -486,7 +488,22 @@ impl Seat<'_> {
             if !p.can_propose() {
                 continue;
             }
-            let alone = singles[k].map_or(0., |s| s.gain(baseline));
+            let mut alone = singles[k].map_or(0., |s| s.gain(baseline));
+            // A wage can pay for an installed defense. Compare with
+            // holding the very same hand and spending the click for
+            // nothing. Once a funded contest is due, merely waiting
+            // cannot earn the entire value of keeping the agenda safe
+            // in HQ again. A paired purchase has its own comparison.
+            let mut funded = 0.;
+            if (financing || contest) && !p.defense() && alone > 0. {
+                let held = *hold.get_or_insert_with(|| {
+                    self.setup_reply(&mut view, &[], Budget::new(self.credits, self.clicks - 1))
+                });
+                funded = alone.min(singles[k].unwrap().gain(held));
+                if contest {
+                    alone = funded;
+                }
+            }
             let gain = risk.gain(baseline);
             let paired = continuation[k].map_or(0., |other| gain.min(risk.gain(other)));
             let delta = paired.max(alone);
@@ -497,18 +514,8 @@ impl Seat<'_> {
             // keeping a card in HQ can reduce the risk of a steal.
             let raw = grade(ranks[i]);
             let mut value = raw + delta;
-            // Money can also activate a defense already on the table.
-            // That alternative delays the installation and preserves
-            // its location. Award only the improvement that survives
-            // comparison with keeping the same hand for no income.
-            if financing && !p.defense() && alone > 0. {
-                let held = *hold.get_or_insert_with(|| {
-                    self.setup_reply(&mut view, &[], Budget::new(self.credits, self.clicks - 1))
-                });
-                let funded = alone.min(singles[k].unwrap().gain(held));
-                if funded > 0. {
-                    value = value.max(grade(ranks[incumbent]) + funded);
-                }
+            if financing && funded > 0. {
+                value = value.max(grade(ranks[incumbent]) + funded);
             }
             plans.add(i, Value::new(value.min(0.95)).immediate(raw));
         }

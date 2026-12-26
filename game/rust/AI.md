@@ -464,7 +464,12 @@ payment only in the successful branch.
   on equal terms with protecting a central, taxing thefts or shielding
   a staged agenda. Only the reduction in exposure beyond keeping the
   same hand and leaving a click unused counts toward funding. Take the
-  better of the two estimates for the receipt. A plan that depends on
+  better of the two estimates for the receipt. When recurring draws
+  have left the Corp holding agendas long enough to start a funded
+  contest, apply the same comparison to standalone income. Keeping
+  an agenda safe in HQ for one more turn cannot justify taking another
+  credit every turn if it buys no additional protection.
+  A plan that depends on
   a second purchase must improve on buying that second card on its own.
 
   For each resulting board, the [Runner reply](ai/src/corp/breach/split/replies.rs)

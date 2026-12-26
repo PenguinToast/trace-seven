@@ -2470,5 +2470,12 @@
     "changes": [
       "Bots can now break out of a loop when the Runner keeps returning to the outermost ice and the Corp reinstalls copies of the same card from Archives."
     ]
+  },
+  {
+    "id": "agendas-in-hq",
+    "title": "Agendas in HQ",
+    "changes": [
+      "When agendas pile up in HQ during a long game of Hard Skirmish, the Corp bot is now more likely to install one in a remote server it can afford to defend."
+    ]
   }
 ]
