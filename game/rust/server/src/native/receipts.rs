@@ -77,6 +77,17 @@ pub(super) fn retry(id: &Value, identity: &Identity, start: bool) -> bool {
     signature(identity, nonce).verify_slice(&tag).is_ok()
 }
 
+/// A legacy unsigned request ID cannot establish a socket relationship.
+pub(super) fn predecessor<'a>(hello: &'a Value, who: &Identity) -> Option<&'a str> {
+    let previous = &hello["resumeSocket"]["previous"];
+    let raw = previous.as_str()?;
+    (hello["socketTraces"] == true
+        && raw.len() <= 128
+        && raw.contains('.')
+        && retry(previous, who, false))
+    .then_some(raw)
+}
+
 pub(super) async fn claim(tx: &Transaction<'_>, owner: &str, id: &str) -> Result<()> {
     let key = format!("{:x}", Sha256::digest(format!("{owner}\0{id}")));
     if tx

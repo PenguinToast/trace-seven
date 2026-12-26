@@ -1,7 +1,7 @@
 //! One close per accepted socket, one link per authenticated replacement
 //! and at most one receipt for a restored board. No per-move trace stream.
 use super::{Duration, Instant, Label, Metrics, Request, Root, position, wire};
-use crate::native::{Identity, delivery::Board, receipts};
+use crate::native::delivery::Board;
 use serde_json::Value;
 use std::collections::VecDeque;
 
@@ -60,7 +60,7 @@ impl SocketTrace {
     pub(in crate::native) fn open(
         metrics: &Metrics,
         connection: &str,
-        who: &Identity,
+        previous: Option<&str>,
         hello: &Value,
     ) -> Self {
         // A connectionId is a signed retry credential. Keep only its digest.
@@ -71,12 +71,7 @@ impl SocketTrace {
             board: None,
         };
         let resume = &hello["resumeSocket"];
-        let previous = &resume["previous"];
-        if trace.capable
-            // The retry ledger also accepts legacy unsigned UUIDs. Exclude those.
-            && let Some(raw) = previous.as_str().filter(|s| s.contains('.') && s.len() <= 128)
-            && receipts::retry(previous, who, false)
-        {
+        if let Some(raw) = previous {
             trace.previous = Some(position::match_lookup(raw));
             if let Some(event) = trace.resume("hello", resume) {
                 metrics.socket_event(event);
@@ -286,6 +281,7 @@ impl Metrics {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::native::{Identity, receipts};
     use serde_json::json;
 
     fn metrics() -> Metrics {
@@ -305,17 +301,21 @@ mod tests {
         let mut hello = json!({"socketTraces":true, "resumeSocket":{
             "previous":previous,"pending":1,"elapsedMs":123,"hidden":false
         }});
-        let open = |who: &Identity, hello: &Value| SocketTrace::open(&metrics(), &next, who, hello);
+        let open = |who: &Identity, hello: &Value| {
+            SocketTrace::open(&metrics(), &next, receipts::predecessor(hello, who), hello)
+        };
         assert!(open(&who, &hello).previous.is_some());
         assert!(open(&other, &hello).previous.is_none());
+        hello["socketTraces"] = json!(false);
+        assert!(open(&who, &hello).previous.is_none());
+        hello["socketTraces"] = json!(true);
         hello["resumeSocket"]["previous"] = json!(&previous[..36]);
         assert!(open(&who, &hello).previous.is_none());
     }
 
     #[test]
     fn only_receipts_for_a_delivered_revision_link_a_live_seat() {
-        let who = Identity::fixture("owner".into(), None, None);
-        let mut trace = SocketTrace::open(&metrics(), "local", &who, &json!({"socketTraces":true}));
+        let mut trace = SocketTrace::open(&metrics(), "local", None, &json!({"socketTraces":true}));
         trace.previous = Some(position::match_lookup("previous"));
         let mut b = Board {
             id: "a".repeat(24),

@@ -421,6 +421,14 @@ impl Sockets {
         }
     }
 
+    /// Sent once by the authenticated hello, before its greeting. Keep the
+    /// credential itself out of the transport and its outgoing queue.
+    pub(crate) fn resumed(&self, id: u32) {
+        if let Some(peer) = self.state.lock().unwrap().peers.get(&id) {
+            let _ = peer.outgoing.send(Outbound::Resumed);
+        }
+    }
+
     pub fn enable_handoff(&self, id: u32) {
         if let Some(peer) = self.state.lock().unwrap().peers.get_mut(&id) {
             peer.handoff = Handoff::Enabled;

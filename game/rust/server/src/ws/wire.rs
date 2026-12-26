@@ -6,7 +6,7 @@ use hyper::upgrade::Upgraded;
 use hyper_util::rt::TokioIo;
 use std::{collections::HashSet, time::Duration};
 use tokio::sync::{OwnedSemaphorePermit, mpsc};
-use tokio::time::{Instant, interval_at, sleep, timeout};
+use tokio::time::{Instant, sleep, sleep_until, timeout};
 use tokio_tungstenite::{
     WebSocketStream,
     tungstenite::{
@@ -63,6 +63,7 @@ pub(super) fn handshake<T>(req: &Request<T>) -> Option<Response<Body>> {
 }
 
 pub(super) enum Outbound {
+    Resumed,
     Text(Bytes, OwnedSemaphorePermit, OwnedSemaphorePermit),
     Close(CloseFrame),
 }
@@ -120,6 +121,54 @@ impl End {
 }
 
 const HEARTBEAT: Duration = Duration::from_secs(30);
+const RESUMED_IDLE: Duration = Duration::from_secs(6);
+
+// A replacement socket may be behind a short idle timeout. Probe it earlier
+// during quiet periods, but keep the normal upper bound between probes and
+// give every browser a full heartbeat to respond after a successful write.
+struct Heartbeat {
+    probe_by: Instant,
+    deadline: Instant,
+    resumed: bool,
+    awaiting: bool,
+}
+
+impl Heartbeat {
+    fn new(now: Instant) -> Self {
+        Self {
+            probe_by: now + HEARTBEAT,
+            deadline: now + HEARTBEAT,
+            resumed: false,
+            awaiting: false,
+        }
+    }
+
+    fn resume(&mut self, now: Instant) {
+        self.resumed = true;
+        self.activity(now);
+    }
+
+    fn activity(&mut self, now: Instant) {
+        if self.resumed && !self.awaiting {
+            self.deadline = self.probe_by.min(now + RESUMED_IDLE);
+        }
+    }
+
+    fn ping_sent(&mut self, now: Instant) {
+        self.awaiting = true;
+        self.probe_by = now + HEARTBEAT;
+        self.deadline = self.probe_by;
+    }
+
+    fn pong(&mut self, now: Instant) -> bool {
+        if !self.awaiting {
+            return false;
+        }
+        self.awaiting = false;
+        self.activity(now);
+        true
+    }
+}
 
 // Tungstenite copies each outgoing frame into a socket-local Vec and keeps
 // the allocation after flushing. Fragment replays to cap the retained space
@@ -159,8 +208,7 @@ pub(super) async fn run(
         .write_buffer_size(0);
     let mut ws =
         WebSocketStream::from_raw_socket(TokioIo::new(stream), Role::Server, Some(config)).await;
-    let mut alive = true;
-    let mut heartbeat = interval_at(Instant::now() + HEARTBEAT, HEARTBEAT);
+    let mut heartbeat = Heartbeat::new(Instant::now());
     let hello = sleep(Duration::from_secs(10));
     tokio::pin!(hello);
     let mut check_hello = true;
@@ -174,17 +222,18 @@ pub(super) async fn run(
                 }
                 check_hello = false;
             }
-            _ = heartbeat.tick() => {
-                if !alive { break End::abort("heartbeat_timeout") }
-                alive = false;
+            _ = sleep_until(heartbeat.deadline) => {
+                if heartbeat.awaiting { break End::abort("heartbeat_timeout") }
                 if !matches!(timeout(HEARTBEAT, ws.send(Message::Ping(Bytes::new()))).await, Ok(Ok(()))) {
                     break End::abort("abnormal");
                 }
+                heartbeat.ping_sent(Instant::now());
             }
             outgoing = rx.recv() => match outgoing {
+                Some(Outbound::Resumed) => heartbeat.resume(Instant::now()),
                 Some(Outbound::Text(data, _local, _global)) => {
                     match timeout(HEARTBEAT, send_text(&mut ws, data)).await {
-                        Ok(Ok(())) => {}
+                        Ok(Ok(())) => heartbeat.activity(Instant::now()),
                         Ok(Err(err)) => break End::error(err),
                         Err(_) => break End::abort("backpressure"),
                     }
@@ -200,6 +249,7 @@ pub(super) async fn run(
             incoming = ws.next() => match incoming {
                 Some(Ok(Message::Text(text))) => {
                     if let Err(end) = sockets.input(app, id, address, text) { break end }
+                    heartbeat.activity(Instant::now());
                 }
                 Some(Ok(Message::Binary(_))) => break End::policy("protocol"),
                 Some(Ok(Message::Ping(_))) => {
@@ -207,8 +257,7 @@ pub(super) async fn run(
                     if !control() { break End::abort("rate_limit") }
                 }
                 Some(Ok(Message::Pong(_))) => {
-                    if alive && !control() { break End::abort("rate_limit") }
-                    alive = true;
+                    if !heartbeat.pong(Instant::now()) && !control() { break End::abort("rate_limit") }
                 }
                 Some(Ok(Message::Close(frame))) => {
                     // Echo the peer's close without passing its text to telemetry.
@@ -241,6 +290,41 @@ pub(super) async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_resumed_sockets_probe_early_and_traffic_cannot_defer_probes_forever() {
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        let mut hb = Heartbeat::new(start);
+        hb.activity(at(1));
+        assert_eq!(hb.deadline, at(30));
+        hb.resume(at(2));
+        assert_eq!(hb.deadline, at(8));
+        for s in (5..30).step_by(5) {
+            hb.activity(at(s));
+            assert_eq!(hb.deadline, at((s + 6).min(30)));
+        }
+    }
+
+    #[test]
+    fn early_probes_keep_the_full_pong_grace_even_after_a_slow_write() {
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        let mut hb = Heartbeat::new(start);
+        hb.resume(start);
+        assert_eq!(hb.deadline, at(6));
+        hb.ping_sent(at(8));
+        hb.activity(at(10));
+        hb.activity(at(36));
+        assert!(hb.awaiting);
+        assert_eq!(hb.deadline, at(38));
+        assert!(hb.pong(at(37)));
+        assert_eq!(hb.deadline, at(38));
+        hb.ping_sent(at(38));
+        assert!(hb.pong(at(39)));
+        assert!(!hb.pong(at(40)));
+        assert_eq!(hb.deadline, at(45));
+    }
 
     #[test]
     fn upgrade_requires_one_nonce_and_advertises_only_the_first_protocol() {

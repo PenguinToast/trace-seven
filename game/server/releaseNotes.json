@@ -2274,5 +2274,12 @@
       "You can now open replays of games where ice gained a subtype during an encounter.",
       "When you can install ice at a discount and move an upgrade, the prompt now shows the discount and names the upgrade."
     ]
+  },
+  {
+    "id": "staying-connected",
+    "title": "Staying connected",
+    "changes": [
+      "After the game reconnects automatically, your connection is less likely to drop again between moves."
+    ]
   }
 ]

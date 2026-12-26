@@ -140,6 +140,10 @@ impl Peer {
         let connection =
             super::receipts::connection_id(&identity).map_err(|_| HelloFailure::Connection)?;
         greeting["connectionId"] = json!(connection);
+        let previous = super::receipts::predecessor(&frame, &identity);
+        if previous.is_some() {
+            state.sockets.resumed(id);
+        }
         #[cfg(feature = "native-metrics")]
         if let Some(metrics) = state
             .telemetry
@@ -150,7 +154,7 @@ impl Peer {
             greeting["socketTraces"] = json!(true);
             state.sockets.trace_socket(
                 id,
-                super::metrics::SocketTrace::open(metrics, &connection, &identity, &frame),
+                super::metrics::SocketTrace::open(metrics, &connection, previous, &frame),
             );
         }
         if frame["handoff"] == true {

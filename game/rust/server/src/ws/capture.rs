@@ -45,12 +45,16 @@ impl Sockets {
 
 impl Capture {
     pub(crate) async fn next(&mut self) -> Value {
-        match self
+        let mut frame = self
             .output
             .recv()
             .await
-            .expect("socket exited without a close frame")
-        {
+            .expect("socket exited without a close frame");
+        if matches!(frame, Outbound::Resumed) {
+            frame = self.output.recv().await.expect("missing greeting");
+        }
+        match frame {
+            Outbound::Resumed => panic!("duplicate resume"),
             Outbound::Text(data, ..) => serde_json::from_slice(&data).unwrap(),
             Outbound::Close(frame) => {
                 json!({"close":u16::from(frame.code),"reason":frame.reason.to_string()})
