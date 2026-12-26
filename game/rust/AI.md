@@ -778,6 +778,14 @@ the current prompt and the next legal ability after each payment.
 Outside the allocated route the Corp considers at most one additional
 expendable reduction. This estimate can miss longer combinations.
 
+When the Corp can spend a tag to end the run, the Runner checks
+[encounter effects](ai/src/runner/routes.rs) before pricing subroutine
+breaks or trace bids. A bypass skips that encounter. Preventing a tag
+can keep the route open when the tag is an effect. A tag required as a
+cost must still be paid. The forecast reserves ordinary credits for
+paid prevention and counts each expendable response once. A conditional
+response can still fail when the actual encounter resolves.
+
 The [setup planner](ai/src/runner/preparation.rs) can buy a missing
 reduction before the attack. If a basic draw and a flexible income
 ability lead the menu, it checks whether drawing first can open a

@@ -387,7 +387,6 @@ impl Seat<'_> {
         if prices.is_empty() {
             return vec![];
         }
-        let tag_stops_run = self.tag_stops_run(&site.id);
         let bank = self.view.corp.credits
             + if staged && site.ice.iter().any(|ice| !ice.rezzed) {
                 2 + self.start_income()
@@ -472,19 +471,21 @@ impl Seat<'_> {
                     projected.spent += passed;
                     affordable_now.spent += passed;
                     let mut pass_hit = false;
+                    let mut tags = routes::EncounterTags::default();
                     for &guard in reply {
                         remaining -= self.pass_loss(tolls::layer_damage(guard), &mut pass_hit);
-                        let entry = LayerCost::enter(guard).ordinary(0);
+                        let Some(entry) = tags.enter(self, &site.id, guard, None) else {
+                            projected.clicks = 4;
+                            affordable_now.clicks = 4;
+                            break;
+                        };
+                        let entry = entry.ordinary(0);
                         projected.spent += entry;
                         affordable_now.spent += entry;
                         if guard.suppressed || impact(guard) == 0. {
                             continue;
                         }
                         let tag_fee = routes::tag_passage(guard, &self.view.runner);
-                        if tag_stops_run && tag_fee.is_some() {
-                            projected.clicks = 4;
-                            break;
-                        }
                         // Two hidden layouts can assign different prints to
                         // the same handle. Share only this exact observed row.
                         let slot = quotes

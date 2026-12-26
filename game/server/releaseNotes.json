@@ -2345,5 +2345,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot now avoids repeating runs on R&D when spending clicks to pass ice puts the same cards back on top."
     ]
+  },
+  {
+    "id": "runner-bot-tags-from-ice",
+    "title": "Tags from ice",
+    "changes": [
+      "In Hard Skirmish, the Runner bot is less likely to repeat a run if the Corp can stop it by spending a tag from ice."
+    ]
   }
 ]

@@ -59,6 +59,7 @@ pub(super) struct Route<'a> {
     left: Resources,
     ahead: usize,
     encounters: u16,
+    encounter_tags: routes::EncounterTags,
     unbroken: bool,
     gains: u8,
     used_basic: bool,
@@ -106,6 +107,7 @@ impl<'a> Route<'a> {
             },
             ahead: live.map_or(site.ice.len(), |r| r.ice_ahead),
             encounters: notes.encounters,
+            encounter_tags: routes::EncounterTags::default(),
             unbroken: true,
             gains: notes.click_gains,
             used_basic: false,
@@ -221,6 +223,7 @@ impl<'a> Route<'a> {
         route.stopped = false;
         route.ahead = site.ice.len();
         route.encounters = 0;
+        route.encounter_tags.next_run();
         for account in &mut route.tools {
             account.prior = None;
         }

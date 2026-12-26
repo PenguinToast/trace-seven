@@ -1587,6 +1587,7 @@ impl Seat<'_> {
         }
         let mut emergency = self.reactive_route(install, planned.as_ref());
         let mut projected_tags = self.view.runner.tags;
+        let mut encounter_tags = routes::EncounterTags::default();
         let mut slid = false;
         let mut pass_hit = false;
         let passed = tolls::passing(self.server(site));
@@ -1725,7 +1726,6 @@ impl Seat<'_> {
             } else {
                 None
             };
-            let entry_cost = LayerCost::enter(ice);
             // A portable bypass can answer an otherwise expensive encounter.
             // Spend each copy and its turn allowance in encounter order,
             // including any tool installed by the preceding setup click.
@@ -1784,7 +1784,12 @@ impl Seat<'_> {
             }
             // A bypass above avoids the encounter. Otherwise even a
             // free subroutine break must leave enough cash after entry.
-            let toll = entry_cost.pay(&mut budget, &mut held)?;
+            let via = approach
+                .and_then(|a| a.event)
+                .or_else(|| self.view.run.as_ref()?.source);
+            let toll = encounter_tags
+                .enter(self, site, ice, via)?
+                .pay(&mut budget, &mut held)?;
             // Passage also requires a way past any *other* rezzed guard
             // the Corp can force us to encounter with an unbeatable bid.
             if self.level == ARCHITECT
@@ -2163,9 +2168,6 @@ impl Seat<'_> {
                         ice.encounter_tag()
                     {
                         projected_tags += i64::from(n);
-                    }
-                    if self.tag_stops_run(site) {
-                        return None;
                     }
                     penalty += 100;
                 }

@@ -311,7 +311,10 @@ impl<'a> Route<'a> {
             revealed.rezzed = true;
             &revealed
         };
-        if !next.pay_layer(LayerCost::enter(layer)) {
+        let entry = next
+            .encounter_tags
+            .enter(self.actor, &self.site.id, layer, self.via);
+        if !entry.is_some_and(|cost| next.pay_layer(cost)) {
             next.stopped = true;
             return vec![next];
         }

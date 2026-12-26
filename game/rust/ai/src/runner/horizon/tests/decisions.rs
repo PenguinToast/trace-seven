@@ -255,6 +255,110 @@ fn encounter_tags_can_end_the_run_even_if_every_row_can_be_broken() {
 }
 
 #[test]
+fn hard_does_not_run_hq_when_data_raven_supplies_the_tag_for_b_1001() {
+    let list = List::from([
+        (id("offworld_office").unwrap(), 1),
+        (id("hedge_fund").unwrap(), 1),
+        (id("data_raven").unwrap(), 1),
+        (id("lethe").unwrap(), 1),
+        (id("red_herrings").unwrap(), 1),
+        (id("b_1001").unwrap(), 1),
+    ]);
+    for bank in [4, 0] {
+        let mut g = board(serde_json::json!({
+            "id":"raven-stop","side":"runner","clicks":3,
+            "target":{"kind":"steal","card":"offworld_office"},
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":bank,
+                "hand":["offworld_office"],"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":3},
+            "servers":[{"id":"hq","ice":[{"id":"data_raven","rezzed":true},
+                        {"id":"lethe","rezzed":true}],"root":[{"id":"red_herrings","rezzed":true}]},
+                       {"id":"remote1","root":[{"id":"b_1001","rezzed":true}]}]
+        }));
+        g.objective = None;
+        let menu = g.actions();
+        let v = g.observe(Runner, &menu).unwrap();
+        let memory = Memory::default();
+        // Neither a previous tag nor money for the trace is necessary.
+        assert_eq!(v.runner.tags, 0);
+        assert_eq!(Seat::new(&v, &memory, listed(&list)).run("hq", 0), 0);
+        let choice = decide(&v, &memory, listed(&list)).unwrap();
+        assert_ne!(menu[choice.index], Action::Run("hq".into()));
+    }
+}
+
+#[test]
+fn bypassing_data_raven_preserves_the_breach_against_a_remote_tag_stop() {
+    let g = board(serde_json::json!({
+        "id":"raven-bypass","side":"runner","clicks":4,
+        "target":{"kind":"steal","card":"offworld_office"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":0,
+            "hand":["offworld_office"],"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":8,
+            "hand":["inside_job","sure_gamble","sure_gamble"]},
+        "servers":[{"id":"hq","ice":[{"id":"data_raven","rezzed":true}]},
+                   {"id":"remote1","root":[{"id":"b_1001","rezzed":true}]}]
+    }));
+    let mut v = g.observe(Runner, &g.actions()).unwrap();
+    let memory = Memory::default();
+    let ctx = Context {
+        level: ARCHITECT,
+        practice: true,
+        ..Default::default()
+    };
+    let seat = Seat::new(&v, &memory, ctx);
+    let bypass = v
+        .offers
+        .iter()
+        .find(|a| a.kind == "play" && a.id == id("inside_job").ok())
+        .unwrap();
+    assert_eq!(seat.run("hq", 0), 0);
+    assert!(seat.offered_route(bypass, "hq") > 0);
+    let mut layered = v.clone();
+    let hq = layered.servers.iter_mut().find(|s| s.id == "hq").unwrap();
+    let mut outer = hq.ice[0].clone();
+    outer.uid = "second-raven".into();
+    hq.ice.push(outer);
+    assert_eq!(
+        Seat::new(&layered, &memory, ctx).offered_route(bypass, "hq"),
+        0
+    );
+    v.servers.retain(|s| s.id != "remote1");
+    assert!(Seat::new(&v, &memory, ctx).run("hq", 0) > 0);
+}
+
+#[test]
+fn preventable_encounter_tags_use_one_budget_across_the_run() {
+    let g = board(serde_json::json!({
+        "id":"tag-cover","side":"runner","clicks":4,
+        "target":{"kind":"steal","card":"offworld_office"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":0,
+            "hand":["offworld_office"],"deck":["hedge_fund"]},
+        "runner":{"identity":"jesminder_sareen_girl_behind_the_curtain","credits":3},
+        "rig":["new_angeles_city_hall","dorm_computer"],
+        "servers":[{"id":"hq","ice":[{"id":"data_raven","rezzed":true}]},
+                   {"id":"remote1","root":[{"id":"b_1001","rezzed":true}]}]
+    }));
+    let v = g.observe(Runner, &g.actions()).unwrap();
+    let memory = Memory::default();
+    let seat = Seat::new(&v, &memory, Context::default());
+    let mut tags = routes::EncounterTags::default();
+    let ice = &seat.server("hq").ice[0];
+    let mut bank = 3;
+    let mut held = 6;
+    let mut cross = |tags: &mut routes::EncounterTags, via| {
+        tags.enter(&seat, "hq", ice, via)?.pay(&mut bank, &mut held)
+    };
+    assert_eq!(cross(&mut tags, None), Some(0));
+    assert_eq!(cross(&mut tags, None), Some(2));
+    assert_eq!(cross(&mut tags, None), None);
+    tags.next_run();
+    assert_eq!(cross(&mut tags, None), Some(0));
+    assert_eq!(cross(&mut tags, id("dorm_computer").ok()), Some(0));
+    assert_eq!(held, 6);
+}
+
+#[test]
 fn two_conditional_stops_take_six_from_the_pool_despite_bad_publicity() {
     for cash in [12, 13] {
         let mut g = board(serde_json::json!({

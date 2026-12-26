@@ -79,6 +79,87 @@ pub(super) struct Entry<'a> {
     pub pending_install: bool,
 }
 
+/// A tag from entering ice can fund a stop before subroutines matter.
+/// Keep per-run protection separate from expendable cards, which stay
+/// spent on a follow-up run. A bypass never enters this calculation.
+#[derive(Clone, Copy, Default)]
+pub(super) struct EncounterTags {
+    attempted: bool,
+    spent: usize,
+}
+
+impl EncounterTags {
+    pub(super) fn next_run(&mut self) {
+        self.attempted = false;
+    }
+
+    pub(super) fn enter(
+        &mut self,
+        seat: &Seat<'_>,
+        site: &str,
+        ice: &Seen,
+        via: Option<PrintId>,
+    ) -> Option<LayerCost> {
+        use trace7_rules::cards::{Modifier, selection::TagOffer};
+        use trace7_rules::observation::row::EncounterTag;
+
+        let entry = LayerCost::enter(ice);
+        let Some(tag) = ice.encounter_tag() else {
+            return Some(entry);
+        };
+        if !seat.tag_stops_run(site) {
+            return Some(entry);
+        }
+        // Paying a tag as a cost cannot be replaced by preventing it.
+        let EncounterTag::Effect(count) = tag else {
+            return None;
+        };
+        if via
+            .and_then(definition)
+            .is_some_and(|d| d.modifiers.contains(&Modifier::PreventTagsOnOwnRun))
+        {
+            return Some(entry);
+        }
+        let first = !std::mem::replace(&mut self.attempted, true)
+            && seat
+                .view
+                .runner
+                .active_identity
+                .and_then(definition)
+                .is_some_and(|d| d.modifiers.contains(&Modifier::PreventFirstTagEachRun));
+        let mut remaining = count.saturating_sub(u8::from(first));
+        if remaining == 0 {
+            return Some(entry);
+        }
+        let mut price = None;
+        let mut skipped = self.spent;
+        for p in seat.rig().filter(|p| !p.suppressed) {
+            let Some(id) = p.id.filter(|id| {
+                definition(*id).is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::BeforeTag))
+            }) else {
+                continue;
+            };
+            // A repeatable paid response needs ordinary funds at this
+            // layer. Other visible responses give one chance per copy.
+            if let Some(unit) = effects(id, Event::BeforeTag).find_map(|e| match e {
+                Effect::ChooseTags(TagOffer::PayToAvoid(n)) => Some(i64::from(n)),
+                _ => None,
+            }) {
+                price = Some(unit);
+            } else if skipped > 0 {
+                skipped -= 1;
+            } else {
+                self.spent += 1;
+                remaining -= 1;
+                if remaining == 0 {
+                    return Some(entry);
+                }
+            }
+        }
+        Some(entry.with_pool(price? * i64::from(remaining)))
+    }
+}
+
 /// Accepting a tag to continue the encounter leaves a tag-only layer
 /// passable. Budget the cost of clearing the additional tag if that
 /// is cheaper than breaking it. The first tag carries a separate risk.
