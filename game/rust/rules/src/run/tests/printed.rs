@@ -104,6 +104,38 @@ fn borrowed(name: &str, index: usize) -> (Game, Uid, Uid) {
 }
 
 #[test]
+fn ice_grants_follow_swaps_and_expire_without_renumbering_other_rows() {
+    let mut g = table();
+    let donor = install(&mut g, "howler");
+    let target = install(&mut g, "palisade");
+    let active_ice = install(&mut g, "ice_wall");
+    start(&mut g);
+    grants::inherit(&mut g, target, donor).unwrap();
+    grants::grant(&mut g, target, id("marker").unwrap()).unwrap();
+    grants::grant(&mut g, active_ice, id("sensei").unwrap()).unwrap();
+    let saved = active(&g).unwrap().row_id(1).unwrap();
+    current(&mut g).unwrap().subs[1].broken = true;
+
+    reroute::move_ice(&mut g, target, "rd", false).unwrap();
+    crate::runner::swap_ice(&mut g, Corp, target, donor).unwrap();
+    g.trash(donor).unwrap();
+    let mut g = restore(&g);
+    let card = g.piece(target).unwrap();
+    assert!(g.ice_has_type(card, "trap"));
+    assert_eq!(live_subroutines(&g, card).count(), 3);
+
+    g.trash(target).unwrap();
+    encounter::refresh_rows(&mut g).unwrap();
+    let g = restore(&g);
+    let removed = g.piece(target).unwrap();
+    assert!(!g.ice_has_type(removed, "trap"));
+    assert_eq!(live_subroutines(&g, removed).count(), 1);
+    let run = active(&g).unwrap();
+    assert_eq!(run.row_id(1), Some(saved));
+    assert!(run.subs[1].broken);
+}
+
+#[test]
 fn event_horizons_equal_tolls_keep_distinct_declines_under_a_borrowed_ice() {
     for (i, penalty) in [(0, Penalty::TrashProgram), (1, Penalty::EndRun)] {
         let (g, ice, breaker) = borrowed("event_horizon", i);

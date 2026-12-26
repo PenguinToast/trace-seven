@@ -134,6 +134,89 @@ fn repeated_mind_game_redirects_end_when_herald_refunds_both_bids() {
 }
 
 #[test]
+fn repeated_inward_installs_decline_only_the_recycled_ice() {
+    use Action::{Answer, Continue, Encounter, Select};
+    use trace7_rules::run::Choice::{Decline, InstallIce};
+
+    let mut p = Pilot::open(json!({
+        "side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+            "deck":vec!["hedge_fund";8],
+            "discard":[{"id":"loki","faceup":true},{"id":"eli_1_0","faceup":true}]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":3,"deck":vec!["sure_gamble";8]},
+        "servers":[
+            {"id":"rd","ice":[{"id":"loki","rezzed":true}]},
+            {"id":"hq","ice":[{"id":"howler","rezzed":true}]}
+        ]
+    }));
+    p.until_action();
+    let howler = p.game.server("hq").unwrap().ice[0].uid;
+    p.apply(Action::Run("rd".into()));
+    let mut guard = LoopGuard::default();
+    let mut visits = 0;
+    let mut last = None;
+    for _ in 0..120 {
+        if p.game.run.is_none() {
+            break;
+        }
+        let mut menu = p.game.actions();
+        if visits == 3 {
+            menu.reverse();
+        }
+        let v = p.game.observe(p.game.side, &menu).unwrap();
+        let index = |a| menu.iter().position(|o| *o == a).unwrap();
+        let selected = if menu.iter().any(|a| matches!(a, Encounter(InstallIce(_)))) {
+            // Uniqueness trashes the old Loki when its successor rezzes.
+            // Both the firing ice and the installation offer change handles.
+            let ice = v.run.as_ref().unwrap().ice.as_ref().unwrap();
+            assert!(ice.subs[0].fired);
+            if let Some(previous) = last.replace(ice.uid.clone()) {
+                assert_ne!(previous, ice.uid);
+            }
+            let archived = &p.game.corp.discard;
+            let install = |print| {
+                let uid = archived.iter().find(|c| c.id.name() == print).unwrap().uid;
+                index(Encounter(InstallIce(uid)))
+            };
+            let again = install("loki");
+            let other = install("eli_1_0");
+            let decline = index(Encounter(Decline));
+            visits += 1;
+            let stop = visits == 4;
+            let allowed = guard.allowed(&v);
+            assert!(allowed[other] && allowed[decline]);
+            assert_eq!(allowed[again], !stop, "visit {visits}");
+            assert_eq!(guard.redirect(&v, again), stop.then_some(decline));
+            if stop {
+                let mut changed = p.game.clone();
+                changed.runner.credits -= 1;
+                let progress = changed.observe(Corp, &menu).unwrap();
+                assert!(guard.allowed(&progress)[again]);
+                assert_eq!(guard.redirect(&progress, again), None);
+            }
+            guard.redirect(&v, again).unwrap_or(again)
+        } else {
+            // Decline voluntary replacement. Once the install is declined
+            // instead, the remaining printed row can end the run.
+            let choice = [Select(howler), Answer(false), Continue]
+                .into_iter()
+                .find(|a| menu.contains(a))
+                .unwrap_or_else(|| panic!("{menu:?}"));
+            index(choice)
+        };
+        // Start tracking after the first install, with both copies now
+        // cycling through the same zones under the same conditions.
+        if v.side == Corp && visits > 1 {
+            guard.record(&v, selected);
+            guard = serde_json::from_slice(&serde_json::to_vec(&guard).unwrap()).unwrap();
+        }
+        p.apply(menu[selected].clone());
+    }
+    assert_eq!(visits, 4);
+    assert!(p.game.run.is_none());
+}
+
+#[test]
 fn portal_repetitions_stop_on_sustainable_income_but_continue_for_a_funded_break() {
     for income in [None, Some("compromised_employee"), Some("ice_analyzer")] {
         for route in ["drain", "reset", "locked", "breaker", "tags"] {

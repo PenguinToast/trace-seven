@@ -187,6 +187,41 @@ fn wormhole_uses_the_original_defender_while_loki_installs_from_its_own_copy() {
 }
 
 #[test]
+fn loki_reinstalled_by_a_borrowed_howler_starts_with_its_printed_row() {
+    let mut b = attack(
+        json!("loki"),
+        json!({"neighbors":[{"id":"rd","ice":["howler"]}],"corp":{"discard":["loki"]}}),
+    );
+    let first = site(&b, "hq")[0].uid;
+    let second = b.game.corp.discard[0].uid;
+    let donor = site(&b, "rd")[0].uid;
+    // Rezzing each incoming unique copy trashes its predecessor. The
+    // second install brings the original physical copy back from Archives.
+    for (source, target) in [(first, second), (second, first)] {
+        choose(&mut b, "howler");
+        assert!(b.game.ice_has_type(b.game.piece(source).unwrap(), "trap"));
+        pick_action(&mut b, |a| {
+            *a == Action::Encounter(run::Choice::InstallIce(target))
+        });
+        keep_defenders(&mut b);
+        assert!(has(&b.game.corp.discard, source));
+        let card = &site(&b, "hq")[0];
+        assert_eq!(card.uid, target);
+        assert!(card.rezzed && !b.game.ice_has_type(card, "trap"));
+        assert_eq!(run::live_subroutines(&b.game, card).count(), 1);
+        assert_eq!(run::displayed_subroutines(&b.game, card).count(), 1);
+        for _ in 0..8 {
+            if b.game.actions().contains(&Action::Select(donor)) {
+                break;
+            }
+            b.kind("continue");
+        }
+    }
+    choose(&mut b, "howler");
+    assert_eq!(b.game.run.as_ref().unwrap().subs.len(), 2);
+}
+
+#[test]
 fn either_stop_on_bran_ends_the_run_without_installing() {
     for row in [2, 3] {
         let mut b = attack(

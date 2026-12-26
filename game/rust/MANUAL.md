@@ -102,6 +102,11 @@ before the first payment. A new grant can change their displayed positions
 and two rows can have identical instructions. Recheck the selected instances
 when resuming, retaining the captured instruction for a row already firing.
 
+Run-long grants belong to one installation. Moving or swapping installed
+ice preserves them. Leaving play retires its copied rows and added types,
+even inside a suspended encounter. Keep the retired grant slots in place
+because other rows use their ordinals. Reinstalling the physical copy
+starts a new installation. See [run grants](rules/src/run/grants.rs).
 
 Reboot shares a definition only when the TypeScript registry shares it
 and it has no edition-dependent rules. [The registry check](cards/reboot.mjs)

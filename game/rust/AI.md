@@ -38,6 +38,14 @@ moving another card into HQ can make the next encounter different. A
 growing balance alone cannot keep the bot in the same breach forever.
 The guard recommends an existing exit and leaves the legal menu intact.
 
+An ice subroutine can install a second copy from Archives ahead of the
+Runner and send the original to Archives. At the optional install prompt,
+compare the Corp's visible position without the two rotating handles or
+the cumulative encounter count. Keep the remaining distance, other ice,
+balances and printed choices. On the third equivalent visit the guard
+recommends declining that install. Declining a later replacement would
+still install the card. Other targets remain available.
+
 Treat revealed HQ cards as a multiset. The [observation builder](rules/src/observation/board.rs)
 orders the visible prints by ID and assigns local slots for that decision.
 The current access, focus, and matching offers share a slot, including when

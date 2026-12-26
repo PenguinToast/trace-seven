@@ -501,8 +501,67 @@ fn redirect_bid(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
     Some((h.finish(), tie))
 }
 
+// A fired install can put another copy of the encountered ice directly
+// ahead, returning the original to Archives. Both handles change on each
+// trip. Only compare this optional pick, before any replacement is chosen.
+fn renewed_ice(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
+    if !v.side.is_corp() || a.kind != "select" || a.pick_purpose != Some("install") {
+        return None;
+    }
+    let run = v.run.as_ref()?;
+    let source = run.ice.as_ref()?;
+    let print = a.id?;
+    if source.id != Some(print)
+        || !source.subs.iter().any(|row| {
+            row.fired
+                && !row.broken
+                && row.effect.install_from.is_some()
+                && row.effect.ice_only.is_some()
+        })
+    {
+        return None;
+    }
+    let target = a.card.as_ref()?;
+    let mut corp = v.corp.clone();
+    let archived = corp
+        .discard
+        .iter_mut()
+        .find(|p| &p.uid == target && p.id == Some(print))?;
+    let decline = exit(v, a)?;
+    // Keep the placement, the other installations and all balances. An
+    // extra encounter by itself is not progress through the server.
+    archived.uid.clear();
+    let mut runner = v.runner.clone();
+    runner.passage.encounters = 0;
+    let mut site = v.servers.clone();
+    site.iter_mut()
+        .find(|s| s.id == run.server)?
+        .ice
+        .iter_mut()
+        .find(|p| p.uid == source.uid)?
+        .uid
+        .clear();
+    let mut current = run.clone();
+    current.ice.as_mut()?.uid.clear();
+    let mut h = DefaultHasher::new();
+    (
+        "renewed-ice",
+        current,
+        corp,
+        runner,
+        &v.hand,
+        &v.rig,
+        site,
+        a.credit_cost,
+    )
+        .hash(&mut h);
+    Some((h.finish(), decline))
+}
+
 fn repeated_choice(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
-    replacement::cycle(v, a).or_else(|| redirect_bid(v, a))
+    replacement::cycle(v, a)
+        .or_else(|| redirect_bid(v, a))
+        .or_else(|| renewed_ice(v, a))
 }
 
 impl LoopGuard {

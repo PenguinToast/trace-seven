@@ -1,5 +1,5 @@
-//! Rows granted to a particular piece persist for the run. Rows granted
-//! on each subsequent encounter are visible only on the encountered ice.
+//! Run-long rows follow one installation, even if the ice changes servers.
+//! Rows granted on subsequent encounters are visible only on the encountered ice.
 use super::*;
 use trace7_cards::ice::Row;
 use trace7_catalog::PrintId;
@@ -25,6 +25,27 @@ pub(super) enum Grant {
     Target(Uid, PrintId),
     Other(Uid, PrintId),
     Next(PrintId),
+}
+
+/// CR 1.12.1. Reinstalling a physical copy creates a new object. Do not
+/// remove slots: later ordinals identify rows in live and suspended
+/// encounters. UID zero belongs to the Corp identity and can never be ice.
+pub(super) fn forget_ice(run: &mut Run, uid: Uid) {
+    const NO_ICE: Uid = 0;
+    for grant in &mut run.grants {
+        let bound = match grant {
+            Grant::Prefix(target, ..) | Grant::Borrowed(target, _) | Grant::Target(target, _) => {
+                target
+            }
+            // The run-wide effect continues. Only the exclusion expires.
+            Grant::Other(source, _) => source,
+            Grant::Next(_) => continue,
+        };
+        if *bound == uid {
+            *bound = NO_ICE;
+        }
+    }
+    run.run_types.retain(|(ice, _)| *ice != uid);
 }
 
 fn supplied_by(id: PrintId) -> Option<Row> {

@@ -317,10 +317,11 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
 }
 
 impl Run {
-    /// A physical card can return from the heap with the same UID. Its new
-    /// installation inherits neither a used run ability nor a pump, even
-    /// when the encounter that granted it is temporarily suspended.
+    /// A physical card can return with the same UID. Its new installation
+    /// inherits no temporary effects, even from a suspended encounter.
     pub(crate) fn forget_installation(&mut self, uid: Uid) {
+        grants::forget_ice(self, uid);
+        self.added_types.retain(|(_, ice, _)| *ice != uid);
         self.break_locks.retain(|lock| lock.target.uid != uid);
         self.activated.retain(|&source| source != uid);
         self.boosts.retain(|&(p, _)| p != uid);
@@ -328,6 +329,7 @@ impl Run {
         self.breaks.encounter_bonus.retain(|&(p, _)| p != uid);
         self.breaks.used.retain(|&p| p != uid);
         for encounter in &mut self.forced {
+            encounter.added_types.retain(|(_, ice, _)| *ice != uid);
             encounter.boosts.retain(|&(p, _)| p != uid);
             encounter.bonuses.retain(|&(p, _)| p != uid);
             encounter.used.retain(|&p| p != uid);

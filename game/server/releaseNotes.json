@@ -2438,5 +2438,13 @@
       "If an effect waives a card’s rez cost but additional costs still apply, the Corp can now pay them or leave the card unrezzed.",
       "When you break several subroutines at once, the game no longer rejects your choice just because another ability resolves in between."
     ]
+  },
+  {
+    "id": "reinstalling-ice",
+    "title": "Reinstalling ice",
+    "changes": [
+      "Reinstalled ice no longer keeps subroutines it copied before leaving play.",
+      "The Corp bot can now break out of a loop when it keeps reinstalling copies of the same ice."
+    ]
   }
 ]
