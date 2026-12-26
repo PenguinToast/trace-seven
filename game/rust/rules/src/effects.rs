@@ -1993,6 +1993,11 @@ impl Game {
                         sibling,
                         subject,
                     } => {
+                        // A lone reaction can already be on the stack when
+                        // another ability closes its access.
+                        if event.is_some_and(|e| self.access_trigger_expired(e, subject)) {
+                            continue;
+                        }
                         let dispatch =
                             Dispatch::new(owner, source, event, sibling, effect, subject);
                         self.dispatch(dispatch, |g| g.instruction(owner, source, effect, subject))?;

@@ -54,6 +54,30 @@ fn required_access_trash_only_removes_leave_if_the_runner_can_pay() {
 }
 
 #[test]
+fn trashing_the_first_operation_retires_only_its_own_access_obligations() {
+    let mut g = table();
+    g.runner.identity.id = id("edward_kim_humanitys_hammer").unwrap();
+    install(&mut g, "neutralize_all_threats");
+    install(&mut g, "r_d_interface");
+    let operation = id("measured_response").unwrap();
+    g.corp.deck[0].id = operation;
+    g.corp.deck[1].id = operation;
+    let next = g.corp.deck[1].uid;
+    let credits = g.runner.credits;
+
+    breach(&mut g, "rd");
+    let mut g = restore(&g);
+    assert_eq!(g.corp.discard.len(), 1);
+    assert_eq!(g.corp.discard[0].id, operation);
+    assert_eq!(g.runner.credits, credits);
+    assert_eq!(g.accessed_card(), Some(next));
+    assert!(g.actions().contains(&Action::Encounter(Choice::Trash(3))));
+    g.apply(Action::Encounter(Choice::Leave)).unwrap();
+    assert_eq!(g.corp.deck[0].uid, next);
+    assert!(g.run.is_none());
+}
+
+#[test]
 fn delayed_access_credits_fund_the_first_private_steal_after_restore() {
     let mut g = table();
     let print = id("power_to_the_people").unwrap();

@@ -2295,5 +2295,12 @@
     "changes": [
       "Before trashing a card from HQ for Hafrún, the Corp bot now checks which cards the Runner could use to break subroutines this run."
     ]
+  },
+  {
+    "id": "card-access-trash",
+    "title": "Card access",
+    "changes": [
+      "Runs no longer get stuck when one ability trashes the card you’re accessing before another requires you to trash it."
+    ]
   }
 ]

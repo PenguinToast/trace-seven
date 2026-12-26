@@ -88,6 +88,10 @@ remaining exceptions and tests for the next conversions.
 * On a paid trash, the ordinary trash effects resolve before the subsequent
   access-trash reactions. The [access continuation](rules/src/run/breach.rs)
   keeps the physical card and original audience through interruptions.
+  Recheck reactions that need an open access before ordering them and
+  before resolving queued instructions. If another ability already trashed
+  the card, the first-access opportunity is spent. Never apply the cost to
+  a later copy or cancel rewards earned by trashing the original.
   An immediate steal records the access even when it skips access triggers.
   Selecting a card set aside from R&D keeps R&D as the access origin for
   reactions, steal costs and the Runner's affordability hints.

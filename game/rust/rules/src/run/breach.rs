@@ -416,6 +416,19 @@ impl Game {
             .or_else(|| self.runner_state.aside.as_ref()?.current)
     }
 
+    /// These instructions act on the open access itself. A sibling can
+    /// close it before ordering or resolution. Compare the physical copy,
+    /// even if it has moved. Earned rewards (e.g. for trashing it) survive.
+    pub(crate) fn access_trigger_expired(&self, event: Event, subject: Option<Uid>) -> bool {
+        matches!(
+            event,
+            Event::FirstOperationAccess
+                | Event::FirstTrashableAccess
+                | Event::LeftTrashableCard
+                | Event::LeftRdCard
+        ) && subject.is_some_and(|uid| self.accessed_card() != Some(uid))
+    }
+
     /// Bind the exact accessed copy. A deferred placement always hides the
     /// face and retires the access handle, even if the run has already ended.
     pub(crate) fn bottom_accessed_rd(&mut self, defer_by: Option<Uid>) -> bool {

@@ -1233,6 +1233,9 @@ pub(crate) fn interrupt(g: &mut Game, pending: Pending) -> Result<()> {
 
 pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
     pending.retain(|e| {
+        if g.access_trigger_expired(e.event, e.target) {
+            return false;
+        }
         // Losing the encountered ice closes this window for every remaining
         // instruction, even when its own source is still available.
         if e.order_window() == Some(crate::OrderWindow::Encounter)
