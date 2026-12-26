@@ -75,8 +75,50 @@ fn fixed_site(g: &Game, source: Uid) -> Option<(&str, i16)> {
     Some((server, g.designated_install_tax(server)))
 }
 
+// Use the actual server choices for the card picker as well. An earlier
+// subroutine can change installation limits, costs or replacement options.
+fn install_sites<'a>(
+    g: &'a Game,
+    p: &'a Piece,
+    source: InstallFrom,
+    focus: Option<Uid>,
+) -> impl Iterator<Item = (std::borrow::Cow<'a, str>, i16)> {
+    use crate::corp::install::Destinations;
+    let other = matches!(
+        source,
+        InstallFrom::FreeOtherIce | InstallFrom::FreeProtectOther
+    );
+    let free = other
+        || matches!(
+            source,
+            InstallFrom::FreeFromHqOrArchives | InstallFrom::FreeIceFromArchives
+        );
+    let destinations = if other {
+        Destinations::Servers
+    } else {
+        Destinations::Any
+    };
+    let excluded = focus.filter(|_| other).and_then(|uid| {
+        // A borrowed row can originate from Archives, with no installed layer.
+        position(g, uid).map(|(server, _)| server).or_else(|| {
+            g.corp
+                .discard
+                .iter()
+                .any(|p| p.uid == uid)
+                .then_some("archives")
+        })
+    });
+    g.install_locations(p, destinations)
+        .filter_map(move |(site, price)| {
+            if Some(site.as_ref()) == excluded {
+                return None;
+            }
+            let cost = if free { 0 } else { price };
+            g.affordable_site(p.id, &site, cost).then_some((site, cost))
+        })
+}
+
 fn installable(g: &Game, source: InstallFrom, focus: Option<Uid>) -> impl Iterator<Item = &Piece> {
-    use crate::corp::install::fits;
     let hand = !matches!(
         source,
         InstallFrom::Archives | InstallFrom::FreeIceFromArchives
@@ -88,7 +130,6 @@ fn installable(g: &Game, source: InstallFrom, focus: Option<Uid>) -> impl Iterat
             | InstallFrom::FreeOtherIce
             | InstallFrom::FreeProtectOther
     );
-    let new_remote = g.can_create_remote();
     let fixed = focus
         .filter(|_| source == InstallFrom::FreeIceFromHq)
         .and_then(|uid| fixed_site(g, uid));
@@ -114,7 +155,7 @@ fn installable(g: &Game, source: InstallFrom, focus: Option<Uid>) -> impl Iterat
                         && g.affordable_site(p.id, site, price)
                 });
             }
-            (new_remote && fits(p, "new")) || g.servers.iter().any(|site| fits(p, &site.id))
+            install_sites(g, p, source, focus).next().is_some()
         })
 }
 
@@ -153,53 +194,25 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
             }
         }
         Window::Install => {
+            let start = out.len();
             out.extend(installable(g, r.install_source, r.focus).map(|p| Action::Select(p.uid)));
-            if r.install_source != InstallFrom::Archives {
+            // A saved mandatory prompt may predate the destination check.
+            // Let it finish only when no installation remains possible.
+            if r.install_source != InstallFrom::Archives || out.len() == start {
                 out.push(Action::Encounter(Choice::Decline));
             }
         }
         Window::InstallAt => {
             if let Some(p) = r.installing.and_then(|uid| g.piece(uid)) {
-                if matches!(
-                    r.install_source,
-                    InstallFrom::FreeFromHqOrArchives
-                        | InstallFrom::FreeIceFromArchives
-                        | InstallFrom::FreeOtherIce
-                        | InstallFrom::FreeProtectOther
-                ) {
-                    use crate::corp::install::Destinations;
-                    let destinations = match r.install_source {
-                        InstallFrom::FreeOtherIce | InstallFrom::FreeProtectOther => {
-                            Destinations::Servers
+                out.extend(
+                    install_sites(g, p, r.install_source, r.focus).map(|(server, cost)| {
+                        Action::Install {
+                            uid: p.uid,
+                            server: Some(server.into_owned()),
+                            cost,
                         }
-                        _ => Destinations::Any,
-                    };
-                    let excluded = (destinations == Destinations::Servers)
-                        .then(|| {
-                            let source = r.focus?;
-                            position(g, source).map(|(server, _)| server).or_else(|| {
-                                // A borrowed subroutine can originate from an
-                                // archived copy, with no installed ice position.
-                                g.corp
-                                    .discard
-                                    .iter()
-                                    .any(|p| p.uid == source)
-                                    .then_some("archives")
-                            })
-                        })
-                        .flatten();
-                    out.extend(
-                        g.install_locations(p, destinations)
-                            .filter(|(server, _)| Some(server.as_ref()) != excluded)
-                            .map(|(server, _)| Action::Install {
-                                uid: p.uid,
-                                server: Some(server.into_owned()),
-                                cost: 0,
-                            }),
-                    );
-                } else {
-                    g.install_options(p, out);
-                }
+                    }),
+                );
             }
         }
         _ => {}

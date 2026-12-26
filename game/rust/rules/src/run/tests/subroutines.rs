@@ -885,6 +885,87 @@ fn resolving_a_repeated_card_owned_row_keeps_the_correct_ordinal_after_recovery(
 }
 
 #[test]
+fn consecutive_install_rows_only_offer_cards_with_a_legal_destination() {
+    let mut g = table();
+    install(&mut g, "architect");
+    g.runner.hand[0].id = id("unscheduled_maintenance").unwrap();
+    let play = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Play { uid, .. } if *uid == g.runner.hand[0].uid))
+        .unwrap();
+    g.apply(play).unwrap();
+    while g.actions().contains(&Continue) {
+        g.apply(Continue).unwrap();
+    }
+    g.corp.deck[0].id = id("ice_wall").unwrap();
+    let first = g.corp.deck[0].uid;
+    g.corp.hand[0].id = id("tollbooth").unwrap();
+    let blocked = g.corp.hand[0].uid;
+    let mut asset = g.corp.hand.pop().unwrap();
+    asset.id = id("pad_campaign").unwrap();
+    let allowed = asset.uid;
+    g.corp.discard.push(asset);
+    g.apply(Action::Run("hq".into())).unwrap();
+    while g.actions().contains(&Continue) {
+        g.apply(Continue).unwrap();
+    }
+    g.apply(Action::Select(first)).unwrap();
+    g.apply(Action::Install {
+        uid: first,
+        server: Some("new".into()),
+        cost: 0,
+    })
+    .unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Install);
+    let mut decline = restore(&g);
+    assert!(!decline.actions().contains(&Action::Select(blocked)));
+    assert_eq!(
+        decline.actions(),
+        [Action::Select(allowed), Encounter(Choice::Decline)]
+    );
+    decline.apply(Encounter(Choice::Decline)).unwrap();
+    assert_eq!(active(&decline).unwrap().phase, Window::Movement);
+    assert!(decline.corp.discard.iter().any(|p| p.uid == allowed));
+    g.apply(Action::Select(allowed)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Install {
+        uid: allowed,
+        server: Some("new".into()),
+        cost: 0,
+    })
+    .unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    assert_eq!(g.server("remote2").unwrap().root[0].uid, allowed);
+}
+
+#[test]
+fn mandatory_archives_install_skips_an_empty_selection_and_recovers_old_prompts() {
+    let mut g = table();
+    install(&mut g, "crick");
+    let mut card = g.corp.hand.pop().unwrap();
+    card.id = id("ice_wall").unwrap();
+    let uid = card.uid;
+    g.corp.discard.push(card);
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let mut blocked = restore(&g);
+    current(&mut blocked).unwrap().no_install = true;
+    pass(&mut blocked, Window::Movement);
+    assert!(blocked.corp.discard.iter().any(|p| p.uid == uid));
+
+    pass(&mut g, Window::Install);
+    assert_eq!(g.actions(), [Action::Select(uid)]);
+    // An earlier build could stop here even while installation was prohibited.
+    current(&mut g).unwrap().no_install = true;
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Encounter(Choice::Decline)]);
+    g.apply(Encounter(Choice::Decline)).unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    assert!(g.corp.discard.iter().any(|p| p.uid == uid));
+}
+
+#[test]
 fn free_install_from_archives_preserves_the_discount_until_server_selection() {
     let mut g = table();
     install(&mut g, "drafter");

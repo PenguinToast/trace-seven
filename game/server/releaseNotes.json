@@ -2281,5 +2281,12 @@
     "changes": [
       "After the game reconnects automatically, your connection is less likely to drop again between moves."
     ]
+  },
+  {
+    "id": "ice-subroutine-installs",
+    "title": "Installing with subroutines",
+    "changes": [
+      "When an ice subroutine lets the Corp install a card, the game now offers only cards the Corp can legally install and pay for."
+    ]
   }
 ]

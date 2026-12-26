@@ -251,6 +251,35 @@ fn mandatory_install_charges_leave_the_whole_allowance_for_rez() {
 }
 
 #[test]
+fn a_paid_subroutine_checks_the_only_legal_server_before_offering_an_upgrade() {
+    for credits in [0, 1] {
+        let mut g = taxed("hq");
+        install(&mut g, "scatter_field");
+        let hq = incoming(&mut g, "panic_button");
+        g.corp.hand[1].id = id("bamboo_dome").unwrap();
+        let rd = g.corp.hand[1].uid;
+        g.corp.credits = credits;
+        g.active = crate::Side::Runner;
+        g.side = g.active;
+        g.apply(Action::Run("hq".into())).unwrap();
+        for _ in 0..32 {
+            if !g.actions().contains(&Action::Continue) {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        let mut g = restore(&g);
+        assert_eq!(g.actions().contains(&Action::Select(hq)), credits == 1);
+        assert!(g.actions().contains(&Action::Select(rd)));
+        let (uid, site) = if credits == 0 { (rd, "rd") } else { (hq, "hq") };
+        g.apply(Action::Select(uid)).unwrap();
+        g.apply(at(&g, uid, site).unwrap()).unwrap();
+        assert_eq!(g.server(site).unwrap().root[0].uid, uid);
+        assert_eq!(g.corp.credits, 0);
+    }
+}
+
+#[test]
 fn a_waived_install_during_a_run_pays_the_server_charge_but_ignoring_all_costs_does_not() {
     for budget in [0, 1] {
         let mut g = taxed("rd");

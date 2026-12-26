@@ -501,6 +501,13 @@ For a series of Corp installs, validate the remaining picks and selected
 copies against the [card's instructions](cards/src/orders.rs). Keep an
 already chosen count even when a later effect changes credits or points.
 
+For [ice subroutines that install cards](rules/src/run/targets.rs), use
+the same destination quotes for choosing a card and choosing its server.
+Recompute them after each row. An earlier install can exhaust a turn limit,
+and a tax on the only legal server can make a card unaffordable. Skip a
+row with no legal installs. An older mandatory prompt can continue without
+installing only if every target has become unavailable.
+
 Each decision can suspend more work, for example when one subroutine
 copies another. The [effect resolver](rules/src/effects.rs) limits automatic
 steps between returns to earlier callers. Only reaching a new minimum stack
