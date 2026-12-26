@@ -38,11 +38,27 @@ jobs:
     outputs:
       artifact: ${{ steps.inventory.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
+      # Git can wait five minutes for a stalled TLS handshake. Give a
+      # fresh connection a chance before it consumes the job's budget.
+      - &checkout-tools
+        name: Check out deployment tools
+        id: sources
+        uses: &checkout-action actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &deployment-tools
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: /game/deploy/
+      - &retry-tools
+        name: Retry deployment tools checkout
+        if: steps.sources.outcome == 'failure'
+        uses: *checkout-action
+        timeout-minutes: 3
+        with: *deployment-tools
+      - &verify-checkout
+        name: Verify checked-out commit
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: List public fingerprints for the build runner
         env:
           TRACE7_STATIC_ACCESS_KEY_ID: ${{ secrets.TRACE7_STATIC_ACCESS_KEY_ID }}
@@ -74,11 +90,9 @@ jobs:
       digest: ${{ steps.publish.outputs.digest }}
       media_artifact: ${{ steps.media-handoff.outputs.artifact-id }}
     steps:
-      # A stuck TLS handshake can consume minutes before Git's fetch
-      # retries start. Bound the first attempt and retry the same checkout.
       - name: Check out release sources
         id: sources
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: *checkout-action
         timeout-minutes: 1
         continue-on-error: true
         with: &release-sources
@@ -90,16 +104,16 @@ jobs:
             /game/
       - name: Retry release checkout
         if: steps.sources.outcome == 'failure'
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: *checkout-action
         timeout-minutes: 3
         with: *release-sources
+      - *verify-checkout
 
       - name: Check append-only release notes
         env:
           GH_RELEASE_SOURCE_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -B game/deploy/check_release_notes.py
 
       - name: Restore and verify pinned source assets
@@ -337,14 +351,24 @@ jobs:
       TRACE7_GITLAB_IMAGE_REPOSITORY: ${{ vars.TRACE7_GITLAB_IMAGE_REPOSITORY }}
       RELEASE_DIGEST: ${{ needs.release.outputs.digest }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
+      - name: Check out deployment sources
+        id: sources
+        uses: *checkout-action
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &deployment-sources
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /game/deploy/
             /game/assets.lock.json
             /game/public/
+      - name: Retry deployment checkout
+        if: steps.sources.outcome == 'failure'
+        uses: *checkout-action
+        timeout-minutes: 3
+        with: *deployment-sources
+      - *verify-checkout
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
         with:
           registry: ghcr.io
@@ -429,11 +453,9 @@ jobs:
     outputs:
       outcome: ${{ steps.confirm.outputs.outcome }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: /game/deploy/
+      - *checkout-tools
+      - *retry-tools
+      - *verify-checkout
       - name: Confirm the deployed image and save its recovery receipt
         id: confirm
         env:
@@ -496,11 +518,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: /game/deploy/
+      - *checkout-tools
+      - *retry-tools
+      - *verify-checkout
       - name: Pin verified live and rollback releases in GitLab
         env:
           RELEASE_DIGEST: ${{ needs.release.outputs.digest }}

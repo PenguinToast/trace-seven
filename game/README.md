@@ -431,10 +431,11 @@ The protected `pin-release` job runs alongside media retention. It checks the au
 
 ### Building and running the production image
 
-Each build job gets a fresh sparse checkout and Docker daemon. The release
-job allows one minute for checkout, then retries once with a three-minute
-limit if the first attempt fails or stalls. It checks the resulting commit
-against the workflow SHA before running repository code. CI fetches the
+Each production job that needs repository files allows one minute for
+its sparse checkout. If the connection stalls or the checkout fails, it
+retries once with the same paths and a three-minute limit. Each job checks
+the commit against the workflow SHA before running repository code. The
+release job uses a fresh Docker daemon. CI fetches the
 commit history and explicitly requests each historical version of the
 release notes by its Git object ID. This keeps the append-only check
 independent of which files the checkout already has.
