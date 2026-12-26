@@ -1,6 +1,6 @@
 //! Negative and partial branches of the Corp's agenda instructions.
 use super::super::{
-    identity::{amount, discard},
+    identity::{amount, discard, identity},
     roots::{edit, site},
 };
 use super::*;
@@ -757,6 +757,75 @@ fn standoff_pays_for_a_runner_decline_only() {
         assert!(installed(&b, grid));
         assert_eq!(b.game.corp.credits, if runner_declines { 35 } else { 30 });
         assert_eq!(b.game.corp.hand.len(), usize::from(runner_declines));
+    }
+}
+
+#[test]
+fn standoff_cancels_a_lone_spoilers_reaction_before_it_can_trash_from_rd() {
+    let mut b = board();
+    let observer = install(&mut b, "spoilers", "");
+    install(&mut b, "ice_wall", "hq");
+    let top = b.game.corp.deck[0].uid;
+    score(&mut b, "standoff", 0);
+    exact(&mut b, Action::Select(observer));
+    refuse(&mut b);
+    assert!(has(&b.game.runner.discard, observer));
+    assert_eq!(b.game.corp.deck[0].uid, top);
+}
+
+#[test]
+fn standoff_only_scores_the_fan_site_still_installed_after_the_trash() {
+    // Keep a second target for the Runner's last decision. With Corroder,
+    // Fan Site is the only pending Runner reaction to the score.
+    for (remove, other, expanded) in [
+        (true, "corroder", false),
+        (false, "corroder", false),
+        (true, "fan_site", false),
+        (true, "corroder", true),
+    ] {
+        let mut b = board();
+        if remove {
+            identity(&mut b, "skorpios_defense_systems_persuasive_power");
+        }
+        let fan = install(&mut b, "fan_site", "");
+        let kept = install(&mut b, other, "");
+        let wall = install(&mut b, "ice_wall", "hq");
+        let agenda = score(&mut b, "standoff", 0);
+        if expanded {
+            // A game saved by the previous server during Standoff already
+            // has the single score observer's callback on the stack.
+            use crate::effects::Task;
+            let pending = b.game.queue.iter_mut().find(|t| {
+                matches!(t, Task::RunnerTriggers(group) if group.len() == 1 && group[0].source == fan)
+            }).unwrap();
+            *pending = Task::Apply {
+                owner: Runner,
+                source: fan,
+                subject: Some(agenda),
+                event: Some(Event::Scored),
+                sibling: None,
+                effect: crate::Effect::Resolve(Event::Scored),
+            };
+        }
+        exact(&mut b, Action::Select(fan));
+        if remove {
+            exact(&mut b, Action::Select(fan));
+        }
+        exact(&mut b, Action::Select(wall));
+        assert_eq!(b.game.side, Runner);
+        refuse(&mut b);
+
+        assert!(has(&b.game.corp.discard, wall));
+        assert_eq!(b.game.corp.credits, 35);
+        assert_eq!(has(&b.game.runner.removed, fan), remove);
+        assert_eq!(has(&b.game.runner.discard, fan), !remove);
+        assert_eq!(b.game.runner.points, 0);
+        if other == "fan_site" {
+            assert_eq!(ids(&b.game.runner.scored), [kept]);
+        } else {
+            assert!(b.game.runner.scored.is_empty());
+            assert!(installed(&b, kept));
+        }
     }
 }
 

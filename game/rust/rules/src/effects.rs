@@ -1946,6 +1946,17 @@ impl Game {
                             self.begin_turn(next)?;
                         }
                     }
+                    // Older saves can already contain the expanded callback
+                    // of a lone Runner score observer. Validate its source
+                    // before entering it, never midway through a sequence
+                    // that may legitimately trash itself as its first step.
+                    Task::Apply {
+                        owner: Runner,
+                        source,
+                        event: Some(Event::Scored),
+                        effect: Effect::Resolve(Event::Scored),
+                        ..
+                    } if !runner::active(self).any(|p| p.uid == source) => {}
                     Task::Apply {
                         subject: Some(target),
                         effect: Effect::AdvanceSubject(count),

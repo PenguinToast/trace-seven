@@ -81,6 +81,9 @@ remaining exceptions and tests for the next conversions.
   A question inside a trigger keeps its own focus while the remaining
   triggers wait. Observers of a paid trash retain the identity of the copy
   used as payment. The public offer only identifies a visible subject.
+  Even one Runner reaction to a score waits for the Corp's reactions.
+  Check the original copy in its required zone before starting the ability.
+  An ability that trashes itself can still finish its remaining instructions.
 * A [Corp search](rules/src/corp_extra/selection.rs) uses the card's
   eligibility check for both the menu and the decision to open it. An empty
   stage advances to the next search without a prompt. The last stage

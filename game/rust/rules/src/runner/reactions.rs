@@ -1207,11 +1207,12 @@ fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint)
     }
     match pending.as_slice() {
         [] => Ok(()),
-        // Uniqueness, console conflicts and hosted losses resolve after
-        // matching. Keep even one trigger pending across that checkpoint
-        // so it receives the same source check as simultaneous triggers.
+        // Keep even a single trigger pending if a checkpoint or the Corp's
+        // reactions can intervene before it resolves. In particular, an
+        // agenda can move an installed or heap observer during scoring.
         [t] if !matches!(checkpoint, Checkpoint::InstallConflicts)
             && g.runner_state.heap_targets.is_empty()
+            && t.order_window() != Some(crate::OrderWindow::Score)
             && (t.event != Event::RootRezzed || g.active == Runner) =>
         {
             t.resolve(g)

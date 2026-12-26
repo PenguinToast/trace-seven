@@ -2423,5 +2423,12 @@
     "changes": [
       "When stealing an agenda costs both clicks and credits, you can now pay both before spending a click makes you lose your remaining credits."
     ]
+  },
+  {
+    "id": "agenda-score-reactions",
+    "title": "Scoring agendas",
+    "changes": [
+      "When the Corp scores an agenda, a Runner card trashed by an earlier ability no longer reacts as if it were still installed."
+    ]
   }
 ]
