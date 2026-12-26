@@ -247,7 +247,12 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
         e.currentTarget.style.visibility = ''
       }}>
       {heading !== false && <strong>{icon && <Icon name={icon} />}{heading ?? caption}</strong>}
-      <span id={id + '-help'}>{typeof help === 'string' ? t(catalogKey(help)) : help}</span>
+      {/* A tool can wrap text even in a closed tooltip. When the control
+          switches between rich and plain help (e.g. Rewind and Undo),
+          replace the content element without disturbing the open popover. */}
+      <span key={typeof help === 'string' ? 'plain' : 'rich'} id={id + '-help'}>
+        {typeof help === 'string' ? t(catalogKey(help)) : help}
+      </span>
     </span>
   </>
 }

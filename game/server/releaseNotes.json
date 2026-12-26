@@ -2380,5 +2380,12 @@
     "changes": [
       "If accessing a card interrupts an ice encounter, the next piece of ice no longer copies extra subroutines from the first and stalls the run."
     ]
+  },
+  {
+    "id": "board-recovery",
+    "title": "Board recovery",
+    "changes": [
+      "If a browser tool moves text during play, the game can now restore the board without reloading the page or repeating your move."
+    ]
   }
 ]

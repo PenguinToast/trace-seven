@@ -4,6 +4,7 @@ import { Unavailable } from '../cards/Unavailable.tsx'
 import { memo, useContext, useEffect, useInsertionEffect, useLayoutEffect, type CSSProperties } from 'react'
 import { prepareRunTrails } from './trailCanvas.ts'
 import { useLanguage } from '../i18n/language.tsx'
+import { DomRecovery } from '../DomRecovery.tsx'
 import { bindMotionText } from './motionText.ts'
 import { sides } from '../../protocol.ts'
 import { Sleeve } from '../cards/Sleeve.tsx'
@@ -27,7 +28,7 @@ import { useTableShortcuts } from './useTableShortcuts.ts'
 import { TableTip } from './TableTip.tsx'
 import { useGameTip } from './useGameTip.ts'
 import { ShortcutDialog } from './Shortcuts.tsx'
-import { useTableControls, type TableProps } from './useTableControls.ts'
+import { useTableControls, useTableRequests, type TableProps } from './useTableControls.ts'
 import { useTapGuard } from './useTapGuard.ts'
 import { useShallowStable } from './useTableEvents.ts'
 import './guide.css'
@@ -38,11 +39,15 @@ const Seats = memo(Players)
 const Mat = memo(Arena)
 
 export function Table(match: TableProps) {
-  const table = <TableView {...match} />
+  const { t } = useLanguage()
+  const requests = useTableRequests()
+  const table = <DomRecovery retry={t('Try again')}>
+    <TableView match={match} requests={requests} />
+  </DomRecovery>
   return useContext(TablePreferences) ? table : <TablePreferencesProvider>{table}</TablePreferencesProvider>
 }
 
-function TableView(match: TableProps) {
+function TableView({ match, requests }: { match: TableProps; requests: ReturnType<typeof useTableRequests> }) {
   const {
     snap: { brief: b },
     review,
@@ -52,7 +57,7 @@ function TableView(match: TableProps) {
   useInsertionEffect(() => bindMotionText(language), [language])
   const { t } = language
   const art = useCardArt()
-  const controls = useTableControls(match)
+  const controls = useTableControls(match, requests)
   const keyboard = useTableShortcuts(match, controls)
   const { tip: gameTip, pendingHand } = useGameTip(match, controls, keyboard)
   const { keyboardMove, motion, covered, decision, board } = controls

@@ -248,6 +248,16 @@ Overlapping the HQ lift and turn brought the Steady reveal to the same 189 ms as
 
 Holding an emulated touch through the turn in Chromium could release onto a newly visible choice. The [tap guard](ui/table/useTapGuard.ts) now remembers that the press began before the reveal. On all 80 profiles, an early press over Trash spent nothing and a fresh tap worked. Three Chromium tablets used the duplicate-card scenario to keep the answer hidden until the press began. WebKit touch emulation covered short taps only.
 
+### Browser edits during a move · December 26, 2026
+
+On build 345, wrapping text in a closed Rewind tooltip before keeping the starting hand left a blank board. The server had accepted the move. A local game with the same lesson and opponent pace reproduced all five stack locations. The trace cannot identify which tool, if any, moved the original text.
+
+The [board walkthrough](tests/audit/boardRecovery.mjs) checks two different outcomes. Switching from rich help to plain text replaces only the help content. The button still points to the same description and the board stays mounted. If an entire decision moves out of reach, [DOM recovery](ui/DomRecovery.tsx) rebuilds the board from the current snapshot. The outstanding command and queued presses belong to the match. A second failure within five seconds offers **Try again**. A repair can dismiss a local selection or dialog.
+
+Run `./postgres run node --experimental-strip-types --test tests/audit/boardRecovery.mjs` with the local Rust server built. The first check holds back the opponent's next board so the 20 ms test delay cannot skip the Undo state. The second uses two seats and delays receipts while updating the board. Only a matching receipt can release a buffered credit press.
+
+The lesson, two-seat recovery and Home walkthroughs each passed all 80 emulated layouts with a local Rust server, including short landscape phones, every Duo size and both mixed inputs. In Chromium and WebKit a separate check wrapped all board text during the lesson. The move completed once on one socket with no error and the saved board reopened. Moving the whole decision panel triggered a reported repair and the board stayed playable. These checks simulated page edits. We did not test physical devices, browser extensions or screen readers.
+
 ### Home screen updates · December 25, 2026
 
 On build 318, wrapping the score text before switching the resume button from a solo game to a multiplayer game left a blank page. The first five stack locations matched one production trace. Both traces pointed to React inserting a node. They could not identify what had moved the original node.

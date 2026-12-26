@@ -9,13 +9,13 @@ register('./tsx.mjs', import.meta.url)
 Object.assign(globalThis, { CARD_EMPHASIS: {} })
 const { MotionPreferences } = await import('../../ui/motionPreferences.tsx')
 const { TablePreferencesProvider } = await import('../../ui/table/TablePreferences.tsx')
-const { useTableControls } = await import('../../ui/table/useTableControls.ts')
+const { useTableControls, useTableRequests } = await import('../../ui/table/useTableControls.ts')
 const { useTableShortcuts } = await import('../../ui/table/useTableShortcuts.ts')
 const { useChangeFeedback } = await import('../../ui/table/ChangeFeedback.tsx')
 const { DecisionPanel } = await import('../../ui/table/DecisionPanel.tsx')
 
 function Panel({ match, select }: { match: TableProps; select?: number | string }) {
-  const controls = useTableControls(match)
+  const controls = useTableControls(match, useTableRequests())
   const keyboard = useTableShortcuts(match, controls)
   const changes = useChangeFeedback(match, controls)
   // Enter the same local state as selecting a hand card or numbered row.

@@ -42,6 +42,14 @@ import { canBuffer, canInspectAfter, nextInspection, nextRepeat, repeatLimit } f
 
 type Pending = { request: { decision: string }; play?: { from: Snapshot; action: Action; repeat: boolean }; accepted?: boolean }
 
+// The match owns the outstanding receipt and buffered presses. Only the
+// elements and their event handlers should be replaced on a DOM repair.
+export function useTableRequests() {
+  const [pending, setPending] = useState<Pending>()
+  const queued = useRef(0)
+  return { pending, setPending, queued }
+}
+
 // Only the starting-position editor supplies write bindings. Preview and
 // recording use the usual seat projection and inspection/choice controls.
 type PositionEditor = {
@@ -76,7 +84,10 @@ export type TableProps = {
 
 // Keep one selection, command guard and lesson filter across the board,
 // action list and discard dialogs. All three act on the same snapshot.
-export function useTableControls({ editor, puzzle, snap, waiting, command, review, result, learnTip, seenTips, opponentPace }: TableProps) {
+export function useTableControls(
+  { editor, puzzle, snap, waiting, command, review, result, learnTip, seenTips, opponentPace }: TableProps,
+  { pending, setPending, queued }: ReturnType<typeof useTableRequests>,
+) {
   const { view, brief: b } = snap
   const side = view.side
   // A reconnect can replace the legal choices at this revision. A partial
@@ -102,9 +113,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const [selected, setSelected] = useState<Face>(),
     [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; score?: Side; detail?: Face; standalone?: boolean; links?: string }>()
   const [more, setMore] = useState(false),
-    [popup, open] = useState(''),
-    [pending, setPending] = useState<Pending>()
-  const queued = useRef(0)
+    [popup, open] = useState('')
   const [advice, setAdvice] = useState<ReturnType<typeof recommend>>()
   const [hintStatus, setHintStatus] = useState<'loading' | 'failed'>()
   const [drag, setDrag] = useState('')
@@ -185,10 +194,11 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const busy = sameDecision || (!!repeatOffer && (!pending?.accepted || queued.current > 0))
   // A disconnect can invalidate a queued repeat before the move receipt
   // arrives. Keep its request until we get a new decision or a rejection.
-  if (pending && !repeatOffer && !followedCard) {
-    if (!sameDecision) setPending(undefined)
-    else if (pending.play) setPending({ request: pending.request })
-  }
+  useLayoutEffect(() => {
+    if (!pending || repeatOffer || followedCard || (sameDecision && !pending.play)) return
+    // A receipt may already have updated the request since this render.
+    setPending(current => current !== pending ? current : sameDecision ? { request: pending.request } : undefined)
+  }, [pending, repeatOffer, followedCard, sameDecision, setPending])
   // An install picker can request review for just this decision.
   const [editDecision, setEditDecision] = useState<string>()
   const editInstall = editDecision === decisionId
