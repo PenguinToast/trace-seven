@@ -89,17 +89,30 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 The production browser lost the board when a queued effect arrived without
 its caption, both on a live update and on reopening. With the repaired Rust
-projection, the original and updated Chromium bundles accepted the same
-saved board in both cases. Only the queued caption changed. The updated
-bundle also accepted the older null caption. The 22 native priority tests
-checked labels across a save and reopen, seat privacy and interrupted
-answers. Eleven browser message and card menu tests passed.
+projection, the original and updated Chromium bundles accepted both
+affected saves on live updates and on reopen. Only the queued caption
+changed in the compared snapshots. The updated bundle also accepted the
+older null caption. The 22 native priority tests checked labels across a
+save and reopen, seat privacy and interrupted answers. Eleven browser
+message and card menu tests passed.
 
-The synthetic French walkthrough covers ordinary and missing captions,
-interruption, reopening and the opposing seat. Chromium and WebKit both
-reproduced the original crash. The first responsive run had local browser
-timeouts, including before the first board arrived. The affected layouts
-need verification with longer input deadlines. These are emulated devices.
+Chromium and WebKit both reproduced the original crash. After the fix,
+all 320 synthetic French cases passed across 45 Chromium and 35 WebKit
+profiles, including short landscape phones and every Duo layout. They
+covered ordinary and missing captions, interruption, reopening and the
+opposing seat. Seven English checks with the answer field omitted also
+passed. The first French run had 61 local timeouts and one WebKit crash
+before its socket opened. All 62 passed on targeted reruns. The layouts
+used emulated devices and mock sockets.
+
+A separate local experiment passed compact Rust test boards through
+`decodeLiveFrame` as live updates and watch replies. React rendered the
+selected caption before and after restoring the checkpoint. The opponent
+and public observer saw no answer. A strict check rejected missing answers
+even when the browser could display a fallback for older snapshots.
+For Pinhole Threading, both seats decoded the payment. Reintroducing a
+play reference on a title-only cause failed the log reader and the
+independent payment event check. This experiment ran outside CI.
 
 Ob’s install during a run failed when a mandatory additional rez cost
 could not be paid. Replaying the original 680 choices kept the same
