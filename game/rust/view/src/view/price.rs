@@ -103,6 +103,6 @@ pub fn approach_hint(g: &Game, seat: Side, menu: &[Action]) -> Option<Value> {
         return None;
     }
     let quote = g.rez_quote(ice)?;
-    let minimum = g.rez_minimum(ice.id, quote.paid).ok()?;
+    let minimum = g.rez_minimum_for(ice, quote.paid).ok()?;
     rez_shortfall(g, ice, &quote, minimum)
 }

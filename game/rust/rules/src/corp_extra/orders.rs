@@ -1278,7 +1278,7 @@ pub(super) fn apply(
                 && !p.rezzed
                 && g.rez_restriction(p.id).is_none()
             {
-                return g.rez(uid, 0);
+                return g.rez_free(uid);
             }
         }
         (PlayTopOperations(count), None) => return top::begin(g, source, count),

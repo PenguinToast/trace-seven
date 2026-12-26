@@ -262,13 +262,25 @@ impl Game {
         self.rez_method(self.piece(source).ok_or("Missing rez target")?.id)
     }
 
-    /// Menus quote the full credit price, including for an affordable
-    /// alternative. Do not reveal which agenda the player might choose.
+    /// Check the printed method alone. Installed cards also have to cover
+    /// any mandatory payments specific to that copy (see rez_minimum_for).
     pub fn rez_minimum(&self, print: PrintId, cost: i16) -> Result<i16> {
         Ok(match self.rez_method(print)?.0 {
             Method::Discount(discount) => discount.price(cost),
             _ => cost,
         })
+    }
+
+    /// A forfeit reduces or replaces the rez cost, never additional fees.
+    /// Calculate this before forfeiting or spending any credits, since the
+    /// fee can depend on both the card's live subroutines and the Corp's pool.
+    pub fn rez_minimum_for(&self, card: &Piece, cost: i16) -> Result<i16> {
+        let reduced = self.rez_minimum(card.id, cost)?;
+        if reduced == cost || card.id.card().kind != Kind::Ice {
+            return Ok(reduced);
+        }
+        let (_, additional) = self.ice_rez_tax_with(card, |_, _| {});
+        Ok(reduced.max(crate::bounded_stat(additional).min(cost)))
     }
 
     pub(crate) fn install_locked(&self, uid: Uid) -> bool {
@@ -416,14 +428,15 @@ impl Game {
     }
 
     pub(crate) fn settle_rez(&mut self, source: Uid, cost: i16, payment: Action) -> Result<()> {
-        if let Method::Discount(discount) = self.rez_method_for(source)?.0 {
+        if let Method::Discount(_) = self.rez_method_for(source)?.0 {
             return match payment {
                 Action::Select(agenda)
                     if self.corp.forfeitable_agendas().any(|p| p.uid == agenda) =>
                 {
                     // An exchange resolves its reactions before charging
                     // the reduced quote. Preserve it even if a rebate leaves.
-                    let paid = discount.price(cost);
+                    let card = self.piece(source).ok_or("Missing rez target")?;
+                    let paid = self.rez_minimum_for(card, cost)?;
                     let mut quote = RezPrice::capture(self, source, cost);
                     quote.extra.push(crate::AdditionalRez::ForfeitDiscount {
                         agenda: self.piece(agenda).ok_or("Missing forfeited agenda")?.id,

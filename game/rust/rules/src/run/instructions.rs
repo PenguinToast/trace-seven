@@ -289,7 +289,7 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Re
                 && let Some(uid) = restore_ice(g).map(|p| p.uid)
                 && g.free_rez_targets().any(|u| u == uid)
             {
-                g.rez(uid, 0)?;
+                g.rez_free(uid)?;
             }
             Ok(())
         }

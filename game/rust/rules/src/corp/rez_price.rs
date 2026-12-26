@@ -175,7 +175,7 @@ impl Game {
             return None;
         }
         let reduced = self.rez_price_before_funding(ice, discount)?;
-        self.rez_minimum(ice.id, reduced).ok()?;
+        self.rez_minimum_for(ice, reduced).ok()?;
         // Price the first purchase from the pool. Existing restricted
         // credits are available for the ice once, not once per purchase.
         let prior = self.rez_accounts(ice.uid);

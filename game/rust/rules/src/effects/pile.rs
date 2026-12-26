@@ -779,7 +779,7 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
             CreateEvents => Err("Expected a new print"),
             InstallProgramFree(host) => runner::install_on_source(g, host, uid),
             CorpDerez => g.derez(uid),
-            CorpRez => g.rez(uid, 0),
+            CorpRez => g.rez_free(uid),
             ReturnInstalled(_) => g.return_to_hand(uid).map(|_| ()),
             RetrieveHosted(_) => {
                 g.return_held(uid)?;

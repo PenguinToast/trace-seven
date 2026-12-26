@@ -3811,9 +3811,9 @@ impl Game {
             (Effect::OptionalVirus(n), Action::Answer(true)) => {
                 self.instruction(owner, source, Effect::AddVirus(n), None)?
             }
-            (Effect::OptionalRezIce, Action::Select(uid)) => self.rez(uid, 0)?,
+            (Effect::OptionalRezIce, Action::Select(uid)) => self.rez_free(uid)?,
             (Effect::RezFree, Action::Select(uid)) if self.free_rez_targets().any(|u| u == uid) => {
-                self.rez(uid, 0)?
+                self.rez_free(uid)?
             }
             (Effect::SelectRezIce(limit) | Effect::RequireRezIce(limit), action) => {
                 self.select_rez_ice(owner, source, limit, effect, action)?;

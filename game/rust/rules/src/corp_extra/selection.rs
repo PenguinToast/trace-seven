@@ -1667,7 +1667,7 @@ pub(crate) fn apply(
             // A rez can open several nested choices and even derez the ice.
             // Re-read its actual rows only when all of those have settled.
             g.effects(Corp, uid, &[rule(OptionalFireIce)])?;
-            g.rez(uid, 0)
+            g.rez_free(uid)
         }
         (ChooseFiringIce, Some(Select(uid))) => apply(g, uid, None, FireIce),
         (RevealArchivedIce, Some(Select(uid))) => {

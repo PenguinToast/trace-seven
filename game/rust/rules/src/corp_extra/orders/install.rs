@@ -298,21 +298,11 @@ pub(super) fn rez(g: &mut Game, target: Uid, allowance: i16, answer: Option<bool
     let Some(p) = installed(g).find(|p| p.uid == target && !p.rezzed) else {
         return Ok(());
     };
-    let id = p.id;
     if answer.is_none() && g.additional_rez_cost(target) {
         return ask(g, target, ConfirmAdditionalRez(allowance));
     }
-    let price = if id.card().kind == Kind::Ice {
-        g.ice_rez_cost(p)
-    } else {
-        g.root_rez_cost(p)
-    };
     if answer != Some(false)
-        && id.card().kind != Kind::Agenda
-        && let Some(base) = price
-        && let cost = (base - allowance).max(0)
-        && g.rez_minimum(id, cost)
-            .is_ok_and(|minimum| minimum <= g.rez_funds(target))
+        && let Some(cost) = g.discounted_rez_cost(p, allowance)
     {
         g.begin_rez(target, cost)
     } else {
@@ -457,7 +447,7 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
             if p.id.card().kind == Kind::Agenda || g.rez_restriction(p.id).is_some() {
                 g.reveal_if_unrezzed(crate::Source::from(p));
             } else {
-                g.rez(target, 0)?
+                g.rez_free(target)?
             }
         }
         Some(Benefit::OfferTagForAdvancement) if g.can_pay_tags(1) => {

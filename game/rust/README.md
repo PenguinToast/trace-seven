@@ -542,7 +542,12 @@ filter targets with `discounted_rez_cost` and pass the quoted price to
 chooses the payment before revealing the card, even when the credit price
 falls to zero and a printed additional cost remains. Record the granting
 effect's reduction separately from any subsequent forfeiture on the same
-receipt. Only a full cost waiver skips the payment choice.
+receipt. Carry the unused part of a split install discount into this same
+quote. Use `rez_minimum_for` with the installed copy so a forfeit never
+pays for mandatory extra credits such as the fee per live subroutine.
+Use `rez_free` for a full waiver. It checks whether the card can
+be rezzed, skips payment and attributes the full printed price to the
+grant without applying taxes or discounts.
 
 When an [install effect](rules/src/corp_extra/orders/install.rs)
 waives only credits, check the remaining costs after installation. If HQ

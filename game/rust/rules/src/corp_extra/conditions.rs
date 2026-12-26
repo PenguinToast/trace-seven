@@ -96,7 +96,7 @@ pub(super) fn apply(
                 // Reactions to the free rez finish before the condition
                 // attaches. A trashed or derezzed target leaves no host.
                 g.effects(Corp, source, &[Effect::Corp(AttachAfterRez(uid))])?;
-                g.rez(uid, 0)
+                g.rez_free(uid)
             } else {
                 if matches!(host, Host::FacedownAgenda) {
                     let target = g.piece_mut(uid).ok_or("Missing agenda")?;

@@ -414,7 +414,7 @@ impl<'a> Seat<'a> {
         let Some(target) = target else { return };
         let quote = self.game.rez_quote(target);
         let price = quote.as_ref().map(|q| q.paid);
-        let minimum = price.map(|n| self.game.rez_minimum(id, n));
+        let minimum = price.map(|n| self.game.rez_minimum_for(target, n));
         let reason = if ice && !approach {
             msg("Only when the Runner approaches this ice.")
         } else if !matches!(

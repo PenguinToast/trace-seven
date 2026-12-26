@@ -597,7 +597,7 @@ pub(crate) fn lease_inward(g: &mut Game, source: Uid, target: Uid) -> Result<()>
         r.leased.push((source, destination));
     }
     if !paid {
-        g.rez(target, 0)?;
+        g.rez_free(target)?;
     }
     Ok(())
 }

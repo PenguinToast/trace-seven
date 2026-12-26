@@ -6,6 +6,43 @@ use crate::{
 };
 use trace7_cards::orders::modes::ModeId;
 
+#[test]
+fn split_rez_discount_cannot_pay_the_per_subroutine_fee() {
+    for (allowance, paid) in [(3, 1), (2, 1), (1, 1), (0, 2)] {
+        let mut g = table();
+        install(&mut g, "hernando_cortez");
+        let ice = install(&mut g, "ice_wall");
+        g.piece_mut(ice).unwrap().rezzed = false;
+        g.corp.credits = 10;
+        install::rez(&mut g, ice, allowance, None).unwrap();
+        assert!(g.piece(ice).unwrap().rezzed);
+        assert_eq!(g.corp.credits, 10 - paid);
+    }
+}
+
+#[test]
+fn forfeit_applies_only_to_the_remaining_rez_cost_after_a_split() {
+    let mut g = table();
+    g.side = Corp;
+    g.active = Corp;
+    install(&mut g, "hernando_cortez");
+    let ice = install(&mut g, "biawak");
+    g.piece_mut(ice).unwrap().rezzed = false;
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("offworld_office").unwrap();
+    agenda.faceup = true;
+    let chosen = agenda.uid;
+    g.corp.scored.push(agenda);
+    g.corp.points = 2;
+    g.corp.credits = 10;
+    install::rez(&mut g, ice, 5, None).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Action::Select(chosen)]);
+    g.apply(Action::Select(chosen)).unwrap();
+    assert!(g.piece(ice).unwrap().rezzed);
+    assert_eq!((g.corp.credits, g.corp.points), (7, 0));
+}
+
 fn play(g: &mut Game, name: &str) -> Uid {
     g.side = Corp;
     g.active = Corp;

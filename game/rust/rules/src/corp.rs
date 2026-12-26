@@ -330,7 +330,7 @@ impl Game {
 
     pub fn discounted_rez_cost(&self, p: &Piece, discount: i16) -> Option<i16> {
         let price = self.rez_price_before_funding(p, discount)?;
-        let min = self.rez_minimum(p.id, price).ok()?;
+        let min = self.rez_minimum_for(p, price).ok()?;
         (min <= self.corp.credits || min <= self.rez_funds(p.uid)).then_some(price)
     }
 
@@ -432,7 +432,7 @@ impl Game {
         Ok(())
     }
 
-    pub fn rez(&mut self, uid: Uid, cost: i16) -> Result<()> {
+    fn check_rez_target(&self, uid: Uid) -> Result<()> {
         if self.rez_locked(uid) {
             return Err("The Corp can’t score or rez this card this turn.");
         }
@@ -443,6 +443,18 @@ impl Game {
         {
             return Err("Cannot rez");
         }
+        Ok(())
+    }
+
+    /// Ignore all costs. Neither taxes nor discounts apply to the receipt.
+    /// A priced rez that happens to cost zero still goes through payment.
+    pub(crate) fn rez_free(&mut self, uid: Uid) -> Result<()> {
+        self.check_rez_target(uid)?;
+        self.complete_rez(uid, 0)
+    }
+
+    pub fn rez(&mut self, uid: Uid, cost: i16) -> Result<()> {
+        self.check_rez_target(uid)?;
         crate::pay::corp::Bill::Rez(uid, None).pay(self, cost)
     }
 
