@@ -5,6 +5,36 @@ offer and a valid plan for that offer. Rendering a button grants no authority.
 Paths below are relative to this directory. Server paths beginning with
 `matches/` refer to [server/src/native/matches](server/src/native/matches).
 
+## Preserve the terms through a pause
+
+Separate what the player committed to from what the game must check again.
+The [rez calculation](rules/src/corp/rez_price.rs) keeps ordinary credits
+and additional fees separate. A discount reduces only the ordinary part.
+A waiver can ignore the rez cost or all credit costs. Both still check for
+other payments, such as forfeiting an agenda or trashing from HQ. A grant
+that explicitly ignores all costs follows the free rez path.
+
+The [install continuation](rules/src/corp_extra/orders/install.rs) offers
+the Corp a choice before collecting an additional cost. Refusing leaves the
+installed copy unrezzed and applies the effect's reveal instruction. A saved
+`OfferRez` retains its zero-credit commitment. Priced offers carry the
+existing discount field. The [execution path](rules/src/corp/rez.rs)
+preserves the fee when calculating an alternative price and its receipt.
+
+For a [redirect](rules/src/run/reroute.rs), the choice names a server.
+Enumeration and execution use the same destination rule. Resolve the ice
+position when the player answers. Move and record the redirect together,
+and keep any independent exit cost if the run can no longer move. A copied
+instruction that suspends inside another encounter must return to the row
+that called it, including after reopening a save.
+
+For a [batch of breaks](rules/src/run/batch.rs), a payment or damage
+reaction can consume credits needed by a later activation. Recheck all
+remaining row identities and their combined affordability before resuming.
+If the selection no longer works, retain each completed break and return
+priority with the legal individual actions. Do not buy a smaller selection
+on the Runner's behalf.
+
 ## From rules to an acting seat
 
 - [Game::legal_actions](rules/src/turns.rs) enumerates the current priority

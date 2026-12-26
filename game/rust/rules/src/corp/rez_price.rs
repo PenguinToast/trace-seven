@@ -1,7 +1,77 @@
 //! The fee and each contribution come from the same live calculation.
 //! Materialize the breakdown only when signing, presenting or recording a price.
 use super::*;
-use cards::rez::{Budget, Change, IceAdjustment};
+use cards::orders::RezWaiver;
+use cards::rez::{Budget, Change, Discount, IceAdjustment};
+
+/// Ignoring *all* costs uses rez_free, which bypasses both the credit
+/// calculation and the printed payment. These grants only affect credits.
+enum Grant {
+    Discount(i16),
+    Waive(RezWaiver),
+}
+
+/// Signed ordinary adjustments must survive until the receipt is checked.
+struct RezTerms {
+    ordinary: i32,
+    additional: i32,
+}
+
+/// Only the committed price or discount travels with an existing prompt.
+/// Calculate eligibility and any additional costs from the live card.
+pub(crate) struct RezOffer {
+    pub(crate) cost: i16,
+    pub(crate) additional: bool,
+    ordinary: i32,
+}
+
+impl RezOffer {
+    /// A priced offer carries the discount, not the total. These credits
+    /// pay only the ordinary portion, leaving the additional fee intact.
+    pub(crate) fn waive_ordinary(&self, uid: Uid) -> Option<cards::Selection> {
+        let discount = i16::try_from(self.ordinary.max(0)).ok()?;
+        self.cost.checked_add(discount)?;
+        Some(cards::Selection::OptionalRez { uid, discount })
+    }
+}
+
+impl RezTerms {
+    fn charge(&self, grant: Grant) -> Option<RezCharge> {
+        let (ordinary, additional) = match grant {
+            Grant::Discount(n) => ((self.ordinary - i32::from(n)).max(0), self.additional),
+            Grant::Waive(RezWaiver::RezCost) => (0, self.additional),
+            Grant::Waive(RezWaiver::CreditCosts) => (0, 0),
+        };
+        Some(RezCharge {
+            total: ordinary.checked_add(additional)?.try_into().ok()?,
+            additional: additional.try_into().ok()?,
+        })
+    }
+}
+
+/// A choice commits to the total. A later exchange may only reduce the
+/// ordinary portion, even when it replaces the entire rez cost.
+#[derive(Clone, Copy)]
+pub(super) struct RezCharge {
+    total: i16,
+    additional: i16,
+}
+
+impl RezCharge {
+    pub(super) fn committed(total: i16, additional: i32) -> Self {
+        Self {
+            total,
+            additional: crate::bounded_stat(additional).min(total),
+        }
+    }
+
+    pub(super) fn minimum(self, discount: Option<Discount>) -> i16 {
+        match discount {
+            Some(d) => self.additional + d.price(self.total - self.additional),
+            None => self.total,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct RezPrice {
@@ -75,10 +145,61 @@ impl RezPrice {
 }
 
 impl Game {
+    fn rez_terms(&self, p: &Piece, contribute: impl FnMut(Option<Uid>, i16)) -> Option<RezTerms> {
+        match p.id.card().kind {
+            Kind::Ice => self.ice_rez_cost_with(p, contribute),
+            Kind::Asset | Kind::Upgrade => Some(RezTerms {
+                ordinary: self.root_rez_cost_with(p, contribute)?.into(),
+                additional: 0,
+            }),
+            _ => None,
+        }
+    }
+
+    fn rez_price_before_funding(&self, p: &Piece) -> Option<RezTerms> {
+        if p.rezzed || self.rez_locked(p.uid) {
+            return None;
+        }
+        if p.id.card().kind == Kind::Ice
+            && (!self.ice_rez_available(0) || self.outer_ice_blocked(p))
+        {
+            return None;
+        }
+        self.rez_terms(p, |_, _| {})
+    }
+
+    fn rez_offer(&self, p: &Piece, grant: Grant) -> Option<RezOffer> {
+        let terms = self.rez_price_before_funding(p)?;
+        let charge = terms.charge(grant)?;
+        let (min, non_credit) = self.rez_requirements(p.id, charge).ok()?;
+        (min <= self.corp.credits || min <= self.rez_funds(p.uid)).then_some(RezOffer {
+            cost: charge.total,
+            additional: charge.additional > 0 || non_credit,
+            ordinary: terms.ordinary,
+        })
+    }
+
+    pub fn discounted_rez_cost(&self, p: &Piece, discount: i16) -> Option<i16> {
+        self.discounted_rez(p, discount).map(|offer| offer.cost)
+    }
+
+    pub(crate) fn discounted_rez(&self, p: &Piece, discount: i16) -> Option<RezOffer> {
+        // Preserve the original numeric interface for existing callers.
+        if discount == i16::MAX {
+            self.waived_rez(p, RezWaiver::CreditCosts)
+        } else {
+            self.rez_offer(p, Grant::Discount(discount))
+        }
+    }
+
+    pub(crate) fn waived_rez(&self, p: &Piece, waiver: RezWaiver) -> Option<RezOffer> {
+        self.rez_offer(p, Grant::Waive(waiver))
+    }
+
     pub fn rez_quote(&self, p: &Piece) -> Option<crate::terms::PriceQuote> {
         let base = p.id.card().cost?;
         let mut parts = Vec::new();
-        let mut collect = |uid: Option<Uid>, amount: i16| {
+        let collect = |uid: Option<Uid>, amount: i16| {
             if amount == 0 {
                 return;
             }
@@ -93,20 +214,12 @@ impl Game {
                 .map(Source::from);
             parts.push((source, amount));
         };
-        let (raw, minimum) = match p.id.card().kind {
-            Kind::Ice => self.ice_rez_cost_with(p, &mut collect)?,
-            Kind::Asset | Kind::Upgrade => {
-                (i32::from(self.root_rez_cost_with(p, &mut collect)?), 0)
-            }
-            _ => return None,
-        };
-        // A per-subroutine fee can exceed the credit range even if every
-        // ordinary cost is waived. Such a price cannot be offered.
-        let minimum = i16::try_from(minimum).ok()?;
-        i16::try_from(raw.max(0) + i32::from(minimum)).ok()?;
-        let adjustment = raw - i32::from(base) + i32::from(minimum);
-        let quote = crate::terms::PriceQuote::checked(p.uid, base, adjustment, minimum, parts);
-        debug_assert!(quote.is_ok(), "{quote:?}");
+        let terms = self.rez_terms(p, collect)?;
+        let charge = terms.charge(Grant::Discount(0))?;
+        let adjustment = terms.ordinary - i32::from(base) + terms.additional;
+        let quote =
+            crate::terms::PriceQuote::checked(p.uid, base, adjustment, charge.additional, parts);
+        debug_assert_eq!(quote.as_ref().map(|q| q.paid), Ok(charge.total));
         quote.ok()
     }
 
@@ -174,13 +287,15 @@ impl Game {
         if discount <= 0 && account <= 0 {
             return None;
         }
-        let reduced = self.rez_price_before_funding(ice, discount)?;
-        self.rez_minimum_for(ice, reduced).ok()?;
+        let reduced = self
+            .rez_price_before_funding(ice)?
+            .charge(Grant::Discount(discount))?;
+        self.rez_requirements(ice.id, reduced).ok()?;
         // Price the first purchase from the pool. Existing restricted
         // credits are available for the ice once, not once per purchase.
         let prior = self.rez_accounts(ice.uid);
         let direct = (self.ice_rez_cost(ice)? - prior).max(0);
-        let next = (reduced - prior.saturating_add(account)).max(0);
+        let next = (reduced.total - prior.saturating_add(account)).max(0);
         let total = i64::from(price) + i64::from(next);
         (total < i64::from(direct) && total <= i64::from(self.corp.credits)).then_some(total)
     }
@@ -229,40 +344,33 @@ impl Game {
         }
         tax
     }
-    pub fn ice_rez_cost(&self, card: &Piece) -> Option<i16> {
-        self.discounted_ice_rez_cost(card, 0)
-    }
-
-    pub(super) fn discounted_ice_rez_cost(&self, card: &Piece, discount: i16) -> Option<i16> {
-        if self.active_run().is_some()
+    fn outer_ice_blocked(&self, card: &Piece) -> bool {
+        self.active_run().is_some()
             && self.runner_state.outer_ice_block == Some(self.serial)
             && self
                 .servers
                 .iter()
                 .any(|s| s.ice.last().is_some_and(|p| p.uid == card.uid))
-        {
+    }
+
+    pub fn ice_rez_cost(&self, card: &Piece) -> Option<i16> {
+        if self.outer_ice_blocked(card) {
             return None;
         }
-        // A numerical discount applies to the modified rez cost only.
-        // A full waiver also skips mandatory additional payments.
-        let (cost, extra) = self.ice_rez_cost_with(card, |_, _| {})?;
-        Some(if discount == i16::MAX {
-            0
-        } else {
-            i16::try_from((cost - i32::from(discount)).max(0).saturating_add(extra)).ok()?
-        })
+        let terms = self.ice_rez_cost_with(card, |_, _| {})?;
+        Some(terms.charge(Grant::Discount(0))?.total)
     }
 
     pub(crate) fn modified_ice_rez_cost(&self, card: &Piece) -> Option<i16> {
         self.ice_rez_cost_with(card, |_, _| {})
-            .map(|(cost, _)| crate::bounded_stat(cost.max(0)))
+            .map(|terms| crate::bounded_stat(terms.ordinary.max(0)))
     }
 
     fn ice_rez_cost_with(
         &self,
         card: &Piece,
         mut contribute: impl FnMut(Option<Uid>, i16),
-    ) -> Option<(i32, i32)> {
+    ) -> Option<RezTerms> {
         let adjustment = self
             .ice_text(card)?
             .rez_adjustment
@@ -290,7 +398,10 @@ impl Game {
                 price += i32::from(amount);
             }
         }
-        Some((price, additional))
+        Some(RezTerms {
+            ordinary: price,
+            additional,
+        })
     }
 }
 
@@ -316,7 +427,7 @@ mod tests {
             let card = g.piece(ice).unwrap();
             assert_eq!(g.modified_ice_rez_cost(card), Some(0));
             assert_eq!(g.ice_rez_cost(card), Some(1));
-            assert_eq!(g.discounted_ice_rez_cost(card, 3), Some(1));
+            assert_eq!(g.discounted_rez_cost(card, 3), Some(1));
             let quote = g.rez_quote(card).unwrap();
             assert_eq!((quote.base, quote.paid, quote.added), (1, 1, 1));
             assert_eq!(quote.parts, expected);

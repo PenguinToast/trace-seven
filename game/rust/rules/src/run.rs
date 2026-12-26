@@ -203,7 +203,7 @@ mod limits;
 mod preview;
 pub use limits::{BreakLimits, BreakLock};
 pub(crate) mod reroute;
-pub(crate) use reroute::{redirect_encounter, redirect_outside};
+pub(crate) use reroute::redirect_outside;
 mod routes;
 pub(crate) use routes::can_bypass;
 pub(crate) use routes::{resolve_paid_bypass, resume_bypasses};

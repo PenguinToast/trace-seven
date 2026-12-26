@@ -374,7 +374,12 @@ impl Peer {
         true
     }
 
-    async fn refresh_seat(&mut self, game: &str, event: Option<&audience::Event>) -> bool {
+    async fn refresh_seat(
+        &mut self,
+        game: &str,
+        event: Option<&audience::Event>,
+        _stale: bool,
+    ) -> bool {
         // Routing hints are not authority. The ordinary watch path checks
         // identity before and after the transaction, the actual seat and
         // playback eligibility, then projects only that owner's board.
@@ -382,6 +387,10 @@ impl Peer {
         match commands::read_snapshot(&self.state, &self.client(), "watch", &request).await {
             Ok(update) => {
                 if let Some(board) = update.board.filter(|b| b.id == game) {
+                    #[cfg(feature = "native-metrics")]
+                    if _stale && let Some(metrics) = &self.state.telemetry {
+                        metrics.expect_board(&self.state.sockets, self.id, &board, "watch");
+                    }
                     self.deliver(&board, &json!({"snapshot":update.value}));
                 }
                 if let Some(e) = event {
@@ -424,7 +433,7 @@ impl Peer {
             return self.observe().await;
         }
         if let Event::Seat(game) = event {
-            return self.refresh_seat(&game, None).await;
+            return self.refresh_seat(&game, None, false).await;
         }
         if let Event::Chat = event
             && !self.in_lobby
@@ -645,6 +654,7 @@ impl Peer {
                 t.identify(&self.identity.owner, self.watching.as_deref(), &frame);
                 self.replies.remember(id, t);
             }
+            t.correlate_failure(&self.connection);
         }
         if op == "inspect" && result.is_err() {
             registry::inspecting(self.id, self.preview.is_some());
@@ -674,7 +684,7 @@ impl Peer {
                 if error == super::matches::STALE
                     && let Some(game) = frame["match"].as_str()
                     && self.watching.as_deref() == Some(game)
-                    && !self.refresh_seat(game, None).await
+                    && !self.refresh_seat(game, None, true).await
                 {
                     return false;
                 }
@@ -691,10 +701,14 @@ impl Peer {
             }
         };
         #[cfg(feature = "native-metrics")]
-        if self.state.telemetry.is_some() && matches!(op, "watch" | "spectate" | "adminSpectate") {
-            self.state
-                .sockets
-                .trace_board(self.id, |t| t.watch(update.board.as_ref(), op != "watch"));
+        if let Some(metrics) = &self.state.telemetry
+            && matches!(op, "watch" | "spectate" | "adminSpectate")
+        {
+            let mut events = Vec::new();
+            self.state.sockets.trace_board(self.id, |t| {
+                events = t.watch(update.board.as_ref(), op != "watch")
+            });
+            metrics.socket_events(events);
         }
         match op {
             commands::DECODE_FAILURE => {
@@ -764,6 +778,13 @@ impl Peer {
             let _publish = timing.as_mut().map(|t| t.phase("ws.publish"));
             registry::deliver(&self.state, update, &self.identity.owner, self.id, op).await
         };
+        #[cfg(feature = "native-metrics")]
+        if let Some(last) = &sender_board
+            && timing.as_ref().is_some_and(|t| t.committed())
+            && let Some(metrics) = &self.state.telemetry
+        {
+            metrics.expect_board(&self.state.sockets, self.id, last.board(), op);
+        }
         if let Some(last) = sender_board
             && !self.through_board(notifications, &last).await
         {
@@ -782,6 +803,7 @@ impl Peer {
             if let Some(t) = &mut timing {
                 t.delivery_failed();
                 t.identify(&self.identity.owner, self.watching.as_deref(), &frame);
+                t.correlate_failure(&self.connection);
             }
             return false;
         }
@@ -791,6 +813,7 @@ impl Peer {
         {
             t.delivery_failed();
             t.identify(&self.identity.owner, self.watching.as_deref(), &frame);
+            t.correlate_failure(&self.connection);
         }
         #[cfg(feature = "native-metrics")]
         let _reply = timing.as_mut().map(|t| t.phase("ws.reply"));

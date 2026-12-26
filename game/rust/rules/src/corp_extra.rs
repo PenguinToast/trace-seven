@@ -866,14 +866,14 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             out.push(Action::Answer(false));
             return;
         }
-        ChooseRunToDeny | ChooseServer { .. } | RedirectEncounter => {
+        RedirectEncounter => {
+            out.extend(crate::run::reroute::Arrival::Encounter.offers(g));
+            return;
+        }
+        ChooseRunToDeny | ChooseServer { .. } => {
             out.extend(
                 g.servers
                     .iter()
-                    .filter(|s| {
-                        effect != RedirectEncounter
-                            || g.run.as_ref().is_some_and(|r| s.id != r.server)
-                    })
                     .map(|s| Action::Runner(crate::runner::Choice::Assign(Some(s.id.clone())))),
             );
             return;
@@ -1990,7 +1990,7 @@ pub(crate) fn apply(
             None => return g.ask(Corp, Corp, source, Effect::Corp(effect)),
             Some(Action::Runner(crate::runner::Choice::Assign(Some(site)))) => {
                 if effect == RedirectEncounter {
-                    return crate::run::redirect_encounter(g, &site);
+                    return crate::run::reroute::Arrival::Encounter.redirect(g, &site);
                 }
                 if let ChooseServer { focus } = effect {
                     g.record_reminder(crate::Occurrence::SelectedServer {

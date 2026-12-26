@@ -38,6 +38,8 @@ node --experimental-strip-types --test tests/ai/psi.test.ts tests/ai/psiAccess.t
 
 For new stored fields, add a focused compatibility check to the reader that owns the format. See the [Rust recovery fixtures](rust/archive/tests/recovery.rs) and [historical reference cases](tests/server/priorOutcomes.test.ts). For metadata exported to browser bots, compare representative decisions using the served bundle. A change to AI hints alone does not require a rules audit, a database, browser automation or a responsive UI sweep.
 
+For a change to a multi-step decision, run the [branch checks](rust/MANUAL.md#check-a-paused-decision). The native release suite runs the bounded pass in the existing recovery binary. Add a direct assertion for any charge, reveal or continuation that could be wrong both before and after a reload.
+
 For a local refresh, run `npm run build:browser`, restart this checkout on port 4310 and verify the served build. This reuses the media and ruling data from a previous successful `npm run build`. If that data is missing or the catalog has changed, do the full build once. The refresh does not run the ruling tests or validate a release.
 
 Run an in-process TypeScript reference test directly with Node. Replace the path below with the affected test. Refresh generated files only when the test reads them and they are stale.

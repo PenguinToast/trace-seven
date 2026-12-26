@@ -642,13 +642,23 @@ pub struct Installed {
     pub tagged: bool,
 }
 
+/// CR 1.16.5a–b. Both leave non-credit payments in force.
+#[derive(Clone, Copy)]
+pub enum RezWaiver {
+    RezCost,
+    CreditCosts,
+}
+
 pub enum Benefit {
     MoveSourceHere,
     Attach,
     RezAndRemoveCopies,
     AdvanceAndLockUntilCorp(i16),
     RezFree,
-    WaiveRezCredits { reveal_if_unrezzed: bool },
+    WaiveRezCredits {
+        waiver: RezWaiver,
+        reveal_if_unrezzed: bool,
+    },
     OfferTagForAdvancement,
     PreventScore,
     Advance(i16),

@@ -13,6 +13,9 @@ use trace7_rules::{Action, Phase, Piece};
 
 type Aliases = HashMap<String, String>;
 
+#[path = "branches.rs"]
+mod branches;
+
 #[path = "committed.rs"]
 mod committed;
 #[path = "continuations.rs"]
@@ -305,7 +308,7 @@ fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize>
     indices
 }
 
-fn check(record: &Value) {
+fn check(record: &Value, probe: impl FnOnce(&ManualMatch, &str, &str)) {
     let index = record["index"].as_u64().unwrap() as usize;
     let case = &CASES[index];
     eprintln!(
@@ -434,6 +437,7 @@ fn check(record: &Value) {
     same(&before, &material(game.trusted_game()), "before");
     assert_eq!(record["actor"], json!(game.trusted_game().side));
     let key = format!("play-{index}");
+    probe(&game, seed, &key);
     let (cold, parent) = reload(&game, seed, &key, 0, None);
     let aliases = if record["earlyAliases"] == true {
         snapshot::current_aliases(cold.trusted_game(), &names)
@@ -1019,6 +1023,11 @@ fn verify_answer(
         } else {
             orders(child, aliases, &next[2])
         }
+    } else if let Some(window) = fork["resumeWindow"].as_str() {
+        assert_eq!(end.phase, Phase::Run);
+        assert_eq!(end.side, Side::Runner);
+        assert_eq!(end.phase_name(), window);
+        Vec::new()
     } else if let Some(target) = fork["redirect"].as_str() {
         // A redirect continues with the outer ice. No encounter status
         // from the old visit may carry over.
@@ -1054,7 +1063,7 @@ fn verify_group(data: &str, expected: usize) {
     let mut seen = std::collections::HashSet::new();
     for record in records {
         assert!(seen.insert(record["index"].as_u64().unwrap()));
-        check(&record);
+        check(&record, |_, _, _| {});
     }
 }
 

@@ -707,6 +707,13 @@ export function reviewed({ visibility, continuation, instruction: standalone, fi
     ['nested', routes(nested, (i, instruction, prior) => {
       const row = pending(decision(i), instruction, 0, fixtures[i], cases[i].ids)
       if (prior !== null) row.stage.prior = [typeof prior === 'boolean' ? { answer: prior } : prior]
+      // Wave was rezzed during the approach. The isolated search ends
+      // there, before either player passes priority on that ice.
+      if (instruction.Trigger === 'RezzedAgainstThisServer') {
+        assert.equal(row.route.phase, 'approach-ice')
+        row.stage.parent = 'Run'
+        for (const answer of row.answers) answer.resumeWindow = row.route.phase
+      }
       return row
     })],
     ['accepted', routes(accepted, (i, instruction, prior) => {

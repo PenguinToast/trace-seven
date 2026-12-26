@@ -163,7 +163,10 @@ fn verify(
         .flat_map(|r| r["scopeSpans"].as_array_mut().unwrap())
         .flat_map(|s| s["spans"].as_array_mut().unwrap())
     {
-        if matches!(span["name"].as_str(), Some("ws.close" | "ws.reconnect")) {
+        if matches!(
+            span["name"].as_str(),
+            Some("ws.close" | "ws.reconnect" | "ws.board")
+        ) {
             assert!(span["parentSpanId"].is_null());
             assert_eq!(span["kind"], 2);
             span["attributes"].as_array_mut().unwrap().retain(|a| {
@@ -348,6 +351,25 @@ fn verify(
         assert!(us > 0 || field == "probe_lag_us");
     }
     let failure = attrs(find("move", "error"));
+    assert_eq!(failure["socket_id"], resumes[1]["socket_id"]);
+    let signals: Vec<_> = spans
+        .iter()
+        .filter(|s| s["name"] == "ws.board")
+        .map(|s| attrs(s))
+        .collect();
+    for signal in &signals {
+        assert_eq!(signal["match_id"], game);
+        assert_eq!(signal["socket_id"], resumes[1]["socket_id"]);
+        assert_eq!(signal["mode"], "solo");
+    }
+    let refresh = signals.iter().find(|s| s["operation"] == "watch").unwrap();
+    assert_eq!(refresh["phase"], "current");
+    assert_eq!(refresh["match_revision"], refresh["ack_revision"]);
+    let left = signals.iter().find(|s| s["phase"] == "left").unwrap();
+    assert_eq!(left["operation"], "move");
+    assert_eq!(left["ack_revision"], refresh["ack_revision"]);
+    assert_ne!(left["match_revision"], left["ack_revision"]);
+    assert_eq!(signals.iter().filter(|s| s["phase"] == "left").count(), 1);
     assert_eq!(failure["error_type"], "database");
     assert_eq!(failure["write_result"], "rolled_back");
     assert_eq!(failure["exception.code"], "P0001");
@@ -384,6 +406,7 @@ fn verify(
         assert_eq!(a["error_type"], "validation");
         assert_eq!(a["write_result"], "rolled_back");
         if a["rejection"] == "stale_board" {
+            assert_eq!(a["socket_id"], refresh["socket_id"]);
             assert_eq!(a["match_id"], game);
             assert!(a.get("match_lookup").is_none());
             assert_eq!(a["user_id"], reporter);
@@ -591,6 +614,10 @@ async fn command_stream(db: Client, mut left: Node) {
     })
     .await
     .unwrap();
+    // Confirm the newer board, then submit the earlier command to
+    // distinguish a genuinely stale action from a missed board.
+    seen["revision"] = board["brief"]["revision"].clone();
+    send(&mut player, json!({"boardSeen":seen})).await;
     let mut stale = keep;
     stale["key"] = PRIVATE.into();
     stale["branch"] = 7.into();
@@ -620,6 +647,9 @@ async fn command_stream(db: Client, mut left: Node) {
         .await
         .unwrap();
     ok(&mut player, "move", "done", concede).await;
+    // Navigate before confirming the committed final board. Neither the
+    // preceding rollback nor the next watch may count as another commit.
+    send(&mut player, json!({"boardSeen":null})).await;
     let mut over = Socket::stamp(&ok(&mut player, "watch", "closed", json!({"match":game})).await);
     over["key"] = "windows".into();
     rejected(&mut player, "move", "closed-move", over, &["match is over"]).await;

@@ -328,23 +328,6 @@ impl Game {
             .is_none_or(|left| usize::from(left) > reserved)
     }
 
-    pub fn discounted_rez_cost(&self, p: &Piece, discount: i16) -> Option<i16> {
-        let price = self.rez_price_before_funding(p, discount)?;
-        let min = self.rez_minimum_for(p, price).ok()?;
-        (min <= self.corp.credits || min <= self.rez_funds(p.uid)).then_some(price)
-    }
-
-    fn rez_price_before_funding(&self, p: &Piece, discount: i16) -> Option<i16> {
-        if p.rezzed || self.rez_locked(p.uid) {
-            return None;
-        }
-        match p.id.card().kind {
-            Kind::Ice if self.ice_rez_available(0) => self.discounted_ice_rez_cost(p, discount),
-            Kind::Asset | Kind::Upgrade => Some((self.root_rez_cost(p)? - discount).max(0)),
-            _ => None,
-        }
-    }
-
     pub(crate) fn rez_options(&self, out: &mut Vec<Action>, approached: Option<Uid>) {
         self.installed_options(out, approached, false);
     }

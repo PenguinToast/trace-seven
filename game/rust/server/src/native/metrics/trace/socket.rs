@@ -4,12 +4,14 @@ use super::{Duration, Instant, Label, Metrics, Request, Root, position, wire};
 use crate::native::delivery::Board;
 use serde_json::Value;
 use std::collections::VecDeque;
+mod boards;
 
 pub(crate) struct SocketTrace {
     id: String,
     capable: bool,
     previous: Option<String>,
     board: Option<Table>,
+    checking: bool,
 }
 
 struct Table {
@@ -19,6 +21,7 @@ struct Table {
     // Keep a short window in case several frames arrive before React commits.
     sent: VecDeque<(i32, bool)>,
     seen: Option<Receipt>,
+    expected: VecDeque<boards::Expected>,
 }
 
 #[derive(Clone, Copy)]
@@ -48,6 +51,12 @@ struct BoardFields {
 
 enum Source {
     Close(Label),
+    Board {
+        operation: Label,
+        phase: Label,
+        revision: i32,
+        elapsed: Duration,
+    },
     Resume {
         previous: String,
         phase: Label,
@@ -69,6 +78,7 @@ impl SocketTrace {
             capable: hello["socketTraces"] == true,
             previous: None,
             board: None,
+            checking: false,
         };
         let resume = &hello["resumeSocket"];
         if let Some(raw) = previous {
@@ -82,7 +92,11 @@ impl SocketTrace {
         trace
     }
 
-    pub(in crate::native) fn watch(&mut self, board: Option<&Board>, spectator: bool) {
+    pub(in crate::native) fn watch(
+        &mut self,
+        board: Option<&Board>,
+        spectator: bool,
+    ) -> Vec<Event> {
         // An explicit refresh may resend the same revision. The browser
         // suppresses duplicate receipts until it leaves this screen.
         if let (Some(board), Some(t)) = (board, &self.board)
@@ -90,8 +104,9 @@ impl SocketTrace {
             && t.spectator == spectator
         {
             self.sent(board);
-            return;
+            return Vec::new();
         }
+        let events = self.collect(Instant::now(), Some("left"));
         self.board = board
             .filter(|b| self.capable && position::shaped(&b.id))
             .map(|b| Table {
@@ -100,7 +115,9 @@ impl SocketTrace {
                 room: b.room,
                 sent: VecDeque::from([(b.revision, b.finished)]),
                 seen: None,
+                expected: VecDeque::new(),
             });
+        events
     }
 
     pub(in crate::native) fn sent(&mut self, board: &Board) {
@@ -117,13 +134,22 @@ impl SocketTrace {
         }
     }
 
-    pub(crate) fn seen(&mut self, text: &str) -> Option<Event> {
-        let message: Value = serde_json::from_str(text).ok()?;
-        let ack = message.get("boardSeen")?;
-        if ack.is_null() {
+    pub(crate) fn seen(&mut self, text: &str) -> Vec<Event> {
+        let Ok(message) = serde_json::from_str::<Value>(text) else {
+            return Vec::new();
+        };
+        if message.get("boardSeen").is_some_and(Value::is_null) {
+            let events = self.collect(Instant::now(), Some("left"));
             self.board = None;
-            return None;
+            return events;
         }
+        let linked = self.acknowledge(&message["boardSeen"]);
+        let mut events = self.collect(Instant::now(), None);
+        events.extend(linked);
+        events
+    }
+
+    fn acknowledge(&mut self, ack: &Value) -> Option<Event> {
         let table = self.board.as_mut()?;
         let rev = i32::try_from(ack["revision"].as_u64()?).ok()?;
         if ack["match"] != table.id || table.seen.is_some_and(|last| last.revision > rev) {
@@ -193,10 +219,15 @@ impl SocketTrace {
 impl Event {
     pub(super) fn fields(&self) -> (Label, Vec<Value>) {
         use wire::{attr, number};
-        let mut fields = vec![
-            attr("board_state", self.state),
-            number("pending_count", self.pending),
-        ];
+        let expected = match self.source {
+            Source::Board { revision, .. } => Some(revision),
+            _ => None,
+        };
+        let mut fields = Vec::new();
+        if expected.is_none() {
+            fields.push(attr("board_state", self.state));
+            fields.push(number("pending_count", self.pending));
+        }
         if let Some(id) = self.socket.clone().or_else(wire::id::<10>) {
             fields.push(attr("socket_id", &id));
         }
@@ -206,15 +237,31 @@ impl Event {
                 "mode",
                 if board.room { "multiplayer" } else { "solo" },
             ));
-            fields.push(number("match_revision", board.revision as u64));
+            fields.push(number(
+                "match_revision",
+                expected.unwrap_or(board.revision) as u64,
+            ));
             if let Some(receipt) = board.seen {
                 fields.push(number("ack_revision", receipt.revision as u64));
                 fields.push(number("hidden", u64::from(receipt.hidden)));
                 fields.push(number("page_exit", u64::from(receipt.leaving)));
-                fields.push(number("ack_age_ms", board.age.as_millis() as u64));
+                if expected.is_none() {
+                    fields.push(number("ack_age_ms", board.age.as_millis() as u64));
+                }
             }
         }
         match &self.source {
+            Source::Board {
+                operation,
+                phase,
+                elapsed,
+                ..
+            } => {
+                fields.push(attr("operation", operation));
+                fields.push(attr("phase", phase));
+                fields.push(number("elapsed_ms", elapsed.as_millis() as u64));
+                ("ws.board", fields)
+            }
             Source::Close(reason) => {
                 fields.push(attr("close_reason", reason));
                 ("ws.close", fields)
@@ -250,7 +297,10 @@ impl Metrics {
         let source =
             Source::Close(super::super::known(super::super::CLOSES, reason).unwrap_or("other"));
         self.socket_event(match trace {
-            Some(trace) => trace.event(source, pending as u64),
+            Some(mut trace) => {
+                self.socket_events(trace.collect(Instant::now(), Some("closed")));
+                trace.event(source, pending as u64)
+            }
             None => Event {
                 socket: None,
                 state: "pre_hello",
@@ -274,6 +324,12 @@ impl Metrics {
                 },
                 false,
             );
+        }
+    }
+
+    pub(crate) fn socket_events(&self, events: Vec<Event>) {
+        for event in events {
+            self.socket_event(event);
         }
     }
 }
@@ -339,13 +395,13 @@ mod tests {
         b.revision = 9;
         b.finished = true;
         trace.sent(&b);
-        assert!(trace.seen(&ack(&b.id, 8)).is_none());
-        assert!(trace.seen(&ack(&"b".repeat(24), 7)).is_none());
+        assert!(trace.seen(&ack(&b.id, 8)).is_empty());
+        assert!(trace.seen(&ack(&"b".repeat(24), 7)).is_empty());
         assert_eq!(state(&trace), "unconfirmed");
-        assert_eq!(trace.seen(&ack(&b.id, 7)).unwrap().state, "playing");
+        assert_eq!(trace.seen(&ack(&b.id, 7))[0].state, "playing");
         trace.watch(Some(&b), false);
         assert_eq!(state(&trace), "playing");
-        assert!(trace.seen(&ack(&b.id, 9)).is_none());
+        assert!(trace.seen(&ack(&b.id, 9)).is_empty());
         trace.seen(&ack(&b.id, 7));
         assert_eq!(state(&trace), "finished");
         trace.watch(Some(&b), true);

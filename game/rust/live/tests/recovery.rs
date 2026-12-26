@@ -150,3 +150,7 @@ fn resume_samples_and_shuffle_match_the_typescript_referee() {
 #[cfg(feature = "checkpoint")]
 #[path = "recovery/frozen.rs"]
 mod frozen;
+
+#[cfg(feature = "checkpoint")]
+#[path = "recovery/prefix.rs"]
+mod prefix;

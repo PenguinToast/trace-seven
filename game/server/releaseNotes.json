@@ -2430,5 +2430,13 @@
     "changes": [
       "When the Corp scores an agenda, a Runner card trashed by an earlier ability no longer reacts as if it were still installed."
     ]
+  },
+  {
+    "id": "rez-costs-and-subroutines",
+    "title": "Rez costs and subroutines",
+    "changes": [
+      "If an effect waives a card’s rez cost but additional costs still apply, the Corp can now pay them or leave the card unrezzed.",
+      "When you break several subroutines at once, the game no longer rejects your choice just because another ability resolves in between."
+    ]
   }
 ]

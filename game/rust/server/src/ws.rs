@@ -324,14 +324,11 @@ impl Sockets {
                 && text.len() <= 256
                 && let Some(metrics) = &app.telemetry
                 && state.acknowledgements.take(address, 1)
-                && let Some(event) = state
-                    .peers
-                    .get_mut(&id)
-                    .and_then(|p| p.trace.as_mut())
-                    .and_then(|trace| trace.seen(&text))
+                && let Some(trace) = state.peers.get_mut(&id).and_then(|p| p.trace.as_mut())
             {
+                let events = trace.seen(&text);
                 drop(state);
-                metrics.socket_event(event);
+                metrics.socket_events(events);
             }
             return Ok(());
         }

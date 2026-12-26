@@ -98,6 +98,67 @@ delivery before interpreting missing returns. Rerun after a backlog clears.
 socket in the wider search. Older releases and dropped or filtered traces
 can leave gaps. Unobserved returns cannot establish player failure rates.
 
+### Which games showed signs of an interruption?
+
+Add `--impact` to the [same report](socket_recovery.py). Choose a short
+incident interval and allow time for a delayed return. For example, to
+check ten minutes with another hour of follow-up, run from the repository
+root in a POSIX shell.
+
+```sh
+ssh -T penguintoast-mini python3 -B - --impact 2026-12-27T01:00:00Z 2026-12-27T01:10:00Z --through 2026-12-27T02:10:00Z < game/monitoring/socket_recovery.py
+```
+
+The mini queries only the named Trace Seven spans, excluding synthetic
+traffic. It groups verified game IDs in memory. The output contains
+counts and UTC windows. Never copy the underlying IDs, reporter hashes,
+frame locations or socket keys into an incident summary or metric label.
+
+Read `impact.games_with_signals` as distinct games with at least one
+signal in `by_signal`. Each row counts events, distinct games and distinct
+game/cause pairs. The cause is a triage hint. The report uses the operation
+and failure category for commands, the close reason for interruptions and
+the source, exception class and first code location for browser errors.
+Several signatures can have one underlying defect. One game can appear
+in several rows, including in `games_by_outcome`. **Do not add the rows.**
+
+| Evidence | How to read it |
+| --- | --- |
+| `stale_episodes` | Group rejected moves, rewinds and answers on one socket, game and requested position with at most 90 seconds between attempts. A confirmed refresh breaks the streak. `no_observed_progress` means the loaded revision and branch also stayed fixed. `server_changed` means the game changed while the request stayed stale. Neither proves a frozen tab. Check each group’s recovery after its last attempt. Older `reporter_only_repeat` groups can span tabs. |
+| `committed_boards` | Only exceptional `ws.board` observations for the writer. The game still had no acknowledgement after five seconds (`waiting`), the connection ended (`closed`), the player navigated away (`left`) or a late receipt arrived (`recovered`). These phases can overlap. One game, sending socket, operation and expected revision count once in `observed`. An ordinary prompt receipt generates no such write trace. |
+| `refresh_signals` | Stale refreshes use `operation=watch`. A `current` acknowledgement may document a board already held by the browser. Refreshes do not count as committed writes. |
+| `committed_delivery_error` and `committed_reply_error` | The first is an explicit server delivery failure after commit. The second is a match decode or reply exception on the **same trace** as a committed play command. A pushed board, a separate decode notice or a later React exception cannot be assigned to a write by proximity. A reply error does not establish what happened to the board. |
+| `other_observations` and `unattributed` | Keep other commands, browser routes outside a match, receipt replays and background job failures separate. A verified decode notice can concern a read-only recording. Missing game or socket evidence prevents some joins. Never promote a lookup digest to a verified game. |
+
+For each stale episode or observed commit, `same_socket` or
+`reconnected` requires an acknowledgement of the expected or newer
+revision in the same game. A reconnect must follow an unambiguous
+predecessor chain to a playing or finished board. The timing buckets
+measure time to the observed receipt from the last stale command or
+from the start of the writer’s wait. Reconnect spans use server event
+times here, unlike the browser interruption clock in `playing`. A board
+acknowledgement does not verify visual paint, foreground attention or
+payment of another queued move.
+
+`left_before_ack` ends the observation on navigation. `unknown` means
+insufficient or ambiguous evidence. Allow 120 seconds of follow-up plus
+90 seconds for trace delivery before `follow_up_pending` can become
+`not_confirmed`. **No receipt observed is not a confirmed failure.**
+Recheck the same window with a later `--through` after
+[checking lag and drops](#is-tempo-caught-up). A 90-second lookback helps
+pair browser reports and collapse prior waiting signals. A late receipt
+can be the first signal seen. Window edges can split an episode.
+
+Trace selection favors failures. Normal successes are sampled and omit
+reproduction keys. Old clients, missing collector fields, browser reporting
+limits and dropped traces can leave gaps. Never divide these counts by
+`sampled_commits` or interpret an empty report as zero player impact.
+For traffic use [command counters](#rejected-writes-and-reconnects).
+Record [offline rules reproductions](../CHECKS.md#choose-checks),
+[bot strategy comparisons](../rust/AI.md#comparing-native-policies)
+and CI failures caught before deployment separately from live evidence.
+A long simulation alone does not show that a player was stuck.
+
 ## WebSocket commands by operation
 
 [Commands and recovery](https://grafana.home.penguintoast.net/d/trace7-commands) opens on the last six hours. **Release** filters the entire dashboard. **Operation** narrows the two charts at the top and the table. Queue and recovery measurements cover all operations on the selected releases.
@@ -228,7 +289,10 @@ PostgreSQL SQLSTATE can appear as `exception.code`. [Failed commands](#reproduci
 can identify the reporter, game, requested position and the board the server
 actually loaded. The exporter omits credentials, raw owner keys, request bodies,
 signed actions, SQL text, raw exceptions, card data and filesystem paths.
-Successful server operations, backend child spans and metrics carry no reproduction keys.
+Successful command roots omit reproduction keys unless delivery failed
+after commit. Backend child spans and metric labels carry no reproduction
+keys. The separate [board observations](#which-games-showed-signs-of-an-interruption)
+use private socket keys and verified game IDs.
 
 For failed WebSocket handshakes inspect `operation=hello`. The `rejection`
 field distinguishes `protocol`, `origin`, `session`, `missing_guest`,
@@ -544,7 +608,8 @@ and rejected submissions. Never use individual keys as Prometheus labels.
 
 Decisions use completed timings. The game selects every command with a handler error, over 250 ms of handling or over 100 ms of queue wait, plus every validated `history`, `log` and `rewind` request. It selects every rejected or disconnected recognized game operation, failed post-commit delivery, reconnect retry and receipt replay. Background jobs such as bot moves appear as `game.job` on failure. A game commit of at least 100 ms also selects the enclosing command or job.
 
-The game also selects socket closes and linked reconnects for the
+The game also selects socket closes, linked reconnects and exceptional
+board acknowledgements for the
 [recovery summary](#did-a-player-lose-a-live-board). Older clients can lack
 the board acknowledgements and reconnect links needed for attribution.
 

@@ -39,6 +39,7 @@ impl Details {
 
 pub(super) struct Failure {
     reporter: String,
+    socket: Option<String>,
     lookup: Option<String>,
     requested_revision: Option<i32>,
     requested_branch: Option<i32>,
@@ -51,6 +52,12 @@ fn index(value: &Value) -> Option<i32> {
 }
 
 impl Command {
+    pub(in crate::native) fn correlate_failure(&mut self, connection: &str) {
+        if let Some(failure) = &mut self.details.failure {
+            failure.socket = Some(match_lookup(connection));
+        }
+    }
+
     pub(in crate::native) fn identify(
         &mut self,
         owner: &str,
@@ -99,6 +106,7 @@ impl Command {
         };
         self.details.failure = Some(Box::new(Failure {
             reporter: reports::reporter(owner),
+            socket: None,
             lookup,
             requested_revision: index(&frame["revision"]),
             requested_branch: index(&frame["branch"]),
@@ -114,6 +122,9 @@ impl Failure {
     pub(super) fn fields(&self, position: &Position, fields: &mut Vec<Value>) {
         use super::wire::{attr, number};
         fields.push(attr("user_id", &self.reporter));
+        if let Some(id) = &self.socket {
+            fields.push(attr("socket_id", id));
+        }
         if let Some(id) = &position.id {
             fields.push(attr("match_id", id));
         } else if let Some(lookup) = &self.lookup {

@@ -1,6 +1,7 @@
 //! A grouped pick records physical copies. Commit the entire group before
 //! notifying trash observers. Exposures are separate, ordered events.
 use super::*;
+use cards::orders::RezWaiver;
 use cards::selection::RunnerPile::{self, *};
 pub(super) mod batch;
 
@@ -219,7 +220,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
                     && !definition(p.id)
                         .is_some_and(|d| d.modifiers.contains(&cards::Modifier::FixedInstallation))
             }
-            CorpRez => !p.faceup && g.discounted_rez_cost(p, i16::MAX).is_some(),
+            CorpRez => !p.faceup && g.waived_rez(p, RezWaiver::RezCost).is_some(),
             ReturnHostedHq { host, .. } | RetrieveHosted(host) => {
                 p.host == Some(host) && p.faceup && !p.is_condition()
             }
@@ -779,7 +780,13 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
             CreateEvents => Err("Expected a new print"),
             InstallProgramFree(host) => runner::install_on_source(g, host, uid),
             CorpDerez => g.derez(uid),
-            CorpRez => g.rez_free(uid),
+            CorpRez => {
+                let offer = g
+                    .piece(uid)
+                    .and_then(|p| g.waived_rez(p, RezWaiver::RezCost))
+                    .ok_or("Cannot rez")?;
+                g.begin_rez(uid, offer.cost)
+            }
             ReturnInstalled(_) => g.return_to_hand(uid).map(|_| ()),
             RetrieveHosted(_) => {
                 g.return_held(uid)?;

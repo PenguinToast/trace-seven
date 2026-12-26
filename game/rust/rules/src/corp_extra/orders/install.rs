@@ -2,7 +2,7 @@
 //! install reactions and any follow-up rez must finish before the next pick.
 use super::*;
 use crate::run;
-use cards::orders::{Benefit, Filter, Install, Installed};
+use cards::orders::{Benefit, Filter, Install, Installed, RezWaiver};
 
 /// Validate saved work before re-entering the install pipeline. A chosen
 /// copy can already have left play during an intervening reaction. Its
@@ -292,31 +292,31 @@ pub(in crate::corp_extra) fn choose(
     )
 }
 
-/// A finite discount waives only credits. Preserve the printed additional
-/// cost and disclose the installed copy if the Corp cannot or will not rez it.
+/// A split allowance reduces only the ordinary rez cost. Disclose the
+/// installed copy if the Corp cannot or will not pay the remainder.
 pub(super) fn rez(g: &mut Game, target: Uid, allowance: i16, answer: Option<bool>) -> Result<()> {
     let Some(p) = installed(g).find(|p| p.uid == target && !p.rezzed) else {
         return Ok(());
     };
-    if answer.is_none() && g.additional_rez_cost(target) {
-        return ask(g, target, ConfirmAdditionalRez(allowance));
-    }
     if answer != Some(false)
-        && let Some(cost) = g.discounted_rez_cost(p, allowance)
+        && let Some(offer) = g.discounted_rez(p, allowance)
     {
-        g.begin_rez(target, cost)
+        if answer.is_none() && offer.additional {
+            return ask(g, target, ConfirmAdditionalRez(allowance));
+        }
+        g.begin_rez(target, offer.cost)
     } else {
         g.reveal_if_unrezzed(crate::Source::from(p));
         Ok(())
     }
 }
 
-/// The installation has already succeeded. Both automatic and confirmed
-/// rezzes must still cover non-credit costs, including those from Currents.
+/// An OfferRez prompt (including one from a save) committed to zero
+/// credits. Printed and other non-credit costs are still due.
 pub(super) fn rez_waiving_credits(g: &mut Game, target: Uid) -> Result<()> {
-    let id = g.piece(target).ok_or("Missing Corp effect target")?.id;
-    if !g.rez_locked(target) && g.rez_minimum(id, 0).is_ok() {
-        g.begin_rez(target, 0)?;
+    let p = g.piece(target).ok_or("Missing Corp effect target")?;
+    if let Some(offer) = g.waived_rez(p, RezWaiver::CreditCosts) {
+        g.begin_rez(target, offer.cost)?;
     }
     Ok(())
 }
@@ -427,20 +427,32 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
                 g.begin_rez(target, cost)?;
             }
         }
-        Some(Benefit::WaiveRezCredits { reveal_if_unrezzed }) if !p.rezzed => {
+        Some(Benefit::WaiveRezCredits {
+            waiver,
+            reveal_if_unrezzed,
+        }) if !p.rezzed => {
             // Additional costs can suspend the rez or change the installation.
             // Disclose only this copy, only after the rez has finished.
-            let print = p.id;
+            let offer = g.waived_rez(p, waiver);
             if reveal_if_unrezzed {
                 let copy = crate::Source::from(p);
                 g.queue.push(crate::effects::Task::RevealIfUnrezzed(copy));
             }
-            if g.additional_rez_cost(target) {
-                if g.rez_restriction(print).is_none() {
-                    ask(g, target, OfferRez)?;
-                }
-            } else {
-                rez_waiving_credits(g, target)?;
+            let Some(offer) = offer else {
+                return Ok(());
+            };
+            // CR 1.16.4c. Confirm the remaining payment before charging.
+            if !offer.additional {
+                g.begin_rez(target, offer.cost)?;
+            } else if offer.cost == 0 {
+                ask(g, target, OfferRez)?;
+            } else if let Some(pick) = offer.waive_ordinary(target) {
+                g.ask(
+                    Corp,
+                    Corp,
+                    source,
+                    Effect::Corp(CorpEffect::SelectCards(pick)),
+                )?;
             }
         }
         Some(Benefit::RezFree) if !p.rezzed => {

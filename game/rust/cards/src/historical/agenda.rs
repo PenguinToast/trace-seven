@@ -736,6 +736,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 empty_hint: Some("No eligible ice"),
                 after: Some(|_| {
                     Some(Benefit::WaiveRezCredits {
+                        waiver: crate::orders::RezWaiver::RezCost,
                         reveal_if_unrezzed: false,
                     })
                 }),

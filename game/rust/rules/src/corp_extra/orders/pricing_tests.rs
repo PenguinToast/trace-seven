@@ -15,32 +15,204 @@ fn split_rez_discount_cannot_pay_the_per_subroutine_fee() {
         g.piece_mut(ice).unwrap().rezzed = false;
         g.corp.credits = 10;
         install::rez(&mut g, ice, allowance, None).unwrap();
+        let mut decline = restore(&g);
+        decline.apply(Action::Answer(false)).unwrap();
+        assert_eq!(decline.corp.credits, 10);
+        assert!(!decline.piece(ice).unwrap().rezzed);
+        assert!(decline.piece(ice).unwrap().runner_seen);
+        let mut g = restore(&g);
+        g.apply(Action::Answer(true)).unwrap();
         assert!(g.piece(ice).unwrap().rezzed);
         assert_eq!(g.corp.credits, 10 - paid);
     }
 }
 
 #[test]
-fn forfeit_applies_only_to_the_remaining_rez_cost_after_a_split() {
-    let mut g = table();
-    g.side = Corp;
-    g.active = Corp;
-    install(&mut g, "hernando_cortez");
-    let ice = install(&mut g, "biawak");
-    g.piece_mut(ice).unwrap().rezzed = false;
+fn split_uses_the_same_affordability_boundary_before_and_after_an_answer() {
+    // Eleven printed credits, less two from the install allowance, plus
+    // three additional credits. Cortez is active on both sides of twelve.
+    for pool in [11, 12, 13] {
+        let mut g = table();
+        g.side = Corp;
+        g.active = Corp;
+        install(&mut g, "hernando_cortez");
+        let uid = install(&mut g, "heimdall_2_0");
+        g.piece_mut(uid).unwrap().rezzed = false;
+        g.corp.credits = pool;
+        assert_eq!(
+            g.discounted_rez_cost(g.piece(uid).unwrap(), 2),
+            (pool >= 12).then_some(12)
+        );
+        install::rez(&mut g, uid, 2, None).unwrap();
+        if pool < 12 {
+            assert!(g.prompt.is_none());
+            assert!(g.piece(uid).unwrap().runner_seen);
+            assert_eq!(g.corp.credits, pool);
+            continue;
+        }
+        for accept in [false, true] {
+            for mut branch in [g.clone(), restore(&g)] {
+                branch.apply(Action::Answer(accept)).unwrap();
+                assert_eq!(branch.piece(uid).unwrap().rezzed, accept);
+                assert_eq!(branch.corp.credits, pool - if accept { 12 } else { 0 });
+            }
+        }
+    }
+}
+
+fn scored(g: &mut Game, print: &str) -> Uid {
     let mut agenda = g.corp.deck.pop().unwrap();
-    agenda.id = id("offworld_office").unwrap();
+    agenda.id = id(print).unwrap();
     agenda.faceup = true;
     let chosen = agenda.uid;
     g.corp.scored.push(agenda);
     g.corp.points = 2;
+    chosen
+}
+
+#[test]
+fn forfeit_applies_only_to_the_remaining_rez_cost_after_a_split() {
+    // Biawak reduces the ordinary cost by up to 10. Tithonium replaces
+    // it entirely. Neither can pay Cortez's three additional credits.
+    for (print, allowance, reduction) in [("biawak", 5, 9), ("tithonium", 1, 8)] {
+        let mut g = table();
+        g.side = Corp;
+        g.active = Corp;
+        install(&mut g, "hernando_cortez");
+        let ice = install(&mut g, print);
+        g.piece_mut(ice).unwrap().rezzed = false;
+        let chosen = scored(&mut g, "offworld_office");
+        g.corp.credits = 10;
+        install::rez(&mut g, ice, allowance, None).unwrap();
+        g.apply(Action::Answer(true)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.actions(), [Action::Select(chosen)]);
+        g.begin_recording();
+        g.apply(Action::Select(chosen)).unwrap();
+        assert!(g.piece(ice).unwrap().rezzed);
+        assert_eq!((g.corp.credits, g.corp.points), (7, 0));
+        assert!(g.activity().modifiers.iter().any(|m| matches!(
+            *m, crate::ModifierChange::AdditionalRez {
+                paid: 3, cost: crate::AdditionalRez::ForfeitDiscount { amount, .. }, ..
+            } if amount == -reduction
+        )));
+    }
+}
+
+#[test]
+fn ignoring_the_rez_cost_still_offers_the_additional_fee_but_ignoring_credits_does_not() {
+    let mut g = table();
+    g.side = Corp;
+    g.active = Corp;
+    install(&mut g, "xanadu");
+    install(&mut g, "hernando_cortez");
+    let ice = install(&mut g, "ice_wall");
+    g.piece_mut(ice).unwrap().rezzed = false;
     g.corp.credits = 10;
-    install::rez(&mut g, ice, 5, None).unwrap();
-    let mut g = restore(&g);
-    assert_eq!(g.actions(), [Action::Select(chosen)]);
-    g.apply(Action::Select(chosen)).unwrap();
+
+    let mut remote = restore(&g);
+    let source = scored(&mut remote, "remote_enforcement");
+    install::after(&mut remote, source, ice).unwrap();
+    let Some(Effect::Corp(CorpEffect::SelectCards(cards::Selection::OptionalRez {
+        uid,
+        discount,
+    }))) = remote.prompt.map(|p| p.effect)
+    else {
+        panic!("Missing priced rez offer");
+    };
+    assert_eq!((uid, discount), (ice, 2));
+    assert_eq!(
+        remote.discounted_rez_cost(remote.piece(ice).unwrap(), discount),
+        Some(1)
+    );
+    let mut declined = restore(&remote);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert_eq!(declined.corp.credits, 10);
+    assert!(!declined.piece(ice).unwrap().rezzed);
+
+    let mut paid = restore(&remote);
+    paid.begin_recording();
+    paid.apply(Action::Answer(true)).unwrap();
+    assert_eq!(paid.corp.credits, 9);
+    assert!(paid.piece(ice).unwrap().rezzed);
+    assert!(paid.activity().modifiers.iter().any(|m| matches!(
+        m,
+        crate::ModifierChange::Price {
+            base: 1,
+            paid: 1,
+            amount: -2,
+            ..
+        }
+    )));
+
+    g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+    let ob = g.corp.identity.uid;
+    g.begin_recording();
+    install::after(&mut g, ob, ice).unwrap();
+    assert_eq!(g.corp.credits, 10);
     assert!(g.piece(ice).unwrap().rezzed);
-    assert_eq!((g.corp.credits, g.corp.points), (7, 0));
+    assert!(g.activity().events.iter().any(|e| matches!(
+        e.fact, crate::Occurrence::Rezzed { card, paid: 0 } if card.uid == ice
+    )));
+}
+
+#[test]
+fn uninstall_rez_checks_the_target_and_collects_both_the_fee_and_the_forfeit() {
+    for can_forfeit in [false, true] {
+        let mut g = table();
+        let member = install(&mut g, "muertos_gang_member");
+        install(&mut g, "hernando_cortez");
+        let wall = install(&mut g, "ice_wall");
+        let archer = install(&mut g, "archer");
+        for uid in [wall, archer] {
+            g.piece_mut(uid).unwrap().rezzed = false;
+        }
+        let agenda = can_forfeit.then(|| scored(&mut g, "offworld_office"));
+        g.corp.credits = 10;
+        g.trash(member).unwrap();
+        g.settle().unwrap();
+        assert!(g.actions().contains(&Action::Select(wall)));
+        assert_eq!(g.actions().contains(&Action::Select(archer)), can_forfeit);
+        if let Some(agenda) = agenda {
+            g.apply(Action::Select(archer)).unwrap();
+            let mut g = restore(&g);
+            assert_eq!(g.actions(), [Action::Select(agenda)]);
+            g.begin_recording();
+            g.apply(Action::Select(agenda)).unwrap();
+            assert!(g.piece(archer).unwrap().rezzed);
+            assert_eq!((g.corp.credits, g.corp.points), (6, 0));
+            assert!(g.activity().modifiers.iter().any(|m| matches!(
+                m,
+                crate::ModifierChange::AdditionalRez {
+                    paid: 4,
+                    cost: crate::AdditionalRez::Forfeit(_),
+                    ..
+                }
+            )));
+        }
+    }
+}
+
+#[test]
+fn waiving_credit_costs_does_not_force_a_random_hq_trash() {
+    let mut g = table();
+    let mut current = g.runner.hand.pop().unwrap();
+    current.id = id("hacktivist_meeting").unwrap();
+    g.play_card(current).unwrap();
+    g.settle().unwrap();
+    g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+    let ob = g.corp.identity.uid;
+    let pad = install(&mut g, "pad_campaign");
+    g.piece_mut(pad).unwrap().rezzed = false;
+    let hand = g.corp.hand.len();
+    install::after(&mut g, ob, pad).unwrap();
+    for accept in [true, false] {
+        let mut next = restore(&g);
+        next.apply(Action::Answer(accept)).unwrap();
+        assert_eq!(next.piece(pad).unwrap().rezzed, accept);
+        assert_eq!(next.corp.credits, g.corp.credits);
+        assert_eq!(next.corp.hand.len(), hand - usize::from(accept));
+    }
 }
 
 fn play(g: &mut Game, name: &str) -> Uid {

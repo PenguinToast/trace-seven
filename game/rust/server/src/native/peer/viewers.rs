@@ -66,7 +66,7 @@ impl Peer {
             }
             Table::Game(id) => {
                 if member == Some(id.as_str()) || self.watching.as_ref() == Some(id) {
-                    return self.refresh_seat(id, chat.then_some(event)).await;
+                    return self.refresh_seat(id, chat.then_some(event), false).await;
                 } else if chat
                     && let Some(frame) = &self.following
                     && frame["admin"] != true

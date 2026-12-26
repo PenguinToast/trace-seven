@@ -90,14 +90,10 @@ pub struct ResumeBreak(Batch);
 impl ResumeBreak {
     pub(crate) fn resume(self, g: &mut Game) -> Result<()> {
         let mut batch = self.0;
-        if g.phase != Phase::Run
-            || g.side != Side::Runner
-            || !batch.available(g)
-            || !g.actions().contains(&batch.activation)
-        {
+        batch.base = g.queue.len();
+        if !batch.can_resume(g) {
             return Ok(());
         }
-        batch.base = g.queue.len();
         g.advance(batch.activation.clone())?;
         batch.finish(g)
     }
@@ -407,6 +403,16 @@ impl Batch {
         Ok(())
     }
 
+    // A reaction may leave enough credits for the next activation but
+    // not for all the remaining selected rows. Keep completed breaks and
+    // return control before spending on a smaller, unrequested purchase.
+    fn can_resume(&self, g: &Game) -> bool {
+        g.phase == Phase::Run
+            && g.side == Side::Runner
+            && self.validate(g, &self.activation).is_ok()
+            && g.actions().contains(&self.activation)
+    }
+
     /// The base price is already spent. Requoting the whole purchase
     /// here would require the same credits to be available a second time.
     pub(super) fn accepts_balance(&self, g: &Game, action: &Action, count: BreakLimit) -> bool {
@@ -543,9 +549,7 @@ impl Batch {
             }
             if reacts(g, self.ice) {
                 g.settle()?;
-                // A paid activation stands even if its consequence makes
-                // the next one impossible. Do not charge the stale quote.
-                if !self.available(g) || !g.actions().contains(&self.activation) {
+                if !self.can_resume(g) {
                     return Ok(());
                 }
             } else if !self.available(g) || !g.actions().contains(&self.activation) {
@@ -1113,6 +1117,60 @@ mod tests {
         let pump = pump_action(&g);
         assert!(view::action(&g, &pump)["breakQuote"].is_null());
         assert!(g.apply_break(pump, &ice, vec![1]).is_err());
+    }
+
+    #[test]
+    fn ordered_damage_requotes_all_remaining_breaks_after_prevention() {
+        // Three boosts and the first break cost five. After preventing
+        // one hit, the Runner can afford zero, one or both remaining rows.
+        for (budget, complete, remaining) in [(9, false, 1), (10, false, 2), (12, true, 0)] {
+            let (mut g, _, uid) = encounter("anansi", "creeper");
+            g.runner.credits = budget;
+            install(&mut g, "feedback_filter");
+            let [first, second, third] = [1, 2, 3].map(|n| {
+                let source = install(&mut g, "synth_dna_modification");
+                let mut site = crate::Server::new(format!("remote{n}"));
+                site.root.push(g.take(source).unwrap());
+                g.servers.push(site);
+                source
+            });
+            let grip = g.runner.hand.len();
+            g.apply(Action::Encounter(Choice::FullBreak {
+                uid,
+                cost: 9,
+                boost: 3,
+            }))
+            .unwrap();
+            assert_eq!(g.runner.credits, budget - 5);
+            g.apply(Action::Select(second)).unwrap();
+            g.apply(Action::Prevent(1)).unwrap();
+            assert_eq!(g.runner.credits, budget - 8);
+            for next in [first, third] {
+                let mut resumed = restore(&g);
+                resumed.apply(Action::Select(next)).unwrap();
+                if complete {
+                    // Decline each remaining prevention offer to fund both breaks.
+                    resumed.apply(Action::Prevent(0)).unwrap();
+                    resumed.apply(Action::Prevent(0)).unwrap();
+                }
+                assert_eq!(resumed.runner.hand.len(), grip - 2);
+                assert_eq!(resumed.runner.credits, remaining);
+                let run = active(&resumed).unwrap();
+                assert_eq!(run.phase, Window::EncounterIce);
+                assert_eq!(
+                    run.subs.iter().map(|s| s.broken).collect::<Vec<_>>(),
+                    [true, complete, complete]
+                );
+                if budget == 10 {
+                    let single = Action::Encounter(Choice::Break {
+                        uid,
+                        cost: 2,
+                        count: BreakLimit::Fixed(1),
+                    });
+                    assert!(resumed.actions().contains(&single));
+                }
+            }
+        }
     }
 
     #[test]

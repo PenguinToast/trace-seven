@@ -463,6 +463,91 @@ fn a_redirect_approaches_the_new_outermost_ice_without_passing_the_original() {
 }
 
 #[test]
+fn each_other_server_redirect_lands_and_records_once_before_and_after_reopening() {
+    use crate::corp_extra::orders::Choice::MoveTo;
+
+    for encounter in [false, true] {
+        let mut g = table();
+        install(&mut g, "ice_wall");
+        let outer = install(&mut g, "enigma");
+        let layers = std::mem::take(&mut g.server_mut("hq").unwrap().ice);
+        g.server_mut("archives").unwrap().ice = layers;
+        if encounter {
+            g.corp.identity.id = id("aginfusion_new_miracles_for_a_new_world").unwrap();
+            let ice = install(&mut g, "ice_wall");
+            g.piece_mut(ice).unwrap().rezzed = false;
+            g.apply(Action::Run("hq".into())).unwrap();
+            pass(&mut g, Window::ApproachIce);
+            g.apply(Continue).unwrap();
+            g.apply(Action::Ability {
+                uid: g.corp.identity.uid,
+                index: 0,
+            })
+            .unwrap();
+            assert!(g.corp.discard.iter().any(|p| p.uid == ice));
+        } else {
+            install(&mut g, "mind_game");
+            install(&mut g, "corroder");
+            g.apply(Action::Run("hq".into())).unwrap();
+            pass(&mut g, Window::EncounterIce);
+            g.apply(Continue).unwrap();
+            g.apply(Continue).unwrap();
+            g.apply(Action::Bid(0)).unwrap();
+            g.apply(Action::Bid(1)).unwrap();
+        }
+        let choose = |server: &str| {
+            if encounter {
+                Action::Runner(crate::runner::Choice::Assign(Some(server.into())))
+            } else {
+                Action::CorpChoice(MoveTo(server.into()))
+            }
+        };
+        assert_eq!(g.side, Corp);
+        assert_eq!(g.actions(), [choose("rd"), choose("archives")]);
+        // Check the resolver itself independently of apply's menu check.
+        for invalid in ["hq", "remote1"] {
+            assert!(g.clone().respond(choose(invalid)).is_err());
+        }
+        for (to, depth) in [("rd", 0), ("archives", 2)] {
+            for mut branch in [g.clone(), restore(&g)] {
+                branch.begin_recording();
+                branch.apply(choose(to)).unwrap();
+                if !encounter {
+                    assert_eq!(branch.side, Runner);
+                    branch.apply(Action::Answer(false)).unwrap();
+                }
+                let r = active(&branch).unwrap();
+                assert_eq!((r.server.as_str(), r.position, r.passed), (to, depth, 0));
+                assert_eq!(r.ice, (depth > 0).then_some(outer));
+                let phase = match (depth, encounter) {
+                    (0, _) => Window::Movement,
+                    (_, true) => Window::EncounterIce,
+                    (_, false) => Window::ApproachIce,
+                };
+                assert_eq!(r.phase, phase);
+                let moves = branch
+                    .activity()
+                    .events
+                    .iter()
+                    .map(|e| &e.fact)
+                    .filter(|fact| matches!(fact, crate::Occurrence::Redirected { .. }))
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    moves,
+                    [&crate::Occurrence::Redirected {
+                        from: "hq".into(),
+                        from_ice_ahead: usize::from(!encounter),
+                        server: to.into(),
+                        ice_ahead: depth,
+                        outside: true,
+                    }]
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_redirect_during_access_preserves_the_breach_and_the_paid_exit() {
     use crate::corp_extra::orders::Choice::MoveTo;
 
@@ -490,6 +575,7 @@ fn a_redirect_during_access_preserves_the_breach_and_the_paid_exit() {
     g.apply(Action::Bid(1)).unwrap();
     let credits = g.runner.credits;
     let mut g = restore(&g);
+    g.begin_recording();
     g.apply(Action::CorpChoice(MoveTo("archives".into())))
         .unwrap();
     let r = active(&g).unwrap();
@@ -1185,6 +1271,8 @@ fn first_hq_access_is_chosen_then_the_source_is_trashed_before_movement() {
 
 #[test]
 fn a_copied_kitsune_row_suspends_for_archangels_own_trace() {
+    use crate::Occurrence;
+
     let mut g = table();
     let kitsune = install(&mut g, "kitsune");
     install(&mut g, "tl_dr");
@@ -1195,40 +1283,82 @@ fn a_copied_kitsune_row_suspends_for_archangels_own_trace() {
     pass(&mut g, Window::EncounterIce);
     assert_eq!(active(&g).unwrap().ice, Some(kitsune));
     assert_eq!(active(&g).unwrap().subs.len(), 2);
-    g.apply(Continue).unwrap();
-    g.apply(Continue).unwrap();
-    // Decline the printed row. The copy opens a breach while both
-    // Kitsune rows are suspended beneath Archangel's encounter.
-    g.apply(Action::Answer(false)).unwrap();
-    g.apply(Action::Select(original)).unwrap();
-    g.apply(Action::Answer(true)).unwrap();
-    let mut g = restore(&g);
-    let encounter = g.observe(Runner, &g.actions()).unwrap().run.unwrap();
-    g.apply(Continue).unwrap();
-    g.apply(Continue).unwrap();
-    g.apply(Action::Bid(0)).unwrap();
-    let mut g = restore(&g);
-    let bid = g.observe(Runner, &g.actions()).unwrap().run.unwrap();
-    g.apply(Action::Bid(6)).unwrap();
-    for (run, fired) in [(encounter, false), (bid, true)] {
-        assert!(run.temporary);
-        let ice = run.ice.unwrap();
-        assert_eq!(ice.id, Some(id("archangel").unwrap()));
-        assert_eq!(ice.subs.len(), 1);
-        assert_eq!(ice.subs[0].fired, fired);
+    let (corp, runner) = (g.corp.credits, g.runner.credits);
+    for (pay, reopen) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut g = g.clone();
+        let mut events = Vec::new();
+        let mut step = |g: &mut Game, choice| {
+            g.begin_recording();
+            g.apply(choice).unwrap();
+            events.extend_from_slice(&g.activity().events);
+            if reopen {
+                *g = restore(g);
+            }
+        };
+        step(&mut g, Continue);
+        step(&mut g, Continue);
+        // Decline the printed row. Only the copy owns the breach and
+        // the trash instruction waiting beneath Archangel's encounter.
+        step(&mut g, Action::Answer(false));
+        step(&mut g, Action::Select(original));
+        step(&mut g, Action::Answer(pay));
+        if pay {
+            let encounter = g.observe(Runner, &g.actions()).unwrap().run.unwrap();
+            step(&mut g, Continue);
+            step(&mut g, Continue);
+            step(&mut g, Action::Bid(0));
+            let bid = g.observe(Runner, &g.actions()).unwrap().run.unwrap();
+            step(&mut g, Action::Bid(6));
+            for (run, fired) in [(encounter, false), (bid, true)] {
+                assert!(run.temporary);
+                let ice = run.ice.unwrap();
+                assert_eq!(ice.id, Some(id("archangel").unwrap()));
+                assert_eq!(ice.subs.len(), 1);
+                assert_eq!(ice.subs[0].fired, fired);
+            }
+        }
+        assert_eq!(active(&g).unwrap().access, Some(original));
+        let outer = g.observe(Runner, &g.actions()).unwrap().run.unwrap();
+        assert!(!outer.temporary);
+        let ice = outer.ice.unwrap();
+        assert_eq!(ice.uid, g.uid(kitsune));
+        assert_eq!(ice.subs.len(), 2);
+        assert!(ice.subs.iter().all(|row| row.fired));
+        step(&mut g, Encounter(Choice::Leave));
+        assert!(g.corp.hand.iter().any(|p| p.uid == original));
+        assert!(g.corp.discard.iter().any(|p| p.uid == kitsune));
+        assert_eq!(active(&g).unwrap().phase, Window::Movement);
+        assert_eq!(g.corp.credits, corp - if pay { 3 } else { 0 });
+        assert_eq!(g.runner.credits, runner - if pay { 6 } else { 0 });
+
+        let rows = events
+            .iter()
+            .filter(|e| matches!(e.fact, Occurrence::Fired { .. }))
+            .collect::<Vec<_>>();
+        assert_eq!(rows.len(), if pay { 3 } else { 2 });
+        assert!(matches!(rows[1].fact, Occurrence::Fired { index: 1, .. }));
+        let mut effects = events.iter().filter(|e| {
+            matches!(
+                e.fact,
+                Occurrence::Accessed { .. } | Occurrence::Trace(_) | Occurrence::Trash { .. }
+            )
+        });
+        let access = effects.next().unwrap();
+        assert!(matches!(access.fact, Occurrence::Accessed { card, .. } if card.uid == original));
+        assert_eq!(access.parent, Some(rows[1].id));
+        if pay {
+            let trace = effects.next().unwrap();
+            assert!(
+                matches!(trace.fact, Occurrence::Trace(t) if t.source.print == id("archangel").unwrap())
+            );
+            assert_eq!(trace.parent, Some(rows[2].id));
+        }
+        let trash = effects.next().unwrap();
+        assert!(matches!(trash.fact, Occurrence::Trash { card, .. } if card.uid == kitsune));
+        assert_eq!(trash.parent, Some(rows[1].id));
+        assert_eq!(trash.origin, rows[1].origin);
+        assert!(effects.next().is_none());
     }
-    let mut g = restore(&g);
-    assert_eq!(active(&g).unwrap().access, Some(original));
-    let outer = g.observe(Runner, &g.actions()).unwrap().run.unwrap();
-    assert!(!outer.temporary);
-    let ice = outer.ice.unwrap();
-    assert_eq!(ice.uid, g.uid(kitsune));
-    assert_eq!(ice.subs.len(), 2);
-    assert!(ice.subs.iter().all(|row| row.fired));
-    g.apply(Encounter(Choice::Leave)).unwrap();
-    assert!(g.corp.hand.iter().any(|p| p.uid == original));
-    assert!(g.corp.discard.iter().any(|p| p.uid == kitsune));
-    assert_eq!(active(&g).unwrap().phase, Window::Movement);
 }
 
 #[test]

@@ -111,6 +111,67 @@ Trace stakes live on the originating card or printed subroutine. The
 [contest](rules/src/trace.rs) handles the two bids, link, affordability,
 ties and the interruption of a firing sequence.
 
+## Check a paused decision
+
+Start with the [isolated recovery cases](live/tests/recovery/isolated.rs).
+Their reviewed outcomes check the material result of an answer. Keep a
+specific expectation for the price, returned window, parent or other fact
+that would expose a mistake shared by two executions of the same code.
+
+The [branch test](live/tests/recovery/branches.rs) takes selected synthetic
+positions at those pauses. In manual and Smart timing it tries every
+alternative in menus of up to six, then the next reply. It samples larger
+menus in a stable order by offer terms. Up to four selectable copies or
+trigger sources get a separate check of valid combinations and orderings.
+Every edge runs from the live position and from an authenticated save of
+the same position. Compare the acting seat, private offers, next position,
+receipts and terminal result. A stale revision must leave the game intact.
+The off-turn seat never gets the menu.
+
+Run the release check from `game/rust`. The second command expands to
+three decisions and up to 24 individual offers per menu for local review.
+
+```sh
+export RUST_MIN_STACK=67108864
+cargo test --locked -p trace7-live --features checkpoint --test recovery offered_choices_survive
+cargo test --locked -p trace7-live --features checkpoint --test recovery extended_decision_search -- --ignored
+```
+
+For an offline failure, retain the exact engine revision, seed, format,
+ordered deck registrations, timing settings and selected action terms
+privately. Replay on that revision first. The failure path includes the
+synthetic fixture key, seat, decision digest and each selected action with
+its offer digest. Compare the terms at each step. A different menu index
+can name the same offer. Stop at the first changed or ambiguous commitment.
+Reduce a confirmed issue to an independent case here or a rules test.
+Keep raw games, user data and private training inputs out of fixtures.
+
+### Compare a private manual replay
+
+The [local prefix check](live/tests/recovery/prefix.rs) handles seeded manual
+play with manual funding and no Smart passes. In a private directory, prepare
+JSON with `engine` (the source commit), `seed`, `format`, `decks` (Corp then
+Runner, each with an identity print name and an ordered `copies` array of print
+names) and `choices` (the original zero-based offers). Use a clean copy of
+the source engine. For older versions bring only the test module and its
+registration into that copy.
+
+```sh
+umask 077
+export TRACE7_ENGINE_SHA=$(git rev-parse HEAD)
+TRACE7_PREFIX="$private/input.json" TRACE7_CAPTURE="$private/recorded.json" \
+  cargo test --locked -p trace7-live --features checkpoint --test recovery private_manual_prefix -- --ignored --nocapture
+```
+
+Capture creates a new private file through the first rejected offer and
+fails if the offer failed. Keep the file private. It contains both lists,
+the seed, action descriptions and fingerprints of the decisions and terms.
+Run the same test on the candidate with its own `TRACE7_ENGINE_SHA`,
+`TRACE7_PREFIX="$private/recorded.json"` and `TRACE7_CAPTURE` unset. That
+pass accepts only a unique match on the terms and checks the final action
+again after restoring the game. The release run identifies the commit for
+the synthetic suite. No private file is needed in CI.
+
 ## Which code runs
 
 The native server links `trace7-live`, `trace7-rules`, `trace7-cards`

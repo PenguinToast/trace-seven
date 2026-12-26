@@ -4,42 +4,82 @@ use super::*;
 use Side::{Corp, Runner};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-pub(super) enum Arrival {
+pub(crate) enum Arrival {
     Approach,
     Encounter,
 }
 
-/// Inside redirects arrive at server approach. Outside redirects suspend
-/// traversal until the current encounter and any paid choices finish.
-fn redirect(g: &mut Game, server: &str, outside: Option<Arrival>) -> Result<()> {
-    // Only the movement fails. The rest of the instruction, including
-    // any independent cost or jack-out offer, still resolves.
-    let Some(r) = g.run.as_ref().filter(|r| r.can_move_to_position()) else {
-        return Ok(());
-    };
-    let position = g.server(server).ok_or("Missing destination")?.ice.len();
-    let from_ice_ahead = r.ice_ahead(g);
-    let r = current(g)?;
-    let from = std::mem::replace(&mut r.server, server.to_owned());
-    if let Some(mode) = outside {
-        r.position = position;
-        r.redirecting = Some(mode);
-        r.moving = None;
-        r.early = None;
+/// Only the server name survives a pause. Rebuild the landing position
+/// from its current ice when answering, including after a save.
+struct Destination {
+    server: String,
+    outside: Option<(Arrival, usize)>,
+}
+
+impl Destination {
+    fn at(site: &crate::Server, outside: Option<Arrival>) -> Self {
+        Self {
+            server: site.id.clone(),
+            outside: outside.map(|mode| (mode, site.ice.len())),
+        }
     }
-    let ice_ahead = active(g)?.ice_ahead(g);
-    g.record_run_event(crate::Occurrence::Redirected {
-        from,
-        from_ice_ahead,
-        server: server.to_owned(),
-        ice_ahead,
-        outside: outside.is_some(),
-    });
-    Ok(())
+
+    fn apply(self, g: &mut Game) -> Result<()> {
+        // An encounter during access can still name another server and
+        // impose an exit cost. Only the movement and its receipt expire.
+        let Some(r) = g.run.as_ref().filter(|r| r.can_move_to_position()) else {
+            return Ok(());
+        };
+        let from_ice_ahead = r.ice_ahead(g);
+        let r = current(g)?;
+        let from = std::mem::replace(&mut r.server, self.server.clone());
+        if let Some((mode, position)) = self.outside {
+            r.position = position;
+            r.redirecting = Some(mode);
+            r.moving = None;
+            r.early = None;
+        }
+        let ice_ahead = active(g)?.ice_ahead(g);
+        g.record_run_event(crate::Occurrence::Redirected {
+            from,
+            from_ice_ahead,
+            server: self.server,
+            ice_ahead,
+            outside: self.outside.is_some(),
+        });
+        Ok(())
+    }
+}
+
+impl Arrival {
+    /// Both Corp instructions ask for a different server. Restrictions
+    /// on declaring a new run do not apply to an existing attack.
+    fn alternative(self, g: &Game, site: &crate::Server) -> Option<Destination> {
+        (site.id != g.run.as_ref()?.server).then(|| Destination::at(site, Some(self)))
+    }
+
+    pub(crate) fn offers(self, g: &Game) -> impl Iterator<Item = Action> {
+        use crate::corp_extra::orders::Choice::MoveTo;
+        g.servers.iter().filter_map(move |site| {
+            let to = self.alternative(g, site)?;
+            Some(match self {
+                Self::Approach => Action::CorpChoice(MoveTo(to.server)),
+                Self::Encounter => Action::Runner(crate::runner::Choice::Assign(Some(to.server))),
+            })
+        })
+    }
+
+    pub(crate) fn redirect(self, g: &mut Game, server: &str) -> Result<()> {
+        let to = g
+            .server(server)
+            .and_then(|site| self.alternative(g, site))
+            .ok_or("Invalid destination")?;
+        to.apply(g)
+    }
 }
 
 pub(super) fn redirect_inside(g: &mut Game, server: &str) -> Result<()> {
-    redirect(g, server, None)
+    Destination::at(g.server(server).ok_or("Missing destination")?, None).apply(g)
 }
 
 /// Revisit the installed copy, even if a nested install changed its position.
@@ -69,11 +109,8 @@ pub(crate) fn repeat_and_offer(g: &mut Game, owner: Side, source: Uid, ice: Uid)
 }
 
 pub(crate) fn redirect_outside(g: &mut Game, server: &str) -> Result<()> {
-    redirect(g, server, Some(Arrival::Approach))
-}
-
-pub(crate) fn redirect_encounter(g: &mut Game, server: &str) -> Result<()> {
-    redirect(g, server, Some(Arrival::Encounter))
+    let site = g.server(server).ok_or("Missing destination")?;
+    Destination::at(site, Some(Arrival::Approach)).apply(g)
 }
 
 pub(super) fn continue_outside(g: &mut Game) -> Result<()> {
@@ -128,15 +165,14 @@ pub(crate) fn outside(g: &mut Game, target: trace7_cards::ice::Outside) -> Resul
         // Trashing the last card can remove this remote. Suspend the
         // original approach without recording a move to a missing server.
         // After any jack-out offer, continue_outside ends the run neutrally.
-        Outside::Same if g.server(&r.server).is_none() => {
+        Outside::Same => {
+            if let Some(site) = g.server(&r.server) {
+                return Destination::at(site, Some(Arrival::Approach)).apply(g);
+            }
             if r.can_move_to_position() {
                 current(g)?.redirecting = Some(Arrival::Approach);
             }
             Ok(())
-        }
-        Outside::Same => {
-            let server = r.server.clone();
-            redirect_outside(g, &server)
         }
         Outside::Archives => redirect_outside(g, "archives"),
         Outside::OtherArchives if r.server == "archives" => Ok(()),

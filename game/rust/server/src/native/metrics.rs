@@ -14,9 +14,9 @@ mod storage;
 mod tests;
 mod trace;
 pub(crate) use trace::browser::{BrowserError, BrowserFrame, BrowserParent};
-pub(crate) use trace::socket::SocketTrace;
 pub(crate) use trace::capture;
 pub(super) use trace::position::match_lookup;
+pub(crate) use trace::socket::SocketTrace;
 #[cfg(test)]
 pub(in crate::native) use trace::tests::sink;
 
@@ -400,6 +400,10 @@ impl Command {
 
     pub(super) fn delivery_failed(&mut self) {
         self.details.delivery_failure = true;
+    }
+
+    pub(super) fn committed(&self) -> bool {
+        self.details.write == trace::Write::Committed
     }
 
     pub(super) fn board_rejected(&mut self, owner: &str, id: &str, frame: &serde_json::Value) {

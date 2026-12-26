@@ -575,16 +575,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             }
         }
         ReturnForExit => out.extend(g.rig.iter().map(|p| Select(p.uid))),
-        RedirectAndTaxExit => {
-            if let Some(r) = &g.run {
-                out.extend(
-                    g.servers
-                        .iter()
-                        .filter(|s| s.id != r.server)
-                        .map(|s| CorpChoice(Choice::MoveTo(s.id.clone()))),
-                );
-            }
-        }
+        RedirectAndTaxExit => out.extend(crate::run::reroute::Arrival::Approach.offers(g)),
         MoveFromHere => out.extend(
             g.servers
                 .iter()
@@ -1780,7 +1771,7 @@ pub(super) fn apply(
         }
         (LeaseInward(uid), None) => crate::run::lease_inward(g, source, uid)?,
         (RedirectAndTaxExit, Some(CorpChoice(Choice::MoveTo(server)))) => {
-            crate::run::reroute::redirect_outside(g, &server)?;
+            crate::run::reroute::Arrival::Approach.redirect(g, &server)?;
             let run = g.run.as_mut().ok_or("Missing run")?;
             run.stack_exit.push(source);
             if !run.jack_locked() {

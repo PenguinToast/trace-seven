@@ -17,6 +17,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 price: crate::orders::InstallPrice::Free,
                 after: Some(|_| {
                     Some(crate::orders::Benefit::WaiveRezCredits {
+                        waiver: crate::orders::RezWaiver::CreditCosts,
                         reveal_if_unrezzed: true,
                     })
                 }),

@@ -1,5 +1,6 @@
 //! Pay a printed rez cost before revealing the card. A free rez bypasses
 //! the entire exchange, even when the default price is already zero.
+use super::rez_price::RezCharge;
 use super::*;
 use crate::effects::Task;
 use cards::rez::{Cost, Discount};
@@ -15,6 +16,15 @@ enum Method {
         yes: Option<Payment>,
         no: Option<Payment>,
     },
+}
+
+impl Method {
+    fn discount(&self) -> Option<Discount> {
+        match self {
+            Self::Discount(d) => Some(*d),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -265,22 +275,31 @@ impl Game {
     /// Check the printed method alone. Installed cards also have to cover
     /// any mandatory payments specific to that copy (see rez_minimum_for).
     pub fn rez_minimum(&self, print: PrintId, cost: i16) -> Result<i16> {
-        Ok(match self.rez_method(print)?.0 {
-            Method::Discount(discount) => discount.price(cost),
-            _ => cost,
-        })
+        Ok(RezCharge::committed(cost, 0).minimum(self.rez_method(print)?.0.discount()))
+    }
+
+    /// A replacement is a choice of price, not an additional payment.
+    pub(super) fn rez_requirements(
+        &self,
+        print: PrintId,
+        charge: RezCharge,
+    ) -> Result<(i16, bool)> {
+        let (method, trash) = self.rez_method(print)?;
+        let additional = trash || !matches!(method, Method::Credits | Method::Discount(_));
+        Ok((charge.minimum(method.discount()), additional))
     }
 
     /// A forfeit reduces or replaces the rez cost, never additional fees.
     /// Calculate this before forfeiting or spending any credits, since the
     /// fee can depend on both the card's live subroutines and the Corp's pool.
     pub fn rez_minimum_for(&self, card: &Piece, cost: i16) -> Result<i16> {
-        let reduced = self.rez_minimum(card.id, cost)?;
-        if reduced == cost || card.id.card().kind != Kind::Ice {
-            return Ok(reduced);
-        }
-        let (_, additional) = self.ice_rez_tax_with(card, |_, _| {});
-        Ok(reduced.max(crate::bounded_stat(additional).min(cost)))
+        let discount = self.rez_method(card.id)?.0.discount();
+        let additional = if discount.is_some() && cost > 0 && card.id.card().kind == Kind::Ice {
+            self.ice_rez_tax_with(card, |_, _| {}).1
+        } else {
+            0
+        };
+        Ok(RezCharge::committed(cost, additional).minimum(discount))
     }
 
     pub(crate) fn install_locked(&self, uid: Uid) -> bool {

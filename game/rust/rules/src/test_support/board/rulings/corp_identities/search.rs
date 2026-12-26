@@ -61,8 +61,8 @@ fn removing_inner_ice_shifts_the_approach_before_the_interrupted_search() {
 }
 
 #[test]
-fn obs_install_survives_an_unpayable_hacktivist_rez_during_a_run() {
-    for can_pay in [false, true] {
+fn obs_install_survives_a_declined_or_unpayable_hacktivist_rez_during_a_run() {
+    for payment in [None, Some(false), Some(true)] {
         let mut b = setup(Runner);
         let ob = identity(&mut b, OB);
         let old = live(&mut b, "regolith_mining_license", "new");
@@ -70,7 +70,7 @@ fn obs_install_survives_an_unpayable_hacktivist_rez_during_a_run() {
         install(&mut b, "ice_wall", &remote);
         let ice = install(&mut b, "stavka", "hq");
         let target = top(&mut b, "the_powers_that_be");
-        b.game.corp.hand.truncate(usize::from(can_pay));
+        b.game.corp.hand.truncate(usize::from(payment.is_some()));
         play(&mut b, "hacktivist_meeting");
         start_run(&mut b, "hq");
         let handle = b.game.uid(ice);
@@ -88,10 +88,17 @@ fn obs_install_survives_an_unpayable_hacktivist_rez_during_a_run() {
             },
         );
 
+        if let Some(accept) = payment {
+            assert_eq!(b.game.side, Corp);
+            assert_eq!(b.game.corp.hand.len(), 1);
+            assert!(!piece(&b, target).rezzed);
+            explicit(&mut b, Action::Answer(accept));
+        }
+        let paid = payment == Some(true);
         let b = b.reopen();
         assert_eq!(b.game.run.as_ref().unwrap().ice, Some(ice));
         assert_eq!(b.game.corp.credits, credits);
-        assert!(b.game.corp.hand.is_empty());
+        assert_eq!(b.game.corp.hand.len(), usize::from(payment == Some(false)));
         let runner = frame(&b, Runner);
         let card = runner["servers"]
             .as_array()
@@ -101,9 +108,9 @@ fn obs_install_survives_an_unpayable_hacktivist_rez_during_a_run() {
             .find(|p| p["uid"] == b.game.uid(target))
             .unwrap();
         let print = piece(&b, target).id.name();
-        assert_eq!(piece(&b, target).rezzed, can_pay);
-        assert_eq!(card["id"].as_str(), can_pay.then_some(print));
-        assert_eq!(card["seenId"].as_str(), (!can_pay).then_some(print));
+        assert_eq!(piece(&b, target).rezzed, paid);
+        assert_eq!(card["id"].as_str(), paid.then_some(print));
+        assert_eq!(card["seenId"].as_str(), (!paid).then_some(print));
     }
 }
 
