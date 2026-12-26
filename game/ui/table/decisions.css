@@ -476,9 +476,9 @@
   .desk .task.opponentTask { min-height: 0; }
   .opponentTask .opponentStatus { flex: 1; }
   .opponentStatus .statusLight { order: 1; margin-inline-start: auto; }
-  /* A bare waiting row scrolls inside the task. Allow it to travel
-     above the desk as wrapped text contracts, just like the sidebar. */
-  .tablePage .table .desk[data-opponent-bar] {
+  /* The turn and waiting panels scroll internally. Let the live task
+     move above its final slot on Back, clipped at the buttons below. */
+  .tablePage .table .desk:is([data-opponent-bar], [data-turn-panel]) {
     overflow: clip visible;
     > .decisionSlot {
       display: flex;
@@ -486,8 +486,20 @@
       min-height: 0;
       contain: layout;
       clip-path: inset(-100vh 0 0);
-      background: #0d1c2b;
     }
+  }
+  .desk[data-turn-panel] {
+    pointer-events: none;
+    > :not(.decisionSlot), .task { pointer-events: auto; }
+    .task { animation: none; }
+  }
+  /* Fill behind the receding heading until it meets the fixed actions. */
+  .table[data-turn-slide] .desk[data-turn-panel] .task {
+    background-color: #0d1c2b;
+    box-shadow: 0 25vh 0 25vh #0d1c2b;
+  }
+  .tablePage .table .desk[data-opponent-bar] {
+    > .decisionSlot { background: #0d1c2b; }
     /* Align with the first two lines even when the detail wraps. */
     .opponentTask > .row > .compactLog { flex: none; align-self: flex-start; margin-top: 4px; }
     .respondNow { align-self: flex-start; margin-top: 2px; }

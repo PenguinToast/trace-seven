@@ -126,6 +126,18 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Inspect, Back and table dialogs · December 26, 2026
+
+All 45 Chromium and 35 WebKit profiles passed 131 animated and 131 reduced-motion walkthroughs, including short landscape, Duo cover and inner sizes, both hands on wide touch layouts, hinges, safe areas and mixed input. Checked both seats, full cards, the match menu, Escape, the log where offered, a crowded scrolling hand, an early Back, one Gain command and resizing an open dialog. Used the isolated table with English and German, local media and emulated input. The animated sweep passed with fewer parallel WebKit pages after a timeout and crashes. One reduced-motion locale timeout at 382 × 580 passed on retry. No physical device or screen reader was tested.
+
+On a six-card Corp turn, Inspect and Back each jumped 116 px at 390 × 844 and 82 px at 382 × 580 before the glide. The panel now starts within one pixel of the previous edge in both directions. The toolbar stayed fixed. Compare the first animation frame against the last settled frame, then reverse at 45 ms. Rotating while the slide was held left five rows at their old offsets on a 390 × 844 phone. After the resize fix all 20 Chromium and WebKit rotation checks cleared the translations and temporary crop.
+
+Compared with `b24acb22e`, four matched offscreen Chrome 149 trials per version at 390 × 844 and 3× scale took 64.5 → 34.4 ms of median Paint time across Inspect, full card, Close, Back, Menu and Close. Layouts went from 23 to 22, but layout time rose from 34.6 to 41.4 ms, mainly on Inspect. No continuous layout during the glide. The 95th percentile gap between active deliveries stayed about 6 ms. A separate trace reported 19 → 0 compositor failures after eliminating touch color transitions. Hardware compositing and rasterization were enabled on a Windows desktop.
+
+With four fresh browser processes per version at 4× CPU slowdown, median time to hit-testable Keep was 3.14 s in each. All eight taps emitted the expected command. These local table loads excluded server and network timing. The separate action-board mount reached a usable Gain in 128 → 127 ms, with all art and fonts ready in 242 → 300 ms. Fixed-size comparisons preceded the final resize cleanup.
+
+Two wider run audits remain incomplete. The progression check requires a visible unavailable Continue button on compact access screens where [the stylesheet](ui/table/accessCard.css) hides it. The same 20 cases failed on both builds. The sequence check targets a retired Self-modifying Code review button. Both builds lacked it at all three widths. A local retry used the current ability inspector and spaced picks beyond the tap guard. The phone encounters passed. On both builds the desktop breaker funding check found that some coordinates missed their buttons after two frames.
+
 ### Rust boards in the browser · December 26, 2026
 
 The native board check decoded 28,597 synthetic views and rendered

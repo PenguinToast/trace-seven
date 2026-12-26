@@ -139,7 +139,7 @@ function MatchMenu({ match, controls, keyboard }: Props & { keyboard: TableShort
     {match.navigation?.render(close, log)}
   </Modal>
   return (
-    <Modal menu={!!navigation && snap.private !== undefined} label={t(navigation ? 'Game menu' : 'Match')} close={close}>
+    <Modal menu label={t(navigation ? 'Game menu' : 'Match')} close={close}>
       {navigation ? navigation.render(close, log) : (
         <div className="matchHeading">
           <h2>{t('Match')}</h2>
@@ -315,7 +315,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       )}
       {/* Open after the pile even when a shortcut mounts both at once. */}
       {zone?.detail && (
-        <Modal close={() => inspect(zone.standalone ? undefined : { ...zone, detail: undefined })} wide>
+        <Modal menu close={() => inspect(zone.standalone ? undefined : { ...zone, detail: undefined })} wide>
           <Details card={cards[zone.detail.id || '']} face={zone.detail} />
         </Modal>
       )}
@@ -348,12 +348,12 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         </Modal>
       )}
       {popup === 'signature' && signature?.id && (
-        <Modal close={() => open('')} wide>
+        <Modal menu close={() => open('')} wide>
           <Details card={cards[signature.id]} face={signature} />
         </Modal>
       )}
       {(popup === 'detail' || popup === 'readCard' || popup === 'offerCard') && focus && (
-        <Modal label={cardLabel(title(readingFace(focus)))} close={() => open('')} wide>
+        <Modal menu label={cardLabel(title(readingFace(focus)))} close={() => open('')} wide>
           <Details card={cards[focus.id || '']} face={focus}
             actions={popup === 'offerCard' && picks?.offer === 'card' &&
               <InstallPickActions board={controls.board} action={picks.items[0].a} close={() => open('')} />}>

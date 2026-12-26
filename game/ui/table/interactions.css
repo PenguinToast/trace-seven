@@ -187,6 +187,14 @@ button.bare.timingHelp {
     transform: scale(calc(1 / var(--lift-scale))) translateY(calc(-1 * var(--hand-lift))) var(--resting-pose);
   }
 }
+/* Touch can leave :hover on the last opener until a different tap.
+   Switch its colors immediately instead of repainting the card or
+   toolbar behind a composited dialog for the next 200 ms. */
+@media (hover: none) {
+  .tablePage :is(.peek, .focusCard, .playMenu, .matchOptions, .exit) {
+    transition-property: transform;
+  }
+}
 @media (hover: hover) and (not (any-pointer: coarse)) {
   /* On touch, a tap can clear keyboard focus and synthesize a hover
      before click. Keep the inspect button in place through both. */

@@ -98,7 +98,8 @@ export function holdGlides() {
     if (!row) return
     // Hold both sides of the moving decision and chat boundary
     // together. The feed must not pass a button held under a finger.
-    const region = row.closest('.desk, dialog') ?? row
+    // A stacked turn panel and the fan share a moving edge.
+    const region = row.closest('dialog, [data-turn-slide]') ?? row.closest('.desk') ?? row
     for (const [target, { move }] of glides)
       if (region.contains(target) && move.playState === 'running') held.push(move)
     for (const move of held) {

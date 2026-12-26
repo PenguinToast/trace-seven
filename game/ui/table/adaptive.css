@@ -158,8 +158,18 @@
   }
 }
 
-/* The stacked panel expands up from the tools. */
+/* Keep this temporary crop local to the arena, out of every card's
+   inherited styles. The stacked panel expands up from the tools. */
+@property --panel-overlap {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 @container style(--panel-layout: stacked) {
+  .tablePage .table[data-turn-slide] .arena {
+    margin-bottom: calc(-1 * var(--panel-overlap, 0px));
+    padding-bottom: var(--panel-overlap, 0px);
+  }
   .table:not(.replay, [data-viewing], [data-lesson]) .desk {
     /* The mat already occupies its final size as the panel retreats.
        Keep its scrollport behind the moving controls. */

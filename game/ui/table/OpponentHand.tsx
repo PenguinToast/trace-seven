@@ -26,7 +26,7 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
   const grid = layout.display === 'grid'
   const mat = arena.getBoundingClientRect()
   let width = arena.clientWidth, above = 0
-  let space = mat.height
+  let space = mat.height - (parseFloat(layout.getPropertyValue('--panel-overlap')) || 0)
   let gaps = 2 // Before and after the fan on a space-evenly mat.
   let maxHeight = 244
   let tuckLog = false
@@ -138,13 +138,15 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
 
 export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: BoardControls, enabled: boolean, snap: Snapshot, accessView: Snapshot['view']) {
   const mode = useOpponentHandPreference()
-  const { v, discard, lockdown, reading } = controls
+  const { v, discard, lockdown, reading, chosen } = controls
   const faces = v[rival(v.side)].hand
   const count = enabled && mode !== 'off' ? faces.length : 0
   const privateHQ = v.side === 'runner' && snap.perspective !== 'omni'
   const open = faces.every(f => !!f.id)
   const hosted = v.side === 'corp' && v.rig.some(f => f.hosted?.length)
   const [fit, setFit] = useState<OpponentFit>()
+  // Selection can resize the mat before the next ResizeObserver callback.
+  // Fit in the same commit so the rows glide to their final positions.
   // On a stacked Corp mat the run can displace the entire Grip fan.
   // Settle its footprint before the trail takes its one anchor reading.
   const stackedRun = v.side === 'corp' && !!v.run && !fit?.grid
@@ -166,7 +168,8 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
         next.above === prev.above && next.slots === prev.slots && next.extra === prev.extra && next.hqClearance === prev.hqClearance &&
         next.grid === prev.grid && next.tuckLog === prev.tuckLog ? prev : next)
     }, arena, ...rows, ...arena.querySelectorAll('.sites, .rigGroups, .rig > small'), ...replay, ...(gap ? [gap] : []))
-  }, [table, count, open, privateHQ, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!controls.current, !!reading, controls.timeline, v.phase === 'access', stackedRun])
+  }, [table, count, open, privateHQ, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!controls.current,
+    reading, chosen, controls.timeline, v.phase === 'access', stackedRun])
   return useMemo(() => {
     if (!count || !fit) return
     const access = privateHQ && fit.slots > 0

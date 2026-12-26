@@ -41,6 +41,37 @@ dialog[open], .heistSheet { animation: sheetIn .17s ease-out; }
 @keyframes sheetIn { from { opacity: .86; } }
 html:not(.still) dialog[open]::backdrop { animation: shadeIn .16s ease-out; }
 @keyframes shadeIn { from { opacity: .42; } }
+/* Modal keeps focus inside until the closing fade finishes. A quick
+   dismissal reverses the entrance from its current opacity. */
+.still dialog[data-menu]::backdrop { transition: none; animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) dialog[data-menu] {
+    animation: none;
+    transition: opacity .18s ease-out, translate .18s cubic-bezier(.2,.7,.3,1);
+    @starting-style { opacity: 0; translate: 0 7px; }
+  }
+  :root:not(.still) dialog[data-menu]::backdrop {
+    animation: none;
+    transition: opacity .18s ease-out;
+    @starting-style { opacity: 0; }
+  }
+  :root:not(.still) dialog[data-menu].menuClosing { translate: 0 5px; }
+  :root:not(.still) dialog[data-menu].menuClosing,
+  :root:not(.still) dialog[data-menu].menuClosing::backdrop {
+    opacity: 0;
+    transition-duration: .14s;
+  }
+  :root:not(.still) .table dialog[data-menu] {
+    transition: opacity .16s ease-out, transform .18s cubic-bezier(.2,.72,.3,1);
+    @starting-style { translate: none; transform: translateY(8px) scale(.972); }
+  }
+  :root:not(.still) .table dialog[data-menu].menuClosing {
+    translate: none;
+    transform: translateY(5px) scale(.982);
+  }
+  :root:not(.still) .table dialog[data-menu].menuClosing,
+  :root:not(.still) .table dialog[data-menu].menuClosing::backdrop { transition-duration: .11s; }
+}
 dialog[open]::after {
   content: ''; position: absolute; inset: 0 0 auto; height: 2px;
   pointer-events: none; opacity: 0; background: linear-gradient(90deg, transparent, var(--mint), transparent);

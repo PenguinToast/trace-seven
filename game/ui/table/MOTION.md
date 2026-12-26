@@ -326,7 +326,11 @@ Show settled split payments on the [turn ribbon](paymentTally.ts). If the fan ov
 
 Use the [shared beam](beam.ts) for straight or bent paths between distant anchors. Measure the endpoints once. Scale and translate short strips along the path and scale the fixed-size access ring. Animating the radius or dashes of a viewport-sized SVG can cause layout or paint on every frame.
 
-Lay out the [decision panel](panelMotion.ts) and its neighbors at their final sizes. In the bottom-anchored sidebar, translate the live panel from its previous top edge. Its stationary slot clips the bottom at the controls and passes pointer input through the empty space above the moving panel. Keep the shorter entrance where the hand or pinned totals share the scrollport. Never keep a copy of a replaced decision alive.
+Lay out the [decision panel](panelMotion.ts) and its neighbors at their final sizes. In the bottom-anchored sidebar and on a stacked player's turn, translate the live panel from its previous top edge. Its stationary slot clips the bottom at the controls and passes pointer input through empty space. Keep the shorter entrance for prompts and pinned run totals. Never keep a copy of a replaced decision alive.
+
+On Inspect and Back, fit the [opposing hand](OpponentHand.tsx) before measuring the rows. Use the same 205 ms glide for the panel and the mat. A press holds both together and an early Back starts from the displayed position. When the scrollable mat shrinks, extend its crop under the moving edge once, excluding that temporary space from hand fitting. Clear it on arrival, cancellation or resize. Read the row bounds before starting any glides or adding departing server frames.
+
+Use the [shared modal](../shared.tsx) for full cards and the match menu. Animate the sheet with transform and opacity and fade its backdrop. Keep focus inside through manual dismissal, let a new game state remove the sheet immediately and skip transitions in reduced motion. On touch screens switch the opener's colors immediately. A lingering hover transition there can repaint the board throughout the fade.
 
 Size the stacked [opponent bar](decisions.css) to its contents. Keep the opponent's name at the leading edge. Respond replaces the waiting light beside the log and fades in with the updated activity. The button works immediately and disappears when the window closes. When the text wraps, glide the bar from the previous edge with the tools fixed below it. This slot shares space with the board, so it still needs the compact layout's scroll and hand adjustments.
 

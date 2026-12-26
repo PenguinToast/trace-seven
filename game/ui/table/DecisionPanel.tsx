@@ -172,8 +172,8 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   const discardOnly = !planning && !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
   const livePlayer = !!command && !review && !snap.spectator && !v.winner
   const prompt = decisionPrompt(v)
-  const turnOffers = livePlayer && onMove && v.phase === 'action' && !v.run && !prompt && !chosen && !discardOnly
-    ? basicOffers(v, menu.primary) : undefined
+  const turn = livePlayer && onMove && v.phase === 'action' && !v.run && !prompt && !discardOnly
+  const turnOffers = turn && !chosen ? basicOffers(v, menu.primary) : undefined
   // Introduce the ordinary buttons when one of them is the next step.
   const basicTurn = !!turnOffers && (!instruction || !!(turnOffers.credit || turnOffers.draw || turnOffers.third))
   // Keep the balances beside the decision throughout a run, even during card inspection.
@@ -949,6 +949,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   )
   return (
     <aside ref={desk} className="desk" inert={covered}
+      data-turn-panel={turn && !scripted && !puzzle && !progressDock || undefined}
       data-opponent-bar={opponentMove && !pace && !puzzle && !snap.spectator && !v.run && !v.prepare && !nextAction && !discardOnly || undefined}
       data-log-mode={review?.playback ? 'replay' : logMode === 'hidden' ? undefined : logMode}
       data-break-picker={!!encounterList || undefined}>

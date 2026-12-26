@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { duration } from '../animationSpeed.ts'
 import { revealServer } from './lessonMotion.ts'
-import { fitPanel, type PanelSlot } from './panelMotion.ts'
+import { fitPanel, matSlideTime as ms, type PanelSlot } from './panelMotion.ts'
 import { boardPanning, clampPan } from './focus.ts'
 import { glide, type Glide } from './glide.ts'
 import type { BoardControls } from './useTableControls.ts'
@@ -44,19 +44,17 @@ function layout(site: HTMLElement, corp: boolean, width = site.offsetWidth): Ser
     placeholder: site.matches('.addSite'), grouped: site.hasAttribute('data-copy-group') }
 }
 
-const ms = 205 // Layout responds to input independently of playback speed.
-
 function appear(el: HTMLElement, time = ms) {
   el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: time, easing: 'ease-out' }).id = 'boardMotion'
 }
 
 // Retire just the empty frame. Never keep buttons or private card faces
 // alive, or extend the scroll range as the last remote disappears.
-function depart(row: HTMLElement, slot: Server, corp: boolean, scroll: number) {
+function depart(row: HTMLElement, slot: Server, corp: boolean, scroll: number, bounds: Mat['bounds']) {
   const left = slot.x + scroll - slot.width / 2
   const top = slot.y - (corp ? slot.height : 0)
-  const right = Math.min(row.scrollWidth, left + slot.width)
-  const bottom = Math.min(row.scrollHeight, top + slot.height)
+  const right = Math.min(bounds.width, left + slot.width)
+  const bottom = Math.min(bounds.height, top + slot.height)
   if (right <= left || bottom <= top) return
   const el = document.createElement('span')
   el.className = 'serverDeparture'
@@ -74,10 +72,20 @@ type Mat = {
   timeline: string
   panel?: PanelSlot
   bottom: number
+  bounds: { width: number; height: number }
   scroll: number
   scrollTop: number
   sites: Map<HTMLElement, Server>
   rows: Map<HTMLElement, { x: number; y: number; width: number; glide?: Glide }>
+}
+
+function cancelMat(row: HTMLElement, mat: Mat) {
+  for (const part of mat.rows.values()) part.glide?.move.cancel()
+  for (const slot of mat.sites.values()) {
+    slot.glide?.move.cancel()
+    for (const part of slot.pieces.values()) part.glide?.move.cancel()
+  }
+  row.querySelectorAll('.serverDeparture').forEach(el => el.remove())
 }
 
 // Follow the fan's auto margin. CardRows already covers the vertical
@@ -134,7 +142,7 @@ function settle(row: HTMLElement, old: Mat, next: Mat, corp: boolean) {
       reveal ? 'cubic-bezier(.32,0,.28,1)' : undefined)
   }
   for (const [, site] of gone)
-    if (site !== placeholder) depart(row, site, corp, scroll)
+    if (site !== placeholder) depart(row, site, corp, scroll, next.bounds)
   for (const [el, site] of next.sites) {
     const prior = old.sites.get(el)
     if (prior) {
@@ -200,6 +208,12 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
     const resized = () => {
       const old = last.current
       if (!old?.panel) return
+      // A finger can still be holding both halves of an Inspect slide.
+      // Discard the old offsets together, even before the next decision.
+      if (arena.parentElement!.hasAttribute('data-turn-slide')) {
+        cancelMat(row, old)
+        old.key = ''
+      }
       old.panel.stop?.()
       old.panel = fitPanel(arena)
     }
@@ -261,7 +275,9 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       if (mobile && previous && !keepServers && previous.scrollTop >= previous.bottom - 2 && !chosen && !v.run &&
           v.phase === 'action' && !boardPanning() && Math.abs(arena.scrollTop - bottom) > 1)
         arena.scrollTop = bottom
+      // Read the clip once before the panel moves or any departing frames are appended.
       const next: Mat = { key, timeline, scroll: row.scrollLeft, scrollTop: Math.min(bottom, arena.scrollTop), bottom,
+        bounds: { width: row.scrollWidth, height: row.scrollHeight },
         sites: new Map(), rows: new Map() }
       last.current = next
       if (!current || still) old?.panel?.stop?.()
@@ -274,7 +290,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
           if ((pinned && part === hand) || !part.offsetHeight) continue
           next.rows.set(part, rowLayout(part))
         }
-        next.panel = fitPanel(arena, current?.panel)
+        next.panel = fitPanel(arena, current?.panel, mobile)
       }
       if (!old) {
         // Fallback fonts can widen servers and wrap the rig onto another
@@ -296,12 +312,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
         return
       }
       if (!previous) {
-        for (const part of old.rows.values()) part.glide?.move.cancel()
-        for (const slot of old.sites.values()) {
-          slot.glide?.move.cancel()
-          for (const part of slot.pieces.values()) part.glide?.move.cancel()
-        }
-        row.querySelectorAll('.serverDeparture').forEach(el => el.remove())
+        cancelMat(row, old)
         return
       }
       settle(row, old, next, corp)
