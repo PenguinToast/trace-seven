@@ -200,6 +200,8 @@ pub struct Passage {
     pub ice_modifiers: Vec<IceModifier>,
     pub encounters: u16,
     pub click_gains: u8,
+    /// Whether the Runner has already lost or spent a click during a run this turn.
+    pub lost_click_in_run: bool,
     pub charges: Vec<RunCharge>,
 }
 

@@ -19,6 +19,7 @@ pub(in crate::runner) struct Dig {
 #[derive(Clone, Copy)]
 struct Goal<'a> {
     site: &'a Server,
+    run: &'a Offer,
     toll: Spend,
     priority: f64,
     commit_attack: bool,
@@ -102,21 +103,26 @@ impl Seat<'_> {
         }
     }
 
-    fn dig_goal<'a>(&self, site: &'a Server, run: &Offer) -> Option<Goal<'a>> {
+    fn dig_goal<'a>(&self, site: &'a Server, run: &'a Offer, covered: bool) -> Option<Goal<'a>> {
         if site.ice.is_empty() || site_tolls(site).next().is_some() {
             return None;
         }
         let need = self.view.runner.goal - self.view.runner.points;
         let prize = self.prize(site);
-        let (mut toll, priority, commit_attack) = if prize.points >= need {
+        let (mut toll, priority, commit_attack) = if !covered && prize.points >= need {
             (prize.spend, 1., site.ice.len() > 1)
         } else if site.id == "rd" && self.access_width(true, Access::None, None) > 1 {
             // Repeating a wide breach revisits the same positions. A
             // cheaper prize elsewhere in the list cannot fund this dig.
             let list = self.opponent?;
             let k = &self.memory.knowledge;
+            let quota = if covered {
+                self.below_cover(Access::None.into(), None)
+            } else {
+                Access::None.into()
+            };
             let width = self
-                .access_width(true, Access::None, None)
+                .access_width(true, quota, None)
                 .min(self.view.corp.deck)
                 .max(0) as usize;
             let known = || k.rd_sample(width);
@@ -154,6 +160,7 @@ impl Seat<'_> {
         toll.clicks += run.click_cost.max(1);
         Some(Goal {
             site,
+            run,
             toll,
             priority,
             commit_attack,
@@ -234,9 +241,8 @@ impl Seat<'_> {
             ..*self
         };
         let source = via.and_then(definition);
-        let mut remaining = clicks - goal.toll.clicks;
-        left += self.view.corp.bad_pub - goal.toll.credits;
-        grip -= goal.toll.cards;
+        let mut remaining = clicks;
+        left += self.view.corp.bad_pub;
         for (i, layer) in goal.site.ice.iter().enumerate() {
             if source.is_some_and(|d| {
                 d.run_notes.automatic_bypass(
@@ -271,6 +277,20 @@ impl Seat<'_> {
             left -= price.credits;
             grip -= price.cards;
         }
+        // The actual crossing, including this hand's bypass or breaker,
+        // determines which positions can contain the winning agenda. Recheck
+        // its price too. Setup, launch and steal clicks do not trigger this.
+        let toll = if self.can_cover_rd(goal.site, remaining < clicks) {
+            let Some(shifted) = self.dig_goal(goal.site, goal.run, true) else {
+                return false;
+            };
+            shifted.toll
+        } else {
+            goal.toll
+        };
+        remaining -= toll.clicks;
+        left -= toll.credits;
+        grip -= toll.cards;
         // An install also spends a card from the grip. If this turn still
         // has a draw available, preserve it for cover before committing to
         // an unknown scoring remote. The setup search prices that draw.
@@ -339,7 +359,7 @@ impl Seat<'_> {
                 continue;
             };
             let site = self.server(name);
-            let Some(goal) = self.dig_goal(site, run) else {
+            let Some(goal) = self.dig_goal(site, run, false) else {
                 continue;
             };
             let mut keep = |action| {
@@ -393,7 +413,7 @@ impl Seat<'_> {
             .offers
             .iter()
             .filter(|a| a.kind == "run" && !a.early_answer)
-            .filter_map(|a| self.dig_goal(self.server(a.server.as_deref()?), a))
+            .filter_map(|a| self.dig_goal(self.server(a.server.as_deref()?), a, false))
             .collect::<Vec<_>>();
         if goals.is_empty() {
             return None;

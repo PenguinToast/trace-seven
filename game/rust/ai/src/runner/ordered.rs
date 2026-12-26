@@ -5,6 +5,39 @@ use super::*;
 use trace7_rules::cards::{AlternativeBreach, Central};
 
 impl Seat<'_> {
+    /// The Corp can put a known non-agenda ahead of every card in R&D.
+    /// Only consider public Archives cards and the still-live first loss.
+    pub(super) fn can_cover_rd(&self, site: &Server, lost_click: bool) -> bool {
+        use trace7_rules::cards::{CorpEffect, Event, effects};
+        lost_click
+            && site.id == "rd"
+            && self.level == ARCHITECT
+            && !self.view.runner.passage.lost_click_in_run
+            && self.view.corp.active_identity.is_some_and(|id| {
+                effects(id, Event::FirstRunClickLost)
+                    .any(|effect| matches!(effect, Effect::Corp(CorpEffect::TopFromArchives)))
+            })
+            && self
+                .view
+                .corp
+                .discard
+                .iter()
+                .any(|card| card.id.is_some_and(|id| id.card().kind != Kind::Agenda))
+    }
+
+    /// A return takes the first top access, even if a root could be
+    /// skipped. Only the remaining width reaches the original pile.
+    pub(super) fn below_cover(
+        &self,
+        quota: ProjectedAccess,
+        via: Option<PrintId>,
+    ) -> ProjectedAccess {
+        ProjectedAccess {
+            limit: (self.access_width(true, quota, via) - 1).max(0),
+            ..quota
+        }
+    }
+
     /// Only the contiguous prefix observed by this seat is reliable. The
     /// bottom of R&D is a different access even on a fully known deck.
     pub(super) fn known_rd_width(

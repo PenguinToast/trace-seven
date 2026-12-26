@@ -2867,6 +2867,7 @@ impl Seat<'_> {
             .filter_map(|tool| rules(tool).and_then(passage::click_refund))
             .map(|(gain, _)| gain)
             .sum();
+        let covered = self.can_cover_rd(breach, entry.is_some_and(|e| e.clicks > after.clicks));
         let repayment = if succeeds && !bypassed {
             entry.map_or(0, |e| {
                 self.click_repayment((e.clicks - after.clicks).max(0))
@@ -3053,6 +3054,29 @@ impl Seat<'_> {
             reduced
         } else {
             quota.into()
+        };
+        let quota = if covered
+            && quota.source != Access::Bottom
+            && !self.replaces_access(via)
+            && self.breach_reward(&breach.id).is_none()
+        {
+            let shifted = self.below_cover(quota, via);
+            let count = shifted.limit.min(self.view.corp.deck) as usize;
+            if breach.root.is_empty()
+                && self
+                    .memory
+                    .knowledge
+                    .prefix()
+                    .take(count)
+                    .filter(|id| id.card().kind != Kind::Agenda)
+                    .count()
+                    == count
+            {
+                return success_only(&after, denial);
+            }
+            shifted
+        } else {
+            quota
         };
         let prize = if forecast_access && self.level != APPRENTICE {
             self.known_rd_points(breach, quota, via, left, after.clicks, after.grip)

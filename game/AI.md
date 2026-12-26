@@ -62,6 +62,14 @@ with the combined damage of the remaining subroutines. Consider funded
 heap installs and repeated boost-and-break abilities alongside automatic
 breaks. Keep the option of giving up access to survive or earn a separate
 reward for a successful run.
+
+When a click spent during the run lets the Corp put a visible non-agenda
+from Archives on top of R&D, count that card against the first access.
+The [run estimate](rust/ai/src/runner.rs) and [winning hand search](rust/ai/src/runner/planning/dig.rs)
+must both check which known or unseen cards the remaining accesses reach.
+Check the actual crossing before refunds. A paid break, a bypass or a
+trigger already used this turn can leave the original pile within reach.
+
 During a run the [break planner](rust/ai/src/runner/planning/reserves.rs)
 can leave damage unbroken to pay for known inner ice if the Runner can
 survive the remaining hits and the expected access costs.

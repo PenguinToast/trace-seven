@@ -2338,5 +2338,12 @@
     "changes": [
       "Swapping a newly stolen agenda before counters are placed on it no longer interrupts the run."
     ]
+  },
+  {
+    "id": "repeated-runs-on-rd",
+    "title": "Repeated runs on R&D",
+    "changes": [
+      "In Hard Skirmish, the Runner bot now avoids repeating runs on R&D when spending clicks to pass ice puts the same cards back on top."
+    ]
   }
 ]

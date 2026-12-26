@@ -564,6 +564,8 @@ impl Projection<'_> {
                         })
                         .collect();
                     stats.passage.click_gains = g.run_click_gains();
+                    stats.passage.lost_click_in_run =
+                        g.runner_state.lost_click_in_run == Some(g.serial);
                     stats.passage.charges = g
                         .servers
                         .iter()

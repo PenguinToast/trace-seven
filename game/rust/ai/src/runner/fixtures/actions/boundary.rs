@@ -679,3 +679,95 @@ fn use_a_funded_redirect_for_the_known_winning_pile_over_a_wider_nonwinning_samp
         assert_eq!(p.game.winner, Some(Runner));
     }
 }
+
+#[test]
+fn hard_accounts_for_seidr_covering_the_first_rd_access_after_clicking_through_eli() {
+    let seidr = "seidr_laboratories_destiny_defined";
+    for (identity, rig, clicks, covered) in [
+        (seidr, vec![], 3, true),
+        ("the_syndicate_profit_over_principle", vec![], 3, false),
+        (seidr, vec!["r_d_interface"], 3, false),
+        (seidr, vec!["corroder"], 1, false),
+    ] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":clicks, "rig":rig, "runner":{"credits":6},
+                "corp":{"identity":identity,"discard":[{"id":"ipo","faceup":true}],
+                    "deck":["project_vitruvius","offworld_office","project_vitruvius",
+                            "offworld_office","project_vitruvius","offworld_office"]},
+                "servers":[{"id":"rd","ice":[{"id":"eli_1_0","rezzed":true}]}]
+            }),
+            &[
+                ("project_vitruvius", 3),
+                ("offworld_office", 3),
+                ("hedge_fund", 8),
+                ("ipo", 1),
+                ("eli_1_0", 1),
+            ],
+        );
+        p.game.runner.points = p.game.goal - 2;
+        // IPO can cover only one card. Corroder can pay for both rows
+        // without spending a click during the run, so Seidr never fires.
+        let value = route_value(&p, "rd");
+        assert_eq!(value > 0, !covered, "{identity} {rig:?} {value}");
+        if covered {
+            assert_ne!(p.pick().server.as_deref(), Some("rd"));
+            let mut v = p.observe();
+            v.runner.passage.lost_click_in_run = true;
+            assert!(Seat::new(&v, &p.memory, p.context()).run("rd", 0) > 0);
+            v.runner.passage.lost_click_in_run = false;
+            v.corp.discard[0].id = None;
+            assert!(Seat::new(&v, &p.memory, p.context()).run("rd", 0) > 0);
+            p.memory = p.memory.observed(&p.observe());
+            p.memory
+                .knowledge
+                .remember_public(&["project_vitruvius"], &[]);
+            let current = p.observe();
+            let seat = Seat::new(&current, &p.memory, p.context());
+            assert!(seat.finishing_run().is_none());
+            assert_ne!(p.pick().server.as_deref(), Some("rd"));
+        }
+    }
+}
+
+#[test]
+fn an_rd_finish_must_reach_past_both_a_returned_card_and_the_known_prefix() {
+    for (first, second, reaches) in [
+        ("hedge_fund", None, false),
+        ("hedge_fund", Some("offworld_office"), false),
+        ("offworld_office", Some("hedge_fund"), true),
+    ] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":4, "rig":["r_d_interface"], "runner":{"credits":6},
+                "corp":{"identity":"seidr_laboratories_destiny_defined",
+                    "discard":[{"id":"ipo","faceup":true}],
+                    "deck":[first,second.unwrap_or("offworld_office"),"offworld_office","hedge_fund"]},
+                "servers":[{"id":"rd","ice":[{"id":"eli_1_0","rezzed":true}]}]
+            }),
+            &[
+                ("offworld_office", 3),
+                ("hedge_fund", 3),
+                ("ipo", 1),
+                ("eli_1_0", 1),
+            ],
+        );
+        p.game.runner.points = p.game.goal - 2;
+        p.memory = p.memory.observed(&p.observe());
+        let prefix = [first, second.unwrap_or("hedge_fund")];
+        p.memory
+            .knowledge
+            .remember_public(&prefix[..1 + usize::from(second.is_some())], &[]);
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        if !reaches {
+            assert!(seat.finish_hand().is_none(), "{first} {second:?}");
+        }
+        assert_eq!(seat.run("rd", 0) > 0, reaches, "{first} {second:?}");
+        assert_eq!(
+            p.pick().server.as_deref() == Some("rd"),
+            reaches,
+            "{first} {second:?}"
+        );
+    }
+}

@@ -582,6 +582,21 @@ impl Seat<'_> {
     }
 
     fn route_cost(&self, run: &Run<'_>, breaker: Option<&Seen>, combined: bool) -> Option<Spend> {
+        let spend = self.price_route(run, breaker, combined)?;
+        let fixed = self.view.offers[run.action].click_cost.max(1) + run.prize.spend.clicks;
+        if self.can_cover_rd(run.server, spend.clicks > fixed) {
+            // Repeated visits cannot assume an unchanged pile. A single
+            // known top prize still works if the run reaches the second card.
+            if run.prize.points + run.prize.contested == 0
+                || self.below_cover(Access::None.into(), None).limit == 0
+            {
+                return None;
+            }
+        }
+        Some(spend)
+    }
+
+    fn price_route(&self, run: &Run<'_>, breaker: Option<&Seen>, combined: bool) -> Option<Spend> {
         if !combined
             && run.prize.points > 0
             && let Some(mut spend) = self.defended_steal(run.server, breaker)
