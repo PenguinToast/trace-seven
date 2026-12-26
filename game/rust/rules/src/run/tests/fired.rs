@@ -463,6 +463,108 @@ fn a_redirect_approaches_the_new_outermost_ice_without_passing_the_original() {
 }
 
 #[test]
+fn a_redirect_during_access_preserves_the_breach_and_the_paid_exit() {
+    use crate::corp_extra::orders::Choice::MoveTo;
+
+    let mut g = table();
+    let mind = install(&mut g, "mind_game");
+    let ice = g.server_mut("hq").unwrap().ice.pop().unwrap();
+    g.server_mut("rd").unwrap().ice.push(ice);
+    let payment = install(&mut g, "corroder");
+    g.corp.deck[0].id = id("ganked").unwrap();
+    let next = g.corp.deck[1].uid;
+    g.central_extra_access = 1;
+    g.begin_recording();
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    g.apply(Action::Bid(0)).unwrap();
+    g.apply(Action::Bid(0)).unwrap();
+    pass(&mut g, Window::Access);
+    g.apply(Action::Select(mind)).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    g.apply(Action::Bid(0)).unwrap();
+    g.apply(Action::Bid(1)).unwrap();
+    let credits = g.runner.credits;
+    let mut g = restore(&g);
+    g.apply(Action::CorpChoice(MoveTo("archives".into())))
+        .unwrap();
+    let r = active(&g).unwrap();
+    assert_eq!((r.server.as_str(), r.position), ("rd", 0));
+    assert!(r.successful && r.redirecting.is_none());
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::Redirected { .. }))
+    );
+
+    let mut stay = restore(&g);
+    stay.apply(Action::Answer(false)).unwrap();
+    pass(&mut stay, Window::Access);
+    assert_eq!(stay.accessed_card(), Some(next));
+    assert_eq!(active(&stay).unwrap().index, 2);
+    assert_eq!(stay.runner.credits, credits);
+    assert!(stay.rig.iter().any(|p| p.uid == payment));
+
+    // Preventing the independent exit resumes the same suspended access
+    // even though there is no new approach waiting for it.
+    let mut prevented = restore(&g);
+    let mut agenda = prevented.corp.hand.pop().unwrap();
+    agenda.id = id("labyrinthine_servers").unwrap();
+    agenda.power = 1;
+    agenda.faceup = true;
+    prevented.corp.scored.push(agenda);
+    prevented.apply(Action::Answer(true)).unwrap();
+    prevented.apply(Action::Answer(true)).unwrap();
+    pass(&mut prevented, Window::Access);
+    assert_eq!(prevented.accessed_card(), Some(next));
+    assert_eq!(prevented.corp.scored[0].power, 0);
+    assert!(prevented.rig.iter().any(|p| p.uid == payment));
+
+    let mut leave = restore(&g);
+    leave.apply(Action::Answer(true)).unwrap();
+    let mut leave = restore(&leave);
+    leave.apply(Action::Select(payment)).unwrap();
+    assert!(leave.run.is_none());
+    assert_eq!(leave.runner.deck.last().unwrap().uid, payment);
+    assert_eq!(leave.runner.credits, credits);
+}
+
+#[test]
+fn a_positionless_firing_still_derezzes_ice_without_restarting_traversal() {
+    for standalone in [false, true] {
+        let mut g = table();
+        let portal = install(&mut g, "cell_portal");
+        g.begin_recording();
+        if !standalone {
+            g.apply(Action::Run("rd".into())).unwrap();
+            current(&mut g).unwrap().prevent_success = true;
+            pass(&mut g, Window::Access);
+            assert!(!active(&g).unwrap().successful);
+        }
+        let card = g.accessed_card();
+        fire_external(&mut g, portal, 0).unwrap();
+        g.settle().unwrap();
+        if g.actions().contains(&Action::Answer(false)) {
+            g.apply(Action::Answer(false)).unwrap();
+        }
+        assert!(!g.piece(portal).unwrap().rezzed);
+        assert_eq!(g.accessed_card(), card);
+        assert_eq!(g.run.is_none(), standalone);
+        assert!(
+            !g.activity()
+                .events
+                .iter()
+                .any(|e| matches!(e.fact, crate::Occurrence::Redirected { .. }))
+        );
+    }
+}
+
+#[test]
 fn a_saved_redirect_keeps_the_jack_out_offer_and_then_derezzes_the_source() {
     let mut g = table();
     let portal = install(&mut g, "cell_portal");

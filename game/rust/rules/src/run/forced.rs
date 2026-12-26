@@ -100,6 +100,36 @@ pub(super) struct Outer {
 }
 
 impl Run {
+    /// CR 6.2.5d–e, 6.2.8c. A forced encounter or a separately fired
+    /// subroutine borrows the underlying run's timing. It cannot give the
+    /// Runner a new position during a breach or create a run of its own.
+    pub(crate) fn can_move_to_position(&self) -> bool {
+        use Window::*;
+        let phase = self
+            .external
+            .first()
+            .filter(|f| f.encounters == 0)
+            .map(|f| f.phase)
+            .or_else(|| self.forced.first().map(|f| f.phase))
+            .unwrap_or(self.phase);
+        !self.off_run()
+            && !self.single_access
+            && !self.reached_server()
+            && self.phase != RunEnd
+            && !matches!(
+                phase,
+                Success
+                    | AccessCost
+                    | Breach
+                    | SelectAccess
+                    | Access
+                    | GripCost
+                    | RootFee { .. }
+                    | OtherRoot
+                    | RunEnd
+            )
+    }
+
     /// Firing an arrow outside its encounter does not move the Runner.
     /// A real nested encounter gets its own window until it returns.
     pub(super) fn external_window(&self) -> Option<Window> {

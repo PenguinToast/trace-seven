@@ -590,6 +590,14 @@ the access updates the suspended breach, so players keep the rest of
 their paid window. Never publish the link or look up a movement target
 by title or position in the central server.
 
+Forced encounters and separately fired subroutines inherit the timing of
+the underlying run. [Movement](rules/src/run/reroute.rs) cannot give the
+Runner a new position after reaching the server, even when success was
+suppressed, or outside a run (CR 6.2.5 and 6.2.8). Keep any issued server
+choice valid across recovery. Skip the movement and its event, then resolve
+independent instructions such as derezzing the ice or offering a paid
+jack-out. Declining or preventing that exit resumes the original breach.
+
 Only installed Corp cards can be derezzed. A temporary encounter activates
 ice subroutines without creating a valid derez target. When spending power,
 resolve the card's costs before testing the target and strength again.

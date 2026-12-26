@@ -1043,6 +1043,9 @@ pub(crate) fn check_jack_out(g: &mut Game) -> Result<()> {
             Window::JackOut => apply(g, Action::Continue),
             Window::LeaveIce => apply(g, Action::Answer(false)),
             Window::JackOutOrDamage(_) => encounter::continue_firing(g),
+            // A card can also offer the exit during a forced encounter
+            // where its instruction to move had no effect.
+            Window::Fire | Window::LeaveEncounter => Ok(()),
             _ if active(g)?.redirecting.is_some() => Ok(()),
             _ => Err("Unexpected jack out"),
         };

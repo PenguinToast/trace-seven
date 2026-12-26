@@ -102,7 +102,7 @@ impl Run {
 
     /// A run can reach the server without being declared successful. Keep
     /// the distinction even if the suppressing upgrade leaves during access.
-    fn reached_server(&self) -> bool {
+    pub(super) fn reached_server(&self) -> bool {
         self.successful || self.phase == Window::Success || self.breached_target
     }
 

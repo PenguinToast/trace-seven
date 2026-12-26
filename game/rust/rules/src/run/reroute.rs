@@ -12,11 +12,12 @@ pub(super) enum Arrival {
 /// Inside redirects arrive at server approach. Outside redirects suspend
 /// traversal until the current encounter and any paid choices finish.
 fn redirect(g: &mut Game, server: &str, outside: Option<Arrival>) -> Result<()> {
+    // Only the movement fails. The rest of the instruction, including
+    // any independent cost or jack-out offer, still resolves.
+    let Some(r) = g.run.as_ref().filter(|r| r.can_move_to_position()) else {
+        return Ok(());
+    };
     let position = g.server(server).ok_or("Missing destination")?.ice.len();
-    let r = active(g)?;
-    if r.successful || r.phase == Window::RunEnd {
-        return Err("Cannot change the server of a completed run");
-    }
     let from_ice_ahead = r.ice_ahead(g);
     let r = current(g)?;
     let from = std::mem::replace(&mut r.server, server.to_owned());
@@ -43,7 +44,9 @@ pub(super) fn redirect_inside(g: &mut Game, server: &str) -> Result<()> {
 
 /// Revisit the installed copy, even if a nested install changed its position.
 pub(crate) fn repeat(g: &mut Game, ice: Uid) -> Result<bool> {
-    let Some(r) = &g.run else { return Ok(false) };
+    let Some(r) = g.run.as_ref().filter(|r| r.can_move_to_position()) else {
+        return Ok(false);
+    };
     let Some(index) = g
         .server(&r.server)
         .and_then(|s| s.ice.iter().position(|p| p.uid == ice))
@@ -114,7 +117,11 @@ pub(super) fn continue_outside(g: &mut Game) -> Result<()> {
 
 pub(crate) fn outside(g: &mut Game, target: trace7_cards::ice::Outside) -> Result<()> {
     use trace7_cards::ice::Outside;
-    let Some(r) = g.run.as_ref().filter(|r| r.phase != Window::RunEnd) else {
+    let Some(r) = g
+        .run
+        .as_ref()
+        .filter(|r| !r.off_run() && r.phase != Window::RunEnd)
+    else {
         return Ok(());
     };
     match target {
@@ -122,7 +129,9 @@ pub(crate) fn outside(g: &mut Game, target: trace7_cards::ice::Outside) -> Resul
         // original approach without recording a move to a missing server.
         // After any jack-out offer, continue_outside ends the run neutrally.
         Outside::Same if g.server(&r.server).is_none() => {
-            current(g)?.redirecting = Some(Arrival::Approach);
+            if r.can_move_to_position() {
+                current(g)?.redirecting = Some(Arrival::Approach);
+            }
             Ok(())
         }
         Outside::Same => {

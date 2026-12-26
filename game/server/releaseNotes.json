@@ -2394,5 +2394,12 @@
     "changes": [
       "When R&D is empty, the Corp bot can now return a card from Archives before its mandatory draw so it still has a chance to score."
     ]
+  },
+  {
+    "id": "forced-ice-encounters",
+    "title": "Forced ice encounters",
+    "changes": [
+      "If ice would move the Runner during a breach, the encounter now resolves and access can continue without getting stuck."
+    ]
   }
 ]

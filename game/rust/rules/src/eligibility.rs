@@ -84,24 +84,10 @@ impl Game {
                         .is_some_and(|p| !p.rezzed)
             }),
             Requirement::RedirectOutermost(destination) => self.active_run().is_some_and(|r| {
-                use crate::run::Window::*;
                 let server = destination.id();
-                !r.single_access
-                    && !r.successful
-                    && !matches!(
-                        r.phase,
-                        Success
-                            | AccessCost
-                            | Breach
-                            | SelectAccess
-                            | Access
-                            | GripCost
-                            | RootFee { .. }
-                            | OtherRoot
-                            | RunEnd
-                    )
+                r.can_move_to_position()
                     && !(r.server == server
-                        && r.phase == ApproachIce
+                        && r.phase == crate::run::Window::ApproachIce
                         && !r.displaced()
                         && self
                             .server(server)
