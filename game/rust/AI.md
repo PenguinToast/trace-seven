@@ -227,7 +227,12 @@ reserve time for an answer the Corp never plays.
 
 The [Corp](ai/src/corp/race.rs) can also move a likely draw ahead of
 income if hand space and defenses are preserved. Keep known R&D cover
-and enough mandatory draws to finish scoring.
+and enough mandatory draws to finish scoring. When R&D is empty, the
+[Corp pilot](ai/src/corp/support.rs) uses a scored agenda's start-of-turn
+return from Archives to draw an agenda or buy time to score one in HQ
+or a server. It commits one card even when the ability allows a second,
+so the next agenda stays out of R&D. With no scoring target left, the
+pilot avoids cycling income cards indefinitely.
 
 If a discretionary installation would consume the buy-in for a held
 transaction, [compare both orders](ai/src/runner/alternatives/financing.rs).

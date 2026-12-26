@@ -568,47 +568,63 @@ impl Seat<'_> {
     }
 }
 
+fn replenishes_at_start(id: PrintId) -> bool {
+    effects(id, Event::TurnStarted).any(|effect| {
+        matches!(
+            effect,
+            Effect::Corp(CorpEffect::BottomFromArchives {
+                count: 1..,
+                optional: true
+            })
+        )
+    })
+}
+
 // A mandatory draw can circulate indefinitely with a recycling campaign
 // or a scored agenda that puts a card back each turn. Use the accumulated
 // bank to start a contest even if no server is ideal.
 impl Seat<'_> {
     pub(super) fn break_stalemate(&self, a: &Offer) -> Option<i64> {
+        let c = &self.view.corp;
+        let available = || {
+            self.hand
+                .iter()
+                .chain(self.view.servers.iter().flat_map(|s| &s.root))
+        };
+        let source = self.view.focus.as_ref().and_then(Visible::print);
+        if a.kind == "select" && source.is_some_and(replenishes_at_start) {
+            // Staged cards remain in Archives but disappear from the menu.
+            // Commit the first pick instead of exposing another agenda in R&D.
+            let choices = self.view.offers.iter().filter(|o| o.kind == "select");
+            if choices.count() < c.discard.len() {
+                return Some(-10);
+            }
+            if agenda(a) && (c.deck == 0 || self.view.turn >= 30) {
+                return Some(200 + i64::from(printed(a)?.points?));
+            }
+            // Even a non-agenda can buy the turn to score. Don't perpetually
+            // redraw surplus income once all remaining agendas are gone.
+            if c.deck == 0 && available().any(agenda) {
+                return Some(100 + self.hq_preservation(a.id?).clamp(0, 90));
+            }
+            return None;
+        }
         if self.view.turn < 30 || !agenda(a) {
             return None;
         }
-        let c = &self.view.corp;
-        let campaign = c.deck <= 2
-            && self
-                .hand
-                .iter()
-                .chain(self.view.servers.iter().flat_map(|s| &s.root))
-                .any(|p| p.id.map(PrintId::name) == Some("marilyn_campaign"));
+        let campaign =
+            c.deck <= 2 && available().any(|p| p.id.map(PrintId::name) == Some("marilyn_campaign"));
         if !campaign
             && !c
                 .scored
                 .iter()
-                .any(|p| !p.suppressed && p.id.map(PrintId::name) == Some("hades_fragment"))
+                .any(|p| !p.suppressed && p.id.is_some_and(replenishes_at_start))
         {
             return None;
         }
         let f = printed(a)?;
         let points = i64::from(f.points?);
-        if a.kind == "select"
-            && self
-                .view
-                .focus
-                .as_ref()
-                .and_then(Visible::print)
-                .map(PrintId::name)
-                == Some("hades_fragment")
-        {
-            return Some(120 + 10 * points);
-        }
-        let target = self
-            .hand
-            .iter()
-            .chain(self.view.servers.iter().flat_map(|s| &s.root))
-            .find(|p| a.card.as_ref() == Some(&p.uid))?;
+        let target = available().find(|p| a.card.as_ref() == Some(&p.uid))?;
         let needed = left(target);
         let hide = campaign && needed <= 3 && target.counters.advancement == 0;
         if a.kind == "advance" && !hide && needed > self.clicks && self.credits >= needed {

@@ -2387,5 +2387,12 @@
     "changes": [
       "If a browser tool moves text during play, the game can now restore the board without reloading the page or repeating your move."
     ]
+  },
+  {
+    "id": "corp-bot-mandatory-draw",
+    "title": "The mandatory draw",
+    "changes": [
+      "When R&D is empty, the Corp bot can now return a card from Archives before its mandatory draw so it still has a chance to score."
+    ]
   }
 ]

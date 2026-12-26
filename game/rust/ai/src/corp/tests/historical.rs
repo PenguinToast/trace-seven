@@ -341,32 +341,86 @@ fn tennin_advances_the_agenda_even_with_a_hidden_runner_target() {
     assert_eq!(t.piece(hidden).advancement, 0);
 }
 
-#[test]
-fn hades_can_recover_and_stage_a_contested_score_after_a_prolonged_stalemate() {
-    let mut t = Office::standard();
-    t.game.turn = 31;
-    t.game.corp.credits = 40;
-    let mut p = t.copy("hades_fragment");
+fn score_print(t: &mut Office, print: &str) {
+    let mut p = t.copy(print);
     p.faceup = true;
     t.game.corp.points += p.id.card().points.unwrap();
     t.game.corp.scored.push(p);
+}
+
+#[test]
+fn cover_the_mandatory_draw_before_finishing_a_score() {
+    for print in ["hades_fragment", "reboot_hades_fragment"] {
+        let mut t = Office::standard();
+        t.game.turn = 12;
+        t.game.corp.credits = 8;
+        score_print(&mut t, print);
+        score_print(&mut t, "project_atlas");
+        let target = t.put("project_vitruvius", "new");
+        t.game.corp.deck.clear();
+        discard(&mut t, "hedge_fund");
+        discard(&mut t, "ice_wall");
+        t.game.phase = Phase::Start;
+        t.settle();
+        assert_eq!(t.game.winner, None, "{print}");
+        assert_eq!(t.game.corp.discard.len(), 1);
+        turn(&mut t, 3);
+        assert!(t.scored(target), "{print}");
+        assert_eq!(t.game.winner, Some(Corp));
+    }
+}
+
+#[test]
+fn recover_a_scoring_target_without_leaving_another_for_the_runner() {
+    let mut t = Office::standard();
+    score_print(&mut t, "reboot_hades_fragment");
+    t.game.corp.deck.clear();
     discard(&mut t, "hedge_fund");
-    let target = discard(&mut t, "mandatory_upgrades");
+    discard(&mut t, "hostile_takeover");
+    let target = discard(&mut t, "project_atlas");
     t.game.phase = Phase::Start;
     t.settle();
-    assert_eq!(t.game.corp.deck.last().unwrap().uid, target);
-    let prize = t.game.corp.deck.pop().unwrap();
-    t.game.corp.hand.push(prize);
-    for _ in 0..3 {
-        t.add("punitive_counterstrike");
+    assert!(t.in_hq(target));
+    assert!(t.game.corp.deck.is_empty());
+}
+
+#[test]
+fn exhausted_scoring_options_do_not_start_a_perpetual_income_cycle() {
+    let mut t = Office::standard();
+    t.game.turn = 101;
+    score_print(&mut t, "reboot_hades_fragment");
+    t.game.corp.deck.clear();
+    discard(&mut t, "hedge_fund");
+    t.game.phase = Phase::Start;
+    t.settle();
+    assert_eq!(t.game.reason.as_deref(), Some("exhaustion"));
+}
+
+#[test]
+fn hades_can_recover_and_stage_a_contested_score_after_a_prolonged_stalemate() {
+    for print in ["hades_fragment", "reboot_hades_fragment"] {
+        let mut t = Office::standard();
+        t.game.turn = 31;
+        t.game.corp.credits = 40;
+        score_print(&mut t, print);
+        discard(&mut t, "hedge_fund");
+        let target = discard(&mut t, "mandatory_upgrades");
+        t.game.phase = Phase::Start;
+        t.settle();
+        assert_eq!(t.game.corp.deck.last().unwrap().uid, target);
+        let prize = t.game.corp.deck.pop().unwrap();
+        t.game.corp.hand.push(prize);
+        for _ in 0..3 {
+            t.add("punitive_counterstrike");
+        }
+        turn(&mut t, 1);
+        assert!(!t.site(target).is_empty());
+        t.next_turn();
+        turn(&mut t, 3);
+        t.next_turn();
+        turn(&mut t, 3);
+        assert!(t.scored(target));
     }
-    turn(&mut t, 1);
-    assert!(!t.site(target).is_empty());
-    t.next_turn();
-    turn(&mut t, 3);
-    t.next_turn();
-    turn(&mut t, 3);
-    assert!(t.scored(target));
 }
 
 #[test]
