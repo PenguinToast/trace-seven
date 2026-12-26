@@ -1,7 +1,22 @@
 //! Re-evaluate the legal host handles at the activation and at the pick.
 //! A free install trigger may name a different program than its source.
 use super::*;
+use trace7_rules::cards::{Event, selection::GripInstall};
 use trace7_rules::observation::Interaction;
+
+pub(super) fn eligible(program: PrintId, ice: &Seen) -> bool {
+    definition(program).is_some_and(|d| {
+        d.modifiers.contains(&Modifier::HostIce)
+            && (ice.rezzed || !d.modifiers.contains(&Modifier::HostRezzedIce))
+    }) && (!ice.rezzed
+        || ice.suppressed
+        || !rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost)))
+}
+
+fn pass_reward(id: PrintId, d: &Definition) -> i64 {
+    let clicks = passage::click_refund(d).map_or(0, |(gain, _)| gain);
+    3 * clicks + routes::gain_on(Some(id), Event::HostPassed)
+}
 
 pub(crate) fn alters_host(d: &Definition) -> bool {
     d.modifiers.contains(&Modifier::HostIce)
@@ -64,6 +79,92 @@ pub(crate) fn altered_host(ice: &Seen, program: PrintId, server: &str) -> Option
 }
 
 impl Seat<'_> {
+    /// Keep a persistent payoff in grip until its route is known. Tools
+    /// that have to be ready before launch keep their normal setup value.
+    pub(super) fn save_trojan_click(&self, action: &Offer) -> bool {
+        let r = &self.view.runner;
+        self.level == ARCHITECT
+            && self.view.phase == "action"
+            && action.kind == "play"
+            && action.card.is_some()
+            && action.id.is_some_and(|id| {
+                id.card().has_subtype("trojan")
+                    && definition(id).is_some_and(|d| {
+                        d.modifiers.contains(&Modifier::HostIce)
+                            && (pass_reward(id, d) > 0
+                                || routes::gain_on(Some(id), Event::SuccessfulRun) > 0)
+                    })
+            })
+            && r.active_identity.and_then(definition).is_some_and(|d| {
+                d.abilities.iter().enumerate().any(|(i, ability)| {
+                    r.identity_used.get(i) != Some(&true)
+                        && matches!(ability.cost, Cost::Pay(0))
+                        && matches!(
+                            ability.effects(),
+                            [Effect::Runner(RunnerEffect::DiscountInstall {
+                                cards: GripInstall::ProgramsDuringRun,
+                                ..
+                            })]
+                        )
+                })
+            })
+    }
+
+    /// Spend the once-per-turn install at the first useful layer. Defer
+    /// success rewards until passage is settled, preserving the option to
+    /// answer a newly rezzed guard on an inner layer.
+    pub(super) fn trojan_host(
+        &self,
+        program: PrintId,
+        site: &Server,
+        ice: &Seen,
+        bank: i64,
+    ) -> Option<i64> {
+        let run = self.view.run.as_ref()?;
+        if bank < 0
+            || !eligible(program, ice)
+            || ice.rezzed
+                && !ice.suppressed
+                && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::SuppressHosted))
+        {
+            return None;
+        }
+        if run.phase == "approach-server" {
+            let gain = routes::gain_on(Some(program), Event::SuccessfulRun);
+            return (gain > 0 && self.projected_success() == Some(site.id.as_str()))
+                .then_some(gain);
+        }
+        if !matches!(run.phase, "approach-ice" | "encounter-ice")
+            || run.ice.as_ref()?.uid != ice.uid
+        {
+            return None;
+        }
+        let pass = if !ice.rezzed || self.ice_threat(ice) == 0 {
+            Some(0)
+        } else {
+            self.row_price_with_grip(
+                ice,
+                self.hand.len().saturating_sub(1) as i64,
+                BreakGoal::Pass,
+            )
+        };
+        let d = definition(program)?;
+        let reward = pass_reward(program, d);
+        if reward > 0
+            && pass.is_some_and(|cost| cost <= bank)
+            && !ice.hosted.iter().any(|p| p.id == Some(program))
+        {
+            return Some(reward);
+        }
+        if pass.is_some_and(|cost| cost <= bank)
+            || self.host_break_capacity(program).is_none() && d.breaker.is_none()
+        {
+            return None;
+        }
+        let cost = self.installed_passage(program, ice, site, None)?;
+        (cost <= bank).then_some(10)
+    }
+
     fn host_prize(&self, site: &Server) -> bool {
         match site.id.as_str() {
             "hq" => self.view.corp.hand_size > 0,

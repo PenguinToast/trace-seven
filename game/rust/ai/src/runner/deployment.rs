@@ -184,12 +184,83 @@ impl Seat<'_> {
             .map(|(id, _)| id)
     }
 
+    /// An install from grip commits this turn's activation before either
+    /// pick. Price a particular program and host together, leaving the
+    /// regular emergency installer available if no lasting tool helps.
+    pub(crate) fn run_trojan(&self, offer: &Offer) -> Option<(&Seen, &Seen)> {
+        let v = self.view;
+        let runner = &v.runner;
+        if self.level != ARCHITECT
+            || self.corp()
+            || offer.kind != "ability"
+            || offer.id != runner.active_identity
+            || offer.play_warning
+        {
+            return None;
+        }
+        let [
+            Effect::Runner(RunnerEffect::DiscountInstall {
+                cards: GripInstall::ProgramsDuringRun,
+                amount,
+                ..
+            }),
+        ] = offer.direct_ability()?.effects()
+        else {
+            return None;
+        };
+        let run = v.run.as_ref()?;
+        let site = self.server(&run.server);
+        let funds = self.credits + run.credits - cost(offer);
+        self.hand
+            .iter()
+            .rev()
+            .filter_map(|program| {
+                let id = program.id?;
+                let card = id.card();
+                if card.kind != Kind::Program
+                    || !card.has_subtype("trojan")
+                    || self.install_memory(id) + runner.memory > runner.max_memory
+                    || card.unique && self.installed(id.name())
+                {
+                    return None;
+                }
+                let d = definition(id)?;
+                if d.has_play_restrictions() || !d.pay_extra.is_empty() {
+                    return None;
+                }
+                let (price, used) =
+                    self.program_install_price(id, i64::from(*amount), None, None)?;
+                if price > funds || run.no_spend && price + used > 0 {
+                    return None;
+                }
+                let (score, host) = site
+                    .ice
+                    .iter()
+                    .filter_map(|ice| {
+                        let score = self.trojan_host(id, site, ice, funds - price)?;
+                        (score > 0).then_some((score, ice))
+                    })
+                    .max_by_key(|(score, _)| *score)?;
+                Some(((score, -price), program, host))
+            })
+            .max_by_key(|(rank, _, _)| *rank)
+            .map(|(_, program, host)| (program, host))
+    }
+
     pub(super) fn installs_at_the_ice(&self) -> Option<usize> {
         let v = self.view;
-        if self.level != ARCHITECT || !matches!(v.phase, "encounter-ice" | "choice") {
+        if self.level != ARCHITECT {
             return None;
         }
         let run = v.run.as_ref()?;
+        // Check before requiring current ice. A successful-run payout
+        // can still be installed on approach to the server.
+        if let Some(i) = v.offers.iter().position(|a| self.run_trojan(a).is_some()) {
+            return Some(i);
+        }
+        if !matches!(v.phase, "encounter-ice" | "choice") {
+            return None;
+        }
         let ice = run.ice.as_ref()?;
         let accounts = self.runner_accounts(self.server(&run.server));
         let available = self.credits + run.credits + accounts.ordinary;

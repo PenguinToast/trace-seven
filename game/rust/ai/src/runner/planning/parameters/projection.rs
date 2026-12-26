@@ -5,14 +5,7 @@ use crate::encounter::LayerCost;
 use crate::runner::{horizon::possible_layer, objectives::hosted_breaks};
 use trace7_rules::cards::{Event, effects, ice::StrengthTarget};
 
-pub(super) fn eligible(program: PrintId, ice: &Seen) -> bool {
-    definition(program).is_some_and(|d| {
-        d.modifiers.contains(&Modifier::HostIce)
-            && (ice.rezzed || !d.modifiers.contains(&Modifier::HostRezzedIce))
-    }) && (!ice.rezzed
-        || ice.suppressed
-        || !rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost)))
-}
+pub(super) use crate::runner::hosting::eligible;
 
 fn viruses(e: Effect) -> i16 {
     match e {

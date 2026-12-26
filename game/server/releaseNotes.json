@@ -2310,5 +2310,19 @@
       "Bots can now break out of a loop when reinstalling a card keeps triggering the same ice encounter.",
       "The Runner bot is less likely to waste clicks on runs that would redirect it to another server or leave it with no cards to access."
     ]
+  },
+  {
+    "id": "runner-bot-clicks",
+    "title": "Clicks during runs",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can save clicks by installing trojans mid-run. It also takes extra clicks when a card offers them for passing ice."
+    ]
+  },
+  {
+    "id": "program-install-discounts",
+    "title": "Program install discounts",
+    "changes": [
+      "The Runner can now use an ability to install a program even if trashing a card for a discount triggers another ability."
+    ]
   }
 ]

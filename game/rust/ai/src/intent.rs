@@ -629,6 +629,13 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
     let id = a.id?;
     let d = definition(id)?;
     let bank = s.credits + s.view.run.as_ref().map_or(0, |r| r.credits) - a.credit_cost;
+    if let Some((program, host)) = s.run_trojan(a) {
+        return Some(Install {
+            target: Some(program.uid.clone()),
+            finish: Some(Parameter::Ice(host.uid.clone())),
+            ..Default::default()
+        });
+    }
     if a.kind == "ability"
         && let Some((slot, _)) = s.via_discount(d, Some(a))
     {

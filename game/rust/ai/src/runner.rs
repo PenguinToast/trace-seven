@@ -4160,6 +4160,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn runner_play(&self, action: &Offer, face: &Card, d: &Definition) -> i64 {
+        if self.save_trojan_click(action) {
+            return 0;
+        }
         // Real install offers quote the whole payment. Evaluate the
         // reserve with the same pool debit as a prepared attack. Synthetic
         // discounted offers without a physical card are already net.

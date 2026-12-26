@@ -513,7 +513,13 @@ impl Seat<'_> {
             "ability" if !self.corp() && self.preserve_charge(action) => -10,
             "ability" if !self.corp() && self.local_virus_income(action) => 150,
             "ability" if !self.corp() && self.open_reserve(action) => 145,
-            "ability" if !self.corp() && self.search_during_encounter(action) => 106,
+            "ability"
+                if !self.corp()
+                    && (self.run_trojan(action).is_some()
+                        || self.search_during_encounter(action)) =>
+            {
+                106
+            }
             "ability" if self.view.phase == "action" && !self.corp() => self.runner_click(action),
             "ability"
                 if matches!(self.view.phase, "action" | "response" | "end-window")

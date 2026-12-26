@@ -336,6 +336,39 @@ impl Seat<'_> {
         tags + (self.view.runner.basic_remove_tag_cost() * tags - credits).max(0)
     }
 
+    fn take_pass_clicks(&self, source: &Seen, site: &Server, gain: u8, keep_through: u8) -> bool {
+        if gain == 0 {
+            return false;
+        }
+        // Count grants across all runs this turn, just as the passage ledger
+        // does. The first grant that keeps the program costs nothing.
+        let runner = &self.view.runner;
+        if runner.passage.click_gains.saturating_add(1) <= keep_through {
+            return true;
+        }
+        // Cash in the program for a last action after allowing for tags.
+        // With actions to spare, save the install for a useful repeat run.
+        if self.clicks <= self.clicks_before_tag_reply(runner.tags, self.credits) {
+            return true;
+        }
+        let target = !site.root.is_empty()
+            || match site.id.as_str() {
+                "hq" => self.view.corp.hand_size > 0,
+                "rd" => self.view.corp.deck > 0,
+                _ => false,
+            }
+            || self.independent_run_reward(&site.id, None, None);
+        let hosted = site
+            .ice
+            .iter()
+            .any(|ice| ice.hosted.iter().any(|p| p.uid == source.uid));
+        !hosted
+            || !target
+            || self
+                .passage(&site.ice, self.credits, self.hand.len() as i64)
+                .is_none()
+    }
+
     pub(super) fn runner_prompt(&self, a: &Offer) -> Option<i64> {
         // Some program searches disclose the three allowed piles but
         // no focus. Never prefer an empty or locked pile over a search.
@@ -549,6 +582,23 @@ impl Seat<'_> {
             return Some(take(true));
         }
         rule.ai.iter().find_map(|h| {
+            if let Hint::PassClicks { gain, keep_through } = *h
+                && self.view.phase == "choice"
+                && self.view.focus.is_some()
+                && a.pick_purpose.is_none()
+                && a.mode.is_none()
+                && a.question.is_none()
+                && a.credit_cost == 0
+                && a.click_cost == 0
+            {
+                let site = self.server(&self.view.run.as_ref()?.server);
+                return Some(take(self.take_pass_clicks(
+                    source,
+                    site,
+                    gain,
+                    keep_through,
+                )));
+            }
             // Accept an offered installation immediately after the search,
             // or take the free counter increasing the next breach.
             if matches!(

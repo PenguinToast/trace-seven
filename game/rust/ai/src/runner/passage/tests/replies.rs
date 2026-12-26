@@ -91,6 +91,59 @@ fn repeated_pass_rewards_require_a_pass_and_jack_income_requires_a_jack_out() {
     }
 }
 
+#[test]
+fn take_the_free_pass_click_then_weigh_returning_the_hosted_copy() {
+    for (clicks, tags, occupied, take_again) in [
+        (3, 0, true, false),
+        (1, 0, true, true),
+        (2, 1, true, true),
+        (3, 0, false, true),
+    ] {
+        let mut p = table(
+            json!([{"id":"ice_wall","rezzed":false}]),
+            json!(["pichacao"]),
+            &[],
+        );
+        host(&mut p);
+        p.game.corp.credits = 0;
+        if occupied {
+            let card = p.game.corp.deck.pop().unwrap();
+            p.game.corp.hand.push(card);
+        }
+        p.game.runner.clicks = clicks;
+        p.game.runner.tags = tags;
+        let uid = p.game.rig[0].uid;
+        for (prior, take) in [true, take_again].into_iter().enumerate() {
+            p.until_action();
+            p.apply(Action::Run("hq".into()));
+            for _ in 0..24 {
+                if p.game.actions().contains(&Action::Answer(true)) {
+                    break;
+                }
+                p.pass();
+            }
+            let mut view = p.observe();
+            assert_eq!(view.runner.passage.click_gains, prior as u8);
+            assert_eq!(view.offers.len(), 2);
+            for _ in 0..2 {
+                for level in APPRENTICE..=ARCHITECT {
+                    let i = choose(&view, level).unwrap();
+                    assert_eq!(view.offers[i].answer, Some(take));
+                }
+                view.offers.reverse();
+            }
+            assert_eq!(p.step().answer, Some(take));
+            assert_eq!(p.game.runner.clicks, clicks - 1 + u8::from(take));
+            let returned = prior > 0 && take;
+            assert_eq!(p.game.rig.iter().any(|p| p.uid == uid), !returned);
+            assert_eq!(p.game.runner.hand.iter().any(|p| p.uid == uid), returned);
+            if prior == 0 {
+                finish_run(&mut p, false);
+            }
+        }
+    }
+}
+
 fn replies(p: &Pilot, via: &str, pool: &[(&str, u8)]) -> Vec<Reply> {
     let v = p.observe();
     let x = Seat::new(&v, &p.memory, p.context());

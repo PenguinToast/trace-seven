@@ -90,6 +90,17 @@ Count each offered activation at most once. The printed payout on a
 charged card cannot prove that it has enough counters or that its
 once-per-turn ability is still available. Recheck after using it.
 
+For a [hosted program](ai/src/runner/hosting.rs), distinguish the click
+to install from the credits needed to pay for it. Hard can keep a trojan
+in grip for an unused identity install during a run. Recheck funding
+after the run event, pair the program with an eligible piece of ice on
+the attacked server and carry both choices through the prompts. Evaluate
+a passage reward before passing that ice. A successful-run reward can
+wait until the Runner approaches the server, leaving the activation
+available to get through a newly rezzed guard. At an optional click
+prompt, use the same turn-wide count as the passage forecast. Take a
+free click and weigh later clicks against losing the installed copy.
+
 Use the card's [resource instructions](cards/src/economy.rs),
 [access terms](cards/src/combat/access.rs) and [ice rules](cards/src/ice.rs)
 to price the result. For example, to forecast credits from cards added to

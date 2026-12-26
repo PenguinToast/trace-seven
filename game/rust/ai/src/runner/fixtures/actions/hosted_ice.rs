@@ -1,5 +1,99 @@
 use super::*;
 
+fn arissana(credits: i16, hand: &[&str], rezzed: bool) -> Pilot {
+    let mut p = access_position(json!({
+        "runner":{"identity":"arissana_rocha_nahu_street_artist","credits":credits,"hand":hand},
+        "corp":{"credits":0,"deck":["project_atlas","hedge_fund"]},
+        "servers":[
+            {"id":"hq","ice":[{"id":"wall_of_static","rezzed":true}]},
+            {"id":"rd","ice":[{"id":"ice_wall","rezzed":rezzed}]}
+        ]
+    }));
+    p.opponent = List::from([
+        (id("project_atlas").unwrap(), 1),
+        (id("hedge_fund").unwrap(), 9),
+        (id("wall_of_static").unwrap(), 1),
+        (id("ice_wall").unwrap(), 1),
+    ]);
+    p
+}
+
+#[test]
+fn arissana_only_defers_paid_setup_while_the_identity_install_is_available() {
+    for name in ["stowaway", "pichacao"] {
+        let p = arissana(4, &[name, "sure_gamble"], false);
+        let mut view = p.observe();
+        let program = id(name).unwrap();
+        let play = view
+            .offers
+            .iter()
+            .find(|a| a.kind == "play" && a.id == Some(program))
+            .unwrap()
+            .clone();
+        let value = |v: &_| {
+            Seat::new(v, &p.memory, p.context()).runner_play(
+                &play,
+                program.card(),
+                definition(program).unwrap(),
+            )
+        };
+        assert_eq!(value(&view), 0, "{name}");
+        view.runner.identity_used = vec![true];
+        assert!(value(&view) > 0, "{name}");
+        view.runner.identity_used.clear();
+        view.runner.active_identity = None;
+        assert!(value(&view) > 0, "{name}");
+    }
+}
+
+#[test]
+fn arissana_saves_the_install_for_the_wall_or_the_success_on_its_server() {
+    // HQ also offers a legal host. Only the R&D ice protects the prize.
+    for (rezzed, program, credits) in [(true, "botulus", 0), (false, "stowaway", 4)] {
+        let mut p = arissana(2, &["stowaway", "botulus", "sure_gamble"], rezzed);
+        let host = p.game.server("rd").unwrap().ice[0].uid;
+        p.apply(Action::Run("rd".into()));
+        settle(&mut p);
+        assert_eq!(p.game.runner.points, 2, "{program}");
+        assert_eq!(p.game.runner.credits, credits, "{program}");
+        assert_eq!(p.game.runner.clicks, 3);
+        assert_eq!(p.game.rig.len(), 1);
+        assert_eq!(p.game.rig[0].id, id(program).unwrap());
+        assert_eq!(p.game.rig[0].host, Some(host));
+    }
+}
+
+#[test]
+fn arissana_keeps_the_activation_when_only_another_server_has_ice() {
+    let mut p = arissana(1, &["stowaway", "pichacao", "sure_gamble"], false);
+    p.apply(Action::Run("archives".into()));
+    settle(&mut p);
+    assert!(p.game.rig.is_empty());
+    p.apply(Action::Run("rd".into()));
+    settle(&mut p);
+    assert_eq!(p.game.rig.len(), 1);
+    assert_eq!(p.game.rig[0].id, id("pichacao").unwrap());
+}
+
+#[test]
+fn arissana_prices_the_pass_reward_after_paying_for_the_run_event() {
+    for (credits, program) in [(4, "pichacao"), (3, "stowaway")] {
+        let mut p = arissana(
+            credits,
+            &["bravado", "stowaway", "pichacao", "sure_gamble"],
+            false,
+        );
+        let host = p.game.server("rd").unwrap().ice[0].uid;
+        p.choose(|a| a.id == id("bravado").ok());
+        p.choose(|a| a.mode.as_deref() == Some("rd"));
+        settle(&mut p);
+        assert_eq!(p.game.rig.len(), 1);
+        assert_eq!(p.game.rig[0].id, id(program).unwrap());
+        assert_eq!(p.game.rig[0].host, Some(host));
+        assert_eq!(p.game.runner.points, 2);
+    }
+}
+
 // tests/ai/hostedIce.test.ts
 fn reachable(p: &Pilot) -> bool {
     let view = p.observe();
