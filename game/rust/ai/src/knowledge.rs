@@ -38,6 +38,9 @@ pub(super) struct Knowledge {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     archive_slots: BTreeMap<String, bool>,
     archive_size: usize,
+    /// Public evidence of a return during this run, never its title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    archive_cover: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     archive_install: Option<Box<ArchiveInstall>>,
     // Final public balance observed on the Runner's turn, and the best
@@ -183,6 +186,7 @@ impl Knowledge {
         } else {
             self.archive_slots.clear();
             self.archive_size = 0;
+            self.archive_cover = None;
         }
         if scouting && listed {
             if v.side.is_corp() {
@@ -288,6 +292,24 @@ impl Knowledge {
         let pile = &v.corp.discard;
         let prior = &self.shown_cards;
         let lost = prior.deck_size - v.corp.deck;
+        // Spending a click can give the Corp an optional return. A lost
+        // click alone says nothing about whether the Corp accepted it.
+        if v.run.is_none()
+            || prior.turn != Some(v.turn)
+            || prior.shuffles != v.corp_shuffles
+            || prior.draws != v.corp_draws
+        {
+            self.archive_cover = None;
+        } else if lost != 0 {
+            self.archive_cover = (lost == -1
+                && self.archive_size == pile.len() + 1
+                && prior.hq_cursor == Some(v.hq_changes.count)
+                && v.runner.passage.lost_click_in_run
+                && v.corp
+                    .active_identity
+                    .is_some_and(crate::runs::returns_on_click_loss))
+            .then_some(v.turn);
+        }
         let old = self.archive_slots.len();
         self.archive_slots
             .retain(|uid, _| pile.iter().any(|p| &p.uid == uid && p.id.is_none()));
@@ -312,6 +334,10 @@ impl Knowledge {
 
     pub(super) fn unseen_mills(&self) -> usize {
         self.archive_slots.values().filter(|m| **m).count()
+    }
+
+    pub(super) fn covered_top(&self, turn: u32) -> bool {
+        self.archive_cover == Some(turn)
     }
 
     fn observe_roots(&mut self, v: &Observation) {
@@ -1170,10 +1196,16 @@ impl ShownCards {
     }
 
     fn indexed(&mut self, v: &Observation, p: &Seen, print: PrintId) {
-        if v.run_bottom_access || !v.access_total.is_some_and(|total| total > 0) {
+        if v.run_bottom_access {
             return;
         }
-        if v.access_index == 1 {
+        if !v.access_total.is_some_and(|total| total > 0) {
+            // Single accesses have no ordinary breach index. Only our own
+            // pending choice of a position supplies a trustworthy offset.
+            if v.access_index != 1 || !matches!(self.access, Some(AccessCursor { index: 0, .. })) {
+                return;
+            }
+        } else if v.access_index == 1 {
             self.access = Some(AccessCursor::default());
         }
         let Some(access) = &mut self.access else {
@@ -1311,7 +1343,9 @@ impl ShownCards {
         if self.hand.len() > self.hand_size {
             self.hand.clear();
         }
-        if v.run.is_none() {
+        // The run is suspended during a positional access. Keep its
+        // offset until the Runner has chosen whether to remove the card.
+        if v.run.is_none() && !(v.phase == "access" && v.access_server.as_deref() == Some("rd")) {
             self.access = None;
         }
         if v.phase != "choice" {
@@ -1334,6 +1368,24 @@ impl ShownCards {
     }
 
     fn remember(&mut self, v: &Observation, selected: &Offer) {
+        if v.side == Side::Runner
+            && v.phase == "choice"
+            && v.run.is_some()
+            && let Some(position @ 1..=LIMIT) = selected.amount.and_then(|n| n.try_into().ok())
+            && let Some(trace7_rules::cards::AlternativeBreach::Position(limit)) = v
+                .focus
+                .as_ref()
+                .and_then(super::rules)
+                .and_then(|d| d.alternative_breach)
+            && position <= usize::from(limit)
+        {
+            // Leave intervening cards unknown. The normal access tracker
+            // records the revealed print and confirms removal on movement.
+            self.access = Some(AccessCursor {
+                index: 0,
+                retained: position - 1,
+            });
+        }
         if matches!(selected.access, Some("steal" | "trash"))
             && let Some(print) = v.focus.as_ref().and_then(|p| p.id)
         {

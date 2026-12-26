@@ -8,19 +8,32 @@ impl Seat<'_> {
     /// The first click spent during a run can return a card to R&D
     /// regardless of the attacked server. Only count public Archives cards.
     fn can_return_non_agenda(&self) -> bool {
-        use trace7_rules::cards::{CorpEffect, Event, effects};
         self.level == ARCHITECT
             && !self.view.runner.passage.lost_click_in_run
-            && self.view.corp.active_identity.is_some_and(|id| {
-                effects(id, Event::FirstRunClickLost)
-                    .any(|effect| matches!(effect, Effect::Corp(CorpEffect::TopFromArchives)))
-            })
+            && self
+                .view
+                .corp
+                .active_identity
+                .is_some_and(crate::runs::returns_on_click_loss)
             && self
                 .view
                 .corp
                 .discard
                 .iter()
                 .any(|card| card.id.is_some_and(|id| id.card().kind != Kind::Agenda))
+    }
+
+    fn can_reach_below_top(&self) -> bool {
+        self.opponent.is_some()
+            && self.view.corp.deck > 0
+            && self.server("rd").root.is_empty()
+            && self.rig().any(|p| {
+                !p.suppressed
+                    && matches!(
+                        rules(p).and_then(|d| d.alternative_breach),
+                        Some(AlternativeBreach::Position(2..))
+                    )
+            })
     }
 
     pub(super) fn can_cover_rd(&self, site: &Server, lost_click: bool) -> bool {
@@ -47,7 +60,7 @@ impl Seat<'_> {
                         .count()
                         == self.view.corp.hand_size
                 }
-                "rd" => self.access_width(true, Access::None, None) <= 1,
+                "rd" => self.below_cover(Access::None.into(), None).limit == 0,
                 _ => false,
             }
             && self.click_repayment(clicks) == 0
@@ -65,8 +78,12 @@ impl Seat<'_> {
         quota: ProjectedAccess,
         via: Option<PrintId>,
     ) -> ProjectedAccess {
+        let ordinary = self.access_width(true, quota, via);
+        // A positional replacement can still access the original top
+        // instead of the returned card. It never adds a second access.
+        let positional = ordinary == 1 && self.can_reach_below_top();
         ProjectedAccess {
-            limit: (self.access_width(true, quota, via) - 1).max(0),
+            limit: (ordinary - 1).max(i64::from(positional)),
             ..quota
         }
     }
@@ -172,6 +189,46 @@ impl Seat<'_> {
         }
     }
 
+    fn positional_breach(&self, rd: &Server) -> Option<usize> {
+        let v = self.view;
+        let run = v.run.as_ref()?;
+        if !rd.root.is_empty()
+            || v.run_bottom_access
+            || self.access_width(true, Access::None, run.source) != 1
+        {
+            return None;
+        }
+        let known = &self.memory.knowledge;
+        let amounts = || {
+            v.offers.iter().enumerate().filter_map(|(i, a)| {
+                let position = usize::try_from(a.amount?).ok()?.checked_sub(1)?;
+                Some((i, position, known.depths().get(position).copied().flatten()))
+            })
+        };
+        // Ordinary access keeps the top. Spend the replacement only if
+        // another position can improve on that outcome.
+        let points = |id| self.rd_line([id], self.for_rd(run.credits), self.clicks, 1);
+        if let Some((_, _, i)) = amounts()
+            .filter_map(|(i, pos, id)| {
+                let gain = points(id?);
+                (gain > 0).then_some((gain, std::cmp::Reverse(pos), i))
+            })
+            .max()
+        {
+            return (v.offers[i].amount != Some(1)).then_some(i);
+        }
+        if !known.covered_top(v.turn) && known.top().is_none_or(|id| id.card().trash.is_some()) {
+            return None;
+        }
+        // Unknown positions are equal. Vary the probe across turns so a
+        // recurring return cannot make us inspect the same miss forever.
+        let mut unseen = amounts().filter(|(_, pos, id)| *pos > 0 && id.is_none());
+        let count = unseen.clone().count();
+        unseen
+            .nth((v.turn.saturating_sub(1) as usize).checked_rem(count)?)
+            .map(|(i, _, _)| i)
+    }
+
     pub(super) fn ordered_choice(&self) -> Option<usize> {
         let v = self.view;
         if self.level != ARCHITECT || v.phase != "choice" {
@@ -218,6 +275,9 @@ impl Seat<'_> {
                 .map(|(_, i)| i.0);
         }
         self.opponent?;
+        if matches!(d.alternative_breach, Some(AlternativeBreach::Position(_))) {
+            return self.positional_breach(rd);
+        }
         let Some(AlternativeBreach::OrderTop { power, .. }) = d.alternative_breach else {
             return None;
         };

@@ -580,9 +580,8 @@ fn replenishes_at_start(id: PrintId) -> bool {
     })
 }
 
-// A mandatory draw can circulate indefinitely with a recycling campaign
-// or a scored agenda that puts a card back each turn. Use the accumulated
-// bank to start a contest even if no server is ideal.
+// A mandatory draw can circulate indefinitely. Use the accumulated bank
+// to start a contest even if no server is ideal.
 impl Seat<'_> {
     pub(super) fn break_stalemate(&self, a: &Offer) -> Option<i64> {
         let c = &self.view.corp;
@@ -614,7 +613,17 @@ impl Seat<'_> {
         }
         let campaign =
             c.deck <= 2 && available().any(|p| p.id.map(PrintId::name) == Some("marilyn_campaign"));
+        // A recurring return can also come from a run or another effect.
+        // Once we've drawn a whole deck and spent a full hand's worth of
+        // turns holding multiple agendas without scoring, another credit
+        // doesn't improve our prospects. A score or gap resets the count.
+        let cycling = self.memory.knowledge.flood_turns() >= 5
+            && self.own.is_some_and(|list| {
+                let size = list.values().map(|&n| u64::from(n)).sum::<u64>();
+                size > 0 && self.view.corp_draws >= size
+            });
         if !campaign
+            && !cycling
             && !c
                 .scored
                 .iter()

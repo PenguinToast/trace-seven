@@ -2408,5 +2408,13 @@
     "changes": [
       "When rezzing ice at a discount, the Corp now sees only ice it can afford and can choose a printed alternative cost, such as forfeiting an agenda."
     ]
+  },
+  {
+    "id": "hard-skirmish-rd-tactics",
+    "title": "R&D tactics",
+    "changes": [
+      "When cards keep returning to R&D in a long game of Hard Skirmish, the Corp bot can now try to score instead of taking credits every turn.",
+      "In Hard Skirmish, the Runner bot can now use Top Hat to access a card below the one the Corp just put on top of R&D."
+    ]
   }
 ]

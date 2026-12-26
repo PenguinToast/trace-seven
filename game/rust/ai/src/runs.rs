@@ -12,6 +12,12 @@ use trace7_rules::observation::RunEvent;
 mod central;
 pub(crate) use central::Alternate;
 
+pub(super) fn returns_on_click_loss(id: PrintId) -> bool {
+    use trace7_rules::cards::{CorpEffect, Event, effects};
+    effects(id, Event::FirstRunClickLost)
+        .any(|effect| matches!(effect, Effect::Corp(CorpEffect::TopFromArchives)))
+}
+
 /// The same printed refund matters both when investing in a tool and
 /// when forecasting an event after installation. Callers check usage.
 pub(super) fn run_event_refund(id: PrintId) -> i64 {
@@ -777,6 +783,9 @@ impl Runs {
         if v.phase == "access"
             && server == Some("rd")
             && !v.run_bottom_access
+            // An isolated access (e.g. a chosen R&D position) does not
+            // establish that the Runner saw or removed the top card.
+            && v.access_total.is_some_and(|total| total > 0)
             && let Some(action) = selected.access
             && let Some(focus) = &v.focus
             && !v
@@ -1040,6 +1049,7 @@ mod tests {
             m.runs.observe(&v, ARCHITECT);
             v.phase = "access";
             v.access_server = Some("rd".into());
+            v.access_total = Some(1);
             v.focus = Some(Seen::default());
             m.runs.remember(
                 &v,
@@ -1071,6 +1081,7 @@ mod tests {
             m.runs.observe(&v, ARCHITECT);
             v.phase = "access";
             v.access_server = Some("rd".into());
+            v.access_total = Some(2);
             for access in [first, "steal"] {
                 v.focus = Some(Seen {
                     uid: access.into(),

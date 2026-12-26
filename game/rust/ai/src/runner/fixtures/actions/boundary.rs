@@ -826,6 +826,7 @@ fn hard_clicks_through_eli_for_an_agenda_it_can_still_reach() {
     for (site, identity, hand, extra) in [
         ("hq", seidr, vec!["offworld_office"], vec![]),
         ("rd", seidr, vec![], vec!["r_d_interface"]),
+        ("rd", seidr, vec![], vec!["top_hat"]),
         ("rd", "the_syndicate_profit_over_principle", vec![], vec![]),
     ] {
         let mut p = face_eli(site, identity, &hand, &extra);
@@ -840,6 +841,93 @@ fn hard_clicks_through_eli_for_an_agenda_it_can_still_reach() {
             assert_eq!(p.game.corp.deck[0].uid, ipo);
         }
     }
+}
+
+#[test]
+fn positional_breach_keeps_multiple_accesses_and_skips_a_known_miss() {
+    for (extra, known, expected) in [
+        (false, vec!["hedge_fund", "offworld_office"], Some(2)),
+        (true, vec!["hedge_fund", "offworld_office"], None),
+        (false, vec!["offworld_office"], None),
+        (false, vec![], None),
+    ] {
+        let mut rig = vec!["top_hat"];
+        if extra {
+            rig.push("r_d_interface");
+        }
+        let mut p = super::historical_damage::listed_position(
+            json!({"clicks":4,"rig":rig,"runner":{"credits":6},
+                "corp":{"deck":[known.first().copied().unwrap_or("hedge_fund"),"offworld_office","ipo"]}}),
+            &[("offworld_office", 1), ("hedge_fund", 1), ("ipo", 1)],
+        );
+        register(&mut p, "rd");
+        for _ in 0..24 {
+            if p.observe().offers.iter().any(|a| a.amount == Some(2)) {
+                break;
+            }
+            p.pass();
+        }
+        let v = p.observe();
+        assert!(v.offers.iter().any(|a| a.amount == Some(2)));
+        p.memory = p.memory.observed(&v);
+        p.memory.knowledge.remember_public(&known, &[]);
+        let pick = p.step();
+        assert_eq!(pick.amount, expected);
+        assert!(pick.amount.is_some() || pick.answer == Some(false));
+        if expected.is_some() {
+            settle(&mut p);
+            assert_eq!(p.game.runner.points, 2);
+            assert_eq!(p.memory.runs.fresh_rd(), None);
+            assert_eq!(p.memory.known_rd(), &[Some(id("hedge_fund").unwrap())]);
+        }
+    }
+}
+
+#[test]
+fn blind_position_needs_evidence_of_a_return_and_survives_a_checkpoint() {
+    let mut p = face_eli(
+        "rd",
+        "seidr_laboratories_destiny_defined",
+        &[],
+        &["top_hat"],
+    );
+    let mut before = p.observe();
+    // Conceal the discard. The policy only sees the public pile sizes.
+    before.corp.discard[0].id = None;
+    let prior = p.memory.observed(&before);
+    for _ in 0..32 {
+        if p.observe().offers.iter().any(|a| a.amount == Some(2)) {
+            break;
+        }
+        if p.game.side == Runner {
+            p.step();
+        } else if p
+            .game
+            .actions()
+            .iter()
+            .any(|a| matches!(a, Action::Select(_)))
+        {
+            p.choose(|a| a.kind == "select");
+        } else {
+            p.pass();
+        }
+    }
+    let mut v = p.observe();
+    assert_eq!(v.corp.deck, before.corp.deck + 1);
+    assert!(v.runner.passage.lost_click_in_run);
+    let picked = |v: &Observation| {
+        let m = prior.observed(v);
+        let m = serde_json::from_value(serde_json::to_value(m).unwrap()).unwrap();
+        let pick = crate::decide(v, &m, p.context()).unwrap();
+        v.offers[pick.index].amount
+    };
+    assert_eq!(picked(&v), Some(2));
+    v.corp_shuffles += 1;
+    assert_eq!(picked(&v), None, "a shuffle invalidates the return");
+    v.corp_shuffles -= 1;
+    v.corp.deck = before.corp.deck;
+    v.corp.discard = before.corp.discard;
+    assert_eq!(picked(&v), None, "paying a click alone is not a return");
 }
 
 #[test]

@@ -61,3 +61,42 @@ fn hq_pressure_counts_distinct_turns_and_resets_after_a_score_or_gap() {
     v.hand.push(agenda);
     assert_eq!(count(&v), 1);
 }
+
+#[test]
+fn sustained_flood_with_recirculating_draws_contests_a_defended_room() {
+    let mut t = Office::standard();
+    t.game.corp.clicks = 1;
+    t.game.corp.points = 4;
+    t.game.runner.points = 4;
+    t.game.runner.credits = 30;
+    t.rig("gordian_blade");
+    t.live("wall_of_static", "hq");
+    t.own = pool(&[
+        ("project_vitruvius", 3),
+        ("hedge_fund", 39),
+        ("wall_of_static", 1),
+        ("enigma", 1),
+    ]);
+    let wall = t.live("enigma", "new");
+    let room = t.site(wall);
+    t.add("project_vitruvius");
+    t.add("project_vitruvius");
+    let mut v = t.observe();
+    let mut memory = crate::Memory::default();
+    for turn in 30..=35 {
+        v.turn = turn;
+        v.corp_draws = turn as u64;
+        memory.knowledge.observe(&v, ARCHITECT, true);
+    }
+    let stages = |v: &Observation, m: &crate::Memory| {
+        let i = crate::decide(v, m, t.context()).unwrap().index;
+        v.offers[i].kind == "play" && v.offers[i].server.as_ref() == Some(&room)
+    };
+    assert!(!stages(&v, &memory), "the normal draws still change HQ");
+    v.corp_draws = 55;
+    assert!(!stages(&v, &Default::default()), "no sustained pressure");
+    assert!(
+        stages(&v, &memory),
+        "stop banking for an unreachable ideal room"
+    );
+}

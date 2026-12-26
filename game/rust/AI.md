@@ -234,6 +234,21 @@ or a server. It commits one card even when the ability allows a second,
 so the next agenda stays out of R&D. With no scoring target left, the
 pilot avoids cycling income cards indefinitely.
 
+Hard also recognizes a prolonged HQ flood after drawing at least the
+size of its registered deck. After turn 29, five consecutive turns
+holding multiple agendas without scoring can trigger the same funded
+scoring attempt as a recurring campaign. This covers returns during
+runs without relying on a particular identity. A score or a break in
+the flood resets the count.
+
+On R&D, the [Runner](ai/src/runner/ordered.rs) can replace a single
+access with a chosen position. Prefer a known payable agenda. With a
+known miss or an apparent return to the top from Archives, vary the
+blind position across turns. The Runner infers a possible return from
+the public pile sizes and run effect, without identifying the returned
+card. Preserve multiaccess and root accesses. A positional access by
+itself supplies no evidence that the top card has changed.
+
 If a discretionary installation would consume the buy-in for a held
 transaction, [compare both orders](ai/src/runner/alternatives/financing.rs).
 The financing prefix allows one wage and a known, unconditional payout.
