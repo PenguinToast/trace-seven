@@ -140,6 +140,12 @@ Compared the prior bar with the history strip in headless Chromium at 390 × 844
 
 With motion enabled, an 18-move Chromium touch swipe translated the bar 108 px with no changes to its child nodes or text and no game commands. During the drag the page used 3.48 ms of scripting and 0.75 ms of layout. Release dismissed the bar.
 
+For the sizing pass, recorded a 390 × 844 Chromium touch viewport at 2×. Taking a credit used 50 CSS pixels of height, drawing used 94 and playing Hedge Fund used 95 including the payment and two earlier moves. After six seconds the row folded to 46 pixels with a 44 × 44 close button. Swiping right dismissed it and left the unread dot. At 320 × 568 the animated refund label stayed behind the update. Checked the click explanation, Escape and opening the log from Earlier at 320 × 568, 390 × 844 and 594 × 368. No gesture sent a game command.
+
+Repeated all 160 layout and hand combinations and the 40 German decision checks after fixing caption wrapping and the stacking order. All passed. The English expanded payout at 382 × 580 went from 102 to 94 pixels in Chromium. WebKit had cut off the server name after an inline glossary button. The German ice install now shows the destination on three lines at 320 pixels and two at 390 in both engines. Separately verified that keyboard focus removes the caption height limit at all three click-test sizes.
+
+Long labels in the folded row can still end in an ellipsis. Two Chromium safe-area checks reported a small credit label overflow immediately after forcing the fold. Repeated both in German at 390 × 844 and 667 × 320 with the real timer and loaded fonts. The credit, draw and play labels fit in full. Expanding and closing the bar worked in both cases.
+
 ### Access fan and compact returns · December 26, 2026
 
 Used the [responsive profiles](tests/audit/responsive.mjs) with the match header and a three-card R&D access at Quick. Repeated each of 45 Chromium and 35 WebKit profiles with English on the right and a crowded German board on the left. With both hands, all 480 pulls finished (294 corner, 96 low, 90 full fan). All 800 choice centers were clear. The 640 taps and clicks sent the expected commands. Checked 48 resizes and 14 horizontal pans. Of the 390 tucks, 369 met the decision edge and 21 stayed on the mat side of a wider gap. A second hand measurement on the inner Duo had been cutting the second pull short. Both engines now complete it.

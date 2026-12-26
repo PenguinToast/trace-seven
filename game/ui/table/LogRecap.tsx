@@ -45,6 +45,7 @@ export function useLogRecap(desk: RefObject<HTMLElement | null>, incoming: Incom
 }
 
 function symbol(item: RecapEntry): IconName {
+  if (item.played) return 'deck'
   if (item.drawn) return 'hand'
   if (item.server) return item.entry.kind === 'run' ? 'arrow' : 'grid'
   if (item.refund) return 'undo'
@@ -73,7 +74,7 @@ const ShortUpdate = memo(function ShortUpdate({ item }: { item: RecapEntry }) {
   const cost = paid && !item.payout && (played || server || item.fullBreak) ? -paid : undefined
   const amount = net ?? (item.refund || source ? gained : cost)
   return <span className="logShort" title={full}>
-    <Glyph name={symbol(item)} />
+    {(!gained || played || item.refund) && <Glyph name={symbol(item)} />}
     <span>{label}</span>
     {amount !== undefined && <b>{amount < 0 ? '−' : '+'}{Math.abs(amount)}₡</b>}
   </span>
@@ -90,6 +91,7 @@ const Summary = memo(function Summary({ item, open }: { item: RecapEntry; open: 
   const language = useLanguage()
   const { t } = language
   const { entry, count, paid, payout, gained, net, drawn } = item
+  const clicks = entry.clickCost && <LogClickCost cost={entry.clickCost} />
   const total = net !== undefined ? { label: t('Net'), amount: (net < 0 ? '−' : '+') + Math.abs(net) + '₡' }
     : payout ? undefined
     : paid && (item.played || item.server || item.fullBreak) ? { label: t('Cost'), amount: paid + '₡' }
@@ -103,11 +105,11 @@ const Summary = memo(function Summary({ item, open }: { item: RecapEntry; open: 
       <Icon name={symbol(item)} />
     </button>
     <div className="logCaption">
-      <div>{entry.clickCost && <LogClickCost cost={entry.clickCost} />}
+      <div>{!payout && clicks}
         <LogText parts={displayLog(entry, language)} source={entry.raw} />
         {count > 1 && <b className="eventRepeat">×{count}</b>}
       </div>
-      {payout && <div className="logAmounts">−{paid}₡ <Glyph name="arrow" /> +{gained}₡</div>}
+      {payout && <div className="logAmounts">{clicks}−{paid}₡ <Glyph name="arrow" /> +{gained}₡</div>}
     </div>
     {total && <div className="logTotal">
       <span>{total.amount}</span>
@@ -154,20 +156,18 @@ export const LogRecap = memo(function LogRecap({ lines, open, dismiss }: {
   const latest = lines.at(-1)!
   return <div ref={ref} className={'logNotice ' + (latest.entry.side ?? '')}
     data-compact={compact || undefined} {...swipe}>
-    <div className="logRecap">
-      {compact ? <button className="bare logExpand" aria-expanded={false} onClick={e => {
-        fold(undefined)
-        if (!e.detail) requestAnimationFrame(() => ref.current?.querySelector<HTMLButtonElement>('.logAction')?.focus({ preventScroll: true }))
-      }}>
-        <Icon name="archive" /><Trail items={lines} /><Glyph name="down" />
-      </button> : <>
-        <Summary item={latest} open={open} />
-        {lines.length > 1 && <button className="bare logEarlier" aria-haspopup="dialog" onClick={open}>
-          <span><Glyph name="archive" />{t('Earlier')}</span>
-          <Trail items={lines.slice(0, -1)} />
-        </button>}
-      </>}
-    </div>
+    {compact ? <button className="bare logExpand" aria-expanded={false} onClick={e => {
+      fold(undefined)
+      if (!e.detail) requestAnimationFrame(() => ref.current?.querySelector<HTMLButtonElement>('.logAction')?.focus({ preventScroll: true }))
+    }}>
+      <Icon name="archive" /><Trail items={lines} /><Glyph name="down" />
+    </button> : <>
+      <Summary item={latest} open={open} />
+      {lines.length > 1 && <button className="bare logEarlier" aria-haspopup="dialog" onClick={open}>
+        <span><Glyph name="archive" />{t('Earlier')}</span>
+        <Trail items={lines.slice(0, -1)} />
+      </button>}
+    </>}
     <button className="bare logDismiss" onClick={dismiss} aria-label={t('Close')}><Icon name="close" /></button>
   </div>
 })

@@ -140,7 +140,7 @@
   color: #9edaff;
 }
 /* Solid links inspect cards. The quieter dotted links explain game terms. */
-:root :is(.eventLine, .logRecap) button.lessonTerm {
+:root :is(.eventLine, .logNotice) button.lessonTerm {
   text-decoration-color: #92cdff84;
 }
 :root button.lessonTerm.logAmount {
@@ -691,88 +691,108 @@ button.bare.eventExpand {
   right: max(var(--modal-right) + 8px, var(--safe-right) + var(--desk-width, 0px) + 2 * var(--gutter, 4px));
   margin-inline: auto;
   max-width: 24rem;
-  display: flex;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
   container-type: inline-size;
   touch-action: pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
-  border: 1px solid color-mix(in srgb, var(--c) 45%, #0b1a24);
-  background: linear-gradient(110deg, color-mix(in srgb, var(--c) 16%, #0d2131), #081623 65%);
-  box-shadow: 0 4px 16px #0008;
+  border: 1px solid color-mix(in srgb, var(--c) 42%, #112b3c);
+  border-left: 3px solid var(--c);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--c) 12%, #102738), #0a1a29 58%);
+  box-shadow: 0 3px 12px #0009, 0 1px 0 #fff1 inset;
 }
 @media (vertical-viewport-segments: 2) {
   .logNotice { right: calc(var(--safe-right) + 8px); }
 }
+@container style(--panel-layout: stacked) {
+  /* This desk isolates its children. Keep the notice above reward labels
+     that briefly occupy the same space on the player panels. */
+  .desk:has(> .logNotice) { z-index: 10; }
+}
 /* Keep body the subject. After a notice, adding any board effect could
    otherwise invalidate styles throughout the document. */
 body:has(dialog[open], .rewindNotice:popover-open, .chatPreview) { --log-notice-visibility: hidden; }
-.logNotice button.bare { min-height: 40px; color: var(--c); padding: 4px 8px; }
-.logNotice .logDismiss { width: 44px; position: absolute; right: 0; top: 0; height: 100%; max-height: 56px; }
-.logDismiss svg { width: 18px; height: 18px; }
-.logRecap { width: 100%; min-width: 0; }
-.logSummary { display: flex; align-items: center; min-height: 56px; padding-right: 44px; cursor: pointer; }
-.logNotice .logAction { flex: none; width: 44px; }
+.logNotice button.bare { min-height: 40px; color: var(--c); padding: 3px 6px; }
+/* Center Close on the action even when a translated caption wraps. */
+.logNotice .logDismiss { grid-area: 1 / 2; color: #c6d7e4; }
+.logDismiss svg { width: 20px; height: 20px; }
+.logSummary { display: flex; align-items: center; min-height: 48px; cursor: pointer; }
+.logNotice .logAction { flex: none; width: 44px; padding: 0; }
 .logAction svg {
-  width: 34px;
-  height: 38px;
-  padding: 6px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--c) 22%, #142a36), #0a1d2b);
-  border-bottom: 2px solid var(--c);
+  width: 32px;
+  height: 32px;
+  padding: 5px;
+  background: color-mix(in srgb, var(--c) 14%, #0a1d2c);
   clip-path: var(--clip);
 }
-.logCaption { flex: 1; min-width: 0; padding: 6px 7px 6px 3px; color: #f0f6fa; font: 17px/1.16 bar; }
+.logCaption { flex: 1; min-width: 0; padding: 5px 8px 5px 3px; color: #f3f8fc; font: 18px/1.15 bar; }
+/* WebKit's line clamp can drop text after an inline glossary button. */
 .logCaption > div:first-child {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  max-height: 2lh;
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.logCaption > div:has(:focus-visible) { display: block; overflow: visible; }
-.logAmounts { color: #bfd4e2; margin-top: 3px; font: 15px/1.1 bar; }
+.logCaption > div:first-child:has(:focus-visible) { max-height: none; overflow: visible; }
+.logAmounts { display: flex; align-items: center; gap: 5px; color: #c5daea; margin-top: 2px; font: 15px/1.12 bar; }
+.logAmounts > .glyph { color: #8bacbf; }
 .logTotal {
   display: grid;
-  gap: 1px;
-  padding-inline: 10px 3px;
+  min-width: 56px;
+  max-width: 33%;
+  padding-inline: 9px 1px;
   color: #ffda83;
-  font: 24px/1 cond;
+  font: 23px/1 cond;
   text-align: center;
-  border-left: 1px solid #9cc7df40;
+  border-left: 1px solid #9cc7df47;
 }
-.logTotal small { font: 11px/1.2 monospace; color: #c7d9e4; }
+.logTotal small { font: 13px/1.1 cond; color: #c3d7e5; letter-spacing: .04em; overflow-wrap: anywhere; }
 .logNotice :is(.logEarlier, .logExpand).bare {
-  width: 100%;
   justify-content: flex-start;
-  min-height: 34px;
-  gap: 8px;
-  color: #c2d8e6;
-  font: 15px/1.13 bar;
+  min-height: 36px;
+  padding-inline: 10px;
+  gap: 6px;
+  color: #d1e3ef;
+  font: 16px/1.15 bar;
 }
-.logNotice .logEarlier.bare { background-color: #0c1f2e; border-top-color: #95bcd645; }
-.logNotice .logExpand.bare { width: calc(100% - 44px); min-height: 40px; }
+.logNotice .logEarlier.bare { grid-column: 1 / -1; background-color: #091927; border-top-color: #95bcd63d; }
+.logNotice .logExpand.bare { min-height: 40px; padding-right: 0; }
 .logExpand > svg:first-child { width: 18px; color: var(--c); }
 .logEarlier > span:first-child {
   display: flex;
   align-items: center;
   gap: 5px;
-  font: 14px/1.1 cond;
-  padding-right: 9px;
+  font: 15px/1.1 cond;
+  color: #a9c3d6;
+  padding-right: 12px;
   border-right: 1px solid #47708a;
 }
-.logRecap :is(.logEarlier, .logExpand) > .glyph { width: 12px; color: #83a7ba; }
-.logShort { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-width: 0; gap: 5px; }
+.logNotice :is(.logEarlier, .logExpand) > .glyph { width: 13px; color: #83a7ba; }
+.logShort { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-width: 0; gap: 4px; }
 .logShort > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .logShort b { color: #ffda83; white-space: nowrap; }
-.logExpand .logShort:last-of-type { color: var(--c); }
+.logExpand .logShort:last-of-type { color: var(--c); font-family: cond; font-size: 17px; }
 .logExpand .logShort > .glyph { display: none; }
 @container (width < 360px) {
-  .logNotice :is(.logEarlier, .logExpand).bare { font-size: 14px; gap: 4px; padding-inline: 5px; }
+  .logNotice :is(.logEarlier, .logExpand).bare { font-size: 15px; gap: 3px; padding-inline: 6px; }
   .logShort > .glyph, .logEarlier > span:first-child > .glyph { display: none; }
   .logExpand > svg:first-child { display: none; }
-  .logExpand .logShort { gap: 3px; font-family: cond; }
-  .logTotal { padding-left: 6px; font-size: 22px; }
+  .logExpand .logShort, .logExpand .logShort:last-of-type { gap: 3px; font: 15px/1.1 cond; }
+  .logTotal { min-width: 48px; padding-left: 6px; font-size: 21px; }
   .logCaption { font-size: 16px; }
+  /* Long install captions put the server name at the end. */
+  .logCaption > div:first-child { max-height: 3lh; }
+}
+@media (height < 440px) {
+  .logSummary { min-height: 44px; }
+  .logCaption { font-size: 16px; padding-block: 3px; }
+  .logAmounts { margin-top: 1px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) .logExpand .logShort { animation: foldUpdate .16s ease-out; }
+}
+@keyframes foldUpdate {
+  from { transform: translateY(5px); opacity: .5; }
 }
 @media (pointer: coarse) {
   .logNotice button.bare { min-height: 44px; }
