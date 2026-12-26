@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { stop } from 'esbuild-wasm'
 import { readFile } from 'node:fs/promises'
+import { openingStyle } from '../../openingShell.ts'
 import { bundleBrowser } from '../../ui/bundle.ts'
 import { checkoutMediaPath, mediaEntries, mediaPath } from '../../server/mediaManifest.ts'
 import { localizedCatalog } from '../../data/localizedCatalog.ts'
@@ -137,11 +138,13 @@ export async function tablePage(width, height, motion = true, options = {}) {
   p.setDefaultTimeout(1500)
   const errors = []
   p.on('pageerror', e => errors.push(e.message))
-  // Serve the same art, typefaces and CSS as a build without opening a port.
+  // The opening style stays on the page during play. Omitting its body
+  // font can trigger a different font download and reflow on first Inspect.
   await p.route('**/*', async route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/') return route.fulfill({ contentType: 'text/html', body:
-      '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="/game.css"><main class="screen tablePage"></main>' })
+      `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+       <style>${openingStyle}</style><link rel="stylesheet" href="/game.css"><main class="screen tablePage"></main>` })
     if (path.startsWith('/languages/')) {
       const locale = path.slice(11, -5)
       if (!catalogs.has(locale)) catalogs.set(locale, JSON.stringify(localizedCatalog(locale)))
