@@ -244,6 +244,15 @@ fn psi_bids_are_indistinguishable_until_both_choices_commit() {
         let public = t.frames.last().unwrap().view("public");
         let question = &runner["psiBid"];
         assert_eq!(question["id"], "adrian_seis");
+        for (field, key) in [
+            ("matchMessage", "Skip {0}"),
+            ("differMessage", "Access only {0}"),
+        ] {
+            assert_eq!(question[field]["key"], key);
+            let card = &question[field]["args"]["0"];
+            assert_eq!(card["key"], "@card");
+            assert_eq!(card["args"]["0"], "Adrian Seis");
+        }
         let prompt = &runner["promptMessage"];
         assert_eq!(
             prompt["key"],

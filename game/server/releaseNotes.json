@@ -2266,5 +2266,13 @@
     "changes": [
       "With Smart timing, choosing an effect at the start of a turn no longer makes the board go blank while you wait for your opponent to pass."
     ]
+  },
+  {
+    "id": "ice-replays-and-install-prompts",
+    "title": "Ice encounters and installs",
+    "changes": [
+      "You can now open replays of games where ice gained a subtype during an encounter.",
+      "When you can install ice at a discount and move an upgrade, the prompt now shows the discount and names the upgrade."
+    ]
   }
 ]

@@ -120,6 +120,10 @@ fn a_phase_end_install_must_finish_before_the_reduced_discard_is_quoted() {
         .collect::<Vec<_>>();
     reject(&mut t, &Action::EndTurn, &ids);
     t.apply(Action::EndTurn);
+    let args = &t.last()[Corp as usize]["promptMessage"]["args"];
+    assert_eq!(args["0"], 1);
+    assert_eq!(args["1"]["key"], "@card");
+    assert_eq!(args["1"]["args"]["0"], "Mercia");
     for (field, value) in [
         ("id", "palisade"),
         ("server", "hq"),

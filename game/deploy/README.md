@@ -111,6 +111,14 @@ rooms, reports, puzzles, replay permissions and restart recovery. Keep
 the private corpus, benchmarks and tests driven by external tools out of
 that disposable database run.
 
+The same Bake target finishes with the offline [native board check](../tests/checkNativeViews.ts).
+The Rust tests write compact, synthetic views to a new `TRACE7_WIRE_DIR`
+outside the compiler cache and the temporary database. A separate Node
+stage mounts the views read-only. It decodes live pushes and watch replies,
+checks localized messages and receipt links, and renders the decision UI.
+Missing seats, missing test families and skipped database captures fail
+the build. Neither the test data nor the Node dependencies ship with the game.
+
 The [release workflow](../../.github/workflows/production.yml) also runs
 the packaged Rust executables against a separate PostgreSQL 16 database.
 

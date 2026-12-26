@@ -5,6 +5,7 @@ use crate::native::matches::{
     receipts::Anchors,
     selective::{binding, encounter},
     timing::Timing,
+    wire,
 };
 use trace7_live::manual::{
     Action, Activity, RunChoice,
@@ -186,6 +187,8 @@ impl Table {
             assert_eq!(game.menu(seat), resumed.menu(seat), "menu after {kind}");
             let before = &current[seat as usize];
             let after = &restored[seat as usize];
+            wire::checkpoint("live", game, self.timing.as_ref(), seat, before);
+            wire::checkpoint("restored", &resumed, self.timing.as_ref(), seat, after);
             if self.frames.is_empty() && kind != "opening" {
                 // Standalone puzzle fixtures may enter under an ad-hoc
                 // seed, then adopt the shared test binding. Verify their
@@ -206,6 +209,16 @@ impl Table {
             } else {
                 assert_eq!(before, after, "{seat:?} board after {kind}");
             }
+        }
+        if let Some([mut public, mut omni]) = watchers {
+            // Match live observer delivery. Only a full grant gains deck
+            // order, after the ordinary read-only filter has run.
+            for board in [&mut public, &mut omni] {
+                perspective::ReadOnly::Observer.filter(board).unwrap();
+            }
+            perspective::reveal_decks(game, &mut omni);
+            wire::compact("observer", "public", &public);
+            wire::compact("observer", "omni", &omni);
         }
         *game = resumed;
         self.links = links;

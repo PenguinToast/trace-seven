@@ -17,7 +17,7 @@ target "native-client" {
 
 target "native-tests" {
   dockerfile = "game/deploy/Dockerfile"
-  target     = "native-tests"
+  target     = "native-views"
   output     = ["type=cacheonly"]
 }
 

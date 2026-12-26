@@ -14,7 +14,7 @@ pub(super) fn target_prompt(target: &trace7_cards::selection::Target, advancemen
         trace7_cards::selection::Destination::TrashForQuoted(amount) => {
             number(target.prompt, amount)
         }
-        trace7_cards::selection::Destination::Advance(amount) => {
+        trace7_cards::selection::Destination::Advance(amount) if target.prompt.contains("{0}") => {
             number(target.prompt, amount(advancement))
         }
         _ => msg(target.prompt),
@@ -1517,7 +1517,18 @@ fn instruction(
                 hint(msg(note));
             }
             let top = matches!(origin, trace7_cards::Origin::Top(_));
-            msg(spec.top_prompt.filter(|_| top).unwrap_or(spec.prompt))
+            let prompt = spec.top_prompt.filter(|_| top).unwrap_or(spec.prompt);
+            if let trace7_cards::orders::InstallPrice::Discount(amount) = spec.price
+                && prompt.contains("{0}")
+            {
+                let mut question = number(prompt, amount);
+                if prompt.contains("{1}") {
+                    question.fields["args"]["1"] = message::alias(p.id).fields;
+                }
+                question
+            } else {
+                msg(prompt)
+            }
         }
         Recover(_) => source.map_or_else(
             || msg("Install a card"),

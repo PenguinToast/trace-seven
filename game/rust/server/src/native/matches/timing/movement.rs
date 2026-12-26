@@ -66,12 +66,14 @@ impl Movement {
     }
 
     fn view(&self, side: Side) -> Value {
-        room().interactive_view(
+        let view = room().interactive_view(
             &self.game,
             &self.timing,
             side,
             board::view(&self.game, side),
-        )
+        );
+        super::super::wire::compact("movement", side.name(), &view);
+        view
     }
 
     fn submit(&mut self, a: Action, plan: plan::Plan) {

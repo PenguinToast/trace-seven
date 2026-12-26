@@ -465,6 +465,8 @@ The [publisher](deploy/publish_media.py) checks the SHA-256 of the raw handoff m
 
 [CI](../.github/workflows/production.yml) runs the Rust rules, server, recovery and database tests in `native-tests`, including frozen recordings and a private PostgreSQL cluster. The packaged initializer installs [schema 30](deploy/README.md#native-database-recovery). The workflow checks the ledger, restricted grants, and a live rerun with two replicas. The [hosted drill](rust/checkHosted.mjs) also plays a signed move on an isolated restore.
 
+The [native board check](tests/checkNativeViews.ts) passes compact Rust projections through the browser decoder and React decision controls before publication. See [how to run it locally](CHECKS.md#native-board-check).
+
 The `native-client` image checks two replicas of the Rust `runtime` image over HTTP and WebSocket. Guest games resume across replicas in both directions. CI repeats initialization with both replicas serving, verifies archived recordings and checks the playable saves. Successful releases publish `ghcr.io/penguintoast/netrunner:sha-<full-commit>`.
 
 Build the production image from the **repository root** with `docker buildx build --load -f game/deploy/Dockerfile --target runtime -t netrunner:local .`. The image starts `/usr/local/bin/trace7-server` in `/srv/netrunner/game` as UID 1000. It listens on loopback port 4310 and expects a same-pod reverse proxy for HTTPS and WebSocket traffic. Production sets `PUBLIC_ORIGIN=https://traceseven.net`, `PUBLIC_ORIGIN_ALIASES=https://netrunner.penguintoast.net` and `PUBLIC_REGISTRATION=1`.

@@ -3,6 +3,11 @@
 //! "label", "source" or "value" means from its spelling.
 use serde_json::Value;
 
+#[cfg(test)]
+mod fixtures;
+#[cfg(test)]
+pub(super) use fixtures::{capture, checkpoint, compact, interactive};
+
 fn omit(row: &mut Value, pairs: &[(&str, &str)]) {
     if let Some(fields) = row.as_object_mut() {
         for &(text, message) in pairs {

@@ -155,7 +155,7 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
                 .join(" · ", msg("Choose where to install"))
                 .action("play");
             row["creditCost"] = cost.into();
-            row["pickVerb"] = "Install".into();
+            row["pickVerbMessage"] = msg("Install").fields;
             row
         } else if definition(p.id).and_then(|d| d.warning) == Some(Warning::NoIceToMark)
             && g.servers.iter().all(|site| site.ice.is_empty())

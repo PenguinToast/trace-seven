@@ -304,9 +304,16 @@ fn pelangi_names_the_subtype_decision_during_direct_access() {
             .iter()
             .find(|e| e["eventId"] == id)
             .unwrap();
-        assert_eq!(owner["kind"], "subtype");
-        assert_eq!(owner["uid"], ice);
+        assert_eq!(owner["kind"], "effect");
+        assert_eq!(owner["type"], "board");
         assert_eq!(owner["action"]["uid"], copy);
+        assert!(v["boardReceipts"].as_array().unwrap().iter().any(|detail| {
+            detail["kind"] == "subtype"
+                && detail["uid"] == ice
+                && detail["event"] == id
+                && detail["at"] == owner["at"]
+                && detail["action"] == owner["action"]
+        }));
     }
 }
 

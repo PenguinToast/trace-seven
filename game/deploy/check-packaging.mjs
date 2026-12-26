@@ -154,6 +154,8 @@ check('Native tests', at('native-tests', 'deploy/ci_native_tests.sh'), [
   'tests/recovery/positions.br', 'tests/recovery/cases.json', 'tests/recovery/coverage.json',
   'tests/server/printIds.json', 'bench/historicalWorlds.json',
 ])
+const nativeViews = at('native-views', 'node --experimental-strip-types tests/checkNativeViews.ts /tmp/trace7-wire')
+check('Native view decoding', nativeViews, programPaths(nativeViews.command))
 check('Native version stamp', stages.get('native-site'), ['version.ts'])
 const runtime = stages.get('runtime')
 check('Production', runtime, ['server/releaseNotes.json', ...files.filter(f => f.startsWith('data/languages/'))])

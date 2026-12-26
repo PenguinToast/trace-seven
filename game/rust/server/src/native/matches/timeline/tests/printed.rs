@@ -6,6 +6,7 @@ use super::*;
 use crate::native::matches::{
     board::{self, SignedMenu},
     plan::{self, Request},
+    wire,
 };
 use trace7_live::manual::{
     Action, Binding, RunChoice,
@@ -90,6 +91,7 @@ impl Table {
         board::menu(&self.meta, &self.game, self.side())
     }
     fn view(&self, seat: Side) -> Value {
+        wire::interactive("decision", &self.meta, &self.game, &self.timing, seat);
         self.game.view(seat).unwrap()
     }
     fn cold(&self) -> ManualMatch {
@@ -104,6 +106,9 @@ impl Table {
                 board::menu(&self.meta, &self.game, side)
             );
             assert_eq!(restored.view(side), self.game.view(side));
+            if !restored.trusted_game().is_finished() {
+                wire::interactive("resumed", &self.meta, &restored, &self.timing, side);
+            }
         }
         restored
     }

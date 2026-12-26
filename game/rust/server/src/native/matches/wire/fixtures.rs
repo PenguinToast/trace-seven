@@ -1,0 +1,78 @@
+//! Opt-in handoff from synthetic tests to tests/checkNativeViews.ts. Only
+//! export the seat-filtered view, never a match, session or socket envelope.
+use super::super::{ManualMatch, Match, Side, Timing, board};
+use serde_json::Value;
+use std::fs::File;
+use std::io::Write;
+use std::sync::{LazyLock, Mutex};
+
+static OUTPUT: LazyLock<Option<Mutex<File>>> = LazyLock::new(|| {
+    let dir = std::path::PathBuf::from(std::env::var_os("TRACE7_WIRE_DIR")?);
+    let path = dir.join(format!("{}.jsonl", std::process::id()));
+    Some(Mutex::new(File::create_new(path).unwrap()))
+});
+
+/// The socket fixtures already carry the final live representation.
+pub(in crate::native::matches) fn capture(group: &str, role: &str, view: &Value) {
+    if let Some(file) = OUTPUT.as_ref() {
+        let thread = std::thread::current();
+        let mut line = serde_json::to_vec(&(thread.name(), group, role, view)).unwrap();
+        line.push(b'\n');
+        file.lock().unwrap().write_all(&line).unwrap();
+    }
+}
+
+/// Exercise the production log and caption compactor on unit-test boards.
+/// Exporting pre-rendered English would skip the client's log decoder.
+pub(in crate::native::matches) fn compact(group: &str, role: &str, view: &Value) {
+    if OUTPUT.is_some() {
+        let mut board = view.clone();
+        super::live(&mut board);
+        capture(group, role, &board);
+    }
+}
+
+/// The transcript fixtures carry real receipt windows but no table metadata.
+/// Sign the live controls separately, leaving the recorded views untouched.
+pub(in crate::native::matches) fn checkpoint(
+    group: &str,
+    game: &ManualMatch,
+    timing: Option<&Timing>,
+    seat: Side,
+    view: &Value,
+) {
+    if OUTPUT.is_none() {
+        return;
+    }
+    if game.trusted_game().is_finished() {
+        return compact(group, seat.name(), view);
+    }
+    static TABLE: LazyLock<Match> = LazyLock::new(|| {
+        crate::native::KEY.get_or_init(|| [42; 32]);
+        serde_json::from_value(serde_json::json!({
+            "id":"transcript","title":"Transcript","seed":"puzzle/transcript","at":10,
+            "revision":0,"branch":0,"head":0,"score":{},"seats":super::super::test_seats()
+        }))
+        .unwrap()
+    });
+    static MANUAL: LazyLock<Timing> = LazyLock::new(Timing::manual);
+    let mut board = TABLE.interactive_view(game, timing.unwrap_or(&MANUAL), seat, view.clone());
+    super::live(&mut board);
+    capture(group, seat.name(), &board);
+}
+
+/// The rules harness uses unsigned actions. Give React the same controls
+/// and distinct keys it would receive from the synthetic match server.
+pub(in crate::native::matches) fn interactive(
+    group: &str,
+    table: &Match,
+    game: &ManualMatch,
+    timing: &Timing,
+    seat: Side,
+) {
+    if OUTPUT.is_some() {
+        let mut view = table.interactive_view(game, timing, seat, board::view(game, seat));
+        super::live(&mut view);
+        capture(group, seat.name(), &view);
+    }
+}

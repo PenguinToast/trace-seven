@@ -162,3 +162,65 @@ async fn a_private_turn_order_can_be_cancelled_after_a_restart_and_rechosen_on_a
     })
     .await;
 }
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn queued_start_answer_survives_delivery_and_cold_watch_for_both_seats() {
+    use crate::native::matches::wire;
+
+    testdb::replicas(|mut db, left, right| {
+        Box::pin(async move {
+            let corp = left.peer("first").await;
+            let runner = left.peer("second").await;
+            let mut pos = position();
+            pos["clicks"] = 1.into();
+            pos["turns"] = 2.into();
+            pos["corp"]["deck"] = json!(["hedge_fund", "ice_wall", "palisade"]);
+            pos["servers"] = json!([{"id":"remote1","root":[{"id":"wall_to_wall","rezzed":true}]}]);
+            let s = table(&mut db, pos).await;
+            command(&s, &runner, "stop/start-window/always").await;
+            s.act(&runner, "credit").await;
+            s.act(&runner, "end-turn").await;
+
+            let mut c = corp.socket().await;
+            let mut r = runner.socket().await;
+            let id = json!(s.0);
+            let open = c.watch(&id).await;
+            let waiting = r.watch(&id).await;
+            assert_eq!(open["view"]["earlyChoice"]["state"], "open");
+            assert!(waiting["view"].get("earlyChoice").is_none());
+            let gain = offer(&open, |a| a["kind"] == "choice" && a["mode"] == "gain");
+            assert_eq!(gain["earlyAnswer"], true);
+            assert!(gain["labelMessage"]["key"].is_string());
+            assert_ne!(gain["labelMessage"]["key"], "Private decision");
+            let rev = revision(&open) as i32 + 1;
+            let args = s.stamp(&open, json!({"key":gain["key"]}));
+            assert_eq!(c.send("move", args).await, rev);
+            let owner = c.revision(&s.0, rev).await;
+            let opponent = r.revision(&s.0, rev).await;
+            drop((c, r));
+
+            let notice = &owner["view"]["earlyChoice"];
+            assert_eq!(notice["state"], "queued");
+            assert_eq!(notice["id"], "wall_to_wall");
+            assert_eq!(notice["answer"], gain["labelMessage"]);
+            assert!(actions(&owner).is_empty());
+            assert!(opponent["view"].get("earlyChoice").is_none());
+            offer(&opponent, |a| a["kind"] == "continue");
+            for (role, seat, delivered) in [("corp", &corp, owner), ("runner", &runner, opponent)] {
+                assert_eq!(delivered["view"]["side"], role);
+                assert_eq!(delivered["view"]["decision"], "runner");
+                wire::capture("delivered", role, &delivered["view"]);
+
+                // Both replicas share the process cache. Force a fresh load for each seat.
+                Match::forget_cached_heads(&s.0);
+                let mut socket = right.resume(seat).socket().await;
+                let rewatched = socket.watch(&id).await;
+                assert_eq!(rewatched["brief"]["revision"], rev);
+                assert_eq!(rewatched["view"], delivered["view"]);
+                wire::capture("rewatched", role, &rewatched["view"]);
+            }
+        })
+    })
+    .await;
+}

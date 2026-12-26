@@ -12,15 +12,15 @@ FROM dependencies AS shared
 # packaging check follows imports at each RUN and rejects missing sources.
 COPY --link --exclude=public --exclude=data/faceArchive --exclude=deploy --exclude=server --exclude=rust \
     --exclude=**/*.tsx --exclude=**/*.css --exclude=index.html --exclude=build.mjs --exclude=data/languages \
-    --exclude=tests/**/*.test.ts --exclude=tests/audit/logGames.ts \
+    --exclude=tests/**/*.test.ts --exclude=tests/audit/logGames.ts --exclude=tests/audit/decisionPanel.ts \
     --exclude=tests/checkProgressSchema.mjs --exclude=tests/checkEffects.mjs \
-    --exclude=tests/checkDecisionPanel.ts --exclude=tests/checkLanguages.ts \
+    --exclude=tests/checkDecisionPanel.ts --exclude=tests/checkLanguages.ts --exclude=tests/checkNativeViews.ts \
     --exclude=tests/recovery --exclude=tests/server --exclude=tests/media --exclude=tests/ui game/ ./
 
 FROM shared AS gameplay
 COPY --link --exclude=recovery --exclude=server --exclude=media --exclude=ui --exclude=heist/systemNames.test.ts --exclude=audit/logGames.ts \
-    --exclude=checkProgressSchema.mjs --exclude=checkEffects.mjs \
-    --exclude=checkDecisionPanel.ts --exclude=checkLanguages.ts game/tests/ ./tests/
+    --exclude=audit/decisionPanel.ts --exclude=checkProgressSchema.mjs --exclude=checkEffects.mjs \
+    --exclude=checkDecisionPanel.ts --exclude=checkLanguages.ts --exclude=checkNativeViews.ts game/tests/ ./tests/
 # The catalog suite verifies the original art file for every printed face.
 RUN --network=none --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     node --experimental-strip-types rulingChecks.mjs
@@ -93,8 +93,8 @@ RUN --mount=from=log-audit,source=/tmp/log-verified,target=/tmp/log-verified \
 
 FROM catalog AS browser
 COPY --link --exclude=recovery --exclude=server --exclude=media --exclude=audit/logGames.ts \
-    --exclude=checkProgressSchema.mjs --exclude=checkEffects.mjs \
-    --exclude=checkDecisionPanel.ts --exclude=checkLanguages.ts game/tests/ ./tests/
+    --exclude=audit/decisionPanel.ts --exclude=checkProgressSchema.mjs --exclude=checkEffects.mjs \
+    --exclude=checkDecisionPanel.ts --exclude=checkLanguages.ts --exclude=checkNativeViews.ts game/tests/ ./tests/
 COPY --link game/rust/asset-config.ts ./rust/
 COPY --link game/rust/assets/browser.json ./rust/assets/
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
@@ -216,6 +216,8 @@ COPY --link --from=media /export/media-manifest.json ./
 # separate inputs and are never part of the PostgreSQL fixtures.
 # After compilation, the two suites can share the binaries. Keep the
 # database environment private to its subshell and wait for both results.
+# Capture both suites' views in a fresh image directory, outside the
+# persistent Cargo cache and the temporary database mount.
 RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=trace7-native-${TARGETARCH},target=/build,sharing=locked \
     --mount=type=tmpfs,target=/run/replay-tests \
@@ -227,6 +229,8 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
     python3 -B deploy/ci_kache.py "$@" --no-run; \
     compiled=$(date +%s); \
     echo "Rust test compilation took $((compiled - start))s"; \
+    export TRACE7_WIRE_DIR=/tmp/trace7-wire; \
+    mkdir -m 0700 "$TRACE7_WIRE_DIR"; \
     ( \
         export PGHOST=/build/game/.postgres PGPORT=55431 PGDATA=/run/replay-tests/data; \
         install -d -m 0700 -o postgres "$PGDATA" "$PGHOST"; \
@@ -267,6 +271,12 @@ RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry
     wait "$database_pid" || status=$?; \
     echo "Combined Rust test execution took $(($(date +%s) - compiled))s"; \
     exit "$status"
+
+# Check the exact output of the successful Rust suites against this
+# browser's decoder. Neither the fixtures nor Node enter the runtime.
+FROM checked AS native-views
+RUN --network=none --mount=from=native-tests,source=/tmp/trace7-wire,target=/tmp/trace7-wire,ro \
+    NODE_ENV=production node --experimental-strip-types tests/checkNativeViews.ts /tmp/trace7-wire
 
 FROM debian:bookworm-slim AS native-runtime
 WORKDIR /srv/netrunner/game

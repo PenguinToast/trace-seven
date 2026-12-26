@@ -70,14 +70,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             psi: Some(&crate::psi::Psi::new(
                 crate::psi::Stakes::AccessOnlySource,
-                crate::ability::Text::Wrapped(
-                    "Skip {0}",
-                    &crate::ability::Text::Alias("Adrian Seis"),
-                ),
-                crate::ability::Text::Wrapped(
-                    "Access only {0}",
-                    &crate::ability::Text::Alias("Adrian Seis"),
-                ),
+                crate::ability::Text::Alias("Skip {0}"),
+                crate::ability::Text::Alias("Access only {0}"),
                 &[Effect::SkipAccessSource],
                 &[Effect::AccessOnlySource],
             )),

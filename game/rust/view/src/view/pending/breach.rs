@@ -183,7 +183,7 @@ pub(super) fn select(g: &Game, p: &Piece, rule: Instead) -> Value {
         RemoveAdvancement { .. } => target(g, p, "select", ""),
         RestoreAndTrash(_) => {
             let mut row = actions::select(g, p, "");
-            row["pickVerb"] = "Return".into();
+            row["pickVerbMessage"] = msg("Return").fields;
             row
         }
         _ => Value::Null,

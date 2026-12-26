@@ -1,0 +1,138 @@
+// Read only the synthetic, seat-filtered output of this build's Rust tests.
+// Exercise the real client before reshaping a board for replay. Otherwise
+// restoring a log here could accidentally bypass the live decoder.
+import assert from 'node:assert/strict'
+import { createReadStream, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import french from '../data/languages/fr.json' with { type: 'json' }
+import { eventByRef } from '../engine/eventWindow.ts'
+import { validMessageData } from '../engine/messages.ts'
+import { visitCaptions } from '../engine/recordedMessages.ts'
+import { packBoard } from '../engine/playback.ts'
+import { checkStoredBoard } from '../engine/replayBoard.ts'
+import { language } from '../ui/i18n/translator.ts'
+import { decodeLiveFrame } from '../ui/liveMessages.ts'
+import type { View } from '../types.ts'
+import { renderDecision } from './audit/decisionPanel.ts'
+
+const { ChoiceNotice } = await import('../ui/table/PriorityChoice.tsx')
+const { translate } = language('fr', french)
+const coverage = new Set<string>()
+const scenarios = new Set<string>()
+let boards = 0, panels = 0
+
+function message(value: unknown, field = 'message') {
+  assert(validMessageData(value) && value.key.trim(), `Missing or malformed message (${field})`)
+  assert(translate(value).trim(), `Empty translated message (${field})`)
+}
+
+function checkDecision(view: View) {
+  // Check optional controls too, including menus hidden behind a disclosure.
+  visitCaptions(view, (row, text, key, required) => {
+    if (required || row[key] !== undefined || row[text] !== undefined) {
+      message(row[key], String(key))
+      assert.equal(typeof row[text], 'string', `Caption was not restored (${String(text)})`)
+    }
+  }, action => {
+    if (action.terms !== undefined) message(action.terms.effect)
+    for (const value of [action.costExplanation, action.amountOffer?.heading, action.amountOffer?.preview,
+      action.terms?.cost, action.terms?.detail, action.terms?.prevention?.gain])
+      if (value !== undefined) message(value)
+  })
+  for (const menu of [view.actions, view.responses, view.prepare?.actions, view.nextActions]) {
+    if (!menu?.length) continue
+    assert(menu.every(row => typeof row.key === 'string' && row.key), 'Missing action key')
+    assert.equal(new Set(menu.map(row => row.key)).size, menu.length, 'Duplicate action key')
+  }
+  for (const controls of [view.unavailable, view.nextUnavailable])
+    for (const rows of Object.values(controls ?? {})) for (const row of rows) message(row.reason)
+  for (const reason of Object.values(view.prohibitedRuns ?? {})) message(reason, 'prohibitedRuns')
+  for (const part of view.splitEffects ?? []) message(part, 'splitEffects')
+
+  const early = view.earlyChoice
+  if (early !== undefined) {
+    assert(early && early.id && ['open', 'queued', 'interrupted'].includes(early.state))
+    // A fallback in the current UI must not hide a bad producer from CI.
+    if (early.state === 'open') assert(!('answer' in early))
+    else message(early.answer, 'earlyChoice.answer')
+    coverage.add(`${view.side}/${early.state}`)
+  }
+  const movement = view.movementChoice
+  if (movement !== undefined) {
+    assert(movement && ['open', 'queued', 'interrupted'].includes(movement.state))
+    if (movement.state === 'open') assert(!('choice' in movement))
+    else assert(['continue', 'jack-out'].includes(movement.choice))
+    coverage.add(`movement/${movement.state}`)
+  }
+  // The panel can suppress a notice while displaying another question.
+  // Render it directly as well, including while the other seat is acting.
+  if (early || movement) {
+    const notice = renderToStaticMarkup(createElement(ChoiceNotice, { view, deciding: false }))
+    assert.equal(!!notice, (early ?? movement)!.state !== 'open')
+  }
+}
+
+function check(group: string, role: string, view: View) {
+  assert(!Object.hasOwn(view, 'log') && view.logMessages && view.logMessages.every(line => line.raw === undefined),
+    'Expected compact log from Rust')
+  visitCaptions(view, (row, text) => {
+    assert(!Object.hasOwn(row, text), `Unexpected pre-rendered caption (${String(text)})`)
+  })
+  const restored = group === 'restored' || group === 'resumed' || group === 'rewatched'
+  decodeLiveFrame(restored ? { value: { view } } : { snapshot: { view } })
+  assert.equal(view.log?.length, view.logMessages.length)
+  for (const player of [view.corp, view.runner])
+    assert.equal(Array.isArray(player.deckOrder), role === 'omni', 'Incorrect deck visibility')
+  if (group === 'observer') {
+    assert(!view.earlyChoice && !view.movementChoice && !view.actions.length && !view.responses?.length &&
+      !view.prepare && !view.nextActions?.length && !view.nextAction, 'Private controls in observer view')
+  } else assert.equal(view.side, role)
+  checkDecision(view)
+  // The recording reader independently checks events, payments and links,
+  // accounting for references that predate the visible window.
+  checkStoredBoard({ ...packBoard(view), actions: [] })
+  for (const row of view.resources ?? []) {
+    if (row.action?.id !== 'pinhole_threading' || row.sourceId !== 'manegarm_skunkworks' || row.amount !== -3) continue
+    assert(row.cause?.kind === 'event')
+    const payment = eventByRef(view, row.cause.event)
+    assert(payment?.kind === 'effect' && payment.type === 'payment')
+    assert.deepEqual(payment.cause, { kind: 'card', id: row.sourceId })
+    assert(view.logMessages.some(line => line.cause?.kind === 'card' && line.cause.id === row.sourceId))
+    coverage.add(`access/${group}/${role}`)
+  }
+  if (group !== 'observer' && (view.actions.length || view.earlyChoice || view.movementChoice ||
+      view.responses || view.prepare || group === 'delivered' || group === 'rewatched')) {
+    renderDecision(view, 'Native view')
+    panels++
+  }
+  if (view.actions.length) coverage.add(`menu/${group}/${role}`)
+  coverage.add(`${group}/${role}`)
+}
+
+const dir = process.argv[2]
+assert(dir, 'Supply a fresh TRACE7_WIRE_DIR from the Rust suites')
+for (const file of readdirSync(dir).filter(name => name.endsWith('.jsonl'))) {
+  const lines = createInterface({ input: createReadStream(join(dir, file)), crlfDelay: Infinity })
+  for await (const line of lines) {
+    const [test, group, role, view] = JSON.parse(line)
+    try {
+      check(group, role, view)
+    } catch (error) {
+      throw new Error(`${test} (${group}, ${role}, ${view.phase})`, { cause: error })
+    }
+    scenarios.add(test)
+    boards++
+  }
+}
+
+// Fail closed if either suite, either seat or a family of decisions vanished.
+for (const group of ['menu/live', 'menu/restored', 'menu/decision', 'menu/resumed', 'menu/movement',
+  'delivered', 'rewatched', 'access/live', 'access/restored'])
+  for (const seat of ['corp', 'runner']) assert(coverage.has(`${group}/${seat}`), `Missing ${group}/${seat}`)
+for (const key of ['corp/open', 'corp/queued', 'corp/interrupted', 'runner/open', 'runner/queued', 'runner/interrupted',
+  'movement/open', 'movement/queued', 'movement/interrupted', 'observer/public', 'observer/omni'])
+  assert(coverage.has(key), `Missing ${key}`)
+console.log(`Checked ${boards} native boards and rendered ${panels} panels from ${scenarios.size} Rust tests`)

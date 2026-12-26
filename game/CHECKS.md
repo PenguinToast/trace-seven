@@ -1,6 +1,6 @@
 # Trace Seven checks
 
-[Choose checks](#choose-checks) · [Responsive UI checks](#responsive-ui-checks) · [Results since build 268](#results-since-build-268) · [Build 268 and earlier](CHECKS-268.md) · [Older reports](CHECKS-archive.md)
+[Choose checks](#choose-checks) · [Native board check](#native-board-check) · [Responsive UI checks](#responsive-ui-checks) · [Results since build 268](#results-since-build-268) · [Build 268 and earlier](CHECKS-268.md) · [Older reports](CHECKS-archive.md)
 
 ## Choose checks
 
@@ -46,6 +46,47 @@ Run an in-process TypeScript reference test directly with Node. Replace the path
 node --experimental-strip-types --test --import ./tests/auditGameplay.ts tests/server/continuations.test.ts
 ```
 
+## Native board check
+
+When a Rust projection or a browser reader changes, check their shared
+contract. From the repository root, the release target is
+`docker buildx bake -f game/deploy/ci.hcl native-tests`. For a focused
+run after [setup](README.md#start), use a fresh directory and the private
+PostgreSQL cluster from `game/` on Linux.
+
+```sh
+(
+set -e
+export TRACE7_WIRE_DIR="$(mktemp -d)" RUST_MIN_STACK=8388608
+native_boards() {
+  cargo test --locked --manifest-path rust/Cargo.toml -p trace7-server \
+    --features native-metrics,native-push -- "$@"
+}
+native_boards native::matches::timeline::tests::printed native::matches::timing::movement \
+  native::matches::transcript::tests::transactions
+unset DATABASE_URL TEST_DATABASE_URL
+sh ./postgres start >/dev/null
+native_boards --ignored queued_start_answer_survives_delivery_and_cold_watch_for_both_seats
+NODE_ENV=production node --experimental-strip-types tests/checkNativeViews.ts "$TRACE7_WIRE_DIR"
+)
+```
+
+Keep all captures local and synthetic. The test binary writes compact
+boards for each seat, public observers and full-access observers. The
+[browser check](tests/checkNativeViews.ts) reads pushes and watch replies
+with the live decoder. It validates required messages, action keys,
+private decisions, event links and replay receipts. It also renders
+the React decision panel and the notice a waiting player sees. An
+independent socket test checks delivery and a cold watch on another
+replica. Missing perspectives or decision families fail the check.
+
+Extend the Rust fixtures when adding a new decision. Include both seats,
+a restored checkpoint and any private or interrupted states. Add the
+message fields to the [caption visitor](engine/recordedMessages.ts)
+and check conditional fields before the UI can substitute a fallback.
+Server rendering cannot exercise pointer, keyboard or layout behavior.
+Use the responsive checks below for those interactions.
+
 ## Responsive UI checks
 
 Run Chrome profiling in the background. The [gameplay benchmark](bench/play.mjs) uses headless Chrome and verifies hardware compositing and rasterization. Keep offscreen results separate from display measurements. Only opt into a visible window when the person using the machine requests it.
@@ -84,6 +125,38 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Rust boards in the browser · December 26, 2026
+
+The native board check decoded 28,597 synthetic views and rendered
+14,441 decision panels from 550 Rust tests locally. The server passed
+1,311 ordinary tests and 136 PostgreSQL transcript tests. The latter
+included a signed choice with both sockets open, followed by a cold
+watch on another replica for each seat. The waiting opponent never
+received the queued answer.
+
+The check rejected independent mutations to a log cause and a payment
+event, a link to the wrong played copy, null and absent queued answers,
+and a caption missing a template argument. Running it on other cards
+found an invalid subtype event in recordings, malformed bids, discount
+and advancement prompts, and actions missing localized verbs. The
+observer fixtures also needed the full-access deck projection that
+the server applies after filtering the board. The recording reader and
+its disclosure checks stayed unchanged.
+
+French prompt checks passed for both seats and both preferred hands in
+all 80 emulated profiles (180 Chromium and 140 WebKit cases). These
+included the short landscape phones, every Duo size, folds, safe areas,
+mixed input, resizing, the full log and the outgoing choice keys. Under
+load some runs timed out or tapped a covered card. They passed after
+targeting the exposed card and retrying in smaller groups.
+
+The matrix used mock sockets, signed Excavator choices, representative
+menus on four other Rust prompts and synthetic single picks for the
+remaining verbs. Separate checks used the final bundle with signed Rust
+menus for both seats in Chromium at 594×368 and 1366×768 and in WebKit at
+768×1024 and 740×760. These checks cover captions and selection. They
+do not play through every multi-card effect or exercise physical devices.
 
 ### Smart timing and additional rez costs · December 26, 2026
 

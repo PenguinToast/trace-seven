@@ -1061,7 +1061,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                     && let trace7_cards::selection::Destination::TrashForQuoted(n) = t.destination
                 {
                     let mut row = target(g, p, "select", t.purpose);
-                    row["pickVerb"] = "Trash".into();
+                    row["pickVerbMessage"] = msg("Trash").fields;
                     row["pickGain"] = n.into();
                     return row;
                 }

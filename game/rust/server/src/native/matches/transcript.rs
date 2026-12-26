@@ -1014,11 +1014,13 @@ fn fact(
             let kind = if subtype == "next" { "NEXT" } else { subtype };
             let effect = json!({"key":"{card} gains {types} this encounter",
                 "args":{"card":title(*ice),"types":language::msg(kind)}});
-            return w.record(
+            w.record(
                 entry,
                 row("ice", Some(Side::Corp), attributed(effect, origin)),
-                json!({"kind":"subtype","uid":w.subject_uid(entry, *ice)}),
+                json!({"kind":"effect","type":"board"}),
             );
+            w.detail(json!({"kind":"subtype","uid":w.subject_uid(entry, *ice)}));
+            return;
         }
         Fact::Reveal {
             side,

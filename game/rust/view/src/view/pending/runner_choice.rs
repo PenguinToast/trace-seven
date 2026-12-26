@@ -148,7 +148,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             if let Some(Pending::InterfaceCost(payment)) = &g.runner_pending
                 && matches!(payment.terms.cost, trace7_cards::ice::InterfaceCost::TrashGrip(n) if n > 1)
             {
-                row["pickVerb"] = "Trash".into();
+                row["pickVerbMessage"] = msg("Trash").fields;
             }
             row
         }
