@@ -2331,5 +2331,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot now uses icebreakers to stop subroutines from redirecting its runs to Archives."
     ]
+  },
+  {
+    "id": "agenda-swaps",
+    "title": "Agenda swaps",
+    "changes": [
+      "Swapping a newly stolen agenda before counters are placed on it no longer interrupts the run."
+    ]
   }
 ]

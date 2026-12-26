@@ -569,6 +569,38 @@ fn stealing_for_a_click_is_optional_and_checks_the_whole_cost_before_payment() {
 }
 
 #[test]
+fn turntable_preserves_hosted_counters_but_not_a_pending_steal_counter() {
+    let mut g = table();
+    install(&mut g, "turntable");
+    let mut atlas = g.corp.deck.pop().unwrap();
+    atlas.id = id("project_atlas").unwrap();
+    atlas.agenda = 2;
+    let target = atlas.uid;
+    g.enter_score_area(atlas, Corp, false).unwrap();
+
+    let next = stolen(&mut g, "next_big_thing");
+    assert_eq!(g.piece(next).unwrap().agenda, 0);
+    assert_eq!(g.side, Runner);
+    let mut swap = restore(&g);
+    swap.apply(Action::Select(target)).unwrap();
+    // The old trigger cannot place its counter on a new object in the
+    // other score area. The counters already on Atlas move with it.
+    let scored = |g: &Game, side| {
+        let [card] = g.player(side).scored.as_slice() else {
+            panic!("expected one agenda in each score area")
+        };
+        (card.uid, card.agenda)
+    };
+    assert_eq!(scored(&swap, Corp), (next, 0));
+    assert_eq!(scored(&swap, Runner), (target, 2));
+
+    let mut decline = restore(&g);
+    decline.apply(Action::Answer(false)).unwrap();
+    assert_eq!(scored(&decline, Corp), (target, 2));
+    assert_eq!(scored(&decline, Runner), (next, 1));
+}
+
+#[test]
 fn recycle_after_draw_spends_a_counter_even_from_the_runner_score() {
     let mut g = board();
     let uid = stolen(&mut g, "next_big_thing");

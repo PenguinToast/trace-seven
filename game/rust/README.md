@@ -526,8 +526,13 @@ definition forbids it. Word on the Street is the exception in this pool.
 Its `Scoring::forfeitable` flag follows the copy across exchanges independently
 of its point value. A live replacement such as Reboot Bowstring can pay a
 mandatory additional cost without granting a forfeiture trigger or discount.
-Only printed agendas supply agenda abilities in the score area. Paying a
-Corp trash cost preserves the card's visibility in Archives, including
+Only printed agendas supply agenda abilities in the score area. When
+[placing agenda counters](rules/src/corp/scoring.rs) from a pending score
+or steal ability, check that the same copy is still in the original score
+area. An exchange keeps counters already hosted on the agendas. The pending
+placement cannot follow the card across zones
+([CR 1.13.13 and 9.1.4](https://rules.nullsignal.games/)).
+Paying a Corp trash cost preserves the card's visibility in Archives, including
 when the Corp pays with a random hidden card from HQ.
 [Rez costs](rules/src/corp/rez.rs) reserve distinct cards for a printed
 payment and any mandatory random trash. Carry that obligation through a

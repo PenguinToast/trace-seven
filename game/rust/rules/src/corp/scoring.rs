@@ -480,6 +480,13 @@ impl Game {
         side: Side,
         amount: i16,
     ) -> Result<()> {
+        // A score or steal trigger can wait behind an exchange or removal.
+        // Its source in the original score area is gone. Already hosted
+        // counters survive an exchange, but a pending load cannot follow
+        // the physical copy into its new zone (CR 9.1.4, 1.13.13).
+        if self.score_owner(uid) != Some(side) {
+            return Ok(());
+        }
         self.update_agenda_counters(uid, side, AgendaCounters::Load(amount))
             .map(drop)
     }
