@@ -446,7 +446,11 @@ impl Seat<'_> {
         let run = self.view.run.as_ref()?;
         let ice = self.ice()?;
         let row = ice.subs.get(index)?;
-        let danger = self.threat(row);
+        let danger = if self.destination_stop(ice) == Some(index) {
+            90
+        } else {
+            self.threat(row)
+        };
         let damage = self.row_damage(row);
         if danger > 0
             && damage > 0
@@ -717,6 +721,22 @@ impl Seat<'_> {
         self.clear_value(action, cost(action), action.counters_spent)
     }
 
+    /// A whole-ice quote buys protection from every remaining hit.
+    /// Compare it with the same ordered total we use to test survival.
+    pub(super) fn break_risk(&self, ice: &Seen) -> i64 {
+        if self.destination_stop(ice).is_some() {
+            return 90;
+        }
+        let risk = self.ice_threat(ice);
+        if self.level == ARCHITECT && risk > 0 && risk < 60 {
+            let damage = self.unbroken_damage(ice);
+            if damage > 0 {
+                return risk.max(28 + 8 * damage);
+            }
+        }
+        risk
+    }
+
     /// The first row's breaker can determine what happens on passing.
     /// A harmless credit loss is a stop when the resulting tag lets
     /// the Corp end the run before success. Use the launch predicate.
@@ -733,7 +753,7 @@ impl Seat<'_> {
         {
             return 90;
         }
-        self.ice_threat(ice)
+        self.break_risk(ice)
     }
 
     fn clear_value(&self, action: &Offer, price: i64, counters: i64) -> i64 {
@@ -987,6 +1007,10 @@ impl Seat<'_> {
         self.independent_run_reward(&run.server, run.source, run.instruction.as_ref())
     }
 
+    pub(super) fn needs_access(&self, run: &trace7_rules::observation::Run) -> bool {
+        !run.no_access && !self.reward_without_access(run)
+    }
+
     /// All remaining damage rows must quote a payment. Share the same
     /// total with the projection that reserves money for later steals.
     pub(crate) fn damage_toll(ice: &Seen) -> Option<i64> {
@@ -1011,10 +1035,17 @@ impl Seat<'_> {
         let Some(run) = &self.view.run else {
             return false;
         };
-        if run.no_access || self.reward_without_access(run) {
+        if !self.needs_access(run) {
             return false;
         }
-        if self.view.offers.iter().any(|o| o.auto_break && !locks(o)) {
+        // Combined boosts have no whole-ice button. Only defer to an
+        // alternative we can pay for and would actually choose.
+        if self.view.offers.iter().any(|o| {
+            !o.early_answer
+                && !locks(o)
+                && (o.auto_break
+                    || self.level == ARCHITECT && self.combined_break(o).is_some_and(|v| v > 0))
+        }) {
             return true;
         }
         let Some(ice) = self.ice() else { return false };

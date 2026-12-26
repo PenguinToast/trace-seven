@@ -863,6 +863,7 @@ impl Seat<'_> {
             .subs
             .iter()
             .any(|r| r.unresolved() && r.effect.end == Some("run"))
+            && self.destination_stop(ice).is_none()
             && self.unbroken_damage(ice) <= grip
         {
             return None;
@@ -2132,14 +2133,14 @@ impl Seat<'_> {
             // bypasses and removals above have already left this layer.
             if self.level == ARCHITECT && activation.is_none() {
                 use trace_passage::BreachChange;
-                match trace_passage::breach_change(ice) {
-                    Some(BreachChange::OutsideArchives) if site != "archives" => {
+                match trace_passage::breach_change(ice, site) {
+                    Some((_, BreachChange::OutsideArchives)) => {
                         if let Some(result) = result.as_deref_mut() {
                             result.outside_archives = Some(position);
                         }
                         return None;
                     }
-                    Some(BreachChange::Reduce { base, count }) => {
+                    Some((_, BreachChange::Reduce { base, count })) => {
                         if let Some(result) = result.as_deref_mut()
                             && let Some(trace) = traces.get_or_insert_with(|| {
                                 trace_passage::TraceBudget::new(self, self.server(site))

@@ -100,6 +100,122 @@ fn fired_rows_redirect_to_archives_only_if_the_encounter_is_not_answered() {
 }
 
 #[test]
+fn hard_pays_to_keep_the_hq_breach_when_a_redirect_would_miss_the_agenda() {
+    // Strength 7 needs three combined boosts from MKUltra, or five boosts
+    // and a break from an unmarked Femme. A cheaper Eater denies access.
+    for (rig, price) in [
+        (vec!["mkultra"], 9),
+        (vec!["femme_fatale"], 11),
+        (vec!["eater", "mkultra"], 9),
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"credits":price},
+            "rig":rig,
+            "corp":{"hand":["project_atlas"]},
+            "servers":[{"id":"hq","ice":[{"id":"susanoo_no_mikoto","rezzed":true}]}]
+        }));
+        let agenda = p.game.corp.hand[0].uid;
+        register(&mut p, "hq");
+        settle(&mut p);
+        assert!(
+            p.game.runner.scored.iter().any(|c| c.uid == agenda),
+            "{rig:?}"
+        );
+        assert_eq!(p.game.runner.credits, 0, "{rig:?}");
+    }
+}
+
+#[test]
+fn hard_installs_an_access_preserving_answer_to_a_redirect() {
+    let mut p = access_position(json!({
+        "runner":{"credits":11,"discard":["mkultra"]},
+        "rig":["eater"],
+        "corp":{"hand":["project_atlas"]},
+        "servers":[{"id":"hq","ice":[{"id":"susanoo_no_mikoto","rezzed":true}]}]
+    }));
+    let answer = p.game.runner.discard[0].uid;
+    register(&mut p, "hq");
+    settle(&mut p);
+    assert!(p.game.rig.iter().any(|c| c.uid == answer));
+    assert_eq!(p.game.runner.points, 2);
+    assert_eq!(p.game.runner.credits, 0);
+}
+
+#[test]
+fn hard_preserves_access_with_a_funded_decoder_but_still_breaks_to_survive() {
+    for (credits, grip, access) in [(19, 5, true), (7, 2, false)] {
+        let mut p = access_position(json!({
+            "runner":{"credits":credits,"hand":vec!["sure_gamble";grip],
+                "discard":["black_orchestra","black_orchestra"]},
+            "rig":["paperclip","mkultra","eater"],
+            "corp":{"deck":["project_atlas","hedge_fund"]},
+            "servers":[{"id":"rd","ice":[{"id":"dna_tracker","rezzed":true}]}]
+        }));
+        register(&mut p, "rd");
+        settle(&mut p);
+        assert_eq!(p.game.runner.hand.len(), grip);
+        assert_eq!(p.game.rig.len(), if access { 4 } else { 3 });
+        assert_eq!(p.game.runner.points, if access { 2 } else { 0 });
+    }
+}
+
+#[test]
+fn hard_draws_on_stored_funds_only_for_a_complete_redirect_break() {
+    for (credits, paid) in [(7, true), (6, false)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "runner":{"credits":credits},
+                "rig":["mkultra",{"id":"coalescence","counters":{"power":1}}],
+                "corp":{"hand":["project_atlas"]},
+                "servers":[{"id":"hq","ice":[{"id":"susanoo_no_mikoto","rezzed":true}]}]
+            }),
+            &[
+                ("susanoo_no_mikoto", 1),
+                ("project_atlas", 1),
+                ("hedge_fund", 8),
+            ],
+        );
+        register(&mut p, "hq");
+        // The Runner may cash in unused counters after the run. Check the
+        // decision at the ice, while the full break still costs nine.
+        for _ in 0..20 {
+            if p.game.side == Runner && p.observe().phase == "encounter-ice" {
+                break;
+            }
+            p.pass();
+        }
+        assert_eq!(p.observe().phase, "encounter-ice");
+        let offer = p.step();
+        if paid {
+            assert_eq!(offer.id, id("coalescence").ok());
+        } else {
+            assert_eq!(offer.kind, "continue");
+            assert_eq!(p.game.runner.credits, credits);
+        }
+        settle(&mut p);
+        assert_eq!(p.game.runner.points, if paid { 2 } else { 0 });
+        if paid {
+            assert_eq!(p.game.runner.credits, 0);
+        }
+    }
+}
+
+#[test]
+fn hard_keeps_the_break_fee_when_the_redirect_is_inert_on_archives() {
+    let mut p = access_position(json!({
+        "runner":{"credits":9},
+        "rig":["mkultra"],
+        "corp":{"discard":[{"id":"project_atlas","faceup":true}]},
+        "servers":[{"id":"archives","ice":[{"id":"susanoo_no_mikoto","rezzed":true}]}]
+    }));
+    let agenda = p.game.corp.discard[0].uid;
+    register(&mut p, "archives");
+    settle(&mut p);
+    assert!(p.game.runner.scored.iter().any(|c| c.uid == agenda));
+    assert_eq!(p.game.runner.credits, 9);
+}
+
+#[test]
 fn fired_rows_redirect_the_breach_without_an_hq_only_transfer() {
     let p = access_position(json!({
         "runner":{"credits":3,"hand":["account_siphon","sure_gamble"]},

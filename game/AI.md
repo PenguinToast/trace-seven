@@ -52,6 +52,16 @@ breaches separately. A failed HQ run leaves first-breach access available.
 When pricing another run after jacking out, settle exit effects first,
 discard temporary credits and charge the new route from the outside.
 Keep only the objective in memory and check the next offered attack again.
+Hard uses the [same visible subroutine](rust/ai/src/runner/trace_passage.rs)
+to forecast a forced redirect and to decide which row to break. If the
+run would move to Archives, count the full cost of keeping the original
+breach, including any installation, boosts and final break. A cheaper
+breaker that prevents access cannot deliver that breach. On Archives
+itself the redirect has no effect. For full breaks compare the price
+with the combined damage of the remaining subroutines. Consider funded
+heap installs and repeated boost-and-break abilities alongside automatic
+breaks. Keep the option of giving up access to survive or earn a separate
+reward for a successful run.
 During a run the [break planner](rust/ai/src/runner/planning/reserves.rs)
 can leave damage unbroken to pay for known inner ice if the Runner can
 survive the remaining hits and the expected access costs.

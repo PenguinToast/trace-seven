@@ -264,9 +264,17 @@ impl Seat<'_> {
         let ice = run.ice.as_ref()?;
         let accounts = self.runner_accounts(self.server(&run.server));
         let available = self.credits + run.credits + accounts.ordinary;
-        if self.ice_threat(ice) == 0
+        // A tool that gives up access cannot replace the funded install
+        // that made this breach reachable in the launch forecast.
+        let risk = self.break_risk(ice);
+        let goal = if risk >= 30 && self.needs_access(run) {
+            BreakGoal::Access
+        } else {
+            BreakGoal::Pass
+        };
+        if risk == 0
             || self
-                .row_price(ice)
+                .row_price_with_grip(ice, v.runner.hand_size as i64, goal)
                 .is_some_and(|p| p <= available + accounts.program)
         {
             return None;

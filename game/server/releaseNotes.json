@@ -2324,5 +2324,12 @@
     "changes": [
       "The Runner can now use an ability to install a program even if trashing a card for a discount triggers another ability."
     ]
+  },
+  {
+    "id": "runner-archives-redirects",
+    "title": "Redirects to Archives",
+    "changes": [
+      "In Hard Skirmish, the Runner bot now uses icebreakers to stop subroutines from redirecting its runs to Archives."
+    ]
   }
 ]

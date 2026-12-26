@@ -42,20 +42,24 @@ pub(super) fn affects_breach(ice: &Seen) -> bool {
         .is_some_and(|i| i.subs.iter().any(|s| change(s).is_some()))
 }
 
-pub(super) fn breach_change(ice: &Seen) -> Option<BreachChange> {
+pub(super) fn breach_change(ice: &Seen, site: &str) -> Option<(usize, BreachChange)> {
     if !ice.rezzed || ice.suppressed {
         return None;
     }
     let subs = rules(ice)?.ice?.subs;
-    let rows = ice.subs.iter().filter(|row| !row.granted);
+    let rows = ice.subs.iter().enumerate().filter(|(_, row)| !row.granted);
     if rows.clone().count() != subs.len() {
         return None;
     }
-    rows.zip(subs).find_map(|(row, sub)| {
+    rows.zip(subs).find_map(|((index, row), sub)| {
         if !row.unresolved() || row.effect.damage.is_some() {
             return None;
         }
-        change(sub)
+        let change = change(sub)?;
+        if matches!(change, BreachChange::OutsideArchives) && site == "archives" {
+            return None;
+        }
+        Some((index, change))
     })
 }
 
@@ -211,6 +215,21 @@ impl TraceBudget {
 }
 
 impl Seat<'_> {
+    /// A paid route through a forced redirect only reaches the chosen
+    /// server if the Runner actually breaks that row. Keep its physical
+    /// index when the ice also has granted rows.
+    pub(crate) fn destination_stop(&self, ice: &Seen) -> Option<usize> {
+        if self.level != ARCHITECT {
+            return None;
+        }
+        let (index, BreachChange::OutsideArchives) =
+            breach_change(ice, &self.view.run.as_ref()?.server)?
+        else {
+            return None;
+        };
+        Some(index)
+    }
+
     /// A reduction applies to the actual breach, not just the printed
     /// multiaccess bonus. The Runner can omit roots to keep pile accesses.
     pub(super) fn reduced_breach(
