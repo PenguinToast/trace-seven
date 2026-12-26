@@ -1154,8 +1154,18 @@ impl Seat<'_> {
                 p.grip,
                 p.clicks,
             )
+        } else if let Some(price) = self.row_price(ice) {
+            (LayerCost::paid().with_break(price), 0, 0)
         } else {
-            (LayerCost::paid().with_break(self.row_price(ice)?), 0, 0)
+            // The allocator can skip a layer with only a printed
+            // click break. Passage still consumes those clicks.
+            let (clicks, 0) = runner::printed_break(ice, &self.view.runner)? else {
+                return None;
+            };
+            if clicks > self.clicks {
+                return None;
+            }
+            (LayerCost::paid(), 0, clicks)
         };
         let funds = self.runner_funds(site);
         let payment = fee
@@ -1238,7 +1248,8 @@ impl Seat<'_> {
             new_server: Server::default(),
             ..*self
         };
-        (after.jack_out() > 0).then_some(advance)
+        // Judge follow-up events with the clicks left after breaking.
+        (after.feeds_empty_breach(site, clicks) || after.jack_out() > 0).then_some(advance)
     }
 
     pub(super) fn jack_out(&self) -> i64 {

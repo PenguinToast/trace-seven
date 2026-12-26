@@ -786,6 +786,17 @@ cost must still be paid. The forecast reserves ordinary credits for
 paid prevention and counts each expendable response once. A conditional
 response can still fail when the actual encounter resolves.
 
+Being required to start a run still leaves the Runner free to let it
+end. At the last layer of ice, Hard checks whether spending clicks
+would let the Corp return a visible non-agenda from Archives to the
+top of R&D. It can save those clicks when HQ is empty, every card in
+HQ is a known miss that cannot be trashed, or the returned card would
+cover the entire R&D access. Even one unknown card keeps HQ in play.
+The Runner still weighs extra accesses and independent rewards. When
+success would set up an event requiring all three centrals, both the
+launch and the encounter reserve clicks for the other runs and for
+playing the event after paying to get through the ice.
+
 The [setup planner](ai/src/runner/preparation.rs) can buy a missing
 reduction before the attack. If a basic draw and a flexible income
 ability lead the menu, it checks whether drawing first can open a

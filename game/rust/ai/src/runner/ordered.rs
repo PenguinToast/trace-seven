@@ -5,13 +5,11 @@ use super::*;
 use trace7_rules::cards::{AlternativeBreach, Central};
 
 impl Seat<'_> {
-    /// The Corp can put a known non-agenda ahead of every card in R&D.
-    /// Only consider public Archives cards and the still-live first loss.
-    pub(super) fn can_cover_rd(&self, site: &Server, lost_click: bool) -> bool {
+    /// The first click spent during a run can return a card to R&D
+    /// regardless of the attacked server. Only count public Archives cards.
+    fn can_return_non_agenda(&self) -> bool {
         use trace7_rules::cards::{CorpEffect, Event, effects};
-        lost_click
-            && site.id == "rd"
-            && self.level == ARCHITECT
+        self.level == ARCHITECT
             && !self.view.runner.passage.lost_click_in_run
             && self.view.corp.active_identity.is_some_and(|id| {
                 effects(id, Event::FirstRunClickLost)
@@ -23,6 +21,41 @@ impl Seat<'_> {
                 .discard
                 .iter()
                 .any(|card| card.id.is_some_and(|id| id.card().kind != Kind::Agenda))
+    }
+
+    pub(super) fn can_cover_rd(&self, site: &Server, lost_click: bool) -> bool {
+        lost_click && site.id == "rd" && self.can_return_non_agenda()
+    }
+
+    /// A compulsory run doesn't oblige the Runner to pay for passage.
+    /// If the whole breach is empty or covered, spending clicks can
+    /// replace the Corp's next draw with the same card every turn.
+    pub(crate) fn feeds_empty_breach(&self, site: &Server, clicks: i64) -> bool {
+        clicks > 0
+            && self.view.mission.is_none()
+            && self.view.heist.is_none()
+            && site.root.is_empty()
+            && self.can_return_non_agenda()
+            && match site.id.as_str() {
+                // Only remembered, untrashable misses substitute for empty
+                // slots. One unknown card is still worth reaching.
+                "hq" => {
+                    self.memory
+                        .knowledge
+                        .known_hq()
+                        .filter(|id| id.card().kind != Kind::Agenda && id.card().trash.is_none())
+                        .count()
+                        == self.view.corp.hand_size
+                }
+                "rd" => self.access_width(true, Access::None, None) <= 1,
+                _ => false,
+            }
+            && self.click_repayment(clicks) == 0
+            && !self.independent_run_reward(&site.id, None, None)
+            && self.run_objective(site, None, 0, 0, 0) == 0
+            && !self
+                .rig()
+                .any(|p| !p.suppressed && boundary::virus_on_central(p) > 0)
     }
 
     /// A return takes the first top access, even if a root could be

@@ -771,3 +771,130 @@ fn an_rd_finish_must_reach_past_both_a_returned_card_and_the_known_prefix() {
         );
     }
 }
+
+fn face_eli(site: &str, identity: &str, hand: &[&str], extra: &[&str]) -> Pilot {
+    let mut rig = vec!["always_be_running", "find_the_truth"];
+    rig.extend_from_slice(extra);
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":4, "rig":rig, "runner":{"identity":"adam_compulsive_hacker","credits":6},
+            "corp":{"identity":identity,"hand":hand,"discard":[{"id":"ipo","faceup":true}],
+                "deck":["project_vitruvius","offworld_office","project_vitruvius",
+                        "offworld_office","project_vitruvius"]},
+            "servers":[{"id":site,"ice":[{"id":"eli_1_0","rezzed":true}]}]
+        }),
+        &[
+            ("project_vitruvius", 3),
+            ("offworld_office", 2 + hand.len() as u16),
+            ("hedge_fund", 8),
+            ("ipo", 1),
+            ("eli_1_0", 1),
+        ],
+    );
+    if extra.contains(&"security_testing") {
+        mark(&mut p, site);
+    }
+    // Force only the destination. Hard must decide what to spend at the ice
+    // even when its launch planner would have preferred a different server.
+    register(&mut p, site);
+    let click = Action::Encounter(trace7_rules::run::Choice::ClickBreak(1));
+    for _ in 0..20 {
+        if p.game.actions().contains(&click) {
+            return p;
+        }
+        p.pass();
+    }
+    panic!("never offered a click to break Eli on {site}")
+}
+
+#[test]
+fn hard_keeps_its_clicks_at_eli_for_empty_hq_or_a_single_access_covered_by_seidr() {
+    for site in ["hq", "rd"] {
+        let mut p = face_eli(site, "seidr_laboratories_destiny_defined", &[], &[]);
+        let ipo = p.game.corp.discard[0].uid;
+        assert_eq!(p.game.runner.clicks, 3);
+        settle(&mut p);
+        assert_eq!(p.game.runner.clicks, 3, "{site}");
+        assert!(!p.game.successful.servers().iter().any(|s| s == site));
+        assert!(p.game.corp.discard.iter().any(|card| card.uid == ipo));
+    }
+}
+
+#[test]
+fn hard_clicks_through_eli_for_an_agenda_it_can_still_reach() {
+    let seidr = "seidr_laboratories_destiny_defined";
+    for (site, identity, hand, extra) in [
+        ("hq", seidr, vec!["offworld_office"], vec![]),
+        ("rd", seidr, vec![], vec!["r_d_interface"]),
+        ("rd", "the_syndicate_profit_over_principle", vec![], vec![]),
+    ] {
+        let mut p = face_eli(site, identity, &hand, &extra);
+        let ipo = p.game.corp.discard[0].uid;
+        let prize = p.game.corp.hand.first().unwrap_or(&p.game.corp.deck[0]).uid;
+        settle(&mut p);
+        assert!(
+            p.game.runner.scored.iter().any(|card| card.uid == prize),
+            "{site} {identity}"
+        );
+        if identity == seidr {
+            assert_eq!(p.game.corp.deck[0].uid, ipo);
+        }
+    }
+}
+
+#[test]
+fn hard_clicks_through_eli_for_success_income_even_when_hq_is_empty() {
+    let mut p = face_eli(
+        "hq",
+        "seidr_laboratories_destiny_defined",
+        &[],
+        &["security_testing", "desperado"],
+    );
+    let before = p.game.runner.credits;
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, before + 3);
+}
+
+#[test]
+fn only_a_fully_known_miss_can_stand_in_for_empty_hq() {
+    for (hand, known, left) in [
+        (vec!["gatekeeper"], vec!["gatekeeper"], 3),
+        (vec!["gatekeeper"], vec![], 1),
+        (vec!["gatekeeper", "offworld_office"], vec!["gatekeeper"], 1),
+        (vec!["offworld_office"], vec!["offworld_office"], 1),
+    ] {
+        let mut p = face_eli("hq", "seidr_laboratories_destiny_defined", &hand, &[]);
+        p.opponent.insert(id("gatekeeper").unwrap(), 1);
+        p.memory = p.memory.observed(&p.observe());
+        p.memory.knowledge.remember_public(&[], &known);
+        settle(&mut p);
+        assert_eq!(p.game.runner.clicks, left, "{hand:?} {known:?}");
+    }
+}
+
+#[test]
+fn a_covered_run_can_only_set_up_a_sweep_with_clicks_left_for_the_event() {
+    for (clicks, funded) in [(5, false), (6, true)] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":clicks, "runner":{"credits":6,"hand":["apocalypse"]},
+                "corp":{"identity":"seidr_laboratories_destiny_defined",
+                    "discard":[{"id":"ipo","faceup":true}],"deck":["project_vitruvius"]},
+                "servers":[{"id":"rd","ice":[{"id":"eli_1_0","rezzed":true}]},
+                    {"id":"remote1","ice":["wall_of_static","wall_of_static"]}]
+            }),
+            &[
+                ("project_vitruvius", 3),
+                ("hedge_fund", 8),
+                ("ipo", 1),
+                ("eli_1_0", 1),
+                ("wall_of_static", 2),
+            ],
+        );
+        let value = route_value(&p, "rd");
+        assert_eq!(value > 0, funded, "{clicks} {value}");
+        register(&mut p, "rd");
+        settle(&mut p);
+        assert_eq!(p.game.runner.clicks, clicks - if funded { 3 } else { 1 });
+    }
+}

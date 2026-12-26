@@ -222,6 +222,12 @@ impl Seat<'_> {
     }
 
     pub(crate) fn success_payoff(&self, server: &str) -> bool {
+        self.success_payoff_after(server, self.clicks)
+    }
+
+    /// The current success covers one missing central. Each other
+    /// central costs a click and the payoff event needs the last one.
+    pub(super) fn success_payoff_after(&self, server: &str, remaining: i64) -> bool {
         if !self.practice
             || self.level == APPRENTICE
             || !matches!(server, "hq" | "rd" | "archives")
@@ -233,7 +239,7 @@ impl Seat<'_> {
         self.hand.iter().any(|p| {
             rules(p).is_some_and(reset)
                 && printed(p).is_some_and(|c| i64::from(c.cost.unwrap_or_default()) <= self.credits)
-        }) && self.clicks >= self.missing_centrals().count() as i64
+        }) && remaining >= self.missing_centrals().count() as i64
             && self.valuable_reset(None)
     }
 

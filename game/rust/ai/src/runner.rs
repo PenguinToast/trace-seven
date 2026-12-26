@@ -2957,11 +2957,12 @@ impl Seat<'_> {
         let success_only = |after: &Approach, denial: i64| {
             // A central sweep, income and removing ice survive an
             // access lock. An agenda or installed asset does not.
-            let objective = if removal || self.success_payoff(success_site) {
-                800
-            } else {
-                0
-            };
+            let objective =
+                if removal || self.success_payoff_after(success_site, after.clicks + repayment) {
+                    800
+                } else {
+                    0
+                };
             let payout = success
                 + self.breach_reward(success_site).unwrap_or(0)
                 + plan.map_or(0, |p| i64::from(p.gain_after_success));

@@ -2352,5 +2352,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot is less likely to repeat a run if the Corp can stop it by spending a tag from ice."
     ]
+  },
+  {
+    "id": "runner-bot-empty-servers",
+    "title": "Runs on empty servers",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can let ice end a run if spending clicks would only help the Corp recycle the same card each turn."
+    ]
   }
 ]
