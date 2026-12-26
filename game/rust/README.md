@@ -524,7 +524,10 @@ Corp trash cost preserves the card's visibility in Archives, including
 when the Corp pays with a random hidden card from HQ.
 [Rez costs](rules/src/corp/rez.rs) reserve distinct cards for a printed
 payment and any mandatory random trash. Carry that obligation through a
-suspended selection. [Remembered passes](rules/src/turn_pass.rs) check
+suspended selection. When an [install effect](rules/src/corp_extra/orders/install.rs)
+waives only credits, check the remaining costs after installation. If HQ
+is empty under Hacktivist Meeting, Ob leaves the new non-ice card installed
+and reveals it without rezzing it. [Remembered passes](rules/src/turn_pass.rs) check
 thresholds derived from the public pool so a stop cannot identify a hidden root.
 
 For [run abilities](rules/src/runner/routes.rs), distinguish whether a
@@ -1008,6 +1011,11 @@ a Serde default if it may be absent. Require a capability bit or a new
 envelope for mandatory semantics. Bits 0 and 1 mark puzzle and mission
 objectives. Bit 2 protects an interrupted order of triggered abilities.
 Bit 3 protects an answer waiting for the other player to pass priority.
+Render a queued or interrupted [answer](view/src/view/pending.rs) for the
+deciding seat from its saved question and selection. The current prompt can
+belong to a different ability, and the original choice may no longer be
+available. Keep the notice private and use a neutral caption if the
+original label cannot be recovered. Check the caption again after reopening.
 The browser continues to use JSON. Protect database access and backups
 separately from frame authentication.
 

@@ -788,7 +788,11 @@ fn amount_label(value: impl std::fmt::Display) -> Message {
     }
 }
 
-pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Value {
+pub(super) fn choice(
+    g: &Game,
+    choice: &crate::corp_extra::orders::Choice,
+    intent: Option<crate::StartQuestion>,
+) -> Value {
     use crate::corp_extra::orders::{Choice, amount};
     use trace7_cards::orders::Scored;
     match choice {
@@ -806,8 +810,20 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
         Choice::ChooseGroup(mask) => split::choice(g, *mask, false),
         Choice::Pay(n) => encounter::mode(number("Pay {0}₡", *n), "pay"),
         Choice::TrashFromHand => encounter::mode(msg("Trash 1 card from HQ"), "trash"),
-        Choice::Mode(id) => modes::choice(g, *id),
-        Choice::Done => modes::done(g),
+        // A queued answer outlives its menu. Priority can pass or open a
+        // different prompt before we display the original selection.
+        Choice::Mode(id) => {
+            let source = intent
+                .map(|q| q.source)
+                .or_else(|| g.prompt.map(|p| p.source))
+                .or_else(|| g.start_question().map(|q| q.source));
+            modes::choice(g, source, *id)
+        }
+        Choice::Done => modes::done(
+            intent
+                .map(|q| q.instruction())
+                .or_else(|| g.prompt.map(|p| p.effect)),
+        ),
         Choice::Gain(n) => {
             let effect = number("Gain {0}₡", *n);
             let terms = json!({"effect":effect.fields,"creditGain":true});

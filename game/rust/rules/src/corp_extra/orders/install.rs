@@ -321,6 +321,16 @@ pub(super) fn rez(g: &mut Game, target: Uid, allowance: i16, answer: Option<bool
     }
 }
 
+/// The installation has already succeeded. Both automatic and confirmed
+/// rezzes must still cover non-credit costs, including those from Currents.
+pub(super) fn rez_waiving_credits(g: &mut Game, target: Uid) -> Result<()> {
+    let id = g.piece(target).ok_or("Missing Corp effect target")?.id;
+    if !g.rez_locked(target) && g.rez_minimum(id, 0).is_ok() {
+        g.begin_rez(target, 0)?;
+    }
+    Ok(())
+}
+
 /// Fixed destinations and player-picked destinations commit identically.
 pub(in crate::corp_extra) fn install_at(
     g: &mut Game,
@@ -430,17 +440,17 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
         Some(Benefit::WaiveRezCredits { reveal_if_unrezzed }) if !p.rezzed => {
             // Additional costs can suspend the rez or change the installation.
             // Disclose only this copy, only after the rez has finished.
-            let restricted = g.rez_restriction(p.id).is_some();
+            let print = p.id;
             if reveal_if_unrezzed {
                 let copy = crate::Source::from(p);
                 g.queue.push(crate::effects::Task::RevealIfUnrezzed(copy));
             }
-            if !restricted {
-                if g.additional_rez_cost(target) {
+            if g.additional_rez_cost(target) {
+                if g.rez_restriction(print).is_none() {
                     ask(g, target, OfferRez)?;
-                } else {
-                    g.begin_rez(target, 0)?;
                 }
+            } else {
+                rez_waiving_credits(g, target)?;
             }
         }
         Some(Benefit::RezFree) if !p.rezzed => {

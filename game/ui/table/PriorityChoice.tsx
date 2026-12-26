@@ -18,9 +18,11 @@ export function ChoiceNotice({ view, deciding }: { view: View; deciding: boolean
   const runner = view.side === 'runner'
   let heading: string, detail: string | undefined, source: string | undefined
   let retry = deciding
-  if ('answer' in choice) {
+  if (!('choice' in choice)) {
     const hasHeading = deciding && view.focus?.id === choice.id
-    const answer = (hasHeading ? '' : cardLabel(title({ id: choice.id })) + ' · ') + translate(choice.answer)
+    // Older snapshots can lack the label after priority has passed.
+    const label = choice.answer ? translate(choice.answer) : t('Private decision')
+    const answer = (hasHeading ? '' : cardLabel(title({ id: choice.id })) + ' · ') + label
     if (queued) {
       heading = t(runner ? 'Waiting for the Corp to pass' : 'Waiting for the Runner to pass')
       detail = answer

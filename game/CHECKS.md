@@ -85,6 +85,27 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Smart timing and additional rez costs · December 26, 2026
+
+The production browser lost the board when a queued effect arrived without
+its caption, both on a live update and on reopening. With the repaired Rust
+projection, the original and updated Chromium bundles accepted the same
+saved board in both cases. Only the queued caption changed. The updated
+bundle also accepted the older null caption. The 22 native priority tests
+checked labels across a save and reopen, seat privacy and interrupted
+answers. Eleven browser message and card menu tests passed.
+
+The synthetic French walkthrough covers ordinary and missing captions,
+interruption, reopening and the opposing seat. Chromium and WebKit both
+reproduced the original crash. The first responsive run had local browser
+timeouts, including before the first board arrived. The affected layouts
+need verification with longer input deadlines. These are emulated devices.
+
+Ob’s install during a run failed when a mandatory additional rez cost
+could not be paid. Replaying the original 680 choices kept the same
+selection and resumed the run. Twenty focused rules checks covered
+payment, disclosure, waived costs and reopening.
+
 ### Revealed grip and blocked runs · December 25, 2026
 
 Reversing the Runner’s private hand preserved the Corp’s board and observation for both full-grip grants. Native spectator and recorded-board checks covered duplicate handles and the original order for owners and full replays. The frozen interrupted-choice test passed all 126 cases.

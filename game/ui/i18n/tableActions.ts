@@ -45,6 +45,26 @@ export const tableActions = messages({
     'Pode encerrar a corrida', 'Забег может завершиться', '可能结束潜袭', '可能結束潛襲',
   ],
   // Release notes
+  'Additional rez costs': [
+    'Costos d’execució addicionals', 'Zusätzliche Ladekosten', 'Costes de ejecución adicionales',
+    'Coûts d’activation supplémentaires', 'Costi di materializzazione aggiuntivi', '追加のレゾコスト',
+    '추가 레즈 비용', 'Dodatkowe koszty aktywacji', 'Custos de acionamento extras',
+    'Дополнительные затраты на развёртывание', '额外激活费用', '額外啟動費用',
+  ],
+  'If the Corp can’t pay an additional rez cost, Ob now reveals the installed card and leaves it unrezzed so play can continue.': [
+    'Si la Corp no pot pagar un cost d’execució addicional, ara Ob revela la carta instal·lada i la deixa suspesa perquè la partida pugui continuar.',
+    'Kann der Konzern die zusätzlichen Ladekosten nicht zahlen, deckt Ob die installierte Karte jetzt auf und lässt sie ungeladen. Die Partie geht weiter.',
+    'Si la Corp no puede pagar un coste de ejecución adicional, ahora Ob revela la carta instalada y la deja suspendida para que la partida pueda continuar.',
+    'Si la Corpo ne peut pas payer un coût d’activation supplémentaire, l’Ob révèle désormais la carte installée et la laisse désactivée pour que la partie puisse continuer.',
+    'Se la Corp non può pagare un costo di materializzazione aggiuntivo, ora Ob rivela la carta installata e la lascia non materializzata. La partita prosegue.',
+    'コーポが追加のレゾコストを払えない場合、オビはインストールしたカードを公開し、非レゾのままゲームを続けられるようになりました。',
+    '기업이 추가 레즈 비용을 지불할 수 없을 때, 이제 오비는 설치한 카드를 공개하고 레즈하지 않은 채로 둡니다. 게임은 계속 진행됩니다.',
+    'Jeśli Korpo nie może zapłacić dodatkowego kosztu aktywacji, Ob ujawnia teraz zainstalowaną kartę i pozostawia ją nieaktywowaną, a gra toczy się dalej.',
+    'Se a Corp não puder pagar um custo de acionamento extra, agora a Ob revela a carta instalada e a deixa suspensa para que a partida continue.',
+    'Если Корп не может оплатить дополнительную стоимость развёртывания, Ob теперь показывает установленную карту и оставляет её неразвёрнутой. Партия продолжается.',
+    '如果公司无法支付额外激活费用，鄂毕现在会展示已安装的卡牌，让它保持未激活状态，游戏可继续进行。',
+    '如果公司無法支付額外啟動費用，鄂畢河現在會展示已安裝的卡牌，讓它保持未啟動狀態，遊戲可繼續進行。',
+  ],
   'Blocked runs': [
     'Incursions bloquejades', 'Blockierte Runs', 'Incursiones bloqueadas', 'Piratages bloqués',
     'Incursioni bloccate', '開始できないラン', '차단된 런', 'Zablokowane włamania',

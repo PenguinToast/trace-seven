@@ -1977,6 +1977,20 @@ impl Board<'_> {
     }
 }
 
+// Both priority windows can be interrupted after the offer disappears.
+// Keep the notice private and renderable even if its target is gone.
+fn intent_notice(id: &str, interrupted: bool, answer: Value) -> Value {
+    let label = if answer["key"].is_string() {
+        answer
+    } else {
+        msg("Private decision").fields
+    };
+    json!({
+        "state": if interrupted { "interrupted" } else { "queued" },
+        "id": id, "answer": label
+    })
+}
+
 pub(super) fn approach_intent(g: &Game, seat: Side, v: &mut DecisionView) {
     let Some(answer) = g.approach_answer(seat) else {
         return;
@@ -2013,10 +2027,7 @@ pub(super) fn approach_intent(g: &Game, seat: Side, v: &mut DecisionView) {
         }
         _ => return,
     };
-    v.early_choice = json!({
-        "state": if answer.interrupted { "interrupted" } else { "queued" },
-        "id": answer.source.print, "answer": label
-    });
+    v.early_choice = intent_notice(answer.source.print.name(), answer.interrupted, label);
     if let Some(q) = answer.intervened
         && g.public_piece(q.uid).is_some_and(|p| p.handle == q.handle)
     {
@@ -2057,8 +2068,16 @@ pub(super) fn start_intent(g: &Game, seat: Side, v: &mut DecisionView) {
             }
             row
         }
+        // Display the printed reward the player picked, even if the
+        // opponent's response changed its availability or opened a menu.
+        Action::Runner(runner::Choice::Mode(key)) => g
+            .rewards(p.uid)
+            .and_then(|rewards| rewards.options.iter().find(|r| r.key == *key))
+            .map_or(Value::Null, |r| {
+                Message::from_text(r.label, Some(p.id)).action("choice")
+            }),
         Action::Runner(choice) => runner_choice(g, choice),
-        Action::CorpChoice(choice) => corp::choice(g, choice),
+        Action::CorpChoice(choice) => corp::choice(g, choice, Some(answer.question)),
         Action::Answer(yes) => turn_result(
             g,
             answer.question,
@@ -2067,10 +2086,7 @@ pub(super) fn start_intent(g: &Game, seat: Side, v: &mut DecisionView) {
         ),
         _ => return,
     };
-    v.early_choice = json!({
-        "state": if answer.interrupted { "interrupted" } else { "queued" },
-        "id":p.id.name(), "answer": row["labelMessage"]
-    });
+    v.early_choice = intent_notice(p.id.name(), answer.interrupted, row["labelMessage"].clone());
     if answer.changed {
         v.early_choice["changed"] = true.into();
     }

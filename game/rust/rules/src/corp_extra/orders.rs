@@ -1314,12 +1314,7 @@ pub(super) fn apply(
         }
         (DerezOrPublicity(_), Some(Select(uid))) => return g.derez_by(Corp, uid),
         (OfferScore(uid), Some(Answer(true))) => return g.corp_apply(Action::Score(uid)),
-        (OfferRez, Some(Answer(true))) => {
-            let id = g.piece(source).ok_or(missing)?.id;
-            if g.rez_minimum(id, 0).is_ok() {
-                g.begin_rez(source, 0)?;
-            }
-        }
+        (OfferRez, Some(Answer(true))) => return install::rez_waiving_credits(g, source),
         (AdvanceForTag { target }, Some(Answer(true))) => {
             g.pay_tags(Corp, 1, None)?;
             g.place_advancement(target, 1)?;

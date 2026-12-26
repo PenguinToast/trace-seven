@@ -2252,5 +2252,19 @@
     "changes": [
       "If a restriction prevents a card from starting a run, the game now explains why and lets you continue."
     ]
+  },
+  {
+    "id": "ob-additional-rez-costs",
+    "title": "Additional rez costs",
+    "changes": [
+      "If the Corp can’t pay an additional rez cost, Ob now reveals the installed card and leaves it unrezzed so play can continue."
+    ]
+  },
+  {
+    "id": "smart-timing-queued-choices",
+    "title": "Queued choices",
+    "changes": [
+      "With Smart timing, choosing an effect at the start of a turn no longer makes the board go blank while you wait for your opponent to pass."
+    ]
   }
 ]

@@ -61,6 +61,53 @@ fn removing_inner_ice_shifts_the_approach_before_the_interrupted_search() {
 }
 
 #[test]
+fn obs_install_survives_an_unpayable_hacktivist_rez_during_a_run() {
+    for can_pay in [false, true] {
+        let mut b = setup(Runner);
+        let ob = identity(&mut b, OB);
+        let old = live(&mut b, "regolith_mining_license", "new");
+        let remote = site(&b, old);
+        install(&mut b, "ice_wall", &remote);
+        let ice = install(&mut b, "stavka", "hq");
+        let target = top(&mut b, "the_powers_that_be");
+        b.game.corp.hand.truncate(usize::from(can_pay));
+        play(&mut b, "hacktivist_meeting");
+        start_run(&mut b, "hq");
+        let handle = b.game.uid(ice);
+        roots::during(&mut b, |a| a["kind"] == "rez" && a["card"] == handle);
+        roots::select(&mut b, ice, old);
+        roots::answer(&mut b, ob, true);
+        exact(&mut b, Action::Select(target));
+        let credits = b.game.corp.credits;
+        explicit(
+            &mut b,
+            Action::Install {
+                uid: target,
+                server: Some(remote),
+                cost: 0,
+            },
+        );
+
+        let b = b.reopen();
+        assert_eq!(b.game.run.as_ref().unwrap().ice, Some(ice));
+        assert_eq!(b.game.corp.credits, credits);
+        assert!(b.game.corp.hand.is_empty());
+        let runner = frame(&b, Runner);
+        let card = runner["servers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|s| s["root"].as_array().unwrap())
+            .find(|p| p["uid"] == b.game.uid(target))
+            .unwrap();
+        let print = piece(&b, target).id.name();
+        assert_eq!(piece(&b, target).rezzed, can_pay);
+        assert_eq!(card["id"].as_str(), can_pay.then_some(print));
+        assert_eq!(card["seenId"].as_str(), (!can_pay).then_some(print));
+    }
+}
+
+#[test]
 fn a_click_trash_cost_opens_ob_before_the_gain_draw_and_install() {
     let mut b = setup(Corp);
     let ob = identity(&mut b, OB);

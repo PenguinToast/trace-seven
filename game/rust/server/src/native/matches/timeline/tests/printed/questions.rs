@@ -52,11 +52,20 @@ fn compare(t: &mut Table, print: &str, value: Value) -> Table {
     );
     let mut later = t.fork();
     later.act("continue");
-    answer(t, &value);
+    let selected =
+        t.offer(|a| a["kind"] == "choice" && (a["mode"] == value || a["answer"] == value));
+    t.apply(&selected);
     assert_eq!(t.view(side)["earlyChoice"]["state"], "queued", "{print}");
+    let notice = t.view(side)["earlyChoice"].clone();
+    assert!(notice["answer"]["key"].is_string(), "{print}");
+    assert_ne!(notice["answer"]["key"], "Private decision", "{print}");
+    if selected["mode"].is_string() {
+        assert_eq!(notice["answer"], selected["labelMessage"], "{print}");
+    }
     assert_eq!(t.side(), other);
     same_hidden(t, &later, other, print);
     let mut queued = t.fork();
+    assert_eq!(queued.view(side)["earlyChoice"], notice, "{print}");
     queued.act("continue");
     later.act("continue");
     assert!(later.view(side).get("earlyChoice").is_none(), "{print}");

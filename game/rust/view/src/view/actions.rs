@@ -391,7 +391,7 @@ fn offer(g: &Game, a: &Action) -> Value {
         CorpChoice(choice) if matches!(g.prompt.map(|p| p.effect), Some(Effect::Inspect(_))) => {
             pending::inspect_choice(g, choice)
         }
-        CorpChoice(choice) => corp::choice(g, choice),
+        CorpChoice(choice) => corp::choice(g, choice, None),
         Keep => msg("Keep hand").action("keep"),
         Mulligan if g.kept_opening(g.side) > 0 => number(
             "Redraw {0}",

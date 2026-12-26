@@ -44,10 +44,10 @@ fn label(benefit: Benefit, source: &Piece) -> Message {
     }
 }
 
-pub(super) fn done(g: &Game) -> Value {
-    let first = g.prompt.is_none_or(|p| {
+pub(super) fn done(effect: Option<Effect>) -> Value {
+    let first = effect.is_none_or(|effect| {
         matches!(
-            p.effect,
+            effect,
             Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::Modes(
                 Progress::First
             )))
@@ -66,13 +66,8 @@ fn empty_label(g: &Game, benefit: Benefit) -> Option<Message> {
     (!g.has_mode_target(requires)).then(|| msg(empty))
 }
 
-pub(super) fn choice(g: &Game, key: ModeId) -> Value {
-    let Some(source) = g
-        .prompt
-        .map(|p| p.source)
-        .or_else(|| g.start_question().map(|q| q.source))
-        .and_then(|uid| g.piece(uid))
-    else {
+pub(super) fn choice(g: &Game, source: Option<Uid>, key: ModeId) -> Value {
+    let Some(source) = source.and_then(|uid| g.piece(uid)) else {
         return Value::Null;
     };
     let Some(options) = menu(g, source.uid) else {
