@@ -3,7 +3,10 @@
 use super::ActionTerms;
 use crate::{Action, Effect, Game, Kind, Piece, Uid, definition, runner};
 use serde::Serialize;
-use trace7_cards::{CorpEffect, Modifier, Orders, orders::InstallPrice};
+use trace7_cards::{
+    CorpEffect, Modifier, Orders,
+    orders::{InstallPrice, InstallQuote},
+};
 
 #[derive(Serialize)]
 pub struct ClickTerms<'a> {
@@ -73,11 +76,11 @@ impl Game {
                 .or_else(|| self.offered_servers(action)),
             install: match action {
                 Action::Install { uid, server, cost } => self.piece(*uid).map(|p| match server {
-                    Some(site) => self.server_placement(p, site, *cost),
+                    Some(site) => self.signed_placement(p, site, *cost),
                     None => self.rig_placement(p, true),
                 }),
                 Action::Select(uid) => fixed.and_then(|(site, cost)| {
-                    Some(self.server_placement(self.piece(*uid)?, site, cost))
+                    Some(self.signed_placement(self.piece(*uid)?, site, cost))
                 }),
                 _ => None,
             },
@@ -159,16 +162,35 @@ impl Game {
         }
     }
 
-    pub fn split_install(&self, source: Option<Uid>) -> bool {
-        source.is_some_and(|uid| {
-            matches!(
-                crate::corp_extra::orders::install::terms(self, uid).price,
-                InstallPrice::Split(_)
-            )
-        })
+    /// The destination already includes any ordinary discount. A waiver
+    /// applied after selection still takes effect, and a split has only a
+    /// lower bound until the Corp allocates its allowance.
+    pub fn install_charge(&self, p: &Piece, selected: i16) -> Option<i16> {
+        let Some(source) = self.install_destination(p) else {
+            return Some(selected);
+        };
+        match crate::corp_extra::orders::install::terms(self, source).price {
+            InstallPrice::Split(_) => None,
+            InstallPrice::FreeAfterSelection => {
+                Some(InstallQuote::FreeAfterSelection(selected).fee())
+            }
+            _ => Some(selected),
+        }
     }
 
-    pub fn server_placement(&self, p: &Piece, id: &str, cost: i16) -> Placement {
+    /// Keep the original selection amount in the signed replacement terms
+    /// so an outstanding destination key still identifies the same action.
+    fn signed_placement(&self, p: &Piece, id: &str, selected: i16) -> Placement {
+        let price = self.install_charge(p, selected).map(|_| selected);
+        self.placement(p, id, selected, price)
+    }
+
+    pub fn server_placement(&self, p: &Piece, id: &str, selected: i16) -> Placement {
+        let price = self.install_charge(p, selected);
+        self.placement(p, id, price.unwrap_or(selected), price)
+    }
+
+    fn placement(&self, p: &Piece, id: &str, cost: i16, price: Option<i16>) -> Placement {
         let Some(site) = self.server(id) else {
             return Placement::default();
         };
@@ -177,14 +199,13 @@ impl Game {
         if pile.is_empty() || pile.iter().any(Piece::immune_to_trash) {
             return Placement::default();
         }
-        let split = self.split_install(self.install_destination(p));
         let (minimum, empty_price) = if ice {
             let funds = if cost > self.corp.credits {
                 self.installation_funds(p.id, id)
             } else {
                 self.corp.credits
             };
-            self.ice_install_review(id, cost, pile.len(), funds, split)
+            self.ice_install_review(id, cost, pile.len(), funds, price.is_none())
         } else {
             // A bulk review permits any replacement subset. If a removed
             // card could be needed for funding, use the individual picker.
@@ -200,7 +221,7 @@ impl Game {
             server: Some(ServerInstall {
                 ice,
                 minimum,
-                price: (!split).then_some(cost),
+                price,
                 empty_price,
             }),
             replaces: pile

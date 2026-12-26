@@ -2270,6 +2270,20 @@ fn access_trash_with_a_shared_virus_resumes_before_revealing_the_discard() {
     pass(&mut g, Window::Access);
     let active = g.accessed_card().unwrap();
     let use_virus = Encounter(Choice::TrashWithVirus(source));
+    for all in [false, true] {
+        let mut blocked = restore(&g);
+        let run = current(&mut blocked).unwrap();
+        if all {
+            run.disabled_programs = true;
+        } else {
+            run.disabled.push(source);
+        }
+        assert!(!blocked.actions().contains(&use_virus));
+        assert!(blocked.apply(use_virus.clone()).is_err());
+        assert_eq!(blocked.accessed_card(), Some(active));
+        assert_eq!(blocked.piece(source).unwrap().virus, 1);
+        assert_eq!(blocked.piece(pool).unwrap().virus, 1);
+    }
     let row = action(&g, &use_virus);
     assert_eq!(row["access"], "trash");
     assert_eq!(row["accessSource"], "imp");

@@ -209,10 +209,25 @@ impl Bill {
         })
     }
 
-    pub(super) fn valid(&self, g: &Game, sources: &[Account]) -> bool {
+    /// A trace bid or negotiated rez price was already chosen. Fixed
+    /// charges instead belong to the action or the saved replacement plan.
+    fn accepts(&self, g: &Game, cost: i16) -> bool {
+        match self {
+            Self::Advance(uid) => cost == 1 && g.advance_targets().any(|p| p.uid == *uid),
+            Self::Install(plan) => cost == plan.cost() && g.server(&plan.server).is_some(),
+            Self::Rez(uid, _) | Self::QuotedRez(uid, _) | Self::RezWithDiscard(uid) => {
+                cost >= 0 && g.pending_rez_target(*uid)
+            }
+            Self::Trace(..) => cost >= 0,
+        }
+    }
+
+    pub(super) fn valid(&self, g: &Game, cost: i16, sources: &[Account]) -> bool {
         g.side == Corp
+            && self.accepts(g, cost)
             && match self {
                 Self::Rez(uid, Some(payment)) => g.additional_payment(*uid, payment).is_ok(),
+                Self::Trace(source, bid) => crate::trace::validate(g, *source, *bid, true).is_ok(),
                 _ => true,
             }
             && self
@@ -232,10 +247,13 @@ impl Bill {
     }
 
     pub(crate) fn pay(self, g: &mut Game, cost: i16) -> Result<()> {
+        if !self.accepts(g, cost) {
+            return Err(INVALID);
+        }
         if cost == 0 {
             return self.complete(g, cost, std::iter::empty());
         }
-        if cost < 0 || g.funding.is_some() {
+        if g.funding.is_some() {
             return Err(INVALID);
         }
         if !self
@@ -252,17 +270,13 @@ impl Bill {
             return Err(INVALID);
         }
         if sources.len() > 1 && available > i32::from(cost) {
-            let side = std::mem::replace(&mut g.side, Corp);
-            return Pending {
-                paid_corp_bid: None,
-                resume: Resume::Corp(Box::new(self), side),
-                purpose: Purpose::Ordinary,
+            return Pending::open(
+                g,
+                Resume::Corp(Box::new(self), g.side),
+                Purpose::Ordinary,
                 cost,
                 sources,
-                assigned: Vec::new(),
-                batch: None,
-            }
-            .offer(g, Corp);
+            );
         }
         // With no choice of split, either one source covers the whole
         // amount or every source must be exhausted.

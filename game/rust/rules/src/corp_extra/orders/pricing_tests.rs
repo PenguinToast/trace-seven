@@ -226,6 +226,127 @@ fn play(g: &mut Game, name: &str) -> Uid {
     uid
 }
 
+fn taxed_remote() -> Game {
+    let mut g = table();
+    let tax = install(&mut g, "diwan");
+    g.runner_state.designated.push((tax, "remote1".into()));
+    install(&mut g, "palisade");
+    let mut site = crate::Server::new("remote1".into());
+    site.ice
+        .push(g.server_mut("hq").unwrap().ice.pop().unwrap());
+    g.servers.push(site);
+    g.next_remote = 2;
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g
+}
+
+fn install_debit(g: &Game, uid: Uid) -> i16 {
+    g.activity()
+        .transactions()
+        .filter(|t| t.purpose == Some(crate::PaymentReason::Install(uid)))
+        .map(|t| -t.delta)
+        .sum()
+}
+
+#[test]
+fn the_signed_destination_preserves_the_waiver_through_replacement() {
+    // One credit for position and one for Diwan. Priority Construction
+    // chooses the ordinary site even when the Corp has no credits.
+    for (operation, quoted, paid) in [
+        ("lateral_growth", 2, 2),
+        ("interns", 1, 1),
+        ("priority_construction", 2, 0),
+    ] {
+        let mut g = taxed_remote();
+        g.corp.hand[0].id = id("ice_wall").unwrap();
+        let uid = g.corp.hand[0].uid;
+        play(&mut g, operation);
+        g.corp.credits = paid;
+        g.apply(Action::Select(uid)).unwrap();
+        let action = Action::Install {
+            uid,
+            server: Some("remote1".into()),
+            cost: quoted,
+        };
+        assert!(g.actions().contains(&action), "{operation}");
+        let guard = g.server("remote1").unwrap().ice[0].uid;
+        let signed = serde_json::to_value(g.click_terms(&action)).unwrap();
+        assert_eq!(signed["install"]["server"]["price"], quoted);
+        assert_eq!(signed["install"]["server"]["minimum"], quoted - paid);
+        for parent in [g.clone(), restore(&g)] {
+            let offer = crate::view::action(&parent, &action);
+            assert_eq!(offer["installCost"], paid);
+            assert_eq!(offer["serverInstall"]["cost"], paid);
+            assert_eq!(offer["serverInstall"]["minimum"], 0);
+            for remove in [false, true] {
+                let mut branch = parent.clone();
+                let order = if remove { vec![guard] } else { vec![] };
+                branch.check_install_plan(&action, &order).unwrap();
+                branch.begin_recording();
+                branch.apply_install_plan(action.clone(), order).unwrap();
+                let row = &branch.server("remote1").unwrap().ice;
+                assert_eq!(row.last().unwrap().uid, uid);
+                assert_eq!(row.len(), if remove { 1 } else { 2 });
+                assert_eq!(branch.corp.discard.iter().any(|p| p.uid == guard), remove);
+                // Removing the last layer saves position, never Diwan.
+                let charge = if remove { paid.min(1) } else { paid };
+                assert_eq!(install_debit(&branch, uid), charge);
+                assert_eq!(branch.corp.credits, paid - charge);
+            }
+        }
+        g.apply(action).unwrap();
+        for mut branch in [g.clone(), restore(&g)] {
+            branch.begin_recording();
+            branch.apply(Action::Answer(false)).unwrap();
+            assert_eq!(branch.server("remote1").unwrap().ice[1].uid, uid);
+            assert_eq!(branch.corp.credits, 0);
+            assert_eq!(install_debit(&branch, uid), paid);
+        }
+    }
+}
+
+#[test]
+fn a_split_reserves_the_full_install_before_spending_the_allowance() {
+    let mut g = taxed_remote();
+    let grid = install(&mut g, "tucana");
+    g.corp.deck[0].id = id("enigma").unwrap();
+    let uid = g.corp.deck[0].uid;
+    g.manual_funding[Corp as usize] = true;
+    g.corp.credits = 4;
+    install::choose(&mut g, grid, uid, Deck).unwrap();
+    // The destination offers the lowest install price. Keeping every
+    // credit of the allowance for rez still costs two to install.
+    let action = Action::Install {
+        uid,
+        server: Some("remote1".into()),
+        cost: 1,
+    };
+    let offer = crate::view::action(&g, &action);
+    assert!(offer.get("installCost").is_none());
+    assert!(offer["serverInstall"].get("cost").is_none());
+    assert_eq!(offer["serverInstall"]["minimum"], 0);
+    let mut grouped = restore(&g);
+    grouped.apply_install_plan(action.clone(), vec![]).unwrap();
+    g.apply(action).unwrap();
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(grouped.actions(), g.actions());
+    for (allocation, install, rez) in [(0, 2, 0), (1, 1, 1), (3, 1, 3)] {
+        for mut branch in [g.clone(), restore(&g), grouped.clone(), restore(&grouped)] {
+            branch.begin_recording();
+            branch
+                .apply(Action::CorpChoice(Choice::Amount(allocation)))
+                .unwrap();
+            assert_eq!(install_debit(&branch, uid), install);
+            assert_eq!(branch.corp.credits, 4 - install - rez);
+            assert!(branch.activity().events.iter().any(|e| matches!(
+                e.fact, crate::Occurrence::Rezzed { card, paid } if card.uid == uid && paid == rez
+            )));
+        }
+    }
+}
+
 #[test]
 fn price_is_set_by_runner_and_can_be_declined_or_pay_for_a_private_search() {
     let mut g = table();

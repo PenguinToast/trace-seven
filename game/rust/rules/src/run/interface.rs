@@ -9,7 +9,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use trace7_cards::{
     Modifier, Subroutine,
-    ice::{Interface, InterfaceCost},
+    ice::{BreakLimit, Interface, InterfaceCost},
 };
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -157,6 +157,9 @@ impl Payment {
         }
         let fee = g.interface_fee(self.terms, self.pump);
         let source = self.source;
+        if self.batch.as_ref().is_some_and(|batch| !batch.available(g)) {
+            return Err("Invalid subroutine selection");
+        }
         if installed && fee > 0 {
             // A trashed card can pay the same ability's surcharge. Keep the
             // physical target while the payment and its interrupts resolve.
@@ -165,7 +168,17 @@ impl Payment {
             return Ok(());
         }
         let cards = std::mem::take(&mut self.picked);
-        g.queue.push(Task::ResolveInterface(self));
+        if !self.pump && !installed && !self.terms.end_run_only {
+            // Trash reactions or a surcharge can outlive this encounter.
+            let count = BreakLimit::Fixed(usize::from(self.terms.amount));
+            let selection = breakers::PaidInteraction::selection(g, count, false)?;
+            if self.ice != g.run.as_ref().and_then(|run| run.ice) {
+                return Err("Invalid interface target");
+            }
+            selection.enqueue(g, source, self.batch);
+        } else {
+            g.queue.push(Task::ResolveInterface(self));
+        }
         if fee > 0 {
             // Grip costs precede an additional break fee, paid after trash reactions.
             g.queue.push(Task::AbilityBalance { source, cost: fee });
@@ -197,23 +210,20 @@ impl Payment {
             return Ok(());
         }
         if self.ice.and_then(|ice| g.interaction_target(ice)).is_none()
-            || self.batch.as_ref().is_some_and(|batch| !batch.available(g))
             || g.interface_rows(self.source, self.terms.end_run_only)
                 .next()
                 .is_none()
         {
             return Ok(());
         }
+        let limit = BreakLimit::Fixed(usize::from(self.terms.amount));
+        let batch = self.batch.and_then(|b| b.paid_rows(g, limit));
         if self.terms.end_run_only {
             breakers::select_ending(g, self.source)?;
         } else {
-            breakers::select(
-                g,
-                self.source,
-                trace7_cards::ice::BreakLimit::Fixed(usize::from(self.terms.amount)),
-            )?;
+            breakers::select(g, self.source, limit)?;
         }
-        if let Some(batch) = self.batch {
+        if let Some(batch) = batch {
             batch.finish(g)?;
         }
         Ok(())

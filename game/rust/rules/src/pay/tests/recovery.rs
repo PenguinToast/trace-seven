@@ -483,7 +483,7 @@ fn paid_stack_picks_preserve_search_order_and_already_committed_splits() {
         g.look_at_top(Runner, Runner, 3, false);
         let before = g.runner.credits;
         let pick = Action::Runner(Pick(incoming));
-        let (purpose, cost) = price(&g, &pick).unwrap();
+        let (purpose, cost) = quote(&g, &pick).unwrap().full();
         assert_eq!(purpose, Purpose::Install(print));
         let mut expected = g.clone();
         if hosted {
@@ -794,6 +794,120 @@ fn start_install(g: &mut Game, target: Uid) {
 }
 
 #[test]
+fn taxed_install_can_use_sacrifice_income_but_must_wait_for_it() {
+    let (mut g, uid, bank) = taxed_install("reboot_p3tri");
+    put(&mut g, "patchwork");
+    g.runner.credits = 0;
+    let sacrifice = hand_card(&mut g, 1, crate::id("strike_fund").unwrap()).uid;
+    // A two-credit reduction covers the hardware. One restricted credit
+    // and two credits of optional income can pay the three-credit tax.
+    start_install(&mut g, uid);
+    assert!(!g.actions().contains(&Action::Runner(runner::Choice::Pass)));
+    g.apply(Action::Runner(Pick(sacrifice))).unwrap();
+    for accept in [false, true] {
+        let mut fork = restore(&g);
+        fork.apply(Action::Runner(runner::Choice::Confirm(accept)))
+            .unwrap();
+        assert_eq!(fork.runner.credits, 0);
+        assert_eq!(fork.runner.clicks, 3);
+        assert_eq!(fork.piece(bank).unwrap().credits, i16::from(!accept));
+        assert_eq!(fork.rig.iter().any(|p| p.uid == uid), accept);
+        assert_eq!(fork.runner.hand.iter().any(|p| p.uid == uid), !accept);
+        assert_eq!(
+            fork.runner
+                .discard
+                .iter()
+                .filter(|p| p.uid == sacrifice)
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn taxed_install_counts_only_payers_that_fit_alongside_the_new_program() {
+    let (mut g, uid, bank) = taxed_install("hyperdriver");
+    g.piece_mut(bank).unwrap().credits = 0;
+    put(&mut g, "patchwork");
+    loaded(&mut g, "cezve", 1);
+    // Patchwork grants one extra MU. Start at four including that bonus.
+    runner::memory::reduce(&mut g, 1, 0, 0, 0);
+    hand_card(&mut g, 1, crate::id("strike_fund").unwrap());
+    let card = g.take(uid).unwrap();
+    g.runner.deck.insert(0, card);
+    g.apply(Action::Run("rd".into())).unwrap();
+    g.runner.credits = 0;
+    // Strike Fund pays two of the three mandatory credits. With four
+    // memory units Cezve can stay installed to pay the last one.
+    assert!(runner::can_install_revealed_top(&g, uid));
+    runner::memory::reduce(&mut g, 1, 0, 0, 0);
+    assert!(!runner::can_install_revealed_top(&g, uid));
+    g.piece_mut(bank).unwrap().credits = 1;
+    assert!(runner::can_install_revealed_top(&g, uid));
+}
+
+#[test]
+fn taxed_install_cannot_stack_virus_and_grip_discounts_against_the_tax() {
+    let (mut g, uid, _) = taxed_install("reboot_p3tri");
+    put(&mut g, "patchwork");
+    let ice = put(&mut g, "wall_of_static");
+    g.piece_mut(ice).unwrap().virus = 1;
+    g.runner.credits = 1;
+    assert!(
+        !g.actions()
+            .iter()
+            .any(|a| matches!(a, Action::Install { uid: target, .. } if *target == uid))
+    );
+    g.runner.credits = 2;
+    start_install(&mut g, uid);
+    g.apply(Action::Runner(runner::Choice::Pass)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Action::Runner(Pick(ice))]);
+    g.apply(Action::Runner(Pick(ice))).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == uid));
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(g.piece(ice).unwrap().virus, 0);
+}
+
+#[test]
+fn taxed_install_reserves_the_activation_credit_before_the_discount() {
+    let (mut g, uid, bank) = taxed_install("reboot_p3tri");
+    let cafe = put(&mut g, "paules_cafe");
+    put(&mut g, "kati_jones");
+    put(&mut g, "patchwork");
+    let sacrifice = g.runner.hand[1].uid;
+    let card = g.take(uid).unwrap();
+    g.host_card(card, cafe, true).unwrap();
+    let offered = |g: &Game| {
+        runner::holding::install_offers(g, g.piece(cafe).unwrap(), 1)
+            .find_map(|(p, price)| (p.uid == uid).then_some(price))
+    };
+    // A unique Connection reduces the ordinary price to one. Patchwork
+    // can waive that last credit but cannot offset the earlier activation.
+    g.runner.credits = 2;
+    assert_eq!(offered(&g), None);
+    g.runner.credits = 3;
+    assert_eq!(offered(&g), Some(4));
+    g.phase = crate::Phase::Response;
+    g.apply(Action::Ability {
+        uid: cafe,
+        index: 1,
+    })
+    .unwrap();
+    if g.actions().contains(&Action::Runner(Pick(uid))) {
+        g.apply(Action::Runner(Pick(uid))).unwrap();
+    }
+    assert_eq!(g.runner.credits, 2);
+    assert_eq!(g.piece(bank).unwrap().credits, 1);
+    assert!(!g.actions().contains(&Action::Runner(runner::Choice::Pass)));
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Pick(sacrifice))).unwrap();
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(g.piece(bank).unwrap().credits, 0);
+    assert!(g.rig.iter().any(|p| p.uid == uid && p.host.is_none()));
+}
+
+#[test]
 fn automatic_and_restored_splits_follow_the_same_sacrifice_without_replaying_it() {
     let mut g = table();
     let bank = loaded(&mut g, "paladin_poemu", 1);
@@ -994,8 +1108,15 @@ fn a_reserved_install_split_survives_the_replacement_prompt_without_retargeting(
     // Older saves could already be allocating credits at this point.
     // Recreate that open question and preserve the accepted split.
     let action = Action::Runner(runner::Choice::Replace(old));
-    let (purpose, cost) = price(&g, &action).unwrap();
+    let (purpose, cost) = quote(&g, &action).unwrap().full();
     assert!(review(&mut g, purpose, cost, Some(&action)).unwrap());
+    // A fully allocated split can wait in the replacement queue as a
+    // debit. An open question still needs its original install command.
+    let mut wrong = g.clone();
+    wrong.funding.as_mut().unwrap().resume = Resume::Debit;
+    assert_eq!(validate_commitment(&wrong), Err(INVALID));
+    assert_eq!(wrong.apply(Action::Funding(1)), Err(INVALID));
+    assert_eq!(wrong.piece(bank).unwrap().credits, 1);
     let mut g = restore(&g);
     g.apply(Action::Funding(1)).unwrap();
     assert!(g.funding.is_none());
@@ -1003,6 +1124,14 @@ fn a_reserved_install_split_survives_the_replacement_prompt_without_retargeting(
     assert_eq!(g.piece(bank).unwrap().credits, 1);
     assert_eq!(g.runner.credits, pool);
     validate_commitment(&g).unwrap();
+
+    let mut doubled = g.clone();
+    doubled.runner.resolving.push(g.piece(uid).unwrap().clone());
+    assert_eq!(validate_commitment(&doubled), Err(INVALID));
+    assert_eq!(
+        doubled.bind("production-rules", ["starter"; 2]),
+        Err(INVALID)
+    );
 
     let reject = |edit: fn(&mut Pending)| {
         let mut stale = g.clone();

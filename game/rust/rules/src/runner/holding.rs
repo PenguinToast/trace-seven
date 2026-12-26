@@ -1,8 +1,8 @@
 //! Held Runner cards are outside the rig, stack and grip until released.
 //! Preserve chosen order and identity when a decision is interrupted.
 use super::{
-    Action, Choice, Game, INVALID, Pending, Result, Runner, Uid, finish, install,
-    installable_hosted, interrupt,
+    Action, Choice, Game, INVALID, Pending, Result, Runner, Uid, discount::Funding, finish,
+    install, installable_hosted, interrupt,
 };
 use crate::effects::Task;
 use trace7_cards::selection::{SelectedCard, Storage, StorageArea, StorageChoice, StorageStep};
@@ -185,12 +185,7 @@ pub(crate) fn release_offers(
 ) -> impl Iterator<Item = (&crate::Piece, i16)> {
     g.stored_cards(source)
         .filter(move |p| install::eligible_with(g, p, discount))
-        .map(move |p| {
-            (
-                p,
-                (install::cost(g, p) - discount).max(install::extra_cost(g, p)),
-            )
-        })
+        .map(move |p| (p, install::price(g, p).discounted(discount)))
 }
 
 pub fn can_release(g: &Game, source: Uid, discount: i16) -> bool {
@@ -279,13 +274,10 @@ fn quoted_install_offers<'a>(
             return None;
         }
         let reserve = crate::pay::shared_install_cost(g, source, p.id, activation);
-        if !install::eligible_with(g, p, discount - reserve) {
+        if !install::can_pay(g, p, Funding::preview(g, p, discount, reserve)) {
             return None;
         }
-        Some((
-            p,
-            (install::cost(g, p) - discount).max(install::extra_cost(g, p)),
-        ))
+        Some((p, install::price(g, p).discounted(discount)))
     })
 }
 

@@ -167,7 +167,7 @@ fn removable_programs_can_yield_their_restricted_slots_but_a_required_payer_must
     // Both utility slots are occupied. Releasing both Hypes makes room
     // for the 3-MU program and leaves Cezve installed to pay for it.
     assert!(install::eligible_free(&g, incoming));
-    assert!(install::affordable(&g, incoming, 0));
+    assert!(install::affordable(&g, incoming, Default::default()));
     assert_eq!(
         replacement_options(&g, incoming, &[])
             .map(|p| p.uid)
@@ -183,7 +183,7 @@ fn removable_programs_can_yield_their_restricted_slots_but_a_required_payer_must
     memory::reduce(&mut g, 1, 0, 0, 0);
     let incoming = &g.runner.hand[0];
     assert!(install::eligible_free(&g, incoming));
-    assert!(!install::affordable(&g, incoming, 0));
+    assert!(!install::affordable(&g, incoming, Default::default()));
 }
 
 #[test]
@@ -198,16 +198,20 @@ fn a_shared_host_counts_once_and_must_fit_for_both_icebreaker_discounts() {
     g.runner.credits = 2;
     memory::reduce(&mut g, 2, 0, 0, 0);
     let incoming = &g.runner.hand[0];
-    assert!(install::affordable(&g, incoming, 0));
+    assert!(install::affordable(&g, incoming, Default::default()));
     assert!(replacement_options(&g, incoming, &[]).next().is_none());
 
     // Now keeping the daemon uses the only available slot. Removing it
     // also loses the two hosted discounts that made Principia affordable.
     memory::reduce(&mut g, 1, 0, 0, 0);
     let incoming = &g.runner.hand[0];
-    assert!(!install::affordable(&g, incoming, 0));
+    assert!(!install::affordable(&g, incoming, Default::default()));
     g.runner.credits = 4;
-    assert!(install::affordable(&g, &g.runner.hand[0], 0));
+    assert!(install::affordable(
+        &g,
+        &g.runner.hand[0],
+        Default::default()
+    ));
 }
 
 #[test]
@@ -222,11 +226,15 @@ fn using_hosted_utility_slots_requires_keeping_the_daemon_but_releasing_both_is_
     memory::reduce(&mut g, 2, 0, 0, 0);
     // Leprechaun and Hyperdriver need four MU between them. The hosted
     // program provides two, leaving two ordinary MU to cover.
-    assert!(install::affordable(&g, &g.runner.hand[0], 0));
+    assert!(install::affordable(
+        &g,
+        &g.runner.hand[0],
+        Default::default()
+    ));
     assert!(install::eligible_free(&g, &g.runner.hand[0]));
     memory::reduce(&mut g, 1, 0, 0, 0);
     let incoming = &g.runner.hand[0];
-    assert!(!install::affordable(&g, incoming, 0));
+    assert!(!install::affordable(&g, incoming, Default::default()));
     assert!(!install::eligible_free(&g, incoming));
     assert!(
         !g.actions()

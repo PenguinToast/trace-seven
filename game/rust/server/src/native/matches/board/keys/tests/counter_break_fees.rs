@@ -86,6 +86,84 @@ fn full(a: &Value) -> bool {
 }
 
 #[test]
+fn signed_row_and_ability_first_wait_for_the_same_paid_checkpoint() {
+    use crate::native::matches::selective::position;
+    use trace7_live::manual::{Action, RunChoice};
+
+    for manual in [true, false] {
+        let mut start = position("n_pot", json!([]), 10, true, false);
+        start.set_priority([manual; 2], false, false);
+        start.set_manual_funding([false, true]);
+        for early in [false, true] {
+            let mut m = fixture();
+            let mut game = start.clone();
+            let first = offer(&m, &game, |v| v["breakQuote"].is_object());
+            let request = if early {
+                plan(&game, &first, &[2])
+            } else {
+                json!({"key":first["key"]})
+            };
+            assert!(play(&mut m, &mut game, &request).is_empty());
+            assert!(
+                Request::parse(Runner, &request)
+                    .unwrap()
+                    .resolve(&m, &game, Runner)
+                    .is_err()
+            );
+            assert_eq!(game.view(Runner).unwrap()["funding"]["cost"], 3);
+            assert!(board::menu(&m, &game, Corp).is_empty());
+            let split = offer(&m, &game, |v| v["mode"] == 3);
+            assert!(activate(&mut m, &mut game, &split).is_empty());
+            let g = game.trusted_game();
+            assert_eq!(g.side, Corp);
+            assert_eq!(g.runner.credits, 9);
+            assert!(g.run.as_ref().unwrap().subs.iter().all(|s| !s.broken));
+            assert!(board::menu(&m, &game, Runner).is_empty());
+            assert_eq!(
+                game.menu(Corp),
+                &[Action::Answer(true), Action::Answer(false)]
+            );
+            for damage in [true, false] {
+                let mut fork = restore(&game);
+                let choice = fork
+                    .menu(Corp)
+                    .iter()
+                    .position(|a| *a == Action::Answer(damage))
+                    .unwrap();
+                let answer = &board::menu(&m, &fork, Corp)[choice];
+                Request::parse(Corp, &json!({"key":answer["key"]}))
+                    .unwrap()
+                    .resolve(&m, &fork, Corp)
+                    .unwrap()
+                    .apply(&mut fork, Corp)
+                    .unwrap();
+                if !damage && !early {
+                    let row = fork
+                        .menu(Runner)
+                        .iter()
+                        .position(|a| *a == Action::Encounter(RunChoice::Sub(2)))
+                        .unwrap();
+                    fork.apply(Runner, fork.revision(), row).unwrap();
+                }
+                let g = fork.trusted_game();
+                assert_eq!(g.runner.credits, 9);
+                assert_eq!(g.reason.as_deref() == Some("flatline"), damage);
+                let broken: Vec<_> = g
+                    .run
+                    .as_ref()
+                    .unwrap()
+                    .subs
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, row)| row.broken.then_some(i))
+                    .collect();
+                assert_eq!(broken, if damage { vec![] } else { vec![2] });
+            }
+        }
+    }
+}
+
+#[test]
 fn an_unlimited_break_prices_and_signs_the_whole_encounter_after_restore() {
     use trace7_live::manual::{RunChoice, cards::ice::BreakLimit};
 

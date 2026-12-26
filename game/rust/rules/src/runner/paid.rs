@@ -38,14 +38,7 @@ pub fn ability_price(g: &Game, action: &Action) -> Option<(Uid, i16)> {
     if let Some(super::Pending::BoardTarget { source }) = g.runner_pending
         && let Action::Runner(super::Choice::Pick(uid)) = *action
     {
-        use trace7_cards::selection::BoardAction;
-        let target = g.piece(uid)?;
-        let price = match super::targets::rule(g, source)?.action {
-            BoardAction::BuyTrash => g.trash_cost(target)?,
-            BoardAction::PayToDerezRecentIce if target.rezzed => target.id.card().cost?,
-            _ => return None,
-        };
-        return (price > 0).then_some((source, price));
+        return super::targets::payment(g, source, uid);
     }
     if let Some(super::Pending::Protection(offer)) = &g.runner_pending {
         return offer.price(g, action);

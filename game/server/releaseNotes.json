@@ -2453,5 +2453,15 @@
     "changes": [
       "When the match log is hidden, the preview now shows your opponent’s latest move and its result alongside up to two earlier updates. Swipe to dismiss it."
     ]
+  },
+  {
+    "id": "payments-and-installs",
+    "title": "Payments and installs",
+    "changes": [
+      "The Runner can now pay additional install costs with credits gained from trashing a card. Install discounts no longer cover those costs.",
+      "When an effect waives the cost of installing ice, the Corp no longer has to trash existing ice to afford it.",
+      "When the Runner pays to break a subroutine, abilities triggered by that payment now resolve first. If that changes which subroutines can be broken, the Runner may need to choose again.",
+      "With manual payments, you now choose which credits to spend even if you decide early to keep a companion at turn end."
+    ]
   }
 ]

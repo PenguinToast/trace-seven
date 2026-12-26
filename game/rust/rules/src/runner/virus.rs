@@ -168,6 +168,7 @@ impl Game {
 pub(crate) enum Then {
     Draw { cost: u8, requested: u8 },
     Done,
+    // Older saves of copied breaks only bound their row limit.
     Break(trace7_cards::ice::BreakLimit),
     Ability(run::PaidInteraction),
     TrashAccess(Uid),
@@ -359,6 +360,11 @@ impl Payment {
             return Err(INVALID);
         }
         if self.batch.as_ref().is_some_and(|batch| !batch.available(g)) {
+            // A queued activation underneath the fee reactions must not
+            // run without paying this counter or with an unsigned target.
+            if matches!(self.then, Then::Done) {
+                return Err(INVALID);
+            }
             return finish(g);
         }
         let purpose = match self.then {

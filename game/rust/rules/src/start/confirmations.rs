@@ -125,6 +125,59 @@ fn a_conditional_credit_offer_can_be_declined_before_the_credit_pools_match() {
 }
 
 #[test]
+fn early_upkeep_only_reserves_payment_after_both_passes() {
+    let mut g = table();
+    g.phase = Phase::End;
+    g.manual_windows = [true, false];
+    g.manual_funding[Runner as usize] = true;
+    g.runner.credits = 1;
+    let upkeep = install(&mut g, "fencer_fueno");
+    g.piece_mut(upkeep).unwrap().credits = 3;
+    let bank = install(&mut g, "net_mercur");
+    g.piece_mut(bank).unwrap().credits = 1;
+    let balances = |g: &Game| (g.runner.credits, g.piece(bank).unwrap().credits);
+
+    let mut ordinary = g.clone();
+    ordinary.apply(Continue).unwrap();
+    ordinary.apply(Continue).unwrap();
+    assert_eq!(ordinary.prompt.unwrap().source, upkeep);
+    ordinary.apply(Answer(true)).unwrap();
+    assert_eq!(ordinary.actions(), [Action::Funding(1), Action::Funding(0)]);
+
+    for keep in [false, true] {
+        let mut early = g.clone();
+        early.apply(Answer(keep)).unwrap();
+        assert_eq!(early.side, Corp);
+        assert!(early.funding.is_none());
+        assert_eq!(balances(&early), (1, 1));
+        assert!(view(&early, Corp, &early.actions())["earlyChoice"].is_null());
+        let mut early = restore(&early);
+        early.apply(Continue).unwrap();
+        assert!(early.answer_committed());
+        assert_eq!(balances(&early), (1, 1));
+        if !keep {
+            assert!(early.funding.is_none());
+            assert!(early.runner.discard.iter().any(|p| p.uid == upkeep));
+            continue;
+        }
+        assert_eq!(early.actions(), ordinary.actions());
+        assert_eq!(
+            serde_json::to_vec(&early.payment_v1()).unwrap(),
+            serde_json::to_vec(&ordinary.payment_v1()).unwrap()
+        );
+        assert!(view(&early, Corp, &[])["funding"].is_null());
+        for spend in [0, 1] {
+            let mut paid = restore(&early);
+            paid.apply(Action::Funding(spend)).unwrap();
+            assert_eq!(balances(&paid), (spend, 1 - spend));
+            assert!(paid.rig.iter().any(|p| p.uid == upkeep));
+            assert!(paid.funding.is_none());
+            assert_eq!(paid.active, Corp);
+        }
+    }
+}
+
+#[test]
 fn an_earlier_turn_end_draw_can_enable_the_equal_hand_offer() {
     let mut g = table();
     g.phase = Phase::End;

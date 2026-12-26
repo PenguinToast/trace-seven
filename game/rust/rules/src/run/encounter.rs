@@ -494,7 +494,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             current(g)?.open(Fire);
         }
         (AvoidTag, Encounter(Choice::Pay(n))) => {
-            crate::pay::pay_receipt(g, n, crate::PaymentReason::AvoidTag)?;
+            crate::pay::demand_for(g, n, crate::PaymentReason::AvoidTag)?;
             current(g)?.open(Fire);
         }
         (LeaveIce, Action::Answer(false)) => current(g)?.open(Fire),

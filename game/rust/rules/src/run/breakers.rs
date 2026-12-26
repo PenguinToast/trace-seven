@@ -96,6 +96,14 @@ pub(super) struct Selection {
 }
 
 impl Selection {
+    pub(super) fn requires_more(&self, g: &Game, offered: usize) -> bool {
+        self.exact
+            && offered < self.left
+            && g.interface_rows(self.source, self.end_only)
+                .nth(offered)
+                .is_some()
+    }
+
     pub(super) fn receipts(&self) -> impl Iterator<Item = crate::Receipt> + '_ {
         self.payment
             .iter()
@@ -1311,6 +1319,19 @@ impl Game {
         }
         Err("Invalid grip break payment")
     }
+
+    /// The pending payment is still identifiable to older readers until
+    /// the private choice is committed. Bind the effect to this encounter
+    /// before the selected card's trash reactions can displace it.
+    pub(crate) fn commit_grip_break(&mut self, source: Uid) -> Result<()> {
+        self.validate_grip_break(source)?;
+        let selection = PaidInteraction::selection(self, BreakLimit::Fixed(1), false)?;
+        let Some(crate::effects::Task::PaidActivation(paid)) = self.queue.last_mut() else {
+            return Err("Missing grip break payment");
+        };
+        paid.effect = PaidEffect::Encounter(selection);
+        Ok(())
+    }
 }
 
 impl PaidActivation {
@@ -1338,6 +1359,7 @@ impl PaidActivation {
 
     pub(crate) fn resume(self, g: &mut Game) -> Result<()> {
         let uid = self.source;
+        let mut plan = self.plan;
         match self.effect {
             PaidEffect::Pump(amount, receipt) => {
                 measure_boost(g, uid, amount, receipt, |g| increase(g, uid, amount));
@@ -1354,42 +1376,47 @@ impl PaidActivation {
             PaidEffect::BreakFee(fee) => {
                 // A payment reaction can move the ice or end the run. The
                 // base cost stands even if the fee can no longer be paid.
-                if !fee.valid(g, self.plan.as_ref()) || crate::pay::ability(g, uid) < fee.cost {
+                if !fee.valid(g, plan.as_ref()) || crate::pay::ability(g, uid) < fee.cost {
                     return Ok(());
                 }
                 crate::pay::break_fee(g, fee)?;
             }
             PaidEffect::Encounter(paid) => {
-                if !paid.is_current(g) || self.plan.as_ref().is_some_and(|plan| !plan.available(g))
-                {
+                if !paid.is_current(g) {
                     return Ok(());
+                }
+                if let Instruction::Select(count) | Instruction::BoundSelection { count, .. } =
+                    paid.instruction
+                {
+                    plan = plan.and_then(|p| p.paid_rows(g, count));
                 }
                 paid.resolve(g, uid)?;
             }
             PaidEffect::GripBreak => {
-                // A trash reaction can end the encounter or remove the
-                // requested row. The cost stands without a replacement.
-                if !g.grip_break_available(uid)
-                    || self.plan.as_ref().is_some_and(|plan| !plan.available(g))
-                {
+                // Saves made during a trash reaction before the paid
+                // instruction was bound separately from the grip prompt.
+                if !g.grip_break_available(uid) {
                     return Ok(());
                 }
-                select(g, uid, BreakLimit::Fixed(1))?;
+                let count = BreakLimit::Fixed(1);
+                plan = plan.and_then(|p| p.paid_rows(g, count));
+                select(g, uid, count)?;
             }
             PaidEffect::Break { count, alternate } => {
                 if g.run
                     .as_ref()
                     .and_then(|r| r.ice)
+                    .filter(|&ice| plan.as_ref().is_none_or(|p| p.targets(ice)))
                     .and_then(|ice| g.interaction_target(ice))
                     .is_none()
-                    || self.plan.as_ref().is_some_and(|plan| !plan.available(g))
                 {
                     return Ok(());
                 }
+                plan = plan.and_then(|p| p.paid_rows(g, count));
                 printed_break(g, uid, count, alternate, None)?;
             }
         }
-        if let Some(plan) = self.plan {
+        if let Some(plan) = plan {
             plan.resume_paid(g)?;
         }
         Ok(())
@@ -1748,7 +1775,13 @@ fn select_rows(g: &mut Game, source: Uid, count: usize, exact: bool) -> Result<(
         .iter_mut()
         .enumerate()
         .filter(|(_, s)| limits.eligible(s));
-    let (i, first) = choices.next().ok_or("No live subroutine")?;
+    // A payment reaction can remove the final eligible row before the
+    // Runner gets a choice. Keep the debit and return to the encounter.
+    let Some((i, first)) = choices.next() else {
+        return Ok(());
+    };
+    // Exact purchases must use all paid rows if possible. A signed plan
+    // has already checked each target, but an open choice can have fewer.
     if choices.next().is_none() {
         break_row(first, source, no_end);
         let printed = usize::from(!first.granted);
@@ -1845,11 +1878,7 @@ fn select_row(g: &mut Game, index: Option<usize>) -> Result<()> {
     after_activation(g, selection.source, indices, printed)
 }
 
-pub(super) fn pay_interface(
-    g: &mut Game,
-    uid: Uid,
-    payment: BreakPayment,
-) -> Result<Option<crate::EventRef>> {
+fn pay_interface(g: &mut Game, uid: Uid, payment: BreakPayment) -> Result<Option<crate::EventRef>> {
     match payment {
         BreakPayment::Credits => Ok(None),
         BreakPayment::Power(n) => g.spend_power_for(uid, n, None),
@@ -1883,8 +1912,6 @@ fn printed_break(
     alternate: bool,
     charge: Option<i16>,
 ) -> Result<()> {
-    let run = active(g)?;
-    let ice = run.ice.ok_or("Missing ice")?;
     let printed = if alternate {
         None
     } else {
@@ -1895,7 +1922,7 @@ fn printed_break(
         )
     };
     let exact = matches!(count, BreakLimit::Fixed(2..)) && printed.is_some_and(|b| b.fixed_batch);
-    let selection = PaidInteraction::new(run, ice, Instruction::BoundSelection { count, exact });
+    let selection = PaidInteraction::selection(g, count, exact)?;
     let depth = g.queue.len();
     if let Some(cost) = charge {
         pay_break(g, uid, cost)?;
@@ -1905,15 +1932,7 @@ fn printed_break(
         if b.trash_after_run {
             current(g)?.defer_trash(uid, uid, None);
         }
-        if let BreakPayment::Virus(n) = b.payment {
-            return crate::runner::virus::spend(
-                g,
-                uid,
-                n,
-                crate::runner::virus::Then::Ability(selection),
-            );
-        }
-        pay_interface(g, uid, b.payment)?;
+        return selection.finish_interface(g, depth, uid, b.payment);
     }
     selection.finish(g, depth, uid)
 }
@@ -1933,6 +1952,8 @@ pub(super) fn per_row(
     else {
         return Err("Missing variable break");
     };
+    let selection = PaidInteraction::selection(g, BreakLimit::Fixed(count), true)?;
+    let depth = g.queue.len();
     pay_break(g, uid, cost)?;
     match extra {
         AdditionalCost::Power(_) => g.spend_power(uid, 1)?,
@@ -1946,7 +1967,7 @@ pub(super) fn per_row(
             copy.faceup = false;
         }
     }
-    select_rows(g, uid, count, true)
+    selection.finish(g, depth, uid)
 }
 
 pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
@@ -2027,9 +2048,11 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         }
         (EncounterIce, Encounter(Choice::CreditBreak(cost))) => {
             let (uid, _) = ice(g)?;
+            let selection = PaidInteraction::selection(g, BreakLimit::Fixed(1), false)?;
+            let depth = g.queue.len();
             crate::pay::demand_for(g, cost, crate::PaymentReason::Break)?;
             g.queue.paid_break(uid, cost.unsigned_abs());
-            select(g, uid, BreakLimit::Fixed(1))?;
+            selection.finish(g, depth, uid)?;
         }
         (EncounterIce, Action::Ability { uid, index }) => ability(g, uid, index)?,
         (Break, Encounter(Choice::Sub(index))) => select_row(g, Some(index))?,
@@ -2406,6 +2429,48 @@ impl PaidInteraction {
             encounter: run.active_encounter(),
             instruction,
         }
+    }
+
+    pub(super) fn selection(g: &Game, count: BreakLimit, exact: bool) -> Result<Self> {
+        let run = active(g)?;
+        Ok(Self::new(
+            run,
+            run.ice.ok_or("Missing ice")?,
+            Instruction::BoundSelection { count, exact },
+        ))
+    }
+
+    pub(super) fn enqueue(self, g: &mut Game, source: Uid, plan: Option<super::Batch>) {
+        g.queue.push(crate::effects::Task::PaidActivation(Box::new(
+            PaidActivation {
+                source,
+                effect: PaidEffect::Encounter(self),
+                plan,
+            },
+        )));
+    }
+
+    /// The recipient pays the interface cost even when another card grants
+    /// the ability. A virus source choice can pause above a fee's reactions.
+    pub(super) fn finish_interface(
+        self,
+        g: &mut Game,
+        depth: usize,
+        uid: Uid,
+        payment: BreakPayment,
+    ) -> Result<()> {
+        if let BreakPayment::Virus(n) = payment {
+            use crate::runner::virus::{Then, spend};
+            if g.cost_settled(depth) {
+                return spend(g, uid, n, Then::Ability(self));
+            }
+            // The original debit already queued observers. Park the
+            // selection below them, even if the counter is paid immediately.
+            spend(g, uid, n, Then::Done)?;
+        } else {
+            pay_interface(g, uid, payment)?;
+        }
+        self.finish(g, depth, uid)
     }
 
     fn bind(

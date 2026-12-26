@@ -79,7 +79,7 @@ fn leave(g: &Game, p: &Piece) -> AccessResult {
         return left();
     }
     let q = g.steal_quote(p);
-    if g.runner_trash_blocked(p) || g.cannot_steal(p, &q.taxes) {
+    if g.runner_trash_blocked(p) || q.restricted {
         return AccessResult::Blocked(vec![g.access_restriction(p)]);
     }
     if q.payable(g) {
@@ -116,7 +116,24 @@ fn leave(g: &Game, p: &Piece) -> AccessResult {
     AccessResult::Blocked(reasons)
 }
 
-pub(super) fn remember(g: &mut Game, uid: Uid, choice: Choice, waived: bool) -> Result<()> {
+/// Both waived and purchased steals pass their actual charge. Do not
+/// requote the agenda for the log or disclose standalone accesses.
+pub(super) fn stolen(g: &mut Game, agenda: crate::Source, paid: i16) {
+    if let Some(run) = g
+        .run
+        .as_mut()
+        .filter(|r| !r.single_access && r.access == Some(agenda.uid))
+    {
+        run.prior_access = Some(Box::new(PriorAccess {
+            id: agenda.print,
+            index: run.index,
+            result: AccessResult::Stolen,
+            paid,
+        }));
+    }
+}
+
+pub(super) fn remember(g: &mut Game, uid: Uid, choice: Choice) -> Result<()> {
     use AccessResult::*;
     // Set-aside and standalone accesses are not steps of the active breach.
     let Some(r) = g
@@ -130,7 +147,6 @@ pub(super) fn remember(g: &mut Game, uid: Uid, choice: Choice, waived: bool) -> 
     let tool = |uid| g.piece(uid).map(|p| p.id).ok_or("Missing access tool");
     let (result, paid) = match choice {
         Choice::Leave => (leave(g, p), 0),
-        Choice::Steal => (Stolen, if waived { 0 } else { g.steal_quote(p).fee }),
         Choice::HostAccess { uid, cost } => (Hosted(tool(uid)?), cost),
         Choice::Trash(cost) => (Trashed(None), cost),
         Choice::TrashWithStealth { uid, cost } => (Trashed(Some(tool(uid)?)), cost),

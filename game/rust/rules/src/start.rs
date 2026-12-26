@@ -321,11 +321,9 @@ impl Game {
             && question.current(self)
             && same_offers(&answer.options, self.actions())
         {
-            if runner {
-                crate::runner::resolve(self, &answer.selection)?;
-            } else {
-                self.respond(answer.selection)?;
-            }
+            // The early reply only passed priority. Now that the real menu
+            // matches, give it the same funding path as a direct answer.
+            self.advance(answer.selection)?;
             self.queue.answer_committed = true;
         } else if same_source {
             let mut stale = answer;

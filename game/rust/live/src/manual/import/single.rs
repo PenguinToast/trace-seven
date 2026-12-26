@@ -205,6 +205,18 @@ struct Parent<'a> {
     playback: &'a Value,
 }
 
+/// Historical moves can carry the signed selection instead of the fixed
+/// charge after a waiver. Never substitute any other amount. A split
+/// without an allocation has no charge to put on a new recording.
+pub(super) fn install_credits(g: &Game, uid: u32, selected: i16, played: &Value) -> i16 {
+    if played["credits"] == selected {
+        return selected;
+    }
+    g.piece(uid)
+        .and_then(|p| g.install_charge(p, selected))
+        .unwrap_or(selected)
+}
+
 impl Parent<'_> {
     fn matches(&self, kind: &str, a: &Action, o: &Offer) -> bool {
         let Self {
@@ -226,7 +238,7 @@ impl Parent<'_> {
             }
             "install" => match a {
                 // A direct play carries its quote before replacements.
-                Action::Install { cost, .. } => i64::from(*cost),
+                Action::Install { uid, cost, .. } => i64::from(install_credits(g, *uid, *cost, p)),
                 _ => g
                     .server_install(a)
                     .map(|(_, _, n)| i64::from(n))

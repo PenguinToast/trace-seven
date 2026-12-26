@@ -1811,7 +1811,11 @@ impl Game {
                         cost,
                         quote,
                     } => {
-                        crate::pay::corp::Bill::QuotedRez(source, quote).pay(self, cost)?;
+                        // The forfeit stands even if its reactions removed
+                        // the unrezzed copy before the credit payment.
+                        if self.pending_rez_target(source) {
+                            crate::pay::corp::Bill::QuotedRez(source, quote).pay(self, cost)?;
+                        }
                     }
                     Task::RevealPaid {
                         source,

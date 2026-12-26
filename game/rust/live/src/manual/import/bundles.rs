@@ -291,7 +291,7 @@ fn replacement_plan(g: &Game, action: &Action, played: &Value) -> Option<(Vec<St
     } else {
         cost
     };
-    Some((removed, price))
+    Some((removed, single::install_credits(g, uid, price, played)))
 }
 
 /// Before 4ad9ef2bd TS wrote the original server quote even when the Corp
@@ -925,6 +925,67 @@ mod tests {
 
     fn candidates(game: &ManualMatch, played: &Value) -> Result<Option<Vec<ManualMatch>>, Error> {
         decode(game, played, Review::default())
+    }
+
+    #[test]
+    fn a_waived_install_replays_its_old_selection_or_its_zero_charge() {
+        use trace7_rules::{
+            Effect, Server,
+            Side::Corp,
+            cards::{CorpEffect, Orders, Origin},
+            id,
+        };
+        let mut game = starter("waived-install");
+        let g = &mut game.game;
+        g.side = Corp;
+        g.active = Corp;
+        g.phase = Phase::Action;
+        g.corp.clicks = 2;
+        g.corp.credits = 0;
+        let mut operation = g.corp.hand.pop().unwrap();
+        operation.id = id("priority_construction").unwrap();
+        let source = operation.uid;
+        g.corp.resolving.push(operation);
+        g.corp.hand[0].id = id("ice_wall").unwrap();
+        let incoming = g.corp.hand[0].uid;
+        let mut remote = Server::new("remote1".into());
+        for _ in 0..2 {
+            let mut old = g.corp.deck.pop().unwrap();
+            old.id = id("palisade").unwrap();
+            remote.ice.push(old);
+        }
+        let guard = json!({"id":"palisade","uid":g.handle(&remote.ice[0])});
+        g.servers.push(remote);
+        g.next_remote = 2;
+        g.ask(
+            Corp,
+            Corp,
+            source,
+            Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::Hand))),
+        )
+        .unwrap();
+        game.menu = g.apply_and_offer(Action::Select(incoming)).unwrap();
+        game.revision = g.generation;
+        let mut played = json!({"actor":"corp","kind":"install","server":"remote1",
+            "card":{"id":"ice_wall","uid":g.uid(incoming)}});
+        for (removed, legacy) in [(false, 2), (true, 1)] {
+            if removed {
+                played["removed"] = json!([guard]);
+            }
+            for price in [0, legacy, 3] {
+                played["credits"] = price.into();
+                let paths = candidates(&game, &played).unwrap().unwrap();
+                if price == 3 {
+                    assert!(paths.is_empty());
+                    continue;
+                }
+                let kept = paths.iter().find(|m| m.game.replacement.is_none()).unwrap();
+                let row = &kept.game.server("remote1").unwrap().ice;
+                assert_eq!(row.len(), if removed { 2 } else { 3 });
+                assert_eq!(row.last().unwrap().uid, incoming);
+                assert_eq!(kept.game.corp.credits, 0);
+            }
+        }
     }
 
     #[test]

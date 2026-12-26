@@ -123,7 +123,6 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
     // A resolving effect already picked the card. Sign just its destination
     // and quote the cost as part of that choice, without another play.
     let by = g.install_destination(p);
-    let split = g.split_install(by);
     let mut row = if let Some(site) = destination
         && ((g.phase == Phase::Run && g.run.as_ref().is_some_and(|r| r.installing == Some(p.uid)))
             || by.is_some())
@@ -138,8 +137,8 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
         }
         let mut row = site_name(site).action("choice");
         row["pickPurpose"] = "install".into();
-        if !split {
-            row["installCost"] = cost.into();
+        if let Some(charge) = g.install_charge(p, cost) {
+            row["installCost"] = charge.into();
         }
         row
     } else {

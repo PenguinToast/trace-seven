@@ -128,21 +128,44 @@ pub(crate) fn covers_grip_cost(g: &Game, incoming: Option<Uid>, required: u8) ->
         || source(g).is_some() && eligible_sacrifices(g, incoming, required).next().is_some()
 }
 
-pub(crate) fn funding(g: &Game, p: &Piece) -> i16 {
-    let Some((_, amount)) = source(g) else {
-        return 0;
-    };
-    // Only the discount is capped. Income from the sacrificed card may
-    // still fund the additional payment.
-    let reduction = if p.id.card().kind == crate::Kind::Event {
-        amount.min(install::price(g, p).base)
-    } else {
-        amount
-    };
-    candidates(g, p)
-        .map(|(_, funds)| reduction.saturating_add(funds))
-        .max()
-        .unwrap_or(0)
+/// A preview can count a possible sacrifice. Only actual credits can
+/// pay a mandatory fee. A prior activation competes for those credits
+/// even when the ordinary price has already fallen to zero.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Funding {
+    pub reduction: i16,
+    pub credit_change: i16,
+}
+
+impl Funding {
+    pub(super) fn preview(g: &Game, p: &Piece, discount: i16, reserved: i16) -> Self {
+        let mut funding = Self {
+            reduction: discount,
+            credit_change: -reserved,
+        };
+        if let Some((_, amount)) = source(g)
+            && let Some(income) = candidates(g, p).map(|(_, funds)| funds).max()
+        {
+            funding.reduction = funding.reduction.saturating_add(amount);
+            if income > 0 && pay::pool_available(g) {
+                funding.credit_change = funding.credit_change.saturating_add(income);
+            }
+        }
+        funding
+    }
+
+    pub(super) fn covers(self, price: &install::Price, credits: i16) -> bool {
+        price.discounted(self.reduction) <= credits.saturating_add(self.credit_change)
+    }
+}
+
+/// Direct and granted plays advertise the undiscounted choice. The
+/// actual payment is quoted after any optional grip cost has resolved.
+pub(crate) fn event_offer(g: &Game, p: &Piece) -> Option<i16> {
+    let price = install::price(g, p);
+    Funding::preview(g, p, 0, 0)
+        .covers(&price, pay::event(g, p.id))
+        .then(|| price.discounted(0))
 }
 
 /// Even when no credits can be discounted, the Runner may sacrifice a
@@ -194,7 +217,7 @@ fn offer(g: &mut Game, incoming: Incoming, destination: Destination) -> Result<(
         return complete(g, incoming, destination, None);
     };
     let optional = match destination {
-        Destination::Install | Destination::Virus => install::can_pay(g, piece, 0),
+        Destination::Install | Destination::Virus => install::can_pay(g, piece, Funding::default()),
         Destination::Event { .. } => {
             enough_cards(g, piece) && install::cost(g, piece) <= pay::event(g, piece.id)
         }
@@ -235,7 +258,7 @@ fn install_offer(g: &mut Game, incoming: Incoming, deferred: bool) -> Result<()>
     let payment = Payment {
         source,
         amount,
-        optional: install::can_pay(g, incoming.piece(g).ok_or(INVALID)?, 0),
+        optional: install::can_pay(g, incoming.piece(g).ok_or(INVALID)?, Funding::default()),
         incoming,
         destination: Destination::Virus,
         resume: (g.phase, g.side),
@@ -479,7 +502,8 @@ fn complete(
     let amount = reduction.map_or(0, |r| r.amount);
     if matches!(destination, Destination::Install | Destination::Virus) {
         g.runner_state.install_discount = g.runner_state.install_discount.saturating_add(amount);
-        if amount == 0 || install::can_pay(g, incoming.piece(g).ok_or(INVALID)?, 0) {
+        if amount == 0 || install::can_pay(g, incoming.piece(g).ok_or(INVALID)?, Funding::default())
+        {
             return install_offer(g, incoming, true);
         }
         g.runner_state.install_discount = 0;

@@ -38,12 +38,7 @@ impl BreakFee {
         count: BreakLimit,
         exact: bool,
     ) -> Result<()> {
-        let run = active(g)?;
-        let after = PaidInteraction::new(
-            run,
-            run.ice.ok_or("Missing ice")?,
-            Instruction::BoundSelection { count, exact },
-        );
+        let after = PaidInteraction::selection(g, count, exact)?;
         let cost = g.run_breaker_tax();
         let depth = g.queue.len();
         if cost == total {

@@ -228,13 +228,8 @@ impl Game {
                 .is_none();
         let steal = if known && agenda && !run.locked {
             let q = self.steal_quote(p);
-            q.fee == 0
-                && q.clicks == 0
-                && q.net == 0
-                && q.taxes.grip == 0
-                && q.card_cost.is_none()
-                && !q.missing_target
-                && !self.cannot_steal(p, &q.taxes)
+            !q.may_decline()
+                && q.payable(self)
                 && !self.matches_trigger(p, Event::Stolen)
                 && !self.matches_trigger(&self.corp.identity, Event::Stolen)
                 && !self

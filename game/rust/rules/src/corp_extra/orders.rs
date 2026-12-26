@@ -1766,7 +1766,7 @@ pub(super) fn apply(
             return g.play_operation(uid);
         }
         (TrashGripToBreak, Some(Select(uid))) => {
-            g.validate_grip_break(source)?;
+            g.commit_grip_break(source)?;
             g.trash_as_cost(uid)?;
         }
         (LeaseInward(uid), None) => crate::run::lease_inward(g, source, uid)?,

@@ -100,17 +100,11 @@ impl Game {
                 out.push(Action::Play { uid: p.uid, cost });
             }
         }
-        if !self.advance_blocked {
-            out.extend(
-                self.corp_targets()
-                    .filter(|p| {
-                        self.advanceable(p)
-                            && self.can_advance_now(p)
-                            && (credits >= 1 || self.advance_funds(p.uid) >= 1)
-                    })
-                    .map(|p| Action::Advance(p.uid)),
-            );
-        }
+        out.extend(
+            self.advance_targets()
+                .filter(|p| credits >= 1 || self.advance_funds(p.uid) >= 1)
+                .map(|p| Action::Advance(p.uid)),
+        );
         if self.is_tagged() {
             let (minimum, full) = self.resource_trash_prices();
             for p in &self.rig {
@@ -198,6 +192,13 @@ impl Game {
             || !self.rig.iter().any(|other| {
                 other.uid != p.uid && other.faceup && other.id.card().kind == Kind::Resource
             })
+    }
+
+    /// The click has already been spent at a funding prompt. Only the
+    /// installed copy and permission to advance it still need checking.
+    pub(crate) fn advance_targets(&self) -> impl Iterator<Item = &Piece> {
+        self.corp_targets()
+            .filter(|p| !self.advance_blocked && self.advanceable(p) && self.can_advance_now(p))
     }
 
     /// Restrictions on the basic advance action don't block counter placement.

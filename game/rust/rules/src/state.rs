@@ -964,6 +964,10 @@ impl Game {
     }
 
     pub(crate) fn piece_outside_payment(&self, uid: Uid) -> Option<&Piece> {
+        self.copies_outside_payment(uid).next()
+    }
+
+    pub(crate) fn copies_outside_payment(&self, uid: Uid) -> impl Iterator<Item = &Piece> {
         self.installed()
             .chain(self.run.as_ref().and_then(|r| r.temporary_ice()))
             .chain(self.corp.pieces())
@@ -975,7 +979,7 @@ impl Game {
                     .and_then(runner::Pending::incoming),
             )
             .chain(self.waiting_installs())
-            .find(|p| p.uid == uid)
+            .filter(move |p| p.uid == uid)
     }
     pub fn piece_mut(&mut self, uid: Uid) -> Option<&mut Piece> {
         self.rig

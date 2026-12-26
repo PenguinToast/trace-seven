@@ -276,7 +276,7 @@ impl Board<'_> {
         };
         if p.id.card().kind == Kind::Agenda {
             let q = g.steal_quote(p);
-            if g.runner_trash_blocked(p) || g.cannot_steal(p, &q.taxes) {
+            if g.runner_trash_blocked(p) || q.restricted {
                 return explain(v);
             }
             let count = q.taxes.grip;
@@ -2090,7 +2090,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 }
                 if p.id.card().kind == Kind::Agenda {
                     let q = g.steal_quote(p);
-                    if r.locked || g.cannot_steal(p, &q.taxes) {
+                    if r.locked || q.restricted {
                         row["pickVerbMessage"] = msg("Access · can’t steal").fields;
                     } else if q.taxes.net == 0 && q.taxes.clicks == 0 {
                         let hint = match (q.fee, q.printed_price()) {

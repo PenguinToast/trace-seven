@@ -352,8 +352,7 @@ impl Game {
         }
         let credits = match side {
             Side::Corp => player.credits,
-            Side::Runner if branch.ability_payment() => pay::ability(self, uid),
-            Side::Runner => pay::ordinary(self),
+            Side::Runner => pay::RunnerCharge::branch(uid, branch).funds(self),
         };
         price.affordable(player.clicks.into(), credits.into())
     }
@@ -516,21 +515,11 @@ impl Resolution<'_> {
         }
         match side {
             Side::Corp => self.game.pay(side, price.credits)?,
-            Side::Runner if branch.ability_payment() => {
-                pay::ability_pay(self.game, self.source, price.credits)?
-            }
-            Side::Runner if self.owner == Side::Corp => match branch.payment {
-                trace7_cards::behavior::Payment::AvoidDamage { kind, amount } => {
-                    let reason = crate::PaymentReason::AvoidDamage {
-                        kind,
-                        amount,
-                        clicks: price.clicks,
-                    };
-                    pay::pay_receipt(self.game, price.credits, reason)?;
-                }
-                _ => pay::demand(self.game, price.credits)?,
-            },
-            Side::Runner => pay::debit(self.game, price.credits)?,
+            Side::Runner => pay::RunnerCharge::branch(self.source, branch).settle(
+                self.game,
+                self.owner,
+                price.credits,
+            )?,
         }
         self.game.spend(side, price.clicks)?;
         if let Payment::RevealAndTrashRandomHq(count) = branch.payment {

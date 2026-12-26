@@ -7,6 +7,10 @@ Paths below are relative to this directory. Server paths beginning with
 
 ## Preserve the terms through a pause
 
+The [payment and continuation inventory](PAYMENTS.md) maps each kind of
+commitment to its owner, the facts still open to change and the checks for
+adding another case.
+
 Separate what the player committed to from what the game must check again.
 The [rez calculation](rules/src/corp/rez_price.rs) keeps ordinary credits
 and additional fees separate. A discount reduces only the ordinary part.
@@ -28,12 +32,13 @@ and keep any independent exit cost if the run can no longer move. A copied
 instruction that suspends inside another encounter must return to the row
 that called it, including after reopening a save.
 
-For a [batch of breaks](rules/src/run/batch.rs), a payment or damage
-reaction can consume credits needed by a later activation. Recheck all
-remaining row identities and their combined affordability before resuming.
-If the selection no longer works, retain each completed break and return
-priority with the legal individual actions. Do not buy a smaller selection
-on the Runner's behalf.
+For a [batch of breaks](rules/src/run/batch.rs), the chosen X commits the
+cost. Any rows sent early are instructions for a shortcut. Resolve payment
+reactions before announcing targets. A stale shortcut leaves the Runner
+the same live choice as paying first. Once announced, resolve only the
+surviving targets. A future lost row or a loss of credits can stop the
+next purchase without cancelling the paid effect. Recheck all remaining
+identities and their combined affordability before buying again.
 
 ## From rules to an acting seat
 

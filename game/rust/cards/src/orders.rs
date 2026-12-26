@@ -431,24 +431,55 @@ pub enum InstallPrice {
     Split(i16),
 }
 
-impl InstallPrice {
-    /// Additional costs survive a discount or waiver of the install cost.
-    /// Only effects ignoring all costs waive the server charge.
-    pub fn fee(self, full: i16, additional: i16) -> i16 {
+/// A destination is quoted before replacements. A split must reserve the
+/// full price until the Corp decides how much of the allowance to keep for rez.
+#[derive(Debug, Clone, Copy)]
+pub enum InstallQuote {
+    Fixed(i16),
+    FreeAfterSelection(i16),
+    Split { full: i16, allowance: i16, fee: i16 },
+}
+
+impl InstallQuote {
+    /// Amount needed if the Corp keeps every card and spends as much of
+    /// the allowance as possible on installation.
+    pub fn fee(self) -> i16 {
         match self {
-            Self::Standard => full,
-            Self::Discount(n) | Self::Split(n) => (full - n).max(additional),
-            Self::WaiveCredits => additional,
-            Self::Free | Self::FreeAfterSelection => 0,
+            Self::Fixed(fee) | Self::Split { fee, .. } => fee,
+            Self::FreeAfterSelection(_) => 0,
         }
     }
 
-    pub fn quote(self, full: i16, additional: i16) -> i16 {
-        if self == Self::FreeAfterSelection {
-            full
-        } else {
-            self.fee(full, additional)
+    /// The amount on the signed destination choice.
+    pub fn selection(self) -> i16 {
+        match self {
+            Self::FreeAfterSelection(full) => full,
+            _ => self.fee(),
         }
+    }
+}
+
+impl InstallPrice {
+    /// Additional costs survive a discount or waiver of the install cost.
+    /// Only effects ignoring all costs waive the server charge.
+    pub fn quote(self, full: i16, additional: i16) -> InstallQuote {
+        let reduced = |n: i16| (full - n).max(additional);
+        match self {
+            Self::Standard => InstallQuote::Fixed(full),
+            Self::Discount(n) => InstallQuote::Fixed(reduced(n)),
+            Self::WaiveCredits => InstallQuote::Fixed(additional),
+            Self::Free => InstallQuote::Fixed(0),
+            Self::FreeAfterSelection => InstallQuote::FreeAfterSelection(full),
+            Self::Split(allowance) => InstallQuote::Split {
+                full,
+                allowance,
+                fee: reduced(allowance),
+            },
+        }
+    }
+
+    pub fn fee(self, full: i16, additional: i16) -> i16 {
+        self.quote(full, additional).fee()
     }
 }
 

@@ -20,7 +20,15 @@ pub(crate) fn responses(g: &Game, server: &str) -> Vec<Uid> {
         .collect()
 }
 
-fn matches(g: &Game, source: Uid, rule: &BoardTarget, p: &Piece) -> bool {
+/// A board selection buys an effect on this copy. Its credit cost is an
+/// ability payment even when the amount comes from a trash or rez price.
+struct Target<'g> {
+    card: &'g Piece,
+    action: Mode,
+    credits: i16,
+}
+
+fn quote<'g>(g: &Game, source: Uid, rule: &BoardTarget, p: &'g Piece) -> Option<Target<'g>> {
     let timely = match rule.timing {
         BoardTiming::Any => true,
         BoardTiming::ThisTurn(server) => {
@@ -31,47 +39,63 @@ fn matches(g: &Game, source: Uid, rule: &BoardTarget, p: &Piece) -> bool {
         }
     };
     if p.id.card().side != rule.side || !timely {
-        return false;
+        return None;
     }
     if matches!(rule.action, Mode::RehostNonAi { .. })
         && (g.piece(source).and_then(|q| q.host) == Some(p.uid) || g.is_ai(p))
     {
-        return false;
-    }
-    if matches!(rule.action, Mode::BuyTrash)
-        && !g
-            .trash_cost(p)
-            .is_some_and(|n| n <= pay::ability(g, source))
-    {
-        return false;
-    }
-    if matches!(rule.action, Mode::PayToDerezRecentIce)
-        && (!p.rezzed
-            || !g.runner_state.ice_rezzed_this_turn.contains(&p.uid)
-            || p.id.card().cost.unwrap_or(0) > pay::ability(g, source))
-    {
-        return false;
+        return None;
     }
     let visible = rule.side == Runner || p.rezzed || p.faceup;
     let remote = rule.side == Side::Corp
         && g.servers
             .iter()
             .any(|s| !run::central(&s.id) && s.ice.iter().chain(&s.root).any(|q| q.uid == p.uid));
-    (rule.filter)(BoardCard {
+    if !(rule.filter)(BoardCard {
         print: visible.then_some(p.id),
         ice: p.id.card().kind == Kind::Ice,
         remote,
         rezzed: p.rezzed,
         faceup: p.faceup,
+    }) {
+        return None;
+    }
+    let credits = match rule.action {
+        Mode::BuyTrash => g.trash_cost(p)?,
+        Mode::PayToDerezRecentIce => {
+            if !p.rezzed || !g.runner_state.ice_rezzed_this_turn.contains(&p.uid) {
+                return None;
+            }
+            p.id.card().cost.unwrap_or(0)
+        }
+        _ => 0,
+    };
+    if credits > 0 && credits > pay::ability(g, source) {
+        return None;
+    }
+    Some(Target {
+        card: p,
+        action: rule.action,
+        credits,
     })
 }
 
-fn cards(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
+fn cards(g: &Game, source: Uid) -> impl Iterator<Item = Target<'_>> {
     let rule = rule(g, source);
     g.rig
         .iter()
         .chain(g.corp_targets())
-        .filter(move |p| rule.is_some_and(|rule| matches(g, source, rule, p)))
+        .filter_map(move |p| quote(g, source, rule?, p))
+}
+
+fn selected(g: &Game, source: Uid, uid: Uid) -> Option<Target<'_>> {
+    let card = g.installed().find(|p| p.uid == uid)?;
+    quote(g, source, rule(g, source)?, card)
+}
+
+pub(super) fn payment(g: &Game, source: Uid, uid: Uid) -> Option<(Uid, i16)> {
+    let credits = selected(g, source, uid)?.credits;
+    (credits > 0).then_some((source, credits))
 }
 
 /// An authored rig can include both ordinary installs and rehosted copies.
@@ -86,7 +110,8 @@ pub(crate) fn can_attach(g: &Game, source: &Piece, host: &Piece) -> bool {
             || definition(source.id)
                 .and_then(|d| d.board_target)
                 .is_some_and(|r| {
-                    matches!(r.action, Mode::RehostNonAi { .. }) && matches(g, source.uid, r, host)
+                    matches!(r.action, Mode::RehostNonAi { .. })
+                        && quote(g, source.uid, r, host).is_some()
                 }))
 }
 
@@ -103,7 +128,7 @@ pub(super) fn start(g: &mut Game, source: Uid) -> Result<()> {
 }
 
 pub(super) fn options(g: &Game, source: Uid, out: &mut Vec<Action>) {
-    out.extend(cards(g, source).map(|p| Action::Runner(Choice::Pick(p.uid))));
+    out.extend(cards(g, source).map(|target| Action::Runner(Choice::Pick(target.card.uid))));
     if rule(g, source).is_some_and(|r| matches!(r.action, Mode::RehostNonAi { optional: true })) {
         out.push(Action::Runner(Choice::Pass));
     }
@@ -118,13 +143,14 @@ pub(super) fn apply(g: &mut Game, source: Uid, choice: &Choice) -> Result<()> {
     let Choice::Pick(uid) = *choice else {
         return Err(INVALID);
     };
-    let target = cards(g, source).find(|p| p.uid == uid).ok_or(INVALID)?;
-    let rule = rule(g, source).ok_or(INVALID)?;
-    let fee = g.trash_cost(target);
-    let target_is_event = target.id.card().kind == Kind::Event;
-    let price = target.id.card().cost.unwrap_or(0);
+    let Target {
+        card,
+        action,
+        credits,
+    } = selected(g, source, uid).ok_or(INVALID)?;
+    let printed = card.id.card();
     finish(g)?;
-    match rule.action {
+    match action {
         Mode::RehostNonAi { .. } => {
             let old = g.piece(source).and_then(|p| p.host);
             g.piece_mut(source).ok_or(INVALID)?.host = Some(uid);
@@ -139,19 +165,16 @@ pub(super) fn apply(g: &mut Game, source: Uid, choice: &Choice) -> Result<()> {
                 source,
                 trace7_cards::selection::StackChoice::Program {
                     virus: false,
-                    discount: price,
+                    discount: printed.cost.unwrap_or(0),
                 },
             )?;
         }
         Mode::PayToDerezRecentIce => {
             g.effects(Runner, source, &[Effect::DerezTarget(uid)])?;
-            if price > 0 {
-                pay::ability_pay(g, source, price)?;
-            }
         }
         Mode::TurnFaceup => {
             // Turning an installed card faceup is not a new install.
-            let targets = if target_is_event {
+            let targets = if printed.kind == Kind::Event {
                 vec![uid]
             } else {
                 super::install::conflicts(g, g.piece(uid).ok_or(INVALID)?)
@@ -180,11 +203,82 @@ pub(super) fn apply(g: &mut Game, source: Uid, choice: &Choice) -> Result<()> {
                 source,
                 &[Effect::TrashSourceAsCost, Effect::TrashChosen(uid)],
             )?;
-            let price = fee.ok_or(INVALID)?;
-            if price > 0 {
-                pay::ability_pay(g, source, price)?;
+        }
+    }
+    // The effect waits below any payment reactions on the same stack.
+    if credits > 0 {
+        pay::ability_pay(g, source, credits)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{install, restore, table};
+
+    #[test]
+    fn board_payment_rechecks_the_selected_copy_before_allocating_ability_credits() {
+        for (ability, target, cost) in [
+            ("political_operative", "pad_campaign", 3),
+            ("rubicon_switch", "ice_wall", 1),
+        ] {
+            let mut g = table();
+            g.manual_funding[Runner as usize] = true;
+            let source = install(&mut g, ability);
+            let uid = install(&mut g, target);
+            let trash = ability == "political_operative";
+            if trash {
+                g.phase = crate::Phase::Response;
+                // Pay the modified trash price, using ability credits.
+                install(&mut g, "skulljack");
+            } else {
+                // Pay the printed rez price, ignoring the temporary increase.
+                g.runner_state.ice_rezzed_this_turn.push(uid);
+                g.runner_state.extra_rez.push((uid, g.serial, 2));
+            }
+            let activate = Action::Ability {
+                uid: source,
+                index: 0,
+            };
+            let pick = Action::Runner(Choice::Pick(uid));
+            g.runner.credits = cost - 1;
+            assert!(!g.actions().contains(&activate));
+            let bank = install(&mut g, "net_mercur");
+            g.piece_mut(bank).unwrap().credits = 1;
+            let mut exact = g.clone();
+            exact.apply(activate.clone()).unwrap();
+            exact.apply(pick.clone()).unwrap();
+            assert!(exact.funding.is_none());
+            assert_eq!(exact.runner.credits, 0);
+            assert_eq!(exact.piece(bank).unwrap().credits, 0);
+
+            g.runner.credits = cost;
+            g.apply(activate).unwrap();
+            g.apply(pick).unwrap();
+            assert_eq!(g.funding.as_ref().unwrap().cost, cost);
+            assert!(crate::view::view(&g, Side::Corp, &[])["funding"].is_null());
+            let mut stale = restore(&g);
+            if trash {
+                stale.piece_mut(uid).unwrap().rezzed = false;
+            } else {
+                stale.runner_state.ice_rezzed_this_turn.clear();
+            }
+            assert!(pay::validate_commitment(&stale).is_err());
+            assert!(stale.apply(Action::Funding(1)).is_err());
+            assert_eq!(stale.runner.credits, cost);
+            assert_eq!(stale.piece(bank).unwrap().credits, 1);
+            assert!(stale.rig.iter().any(|p| p.uid == source));
+
+            for mut paid in [g.clone(), restore(&g)] {
+                paid.apply(Action::Funding(1)).unwrap();
+                assert_eq!(paid.runner.credits, 1);
+                assert_eq!(paid.piece(bank).unwrap().credits, 0);
+                assert_eq!(paid.runner.discard.iter().any(|p| p.uid == source), trash);
+                assert_eq!(paid.corp.discard.iter().any(|p| p.uid == uid), trash);
+                assert!(!paid.piece(uid).unwrap().rezzed);
+                assert!(paid.apply(Action::Funding(1)).is_err());
             }
         }
     }
-    Ok(())
 }

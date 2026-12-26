@@ -360,8 +360,8 @@ impl Batch {
         })
     }
 
-    /// A completed cost stands if its reaction invalidates a later break.
-    /// A removed target cannot authorize a new row or a smaller purchase.
+    /// Before charging, every remaining purchase must still be authorized.
+    /// A removed row cannot authorize a replacement or a smaller purchase.
     pub(crate) fn available(&self, g: &Game) -> bool {
         let Some(r) = g.run.as_ref() else {
             return false;
@@ -380,6 +380,29 @@ impl Batch {
                 printed += usize::from(!row.granted);
                 breakers::live(row) && printed <= limits.printed
             })
+    }
+
+    /// The Runner has paid for one activation, but has not yet announced
+    /// its targets. A stale shortcut leaves the normal row choice open.
+    /// Losing a later purchase alone cannot undo this one's valid choice.
+    pub(super) fn paid_rows(mut self, g: &Game, limit: BreakLimit) -> Option<Self> {
+        if self.available(g) {
+            return Some(self);
+        }
+        // Stored in reverse order, with this activation at the end.
+        let future = self
+            .rows
+            .len()
+            .saturating_sub(limit.capacity(self.rows.len()));
+        if future == 0 {
+            return None;
+        }
+        self.rows.drain(..future);
+        self.available(g).then_some(self)
+    }
+
+    pub(super) fn targets(&self, ice: Uid) -> bool {
+        self.ice == ice
     }
 
     // Recheck a suspended payment before debiting. A pump can remain a
@@ -438,9 +461,10 @@ impl Batch {
         // The paid boost stands even if a payment reaction changed
         // eligibility or the cost of the next activation.
         if let Some(pumps) = &self.pumps
-            && break_plan(g, self.source).is_none_or(|live| {
-                live.price != pumps.price || live.per != pumps.per || live.max < self.rows.len()
-            })
+            && (!self.available(g)
+                || break_plan(g, self.source).is_none_or(|live| {
+                    live.price != pumps.price || live.per != pumps.per || live.max < self.rows.len()
+                }))
         {
             return Ok(());
         }
@@ -511,6 +535,13 @@ impl Batch {
                     self.pumps = None;
                 }
             } else if r.phase == Window::Break {
+                // A new grant can turn a lone target into a mandatory
+                // pair. Never fill in an unrequested second row for it.
+                if let Some(choice) = &r.breaking
+                    && choice.requires_more(g, self.rows.len())
+                {
+                    return Ok(());
+                }
                 while active(g)?.phase == Window::Break {
                     let choice = match self.rows.pop() {
                         Some(id) => Choice::Sub(active(g)?.row_index(id).ok_or(INVALID)?),
@@ -549,11 +580,9 @@ impl Batch {
             }
             if reacts(g, self.ice) {
                 g.settle()?;
-                if !self.can_resume(g) {
-                    return Ok(());
-                }
-            } else if !self.available(g) || !g.actions().contains(&self.activation) {
-                return Err(INVALID);
+            }
+            if !self.can_resume(g) {
+                return Ok(());
             }
             g.advance(self.activation.clone())?;
         }
@@ -776,6 +805,53 @@ mod tests {
             for row in &run.subs {
                 assert_eq!(row.broken, row.id == target);
             }
+            if index == 0 {
+                assert_eq!(run.phase, Window::Break);
+                let mut paid = restore(&paid);
+                paid.apply(Action::Encounter(Choice::Sub(1))).unwrap();
+                assert_eq!(
+                    active(&paid).unwrap().subs[1].by,
+                    active(&paid).unwrap().ice
+                );
+                assert_eq!(
+                    paid.runner.discard.iter().filter(|p| p.uid == cost).count(),
+                    1
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_grip_payment_cannot_transfer_a_break_to_a_later_encounter_of_the_same_ice() {
+        for (wall, tool) in [("reboot_thicket", "stick_and_poke"), ("enigma", "faust")] {
+            let (mut g, ice, uid) = encounter(wall, tool);
+            g.runner.hand[0].id = crate::id("steelskin_scarring").unwrap();
+            let cost = g.runner.hand[0].uid;
+            let (activation, pay) = if wall == "reboot_thicket" {
+                (Choice::GripBreak, Action::Select(cost))
+            } else {
+                (
+                    Choice::Interface(uid),
+                    Action::Runner(crate::runner::Choice::Pick(cost)),
+                )
+            };
+            g.apply_break(Action::Encounter(activation), &ice, vec![0])
+                .unwrap();
+            let mut stale = restore(&g);
+            current(&mut stale).unwrap().subs[0].fired = true;
+            assert!(stale.apply(pay.clone()).is_err());
+            assert!(stale.runner.hand.iter().any(|p| p.uid == cost));
+            g.apply(pay).unwrap();
+            let mut g = restore(&g);
+            let run = current(&mut g).unwrap();
+            run.encounter_index = run.active_encounter() + 1;
+            run.encounters = run.encounter_index;
+            g.apply(Action::Runner(crate::runner::Choice::Confirm(false)))
+                .unwrap();
+            let run = active(&g).unwrap();
+            assert_eq!(run.phase, Window::EncounterIce);
+            assert!(run.subs.iter().all(breakers::live));
+            assert_eq!(g.runner.discard.iter().filter(|p| p.uid == cost).count(), 1);
         }
     }
 

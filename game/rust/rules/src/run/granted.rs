@@ -1,7 +1,7 @@
 //! A granted ability retains both physical identities. The recipient pays,
 //! activates and breaks. Only the grantor supplies the ability and price.
 //! Its identity also distinguishes identical offers after saving the game.
-use super::{Action, Choice, Game, Piece, Result, Uid, breakers, current, definition, interface};
+use super::{Action, Choice, Game, Piece, Result, Uid, breakers, definition, interface};
 use crate::pay;
 use serde::{Deserialize, Serialize};
 use trace7_cards::{
@@ -261,23 +261,10 @@ pub(super) fn activate(g: &mut Game, uid: Uid, from: Uid, grant: Grant) -> Resul
             if b.payment == BreakPayment::Credits {
                 return breakers::BreakFee::activate(g, uid, from, cost, count, b.fixed_batch);
             }
+            let selection = breakers::PaidInteraction::selection(g, count, b.fixed_batch)?;
+            let depth = g.queue.len();
             pay::ability_pay(g, uid, cost)?;
-            if let BreakPayment::Virus(n) = b.payment {
-                return crate::runner::virus::spend(
-                    g,
-                    uid,
-                    n,
-                    crate::runner::virus::Then::Break(count),
-                );
-            }
-            breakers::pay_interface(g, uid, b.payment)?;
-            breakers::select(g, uid, count)?;
-            if b.fixed_batch
-                && let Some(s) = current(g)?.breaking.as_mut()
-            {
-                s.exact = true;
-            }
-            Ok(())
+            selection.finish_interface(g, depth, uid, b.payment)
         }
         Grant::Interface => {
             let terms = g

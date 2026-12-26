@@ -307,10 +307,13 @@ impl Board<'_> {
                     o.secondary |= o.play_warning;
                 }
             }
-            Install { uid, server, .. } => {
+            Install { uid, server, cost } => {
                 o.server = server.clone();
                 if let Some(p) = g.piece(*uid) {
                     if o.pick_purpose == Some("install") {
+                        if let Some(charge) = g.install_charge(p, *cost) {
+                            o.credit_cost = charge.into();
+                        }
                         // Bind the promised counters to this destination. The
                         // selected copy and operation have distinct handles.
                         use crate::corp_extra::orders::install;

@@ -1511,6 +1511,50 @@ fn captured_firing_waits_for_trash_reactions_and_their_rez_prompt_across_restore
 }
 
 #[test]
+fn a_paid_external_trace_returns_through_the_inner_encounter_to_the_outer_run() {
+    let mut start = table();
+    let hunter = install(&mut start, "hunter");
+    let inner = install(&mut start, "bandwidth");
+    let outer = install(&mut start, "konjin");
+    start.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut start, Window::EncounterIce);
+    start.apply(Action::Bid(0)).unwrap();
+    start.apply(Action::Bid(1)).unwrap();
+    start.apply(Action::Select(inner)).unwrap();
+    assert_eq!(active(&start).unwrap().ice, Some(inner));
+    current(&mut start).unwrap().credits = 1;
+    start.manual_funding[Runner as usize] = true;
+    let pool = start.runner.credits;
+    let side = start.side;
+    fire_external(&mut start, hunter, 0).unwrap();
+    start.settle().unwrap();
+    start.apply(Action::Bid(0)).unwrap();
+    start.apply(Action::Bid(3)).unwrap();
+    assert_eq!(start.funding.as_ref().unwrap().cost, 3);
+    for mut g in [restore(&start), start] {
+        g.apply(Action::Funding(1)).unwrap();
+        let run = active(&g).unwrap();
+        assert_eq!(
+            (g.side, run.phase, run.ice),
+            (side, Window::EncounterIce, Some(inner))
+        );
+        assert!(!run.subs[0].fired);
+        assert_eq!(
+            (g.runner.tags, g.runner.credits, run.credits),
+            (0, pool - 2, 0)
+        );
+        g = restore(&g);
+        g.apply(Continue).unwrap();
+        g.apply(Continue).unwrap();
+        let run = active(&g).unwrap();
+        assert_eq!((run.ice, run.encounters, run.passed), (Some(outer), 2, 0));
+        assert_eq!((g.runner.tags, g.runner.credits), (1, pool - 2));
+        pass(&mut g, Window::Movement);
+        assert_eq!(active(&g).unwrap().passed_ice, [outer]);
+    }
+}
+
+#[test]
 fn a_separate_firing_resumes_the_same_encounter_after_the_bid() {
     let mut g = table();
     let hunter = install(&mut g, "hunter");

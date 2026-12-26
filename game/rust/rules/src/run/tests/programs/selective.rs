@@ -703,6 +703,436 @@ fn the_origin_survives_overclock_payment_and_targeting() {
     assert_eq!(broken.origin, origin);
 }
 
+#[test]
+fn a_selected_ice_credit_break_waits_for_the_payment_reaction() {
+    let (mut g, ice, _) = position("n_pot", &[], 10);
+    // Leave only three cards after Overclock. Accepting the damage ends
+    // the game before the purchased subroutine can be broken.
+    g.runner.deck.push(g.runner.hand.pop().unwrap());
+    begin(&mut g, false, true);
+    g.apply_break(Encounter(Choice::CreditBreak(3)), &g.uid(ice), vec![2])
+        .unwrap();
+    spend_overclock(&mut g, 3, 3);
+    assert!(broken(&g).is_empty() && history(&g).is_empty());
+    assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
+    let mut reopened = restore(&g);
+    reopened.begin_recording();
+    for game in [&mut g, &mut reopened] {
+        let mut lethal = game.clone();
+        lethal.apply(Action::Answer(true)).unwrap();
+        assert_eq!(lethal.reason.as_deref(), Some("flatline"));
+        assert!(broken(&lethal).is_empty() && history(&lethal).is_empty());
+        decline_damage(game);
+        assert_eq!(broken(game), [2]);
+        assert_eq!(game.runner.credits, 9);
+        assert_eq!(crate::view::recorded(game, Runner)["run"]["credits"], 2);
+        check_activations(game, "n_pot", 1);
+        assert!(
+            game.activity()
+                .events
+                .iter()
+                .any(|e| matches!(e.fact, Occurrence::Broken { paid: 3, .. }))
+        );
+    }
+}
+
+#[test]
+fn a_paid_exact_break_with_stale_intent_returns_to_the_same_live_choice_as_manual_play() {
+    let (mut g, ice, rig) = position("enigma", &["utae", "stick_and_poke"], 10);
+    begin(&mut g, false, true);
+    let source = rig[0];
+    current(&mut g)
+        .unwrap()
+        .breaks
+        .strengthen(source, 2)
+        .unwrap();
+    assert!(active(&g).unwrap().subs[0].granted);
+    let buy = Encounter(Choice::PerRow {
+        uid: source,
+        index: 0,
+        cost: 2,
+        count: 2,
+    });
+    let pay = |mut branch: Game, planned| {
+        if planned {
+            branch
+                .apply_break(buy.clone(), &branch.uid(ice), vec![0, 2])
+                .unwrap();
+        } else {
+            branch.apply(buy.clone()).unwrap();
+        }
+        spend_overclock(&mut branch, 2, 1);
+        assert!(broken(&branch).is_empty() && history(&branch).is_empty());
+        branch
+    };
+    let mut unchanged = pay(g.clone(), true);
+    decline_damage(&mut unchanged);
+    assert_eq!(history(&unchanged), [("utae", vec![0, 2], 1, false)]);
+    for smart in [false, true] {
+        g.manual_windows = [!smart; 2];
+        for planned in [false, true] {
+            let mut branch = restore(&pay(g.clone(), planned));
+            // Remove A while paying to break two rows. Neither B nor C
+            // has been announced. The player chooses the first live row.
+            current(&mut branch).unwrap().grants.clear();
+            crate::run::encounter::refresh_rows(&mut branch).unwrap();
+            decline_damage(&mut branch);
+            assert_eq!(
+                branch.actions(),
+                [Encounter(Choice::Sub(0)), Encounter(Choice::Sub(1))]
+            );
+            assert!(broken(&branch).is_empty());
+            let mut branch = restore(&branch);
+            branch.begin_recording();
+            branch.apply(Encounter(Choice::Sub(1))).unwrap();
+            assert_eq!(branch.runner.credits, 8);
+            assert_eq!(crate::view::recorded(&branch, Runner)["run"]["credits"], 4);
+            assert_eq!(active(&branch).unwrap().activated, [source]);
+            assert!(!branch.actions().contains(&buy));
+            assert_eq!(broken(&branch), [0, 1]);
+            check_activations(&branch, "utae", 1);
+            assert!(
+                branch
+                    .activity()
+                    .events
+                    .iter()
+                    .any(|e| matches!(e.fact, Occurrence::Broken { paid: 2, .. }))
+            );
+        }
+    }
+}
+
+#[test]
+fn a_new_mandatory_second_target_is_never_added_to_a_lone_shortcut() {
+    let (mut g, ice, rig) = position("viktor_1_0", &["savant"], 10);
+    begin(&mut g, false, true);
+    current(&mut g).unwrap().subs[0].fired = true;
+    let pair = Encounter(Choice::Break {
+        uid: rig[0],
+        cost: 2,
+        count: BreakLimit::Fixed(2),
+    });
+    g.apply_break(pair, &g.uid(ice), vec![1]).unwrap();
+    spend_overclock(&mut g, 2, 1);
+    let mut g = restore(&g);
+    install(&mut g, "warden_fatuma");
+    crate::run::encounter::refresh_rows(&mut g).unwrap();
+    decline_damage(&mut g);
+    assert_eq!(
+        g.actions(),
+        [Encounter(Choice::Sub(0)), Encounter(Choice::Sub(2))]
+    );
+    assert!(broken(&g).is_empty());
+    let mut g = restore(&g);
+    g.apply(Encounter(Choice::Sub(2))).unwrap();
+    assert_eq!(broken(&g), [0, 2]);
+    assert_eq!(g.runner.credits, 8);
+}
+
+#[test]
+fn a_legacy_paid_break_with_stale_intent_neither_rebuys_nor_replaces_a_row() {
+    let (mut g, ice, rig) = position("endless_eula", &["corroder"], 10);
+    begin(&mut g, false, true);
+    g.apply_break(quote(&g, rig[0]), &g.uid(ice), vec![1, 4])
+        .unwrap();
+    spend_overclock(&mut g, 1, 1);
+    // Older pending saves had a paid price and a limit, before the
+    // encounter stamp was part of the deferred instruction.
+    let paid = g
+        .queue
+        .iter_mut()
+        .find_map(|task| match task {
+            crate::effects::Task::PaidActivation(paid) => Some(paid),
+            _ => None,
+        })
+        .unwrap();
+    let mut saved = serde_json::to_value(&**paid).unwrap();
+    saved["effect"] = serde_json::json!({"Break": {"count": {"Fixed": 1}, "alternate": false}});
+    **paid = serde_json::from_value(saved).unwrap();
+    let mut g = restore(&g);
+    current(&mut g).unwrap().subs[1].fired = true;
+    decline_damage(&mut g);
+    assert_eq!(active(&g).unwrap().phase, Window::Break);
+    assert!(broken(&g).is_empty());
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Encounter(Choice::Sub(5))).unwrap();
+    assert_eq!(broken(&g), [5]);
+    assert!(g.funding.is_none());
+    assert_eq!(g.runner.credits, 9);
+    assert_eq!(crate::view::recorded(&g, Runner)["run"]["credits"], 4);
+}
+
+#[test]
+fn after_announcement_only_the_surviving_target_is_broken() {
+    let (mut g, ice, rig) = position("viktor_1_0", &["utae", "stick_and_poke"], 10);
+    install(&mut g, "tyrs_hand");
+    begin(&mut g, false, false);
+    let uid = rig[0];
+    current(&mut g).unwrap().breaks.strengthen(uid, 3).unwrap();
+    let buy = Encounter(Choice::PerRow {
+        uid,
+        index: 0,
+        cost: 2,
+        count: 2,
+    });
+    for planned in [false, true] {
+        let mut branch = restore(&g);
+        branch.begin_recording();
+        if planned {
+            branch
+                .apply_break(buy.clone(), &branch.uid(ice), vec![0, 2])
+                .unwrap();
+        } else {
+            branch.apply(buy.clone()).unwrap();
+            branch.apply(Encounter(Choice::Sub(0))).unwrap();
+            branch.apply(Encounter(Choice::Sub(2))).unwrap();
+        }
+        // Tyr's Hand sees the actual announcement of A and C. Removing
+        // A now cannot substitute B, even though B moves into A's slot.
+        assert!(branch.breaking_card(0).is_some() && branch.breaking_card(2).is_some());
+        let mut branch = restore(&branch);
+        current(&mut branch).unwrap().grants.clear();
+        crate::run::encounter::refresh_rows(&mut branch).unwrap();
+        assert!(branch.breaking_card(0).is_none() && branch.breaking_card(1).is_some());
+        let mut branch = restore(&branch);
+        branch.begin_recording();
+        branch.apply(Action::Answer(false)).unwrap();
+        assert_eq!(history(&branch), [("utae", vec![1], 1, false)]);
+        assert_eq!(broken(&branch), [1]);
+        assert_eq!(branch.runner.credits, 8);
+        assert_eq!(active(&branch).unwrap().activated, [uid]);
+    }
+}
+
+#[test]
+fn a_lost_future_target_stops_unpaid_activations_but_keeps_the_current_choice() {
+    let (mut g, ice, rig) = position("endless_eula", &["corroder"], 10);
+    begin(&mut g, false, true);
+    let uid = rig[0];
+    for all in [false, true] {
+        let mut branch = restore(&g);
+        branch.begin_recording();
+        if all {
+            branch.apply(full(&branch, uid).unwrap()).unwrap();
+        } else {
+            branch
+                .apply_break(quote(&branch, uid), &branch.uid(ice), vec![1, 4])
+                .unwrap();
+        }
+        spend_overclock(&mut branch, 1, 1);
+        let debit = branch
+            .activity()
+            .events
+            .iter()
+            .find(|e| matches!(e.fact, Occurrence::Credits(t) if t.delta == -1))
+            .unwrap()
+            .origin;
+        let mut branch = restore(&branch);
+        current(&mut branch).unwrap().subs[4].fired = true;
+        branch.begin_recording();
+        decline_damage(&mut branch);
+        assert_eq!(broken(&branch), [if all { 0 } else { 1 }]);
+        assert!(branch.funding.is_none());
+        assert_eq!(branch.runner.credits, 9);
+        assert_eq!(crate::view::recorded(&branch, Runner)["run"]["credits"], 4);
+        check_activations(&branch, "corroder", 1);
+        assert!(
+            branch
+                .activity()
+                .events
+                .iter()
+                .any(|e| e.origin == debit && matches!(e.fact, Occurrence::Broken { paid: 1, .. }))
+        );
+    }
+}
+
+#[test]
+fn shackleton_damage_leaves_only_one_grip_toll_for_an_already_paid_break() {
+    let (mut g, ice, _) = position("n_pot", &[], 10);
+    let overclock = g.runner.hand[0].uid;
+    g.runner.hand.push(g.runner.deck.pop().unwrap());
+    let agenda = install(&mut g, "armored_servers");
+    let mut scored = g.take(agenda).unwrap();
+    scored.faceup = true;
+    scored.rezzed = false;
+    scored.agenda = 1;
+    g.corp.scored.push(scored);
+    begin(&mut g, false, true);
+    g.side = Corp;
+    g.apply(Action::Ability {
+        uid: agenda,
+        index: 0,
+    })
+    .unwrap();
+    g.side = Runner;
+    g.apply_break(Encounter(Choice::CreditBreak(3)), &g.uid(ice), vec![1, 2])
+        .unwrap();
+    spend_overclock(&mut g, 3, 1);
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.hand.len(), 1);
+    assert_eq!(broken(&g), [1]);
+    let mut g = restore(&g);
+    g.apply(Action::Select(g.runner.hand[0].uid)).unwrap();
+    assert!(g.runner.hand.is_empty() && g.funding.is_none());
+    assert_eq!(broken(&g), [1]);
+    assert_eq!(g.runner.credits, 7);
+    assert_eq!(g.piece(overclock).unwrap().credits, 4);
+}
+
+#[test]
+fn a_paid_count_without_selected_targets_must_use_the_remaining_live_rows() {
+    let (mut g, _, rig) = position("enigma", &["utae"], 10);
+    let overclock = g.runner.hand[0].uid;
+    begin(&mut g, false, true);
+    let uid = rig[0];
+    current(&mut g).unwrap().breaks.strengthen(uid, 2).unwrap();
+    g.apply(Encounter(Choice::PerRow {
+        uid,
+        index: 0,
+        cost: 2,
+        count: 2,
+    }))
+    .unwrap();
+    spend_overclock(&mut g, 2, 1);
+    for lost in [1, 2] {
+        let mut branch = restore(&g);
+        for row in &mut current(&mut branch).unwrap().subs[..lost] {
+            row.fired = true;
+        }
+        branch.begin_recording();
+        decline_damage(&mut branch);
+        assert_eq!(branch.runner.credits, 8);
+        assert_eq!(branch.piece(overclock).unwrap().credits, 4);
+        assert_eq!(active(&branch).unwrap().credits, 0);
+        assert_eq!(active(&branch).unwrap().activated, [uid]);
+        assert_eq!(active(&branch).unwrap().phase, Window::EncounterIce);
+        if lost == 1 {
+            assert_eq!(broken(&branch), [1]);
+            check_activations(&branch, "utae", 1);
+        } else {
+            assert!(broken(&branch).is_empty() && history(&branch).is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_copied_break_rejects_a_stale_fee_but_keeps_its_choice_after_the_fee() {
+    let (mut g, ice, rig) = position(
+        "enigma",
+        &["baba_yaga", "gordian_blade", "stick_and_poke"],
+        10,
+    );
+    install(&mut g, "midway_station_grid");
+    let (host, from) = (rig[0], rig[1]);
+    g.piece_mut(from).unwrap().host = Some(host);
+    begin(&mut g, false, true);
+    current(&mut g).unwrap().breaks.strengthen(host, 2).unwrap();
+    let activation = Encounter(Choice::Granted {
+        uid: host,
+        from,
+        grant: Grant::Break {
+            cost: 2,
+            count: BreakLimit::Fixed(1),
+        },
+    });
+    g.apply_break(activation, &g.uid(ice), vec![0]).unwrap();
+    spend_overclock(&mut g, 1, 0);
+    let mut stale = restore(&g);
+    current(&mut stale).unwrap().grants.clear();
+    crate::run::encounter::refresh_rows(&mut stale).unwrap();
+    assert!(stale.apply(Action::Funding(1)).is_err());
+    assert_eq!(stale.runner.credits, 8);
+    spend_overclock(&mut g, 1, 1);
+    let mut g = restore(&g);
+    current(&mut g).unwrap().grants.clear();
+    crate::run::encounter::refresh_rows(&mut g).unwrap();
+    decline_damage(&mut g);
+    assert_eq!(
+        g.actions(),
+        [Encounter(Choice::Sub(0)), Encounter(Choice::Sub(1))]
+    );
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Encounter(Choice::Sub(1))).unwrap();
+    assert_eq!(g.runner.credits, 8);
+    assert_eq!(crate::view::recorded(&g, Runner)["run"]["credits"], 4);
+    assert_eq!(history(&g), [("baba_yaga", vec![1], 1, false)]);
+}
+
+#[test]
+fn a_copied_counter_break_waits_for_its_fee_and_uses_the_recipients_counter() {
+    let (mut g, ice, rig) = position("enigma", &["baba_yaga", "cerberus_rex_h2"], 10);
+    install(&mut g, "midway_station_grid");
+    let (host, from) = (rig[0], rig[1]);
+    g.piece_mut(from).unwrap().host = Some(host);
+    g.piece_mut(from).unwrap().power = 2;
+    g.piece_mut(host).unwrap().power = 1;
+    begin(&mut g, false, true);
+    current(&mut g).unwrap().breaks.strengthen(host, 2).unwrap();
+    let activation = Encounter(Choice::Granted {
+        uid: host,
+        from,
+        grant: Grant::Break {
+            cost: 1,
+            count: BreakLimit::Fixed(2),
+        },
+    });
+    g.apply_break(activation, &g.uid(ice), vec![1]).unwrap();
+    spend_overclock(&mut g, 1, 1);
+    assert!(broken(&g).is_empty());
+    assert_eq!(g.piece(host).unwrap().power, 0);
+    let mut g = restore(&g);
+    g.begin_recording();
+    decline_damage(&mut g);
+    assert_eq!(g.piece(host).unwrap().power, 0);
+    assert_eq!(g.piece(from).unwrap().power, 2);
+    assert_eq!(history(&g), [("baba_yaga", vec![1], 1, false)]);
+    assert_eq!(crate::view::recorded(&g, Runner)["run"]["credits"], 4);
+}
+
+#[test]
+fn choosing_a_shared_virus_cannot_skip_the_credit_reaction() {
+    let (mut g, ice, rig) = position("rototurret", &["god_of_war", "hivemind"], 10);
+    install(&mut g, "midway_station_grid");
+    let (breaker, shared) = (rig[0], rig[1]);
+    g.piece_mut(breaker).unwrap().virus = 1;
+    g.piece_mut(shared).unwrap().virus = 1;
+    begin(&mut g, false, true);
+    let activation = Encounter(Choice::Break {
+        uid: breaker,
+        cost: 1,
+        count: BreakLimit::Fixed(1),
+    });
+    g.apply_break(activation, &g.uid(ice), vec![1]).unwrap();
+    spend_overclock(&mut g, 1, 1);
+    let mut stale = restore(&g);
+    current(&mut stale).unwrap().subs[1].fired = true;
+    assert!(stale.apply(Action::Runner(Pick(shared))).is_err());
+    assert_eq!(stale.piece(shared).unwrap().virus, 1);
+    assert!(broken(&stale).is_empty());
+    for paid in [breaker, shared] {
+        let mut branch = restore(&g);
+        branch.apply(Action::Runner(Pick(paid))).unwrap();
+        assert!(broken(&branch).is_empty());
+        let mut changed = restore(&branch);
+        current(&mut changed).unwrap().subs[1].fired = true;
+        decline_damage(&mut changed);
+        assert_eq!(broken(&changed), [0]);
+        assert_eq!(changed.piece(paid).unwrap().virus, 0);
+        let mut branch = restore(&branch);
+        branch.begin_recording();
+        decline_damage(&mut branch);
+        assert_eq!(history(&branch), [("god_of_war", vec![1], 1, false)]);
+        for uid in [breaker, shared] {
+            assert_eq!(branch.piece(uid).unwrap().virus, i16::from(uid != paid));
+        }
+        assert_eq!(crate::view::recorded(&branch, Runner)["run"]["credits"], 4);
+    }
+}
+
 /// :469 · Endurance enables Poison Vial and the last charge trashes it.
 #[test]
 fn the_first_power_break_enables_a_different_installed_tool() {

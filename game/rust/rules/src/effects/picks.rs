@@ -35,6 +35,8 @@ impl Game {
     /// Maximum additional selections for the current staged pick. A client
     /// can submit a prefix only if the prompt permits declining the rest.
     pub fn picks_remaining(&self) -> Option<usize> {
+        use cards::selection::RunnerPile;
+
         match self.prompt?.effect {
             Effect::RunInstruction(cards::selection::RunInstruction::InstallFacedown(n)) => {
                 usize::from(n)
@@ -87,14 +89,12 @@ impl Game {
                 .min(self.runner.hand.len())
                 .checked_sub(self.selected.len()),
             Effect::ToGrip(rule) => grip::remaining(self, rule),
-            Effect::RunnerPile(cards::selection::RunnerPile::Storage(step)) => {
-                let source = self.prompt?.source;
-                self.storage_choice(source, step)?.repeat?;
-                Some(self.storage_targets(source, step).count())
-            }
             Effect::Forfeit(request) if request.count() > 1 => {
                 Some(forfeit::remaining(self, request))
             }
+            // Each choice moves a card immediately. The selected IDs record
+            // progress and cannot be populated by a staged prefix.
+            Effect::RunnerPile(RunnerPile::Storage(_) | RunnerPile::RecycleTrash(_)) => None,
             Effect::RunnerPile(rule) => pile::remaining(self, rule),
             Effect::SelectRezIce(limit) | Effect::RequireRezIce(limit) => {
                 let left = usize::from(limit).checked_sub(self.selected.len())?;
@@ -209,6 +209,79 @@ mod tests {
             cost: print.card().cost.unwrap_or_default(),
         };
         (g, action)
+    }
+
+    #[test]
+    fn repeated_hosting_commits_each_card_before_the_next_question() {
+        let mut g = table();
+        let host = install(&mut g, "madani");
+        let [a, b] = ["cleaver", "unity"].map(|print| {
+            let mut p = g.runner.deck.pop().unwrap();
+            p.id = id(print).unwrap();
+            let uid = p.uid;
+            g.runner.hand.push(p);
+            uid
+        });
+        g.apply(Action::Ability {
+            uid: host,
+            index: 0,
+        })
+        .unwrap();
+        let own = view(&g, Runner, &g.actions());
+        assert_eq!(own["pickProgress"]["limit"], 2);
+        assert!(own.get("pickGroup").is_none());
+        assert!(g.apply_picks(vec![a]).is_err());
+        assert!(g.apply_picks(vec![a, b]).is_err());
+        assert!(g.runner.hand.iter().any(|p| p.uid == a));
+        assert!(g.runner.hand.iter().any(|p| p.uid == b));
+
+        g.apply(Action::Select(a)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.piece(a).unwrap().host, Some(host));
+        assert_eq!(
+            view(&g, Runner, &g.actions())["pickProgress"]["picked"][0],
+            g.uid(a)
+        );
+        assert!(view(&g, Corp, &[]).get("pickProgress").is_none());
+        assert!(g.apply_picks(vec![b]).is_err());
+        let mut stop = g.clone();
+        stop.apply(Action::Answer(false)).unwrap();
+        assert_eq!(stop.piece(a).unwrap().host, Some(host));
+        assert!(stop.runner.hand.iter().any(|p| p.uid == b));
+        g.apply(Action::Select(b)).unwrap();
+        assert_eq!(g.piece(b).unwrap().host, Some(host));
+        assert!(g.selected.is_empty());
+        assert_eq!(g.runner.clicks, 3);
+    }
+
+    #[test]
+    fn repeated_heap_returns_cannot_count_unmoved_cards_in_a_shuffle() {
+        let mut g = table();
+        let uid = install(&mut g, "the_back");
+        g.piece_mut(uid).unwrap().power = 1;
+        let [a, b] = ["clone_chip", "simulchip"].map(|print| {
+            let mut p = g.runner.deck.pop().unwrap();
+            p.id = id(print).unwrap();
+            p.faceup = true;
+            let uid = p.uid;
+            g.runner.discard.push(p);
+            uid
+        });
+        g.apply(Action::Ability { uid, index: 0 }).unwrap();
+        let cursor = g.random_index;
+        assert!(g.apply_picks(vec![a]).is_err());
+        assert!(g.apply_picks(vec![a, b]).is_err());
+        assert_eq!(g.random_index, cursor);
+        g.apply(Action::Select(a)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.runner.deck[0].uid, a);
+        assert_eq!(g.random_index, cursor);
+        g.apply(Action::Select(b)).unwrap();
+        assert!(g.runner.discard.is_empty());
+        assert!(g.random_index > cursor);
+        for uid in [a, b] {
+            assert_eq!(g.runner.deck.iter().filter(|p| p.uid == uid).count(), 1);
+        }
     }
 
     #[test]

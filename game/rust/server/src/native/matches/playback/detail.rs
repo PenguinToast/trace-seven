@@ -31,7 +31,8 @@ pub(in super::super) enum Detail {
     Install {
         card: CardRef,
         server: String,
-        credits: i16,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        credits: Option<i16>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         removed: Vec<Removal>,
     },
@@ -128,7 +129,8 @@ impl Detail {
                     })
                 })
                 .collect::<Option<Vec<_>>>()?;
-            let credits = if g.piece(uid)?.id.card().kind == trace7_live::manual::Kind::Ice {
+            let incoming = g.piece(uid)?;
+            let selected = if incoming.id.card().kind == trace7_live::manual::Kind::Ice {
                 g.ice_price_after(server, cost, removed.len())?
             } else {
                 cost
@@ -136,7 +138,7 @@ impl Detail {
             return Some(Self::Install {
                 card: card(uid)?,
                 server: server.to_owned(),
-                credits,
+                credits: g.install_charge(incoming, selected),
                 removed,
             });
         }
@@ -267,7 +269,9 @@ impl Detail {
                     let titles = join(ordered.into_iter().map(|p| json!({"key":"#{0} {1}","args":{"0":p.number,"1":printed_title(p.card.id)}})), ", ");
                     parts.push(json!({"key":"Trash {0}","args":{"0":titles}}));
                 }
-                parts.push(json!({"key":"{0}₡","args":{"0":credits}}));
+                if let Some(credits) = credits {
+                    parts.push(json!({"key":"{0}₡","args":{"0":credits}}));
+                }
                 join(parts, " · ")
             }
             Self::CounterPump {

@@ -3,6 +3,7 @@
 //! Rejecting a stale payment never partially spends a click or a credit.
 mod accounts;
 pub(crate) mod corp;
+mod quote;
 mod recovery;
 use super::{Action, Game, Result, Side::Runner, Uid, definition, run::Choice};
 use crate::runner::discount::EventPayment;
@@ -10,9 +11,11 @@ use crate::{PaymentReason, terms::same_offers};
 pub(crate) use accounts::Account;
 pub use accounts::{AccessFunding, CreditSource, Purpose, RedirectFunding, Source};
 use accounts::{accounts, suggest};
+pub(crate) use quote::RunnerCharge;
+use quote::quote;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use trace7_cards::{Cost, Effect, behavior::Decision};
+use trace7_cards::Effect;
 
 const INVALID: &str = "Invalid payment";
 
@@ -282,7 +285,7 @@ pub(crate) fn initiation_funds(g: &Game, action: &Action, cost: i16) -> i16 {
     };
     let (shared, companion) = shared_cost(g, first, Purpose::Ordinary, cost);
     let mut funds = available.saturating_sub(shared);
-    if companion && g.runner_state.companion != Some(g.serial) && g.locked_pool_event().is_none() {
+    if companion && g.runner_state.companion != Some(g.serial) && pool_available(g) {
         for p in crate::runner::active(g) {
             if p.used != Some(g.serial)
                 && definition(p.id).is_some_and(|d| {
@@ -295,6 +298,11 @@ pub(crate) fn initiation_funds(g: &Game, action: &Action, cost: i16) -> i16 {
         }
     }
     funds.max(0)
+}
+
+/// Anticipated income can only fund a purchase if the pool is spendable.
+pub(crate) fn pool_available(g: &Game) -> bool {
+    !accounts::blocked(g) && g.locked_pool_event().is_none()
 }
 
 pub fn ordinary(g: &Game) -> i16 {
@@ -503,161 +511,9 @@ pub(crate) fn install_pay(g: &mut Game, card: crate::Source, n: i16) -> Result<(
     )
 }
 
+/// Keep the original signed pair independent of how the bill is collected.
 pub(crate) fn offered_payment(g: &Game, action: &Action) -> impl Serialize + use<> {
-    price(g, action)
-}
-
-fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
-    quote(g, action, Collection::Full)
-}
-
-enum Collection {
-    Full,
-    Upfront,
-}
-
-fn quote(g: &Game, action: &Action, collection: Collection) -> Option<(Purpose, i16)> {
-    if let Action::Play { uid, .. } = *action
-        && g.side == Runner
-        && g.piece(uid)
-            .is_some_and(|p| crate::runner::discount::available(g, p).is_some())
-    {
-        return None;
-    }
-    if let Some(crate::runner::Pending::CombinedPump { source, fee, .. }) = g.runner_pending
-        && let Action::Runner(crate::runner::Choice::Amount(n)) = *action
-    {
-        return Some((Purpose::Ability(source), n.saturating_add(fee)));
-    }
-    if let Some(pending) = &g.prevention {
-        return pending
-            .price(g, action)
-            .map(|(uid, n)| (Purpose::Ability(uid), n));
-    }
-    if let Some(n) = super::run::fees::amount(g, action) {
-        return Some((Purpose::Ordinary, n));
-    }
-    if *action == Action::Answer(true)
-        && g.phase == crate::Phase::Run
-        && let Some(crate::run::Window::RootFee { price, .. }) = g.run.as_ref().map(|r| r.phase)
-    {
-        return Some((Purpose::Ordinary, price));
-    }
-    if *action == Action::RemoveTag {
-        return Some((Purpose::RemoveTag, g.remove_tag_price()));
-    }
-    if let Some((uid, n)) = super::run::stealth_cost(g, action) {
-        return Some((Purpose::Stealth(uid), n));
-    }
-    if let Some(install) = super::runner::install_quote(g, action) {
-        if matches!(collection, Collection::Upfront) && install.deferred {
-            return None;
-        }
-        let (id, n) = install.price;
-        return Some((Purpose::Install(id), n));
-    }
-    if let Some((uid, n)) =
-        super::runner::ability_price(g, action).or_else(|| super::run::bypass_price(g, action))
-    {
-        return Some((Purpose::Ability(uid), n));
-    }
-    match *action {
-        Action::Bid(_) if matches!(g.prompt.map(|p| p.effect), Some(Effect::Wager(_))) => None,
-        Action::Bid(n) if matches!(g.prompt.map(|p| p.effect), Some(Effect::Psi(_))) => {
-            Some((Purpose::Ordinary, n))
-        }
-        Action::Bid(n) => Some((Purpose::Trace, n)),
-        Action::Play { uid, cost } if g.side == Runner => {
-            let print = g.piece(uid)?.id;
-            if crate::definition(print).is_some_and(|d| d.variable_play_cost()) {
-                return None;
-            }
-            Some((event_purpose(print), cost))
-        }
-        Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(n)) if g.side == Runner => {
-            crate::corp_extra::orders::runner_payment(g, n)
-        }
-        Action::Encounter(
-            Choice::FullBreak { uid, cost, .. }
-            | Choice::Pump { uid, cost, .. }
-            | Choice::Break { uid, cost, .. }
-            | Choice::HostAccess { uid, cost }
-            | Choice::RemoveAccess { uid, cost }
-            | Choice::Alternate { uid, cost }
-            | Choice::PerRow { uid, cost, .. },
-        ) => Some((Purpose::Ability(uid), cost)),
-        Action::Encounter(Choice::Granted { uid, from, grant }) => {
-            let (cost, stealth) = grant.payment(g, uid, from)?;
-            Some((
-                if stealth {
-                    Purpose::Stealth(uid)
-                } else {
-                    Purpose::Ability(uid)
-                },
-                cost,
-            ))
-        }
-        Action::Encounter(Choice::Interface(uid)) => {
-            let price = g.manual_interface(uid, false)?;
-            if !matches!(price.cost, trace7_cards::ice::InterfaceCost::Credits(_)) {
-                return None;
-            }
-            Some((Purpose::Ability(uid), g.interface_fee(price, false)))
-        }
-        Action::Encounter(Choice::CreditBreak(cost) | Choice::Pay(cost)) => {
-            Some((Purpose::Ordinary, cost))
-        }
-        Action::Encounter(Choice::Trash(cost)) => Some((Purpose::Trash, cost)),
-        Action::Encounter(Choice::Steal) => {
-            let agenda = g.piece(g.accessed_card()?)?;
-            Some((Purpose::Ordinary, g.steal_fee(agenda)))
-        }
-        Action::Ability { uid, index } => {
-            let ability = definition(g.piece(uid)?.id)?.ability(index)?;
-            // Swaps commit their payment only after a physical target is chosen.
-            if ability.swap_target().is_some() || ability.rehost_price().is_some() {
-                return None;
-            }
-            match g.break_ability_cost(ability) {
-                Cost::Pay(cost) | Cost::TrashAndPay(cost) => Some((Purpose::Ability(uid), cost)),
-                Cost::ClickThenPay(cost) if g.side == Runner => Some((Purpose::Ability(uid), cost)),
-                Cost::ClickAndPay(cost) => Some((Purpose::Ordinary, cost)),
-                Cost::Stealth(cost) => Some((Purpose::Stealth(uid), cost)),
-                _ => None,
-            }
-        }
-        Action::Select(_) if g.side == Runner => {
-            let Effect::Inspect(trace7_cards::selection::Inspection::Save { price, .. }) =
-                g.prompt?.effect
-            else {
-                return None;
-            };
-            Some((Purpose::Ordinary, price))
-        }
-        Action::Answer(yes) => {
-            let prompt = g.prompt?;
-            if yes && let Effect::ExtraAccessForHost { cost, .. } = prompt.effect {
-                return Some((Purpose::Ability(prompt.source), cost));
-            }
-            if yes && let Effect::OfferExtraBreak(price) = prompt.effect {
-                return Some((Purpose::Ability(prompt.source), price));
-            }
-            let Effect::Resolve(event) = prompt.effect else {
-                return None;
-            };
-            let Decision::Choose(choice) = g.decision_for(prompt.source, event).ok()? else {
-                return None;
-            };
-            let branch = choice.branch(yes);
-            let purpose = if branch.ability_payment() {
-                Purpose::Ability(prompt.source)
-            } else {
-                Purpose::Ordinary
-            };
-            Some((purpose, branch.price.credits))
-        }
-        _ => None,
-    }
+    quote(g, action).map(|q| q.full())
 }
 
 /// An elected payment resumes its original command. For a mandatory
@@ -719,15 +575,35 @@ impl Pending {
 
     // Both seats present the same order and balances to the player and to
     // automation. A recommendation never bypasses validation or payment.
-    fn offer(mut self, g: &mut Game, side: crate::Side) -> Result<()> {
+    fn open(
+        g: &mut Game,
+        resume: Resume,
+        purpose: Purpose,
+        cost: i16,
+        sources: Vec<Account>,
+    ) -> Result<()> {
+        let side = resume.payer();
+        let mut pending = Box::new(Self {
+            paid_corp_bid: resume.paid_bid(g),
+            resume,
+            purpose,
+            cost,
+            sources,
+            assigned: Vec::new(),
+            batch: None,
+        });
+        if let Some(corp) = pending.paid_corp_bid {
+            crate::psi::collect_corp(g, corp)?;
+        }
+        g.side = side;
         if g.automation().funding(side, false) {
-            let advice = self.advice(g);
+            let advice = pending.advice(g);
             if g.automation().funding(side, advice.needs_consent) {
-                self.assigned = advice.split;
-                return commit(g, Box::new(self));
+                pending.assigned = advice.split;
+                return commit(g, pending);
             }
         }
-        g.funding = Some(Box::new(self));
+        g.funding = Some(pending);
         Ok(())
     }
 
@@ -1016,11 +892,10 @@ pub(crate) fn reserve(g: &mut Game, action: &Action) -> Result<bool> {
     if g.side != Runner || g.funding.is_some() {
         return Ok(false);
     }
-    let Some((purpose, cost)) = quote(g, action, Collection::Upfront) else {
+    let Some((purpose, cost)) = quote(g, action).and_then(|q| q.upfront()) else {
         return Ok(false);
     };
-    let upfront = crate::run::BreakFee::upfront(g, action).unwrap_or(cost);
-    review(g, purpose, upfront, Some(action))
+    review(g, purpose, cost, Some(action))
 }
 
 pub(crate) fn break_fee(g: &mut Game, fee: Box<crate::run::BreakFee>) -> Result<()> {
@@ -1029,45 +904,26 @@ pub(crate) fn break_fee(g: &mut Game, fee: Box<crate::run::BreakFee>) -> Result<
     let Some(sources) = split_sources(g, purpose, cost, None) else {
         return fee.pay(g);
     };
-    Pending {
-        resume: Resume::BreakFee(fee),
-        purpose,
-        cost,
-        sources,
-        assigned: Vec::new(),
-        paid_corp_bid: None,
-        batch: None,
-    }
-    .offer(g, Runner)
+    Pending::open(g, Resume::BreakFee(fee), purpose, cost, sources)
 }
 
 /// A Corp instruction makes the Runner pay without a separate action.
 pub(crate) fn mandatory(g: &mut Game, cost: i16) -> Result<()> {
-    mandatory_for(g, Purpose::Ordinary, cost)
+    mandatory_for(g, RunnerCharge::Ordinary(PaymentReason::Cost), cost)
 }
 
 pub(crate) fn ability_balance(g: &mut Game, source: Uid, cost: i16) -> Result<()> {
-    mandatory_for(g, Purpose::Ability(source), cost)
+    mandatory_for(g, RunnerCharge::Ability(source), cost)
 }
 
-fn mandatory_for(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
+fn mandatory_for(g: &mut Game, charge: RunnerCharge, cost: i16) -> Result<()> {
     if g.side != Runner || g.funding.is_some() {
         return Err(INVALID);
     }
-    if review(g, purpose, cost, None)? {
+    if review(g, charge.purpose(), cost, None)? {
         return Ok(());
     }
-    settle_mandatory(g, purpose, cost)
-}
-
-/// Both direct payments and accepted splits finish the same instruction.
-/// Only a Corp demand earns income, once for the total actually paid.
-fn settle_mandatory(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
-    match purpose {
-        Purpose::Ordinary => demand(g, cost),
-        Purpose::Ability(uid) => ability_pay(g, uid, cost),
-        _ => Err(INVALID),
-    }
+    charge.settle(g, crate::Side::Corp, cost)
 }
 
 // Selection happens before programs are trashed. The same accounts must be
@@ -1128,20 +984,11 @@ pub(crate) fn deferred_install(
     let Some(sources) = split_sources(g, purpose, cost, None) else {
         return stage.finish(g, incoming);
     };
-    let prior = std::mem::replace(&mut g.side, Runner);
-    Pending {
-        resume: match stage {
-            InstallStage::AfterDiscount => Resume::Install(Box::new(incoming), prior),
-            InstallStage::AfterReplacements => Resume::ReviewedInstall(Box::new(incoming), prior),
-        },
-        purpose,
-        cost,
-        sources,
-        assigned: Vec::new(),
-        paid_corp_bid: None,
-        batch: None,
-    }
-    .offer(g, Runner)
+    let resume = match stage {
+        InstallStage::AfterDiscount => Resume::Install(Box::new(incoming), g.side),
+        InstallStage::AfterReplacements => Resume::ReviewedInstall(Box::new(incoming), g.side),
+    };
+    Pending::open(g, resume, purpose, cost, sources)
 }
 
 /// Direct plays can already have an authorized allocation. Search grants
@@ -1155,40 +1002,45 @@ pub(crate) fn fund_event(g: &mut Game, event: EventPayment) -> Result<()> {
     let Some(sources) = split_sources(g, purpose, cost, None) else {
         return event.finish(g);
     };
-    let prior = std::mem::replace(&mut g.side, Runner);
-    Pending {
-        resume: Resume::Event(Box::new(event), prior),
+    Pending::open(
+        g,
+        Resume::Event(Box::new(event), g.side),
         purpose,
         cost,
         sources,
-        assigned: Vec::new(),
-        paid_corp_bid: None,
-        batch: None,
+    )
+}
+
+impl Resume {
+    /// Payer and caller can differ. Only the payer receives the menu.
+    fn payer(&self) -> crate::Side {
+        match self {
+            Self::Corp(..) => crate::Side::Corp,
+            Self::Action(_)
+            | Self::Debit
+            | Self::Install(..)
+            | Self::ReviewedInstall(..)
+            | Self::Event(..)
+            | Self::BreakFee(_) => Runner,
+        }
     }
-    .offer(g, Runner)
+
+    /// The Corp pays only once, when the Runner commits to a psi bid.
+    /// The same obligation identifies an already collected bid after restore.
+    fn paid_bid(&self, g: &Game) -> Option<i16> {
+        match (self, g.prompt.map(|p| p.effect)) {
+            (Self::Action(Action::Bid(_)), Some(Effect::Psi(Some(corp)))) => Some(corp),
+            _ => None,
+        }
+    }
 }
 
 fn review(g: &mut Game, purpose: Purpose, cost: i16, action: Option<&Action>) -> Result<bool> {
     let Some(sources) = split_sources(g, purpose, cost, action) else {
         return Ok(false);
     };
-    let paid_corp_bid = match (action, g.prompt.map(|p| p.effect)) {
-        (Some(Action::Bid(_)), Some(Effect::Psi(Some(corp)))) => {
-            crate::psi::collect_corp(g, corp)?;
-            Some(corp)
-        }
-        _ => None,
-    };
-    Pending {
-        paid_corp_bid,
-        resume: action.map_or(Resume::Debit, |a| Resume::Action(a.clone())),
-        purpose,
-        cost,
-        sources,
-        assigned: Vec::new(),
-        batch: None,
-    }
-    .offer(g, Runner)?;
+    let resume = action.map_or(Resume::Debit, |a| Resume::Action(a.clone()));
+    Pending::open(g, resume, purpose, cost, sources)?;
     Ok(true)
 }
 
@@ -1209,63 +1061,7 @@ fn validate_accounts(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclu
         }
         owed -= used;
     }
-    let paid = match (&pending.resume, g.prompt.map(|p| p.effect)) {
-        (Resume::Action(Action::Bid(_)), Some(Effect::Psi(Some(n)))) => Some(n),
-        _ => None,
-    };
-    if pending.paid_corp_bid != paid {
-        return Err(INVALID);
-    }
-    let live = match &pending.resume {
-        Resume::Corp(bill, _) => {
-            pending.purpose == Purpose::Ordinary && bill.valid(g, &pending.sources)
-        }
-        _ => {
-            g.side == Runner
-                && same_offers(
-                    &pending.sources,
-                    surviving_accounts(g, pending.purpose, pending.committed_action()),
-                )
-        }
-    };
-    if !live {
-        return Err(INVALID);
-    }
-    if let Resume::Action(action) = &pending.resume {
-        let (purpose, total) = price(g, action).ok_or(INVALID)?;
-        // A previously combined quote remains one authorized payment.
-        if purpose != pending.purpose
-            || (total != pending.cost
-                && crate::run::BreakFee::upfront(g, action) != Some(pending.cost))
-        {
-            return Err(INVALID);
-        }
-    }
-    if let Resume::BreakFee(fee) = &pending.resume
-        && (pending.purpose != Purpose::Ability(fee.source.uid)
-            || pending.cost != fee.cost
-            || !fee.valid(g, pending.batch.as_ref()))
-    {
-        return Err(INVALID);
-    }
-    if let Some(incoming) = pending.detached_install()
-        && (pending.purpose != Purpose::Install(incoming.id)
-            || incoming.id.card().side != Runner
-            || pending.cost != crate::runner::cost(g, incoming)
-            || !pending
-                .install_stage()
-                .is_some_and(|stage| stage.ready(g, incoming))
-            || g.piece_outside_payment(incoming.uid).is_some())
-    {
-        return Err(INVALID);
-    }
-    if let Resume::Event(payment, _) = &pending.resume
-        && (pending.purpose != event_purpose(payment.card.id)
-            || pending.cost != payment.cost
-            || payment.card.id.card().side != Runner
-            || payment.card.id.card().kind != crate::Kind::Event
-            || g.piece_outside_payment(payment.card.uid).is_some())
-    {
+    if !pending.valid_owner(g) {
         return Err(INVALID);
     }
     let bounds = pending.bounds();
@@ -1276,6 +1072,56 @@ fn validate_accounts(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclu
 }
 
 impl Pending {
+    /// Every live funding question has one caller. Recheck the facts
+    /// that caller still needs, without replaying earlier costs or picks.
+    fn valid_owner(&self, g: &Game) -> bool {
+        if g.side != self.resume.payer()
+            || self.paid_corp_bid != self.resume.paid_bid(g)
+            || self.batch.is_some()
+                && !matches!(self.resume, Resume::Action(_) | Resume::BreakFee(_))
+        {
+            return false;
+        }
+        if g.side == Runner
+            && !same_offers(
+                &self.sources,
+                surviving_accounts(g, self.purpose, self.committed_action()),
+            )
+        {
+            return false;
+        }
+        match &self.resume {
+            Resume::Action(action) => {
+                quote(g, action).is_some_and(|q| q.authorizes(self.purpose, self.cost))
+            }
+            Resume::Debit => RunnerCharge::mandatory(self.purpose).is_ok(),
+            Resume::BreakFee(fee) => {
+                self.purpose == Purpose::Ability(fee.source.uid)
+                    && self.cost == fee.cost
+                    && fee.valid(g, self.batch.as_ref())
+            }
+            Resume::Install(incoming, _) | Resume::ReviewedInstall(incoming, _) => {
+                self.purpose == Purpose::Install(incoming.id)
+                    && incoming.id.card().side == Runner
+                    && self.cost == crate::runner::cost(g, incoming)
+                    && self
+                        .install_stage()
+                        .is_some_and(|stage| stage.ready(g, incoming))
+                    && g.piece_outside_payment(incoming.uid).is_none()
+            }
+            Resume::Event(payment, _) => {
+                self.purpose == event_purpose(payment.card.id)
+                    && self.cost == payment.cost
+                    && payment.card.id.card().side == Runner
+                    && payment.card.id.card().kind == crate::Kind::Event
+                    && g.piece_outside_payment(payment.card.uid).is_none()
+            }
+            Resume::Corp(bill, _) => {
+                self.purpose == Purpose::Ordinary && bill.valid(g, self.cost, &self.sources)
+            }
+        }
+    }
+
     fn install_stage(&self) -> Option<crate::runner::InstallStage> {
         use crate::runner::InstallStage;
         match self.resume {
@@ -1342,6 +1188,9 @@ fn validate_install_split(g: &Game) -> Result<()> {
         || p.paid_corp_bid.is_some()
         || p.cost <= 0
         || p.sources.len() < 2
+        // Unlike an open split, this copy is already in waiting_installs.
+        || g.copies_outside_payment(incoming.uid).count() != 1
+        || !crate::runner::InstallStage::AfterReplacements.ready(g, incoming)
         || !p.matches_debit(
             g,
             Purpose::Install(incoming.id),
@@ -1365,18 +1214,13 @@ pub fn validate_commitment(g: &Game) -> Result<()> {
 
 fn validate_open(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclusive<i16>> {
     let bounds = validate_accounts(g, pending)?;
-    if let Resume::Action(action) = &pending.resume
-        && !g.actions().contains(action)
-    {
-        return Err(INVALID);
-    }
-    if let Some(batch) = &pending.batch
-        && !matches!(pending.resume, Resume::BreakFee(_))
-    {
-        let Resume::Action(action) = &pending.resume else {
+    if let Resume::Action(action) = &pending.resume {
+        if !g.actions().contains(action) {
             return Err(INVALID);
-        };
-        batch.validate(g, action)?;
+        }
+        if let Some(batch) = &pending.batch {
+            batch.validate(g, action)?;
+        }
     }
     Ok(bounds)
 }
@@ -1456,7 +1300,7 @@ fn commit(g: &mut Game, mut pending: Box<Pending>) -> Result<()> {
         Resume::Debit => {
             let purpose = pending.purpose;
             g.funding = Some(pending);
-            settle_mandatory(g, purpose, cost)?;
+            RunnerCharge::mandatory(purpose)?.settle(g, crate::Side::Corp, cost)?;
         }
     }
     if g.funding.is_some() {
@@ -1504,12 +1348,14 @@ struct Payment {
     receipt: Option<crate::EventRef>,
 }
 
-pub(crate) fn pay_receipt(g: &mut Game, cost: i16, reason: PaymentReason) -> Result<()> {
-    if matches!(reason, PaymentReason::Trash { .. }) {
-        charge(g, Purpose::Trash, cost, reason)
-    } else {
-        demand_for(g, cost, reason)
-    }
+pub(crate) fn access_trash(g: &mut Game, card: crate::Source, cost: i16) -> Result<()> {
+    let public = crate::run::access_visible(g, crate::Side::Corp);
+    charge(
+        g,
+        Purpose::Trash,
+        cost,
+        PaymentReason::Trash { card, public },
+    )
 }
 
 /// One price may draw on several accounts. For a standalone payment all

@@ -1,7 +1,7 @@
 //! Attachment to a program is independent of installation on ice. The
 //! target must still exist when a replacement plan and payment commit.
 use super::{Choice, INVALID, Result, finish, install, memory::requirement, modifiers};
-use super::{Pending, ask};
+use super::{Pending, ask, discount::Funding};
 use crate::{Action, Side::Runner};
 use crate::{Game, Kind, Piece, Uid, definition};
 use trace7_cards::selection::{Program, ProgramArea as Area};
@@ -341,13 +341,32 @@ pub fn destinations<'a>(
 pub fn choices<'a>(
     g: &'a Game,
     p: &'a Piece,
-    extra: i16,
+    discount: i16,
+) -> impl Iterator<Item = (&'a Piece, i16)> {
+    funded_choices(
+        g,
+        p,
+        Funding {
+            reduction: discount,
+            ..Funding::default()
+        },
+    )
+}
+
+pub(super) fn funded_choices<'a>(
+    g: &'a Game,
+    p: &'a Piece,
+    funding: Funding,
 ) -> impl Iterator<Item = (&'a Piece, i16)> {
     destinations(g, p).filter_map(move |(host, _)| {
         let mut proposed = p.clone();
         proposed.host = Some(host.uid);
-        install::affordable(g, &proposed, extra)
-            .then(|| (host, (install::cost(g, &proposed) - extra).max(0)))
+        install::affordable(g, &proposed, funding).then(|| {
+            (
+                host,
+                install::price(g, &proposed).discounted(funding.reduction),
+            )
+        })
     })
 }
 

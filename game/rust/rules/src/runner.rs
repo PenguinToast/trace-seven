@@ -1510,14 +1510,13 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         if !g.can_play_with_costs(p, g.play_clicks(p.id), false) {
             continue;
         }
-        let cost = cost(g, p);
-        if !affordable(g, p, cost) {
+        let Some(cost) = action_price(g, p) else {
             continue;
-        }
+        };
         let uid = p.uid;
         if p.id.card().kind == Kind::Event {
             out.push(Action::Play { uid, cost });
-        } else if install::eligible(g, p) {
+        } else {
             out.push(Action::Install {
                 uid,
                 server: None,
@@ -1618,20 +1617,20 @@ pub fn paid(g: &Game, out: &mut Vec<Action>) {
     run::pump_options(g, out);
 }
 
-fn affordable(g: &Game, p: &Piece, price: i16) -> bool {
-    // Installs check the actual destination against the available funds.
-    p.id.card().kind != Kind::Event
-        || price <= crate::pay::event(g, p.id).saturating_add(discount::funding(g, p))
+fn action_price(g: &Game, p: &Piece) -> Option<i16> {
+    if p.id.card().kind == Kind::Event {
+        discount::event_offer(g, p)
+    } else {
+        install::eligible(g, p).then(|| cost(g, p))
+    }
 }
 
 fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
     let p = playable_hand(g).find(|p| p.uid == uid).ok_or(INVALID)?;
     let from_heap = g.runner.discard.iter().any(|p| p.uid == uid);
-    if price != cost(g, p)
-        || !affordable(g, p, price)
+    if event != (p.id.card().kind == Kind::Event)
+        || action_price(g, p) != Some(price)
         || !g.can_play_with_costs(p, g.play_clicks(p.id), false)
-        || (event && p.id.card().kind != Kind::Event)
-        || (!event && !install::eligible(g, p))
     {
         return Err(INVALID);
     }

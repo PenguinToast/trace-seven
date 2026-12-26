@@ -330,6 +330,21 @@ impl Game {
         self.rez(source, cost)
     }
 
+    pub(crate) fn pending_rez_target(&self, source: Uid) -> bool {
+        if let Some(p) = self.corp_targets().find(|p| p.uid == source) {
+            return !p.rezzed;
+        }
+        // Older positions kept a hosted installation among holdings.
+        // A storage host alone does not make its contents installed.
+        self.hosted.iter().any(|p| {
+            p.uid == source
+                && !p.rezzed
+                && p.host
+                    .and_then(|uid| self.corp_targets().find(|h| h.uid == uid))
+                    .is_some_and(|host| self.accepts_install(host, p))
+        })
+    }
+
     pub(crate) fn finish_rez_costs(
         &mut self,
         source: Uid,
@@ -339,7 +354,7 @@ impl Game {
     ) -> Result<()> {
         // Printed payments and their reactions may have removed the
         // incoming card or emptied HQ. Never reveal an unpaid card.
-        if !self.corp_targets().any(|p| p.uid == source && !p.rezzed) {
+        if !self.pending_rez_target(source) {
             return Ok(());
         }
         if !random_trash {

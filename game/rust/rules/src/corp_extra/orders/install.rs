@@ -2,7 +2,7 @@
 //! install reactions and any follow-up rez must finish before the next pick.
 use super::*;
 use crate::run;
-use cards::orders::{Benefit, Filter, Install, Installed, RezWaiver};
+use cards::orders::{Benefit, Filter, Install, InstallQuote, Installed, RezWaiver};
 
 /// Validate saved work before re-entering the install pipeline. A chosen
 /// copy can already have left play during an intervening reaction. Its
@@ -45,7 +45,7 @@ fn sites<'a>(
     spec: &'static Install,
     p: &'a Piece,
     except_root: Option<cards::selection::Site>,
-) -> impl Iterator<Item = (std::borrow::Cow<'a, str>, i16)> + 'a {
+) -> impl Iterator<Item = (std::borrow::Cow<'a, str>, InstallQuote)> + 'a {
     use crate::corp::install::Destinations;
     let destination = if spec.remote || spec.new_remote || spec.unprotected || spec.except_attacked
     {
@@ -55,13 +55,6 @@ fn sites<'a>(
     };
     g.install_locations(p, destination)
         .filter(|(id, _)| !spec.unprotected || g.server(id).is_none_or(|s| s.ice.is_empty()))
-        .filter(move |(id, cost)| {
-            g.affordable_site(
-                p.id,
-                id,
-                spec.price.fee(*cost, g.designated_install_tax(id)),
-            )
-        })
         .filter(|(id, _)| !matches!(spec.filter, Filter::CentralIce) || run::central(id))
         .filter(|(id, _)| !spec.remote || !run::central(id))
         .filter(|(id, _)| !spec.new_remote || *id == "new")
@@ -70,6 +63,11 @@ fn sites<'a>(
                 && (p.id.card().kind == Kind::Ice
                     || except_root
                         .is_none_or(|site| cards::selection::Site::from_id(id) != Some(site)))
+        })
+        .filter_map(move |(id, full)| {
+            let quote = spec.price.quote(full, g.designated_install_tax(&id));
+            g.affordable_site(p.id, &id, quote.fee())
+                .then_some((id, quote))
         })
 }
 
@@ -84,7 +82,7 @@ pub(in crate::corp_extra) fn fixed_price(
     let spec = terms(g, source);
     sites(g, spec, piece, None)
         .find(|(id, _)| *id == server)
-        .map(|(_, cost)| spec.price.fee(cost, g.designated_install_tax(server)))
+        .map(|(_, quote)| quote.fee())
 }
 
 impl Game {
@@ -205,10 +203,7 @@ pub(crate) fn quoted_sites(
     g.piece(uid)
         .into_iter()
         .flat_map(move |p| sites(g, spec, p, except_root))
-        .map(move |(server, cost)| {
-            let cost = spec.price.quote(cost, g.designated_install_tax(&server));
-            (server.into_owned(), cost)
-        })
+        .map(|(server, quote)| (server.into_owned(), quote.selection()))
 }
 
 pub(super) fn destinations(
@@ -331,16 +326,19 @@ pub(in crate::corp_extra) fn install_at(
 ) -> Result<()> {
     let spec = terms(g, source);
     let p = g.piece(target).ok_or("Missing install target")?;
-    let (_, cost) = sites(g, spec, p, except_root)
+    let (_, quote) = sites(g, spec, p, except_root)
         .find(|(id, _)| *id == server)
         .ok_or("Invalid install destination")?;
     if spec.after.is_some() || spec.after_rez.is_some() {
         g.effects(Corp, source, &[rule(AfterInstall { target })])?;
     }
-    if let cards::orders::InstallPrice::Split(discount) = spec.price {
-        return g.install_and_rez(target, server, cost, discount);
+    if let InstallQuote::Split {
+        full, allowance, ..
+    } = quote
+    {
+        return g.install_and_rez(target, server, full, allowance);
     }
-    let fee = spec.price.fee(cost, g.designated_install_tax(&server));
+    let fee = quote.fee();
     if spec.faceup {
         g.install_faceup(target, server, fee)
     } else if spec.reveal {

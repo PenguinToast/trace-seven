@@ -51,7 +51,7 @@ impl Game {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Outer {
-    pub(super) depth: usize,
+    depth: usize,
     phase: Window,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     in_priority: bool,
@@ -99,7 +99,40 @@ pub(super) struct Outer {
     temporary: Option<Box<EncounterCopy>>,
 }
 
+/// The two existing frame stacks interleave. A fired instruction owns
+/// the return only at the encounter depth at which it fired. In a deeper
+/// encounter the saved encounter window owns it instead. The outermost
+/// off-run action is last. Derive this order, never persist a second stack.
+enum Caller<'a> {
+    Firing(&'a Firing),
+    Encounter(&'a Outer),
+    Action(&'a Interrupted),
+}
+
 impl Run {
+    fn caller(&self) -> Option<Caller<'_>> {
+        if let Some(row) = self.external.last()
+            && row.encounters == self.forced.len()
+        {
+            return Some(Caller::Firing(row));
+        }
+        self.forced
+            .last()
+            .map(Caller::Encounter)
+            .or_else(|| self.interrupted.as_ref().map(Caller::Action))
+    }
+
+    /// A child can only run effects pushed above its caller's queue.
+    pub(crate) fn waiting_on_access(&self, pending: usize) -> bool {
+        let depth = match self.caller() {
+            Some(Caller::Firing(row)) => row.depth,
+            Some(Caller::Encounter(outer)) => outer.depth,
+            Some(Caller::Action(action)) => action.pending,
+            None => return false,
+        };
+        pending <= depth
+    }
+
     /// CR 6.2.5d–e, 6.2.8c. A forced encounter or a separately fired
     /// subroutine borrows the underlying run's timing. It cannot give the
     /// Runner a new position during a breach or create a run of its own.
@@ -308,11 +341,16 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     r.spent_trash = outer.spent_trash;
     r.encounter_prevented = outer.prevented;
     r.encounter_index = outer.index;
-    if r.forced.is_empty() && r.phase == Window::Initiation && r.interrupted.is_some() {
+    return_priority(g, outer.side, outer.passed)
+}
+
+fn return_priority(g: &mut Game, side: Side, passed: bool) -> Result<()> {
+    let run = active(g)?;
+    if run.phase == Window::Initiation && matches!(run.caller(), Some(Caller::Action(_))) {
         return finish(g);
     }
-    g.passed = outer.passed;
-    g.side = outer.side;
+    g.passed = passed;
+    g.side = side;
     Ok(())
 }
 
@@ -402,7 +440,7 @@ impl Run {
 /// A row may still suspend on a bid, disclosure or another encounter.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Firing {
-    pub(super) depth: usize,
+    depth: usize,
     encounters: usize,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     in_priority: bool,
@@ -462,11 +500,7 @@ pub(crate) fn fire_captured(
 
 pub(super) fn resume_external(g: &mut Game) -> Result<bool> {
     let run = current(g)?;
-    if run
-        .external
-        .last()
-        .is_none_or(|frame| frame.encounters != run.forced.len())
-    {
+    if !matches!(run.caller(), Some(Caller::Firing(_))) {
         return Ok(false);
     }
     let frame = run.external.pop().ok_or("Missing interrupted firing")?;
@@ -476,11 +510,6 @@ pub(super) fn resume_external(g: &mut Game) -> Result<bool> {
     run.focus = frame.focus;
     run.choices = frame.choices;
     run.approach_pass = frame.approach;
-    if run.phase == Window::Initiation && run.interrupted.is_some() {
-        finish(g)?;
-    } else {
-        g.side = frame.side;
-        g.passed = frame.passed;
-    }
+    return_priority(g, frame.side, frame.passed)?;
     Ok(true)
 }

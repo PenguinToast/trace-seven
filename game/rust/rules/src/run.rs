@@ -1348,19 +1348,6 @@ impl Run {
                 | IceToll
         )
     }
-
-    pub(crate) fn waiting_on_access(&self, pending: usize) -> bool {
-        self.interrupted
-            .is_some_and(|resume| resume.pending >= pending)
-            || self
-                .forced
-                .last()
-                .is_some_and(|outer| outer.depth >= pending)
-            || self
-                .external
-                .last()
-                .is_some_and(|outer| outer.depth >= pending)
-    }
 }
 
 impl Game {

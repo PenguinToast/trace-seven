@@ -1,0 +1,87 @@
+# Payment and continuation ownership
+
+A choice authorizes a specific change to the game. The player may still
+have to choose how to pay, and paying can start another decision. Start
+with the earliest step that still needs to run. Restarting an install after
+a discard would let the player spend a second card. Freezing the entire
+position would let a program that left play pay for its replacement.
+
+The card or rule that offers the choice owns its price and any right to
+refuse. [Quote](rules/src/pay/quote.rs) separates the signed total from
+the amount due now. Most charges are immediate. A move can defer collection,
+and a copied break can have a separate fee. [Accounts](rules/src/pay/accounts.rs)
+answer which credits qualify. A reason such as avoiding damage explains a
+receipt without giving access to ability credits.
+
+While allocating credits, [Pending](rules/src/pay.rs) owns the agreed
+amount, sources, assigned prefix and one `Resume`. The payer can differ
+from the player who gets priority back. A voluntary command waits intact.
+A mandatory debit has already consumed its instruction. A detached install,
+event or break fee carries just the work left for that step. Keeping these
+cases separate excludes combinations like an event with a rez target.
+Once spent, the queue owns any remaining effect. A receipt describes the
+payment that occurred, even if the next effect becomes impossible.
+
+## Inventory and completion checks
+
+For each row, check the offer and the resulting game independently. Exercise
+just below, at and above the price where a threshold applies. Try both
+answers when a choice is optional. Compare uninterrupted play with a reload
+at each decision, including the following reply. Check the balance of each
+physical source, the number of effects, the next actor and the parent window.
+
+| Family and owner | Commitment and live checks | Expected outcome |
+| --- | --- | --- |
+| [Runner installs and plays](rules/src/runner/discount.rs) | Keep the incoming copy, destination and any paid sacrifice. Recheck space, surviving accounts, pool locks and actual income. | A two-credit reduction on a one-credit card leaves a three-credit tax intact. Two credits gained by trashing a card can help pay that tax. Refusing that income cannot spend unearned credits. |
+| [Search, storage and replacement](rules/src/runner/install.rs) | A held copy and its future host can differ. Reserve shared activation credits. Distinguish an allocated split waiting for replacement from an open funding question. | Never use the incoming card as its own sacrifice. A reviewed replacement cannot ask twice, charge a removed bank or repeat a trash. |
+| [Corp destinations](cards/src/orders.rs) and [bills](rules/src/pay/corp.rs) | Bind the selected server and the grant. Keep allowances, mandatory fees and explicit waivers distinct. Recheck selected replacements and the banks protecting this server. | A split reserves the full install before applying the chosen allowance. A fixed advance costs one. A changed bill cannot debit even its first account. |
+| [Rez](rules/src/corp/rez_price.rs) | Keep any agreed alternative and paid forfeit. Distinguish a discount, a credit waiver and ignoring all costs. | Declining an additional cost leaves the copy unrezzed and follows the reveal instruction. A prior zero-credit offer stays zero. |
+| [Card choices](rules/src/behavior.rs), [targets](rules/src/runner/targets.rs) and prevention | The branch names its payer and reason. The chosen physical target must still qualify when payment starts. | A moved target cannot transfer its cost to a replacement. Paying the Corp's demand and using a Runner ability trigger different reactions. A refusal runs only its own branch. |
+| [Trace, psi and wagers](rules/src/pay/tests/contests.rs) | A trace uses its eligible accounts. Psi remembers the Corp payment while the Runner allocates. A sealed wager has its own reveal step. | No premature reveal or duplicate Corp debit. Resume the instruction that started the contest. |
+| [Access and Archives](rules/src/run/breach.rs) | The accessed agenda owns the steal quote. Separate restrictions, voluntary costs, applied taxes and printed instructions still in effect. Recheck tools and required targets. | A free legal steal is compulsory. A payable steal with a cost can be declined. Pay taxes once, keep a waived steal at zero and record the actual amount and audience. |
+| [Run fees](rules/src/run/fees.rs) and [redirects](rules/src/run/reroute.rs) | Keep the chosen server and any independent exit cost. Resolve the live position when the player answers. | An unavailable destination cannot turn into another redirect or cancel an independent cost. Resume the interrupted row. |
+| [Encounter purchases](rules/src/run/breakers.rs) and [batches](rules/src/run/batch.rs) | Bind the run, encounter, ice and activation cost, including X. Keep any requested rows as intent until announcement. | Finish the paid activation after reactions. Lost future rows stop unpaid purchases independently. Never buy a smaller group automatically or transfer the effect to a new encounter. |
+| [Forced encounters and external rows](rules/src/run/forced.rs) | The last fired row owns the return at its encounter depth. A deeper encounter owns its own window. The outer action waits underneath both. | Return from a paid trace to the inner encounter, then restore the original rows and priority. Only passing the traversed ice advances the run. |
+| [Trigger orders and nested choices](live/tests/recovery/branches.rs) | Keep the parent event, selected copies and order. Recheck each remaining instruction's applicability before resolving it. | A stale reply leaves state unchanged. A lost subject neither repeats a paid effect nor steals another parent's return. |
+
+## Where shortcuts stop
+
+A signature authorizes a request. The ordinary action determines when a
+choice becomes binding. Under the [Comprehensive Rules](https://rules.nullsignal.games/)
+v26.03 §§9.5.7, 9.6, 1.15 and 9.8.6, an ordinary paid break resolves
+the cost checkpoint before the instruction announces targets. Suppose
+the Runner asks to break A and C with one activation. If a payment
+reaction removes A, ask for the legal targets at that point, breaking
+the required number as far as possible. If an interrupt removes A
+**after** announcement, break C alone. If C belongs to a later activation
+and only C disappears during payment, finish A and stop before buying C.
+
+Use the same [signed request path](server/src/native/matches/plan.rs)
+and ordinary steps as individual replies. Compare the action, next
+question, payment history and both seat views after saving and reopening.
+
+| Input | Boundary and check |
+| --- | --- |
+| Row first, ability first, combined boost or full break | [Break plans](../engine/breakPlan.ts) select instances. [Manual play](live/src/manual.rs) submits the plan. Each boost or break pays separately. Validate grip copies, counters and any copied fee before their respective debits. A paid activation consumes only its current intent. `ConfirmBreak` retains announced rows. |
+| Grouped picks and trigger order | [Draft picks](../ui/cards/pickDraft.ts) can batch only the [remaining simultaneous picks](rules/src/effects/picks.rs). Storage and recurring trash that resolve one at a time require fresh choices. [Scheduled triggers](rules/src/triggers/schedule.rs) recheck the occurrence before continuing an order. |
+| Pass, early answer, Smart and prepared action | [Prepared actions](server/src/native/matches/timing/preparation.rs) depend on the same private opportunity. A pass cannot answer a later question. [Start answers](rules/src/start.rs) enter the ordinary payment path only when both seats have passed. Smart remembers a permitted decline within its own plan and for the same seat, source and event. |
+| Play at a destination or start a run | [Bound targets](rules/src/terms/target.rs) follow the same source into the immediate matching choice. Stop for funding, tolls or a different question. Recheck the actual run before following a shortcut. |
+| Install and replace | [Placement](rules/src/terms/click.rs) preserves the original signed selection. Show the executable charge, including a waiver, and leave an undecided split open. [Historical imports](live/src/manual/import/single.rs) recognize the original selection or the corrected charge. Check the final receipt against the actual spend. |
+| Access, rez and steal | Check each [Archives step](server/src/native/matches/plan/archives.rs) against the current pile, question and balance. Keep a waiver distinct from an optional cost. A rez answer cannot skip an additional cost or disclose a hidden refusal. |
+| Automatic and manual funding | Apply each requested source to the next ordinary decision. Reject a stale sequence atomically. A pending split keeps its owner across intervening effects. [Playback](server/src/native/matches/playback/detail.rs) uses the recorded outcome and the viewer's disclosure. |
+
+## Persistence and disclosure
+
+Derive the quote and current caller from the existing action and frames.
+There is no second saved stack. Keep the [signed payment terms](rules/src/terms/offer/payment.rs)
+and serialized variant names stable. An older full allocation for a copied
+break still pays the agreed total once. A newer staged allocation can pay
+only its exact first charge and then the outstanding fee.
+
+Check old and new writers in both directions on equivalent positions.
+Compare the ordered offer encodings and authenticated commitments as well
+as the resulting positions. A corrected rule can change which actions exist.
+Playback reads the recorded result without asking for new authorization.
+The [native board check](../CHECKS.md#native-board-check) verifies both
+seats, observers, linked receipts, cold watch and rendering. Keep the
+audience captured at payment even if the card becomes public later.

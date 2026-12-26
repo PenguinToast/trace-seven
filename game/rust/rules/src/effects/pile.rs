@@ -88,10 +88,15 @@ fn granted_event(g: &Game, p: &Piece, free: bool) -> Option<(u8, i16)> {
     } else {
         g.play_clicks(p.id).saturating_sub(1)
     };
-    let price = if free { 0 } else { runner::cost(g, p) };
-    (g.can_play_with_costs(p, clicks, free)
-        && price <= crate::pay::event(g, p.id).saturating_add(runner::discount::funding(g, p)))
-    .then_some((clicks, price))
+    if !g.can_play_with_costs(p, clicks, free) {
+        return None;
+    }
+    let price = if free {
+        0
+    } else {
+        runner::discount::event_offer(g, p)?
+    };
+    Some((clicks, price))
 }
 
 fn play_event(g: &mut Game, uid: Uid, free: bool) -> Result<()> {

@@ -4,7 +4,7 @@ use super::{Choice, INVALID, Pending, ask, bonuses, modifiers};
 use crate::{Action, Game, Kind, Phase, Piece, PrintId, Result, Side::Runner, Uid, definition};
 use trace7_cards::Modifier;
 
-use super::{memory as pool, program_hosts as hosts};
+use super::{discount::Funding, memory as pool, program_hosts as hosts};
 
 pub fn memory_cost(g: &Game, p: &Piece) -> i16 {
     pool::cost_in(g, p, g.rig.iter())
@@ -83,9 +83,6 @@ pub(crate) fn extra_cost(g: &Game, p: &Piece) -> i16 {
         return 0;
     }
     let mut tax = named_tax(g, p.id);
-    if let Some(amount) = super::discount::virus(g, p) {
-        tax = tax.saturating_sub(amount);
-    }
     if g.runner_state.heap_install == Some(p.uid) || g.runner.discard.iter().any(|q| q.uid == p.uid)
     {
         for modifier in bonuses(g) {
@@ -140,11 +137,22 @@ fn blocked(g: &Game, p: &Piece) -> bool {
 /// Discounts apply to a card's adjusted price. An additional play cost
 /// survives even when that price has already been reduced to zero.
 pub(super) struct Price {
-    pub(super) base: i16,
+    base: i16,
     additional: i16,
 }
 
 impl Price {
+    fn for_placement(g: &Game, p: &Piece, base: i16) -> Self {
+        // A virus choice previews the cheapest ordinary price. Once
+        // answered, only an accepted reduction remains in install_discount.
+        let host = hosts::discount(g, p, |_, _| {});
+        let virus = super::discount::virus(g, p).unwrap_or(0);
+        Self {
+            base: (base - host - virus).max(0),
+            additional: extra_cost(g, p),
+        }
+    }
+
     pub(super) fn discounted(&self, amount: i16) -> i16 {
         self.base
             .saturating_sub(amount)
@@ -155,10 +163,7 @@ impl Price {
 }
 
 pub(super) fn price(g: &Game, p: &Piece) -> Price {
-    Price {
-        base: (printed_cost(g, p.id) - hosts::discount(g, p, |_, _| {})).max(0),
-        additional: extra_cost(g, p),
-    }
+    Price::for_placement(g, p, printed_cost(g, p.id))
 }
 
 pub fn cost(g: &Game, p: &Piece) -> i16 {
@@ -422,13 +427,13 @@ fn fundable(
     incoming: &Piece,
     removed: &[Uid],
     candidate: Option<Uid>,
-    extra: i16,
+    funding: Funding,
 ) -> bool {
     if incoming.id.card().kind != Kind::Program {
         return true;
     }
     pool::with_providers(g, removed, candidate, |removed, providers| {
-        fits_with_funding(g, incoming, removed, candidate, extra, providers)
+        fits_with_funding(g, incoming, removed, candidate, funding, providers)
     })
 }
 
@@ -437,7 +442,7 @@ fn fits_with_funding(
     incoming: &Piece,
     removed: &[Uid],
     candidate: Option<Uid>,
-    extra: i16,
+    funding: Funding,
     providers: &[&Piece],
 ) -> bool {
     let host = incoming
@@ -462,7 +467,8 @@ fn fits_with_funding(
         return true;
     }
     let (base, discount) = quote(g, incoming.id);
-    let mut budget = i32::from(crate::pay::install(g, incoming.id));
+    let mut budget =
+        i32::from(crate::pay::install(g, incoming.id)) + i32::from(funding.credit_change);
     let mut programs = Vec::new();
     for p in g
         .rig
@@ -484,11 +490,12 @@ fn fits_with_funding(
             programs.push((p, pool::Funding { value, credits }));
         }
     }
-    let additional = i32::from(extra_cost(g, incoming));
-    let host_discount = i32::from(hosts::discount(g, incoming, |_, _| {}));
+    // The retained programs can supply either credits or breaker
+    // discounts against this price. Only credits can meet its minimum.
+    let price = Price::for_placement(g, incoming, base);
     let shortfall = pool::Funding {
-        value: i32::from(base) - host_discount - i32::from(extra) + additional - budget,
-        credits: (additional.max(0) - i32::from(extra.min(0)) - budget).max(0),
+        value: i32::from(price.discounted(funding.reduction)) - budget,
+        credits: (i32::from(price.additional.max(0)) - budget).max(0),
     };
     available.supports(g, rig, incoming, providers, &programs, shortfall)
 }
@@ -501,9 +508,9 @@ pub fn replacement_options<'a>(
     // Replacements are chosen before anything leaves play. A child can
     // still be chosen after its host. The funding check excludes both
     // from payment and protects the incoming program's own host.
-    g.rig
-        .iter()
-        .filter(move |p| removable(p, removed) && fundable(g, incoming, removed, Some(p.uid), 0))
+    g.rig.iter().filter(move |p| {
+        removable(p, removed) && fundable(g, incoming, removed, Some(p.uid), Funding::default())
+    })
 }
 
 fn hosted(p: &Piece) -> bool {
@@ -573,8 +580,8 @@ pub(super) fn eligible_free(g: &Game, p: &Piece) -> bool {
     })
 }
 
-pub(super) fn eligible_with(g: &Game, p: &Piece, extra: i16) -> bool {
-    can_pay(g, p, extra.saturating_add(super::discount::funding(g, p)))
+pub(super) fn eligible_with(g: &Game, p: &Piece, discount: i16) -> bool {
+    can_pay(g, p, Funding::preview(g, p, discount, 0))
 }
 
 fn permitted(g: &Game, p: &Piece) -> bool {
@@ -586,16 +593,16 @@ fn permitted(g: &Game, p: &Piece) -> bool {
         && (!hosted(p) || g.ice_hosts_for(p.id).next().is_some())
 }
 
-pub(super) fn can_pay(g: &Game, p: &Piece, extra: i16) -> bool {
+pub(super) fn can_pay(g: &Game, p: &Piece, funding: Funding) -> bool {
     permitted(g, p)
-        && ((!hosts::requires_breaker(p) && affordable(g, p, extra))
-            || hosts::choices(g, p, extra).next().is_some())
+        && ((!hosts::requires_breaker(p) && affordable(g, p, funding))
+            || hosts::funded_choices(g, p, funding).next().is_some())
 }
 
-pub(super) fn affordable(g: &Game, p: &Piece, extra: i16) -> bool {
+pub(super) fn affordable(g: &Game, p: &Piece, funding: Funding) -> bool {
     !blocked(g, p)
-        && cost(g, p).saturating_sub(extra).max(extra_cost(g, p)) <= crate::pay::install(g, p.id)
-        && fundable(g, p, &[], None, extra)
+        && funding.covers(&price(g, p), crate::pay::install(g, p.id))
+        && fundable(g, p, &[], None, funding)
 }
 
 /// Recompute the actual offer after each preceding benefit. Credits
@@ -639,7 +646,7 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
             out.extend(
                 hosts::choices(g, incoming, 0).map(|(p, _)| Action::Runner(Choice::Host(p.uid))),
             );
-            if !hosts::requires_breaker(incoming) && affordable(g, incoming, 0) {
+            if !hosts::requires_breaker(incoming) && affordable(g, incoming, Funding::default()) {
                 out.push(Action::Runner(Choice::Decline));
             }
         }
@@ -1097,11 +1104,7 @@ impl Game {
         let retained = pool::retained(self, removed, None)
             .filter(|p| contributes(p))
             .count() as i16;
-        let reduction = hosts::discount(self, incoming, |_, _| {});
-        (fee - per_breaker * retained - reduction)
-            .max(0)
-            .saturating_add(extra_cost(self, incoming))
-            .max(0)
+        Price::for_placement(self, incoming, fee - per_breaker * retained).discounted(0)
     }
 }
 
@@ -1176,7 +1179,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (Pending::Host { incoming }, Choice::Decline)
             if !hosted(&incoming)
                 && !hosts::requires_breaker(&incoming)
-                && affordable(g, &incoming, 0) =>
+                && affordable(g, &incoming, Funding::default()) =>
         {
             room(g, incoming)
         }

@@ -268,11 +268,17 @@ impl Intent {
                     .as_deref()
                     .and_then(|key| g.install_host(key))
                     .map(|(p, _)| card(p.uid));
+                let mut price = price();
+                if server.is_some()
+                    && let Some(cost) = price.credits
+                {
+                    price.credits = g.install_charge(g.piece(*uid)?, cost);
+                }
                 Self::Install {
                     card: card(*uid),
                     server: server.as_ref().filter(|_| host.is_none()).cloned(),
                     host,
-                    price: price(),
+                    price,
                 }
             }
             Action::Runner(Runner::Subtype(kind)) => Self::Subtypes {

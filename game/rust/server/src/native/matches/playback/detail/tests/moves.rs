@@ -13,6 +13,76 @@ fn capture(g: &Game, side: Side, action: Action) -> Detail {
     Detail::ordinary(g, side, &selected, "choice", &json!({"key":"old caption"})).unwrap()
 }
 
+#[test]
+fn a_waived_destination_records_zero_while_a_split_waits_for_the_allocation() {
+    for split in [false, true] {
+        let corp = if split {
+            json!({"hand":["reanimation_protocol"],"discard":["ice_wall"],"credits":10})
+        } else {
+            json!({"hand":["priority_construction","ice_wall"],"credits":1})
+        };
+        let mut puzzle = json!({
+            "id":"quoted","target":{"kind":"points"},"side":"corp","clicks":3,
+            "corp":corp,
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+            "servers":[{"id":"remote1","ice":["palisade"]}]
+        });
+        puzzle["corp"]["identity"] = "the_syndicate_profit_over_principle".into();
+        puzzle["corp"]["deck"] = json!(["hedge_fund"]);
+        let mut game = ManualMatch::from_puzzle(&puzzle).unwrap();
+        game.set_manual_funding([true; 2]);
+        let destination = |a: &Action| matches!(a, Action::Install { server: Some(site), .. } if site == "remote1");
+        for _ in 0..12 {
+            let side = game.trusted_game().side;
+            let menu = game.menu(side);
+            // A basic install is also available before the operation.
+            let index = menu
+                .iter()
+                .position(|a| matches!(a, Action::Play { .. } | Action::Select(_)));
+            if index.is_none() && menu.iter().any(destination) {
+                break;
+            }
+            let index = index
+                .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+                .unwrap_or_else(|| panic!("missing install in {menu:?}"));
+            game.apply(side, game.revision(), index).unwrap();
+        }
+        for mut m in [game.clone(), restore(&game)] {
+            let g = m.trusted_game();
+            let index = m.menu(Corp).iter().position(destination).unwrap();
+            let action = &m.menu(Corp)[index];
+            let ordinary = capture(g, Corp, action.clone()).movement("corp");
+            let keep = Choice::planned(&m, Corp, index, Plan::Install(vec![])).unwrap();
+            let selected = keep.selected(action).unwrap();
+            let detail = Detail::capture(&m, &selected, || unreachable!()).unwrap();
+            let grouped = detail.movement("corp");
+            let message = playback::messages::english(&detail.message()).unwrap();
+            for movement in [&ordinary, &grouped] {
+                assert_eq!(movement["server"], "remote1");
+                if split {
+                    assert!(movement.get("credits").is_none());
+                } else {
+                    assert_eq!(movement["credits"], 0);
+                }
+            }
+            let before = g.corp.credits;
+            keep.apply(&mut m, Corp).unwrap();
+            let g = m.trusted_game();
+            assert_eq!(g.corp.credits, before);
+            if split {
+                assert!(!message.contains('₡'));
+                assert!(g.install_discount(10, 1).is_some());
+            } else {
+                assert!(message.ends_with("0₡"));
+                assert_eq!(before, 0);
+                let row = &g.server("remote1").unwrap().ice;
+                assert_eq!(row.len(), 2);
+                assert_eq!(row[1].advancement, 3);
+            }
+        }
+    }
+}
+
 // playbackMove:11
 #[test]
 fn a_hosted_corp_install_names_two_authorized_copies_without_a_server_destination() {

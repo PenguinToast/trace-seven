@@ -254,6 +254,13 @@ fn install_only_credits_leave_the_discount_for_rez_in_both_modes() {
     g.manual_windows[Corp as usize] = false;
     g.manual_funding[Corp as usize] = false;
     assert_eq!(g.funding.as_ref().unwrap().suggested(&g), [1, 0]);
+    let mut repriced = g.clone();
+    repriced.funding.as_mut().unwrap().cost = 2;
+    assert_eq!(validate_commitment(&repriced), Err(INVALID));
+    assert_eq!(repriced.apply(Action::Funding(2)), Err(INVALID));
+    assert_eq!(repriced.piece(team).unwrap().credits, 2);
+    assert_eq!(repriced.corp.credits, 5);
+    assert!(repriced.corp.hand.iter().any(|p| p.uid == uid));
     g.apply(Action::Funding(1)).unwrap();
     for result in [&g, &smart] {
         assert!(result.piece(uid).unwrap().rezzed);
@@ -707,6 +714,51 @@ fn interrupted_payment_keeps_debits_on_the_original_copies_after_a_rig_reorder()
 }
 
 #[test]
+fn a_rez_cannot_use_a_global_bank_to_pay_for_ice_that_left_play() {
+    let mut start = table();
+    start.side = Corp;
+    start.active = Corp;
+    start.corp.credits = 3;
+    start.manual_funding[Corp as usize] = true;
+    let bank = loaded(&mut start, "the_root", 3);
+    let ice = put(&mut start, "wall_of_static");
+    start.piece_mut(ice).unwrap().rezzed = false;
+    let remove = |g: &mut Game| {
+        let card = g.take(ice).unwrap();
+        g.corp.discard.push(card);
+    };
+
+    let mut split = start.clone();
+    split.rez(ice, 3).unwrap();
+    let mut valid = restore(&split);
+    valid.apply(Action::Funding(2)).unwrap();
+    assert!(valid.piece(ice).unwrap().rezzed);
+    assert_eq!(valid.piece(bank).unwrap().credits, 1);
+    assert_eq!(valid.corp.credits, 2);
+
+    remove(&mut split);
+    assert_eq!(validate_commitment(&split), Err(INVALID));
+    assert_eq!(split.apply(Action::Funding(2)), Err(INVALID));
+    assert!(!split.piece(ice).unwrap().rezzed);
+    assert_eq!(split.piece(bank).unwrap().credits, 3);
+    assert_eq!(split.corp.credits, 3);
+
+    // An earlier cost may have caused the move before funding began.
+    // Finish the interrupted instruction without opening a new bill.
+    start.queue.push(crate::effects::Task::CompleteRez {
+        source: ice,
+        cost: 2,
+        quote: Box::default(),
+    });
+    remove(&mut start);
+    start.settle().unwrap();
+    assert!(start.funding.is_none());
+    assert!(!start.piece(ice).unwrap().rezzed);
+    assert_eq!(start.piece(bank).unwrap().credits, 3);
+    assert_eq!(start.corp.credits, 3);
+}
+
+#[test]
 fn corp_advancement_debits_the_quoted_upgrade_after_a_root_reorder() {
     let mut g = table();
     g.active = Corp;
@@ -1134,6 +1186,22 @@ fn corp_advancement_can_resume_a_private_split_without_double_charging() {
         2
     );
     assert!(view::view(&g, Runner, &menu).get("funding").is_none());
+    // Both sources still cover the charge, even when the target has
+    // lost permission or the one-credit cost has been changed.
+    let reject = |mut stale: Game| {
+        assert_eq!(validate_commitment(&stale), Err(INVALID));
+        assert_eq!(stale.apply(Action::Funding(1)), Err(INVALID));
+        assert_eq!(stale.corp.clicks, 2);
+        assert_eq!(stale.corp.credits, 1);
+        assert_eq!(stale.piece(source).unwrap().credits, 2);
+        assert_eq!(stale.piece(ice).unwrap().advancement, 0);
+    };
+    let mut repriced = g.clone();
+    repriced.funding.as_mut().unwrap().cost = 2;
+    reject(repriced);
+    let mut blocked = g.clone();
+    blocked.advancement_blocked = Some(g.serial);
+    reject(blocked);
     let mut from_pool = restore(&g);
     from_pool.apply(Action::Funding(0)).unwrap();
     assert_eq!(from_pool.corp.credits, 0);

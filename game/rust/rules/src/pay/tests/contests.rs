@@ -214,6 +214,15 @@ fn inner_zero_bids_finish_before_the_interrupted_contest_after_both_splits() {
             g = restore(&g);
             assert_eq!(g.side, Corp);
             rejected(&g, |bad| bad.side = Runner);
+            rejected(&g, |bad| {
+                let Resume::Corp(bill, _) = &mut bad.funding.as_mut().unwrap().resume else {
+                    panic!("missing Corp bill")
+                };
+                let corp::Bill::Trace(_, bid) = bill.as_mut() else {
+                    panic!("missing trace")
+                };
+                bid.runner = Some(1);
+            });
             g.apply(Action::Funding(1)).unwrap();
         }
         g = restore(&g);

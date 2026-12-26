@@ -97,10 +97,12 @@ retired IDs. Resolve a saved reference with `Definition::ability`. Use the
 separate granted list for an attachment. Modes likewise have stable keys.
 A menu may change order without changing what a player agreed to buy.
 
-Subroutines have an instance ID for the encounter. Save selected instances
-before the first payment. A new grant can change their displayed positions
-and two rows can have identical instructions. Recheck the selected instances
-when resuming, retaining the captured instruction for a row already firing.
+Subroutines have an instance ID for the encounter. A new grant can change
+their displayed positions and two rows can have identical instructions.
+Keep shortcut intent by instance. Announce targets only at the instruction,
+after paying the activation and resolving payment reactions. Preserve the
+announced instances through interrupts and the captured instruction for a
+row already firing.
 
 Run-long grants belong to one installation. Moving or swapping installed
 ice preserves them. Leaving play retires its copied rows and added types,
@@ -263,10 +265,14 @@ Changing [window settings](live/src/manual.rs) refreshes affected shortcuts
 from the same position used on reconnect. It consumes no passes, answers
 or randomness. The current window retains any already committed hold.
 
-The total on a full break is a quote. [Break plans](rules/src/run/batch.rs)
+Use the [payment and continuation inventory](PAYMENTS.md) to decide which
+step owns a pause. The total on a full break is a quote.
+[Break plans](rules/src/run/batch.rs)
 apply each ordinary pump and break in turn. Each activation pays its own
 price, records its own causal events and can suspend for funding or reactions.
-On resume, verify the remaining row identities before the next debit.
+On resume, finish the paid instruction in the original encounter. If its
+shortcut has gone stale before announcement, use the ordinary target
+choice. Check the remaining group again before the next debit.
 A [reaction](cards/src/reactions.rs) may opt an inert decline into this
 one plan. Smart asks the responding seat for consent and reuses that No
 only for the same physical source and event. Hold, manual timing and an
