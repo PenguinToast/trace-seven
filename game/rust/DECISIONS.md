@@ -93,6 +93,10 @@ remaining exceptions and tests for the next conversions.
   the card, the first-access opportunity is spent. Never apply the cost to
   a later copy or cancel rewards earned by trashing the original.
   An immediate steal records the access even when it skips access triggers.
+  A paid steal uses the same complete quote for the offer and settlement.
+  Debit the approved credits before spending a click can empty the pool.
+  Keep the click reactions behind the payment continuation, including on
+  a resumed manual split.
   Selecting a card set aside from R&D keeps R&D as the access origin for
   reactions, steal costs and the Runner's affordability hints.
   If a replacement sends the Runner to another server's root, the rules

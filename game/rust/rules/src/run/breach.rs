@@ -1711,26 +1711,32 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
     }
     if choice == Choice::Steal {
         let p = g.piece(uid).ok_or("Missing agenda")?;
-        let taxes = g.steal_taxes(p);
-        if g.cannot_steal(p, &taxes) {
+        let quote = g.steal_quote(p);
+        if g.cannot_steal(p, &quote.taxes) || !quote.payable(g) {
             return Err("Cannot steal this agenda");
         }
-        let fee = taxes.fee();
+        let StealQuote { taxes, fee, .. } = quote;
         let purpose = crate::PaymentReason::Steal {
             card: p.into(),
             public: access_visible(g, Side::Corp),
         };
-        if taxes.clicks > 0 {
-            g.spend(Side::Runner, taxes.clicks)?;
-        }
         g.pay_grip_cost(taxes.grip, taxes.grip_sources)?;
         // Spending non-pool credits may interrupt the steal. Keep the
         // accessed agenda in its original zone until those reactions end.
+        let depth = g.queue.len();
         let suspended = taxes.net == 0 && fee > 0;
         if suspended {
             g.queue.push(crate::effects::Task::PayPrintedSteal(uid));
         }
         crate::pay::steal(g, fee, purpose, taxes.printed > 0, taxes.credit_sources)?;
+        if taxes.clicks > 0 {
+            // Settle the quoted split before a spent click can drain the
+            // pool. Keep queued click reactions behind the payment and
+            // its continuation, just as for a click-only steal.
+            let start = g.queue.len();
+            g.spend(Side::Runner, taxes.clicks)?;
+            g.queue.defer_effects(depth, g.queue.len() - start);
+        }
         if suspended {
             return Ok(());
         }

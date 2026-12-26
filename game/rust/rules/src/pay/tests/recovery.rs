@@ -1039,6 +1039,43 @@ fn a_reserved_install_split_survives_the_replacement_prompt_without_retargeting(
 }
 
 #[test]
+fn strongbox_and_heinlein_grid_let_the_runner_pay_for_napd_before_losing_the_pool() {
+    let mut g = table();
+    put(&mut g, "strongbox");
+    put(&mut g, "heinlein_grid");
+    for p in &mut g.corp.hand {
+        p.id = crate::id("napd_contract").unwrap();
+    }
+    g.runner.credits = 5;
+    g.bad_pub = 1;
+    g.apply(Action::Run("hq".into())).unwrap();
+    let central = Action::Encounter(Choice::Central);
+    for _ in 0..32 {
+        if g.actions().contains(&central) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    g.apply(central).unwrap();
+    let agenda = g.accessed_card().unwrap();
+    let quote = g.steal_quote(g.piece(agenda).unwrap());
+    assert_eq!((quote.fee, quote.clicks, quote.available), (4, 1, 6));
+    let steal = Action::Encounter(Choice::Steal);
+    assert!(g.actions().contains(&steal));
+
+    // Compare automatic funding with a saved split using one bad publicity credit.
+    let paid = compare_payment(g, steal, &[1, 3]);
+    let debits = payments(&paid)
+        .into_iter()
+        .map(|(_, tx)| (tx.pool, tx.delta))
+        .collect::<Vec<_>>();
+    assert_eq!(debits, [(crate::Pool::Run, -1), (crate::Pool::Credits, -3)]);
+    assert_eq!((paid.runner.clicks, paid.runner.credits), (2, 0));
+    assert_eq!(paid.runner.points, 2);
+    assert_eq!(paid.runner.scored[0].uid, agenda);
+}
+
+#[test]
 fn the_click_loss_and_its_credit_penalty_wait_for_the_last_steal_debit() {
     let mut g = table();
     let grid = put(&mut g, "heinlein_grid");
