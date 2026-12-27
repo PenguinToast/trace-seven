@@ -2580,5 +2580,12 @@
     "changes": [
       "If you trash an icebreaker while paying to boost its strength, reinstalling it no longer gives it that bonus."
     ]
+  },
+  {
+    "id": "hard-corp-defends-hq",
+    "title": "Defending HQ",
+    "changes": [
+      "During a run on HQ in Hard Skirmish, the Corp bot now uses ice that can shuffle agendas back into R&D to prevent a winning steal."
+    ]
   }
 ]

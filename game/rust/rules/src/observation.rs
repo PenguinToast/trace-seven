@@ -702,6 +702,8 @@ pub enum Interaction {
     TrashForAccess {
         extra: i64,
     },
+    /// This selection moves a card from HQ into R&D without a replacement draw.
+    ShuffleFromHq,
 }
 
 /// What choosing this option would do, independent of its button label.

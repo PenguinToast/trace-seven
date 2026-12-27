@@ -97,18 +97,9 @@ impl Seat<'_> {
             return false;
         };
         let r = &self.view.runner;
-        let diverted = run.source.and_then(definition).is_some_and(|d| {
-            d.run_notes.redirect.is_some()
-                || d.run_notes.instead.is_some()
-                || d.modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::BreachInstead { .. }))
-        });
-        let risk = if diverted || run.no_access || run.no_steal {
-            None
-        } else {
-            self.purchasable_breach(site)
-        };
+        let risk = Self::direct_theft(run)
+            .then(|| self.purchasable_breach(site))
+            .flatten();
         if loss.defense
             && !(stops && risk.is_some_and(|(hit, win)| hit > 0. && (r.clicks == 0 || win >= 1.)))
         {

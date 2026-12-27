@@ -267,7 +267,15 @@ impl Offer {
                 self.position(&g.corp.deck, uid);
                 Some("order")
             }
-            CorpEffect::Batch(batch) => g.batch_terms(batch).purpose,
+            CorpEffect::Batch(batch) => {
+                if matches!(
+                    batch,
+                    trace7_cards::orders::Batch::ShuffleHand { max: Some(_), .. }
+                ) {
+                    self.interaction = Some(Interaction::ShuffleFromHq);
+                }
+                g.batch_terms(batch).purpose
+            }
             // The grant covers the first click. The operation's
             // price and any additional clicks still apply.
             CorpEffect::SelectCards(Selection::GrantedPlay) => {

@@ -48,6 +48,13 @@ The strongest forecast attack on either central must drop from certain victory
 to a chance of missing. This exception requires a fixed HQ limit large
 enough to keep every agenda and no winning set of agendas in Archives.
 
+During a direct run on HQ, Hard Corp can use an [optional shuffle](rust/ai/src/corp/breach.rs)
+to move a winning agenda into R&D. It considers the Runner's current
+resources, steal restrictions and net points. For multiple accesses it
+combines only free steals. After each pick it checks the remaining offers
+again, leaving cover in HQ once the breach can no longer win the game.
+Recovering cards from Archives is a separate decision.
+
 When comparing routes, feed only the rows that will fire, in order, to
 [`Sequence`](rust/rules/src/observation/row.rs). An earlier tag can enable
 the next damage instruction. A broken or replaced tag cannot. A hypothetical

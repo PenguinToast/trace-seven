@@ -408,6 +408,81 @@ impl Seat<'_> {
         self.breach_risk(site, draws, payable)
     }
 
+    /// Only an ordinary breach of the attacked server threatens its agendas.
+    pub(super) fn direct_theft(run: &trace7_rules::observation::Run) -> bool {
+        !run.no_access
+            && !run.no_steal
+            && !run.source.and_then(definition).is_some_and(|d| {
+                d.run_notes.redirect.is_some()
+                    || d.run_notes.instead.is_some()
+                    || d.modifiers
+                        .iter()
+                        .any(|m| matches!(m, Modifier::BreachInstead { .. }))
+            })
+    }
+
+    /// The attack has already reached this instruction. Replaying the outer
+    /// ice would price stops the Runner has passed. Staged picks still sit
+    /// in HQ until commit, so count only the remaining offered copies.
+    pub(super) fn protect_hq_pick(&self, a: &Offer) -> Option<i64> {
+        use trace7_rules::observation::Interaction;
+        let run = self.view.run.as_ref()?;
+        if !self.shared_hard_policy()
+            || run.server != "hq"
+            || run.temporary
+            || !Self::direct_theft(run)
+        {
+            return None;
+        }
+        let site = self.server("hq");
+        let needed = self.needed() as i64;
+        let draws = self.central_access_width("hq", false).max(0) as usize;
+        let penalty = self.steal_taxes(site).points;
+        let points = |o: &Offer| {
+            if o.unselect || !matches!(o.interaction, Some(Interaction::ShuffleFromHq)) || !legal(o)
+            {
+                return None;
+            }
+            let id = o.id?;
+            let n = prize(id, false)? as i64 - penalty;
+            (n > 0).then_some((id, n))
+        };
+        let (id, value) = points(a)?;
+        if draws == 0 {
+            return None;
+        }
+        if value >= needed {
+            let (credits, clicks, cards) = self.future_steal(site, id)?;
+            let runner = &self.view.runner;
+            return (credits <= self.runner_funds(site).ordinary
+                && clicks <= runner.clicks
+                && cards <= runner.hand_size as i64)
+                .then_some(180 + value);
+        }
+        if draws == 1 || self.steal_once(false) {
+            return None;
+        }
+        // As in the breach planner, combine only free steals. Two prizes
+        // may be individually affordable using the same last credit.
+        let free = |id| {
+            self.continued_stake(site, id)
+                .is_some_and(|(cost, _)| cost == Default::default())
+        };
+        if !free(id) {
+            return None;
+        }
+        let mut prizes: Vec<_> = self
+            .view
+            .offers
+            .iter()
+            .filter_map(points)
+            .filter_map(|(id, n)| free(id).then_some(n))
+            .collect();
+        prizes.sort_unstable_by_key(|&n| std::cmp::Reverse(n));
+        // Once the remaining accesses cannot win, preserve HQ cover.
+        (prizes.into_iter().take(draws).sum::<i64>() >= needed).then_some(180 + value)
+    }
+
     /// In Archives or a remote every card in the relevant pile or root
     /// is accessible. Their agendas cannot bleed into other servers.
     pub(super) fn breach_risk(

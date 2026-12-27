@@ -411,6 +411,7 @@ impl Seat<'_> {
                 | Interaction::ThreatPurchase(_)
                 | Interaction::IcePick(_)
                 | Interaction::CommitSelection { .. }
+                | Interaction::ShuffleFromHq
                 | Interaction::Alternatives { .. }
                 | Interaction::Search { .. }
                 | Interaction::SwapOnAccess { .. }

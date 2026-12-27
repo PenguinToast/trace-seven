@@ -347,6 +347,12 @@ impl Seat<'_> {
     }
 
     pub(super) fn hand_exchange(&self, a: &Offer) -> Option<i64> {
+        if matches!(
+            a.interaction,
+            Some(trace7_rules::observation::Interaction::ShuffleFromHq)
+        ) {
+            return self.protect_hq_pick(a);
+        }
         let purpose = a.pick_purpose?;
         if !matches!(
             purpose,

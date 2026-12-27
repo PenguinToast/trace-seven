@@ -187,3 +187,74 @@ fn a_held_score_award_must_survive_the_advancement_payment() {
         assert_eq!(t.game.winner.is_some(), wins);
     }
 }
+
+#[test]
+fn an_hq_shuffle_hides_the_winning_steal_without_recovering_it_or_spending_cover() {
+    for (target, points, credits, hide) in [
+        ("hq", 4, 4, true),
+        ("hq", 4, 3, false),
+        ("rd", 4, 4, false),
+        ("hq", 2, 4, false),
+    ] {
+        let mut t = Office::standard();
+        t.live("next_sapphire", target);
+        t.live("next_bronze", "archives");
+        t.game.runner.points = points;
+        t.game.runner.credits = credits;
+        let prize = t.add("napd_contract");
+        let cover = t.add("hedge_fund");
+        discard(&mut t, "napd_contract", true);
+        let mut checked = false;
+        super::secure::run_with(&mut t, target, |t| {
+            let menu = t.observe();
+            let has_hq_pick = menu.offers.iter().any(|a| {
+                a.kind == "select" && menu.hand.iter().any(|p| a.card.as_ref() == Some(&p.uid))
+            });
+            let pick = t.step();
+            if has_hq_pick {
+                checked = true;
+                if pick.kind == "select" {
+                    assert!(!pick.unselect);
+                    assert_eq!(pick.id.unwrap().name(), "napd_contract");
+                } else {
+                    assert_eq!(t.game.corp.deck.iter().any(|p| p.uid == prize), hide);
+                    assert!(t.game.corp.hand.iter().any(|p| p.uid == cover));
+                    assert_eq!(t.game.corp.discard.len(), 1);
+                }
+            }
+        });
+        assert!(checked);
+        assert_eq!(t.game.corp.deck.iter().any(|p| p.uid == prize), hide);
+    }
+}
+
+#[test]
+fn an_hq_shuffle_counts_remaining_steals_and_only_their_net_points() {
+    for (limited, taxed, hide) in [(false, false, 1), (true, false, 0), (false, true, 0)] {
+        let mut t = Office::standard();
+        if limited {
+            t.identity("haarpsichord_studios_entertainment_unleashed");
+        }
+        if taxed {
+            t.live("the_board", "new");
+        }
+        t.live("next_sapphire", "hq");
+        t.live("next_bronze", "archives");
+        t.rig("docklands_pass");
+        t.game.runner.points = 3;
+        let prizes = [t.add("project_vitruvius"), t.add("project_vitruvius")];
+        let cover = t.add("hedge_fund");
+        super::secure::run(&mut t, "hq");
+        assert_eq!(
+            t.game
+                .corp
+                .deck
+                .iter()
+                .filter(|p| prizes.contains(&p.uid))
+                .count(),
+            hide,
+            "limited={limited} taxed={taxed}"
+        );
+        assert!(t.game.corp.hand.iter().any(|p| p.uid == cover));
+    }
+}
