@@ -200,7 +200,7 @@ fn credits(g: &Game) -> i32 {
 #[derive(PartialEq)]
 struct Boundary {
     run: Option<RunOwner>,
-    breach: usize,
+    last_opened: Option<RunOwner>,
     random: u64,
     grip: usize,
     tags: u16,
@@ -212,7 +212,7 @@ impl From<&Game> for Boundary {
     fn from(g: &Game) -> Self {
         Self {
             run: RunOwner::current(g),
-            breach: g.breached.len(),
+            last_opened: RunOwner::last_opened(g),
             random: g.random_index,
             grip: g.runner.hand.len(),
             tags: g.runner.tags,

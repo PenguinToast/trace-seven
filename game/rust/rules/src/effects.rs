@@ -340,7 +340,7 @@ pub enum Task {
     /// Keep the firing's causal scope until the instruction and its
     /// interruptions, including a pending attempt to end the run, finish.
     SubroutineResolved {
-        run: run::SavedOwner,
+        run: run::RunOwner,
         ice: Uid,
         #[serde(default, skip_serializing_if = "crate::is_default")]
         blocks_spending: bool,
@@ -348,8 +348,6 @@ pub enum Task {
     AfterIceDamage {
         #[serde(default)]
         owner: run::RunOwner,
-        // For the previous reader during rollout only.
-        run: Option<crate::EventId>,
         ice: Uid,
         next: run::AfterHit,
     },
@@ -384,8 +382,6 @@ pub enum Task {
     FireCaptured {
         #[serde(default)]
         owner: run::RunOwner,
-        // For the previous reader during rollout only.
-        run: Option<crate::EventId>,
         ice: Uid,
         row: u16,
         instruction: trace7_cards::ice::Template,
@@ -397,8 +393,6 @@ pub enum Task {
         target: Source,
         #[serde(default)]
         owner: run::RunOwner,
-        // For the previous reader during rollout only.
-        run: Option<crate::EventId>,
         effect: Effect,
     },
 }
@@ -873,7 +867,6 @@ impl Game {
             source,
             target,
             owner: run::RunOwner::current(self).unwrap_or_default(),
-            run: self.run.as_ref().and_then(|r| r.started).map(|e| e.id),
             effect: effect(target.uid),
         });
         Ok(())
@@ -1401,9 +1394,7 @@ impl Game {
                             run.strengthen(source, amount);
                         }
                     }
-                    Task::AfterIceDamage {
-                        owner, ice, next, ..
-                    } => {
+                    Task::AfterIceDamage { owner, ice, next } => {
                         if owner.is_live(self) {
                             run::after_damage(self, ice, next)?;
                         }
@@ -1413,7 +1404,6 @@ impl Game {
                         target,
                         owner,
                         effect,
-                        ..
                     } => {
                         if self.installed().any(|p| Source::from(p) == target)
                             && (!matches!(effect, Effect::OnPass { .. }) || owner.is_live(self))
@@ -1437,7 +1427,6 @@ impl Game {
                         ice,
                         row,
                         instruction,
-                        ..
                     } => {
                         if owner.is_live(self) {
                             let sub = instruction.borrowed().ok_or("Missing subroutine")?;
@@ -1445,7 +1434,7 @@ impl Game {
                         }
                     }
                     Task::SubroutineResolved { run, ice, .. } => {
-                        if run::RunOwner::current(self) == Some(run.owner)
+                        if run::RunOwner::current(self) == Some(run)
                             && let Some(r) = self.run.as_mut()
                         {
                             r.resolved_subroutine = true;
@@ -3177,9 +3166,6 @@ impl Game {
             Effect::SacrificeSource => self.trash_as_cost(source)?,
             Effect::TrashSourceAsCost => match owner {
                 Corp => self.trash_corp_cost(source)?,
-                Runner if !runner::WRITE_PAID_INSTRUCTIONS && self.prior_sacrifice(source) => {
-                    self.trash_as_cost(source)?
-                }
                 Runner => self.trash_for_ability(source)?,
             },
             Effect::DelayUntilTurnEnd => self.delay_effect(source, None)?,

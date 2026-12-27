@@ -1034,7 +1034,7 @@ impl Run {
 
 mod owner;
 pub use owner::EncounterOwner;
-pub use owner::{RunOwner, SavedOwner};
+pub use owner::RunOwner;
 
 fn active(g: &Game) -> Result<&Run> {
     g.run.as_ref().ok_or("Missing run")

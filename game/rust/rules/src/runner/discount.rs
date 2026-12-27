@@ -326,9 +326,7 @@ impl Payment {
                 if candidates(g, self.target(g).ok_or(INVALID)?).any(|(p, _)| p.uid == uid) =>
             {
                 g.piece_mut(self.source).ok_or(INVALID)?.used = Some(g.serial);
-                if super::WRITE_PAID_INSTRUCTIONS
-                    && matches!(self.destination, Destination::Install)
-                {
+                if matches!(self.destination, Destination::Install) {
                     self.suspended = Some(install::Suspended::take(&mut g.runner_state));
                 }
                 g.queue

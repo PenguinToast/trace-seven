@@ -2524,24 +2524,46 @@ fn a_paid_edge_break_never_falls_through_to_the_next_unbroken_subroutine() {
 }
 
 #[test]
-fn a_grip_boost_tracks_the_current_hand_and_waits_to_pay_until_a_target_is_locked() {
+fn a_grip_boost_tracks_the_current_hand_and_pays_before_choosing_a_breaker() {
     let mut g = table();
     install(&mut g, "enigma");
     let support = install(&mut g, "dean_lister");
+    install(&mut g, "tech_trader");
     let breaker = install(&mut g, "gordian_blade");
     install(&mut g, "corroder");
     encounter(&mut g, "hq");
     let base = strength(&g, breaker).unwrap();
+    let credits = g.runner.credits;
+    let mut legacy = restore(&g);
+    runner::interrupt(
+        &mut legacy,
+        runner::Pending::RunBoost {
+            source: support,
+            boost: trace7_cards::selection::RunBoost::Bind(crate::Event::Activated),
+            selected: vec![],
+        },
+    )
+    .unwrap();
+    let mut legacy = restore(&legacy);
+    legacy
+        .apply(Action::Runner(runner::Choice::Pick(breaker)))
+        .unwrap();
+    assert_eq!(legacy.runner.credits, credits + 1);
+    assert_eq!(
+        strength(&legacy, breaker),
+        Some(base + legacy.runner.hand.len() as i16)
+    );
     g.apply(Action::Ability {
         uid: support,
         index: 0,
     })
     .unwrap();
-    assert!(g.rig.iter().any(|p| p.uid == support));
+    assert!(g.runner.discard.iter().any(|p| p.uid == support));
+    assert_eq!(g.runner.credits, credits + 1);
     let mut g = restore(&g);
     g.apply(Action::Runner(runner::Choice::Pick(breaker)))
         .unwrap();
-    assert!(g.runner.discard.iter().any(|p| p.uid == support));
+    assert_eq!(g.runner.credits, credits + 1);
     assert_eq!(
         strength(&g, breaker),
         Some(base + g.runner.hand.len() as i16)

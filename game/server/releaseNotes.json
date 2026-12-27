@@ -2515,5 +2515,13 @@
       "Starting a Skirmish no longer leaves you with a blank screen if a browser tool changes the button text.",
       "If a browser tool changes the phase label during a run, the next phase now starts without interrupting play."
     ]
+  },
+  {
+    "id": "trash-cost-reactions",
+    "title": "Reactions to trash costs",
+    "changes": [
+      "When you trash a card to use its ability, reactions to that cost now resolve before you choose the target.",
+      "When you use Bookmark’s trash ability, its hosted cards now return to your grip only after reactions to the cost resolve."
+    ]
   }
 ]

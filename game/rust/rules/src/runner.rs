@@ -46,8 +46,6 @@ pub use returns::AfterInstall;
 mod routes;
 pub mod stack;
 pub mod targets;
-// Enable after all serving readers understand the post-payment instructions.
-pub(crate) const WRITE_PAID_INSTRUCTIONS: bool = false;
 pub(crate) use depths::heap_installable;
 pub(crate) use install::{InstallStage, after_program_trash};
 pub use install::{

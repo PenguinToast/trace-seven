@@ -1158,6 +1158,11 @@ fn a_paid_bypass_belongs_to_the_window_even_when_the_same_server_and_ice_return(
                 stale.open_interruption()
             }
             .unwrap();
+            // While the original run is still the caller, a completed
+            // child also expires any outstanding shortcut across windows.
+            assert_eq!(RunOwner::current(&stale), Some(owner.owner));
+            assert_eq!(RunOwner::last_opened(&stale), Some(later));
+            assert_ne!(later, owner.owner);
             stale.run.as_mut().unwrap().owner = later;
             let mut stale = restore(&stale);
             assert!(!owner.is_current(&stale));
