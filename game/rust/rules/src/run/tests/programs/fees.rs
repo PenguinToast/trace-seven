@@ -208,7 +208,6 @@ fn only_an_unpaid_copied_break_fee_still_needs_both_installations() {
     use super::plans::{broken, decline_damage};
     use super::selective::{begin, spend_overclock};
     let mut start = table();
-    start.runner_state.paid_moves = true;
     let ice = install(&mut start, "enigma");
     let host = install(&mut start, "baba_yaga");
     let from = install(&mut start, "gordian_blade");

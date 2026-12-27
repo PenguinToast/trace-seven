@@ -1049,7 +1049,6 @@ fn after_announcement_only_the_surviving_target_is_broken() {
 #[test]
 fn a_lost_row_or_reinstalled_breaker_stops_only_the_unpaid_activations() {
     let (mut g, ice, rig) = position("endless_eula", &["corroder"], 10);
-    g.runner_state.paid_moves = true;
     begin(&mut g, false, true);
     let uid = rig[0];
     for all in [false, true] {
@@ -1098,7 +1097,6 @@ fn a_pre_upgrade_break_allocation_can_pay_for_a_copy_already_reinstalled() {
     let (mut g, ice, rig) = position("endless_eula", &["corroder"], 10);
     let uid = rig[0];
     reinstall(&mut g, uid);
-    g.runner_state.paid_moves = true;
     begin(&mut g, false, true);
     g.apply_break(quote(&g, uid), &g.uid(ice), vec![1]).unwrap();
     let mut saved = serde_json::to_value(g.funding.as_ref().unwrap()).unwrap();

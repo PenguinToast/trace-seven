@@ -45,7 +45,6 @@ fn a_signed_swap_waits_for_damage_on_the_original_grip_across_reopen() {
     })).unwrap();
     let mut g = deal.trusted_game().clone();
     g.bad_pub = 2;
-    g.runner_state.paid_moves = true;
     let source = g.rig[0].uid;
     let activate = Action::Ability {
         uid: source,
@@ -89,6 +88,7 @@ fn a_signed_swap_waits_for_damage_on_the_original_grip_across_reopen() {
             choose(&mut game, &pick);
         }
         let cold = reopen(&m, &game);
+        assert!(cold.trusted_game().runner_state.paid_moves);
         assert!(game.menu(Corp).contains(&Action::Answer(true)));
         assert_eq!(game.trusted_game().rig[0].uid, source);
         assert_eq!(game.trusted_game().run.as_ref().unwrap().credits, 0);

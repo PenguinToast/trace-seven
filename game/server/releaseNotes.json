@@ -2558,5 +2558,12 @@
     "changes": [
       "Game updates reuse more of what you’ve already downloaded. New release notes alone no longer prompt you to refresh."
     ]
+  },
+  {
+    "id": "paid-program-moves",
+    "title": "Moving programs",
+    "changes": [
+      "When the Runner pays to swap a program or move it to another host, reactions to the payment now resolve before the program moves."
+    ]
   }
 ]

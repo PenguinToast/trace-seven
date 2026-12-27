@@ -100,7 +100,9 @@ impl Game {
             Requirement::OwnTagged => self.active == source.id.card().side && self.is_tagged(),
             Requirement::OwnTurn => self.active == source.id.card().side,
             Requirement::ProgramInGrip(filter) => {
-                self.runner.hand.iter().any(|p| filter.accepts(p.id))
+                crate::runner::program_hosts::replacements(self, source, filter)
+                    .next()
+                    .is_some()
             }
             Requirement::CopyInGrip => self.runner.hand.iter().any(|p| p.id == source.id),
             Requirement::FaceupHostedCopy => self

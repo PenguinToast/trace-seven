@@ -822,11 +822,6 @@ pub(crate) fn ask(g: &mut Game, pending: Pending) -> Result<()> {
 }
 
 impl Game {
-    /// During rollout only resume upgraded positions with the new rules.
-    pub(crate) fn uses_paid_moves(&self) -> bool {
-        self.runner_state.paid_moves
-    }
-
     /// The pending mode and the matching public preview use one contract.
     /// The queued branch is for rendering the controller's private answer.
     pub fn reward_source(&self) -> Option<Uid> {

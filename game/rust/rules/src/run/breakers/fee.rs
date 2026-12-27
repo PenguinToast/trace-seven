@@ -62,6 +62,7 @@ impl BreakFee {
             // Older allocations committed the entire price in one bill.
             crate::pay::ability_pay(g, uid, total)?;
         } else {
+            g.runner_state.paid_moves = true;
             let recipient = g.piece(uid).ok_or("Missing breaker")?;
             let grantor = g.piece(from).ok_or("Missing grantor")?;
             let fee = Self {
@@ -70,7 +71,7 @@ impl BreakFee {
                 cost,
                 total,
                 after,
-                installations: g.uses_paid_moves().then_some(GrantOwners {
+                installations: Some(GrantOwners {
                     recipient: recipient.installation_id(),
                     grantor: grantor.installation_id(),
                 }),

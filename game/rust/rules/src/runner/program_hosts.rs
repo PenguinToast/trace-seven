@@ -14,6 +14,23 @@ pub(super) fn targets(g: &Game, filter: Program, from_grip: bool) -> impl Iterat
         .filter(move |p| (from_grip || p.faceup) && filter.accepts(p.id))
 }
 
+/// Quote a swap and announce it against the same slot rules. The ordinary
+/// install cost and a choice to trash other programs do not apply here.
+pub(crate) fn replacements<'a>(
+    g: &'a Game,
+    outgoing: &Piece,
+    filter: Program,
+) -> impl Iterator<Item = &'a Piece> {
+    let (uid, host) = (outgoing.uid, outgoing.host);
+    targets(g, filter, true).filter(move |p| {
+        install::permitted(g, p)
+            && host.is_none_or(|id| {
+                g.piece(id)
+                    .is_some_and(|host| placement_after(g, p, host, Some(uid)).is_some())
+            })
+    })
+}
+
 pub(super) fn resolve(
     g: &mut Game,
     source: Uid,
@@ -33,17 +50,7 @@ pub(super) fn resolve(
             .iter()
             .find(|p| p.uid == source && p.faceup)
             .ok_or(INVALID)?;
-        if g.uses_paid_moves() {
-            return super::PaidMove::Swap(program.installation_id(), filter).pay(g, price, target);
-        }
-        let host = program.host;
-        crate::pay::ability_pay(g, source, price)?;
-        g.return_to_hand(source)?;
-        let mut incoming = g.take(target)?;
-        incoming.faceup = true;
-        incoming.host = host;
-        g.runner_state.offer_free_install();
-        return install::begin(g, incoming, crate::Location::Hand);
+        return super::PaidMove::Swap(program.installation_id(), filter).pay(g, price, target);
     }
     if let Some(mut p) = g.leave_play(target)? {
         g.rotate(&mut p);
