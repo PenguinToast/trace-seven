@@ -52,10 +52,13 @@ class SourceStore:
                                      f"SignedHeaders={names}, Signature={signature}")
         return headers
 
+    def path(self, digest):
+        return f"/{BUCKET}/sha256/{digest[:2]}/{digest}"
+
     def request(self, digest, size, data=None):
         if not re.fullmatch("[0-9a-f]{64}", digest):
             raise ValueError("Invalid source digest.")
-        path = f"/{BUCKET}/sha256/{digest[:2]}/{digest}"
+        path = self.path(digest)
         method = "GET" if data is None else "PUT"
         for attempt in range(5):
             if not hasattr(self.worker, "connection"):

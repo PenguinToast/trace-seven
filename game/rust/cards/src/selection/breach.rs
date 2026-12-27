@@ -23,7 +23,7 @@ pub struct Quote {
     pub preferred: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub enum Outcome {
     Drain { credits: i16, loss: i16, tags: u8 },
     RandomTrash { clicks: u8, count: u8 },

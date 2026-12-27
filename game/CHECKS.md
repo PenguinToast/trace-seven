@@ -128,6 +128,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Optional Skirmish opponent · December 26, 2026
+
+The Skirmish and result walkthroughs each passed all 80 [responsive profiles](#responsive-ui-checks), including short landscapes and every iPhone Duo layout. Each pass covered 45 Chromium and 35 WebKit profiles and sampled all 13 languages. Checked selection, role removal, stale preferences, model availability, reconnects, rematches and replay sharing with fixture accounts and socket replies. Physical phones and screen readers were untested. After the browser files were split, the controls and CSS were unchanged. Rechecked the browser build, practice, home activity and prefetch tests.
+
+With the release library installed, signed-in Chromium sessions on isolated databases played both sides against Neural. A regular account with a stale level 4 preference saw only the original three choices. Submitting the admin deal with forged role and capability fields still failed. The Corp check used a signed test client to end the turn and verified the Runner response in the browser.
+
 ### Game updates · December 26, 2026
 
 [The reload walkthrough](tests/audit/updateReload.mjs) passed 45 Chromium and 35 WebKit profiles, including short landscape phones, all ordinary iPhone Duo sizes, both fold orientations, safe areas and mixed inputs. The emulated runs rotated through English and all 12 translations. They checked a notes-only reconnect without a refresh notice, opening What’s new and earlier highlights, fetching only the changed UI script in the background and refreshing from the notice or the dialog after dismissal. The walkthrough uses local account and socket fixtures. No physical devices were tested.

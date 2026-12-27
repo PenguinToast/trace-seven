@@ -5,7 +5,7 @@ import { LessonText } from './LessonText.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
-import { canViewReplay, rewindBlock, rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
+import { canViewReplay, neuralLevel, rewindBlock, rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
 import { SiteScene } from '../art/SiteScene.tsx'
 import { StoryPainting } from '../campaign/scene.tsx'
 import type { Chapter } from '../../story/index.ts'
@@ -221,7 +221,7 @@ export function MatchResult({
             </button>
           ) : b.heist ? (
             <button className="primary runner" onClick={() => go('heist')}>{heistNext(b, heistCollection, t)}</button>
-          ) : !b.room && (
+          ) : !b.room && nav.canSoloRematch(b) && (
             <button className="primary" disabled={pending(!online)} onClick={() => nav.soloRematch(b)}>{t('Rematch')}</button>
           )}
           {!puzzle && <>
@@ -235,7 +235,7 @@ export function MatchResult({
               <span className="actionBreak" />
               {b.runId === 'lessons' && <button onClick={() => open('learn')}>{t('Back to lessons')}</button>}
               {available ? <ShareReplay game={b} disabled={pending(!online)} label />
-                : <DisabledButton label={t('Share replay')} reason={t('Replay expired')}>{t('Share replay')}</DisabledButton>}
+                : b.level !== neuralLevel && <DisabledButton label={t('Share replay')} reason={t('Replay expired')}>{t('Share replay')}</DisabledButton>}
               <ReportButton open={() => open('report')} />
             </>}
           </>}

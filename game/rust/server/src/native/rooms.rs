@@ -421,7 +421,25 @@ impl SoloDeal {
         level: &Value,
         choices: &Value,
     ) -> Result<Update> {
-        let (level, name) = solo_difficulty(level, self.options["runId"] == "lessons")?;
+        // Initial games, live rematches and archived retries all pass here.
+        // The seat and mode were derived server-side, never from a role in the frame.
+        let (level, name) = if level == super::neural::LEVEL {
+            if self.title.is_some()
+                || self.options != json!({})
+                || !player.account
+                || !super::reports::is_admin(tx, &player.owner)
+                    .await
+                    .map_err(database)?
+            {
+                return Err("Choose a difficulty".into());
+            }
+            if !super::neural::ready() {
+                return Err(super::neural::UNAVAILABLE.into());
+            }
+            (super::neural::LEVEL as u8, "Neural")
+        } else {
+            solo_difficulty(level, self.options["runId"] == "lessons")?
+        };
         self.options["level"] = level.into();
         self.options["opponentSteps"] = flag(choices, "opponentSteps", false)?.into();
         let format = self.deck["format"].as_str().unwrap_or_default();

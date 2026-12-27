@@ -325,7 +325,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(trace7_ai_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))",
+          "expr": "sum(increase(trace7_ai_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\"}[$__range]))",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -865,7 +865,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "label_join(\nlabel_replace((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0), \"stat\", \"Played\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"corp\",winner=\"corp\"}[$__range])) or sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"runner\",winner=\"runner\"}[$__range]))) and (sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0)), \"stat\", \"AI wins\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"corp\",winner=\"corp\"}[$__range])) or sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"runner\",winner=\"runner\"}[$__range]))) / (sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0)), \"stat\", \"AI win rate\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"conceded\"}[$__range])) > 0) or (0 * (sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0))), \"stat\", \"Conceded\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"ai_side\", \"difficulty\")",
+              "expr": "label_join(\nlabel_replace((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0), \"stat\", \"Played\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"corp\",winner=\"corp\"}[$__range])) or sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"runner\",winner=\"runner\"}[$__range]))) and (sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0)), \"stat\", \"AI wins\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"corp\",winner=\"corp\"}[$__range])) or sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"runner\",winner=\"runner\"}[$__range]))) / (sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0)), \"stat\", \"AI win rate\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\",mode=\"skirmish\",finish=\"conceded\"}[$__range])) > 0) or (0 * (sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0))), \"stat\", \"Conceded\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"ai_side\", \"difficulty\")",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -1067,7 +1067,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "histogram_quantile(0.95, sum by (le, difficulty, side) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))",
+              "expr": "histogram_quantile(0.95, sum by (le, difficulty, side) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\"}[5m] anchored)))",
               "legendFormat": "{{side}} · {{difficulty}}",
               "instant": false,
               "range": true
@@ -1117,7 +1117,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "label_join(\nlabel_replace((sum by (side, difficulty) (increase(trace7_ai_attempts_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0), \"stat\", \"Attempts\", \"__name__\", \".*\")\nor\nlabel_replace((histogram_quantile(0.95, sum by (le, side, difficulty) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range] anchored))) >= 0), \"stat\", \"p95\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (side, difficulty) (increase(trace7_ai_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0) or (0 * (sum by (side, difficulty) (increase(trace7_ai_attempts_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0))), \"stat\", \"Pauses\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"side\", \"difficulty\")",
+              "expr": "label_join(\nlabel_replace((sum by (side, difficulty) (increase(trace7_ai_attempts_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\"}[$__range])) > 0), \"stat\", \"Attempts\", \"__name__\", \".*\")\nor\nlabel_replace((histogram_quantile(0.95, sum by (le, side, difficulty) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\"}[$__range] anchored))) >= 0), \"stat\", \"p95\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (side, difficulty) (increase(trace7_ai_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\"}[$__range])) > 0) or (0 * (sum by (side, difficulty) (increase(trace7_ai_attempts_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",difficulty=~\"${difficulty:regex}\"}[$__range])) > 0))), \"stat\", \"Pauses\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"side\", \"difficulty\")",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -1200,9 +1200,106 @@
         "w": 24,
         "h": 1
       }
+    },
+    {
+      "id": 42,
+      "type": "row",
+      "title": "Neural policy",
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 43,
+          "type": "table",
+          "title": "Neural weights by replica",
+          "description": "At the end of the selected range, each row shows a replica sampled in the past 90 seconds. Revision is the manifest’s Unix timestamp in seconds. Zero means unavailable. Check age tracks the last successful check, normally within five minutes. Loads and failures count from process start.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 18,
+            "w": 24,
+            "h": 6
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "label_join(label_replace((\nlabel_replace((trace7_neural_revision_timestamp_seconds{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}), \"stat\", \"Revision\", \"__name__\", \".*\")\nor\nlabel_replace((time() - (trace7_neural_last_success_timestamp_seconds{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"} > 0)), \"stat\", \"Check age\", \"__name__\", \".*\")\nor\nlabel_replace((trace7_neural_loads_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}), \"stat\", \"Loads\", \"__name__\", \".*\")\nor\nlabel_replace((trace7_neural_failures_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}), \"stat\", \"Failures\", \"__name__\", \".*\")\n) and on(service_instance_id, service_version) (time() - timestamp(trace7_neural_revision_timestamp_seconds{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}) < 90), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\"), \"process\", \" · \", \"service_version\", \"replica\")",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "—",
+              "custom": {
+                "align": "auto",
+                "minWidth": 90
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^process.*"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Release · Replica"
+                  },
+                  {
+                    "id": "custom.filterable",
+                    "value": true
+                  },
+                  {
+                    "id": "custom.minWidth",
+                    "value": 165
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Check age"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {},
+          "transformations": [
+            {
+              "id": "groupingToMatrix",
+              "options": {
+                "rowField": "process",
+                "columnField": "stat",
+                "valueField": "Value",
+                "emptyValue": "null"
+              }
+            }
+          ]
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 1
+      }
     }
   ],
-  "description": "Match activity, first results and bot performance for the selected releases. Compare sample sizes before drawing conclusions about balance. Concessions are excluded from win rates.",
+  "description": "Release filters every panel. AI difficulty filters failures, skirmish AI results, think time and workload. Neural panels always show the experimental policy. Compare sample sizes before drawing conclusions about balance.",
   "templating": {
     "list": [
       {
@@ -1216,6 +1313,26 @@
         "query": "label_values(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"}, service_version)",
         "refresh": 2,
         "sort": 4,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "difficulty",
+        "label": "AI difficulty",
+        "type": "query",
+        "datasource": {
+          "uid": "trace7-prometheus",
+          "type": "prometheus"
+        },
+        "query": "label_values(trace7_ai_attempts_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}, difficulty)",
+        "refresh": 2,
+        "sort": 1,
         "includeAll": true,
         "multi": true,
         "allValue": ".*",

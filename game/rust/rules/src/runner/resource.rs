@@ -33,7 +33,7 @@ pub enum Choice {
 
 /// HQ picks are provisional until the batch settles. Finishing commits
 /// the entire remainder from R&D, never a single unknown card at a time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Losses {
     pub hq: usize,
     pub remaining: usize,

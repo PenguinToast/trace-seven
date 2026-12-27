@@ -265,6 +265,15 @@ async fn games(
         }
         out.push(entry);
     }
+    if out
+        .iter()
+        .any(|g| g.brief["level"] == crate::native::neural::LEVEL)
+        && !crate::native::reports::is_admin(db, owner)
+            .await
+            .map_err(database)?
+    {
+        out.retain(|g| g.brief["level"] != crate::native::neural::LEVEL);
+    }
     out.sort_by(|a, b| {
         b.brief["at"]
             .as_u64()

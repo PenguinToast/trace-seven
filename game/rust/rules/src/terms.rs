@@ -47,7 +47,7 @@ pub(crate) fn same_offers<T: Eq>(quoted: &[T], current: impl IntoIterator<Item =
 /// The role of this activation, distinct from an explicit printed mode.
 /// A strength payment may place counters instead of changing strength
 /// immediately and may also quote a follow-up break.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum DynamicAbility {
     Pump,
     Break,

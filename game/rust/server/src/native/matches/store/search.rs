@@ -94,6 +94,7 @@ fn description(game: &Value) -> String {
             Some(1) => "Operator",
             Some(2) => "Architect",
             Some(3) => "Adaptive",
+            Some(crate::native::neural::LEVEL) => "Neural",
             _ => "Apprentice",
         }
     };

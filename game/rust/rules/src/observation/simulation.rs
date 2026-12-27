@@ -5,13 +5,13 @@ use crate::Side::Corp;
 use crate::{ScoreScope, Source};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Rule {
     CannotScore(ScoreScope),
     BlankThroughCorp { next: bool },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Restriction {
     pub source: String,
     pub print: PrintId,

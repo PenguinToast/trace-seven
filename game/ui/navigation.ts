@@ -3,7 +3,7 @@ import type { PuzzleVisit } from './puzzleLibrary.ts'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import type { PlayerProfile } from './account/player.tsx'
-import { matchErrors, opponentPaceMode, type Brief, type MatchHistoryPage, type WatchTarget } from '../protocol.ts'
+import { matchErrors, neuralLevel, opponentPaceMode, type Brief, type MatchHistoryPage, type WatchTarget } from '../protocol.ts'
 import type { Flags } from '../story/index.ts'
 import type { Collection, Heist, heistEdition, Prep, Security } from '../heist/model.ts'
 import { pendingLesson, type Exercise } from '../story/course.ts'
@@ -301,6 +301,9 @@ export function useNavigation(conn: Connection, profile: SeatAppearance & Pick<P
     else if (puzzle === invitation.current?.puzzle) puzzleKey = invitation.current.key
     return solo({ puzzle, puzzleKey, restartPuzzle }, false, visit)
   }
+  function canSoloRematch(b: Brief) {
+    return b.level !== neuralLevel || conn.neural
+  }
   function soloRematch(b: Brief) {
     return deal(() => boardCommand<string>(b, 'rematch', soloPreferences(b)))
   }
@@ -346,7 +349,7 @@ export function useNavigation(conn: Connection, profile: SeatAppearance & Pick<P
     }
   }, [following, conn.closed])
 
-  return { route, privateMatch, popup, open, games, go, browseProfile, leaveProfileTab, confirmLeave, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyGames: conn.lobby.games, historyPage, historyMatch, profileMatch, historyFile, spectate, solo, playPuzzle, browsePuzzles, soloRematch, startLesson }
+  return { route, privateMatch, popup, open, games, go, browseProfile, leaveProfileTab, confirmLeave, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyGames: conn.lobby.games, historyPage, historyMatch, profileMatch, historyFile, spectate, solo, playPuzzle, browsePuzzles, canSoloRematch, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

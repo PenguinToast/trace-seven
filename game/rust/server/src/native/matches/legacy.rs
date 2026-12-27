@@ -210,6 +210,13 @@ async fn owned(tx: &Transaction<'_>, owner: &str, id: &str) -> Result<(Row, Reco
         .map_err(database)?
         .ok_or(UNAVAILABLE)?;
     let recording = recording(&row, owner, now() as i64)?.ok_or(UNAVAILABLE)?;
+    if recording.brief["level"] == crate::native::neural::LEVEL
+        && !crate::native::reports::is_admin(tx, owner)
+            .await
+            .map_err(database)?
+    {
+        return Err(UNAVAILABLE.into());
+    }
     #[cfg(feature = "native-metrics")]
     crate::native::metrics::observe::annotate(|details| {
         let b = &recording.brief;

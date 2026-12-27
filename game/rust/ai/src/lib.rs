@@ -35,6 +35,9 @@ pub type List = BTreeMap<PrintId, u16>;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Memory {
+    /// Opaque branch state for an optional external opponent.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub external: String,
     bluff: corp::Bluff,
     last_purge: Option<u32>,
     arranged_top: Option<u32>,

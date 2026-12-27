@@ -33,6 +33,12 @@ impl Peer {
     }
 
     pub(in crate::native) async fn connected(&self) -> (Socket, Value) {
+        let (socket, hello) = self.greeting().await;
+        assert!(hello["connectionId"].is_string(), "{hello}");
+        (socket, hello["connectionId"].clone())
+    }
+
+    pub(in crate::native) async fn greeting(&self) -> (Socket, Value) {
         let guest = self
             .identity
             .user
@@ -57,14 +63,12 @@ impl Peer {
                 },
             },
         };
-        let (socket, hello) = Socket::open(
+        Socket::open(
             self.state.clone(),
             request,
             json!({"user":self.identity.user}),
         )
-        .await;
-        assert!(hello["connectionId"].is_string(), "{hello}");
-        (socket, hello["connectionId"].clone())
+        .await
     }
 }
 
