@@ -128,6 +128,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Install costs and puzzle payments · December 27, 2026
+
+All 80 [responsive profiles](#responsive-ui-checks) passed in 45 Chromium and 35 WebKit runs, including short landscapes, mixed input and every iPhone Duo layout. The table showed 3, 2, 0 credits as layers were removed and kept a mandatory 1-credit surcharge when position costs were waived. Checked reselection, confirmation, cancellation and deferred prices. Also checked the printing retained after an Archives reveal.
+
+The puzzle editor used an isolated native server. Checked recording and editing an opponent reply, confirming the split after one private preview and keeping both source slots for identical cards, including a zero allocation. Resized from 382 × 580 to 669 × 867 and back with the split open. The checks alternated preferred hands and found no page errors or horizontal overflow. These were English component fixtures with separate translation checks. Full lobby sign-in, physical phones and screen readers were untested.
+
 ### Portrait opponent updates · December 27, 2026
 
 Ran the [table harness](tests/audit/browserTable.mjs) on all 45 Chromium and 35 WebKit profiles, including short landscape phones, ordinary Duo windows, both fold directions, safe areas and mixed input. All 160 runs passed with English on the right under reduced motion and German on the left with motion. Two Chromium workers stalled and their remaining cases passed in fresh processes. The 42 compact portrait runs kept a 44px tap area and Respond stayed fixed. The log took over on all 42 handoffs to the player. The other layouts retained the floating bar when the log was hidden. Also checked 40 crowded and two-choice decisions and four cover-to-inner round trips with the dialog open.

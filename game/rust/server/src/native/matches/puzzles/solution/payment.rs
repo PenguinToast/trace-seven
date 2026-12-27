@@ -13,10 +13,10 @@ use trace7_live::manual::{Action, FundingSource, Side};
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Share {
-    account: String,
-    credits: i16,
+    pub(super) account: String,
+    pub(super) credits: i16,
     #[serde(skip_serializing_if = "Option::is_none")]
-    source: Option<Print>,
+    pub(super) source: Option<Print>,
 }
 
 fn account_handle(menu: &Menu<'_>, source: FundingSource) -> String {
@@ -25,6 +25,16 @@ fn account_handle(menu: &Menu<'_>, source: FundingSource) -> String {
         FundingSource::Pool => "pool".to_owned(),
         FundingSource::Card(uid) => menu.game.trusted_game().uid(uid),
     }
+}
+
+/// The first account happens to be on the button and the rest in the
+/// split. Both identify the same kind of portable account, even at zero.
+pub(super) fn account(menu: &Menu<'_>, source: FundingSource) -> Option<(String, Option<Print>)> {
+    let handle = account_handle(menu, source);
+    Some(match source {
+        FundingSource::Card(_) => ("card".to_owned(), Some(menu.visible_print(&handle)?)),
+        FundingSource::Run | FundingSource::Pool => (handle, None),
+    })
 }
 
 pub(super) fn selected(
@@ -46,11 +56,7 @@ pub(super) fn selected(
     let split = game.funding.as_ref()?.plan(game, *amount, &parts).ok()?;
     let mut rest = Vec::new();
     for (source, credits) in split.contributions.into_iter().skip(1) {
-        let handle = account_handle(menu, source);
-        let (account, source) = match source {
-            FundingSource::Card(_) => ("card".to_owned(), Some(menu.visible_print(&handle)?)),
-            FundingSource::Run | FundingSource::Pool => (handle, None),
-        };
+        let (account, source) = account(menu, source)?;
         rest.push(Share {
             account,
             credits,

@@ -1,6 +1,7 @@
 //! A queued click commits the owner to the exact set of offers, including
 //! locations and prices. A replacement card with the same name is a new offer.
 use super::ActionTerms;
+use crate::corp::install::IcePrice;
 use crate::{Action, Effect, Game, Kind, Piece, Uid, definition, runner};
 use serde::Serialize;
 use trace7_cards::{
@@ -31,6 +32,26 @@ pub struct ServerInstall {
     pub minimum: i16,
     pub price: Option<i16>,
     pub empty_price: Option<i16>,
+    // Only the acting view expands the schedule. Keep the original signed
+    // terms for queued clicks and skip allocation during validation.
+    #[serde(skip)]
+    quote: Option<IcePrice>,
+}
+
+impl ServerInstall {
+    fn ice(quote: Option<IcePrice>, minimum: i16) -> Self {
+        Self {
+            ice: true,
+            minimum,
+            price: quote.as_ref().map(|q| q.full),
+            empty_price: quote.as_ref().and_then(IcePrice::empty_price),
+            quote,
+        }
+    }
+
+    pub fn costs_by_removal(&self) -> Option<impl Iterator<Item = i16>> {
+        self.quote.as_ref().map(IcePrice::costs)
+    }
 }
 
 impl ClickTerms<'_> {
@@ -190,6 +211,13 @@ impl Game {
         self.placement(p, id, price.unwrap_or(selected), price)
     }
 
+    /// Encounter instructions already fixed the site and waived position.
+    /// A server surcharge can still survive replacing every layer.
+    pub fn fixed_ice_review(&self, id: &str, cost: i16) -> Option<ServerInstall> {
+        let count = self.server(id)?.ice.len();
+        Some(ServerInstall::ice(Some(self.ice_price(id, cost, count)), 0))
+    }
+
     fn placement(&self, p: &Piece, id: &str, cost: i16, price: Option<i16>) -> Placement {
         let Some(site) = self.server(id) else {
             return Placement::default();
@@ -199,13 +227,15 @@ impl Game {
         if pile.is_empty() || pile.iter().any(Piece::immune_to_trash) {
             return Placement::default();
         }
-        let (minimum, empty_price) = if ice {
+        let server = if ice {
             let funds = if cost > self.corp.credits {
                 self.installation_funds(p.id, id)
             } else {
                 self.corp.credits
             };
-            self.ice_install_review(id, cost, pile.len(), funds, price.is_none())
+            let quote = self.ice_price(id, cost, pile.len());
+            let minimum = quote.minimum_removals(funds);
+            ServerInstall::ice(price.map(|_| quote), minimum)
         } else {
             // A bulk review permits any replacement subset. If a removed
             // card could be needed for funding, use the individual picker.
@@ -215,15 +245,16 @@ impl Game {
                     return Placement::default();
                 }
             }
-            (0, None)
+            ServerInstall {
+                ice: false,
+                minimum: 0,
+                price,
+                empty_price: None,
+                quote: None,
+            }
         };
         Placement {
-            server: Some(ServerInstall {
-                ice,
-                minimum,
-                price,
-                empty_price,
-            }),
+            server: Some(server),
             replaces: pile
                 .iter()
                 .filter(|q| {

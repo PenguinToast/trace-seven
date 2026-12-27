@@ -182,18 +182,26 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
     row
 }
 
+pub(super) fn install_review(id: &str, server: crate::terms::ServerInstall) -> Value {
+    let mut review = json!({
+        "server":id, "zone":if server.ice {"ice"} else {"root"}, "minimum":server.minimum
+    });
+    if let Some(price) = server.price {
+        review["cost"] = price.into();
+    }
+    if let Some(price) = server.empty_price {
+        review["emptyCost"] = price.into();
+    }
+    if let Some(costs) = server.costs_by_removal() {
+        review["costsByRemoval"] = Value::Array(costs.map(Value::from).collect());
+    }
+    review
+}
+
 pub(super) fn server_review(g: &Game, p: &Piece, id: &str, cost: i16, row: &mut Value) {
     let terms = g.server_placement(p, id, cost);
     if let Some(server) = terms.server {
-        row["serverInstall"] = json!({
-            "server":id, "zone":if server.ice {"ice"} else {"root"}, "minimum":server.minimum
-        });
-        if let Some(price) = server.price {
-            row["serverInstall"]["cost"] = price.into();
-        }
-        if let Some(price) = server.empty_price {
-            row["serverInstall"]["emptyCost"] = price.into();
-        }
+        row["serverInstall"] = install_review(id, server);
         if !terms.replaces.is_empty() {
             row["serverInstall"]["required"] = json!(
                 terms

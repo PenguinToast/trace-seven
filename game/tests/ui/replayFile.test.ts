@@ -765,15 +765,16 @@ test('JSON and gzip downloads preserve the recorded perspective, damage and both
 
 test('Replay printings follow revealed cards across the branch without publishing either hidden hand', async () => {
   const printings = { hedge_fund: '01110', matryoshka: '33094/5', ice_wall: '01103',
-    diesel: '01034', sure_gamble: '01110', unknown: 'https://example.org/picture' }
+    enigma: '01111', diesel: '01034', sure_gamble: '01110', unknown: 'https://example.org/picture' }
   for (const perspective of ['corp', 'runner', 'omni'] as const) {
-    const expected = { ice_wall: '01103', ...(perspective !== 'runner' && { hedge_fund: '01110' }),
+    const expected = { ice_wall: '01103', enigma: '01111', ...(perspective !== 'runner' && { hedge_fund: '01110' }),
       ...(perspective !== 'corp' && { matryoshka: '33094/5' }) }
     const opening = position(perspective)
     opening.corp.hand = [perspective === 'runner' ? { uid: 'hidden-0' } : face('hedge_fund')]
     opening.runner.hand = [perspective === 'corp' ? { uid: 'hidden-0' } : face('matryoshka')]
     opening.servers[0].ice = [perspective === 'runner' ? { uid: 'ice' } : face('ice_wall', 'ice')]
     const rezzed = structuredClone(opening)
+    rezzed.archivesRevealed = [{ uid: 'gone', id: 'enigma' }]
     rezzed.servers[0].ice = [{ ...face('ice_wall', 'ice'), rezzed: true }]
     const source = recording(perspective, [opening, rezzed])
     const legacy = (await importReplay(json(source))).tape

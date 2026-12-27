@@ -269,6 +269,12 @@ including changes made while a replica is delayed.
   converts that offer and the submitted plan to a portable command. The
   script reader must resolve it to the same choice. Reordering buttons
   or translating a caption leaves the command unchanged.
+  A planned opponent reply pauses at the requested step and uses the same
+  recorder as a solver move. Its [private preview](server/src/native/matches/puzzles/solution/author/preview.rs)
+  returns the portable choice and caption without advancing the line.
+  Recording a split names the visible board slot of every card account,
+  including zero allocations. The reader still accepts older print-only
+  shares. A missing preview leaves the ordinary reply options available.
   The publication check repeats verification on the locked draft and
   checks all lines before rotating an edition. The editor and demonstration
   player resolve [grouped decisions](server/src/native/matches/puzzles/solution/bundle.rs)

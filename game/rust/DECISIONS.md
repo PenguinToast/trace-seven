@@ -55,13 +55,23 @@ entry. An encounter number distinguishes two meetings with the same ice
 within a single run. A [strength increase](rules/src/run/breakers/pumps.rs)
 also needs the installation that paid for it and the printed duration.
 
-An [encounter-start reaction](rules/src/run/encounter.rs) needs both the
-original rezzed ice and an open encounter. A successful jack-out or bypass
+An [encounter-start reaction](rules/src/run/encounter.rs) needs the
+original rezzed ice and its own open [encounter](rules/src/run/owner.rs).
+Check the visit and encounter number even if the same ice is encountered
+again. Older saves without this owner keep the phase and subject checks.
+Ordering groups only decide who chooses next. A successful jack-out or bypass
 expires the ice's pending ability, hosted and root reactions, and unused
 prevention opportunities, even if the board still displays that ice.
 Check single instructions and ordered groups before dispatch. A declined
 or prevented jack-out leaves the window open. Instructions already resolving
 and reactions to leaving the encounter keep their own continuations.
+
+A [trace interrupt](rules/src/trace.rs) uses the innermost contest for
+eligibility, disclosure and changes to base strength. Before bidding,
+retain the installations that can reduce this trace. If one is spent
+on a nested trace, only the surviving copies remain eligible on return.
+An outer trace stays unavailable during an inner bid, manual split or
+payment reaction, including after reopening.
 
 An older save can contain an outstanding trace bid in the run-end
 window. Resolve the contest with its original bids. A cost to keep that
@@ -220,6 +230,15 @@ remaining exceptions and tests for the next conversions.
   A protected defender or a hosted child can have a valid address and still
   be unavailable. Preserve mandatory replacements and the offer’s own
   pricing, including the position of ice installed during an encounter.
+  The rules project the price for each removal count from the same quote
+  used at placement. Removing the final layer can eliminate an outermost
+  surcharge while a server fee remains. A split allowance stays unpriced
+  until allocated. Older clients retain the original signed terms.
+* Each live [Runner price modifier](rules/src/runner/install/price.rs)
+  changes the subtotal and, when recording, contributes its source and
+  signed amount to the receipt in the same operation. The receipt explains
+  the charge. Funding decides which balances pay it. Switching off recording
+  must preserve the next decision, balances and random state.
 * [Program replacement](rules/src/runner/install.rs) prices the incoming
   program, its host and the programs retained to fund the install against
   the same [memory pools](rules/src/runner/memory.rs). A program can grant

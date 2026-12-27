@@ -43,6 +43,9 @@ pub struct Trigger {
     /// when the instruction is earned, before the subject can move.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     window: Option<Event>,
+    /// A checkpoint may combine reactions with different lifetimes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    encounter: Option<crate::run::EncounterOwner>,
     pub(crate) target: Option<Uid>,
     /// Simultaneous triggers can have distinct causes. Retain the event
     /// for this reaction while the player resolves its siblings.
@@ -61,6 +64,23 @@ impl Trigger {
 
     pub fn order_window(&self) -> Option<crate::OrderWindow> {
         crate::OrderWindow::runner(self.event, self.window())
+    }
+
+    fn expired(&self, g: &Game) -> bool {
+        g.encounter_trigger_expired(self.window(), self.target, self.encounter)
+    }
+
+    pub(crate) fn ready(&self, g: &Game) -> bool {
+        !self.deferred && !self.expired(g)
+    }
+
+    /// The guard controls whether this instruction can be offered. It is
+    /// private save data, outside the original signed order contract.
+    pub(crate) fn signed(&self) -> Self {
+        Self {
+            encounter: None,
+            ..*self
+        }
     }
 
     pub(crate) fn in_window(mut self, event: Event) -> Self {
@@ -114,6 +134,7 @@ impl Trigger {
             source: p.uid,
             event,
             window: None,
+            encounter: crate::run::EncounterOwner::reaction(g, event, target),
             target,
             parent: None,
             deferred: false,
@@ -121,6 +142,9 @@ impl Trigger {
     }
 
     fn resolve(self, g: &mut Game) -> Result<()> {
+        if self.expired(g) {
+            return Ok(());
+        }
         if self.event == Event::FirstFullBreak {
             g.piece_mut(self.source).ok_or(INVALID)?.used = Some(g.serial);
         }
@@ -1143,7 +1167,7 @@ impl Game {
         };
         remaining
             .iter()
-            .find(|t| !t.deferred && t.order() == *choice)
+            .find(|t| t.ready(self) && t.order() == *choice)
     }
 
     /// A Quick Archives selection may only order the trigger that will
@@ -1241,9 +1265,13 @@ fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint)
         // Keep even a single trigger pending if a checkpoint or the Corp's
         // reactions can intervene before it resolves. In particular, an
         // agenda can move an installed or heap observer during scoring.
+        // An earlier reaction or nested trace can consume the hardware
+        // waiting for the encounter or about to interrupt its parent.
         [t] if !matches!(checkpoint, Checkpoint::InstallConflicts)
             && g.runner_state.heap_targets.is_empty()
             && t.order_window() != Some(crate::OrderWindow::Score)
+            && t.encounter.is_none()
+            && t.event != Event::BeforeTrace
             && (t.event != Event::RootRezzed || g.active == Runner) =>
         {
             t.resolve(g)
@@ -1330,12 +1358,14 @@ impl Game {
     /// reinstalled copy. Leave the stack frame at its original return
     /// depth. Already chosen instructions and open costs have their own
     /// continuations, separate from the waiting group.
-    pub(crate) fn retire_runner_observers(&mut self, uid: Uid) {
+    pub(crate) fn retire_runner_observers(&mut self, piece: &Piece) {
+        let uid = piece.uid;
         let run_source = self.run.as_ref().and_then(|r| r.source);
         for task in self.queue.iter_mut() {
             if let Task::RunnerTriggers(pending) = task {
                 pending.retain(|t| {
                     t.source != uid
+                        || (t.event == Event::BeforeTrace && crate::trace::reducer(piece))
                         || !matches!(
                             Observer::for_event(t.event, uid, run_source),
                             Observer::Active
@@ -1348,10 +1378,14 @@ impl Game {
 
 pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
     let run_source = g.run.as_ref().and_then(|r| r.source);
-    pending.retain(|e| {
-        if g.access_trigger_expired(e.event, e.target)
-            || g.encounter_trigger_expired(e.window(), e.target)
-        {
+    pending.retain_mut(|e| {
+        if e.event == Event::BeforeTrace && g.piece(e.source).is_some_and(crate::trace::reducer) {
+            let Some(source) = crate::trace::reduction_copies(g, e.source).next() else {
+                return false;
+            };
+            e.source = source.uid;
+        }
+        if g.access_trigger_expired(e.event, e.target) || e.expired(g) {
             return false;
         }
         if e.event == Event::WouldEndRun && !crate::prevention::interrupt::pending_stop(g) {
@@ -1571,7 +1605,7 @@ fn slot(g: &Game, uid: Uid) -> Result<(usize, usize)> {
 
 fn same_heap_print(g: &Game, next: &Trigger, id: crate::PrintId) -> bool {
     next.event == Event::EncounterFromHeap
-        && !next.deferred
+        && next.ready(g)
         && next.target == g.run.as_ref().and_then(|r| r.ice)
         && g.runner
             .discard
@@ -1599,7 +1633,9 @@ fn encounter_copies(
         sources.push(first);
     }
     for trigger in offered {
-        if trigger.event != Event::EncounteredIce || trigger.target != Some(ice) || trigger.deferred
+        if trigger.event != Event::EncounteredIce
+            || trigger.target != Some(ice)
+            || !trigger.ready(g)
         {
             return None;
         }
@@ -1641,7 +1677,7 @@ impl Game {
         let mut offered = Vec::new();
         for t in remaining.iter().filter(|t| {
             (archives || matches!(t.event, Event::EncounterFromHeap | Event::EncounteredIce))
-                && !t.deferred
+                && t.ready(self)
         }) {
             let Some(p) = self.piece(t.source) else {
                 continue;
@@ -1726,7 +1762,7 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
             out.extend(
                 remaining
                     .iter()
-                    .filter(|t| !t.deferred)
+                    .filter(|t| t.ready(g))
                     .map(|t| Action::Runner(t.order())),
             );
         }
@@ -1867,7 +1903,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (Pending::Order { remaining }, Choice::Order(_) | Choice::OrderPart(..)) => {
             let index = remaining
                 .iter()
-                .position(|t| !t.deferred && t.order() == *choice)
+                .position(|t| t.ready(g) && t.order() == *choice)
                 .ok_or(INVALID)?;
             finish(g)?;
             take(g, remaining, index, true)

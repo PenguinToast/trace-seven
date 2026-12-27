@@ -37,6 +37,10 @@ struct Pending {
     task: Task,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     scope: Option<Scope>,
+    /// Eligibility of an unstarted reaction is independent of its journal
+    /// cause. Never inherit this guard in a continuation or paid effect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    encounter: Option<crate::run::EncounterOwner>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -460,6 +464,7 @@ impl Stack {
         self.pending.extend(tasks.map(|task| Pending {
             task,
             scope: Some(scope),
+            encounter: None,
         }));
     }
 
@@ -572,6 +577,7 @@ impl Stack {
         &mut self,
         activation: Option<Activation>,
         nested: bool,
+        encounter: Option<crate::run::EncounterOwner>,
         tasks: impl Iterator<Item = Task>,
     ) {
         let mut tasks = tasks.peekable();
@@ -590,14 +596,21 @@ impl Stack {
             }
             _ => self.current,
         };
-        self.pending
-            .extend(tasks.map(|task| Pending { task, scope }));
+        self.pending.extend(tasks.map(|task| Pending {
+            task,
+            scope,
+            encounter,
+        }));
     }
 
     pub(crate) fn pop(&mut self) -> Option<Task> {
-        let Pending { task, scope } = self.pending.pop()?;
-        self.enter_scope(scope);
-        Some(task)
+        self.pop_instruction().map(|(task, _)| task)
+    }
+
+    pub(crate) fn pop_instruction(&mut self) -> Option<(Task, Option<crate::run::EncounterOwner>)> {
+        let pending = self.pending.pop()?;
+        self.enter_scope(pending.scope);
+        Some((pending.task, pending.encounter))
     }
 
     /// A manual or automatic order decision runs one instruction while
@@ -627,6 +640,7 @@ impl Stack {
         self.pending.push(Pending {
             task,
             scope: self.current.map(Scope::print_only),
+            encounter: None,
         });
     }
 
@@ -638,9 +652,18 @@ impl Stack {
     }
 
     pub(crate) fn push(&mut self, task: Task) {
+        self.push_reaction(task, None);
+    }
+
+    pub(crate) fn push_reaction(
+        &mut self,
+        task: Task,
+        encounter: Option<crate::run::EncounterOwner>,
+    ) {
         self.pending.push(Pending {
             task,
             scope: self.current,
+            encounter,
         });
     }
 
@@ -681,6 +704,7 @@ impl Stack {
             Pending {
                 task,
                 scope: self.current,
+                encounter: None,
             },
         );
     }
@@ -689,6 +713,7 @@ impl Stack {
         self.pending.extend(tasks.into_iter().map(|task| Pending {
             task,
             scope: self.current,
+            encounter: None,
         }));
     }
 
@@ -707,8 +732,14 @@ impl Stack {
     pub(crate) fn get(&self, i: usize) -> Option<&Task> {
         self.pending.get(i).map(|p| &p.task)
     }
+    pub(crate) fn get_mut(&mut self, i: usize) -> Option<&mut Task> {
+        self.pending.get_mut(i).map(|p| &mut p.task)
+    }
     pub(crate) fn last(&self) -> Option<&Task> {
         self.pending.last().map(|p| &p.task)
+    }
+    pub(crate) fn last_encounter(&self) -> Option<crate::run::EncounterOwner> {
+        self.pending.last()?.encounter
     }
     pub(crate) fn last_mut(&mut self) -> Option<&mut Task> {
         self.pending.last_mut().map(|p| &mut p.task)

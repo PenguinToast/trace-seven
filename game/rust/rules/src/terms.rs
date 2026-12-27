@@ -15,7 +15,7 @@ pub use target::{BoundTarget, ClickTarget};
 #[cfg(test)]
 mod tests;
 use crate::{Action, Game, Phase, Piece, definition, run};
-pub use click::ClickTerms;
+pub use click::{ClickTerms, ServerInstall};
 use serde::Serialize;
 use trace7_cards::{Ability, Cost, ability::Encounter};
 

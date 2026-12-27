@@ -2,7 +2,7 @@ import { pending as pendingRequest } from '../disabled.ts'
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../../engine/messageError.ts'
 import type { Message } from '../../engine/messages.ts'
-import { authorLines, hasRecording, withLines, type AuthorInput, type AuthorResult } from '../../puzzles/author.ts'
+import { authorLines, hasRecording, withLines, type AuthorInput, type AuthorResult, type ReplyOffer } from '../../puzzles/author.ts'
 import { openingSide, type PublishedPuzzle, type Puzzle, type PuzzleLine } from '../../puzzles/types.ts'
 import { stableJSON } from '../../stableJSON.ts'
 
@@ -108,17 +108,32 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     return show(next)
   }
 
+  function recording(next: PuzzleLine[], chosen: number, steps: PuzzleLine['moves']) {
+    return withLines(draft, next.map((l,i) => i === chosen ? { ...l, moves: steps } : l))
+  }
+
+  function previewReply(reply: NonNullable<AuthorInput['reply']>, ready: (preview: ReplyOffer['preview']) => void) {
+    if (busy || !board?.offer) return Promise.resolve()
+    const stop = board.steps?.length ?? 0
+    const puzzle = recording(lines, index, lines[index].moves.slice(0, cursor))
+    return request(async current => {
+      const result = await simulate({ puzzle, mode: 'record', line: index, stop, reply })
+      if (!current()) return
+      if (result.error) return fail(result.error)
+      // An older server can show this menu but cannot authorize the
+      // selection. Keep the offer intact and show the ordinary choices.
+      ready(result.offer?.preview)
+    })
+  }
+
   type Seek = { index?: number; lines?: PuzzleLine[]; capture?: boolean; stop?: number }
   function play(position: number, action?: AuthorInput['action'], seek: Seek = {}) {
     if (busy) return Promise.resolve()
     const chosen = seek.index ?? index
     const next = seek.lines ?? lines
     const moves = next[chosen].moves
-    function recording(steps: PuzzleLine['moves']) {
-      return withLines(draft, next.map((l,i) => i === chosen ? { ...l, moves: steps } : l))
-    }
     return request(async current => {
-      const puzzle = recording(moves.slice(0, position))
+      const puzzle = recording(next, chosen, moves.slice(0, position))
       // Both Record buttons and a fork at the starting position should let
       // the author direct the opponent before Architect takes the first move.
       const newLine = seek.lines ? chosen >= lines.length : mode !== 'record'
@@ -127,7 +142,7 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
         stop: seek.stop, capture: seek.capture ?? (captureOpening || (!!action && capture)) })
       if (!current()) return
       if (captureOpening && seek.capture === undefined) setCapture(true)
-      let updated = seek.lines ? recording(moves) : undefined
+      let updated = seek.lines ? recording(next, chosen, moves) : undefined
       let full = !action && position === moves.length && !r.offer
       if (action && r.moves.length > position) {
         const { solutionVersion } = r
@@ -138,7 +153,7 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
         )
         if (split) setPrevious({ draft, index })
         if (split || r.moves.length >= moves.length) {
-          updated = { ...recording(r.moves), solutionVersion }
+          updated = { ...recording(next, chosen, r.moves), solutionVersion }
           full = true
         }
       }
@@ -169,5 +184,5 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     return play(lines[i].moves.length, undefined, { index: i, lines: next })
   }
 
-  return { mode, board, review, reviews, verified, lines, index, capture, setCapture, cursor, branch, previous, history, busy: pendingRequest(busy), error, fail, edit, play, setDefense, show, restore, finishEdits }
+  return { mode, board, review, reviews, verified, lines, index, capture, setCapture, cursor, branch, previous, history, busy: pendingRequest(busy), error, fail, edit, play, previewReply, setDefense, show, restore, finishEdits }
 }

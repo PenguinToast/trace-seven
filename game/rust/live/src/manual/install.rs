@@ -129,7 +129,7 @@ mod tests {
             m.view(Corp).unwrap()["actions"][i]["serverInstall"],
             serde_json::json!({
                 "server":"rd", "zone":"ice", "cost":0, "minimum":0,
-                "inwardFrom":m.game.uid(copies[1])
+                "costsByRemoval":[0,0,0], "inwardFrom":m.game.uid(copies[1])
             })
         );
         (m, i, copies)

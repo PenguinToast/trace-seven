@@ -158,7 +158,7 @@ fn fits_with_funding(
     }
     // The retained programs can supply either credits or breaker
     // discounts against this price. Only credits can meet its minimum.
-    let price = Price::for_placement(g, incoming, terms.before_breakers(), |_, _| {});
+    let price = Price::for_placement(g, incoming, terms.before_breakers(), None);
     let shortfall = pool::Funding {
         value: i32::from(price.discounted(funding.reduction)) - budget,
         credits: (i32::from(price.additional.max(0)) - budget).max(0),
@@ -477,7 +477,7 @@ impl Game {
         }
         let terms = adjusted(self, incoming.id);
         let memory = pool::usage(self, self.rig.iter(), Some(incoming));
-        let host_discount = hosts::discount(self, incoming, |_, _| {});
+        let host_discount = hosts::discount(self, incoming);
         let programs = self
             .rig
             .iter()
@@ -509,7 +509,7 @@ impl Game {
 fn additive_review(g: &Game, incoming: &Piece) -> bool {
     pool::additive(g, incoming)
         && (extra_cost(g, incoming) <= 0
-            || adjusted(g, incoming.id).signed(g) >= hosts::discount(g, incoming, |_, _| {}))
+            || adjusted(g, incoming.id).signed(g) >= hosts::discount(g, incoming))
 }
 
 fn review(g: &Game, incoming: &Piece, replacing: &[Uid]) -> bool {
@@ -794,7 +794,7 @@ impl Game {
             self,
             incoming,
             terms.before_breakers() - terms.per_breaker() * retained,
-            |_, _| {},
+            None,
         )
         .discounted(0)
     }

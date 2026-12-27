@@ -1,7 +1,7 @@
 //! Verify each projected position while the database cursor still owns it.
 //! Retain the response and its immediate context, never a second full tape.
 use super::{
-    INCOMPLETE, INVALID, Position, RECENT, Side, Step, View, available, detail_after,
+    Format, INCOMPLETE, INVALID, Position, RECENT, Side, Step, View, available, detail_after,
     first_new_line, log_through, messages, page::Page, playback_move, recorded, seat, tape::Tape,
 };
 use serde_json::{Value, json};
@@ -120,7 +120,11 @@ impl<'a> Stream<'a> {
             };
             (through, output)
         } else {
-            (i64::MAX, Output::Replay(Box::new(Tape::new(frame, brief)?)))
+            let format = Format::requested(frame)?;
+            (
+                i64::MAX,
+                Output::Replay(Box::new(Tape::new(format, frame, brief)?)),
+            )
         };
         Ok(Self {
             frame,
@@ -129,14 +133,17 @@ impl<'a> Stream<'a> {
             grant,
             through,
             last: None,
-            clicks: (op != "log"
-                && frame["formatVersion"] == 3
+            clicks: (matches!(&output, Output::Replay(tape) if tape.format == Format::Playback)
                 && frame["stats"] == true
                 && grant == View::Seat(side))
             .then_some((0, 0)),
             output,
             prints: Default::default(),
         })
+    }
+
+    pub(in super::super) fn needs_caption(&self) -> bool {
+        matches!(&self.output, Output::Replay(tape) if tape.format != Format::Playback)
     }
 
     /// Native reads know the selected suffix in advance. Archives can also
@@ -275,15 +282,18 @@ impl<'a> Stream<'a> {
         }
     }
 
-    pub(in super::super) fn finish(self) -> Result<Value, String> {
-        let clicks = self.clicks;
-        self.finish_with(clicks)
+    // Imported histories compute these totals from their own annotations.
+    // Use the same format and seat grant as a streamed native history.
+    pub(in super::super) fn recorded_clicks(
+        &mut self,
+        read: impl FnOnce() -> Option<(usize, usize)>,
+    ) {
+        if self.clicks.is_some() {
+            self.clicks = read();
+        }
     }
 
-    pub(in super::super) fn finish_with(
-        self,
-        clicks: Option<(usize, usize)>,
-    ) -> Result<Value, String> {
+    pub(in super::super) fn finish(self) -> Result<Value, String> {
         if self.last.is_none() {
             return Err(INCOMPLETE.into());
         }
@@ -292,7 +302,7 @@ impl<'a> Stream<'a> {
                 self.frame,
                 self.brief,
                 self.grant.name(),
-                clicks,
+                self.clicks,
                 self.prints,
             ),
             Output::Lines(lines) => Ok(Value::Array(lines.lines)),

@@ -323,13 +323,7 @@ impl Game {
             .filter(|p| self.matches_trigger(p, event))
             .map(|p| p.uid)
             .collect();
-        if !sources.is_empty() {
-            self.queue.push(Task::Triggers {
-                event,
-                subject: None,
-                remaining: occurrences(sources, event, &[]),
-            });
-        }
+        self.queue_instructions(event, None, occurrences(sources, event, &[]));
     }
 
     pub(crate) fn archive_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
@@ -427,7 +421,7 @@ impl Game {
             self.queue_instructions(event, subject, remaining);
             return Ok(());
         }
-        self.resume_triggers(event, subject, remaining)
+        self.resume_triggers(event, subject, remaining, None)
     }
 
     /// Delay the order decision until the active player's reactions above
@@ -449,11 +443,14 @@ impl Game {
         remaining: Vec<CorpInstruction>,
     ) {
         if !remaining.is_empty() {
-            self.queue.push(Task::Triggers {
-                event,
-                subject,
-                remaining,
-            });
+            self.queue.push_reaction(
+                Task::Triggers {
+                    event,
+                    subject,
+                    remaining,
+                },
+                crate::run::EncounterOwner::reaction(self, event, subject),
+            );
         }
     }
 
@@ -462,8 +459,9 @@ impl Game {
         event: Event,
         subject: Option<Uid>,
         mut remaining: Vec<CorpInstruction>,
+        encounter: Option<crate::run::EncounterOwner>,
     ) -> Result<()> {
-        if self.encounter_trigger_expired(event, subject) {
+        if self.encounter_trigger_expired(event, subject, encounter) {
             return Ok(());
         }
         // All trash instructions were earned together, before any of the
@@ -507,41 +505,42 @@ impl Game {
         if let Some(i) = index {
             let t = remaining.remove(i);
             let sibling = remaining.first().map(|t| t.binding.id);
-            if !remaining.is_empty() {
-                self.queue.push(Task::Triggers {
-                    event,
-                    subject,
-                    remaining,
-                });
-            }
+            self.queue_instructions(event, subject, remaining);
             if event == Event::TurnStarted {
                 self.note_turn_trigger(Corp, t.source, false)?;
             }
             return t.resolve(self, subject, sibling);
         }
-        self.queue.push(Task::Triggers {
-            event,
-            subject,
-            remaining,
-        });
+        self.queue_instructions(event, subject, remaining);
         self.ask(Corp, Corp, first, Effect::Order(event))
     }
 
+    /// A manual order, a grouped decline and the selected instruction
+    /// must all address the same live group at the top of the stack.
+    fn pending_corp_group(&self) -> Option<(Event, &[CorpInstruction])> {
+        let Task::Triggers {
+            event,
+            subject,
+            remaining,
+        } = self.queue.last()?
+        else {
+            return None;
+        };
+        (!self.encounter_trigger_expired(*event, *subject, self.queue.last_encounter()))
+            .then_some((*event, remaining))
+    }
+
     pub(crate) fn corp_instructions(&self) -> &[CorpInstruction] {
-        match (self.prompt, self.queue.last()) {
-            (
-                Some(prompt),
-                Some(Task::Triggers {
-                    event, remaining, ..
-                }),
-            ) if self.side == Corp
-                && prompt.owner == Corp
-                && prompt.effect == Effect::Order(*event)
-                && remaining.iter().any(|t| t.source == prompt.source) =>
-            {
-                remaining
-            }
-            _ => &[],
+        if let Some(prompt) = self.prompt
+            && self.side == Corp
+            && prompt.owner == Corp
+            && let Some((event, remaining)) = self.pending_corp_group()
+            && prompt.effect == Effect::Order(event)
+            && remaining.iter().any(|t| t.source == prompt.source)
+        {
+            remaining
+        } else {
+            &[]
         }
     }
 
@@ -565,7 +564,7 @@ impl Game {
             .chain(
                 runner
                     .iter()
-                    .filter(|t| !t.deferred)
+                    .filter(|t| t.ready(self))
                     .map(|t| (t.source, t.event)),
             )
     }
@@ -655,21 +654,20 @@ impl Game {
     }
 
     pub(super) fn select_trigger(&mut self, event: Event, action: Action) -> Result<()> {
+        let (pending, group) = self.pending_corp_group().ok_or("No pending abilities")?;
+        if pending != event {
+            return Err("Unexpected trigger event");
+        }
+        let i = group
+            .iter()
+            .position(|t| t.action() == action)
+            .ok_or("Unknown trigger instruction")?;
         let Some(Task::Triggers {
-            event: pending,
-            subject,
-            remaining,
+            subject, remaining, ..
         }) = self.queue.last_mut()
         else {
             return Err("No pending abilities");
         };
-        if *pending != event {
-            return Err("Unexpected trigger event");
-        }
-        let i = remaining
-            .iter()
-            .position(|t| t.action() == action)
-            .ok_or("Unknown trigger instruction")?;
         let t = remaining.remove(i);
         let sibling = remaining.first().map(|t| t.binding.id);
         let subject = *subject;

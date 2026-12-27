@@ -79,7 +79,7 @@ fn one_replacement_batch_keeps_the_same_layers_and_spends_the_click_at_install_s
     let a = offer(t, "ping", "rd");
     assert_eq!(
         quote(t, &a)["serverInstall"],
-        json!({"server":"rd","zone":"ice","cost":3,"minimum":1})
+        json!({"server":"rd","zone":"ice","cost":3,"minimum":1,"costsByRemoval":[3,2,1,0]})
     );
     assert!(
         quote(t, &offer(t, "ping", "hq"))
@@ -216,7 +216,7 @@ fn keeping_every_ice_opens_manual_payment_and_does_not_answer_the_next_install()
     let a = offer(&t, "whitespace", "rd");
     assert_eq!(
         quote(&t, &a)["serverInstall"],
-        json!({"server":"rd","zone":"ice","cost":2,"minimum":0})
+        json!({"server":"rd","zone":"ice","cost":2,"minimum":0,"costsByRemoval":[2,1,0]})
     );
     use_plan(&mut t, a, &[]);
     let prompt = &t.last()[0]["promptMessage"];
@@ -348,7 +348,7 @@ fn a_search_discount_is_quoted_once_on_the_occupied_destination_even_after_resto
     let a = offer(&t, "palisade", "rd");
     assert_eq!(
         quote(&t, &a)["serverInstall"],
-        json!({"server":"rd","zone":"ice","cost":1,"minimum":0})
+        json!({"server":"rd","zone":"ice","cost":1,"minimum":0,"costsByRemoval":[1,0,0,0,0]})
     );
     assert!(
         quote(&t, &offer(&t, "palisade", "hq"))

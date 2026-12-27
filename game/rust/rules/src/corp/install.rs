@@ -46,8 +46,8 @@ pub struct Replacement {
     side: Side,
 }
 
-struct IcePrice {
-    full: i16,
+pub(crate) struct IcePrice {
+    pub(crate) full: i16,
     positions: i16,
     outer: i16,
     minimum: i16,
@@ -72,26 +72,33 @@ impl InstallDiscount {
 }
 
 impl IcePrice {
-    fn before_positions(&self, removed: usize) -> i16 {
+    fn after(&self, removed: usize) -> i16 {
         let waiver = if removed as i16 == self.count {
             self.outer
         } else {
             0
         };
-        (self.full - waiver).max(self.minimum)
+        (self.full - waiver - (removed as i16).min(self.positions)).max(self.minimum)
     }
 
-    fn after(&self, removed: usize) -> i16 {
-        (self.before_positions(removed) - (removed as i16).min(self.positions)).max(self.minimum)
-    }
-
-    fn minimum_removals(&self, available: i16) -> i16 {
+    pub(crate) fn minimum_removals(&self, available: i16) -> i16 {
         let shortage = (self.full - available).max(0);
         if shortage > self.positions && self.after(self.count as usize) <= available {
             self.count
         } else {
             shortage
         }
+    }
+
+    pub(crate) fn costs(&self) -> impl Iterator<Item = i16> {
+        (0..=self.count as usize).map(|removed| self.after(removed))
+    }
+
+    // The signed placement and older browsers carry the exceptional price
+    // of removing every layer alongside the full price.
+    pub(crate) fn empty_price(&self) -> Option<i16> {
+        let empty = self.after(self.count as usize);
+        (self.full > 0 && empty != (self.full - self.count).max(0)).then_some(empty)
     }
 }
 
@@ -209,16 +216,18 @@ impl Replacement {
     fn place(mut self, g: &mut Game) -> Result<()> {
         // Resolve the chosen batch before quoting any discount or payment.
         // Removed sources cannot fund the incoming card.
-        if self.inward.is_none()
+        let price = if self.inward.is_none()
             && !self.selected.is_empty()
             && g.piece(self.uid)
                 .is_some_and(|p| p.id.card().kind == Kind::Ice)
         {
             let quote = g.ice_price(&self.server, self.price, self.row(g)?.len());
-            self.price = quote.before_positions(self.selected.len());
-        }
+            quote.after(self.selected.len())
+        } else {
+            self.undiscounted()
+        };
         let depth = g.queue.len();
-        self.clear_replacements(g)?;
+        self.clear_replacements(g, price)?;
         if depth < g.queue.len() {
             // A replacement can itself be a choice. The incoming copy
             // stays in its source zone until the trash reactions finish.
@@ -282,7 +291,7 @@ impl Replacement {
         crate::pay::corp::Bill::Install(self).pay(g, cost)
     }
 
-    fn clear_replacements(&mut self, g: &mut Game) -> Result<()> {
+    fn clear_replacements(&mut self, g: &mut Game, price: i16) -> Result<()> {
         if self.selected.is_empty() {
             return Ok(());
         }
@@ -298,7 +307,7 @@ impl Replacement {
         }
         // The install rule owns replacements, including when an operation
         // or ice granted the installation. Retain that grant for the install.
-        self.price = self.undiscounted();
+        self.price = price;
         self.mandatory = 0;
         g.trash_replacements(std::mem::take(&mut self.selected))
     }
@@ -306,7 +315,7 @@ impl Replacement {
     pub(crate) fn complete(mut self, g: &mut Game) -> Result<()> {
         // A save made before replacement and payment were separate may
         // still carry an unexecuted batch on a committed payment.
-        self.clear_replacements(g)?;
+        self.clear_replacements(g, self.undiscounted())?;
         let position = self.inward;
         let charge = self.cost();
         let base = if self.host.is_none()
@@ -741,7 +750,7 @@ impl Game {
 
     /// Position is paid only for surviving ice. The last removal can
     /// eliminate the outer tax too, but never a separate server charge.
-    fn ice_price(&self, server: &str, full: i16, count: usize) -> IcePrice {
+    pub(crate) fn ice_price(&self, server: &str, full: i16, count: usize) -> IcePrice {
         let positions = if self.free_ice_install() {
             0
         } else {
@@ -767,21 +776,6 @@ impl Game {
     pub fn ice_price_after(&self, server: &str, full: i16, removed: usize) -> Option<i16> {
         let count = self.server(server)?.ice.len();
         (removed <= count).then(|| self.ice_price(server, full, count).after(removed))
-    }
-
-    pub(crate) fn ice_install_review(
-        &self,
-        server: &str,
-        full: i16,
-        count: usize,
-        funds: i16,
-        split: bool,
-    ) -> (i16, Option<i16>) {
-        let price = self.ice_price(server, full, count);
-        let minimum = price.minimum_removals(funds);
-        let empty = price.after(count);
-        let exceptional = !split && full > 0 && empty != (full - count as i16).max(0);
-        (minimum, exceptional.then_some(empty))
     }
 
     // Only removable ice can be trashed to reduce the install fee. Callers

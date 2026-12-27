@@ -123,7 +123,7 @@ COPY --link game/rust/archive/tests/ ./rust/archive/tests/
 COPY --link game/rust/live/tests/recovery.rs ./rust/live/tests/
 COPY --link game/rust/live/tests/recovery/ ./rust/live/tests/recovery/
 COPY --link game/tests/recovery/positions.br game/tests/recovery/cases.json game/tests/recovery/coverage.json ./tests/recovery/
-COPY --link game/tests/server/printIds.json ./tests/server/
+COPY --link game/tests/server/printIds.json game/tests/server/printDisclosures.json ./tests/server/
 COPY --link game/tests/engine/transcriptRows.json ./tests/engine/
 COPY --link game/bench/historicalWorlds.json ./bench/
 COPY --link game/bench/worlds2026/swiss.json ./bench/worlds2026/

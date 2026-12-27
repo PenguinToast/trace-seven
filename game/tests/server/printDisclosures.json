@@ -1,0 +1,46 @@
+{
+  "pins": {
+    "hedge_fund": "01110", "sure_gamble": "01050", "matryoshka": "33094/2",
+    "archer": "01101", "corroder": "01007", "enigma": "01111", "diesel": "01034"
+  },
+  "cases": [
+    {
+      "view": { "archivesRevealed": [{ "uid": "gone", "id": "hedge_fund" }] },
+      "expected": { "hedge_fund": "01110" }
+    },
+    {
+      "view": {
+        "prompt": "Hedge Fund",
+        "decklist": { "matryoshka": 3 },
+        "choices": [{ "id": "sure_gamble" }],
+        "actions": [{ "id": "enigma" }],
+        "servers": [{ "id": "hq", "ice": [{ "uid": "slot" }], "root": [] }],
+        "events": [{ "kind": "order", "id": "diesel", "ids": ["archer"] }]
+      },
+      "expected": {}
+    },
+    {
+      "view": {
+        "servers": [{ "ice": [{ "uid": "s", "seenId": "archer", "hosted": [{ "uid": "a", "hosted": [{ "uid": "b", "id": "matryoshka" }] }] }] }],
+        "run": { "temporaryIce": { "uid": "t", "id": "enigma" } },
+        "priorAccess": { "id": "hedge_fund" }
+      },
+      "expected": { "archer": "01101", "matryoshka": "33094/2", "enigma": "01111", "hedge_fund": "01110" }
+    },
+    {
+      "view": {
+        "events": [
+          { "kind": "damage", "lost": [{ "id": "diesel" }], "source": "archer" },
+          { "kind": "look", "ids": ["sure_gamble"] },
+          { "kind": "run", "access": { "id": "hedge_fund" }, "start": { "sourceId": "corroder" } },
+          { "kind": "effect", "action": { "id": "enigma" } }
+        ]
+      },
+      "expected": { "diesel": "01034", "archer": "01101", "sure_gamble": "01050", "hedge_fund": "01110", "corroder": "01007", "enigma": "01111" }
+    },
+    {
+      "view": { "corp": { "deckOrder": ["archer"] }, "runner": { "deckOrder": ["corroder"] } },
+      "expected": { "archer": "01101", "corroder": "01007" }
+    }
+  ]
+}

@@ -214,6 +214,7 @@ fn ice_install_review_and_restored_payment_agree_when_the_outer_tax_disappears()
         assert_eq!(quote["minimum"], if all { 2 } else { 1 });
         assert_eq!(quote["cost"], 3);
         assert_eq!(quote["emptyCost"], 0);
+        assert_eq!(quote["costsByRemoval"], serde_json::json!([3, 2, 0]));
         let mut g = restore(&g);
         assert_eq!(view::action(&g, &play)["serverInstall"], *quote);
         g.apply(play).unwrap();

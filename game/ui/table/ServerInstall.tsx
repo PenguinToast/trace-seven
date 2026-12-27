@@ -2,6 +2,7 @@ import { catalogKey } from '../i18n/messages.ts'
 import { cardLabel, titleMessage } from '../cards/names.ts'
 import { type NativeDisabled, visibleLimit } from '../disabled.ts'
 import { joinMessages, msg, serverName } from '../../engine/messages.ts'
+import { installCostAfter } from '../../engine/installLocation.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cards } from '../../catalog.ts'
@@ -29,7 +30,8 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
   const faceArt = useFaceArt()
   const [optional, choose] = useState<string[]>([])
   const [detail, inspect] = useState<Face>()
-  const { server, zone, required = [], minimum, cost, emptyCost, inwardFrom } = action.serverInstall!
+  const plan = action.serverInstall!
+  const { server, zone, required = [], minimum, inwardFrom } = plan
   const site = view.servers.find((s) => s.id === server)!
   const ice = zone === 'ice'
   // On a destination choice focus is the new card. On a fixed-server pick
@@ -43,8 +45,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
   const anchor = inwardFrom && site.ice.find((f) => f.uid === inwardFrom)
   const trash = [...required, ...optional]
   const n = trash.length
-  const fee = !ice || cost === undefined ? cost :
-    n === installed.length && emptyCost !== undefined ? emptyCost : Math.max(emptyCost ?? 0, cost - n)
+  const fee = installCostAfter(plan, n, installed.length)
   const toggle = (id: string) =>
     choose((chosen) => chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id])
   const heading = translate(msg(ice ? 'Protect {0}' : 'Install in {0}', serverName(site.label)))

@@ -1294,8 +1294,9 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 if let Some((site, price)) = g.fixed_ice_install() {
                     row["fixedServer"] = site.into();
                     row["installCost"] = price.into();
-                    row["serverInstall"] =
-                        json!({"server":site,"zone":"ice","minimum":0,"cost":price});
+                    if let Some(review) = g.fixed_ice_review(site, price) {
+                        row["serverInstall"] = actions::install_review(site, review);
+                    }
                 } else if p.id.card().kind != Kind::Ice
                     || g.run.as_ref().is_some_and(|r| {
                         matches!(

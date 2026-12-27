@@ -1993,8 +1993,10 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             let mut row = actions::select(g, p, "install");
             row["fixedServer"] = site.into();
             row["installCost"] = 0.into();
-            row["serverInstall"] =
-                json!({"server":site,"zone":"ice","minimum":0,"cost":0,"inwardFrom":g.uid(source)});
+            if let Some(review) = g.fixed_ice_review(site, 0) {
+                row["serverInstall"] = actions::install_review(site, review);
+                row["serverInstall"]["inwardFrom"] = g.uid(source).into();
+            }
             row
         }
         Decline if r.phase == Window::SelectTrash => {

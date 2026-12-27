@@ -154,6 +154,10 @@ pub enum Task {
     TraceBids {
         source: Uid,
         bid: cards::trace::Bid,
+        /// A grouped interrupt can outlive its representative. Only the
+        /// pre-bid frame spans both the waiting observer and its prompt.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reducers: Option<Vec<crate::InstallationId>>,
     },
     Scheduled(crate::triggers::Schedule),
     EndActionPhase(Side),
@@ -958,6 +962,7 @@ impl Game {
         self.queue.extend_card(
             card.map(|c| self.activation(crate::Cause::Card(c))),
             false,
+            None,
             effects.rev().map(|effect| Task::Apply {
                 owner,
                 source,
@@ -1107,6 +1112,7 @@ impl Game {
                 event,
                 Event::Emptied | Event::Played | Event::FirstPlayOfTitle
             ),
+            run::EncounterOwner::reaction(self, event, subject),
             tasks,
         );
         Ok(())
@@ -1405,7 +1411,7 @@ impl Game {
                 .queue
                 .last()
                 .is_some_and(|task| self.suspended_by_run(self.queue.len(), task))
-                && let Some(task) = self.queue.pop()
+                && let Some((task, encounter)) = self.queue.pop_instruction()
             {
                 match task {
                     // The matching trigger list was exhausted or invalidated.
@@ -1739,7 +1745,7 @@ impl Game {
                         run::finish_bypass(self, ice, encounter)?;
                     }
                     Task::EncounterAbility(ice) => {
-                        if !self.encounter_trigger_expired(Event::Encountered, Some(ice))
+                        if !self.encounter_trigger_expired(Event::Encountered, Some(ice), encounter)
                             && self.run.as_ref().is_some_and(|r| !r.encounter_prevented)
                         {
                             self.trigger(ice, Event::Encountered)?;
@@ -1830,9 +1836,9 @@ impl Game {
                         event,
                         subject,
                         remaining,
-                    } => self.resume_triggers(event, subject, remaining)?,
+                    } => self.resume_triggers(event, subject, remaining, encounter)?,
                     Task::RevealBids { result, event } => crate::psi::reveal(self, result, event)?,
-                    Task::TraceBids { source, bid } => crate::trace::offer(self, source, bid)?,
+                    Task::TraceBids { source, bid, .. } => crate::trace::offer(self, source, bid)?,
                     Task::AfterScoreDeclaration { agenda, cost } => {
                         self.after_score_declaration(agenda, cost)?
                     }
@@ -2039,8 +2045,15 @@ impl Game {
                             self.begin_turn(next)?;
                         }
                     }
+                    // A lone entry reaction can be on the stack when a
+                    // sibling ends its encounter, before the callback starts.
+                    Task::Apply {
+                        event: Some(e),
+                        subject,
+                        ..
+                    } if self.encounter_trigger_expired(e, subject, encounter) => {}
                     // Older saves can already contain the expanded callback
-                    // of a lone Runner score observer. Validate its source
+                    // of a lone score or trace observer. Validate its source
                     // before entering it, never midway through a sequence
                     // that may legitimately trash itself as its first step.
                     Task::Apply {
@@ -2049,7 +2062,14 @@ impl Game {
                         event: Some(Event::Scored),
                         effect: Effect::Resolve(Event::Scored),
                         ..
-                    } if !runner::active(self).any(|p| p.uid == source) => {}
+                    }
+                    | Task::Apply {
+                        owner: Runner,
+                        source,
+                        event: Some(Event::BeforeTrace),
+                        effect: Effect::Resolve(Event::BeforeTrace) | Effect::Gain(1),
+                        ..
+                    } if !runner::Observer::Active.available(self, source) => {}
                     Task::Apply {
                         subject: Some(target),
                         effect: Effect::AdvanceSubject(count),
@@ -2099,10 +2119,7 @@ impl Game {
                     } => {
                         // A lone reaction can already be on the stack when
                         // another ability closes its timing window.
-                        if event.is_some_and(|e| {
-                            self.access_trigger_expired(e, subject)
-                                || self.encounter_trigger_expired(e, subject)
-                        }) {
+                        if event.is_some_and(|e| self.access_trigger_expired(e, subject)) {
                             continue;
                         }
                         let dispatch =
@@ -3518,7 +3535,16 @@ impl Game {
         // Count an accepted optional activation before the instruction can
         // remove its source or end the encounter. The same rule applies to
         // card callbacks, run instructions and prevention.
-        if owner == Runner && respondent == Runner && a == Action::Answer(true) {
+        // Grouped reductions resolve the actual hardware copy from the
+        // same offer for both a yes answer and an explicit selection.
+        if owner == Runner
+            && respondent == Runner
+            && a == Action::Answer(true)
+            && !matches!(
+                effect,
+                Effect::Interrupt(cards::selection::Interrupt::TrashToReduce)
+            )
+        {
             self.used_hardware(source)?;
         }
         match (effect, a) {

@@ -1,7 +1,7 @@
 use super::*;
 
 fn playback() -> Tape {
-    Tape::new(&json!({"formatVersion":3}), &Value::Null).unwrap()
+    Tape::new(Format::Playback, &Value::Null, &Value::Null).unwrap()
 }
 
 fn position(rev: i32, view: Value, movement: Value) -> Position {

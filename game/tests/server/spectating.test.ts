@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { visiblePrintings } from '../../matchPrintings.ts'
+import { collectReplayPrintings } from '../../engine/replayPrintings.ts'
+import type { View } from '../../types.ts'
+import disclosures from './printDisclosures.json' with { type: 'json' }
+
+test('reopening a replay preserves exactly the printings disclosed to that viewer', () => {
+  for (const { view, expected } of disclosures.cases) {
+    const header: { printings?: Record<string, string> } = {}
+    const visit = collectReplayPrintings(disclosures.pins, header)!
+    visit(view as Partial<View>)
+    assert.deepEqual(header.printings ?? {}, expected)
+    assert.equal(visit(view as Partial<View>), 0)
+  }
+})
 
 test('only physical disclosures carry pins across transfers, access and return to hiding', () => {
   const printings = { hedge_fund: '01110', sure_gamble: '01050', matryoshka: '33094/2' }

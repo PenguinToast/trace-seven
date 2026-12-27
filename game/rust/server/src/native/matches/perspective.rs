@@ -1,6 +1,7 @@
 //! A recorded pair has stable, location-based slots. The caller authorizes
 //! the requested perspective before reading either private annotation.
-use super::SIDES;
+mod disclosure;
+use disclosure::disclosed;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -78,80 +79,6 @@ impl RecordingPrints {
         if !self.visible.is_empty() {
             out["printings"] = Value::Object(self.visible);
         }
-    }
-}
-
-fn disclosed(view: &Value, mut add: impl FnMut(&str)) {
-    fn face(card: &Value, add: &mut impl FnMut(&str)) {
-        for key in ["id", "seenId"] {
-            if let Some(id) = card[key].as_str() {
-                add(id);
-            }
-        }
-        pile(&card["hosted"], add);
-    }
-    fn pile(cards: &Value, add: &mut impl FnMut(&str)) {
-        if let Some(cards) = cards.as_array() {
-            for card in cards {
-                face(card, add);
-            }
-        }
-    }
-    for side in SIDES {
-        let player = &view[side.name()];
-        face(&player["identity"], &mut add);
-        for key in ["hand", "discard", "scored", "other"] {
-            pile(&player[key], &mut add);
-        }
-        if let Some(deck) = player["deckOrder"].as_array() {
-            deck.iter().filter_map(Value::as_str).for_each(&mut add);
-        }
-    }
-    pile(&view["rig"], &mut add);
-    pile(&view["archivesRevealed"], &mut add);
-    if let Some(sites) = view["servers"].as_array() {
-        for site in sites {
-            pile(&site["ice"], &mut add);
-            pile(&site["root"], &mut add);
-        }
-    }
-    for key in ["focus", "accessing", "priorAccess", "runSource"] {
-        face(&view[key], &mut add);
-    }
-    face(&view["run"]["temporaryIce"], &mut add);
-    // A card may be visible only briefly before changing zones.
-    // Use the recipient’s own redacted events, never prompts, hints
-    // or declaration strings that could probe an opponent’s list.
-    for e in view["events"].as_array().into_iter().flatten() {
-        let mut disclosed = |value: &Value| {
-            if let Some(id) = value.as_str() {
-                add(id);
-            }
-        };
-        match e["kind"].as_str() {
-            Some(
-                "play" | "resolve" | "install" | "trash" | "return" | "remove" | "transfer"
-                | "score" | "steal" | "addToScore" | "forfeit" | "psi" | "trace" | "prevent",
-            ) => disclosed(&e["id"]),
-            Some("reveal" | "look" | "sabotage" | "aside") => {
-                for id in e["ids"].as_array().into_iter().flatten() {
-                    disclosed(id);
-                }
-            }
-            Some("damage") => {
-                for card in e["lost"].as_array().into_iter().flatten() {
-                    disclosed(&card["id"]);
-                }
-                disclosed(&e["source"]);
-            }
-            Some("run") => {
-                disclosed(&e["access"]["id"]);
-                disclosed(&e["start"]["sourceId"]);
-                disclosed(&e["replacedBy"]["id"]);
-            }
-            _ => (),
-        }
-        disclosed(&e["action"]["id"]);
     }
 }
 
@@ -497,6 +424,7 @@ pub(super) fn with_history(
 
 #[cfg(test)]
 mod tests {
+    use super::super::SIDES;
     use super::*;
 
     #[test]
@@ -827,6 +755,24 @@ mod tests {
         assert!(project(&views, "public").is_err());
         views[0]["corp"]["deckOrder"] = json!(["private"]);
         assert!(project(&views, "omni").is_err());
+    }
+
+    #[test]
+    fn replay_printings_match_the_browser_on_the_same_projected_boards() {
+        let cases: Value = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/server/printDisclosures.json"
+        )))
+        .unwrap();
+        let pins = [cases.get("pins"), None];
+        for case in cases["cases"].as_array().unwrap() {
+            assert_eq!(printings(pins, case), case["expected"]);
+            let mut prints = RecordingPrints::new(pins);
+            prints.visit(&case["view"]);
+            let mut header = json!({"printings":{}});
+            prints.attach(&mut header);
+            assert_eq!(header["printings"], case["expected"]);
+        }
     }
 
     #[test]

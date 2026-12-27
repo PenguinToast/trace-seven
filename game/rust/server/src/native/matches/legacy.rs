@@ -444,14 +444,6 @@ fn respond(
     } else {
         i64::from(header.head)
     };
-    let clicks = if op == "replay"
-        && p["stats"] == true
-        && projection.view == View::Seat(projection.actor)
-    {
-        history.basic_clicks(viewer(projection.actor))
-    } else {
-        None
-    };
     brief["version"] = header.version.into();
     brief["head"] = header.head.into();
     // Reuse the exact authorization that selected the board. Nothing
@@ -494,28 +486,28 @@ fn respond(
             previous = Some(view);
             continue;
         }
-        let label = if matches!(op, "replay" | "adminReplay") && p["formatVersion"] != 3 {
+        let stream = stream.as_mut().ok_or(ARCHIVE)?;
+        let label = if stream.needs_caption() {
             caption(&movement)?
         } else {
             String::new()
         };
-        stream
-            .as_mut()
-            .ok_or(ARCHIVE)?
-            .position(playback::Position {
-                rev,
-                at: position.recorded_at().map(|t| t as u64),
-                movement,
-                label,
-                view,
-            })?;
+        stream.position(playback::Position {
+            rev,
+            at: position.recorded_at().map(|t| t as u64),
+            movement,
+            label,
+            view,
+        })?;
     }
     available(&brief)?;
     if op == "history" {
         check_history(&brief)?;
         return Ok(json!({"history":points}));
     }
-    stream.ok_or(ARCHIVE)?.finish_with(clicks)
+    let mut stream = stream.ok_or(ARCHIVE)?;
+    stream.recorded_clicks(|| history.basic_clicks(viewer(projection.actor)));
+    stream.finish()
 }
 
 // Rewind points describe the position before the decision. The actor's

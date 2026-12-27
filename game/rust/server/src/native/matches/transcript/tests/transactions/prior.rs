@@ -125,7 +125,30 @@ fn semantic_digest(game: &ManualMatch) -> String {
                 && a["dynamic"] == "pump"
                 || early && a["earlyAnswer"] == true)
         })
-        .map(|a| {
+        .map(|mut a| {
+            // Release 183 committed the endpoints. Compare every new
+            // intermediate quote with what that client displayed before
+            // comparing the original, unchanged menu digest.
+            if let Some(review) = a.get_mut("serverInstall")
+                && review["zone"] == "ice"
+                && let Some(full) = review["cost"].as_i64()
+            {
+                let site = g.server(review["server"].as_str().unwrap()).unwrap();
+                let layers = site.ice.len();
+                let empty = review["emptyCost"].as_i64();
+                let expected = (0..=layers)
+                    .map(|n| {
+                        let price = (full - n as i64).max(empty.unwrap_or(0));
+                        if n == layers {
+                            empty.unwrap_or(price)
+                        } else {
+                            price
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(review["costsByRemoval"], json!(expected));
+                review.as_object_mut().unwrap().remove("costsByRemoval");
+            }
             fields(
                 &a,
                 &[

@@ -3,10 +3,7 @@
 use super::{Action, Damage, Effect, Game, Piece, Result, Side::Runner, Task, Uid};
 use trace7_cards::selection::Interrupt::{self, *};
 
-pub fn copies(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
-    let id = g.piece(source).map(|p| p.id);
-    crate::runner::active(g).filter(move |p| Some(p.id) == id)
-}
+pub use crate::trace::reduction_copies as copies;
 
 pub fn paired_damage(g: &Game) -> u8 {
     g.runner_state
@@ -50,11 +47,14 @@ pub(crate) fn first_threat(g: &Game) -> bool {
 }
 
 pub fn cause(g: &Game, rule: Interrupt) -> Option<&Piece> {
-    let uid = g.queue.iter().rev().find_map(|task| match (rule, task) {
-        (RemoveToContinue, Task::ForcedStop { source, .. })
-        | (TrashToReduce, Task::TraceBids { source, .. }) => Some(*source),
+    let uid = match rule {
+        TrashToReduce => crate::trace::reducible_source(g),
+        RemoveToContinue => g.queue.iter().rev().find_map(|task| match task {
+            Task::ForcedStop { source, .. } => Some(*source),
+            _ => None,
+        }),
         _ => None,
-    })?;
+    }?;
     // A hidden access must never leak through the name of a trace or run stop.
     g.piece(uid).filter(|p| {
         p.rezzed
@@ -97,7 +97,15 @@ pub(crate) fn prevent_stop(g: &mut Game, source: Uid) -> Result<()> {
 pub(crate) fn offer(g: &mut Game, source: Uid, rule: Interrupt) -> Result<()> {
     match rule {
         RemoveToContinue if !pending_stop(g) => Ok(()),
-        TrashToReduce if crate::trace::pending(g).unwrap_or(0) == 0 => Ok(()),
+        TrashToReduce if crate::trace::reducible_source(g).is_none() => Ok(()),
+        TrashToReduce => {
+            // An older save can contain a single already-expanded callback
+            // naming the copy that a nested trace just consumed.
+            let Some(uid) = copies(g, source).next().map(|p| p.uid) else {
+                return Ok(());
+            };
+            g.ask(Runner, Runner, uid, Effect::Interrupt(rule))
+        }
         TrashForTrace if tags(g) == 0 && threat_damage(g) == 0 => Ok(()),
         PreventThreat if paired_damage(g) > 0 && tags(g) > 0 => {
             g.ask(Runner, Runner, source, Effect::Interrupt(ChooseThreat))
@@ -108,12 +116,24 @@ pub(crate) fn offer(g: &mut Game, source: Uid, rule: Interrupt) -> Result<()> {
 }
 
 pub(crate) fn options(g: &Game, source: Uid, rule: Interrupt, out: &mut Vec<Action>) {
-    if rule == TrashToReduce && copies(g, source).nth(1).is_some() {
-        out.extend(copies(g, source).map(|p| Action::Select(p.uid)));
+    if rule == TrashToReduce {
+        out.extend(reduction_choices(g, source).map(|(action, _)| action));
     } else {
         out.push(Action::Answer(true));
     }
     out.push(Action::Answer(false));
+}
+
+fn reduction_choices(g: &Game, source: Uid) -> impl Iterator<Item = (Action, Uid)> + '_ {
+    let grouped = copies(g, source).nth(1).is_some();
+    copies(g, source).map(move |p| {
+        let action = if grouped {
+            Action::Select(p.uid)
+        } else {
+            Action::Answer(true)
+        };
+        (action, p.uid)
+    })
 }
 
 fn prevent(g: &mut Game, source: Uid, tag: bool) -> Result<()> {
@@ -151,17 +171,17 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Interrupt, answer: Action) 
             )?;
             g.trash_as_cost(source)
         }
-        (TrashToReduce, Action::Answer(true)) => reduce(g, source),
-        (TrashToReduce, Action::Select(uid)) if copies(g, source).any(|p| p.uid == uid) => {
-            reduce(g, uid)
+        (TrashToReduce, action) => {
+            let (_, uid) = reduction_choices(g, source)
+                .find(|(option, _)| *option == action)
+                .ok_or("Missing trace interrupt source")?;
+            crate::trace::reducible_source(g).ok_or("Missing interruptible trace")?;
+            g.used_hardware(uid)?;
+            g.effects(Runner, uid, &[Effect::SetTraceBase(0)])?;
+            g.trash_for_ability(uid)
         }
         _ => Err("Invalid prevention choice"),
     }
-}
-
-fn reduce(g: &mut Game, uid: Uid) -> Result<()> {
-    g.effects(Runner, uid, &[Effect::SetTraceBase(0)])?;
-    g.trash_for_ability(uid)
 }
 
 #[cfg(test)]
@@ -188,7 +208,13 @@ mod tests {
     fn a_trace_can_be_reduced_once_by_the_selected_copy_and_still_be_boosted() {
         let mut g = table();
         install(&mut g, "hunter");
+        let reward = install(&mut g, "the_back");
         let keep = install(&mut g, "flip_switch");
+        let mut single = g.clone();
+        single.apply(Action::Run("hq".into())).unwrap();
+        ready(&mut single, TrashToReduce);
+        single.apply(Action::Answer(true)).unwrap();
+        assert_eq!(single.piece(reward).unwrap().power, 1);
         let spend = install(&mut g, "flip_switch");
         g.apply(Action::Run("hq".into())).unwrap();
         ready(&mut g, TrashToReduce);
@@ -201,14 +227,20 @@ mod tests {
             ]
         );
         let mut g = restore(&g);
+        let mut declined = restore(&g);
+        declined.apply(Action::Answer(false)).unwrap();
+        assert_eq!(declined.piece(reward).unwrap().power, 0);
         g.apply(Action::Select(spend)).unwrap();
         assert!(g.rig.iter().any(|p| p.uid == keep));
         assert!(g.runner.discard.iter().any(|p| p.uid == spend));
+        assert_eq!(g.piece(reward).unwrap().power, 1);
         assert!(matches!(g.prompt.unwrap().effect,Effect::Trace(bid) if bid.base==0));
         g.apply(Action::Bid(2)).unwrap();
         g.apply(Action::Bid(0)).unwrap();
         assert_eq!(g.runner.tags, 1);
     }
+
+    mod trace;
 
     #[test]
     fn only_the_imminent_run_stop_is_canceled_and_the_runner_can_still_jack_out() {

@@ -6,7 +6,7 @@ use flate2::{Compression, write::GzEncoder};
 use std::io::{self, Write};
 
 pub(in super::super) struct Tape {
-    format: Format,
+    pub(super) format: Format,
     previous: Option<Board>,
     entries: Vec<Value>,
     messages: Vec<Value>,
@@ -22,12 +22,7 @@ pub(in super::super) struct Tape {
 }
 
 impl Tape {
-    pub(in super::super) fn new(frame: &Value, brief: &Value) -> Result<Self, String> {
-        let format = match integer(&frame["formatVersion"]) {
-            Ok(3) => Format::Playback,
-            Ok(2) => Format::Compact,
-            _ => Format::Expanded,
-        };
+    pub(super) fn new(format: Format, frame: &Value, brief: &Value) -> Result<Self, String> {
         let legacy_move = if format == Format::Playback
             && let Some(m) = frame.get("legacyMove")
         {

@@ -149,7 +149,7 @@ check('Native tests', at('native-assertions', 'deploy/ci_native_tests.sh'), [
   ...files.filter(file => /^rust\/live\/tests\/recovery(?:\.rs|\/.*\.(?:rs|json))$/.test(file) ||
     /^rust\/archive\/tests\/recovery(?:\.rs|\/(?:.*\.rs|owner_forks\.json))$/.test(file)),
   'tests/recovery/positions.br', 'tests/recovery/cases.json', 'tests/recovery/coverage.json',
-  'tests/server/printIds.json', 'bench/historicalWorlds.json',
+  'tests/server/printIds.json', 'tests/server/printDisclosures.json', 'bench/historicalWorlds.json',
 ])
 check('PostgreSQL fixtures', at('native-tests', 'deploy/ci_native_tests.sh'), ['deploy/ci_native_tests.sh'])
 const nativeViews = at('native-views', 'node --experimental-strip-types tests/checkNativeViews.ts /tmp/trace7-wire')

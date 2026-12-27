@@ -1,0 +1,31 @@
+{
+  "faces": [
+    "corp.identity", "corp.hand", "corp.discard", "corp.scored", "corp.other",
+    "runner.identity", "runner.hand", "runner.discard", "runner.scored", "runner.other",
+    "servers.ice", "servers.root", "rig", "focus", "run.temporaryIce"
+  ],
+  "ids": ["archivesRevealed.id", "accessing.id", "priorAccess.id", "runSource.id", "events.action.id"],
+  "deckOrders": ["corp.deckOrder", "runner.deckOrder"],
+  "events": {
+    "play": ["id"],
+    "resolve": ["id"],
+    "install": ["id"],
+    "trash": ["id"],
+    "return": ["id"],
+    "remove": ["id"],
+    "transfer": ["id"],
+    "score": ["id"],
+    "steal": ["id"],
+    "addToScore": ["id"],
+    "forfeit": ["id"],
+    "psi": ["id"],
+    "trace": ["id"],
+    "prevent": ["id"],
+    "reveal": ["ids"],
+    "look": ["ids"],
+    "sabotage": ["ids"],
+    "aside": ["ids"],
+    "damage": ["lost.id", "source"],
+    "run": ["access.id", "start.sourceId", "replacedBy.id"]
+  }
+}

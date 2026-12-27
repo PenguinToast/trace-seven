@@ -30,7 +30,9 @@ While recording, use **Pause next** for a single stop. Open **Timing** beside it
 
 When the solver starts, Architect plays the other side by default. To choose the next replies yourself, select **Architect** in the top bar and then **Record opponent replies**. The editor pauses when the other seat has a choice. Tap a legal reply. When there are more than six legal moves, open **More actions** to see them all. The longest lists also let you search. Select **View board** (the eye on a phone) to play from that seat. Confirm with **Record reply**. **Let Architect choose** skips one prompt. **Let Architect finish** stops prompting. Replies you already recorded still apply.
 
-To record a payment, select **Choose credit sources** at the opponent’s payment prompt. Assign credits to the sources you want, select **Pay**, then confirm with **Record reply**. The reply saves the whole split. To change the opponent’s pauses during a line, open **Timing** from their board before the action that needs the pause and record the setting as a reply.
+To record a payment, select **Choose credit sources** at the opponent’s payment prompt. Assign credits to the sources you want, select **Pay**, then confirm with **Record reply**. Check the split before confirming. When two copies of a card can pay, the editor records each copy’s position and amount, including zero.
+
+To change the opponent’s pauses during a line, open **Timing** from their board before the action that needs the pause and record the setting as a reply.
 
 You can also finish a line first. Open **Review moves** and select an opponent move, including one made by Architect. Select **Branch here**, choose the reply and confirm. To change the original recording, choose **Edit reply** and then **Update this line**. You can branch again after several shared replies. Switch lines in **Review moves** to check them or remove one.
 

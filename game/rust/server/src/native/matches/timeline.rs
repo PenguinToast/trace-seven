@@ -326,6 +326,19 @@ impl PendingLog {
 }
 
 impl Decision {
+    /// The author sees the acting seat's selection before committing it.
+    /// Resolve groups, rows and prices exactly as a played move would.
+    pub(super) fn selection_message(
+        game: &ManualMatch,
+        choice: &super::plan::Choice,
+    ) -> Option<Value> {
+        let actor = game.trusted_game().side;
+        Command::select(choice, game.menu(actor))
+            .ok()?
+            .describe(actor, game, None)
+            .actor_message()
+    }
+
     /// A queued answer is private until resolved. The persisted command
     /// remains intact even when the public history only shows a pass.
     fn finish(&mut self, game: &ManualMatch, disclosure: u64) {

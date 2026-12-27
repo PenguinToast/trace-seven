@@ -261,10 +261,14 @@ impl Question<'_> {
                 runner(g, Pending::ChooseSetAside { source, kind })
             }
             "wake" => self.select(g, Selection::WakeIce(7)),
-            "reduce" => self.ask(
-                g,
-                Effect::Interrupt(trace7_rules::cards::selection::Interrupt::TrashToReduce),
-            ),
+            "reduce" => {
+                // Disrupter has its own cost branch. Only Flip Switch asks
+                // for a copy from the group bound to this trace.
+                let mut effects =
+                    trace7_rules::cards::effects(print, trace7_rules::Event::BeforeTrace);
+                self.ask(g, effects.next().unwrap());
+                assert!(effects.next().is_none());
+            }
             "expose" => {
                 g.expose(self.pick("t")).unwrap();
                 g.apply(trace7_rules::Action::Continue).unwrap()

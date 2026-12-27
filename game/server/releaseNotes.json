@@ -2645,5 +2645,14 @@
     "changes": [
       "When R&D runs low in Hard Skirmish, the Runner bot now prioritizes trashing upgrades that let the Corp refill it on access."
     ]
+  },
+  {
+    "id": "ice-costs-and-puzzle-payments",
+    "title": "Install costs and puzzle payments",
+    "changes": [
+      "When you install ice, the cost preview now includes server fees that still apply after you trash the last piece of ice.",
+      "During a run, reducing a trace with Flip Switch now counts as using hardware even when you have several copies installed.",
+      "When you record an opponent’s payment in the puzzle editor, it now remembers which copy of a card you spent credits from."
+    ]
   }
 ]

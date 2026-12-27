@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 mod archives;
 #[cfg(test)]
 pub(in super::super) mod encode;
+mod preview;
 const INVALID: &str = "Invalid puzzle";
 const STALE: &str = "Choose a current board action.";
 
@@ -136,6 +137,14 @@ fn state(menu: &Menu<'_>, solver: Side, index: Option<usize>) -> Value {
     summary
 }
 
+fn solver_state(menu: &Menu<'_>, step: &Step, choice: &BoardChoice) -> Value {
+    let mut summary = state(menu, menu.seat.side, Some(choice.index));
+    if let Some(message) = preview::caption(menu, step, choice) {
+        summary["caption"] = message;
+    }
+    summary
+}
+
 fn caption(a: &Value) -> Value {
     a.get("labelMessage")
         .cloned()
@@ -156,6 +165,33 @@ struct Action {
     #[serde(default)]
     plan: serde_json::Map<String, Value>,
 }
+
+impl Action {
+    fn control(&self, timing: &Timing, actor: Side) -> Result<Option<Step>> {
+        let Some(record) = super::controls::record(timing, actor, &self.key) else {
+            return Ok(None);
+        };
+        if !self.plan.is_empty() {
+            return Err(INVALID.into());
+        }
+        Step::deserialize(&record)
+            .map(Some)
+            .map_err(|_| INVALID.into())
+    }
+
+    // An author can only record a choice that the script interpreter
+    // resolves back to the same offered action in this position.
+    fn selection(&self, menu: &Menu<'_>) -> Result<(Step, BoardChoice)> {
+        let index = menu.key_index(&self.key).ok_or(STALE)?;
+        let step = recording(menu, &self.key, &self.plan).ok_or(INVALID)?;
+        let choice = step.offered(menu)?;
+        if choice.index != index {
+            return Err(STALE.into());
+        }
+        Ok((step, choice))
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Input {
@@ -166,6 +202,9 @@ struct Input {
     #[serde(default)]
     capture: bool,
     action: Option<Action>,
+    // Preview the choice at this opponent stop. Never append it to the
+    // solver's line or commit it before the author confirms the reply.
+    reply: Option<Action>,
     #[serde(default)]
     include_log: bool,
 }
@@ -267,7 +306,13 @@ impl Editor {
                 let actions = self.game.menu(actor);
                 let selected = actions.get(choice.index).ok_or(INVALID)?;
                 let label = |offer| caption(&trace7_live::manual::view::action(g, offer));
-                let mut step = json!({"after":self.states.len(),"at":at.display(),"rule":rule,"caption":label(selected),
+                let recorded = rule
+                    .and_then(|i| self.plan.scripts[0].decisions.get(i))
+                    .and_then(|d| d.action.as_ref());
+                let message = recorded
+                    .and_then(|m| preview::caption(&menu, m, &choice))
+                    .unwrap_or_else(|| label(selected));
+                let mut step = json!({"after":self.states.len(),"at":at.display(),"rule":rule,"caption":message,
                     "state":state(&menu,self.side,Some(choice.index))});
                 if rule
                     .and_then(|i| self.plan.scripts[0].decisions.get(i))
@@ -287,37 +332,26 @@ impl Editor {
                         self.steps.len() >= request.stop.unwrap_or(0)
                     });
                 if self.states.len() == self.moves.len() && (inspect || pause) {
-                    let recorded = rule
-                        .and_then(|i| self.plan.scripts[0].decisions.get(i))
-                        .and_then(|d| d.action.as_ref());
                     let keys = menu.offer_keys();
                     let options = actions
                         .iter()
                         .enumerate()
                         .filter_map(|(j, o)| {
-                            let mut movement = json!(menu.record(j)?);
+                            // An existing reply may select rows, a host or a
+                            // split that the first button alone cannot express.
                             if j == choice.index
                                 && let Some(recorded) = recorded
                             {
-                                // Keep the actual authorized allocation and shortcut.
-                                // A menu row alone does not identify a split payment.
-                                if let super::Command::Pay {
-                                    remaining: Some(shares),
-                                    ..
-                                } = &recorded.command
-                                {
-                                    movement["remaining"] = json!(shares);
-                                }
-                                if let Some(bundle) = &recorded.bundle {
-                                    movement["bundle"] = json!(bundle);
-                                }
+                                return Some(json!({"key":keys[j],"move":recorded,"caption":step["caption"]}));
                             }
-                            Some(json!({"key":keys[j],"move":movement,"caption":label(o)}))
+                            Some(json!({"key":keys[j],"move":menu.record(j)?,"caption":label(o)}))
                         })
                         .collect::<Vec<_>>();
-                    self.offer = Some(
-                        json!({"step":step,"board":both(&self.game)?,"selected":keys[choice.index],"options":options}),
-                    );
+                    let mut offer = json!({"step":step,"board":both(&self.game)?,"selected":keys[choice.index],"options":options});
+                    if let Some(action) = &request.reply {
+                        offer["preview"] = preview::reply(&menu, &self.timing, action)?;
+                    }
+                    self.offer = Some(offer);
                     break;
                 }
                 self.steps.push(step);
@@ -354,7 +388,7 @@ impl Editor {
             }
             let menu = Menu::new(&self.game, self.side).ok_or(INVALID)?;
             let choice = m.offered(&menu).map_err(|_| STALE)?;
-            let before = state(&menu, self.side, Some(choice.index));
+            let before = solver_state(&menu, &m, &choice);
             let pair = super::legacy::Pair::offered(
                 &self.game,
                 &m,
@@ -376,29 +410,20 @@ impl Editor {
             if self.game.trusted_game().is_finished() {
                 return Err("The game is already over.".into());
             }
-            if let Some(record) = super::controls::record(&self.timing, self.side, &action.key) {
-                if !action.plan.is_empty() {
-                    return Err(INVALID.into());
-                }
-                let m = Step::deserialize(&record).map_err(|_| INVALID)?;
+            if let Some(m) = action.control(&self.timing, self.side)? {
                 if !self.control(&m)? {
                     return Err(STALE.into());
                 }
-                self.moves.push(record);
+                self.moves.push(json!(m));
                 return Ok(());
             }
             let menu = Menu::new(&self.game, self.side).ok_or(INVALID)?;
-            let index = menu.key_index(&action.key).ok_or(STALE)?;
-            let step = recording(&menu, &action.key, &action.plan).ok_or(INVALID)?;
-            let choice = step.offered(&menu)?;
-            if choice.index != index {
-                return Err(STALE.into());
-            }
+            let (step, choice) = action.selection(&menu)?;
             let record = json!(step);
             if action.plan.contains_key("archives") {
                 return self.record_archives(choice, req);
             }
-            let before = state(&menu, self.side, Some(index));
+            let before = solver_state(&menu, &step, &choice);
             self.apply(self.side, choice)?;
             self.moves.push(record);
             self.states.push(before);
@@ -431,6 +456,11 @@ fn play(request: &Value, mut def: Value, diagnostic: Option<&mut Vec<Value>>) ->
     let input = Input::deserialize(request).map_err(|_| INVALID)?;
     if input.stop.is_some_and(|n| n > 400)
         || input.line >= 8
+        || input.reply.is_some()
+            && (input.mode != Mode::Record
+                || input.stop.is_none()
+                || input.capture
+                || input.action.is_some())
         || (input.line > 0 && request.get("moves").is_some())
         || input
             .action
@@ -448,6 +478,8 @@ fn play(request: &Value, mut def: Value, diagnostic: Option<&mut Vec<Value>>) ->
     if input.mode == Mode::Record {
         if let Err(e) = editor.play(&input) {
             error = Some(e);
+        } else if input.reply.is_some() && editor.offer.is_none() {
+            return Err(STALE.into());
         } else if editor.offer.is_none() {
             if editor.game.trusted_game().winner == Some(side) || defense {
                 if input.line == 0 {
@@ -589,6 +621,44 @@ mod tests {
         def
     }
 
+    // Exercise the actual private endpoint with the same prefix and stop as
+    // the editor. A proposal must not execute or change the active offer.
+    fn preview(def: &Value, board: &Value, key: &Value, plan: Value) -> Value {
+        let request = json!({
+            "mode":"record", "stop":board["steps"].as_array().unwrap().len(),
+            "reply":{"key":key,"plan":plan}
+        });
+        let result = author_play(&request, def.clone()).unwrap();
+        assert_eq!(result["error"], Value::Null);
+        assert_eq!(result["moves"], board["moves"]);
+        assert_eq!(result["view"], board["view"]);
+        assert_eq!(result["offer"]["step"], board["offer"]["step"]);
+        result["offer"]["preview"].clone()
+    }
+
+    #[test]
+    fn a_reply_preference_only_takes_effect_after_confirmation() {
+        let mut def = opponent_opening();
+        let capture = json!({"mode":"record","capture":true});
+        let board = author_play(&capture, def.clone()).unwrap();
+        let proposal = preview(&def, &board, &json!("funding"), json!({}));
+        assert_eq!(
+            proposal["move"],
+            json!({"actor":"runner","kind":"pause","when":"funding","enabled":true})
+        );
+        def["decisions"] = json!([{"at":board["offer"]["step"]["at"],"move":proposal["move"]}]);
+        let reopened = author_play(&capture, def.clone()).unwrap();
+        assert_eq!(reopened["view"]["manualFunding"], true);
+        assert_eq!(reopened["steps"].as_array().unwrap().len(), 1);
+        for invalid in [
+            json!({"mode":"record","reply":{"key":"funding"}}),
+            json!({"mode":"record","stop":1,"reply":{"key":"funding"},"action":{"key":"funding"}}),
+            json!({"mode":"preview","stop":1,"reply":{"key":"funding"}}),
+        ] {
+            assert!(author_play(&invalid, def.clone()).is_err());
+        }
+    }
+
     #[test]
     fn opponent_discards_the_recorded_copies_only_while_the_hand_limit_matches() {
         let mut def = after_runner_credit(opponent_opening());
@@ -611,12 +681,20 @@ mod tests {
             bundle::record(view, i, json!({"discards":discards}).as_object().unwrap()).unwrap();
         let selected = typed::capture(&def, view, i, &json!({"discards":discards})).unwrap();
         assert_eq!(selected["bundle"], action["bundle"]);
+        let proposal = preview(
+            &def,
+            &recorded,
+            &view["actions"][i]["key"],
+            json!({"discards":discards}),
+        );
+        assert_eq!(proposal["move"], selected);
+        assert!(proposal["caption"].to_string().contains("Discard {0}"));
         assert_eq!(selected["bundle"]["discards"][0]["slot"], "grip.1");
         assert_eq!(selected["bundle"]["discards"][1]["slot"], "grip.2");
         def["decisions"]
             .as_array_mut()
             .unwrap()
-            .push(json!({"at":recorded["offer"]["step"]["at"],"move":action}));
+            .push(json!({"at":recorded["offer"]["step"]["at"],"move":proposal["move"]}));
 
         let reviewed = author_play(&json!({"mode":"record"}), def.clone()).unwrap();
         let discarded = reviewed["view"]["runner"]["discard"]
@@ -706,7 +784,17 @@ mod tests {
         let mut action = encode::record(view, i).unwrap();
         let removals = json!({"trashInstalled":[hq["ice"][0]["uid"]]});
         action["bundle"] = bundle::record(view, i, removals.as_object().unwrap()).unwrap();
-        def["decisions"] = json!([{"at":opening["offer"]["step"]["at"],"move":action}]);
+        let proposal = preview(&def, &opening, &view["actions"][i]["key"], removals);
+        assert_eq!(proposal["move"]["bundle"], action["bundle"]);
+        assert_eq!(proposal["move"]["credits"], 2);
+        let price = proposal["caption"]["args"]
+            .as_object()
+            .unwrap()
+            .values()
+            .find(|m| m["key"] == "{0}₡")
+            .unwrap();
+        assert_eq!(price["args"]["0"], 1);
+        def["decisions"] = json!([{"at":opening["offer"]["step"]["at"],"move":proposal["move"]}]);
         let applied = author_play(&capture, def.clone()).unwrap();
         assert_eq!(applied["steps"][0]["rule"], 0);
         assert_eq!(applied["view"]["corp"]["credits"], 0);

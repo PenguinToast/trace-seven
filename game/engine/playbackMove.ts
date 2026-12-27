@@ -1,4 +1,4 @@
-import { installHostUid } from './installLocation.ts'
+import { installCostAfter, installHostUid } from './installLocation.ts'
 import { cards, printedFace } from '../catalog.ts'
 import { findCardCopy, runIce } from '../decisionLabels.ts'
 import { raidChoices } from '../heist/playback.ts'
@@ -242,12 +242,9 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
   const destination = a.server ?? a.fixedServer ?? a.serverInstall?.server
   if (a.serverInstall || a.pickPurpose === 'install' && (a.card || a.server) ||
       a.kind === 'play' && a.id && !['event', 'operation'].includes(cards[a.id]?.type)) {
-    // The ice quote assumes the Corp keeps every existing layer.
-    if (a.serverInstall?.zone === 'ice' && a.serverInstall.cost !== undefined && plan.trashInstalled?.length) {
-      const { cost, emptyCost } = a.serverInstall
-      const n = plan.trashInstalled.length
-      quote.credits = emptyCost !== undefined && n === view.servers.find(s => s.id === destination)?.ice.length
-        ? emptyCost : Math.max(emptyCost ?? 0, cost - n)
+    if (a.serverInstall?.zone === 'ice') {
+      const layers = view.servers.find(s => s.id === destination)?.ice.length
+      quote.credits = installCostAfter(a.serverInstall, plan.trashInstalled?.length ?? 0, layers)
     }
     const uid = installHostUid(destination)
     const site = uid ? { host: visible(view, uid) } : { server: destination }

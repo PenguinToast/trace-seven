@@ -432,6 +432,21 @@ enum Format {
     Playback = 3,
 }
 
+impl Format {
+    // Early clients omitted the version. An explicit unsupported request
+    // must never select a different cursor model or a larger response.
+    fn requested(frame: &Value) -> Result<Self, String> {
+        let Some(value) = frame.get("formatVersion") else {
+            return Ok(Self::Expanded);
+        };
+        let version = integer(value)?;
+        [Self::Expanded, Self::Compact, Self::Playback]
+            .into_iter()
+            .find(|format| *format as i64 == version)
+            .ok_or_else(|| INVALID.into())
+    }
+}
+
 fn integer(value: &Value) -> Result<i64, String> {
     value
         .as_f64()
@@ -1306,6 +1321,34 @@ mod tests {
         assert!(tape.to_string().contains("hidden choice"));
         brief["replayExpiresAt"] = 0.into();
         assert!(replay(&frame, &brief, consent(&[Corp, Runner]), steps).is_err());
+    }
+
+    #[test]
+    fn only_an_omitted_replay_version_defaults_to_the_first_format() {
+        let (brief, steps) = recording("corp");
+        let mut frame = json!({"perspective":"corp","stats":true,"legacyMove":1});
+        let first = reply("replay", &frame, &brief, steps.clone()).unwrap();
+        assert_eq!(first["formatVersion"], 1);
+        assert!(first["views"].is_array() && first["decisions"].is_array());
+        frame["formatVersion"] = 1.into();
+        assert_eq!(
+            reply("replay", &frame, &brief, steps.clone()).unwrap(),
+            first
+        );
+        for invalid in [
+            json!(0),
+            json!(4),
+            json!(2.5),
+            json!("3"),
+            json!(null),
+            json!(true),
+        ] {
+            frame["formatVersion"] = invalid;
+            assert_eq!(
+                reply("replay", &frame, &brief, steps.clone()).unwrap_err(),
+                INVALID
+            );
+        }
     }
 
     #[test]

@@ -170,9 +170,9 @@ impl Game {
             review.targets.sort_unstable();
         }
         let trigger = match (&self.runner_pending, action) {
-            (Some(Pending::Order { .. }), Action::Runner(selection)) => {
-                self.ordered_runner_trigger(selection)
-            }
+            (Some(Pending::Order { .. }), Action::Runner(selection)) => self
+                .ordered_runner_trigger(selection)
+                .map(runner::Trigger::signed),
             _ => None,
         };
         let reward = match action {

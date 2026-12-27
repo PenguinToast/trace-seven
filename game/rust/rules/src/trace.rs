@@ -1,9 +1,11 @@
 //! A trace can suspend the current turn, effect queue or firing sequence.
 //! Both bids use the ordinary payment flow, including manual allocation.
 use crate::{
-    Game, PrintId, Result,
+    Game, InstallationId, Piece, PrintId, Result,
     Side::{self, Corp, Runner},
-    Source, Uid, definition, pay, runner,
+    Source, Uid, definition,
+    effects::Task,
+    pay, runner,
     triggers::CorpInstruction,
 };
 use serde::{Deserialize, Serialize};
@@ -156,30 +158,125 @@ pub(super) fn begin_at(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
         && g.current_modifiers()
             .any(|m| m == Modifier::ReverseTraceDuringRun);
     g.traced = true;
-    g.queue
-        .push(crate::effects::Task::TraceBids { source, bid });
+    g.queue.push(Task::TraceBids {
+        source,
+        bid,
+        reducers: Some(reductions(g)),
+    });
     runner::notify(g, crate::Event::BeforeTrace)
 }
 
-/// Before-trace reactions update the pending contest itself. Its source,
-/// origin and modifiers stay intact through both a pause and a restore.
+pub(crate) fn reducer(p: &Piece) -> bool {
+    trace7_cards::effects(p.id, Event::BeforeTrace).any(|e| {
+        matches!(
+            e,
+            Effect::Interrupt(trace7_cards::selection::Interrupt::TrashToReduce)
+        )
+    })
+}
+
+fn reductions(g: &Game) -> Vec<InstallationId> {
+    runner::active(g)
+        .filter(|p| reducer(p))
+        .map(Piece::installation_id)
+        .collect()
+}
+
+fn unbid(bid: &Bid) -> bool {
+    bid.runner.is_none() && bid.corp.is_none()
+}
+
+/// Older frames named only the first active copy. Freeze their existing
+/// choice at live import before another installation can join the prompt.
+pub(crate) fn bind_reducers(g: &mut Game) {
+    if !g.queue.iter().any(|t| {
+        matches!(t, Task::TraceBids { bid, reducers, .. }
+        if unbid(bid) && reducers.is_none())
+    }) {
+        return;
+    }
+    let eligible = reductions(g);
+    for task in g.queue.iter_mut() {
+        if let Task::TraceBids { bid, reducers, .. } = task
+            && unbid(bid)
+            && reducers.is_none()
+        {
+            *reducers = Some(eligible.clone());
+        }
+    }
+}
+
+/// An interrupt addresses the innermost contest, and only before bidding.
+/// A paid bid awaiting its own reactions is a boundary, never permission
+/// to look through it to an older trace. The stack, including its order,
+/// survives a save. Resolve the slot anew for each synchronous operation.
+struct BeforeTrace<'a> {
+    slot: usize,
+    source: Uid,
+    base: i16,
+    reducers: Option<&'a [InstallationId]>,
+}
+
+fn before_trace(g: &Game) -> Option<BeforeTrace<'_>> {
+    // The bid frame leaves the queue when the question opens. The Corp's
+    // split moves the contest again, from the prompt into the bill.
+    if g.prompt
+        .is_some_and(|p| matches!(p.effect, Effect::Trace(_)))
+        || g.funding
+            .as_ref()
+            .is_some_and(|p| p.kind() == pay::FundingKind::Trace)
+    {
+        return None;
+    }
+    let (slot, source, bid, reducers) =
+        g.queue
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(i, task)| match task {
+                Task::TraceBids {
+                    source,
+                    bid,
+                    reducers,
+                } => Some((i, *source, bid, reducers)),
+                _ => None,
+            })?;
+    unbid(bid).then_some(BeforeTrace {
+        slot,
+        source,
+        base: bid.base,
+        reducers: reducers.as_deref(),
+    })
+}
+
 pub fn pending(g: &Game) -> Option<i16> {
-    g.queue.iter().rev().find_map(|task| match task {
-        crate::effects::Task::TraceBids { bid, .. } if bid.runner.is_none() => Some(bid.base),
-        _ => None,
+    Some(before_trace(g)?.base)
+}
+
+pub(super) fn reducible_source(g: &Game) -> Option<Uid> {
+    let trace = before_trace(g)?;
+    (trace.base > 0).then_some(trace.source)
+}
+
+/// Only the original installations that remain active can represent the
+/// offer. A missing list is a pre-upgrade projection, an empty one is final.
+pub fn reduction_copies(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
+    let id = g.piece(source).map(|p| p.id);
+    let trace = before_trace(g);
+    runner::active(g).filter(move |p| {
+        Some(p.id) == id
+            && trace.as_ref().is_some_and(|t| {
+                t.reducers
+                    .is_none_or(|copies| copies.contains(&p.installation_id()))
+            })
     })
 }
 
 pub(super) fn set_base(g: &mut Game, value: i16) -> Result<()> {
-    let bid = g
-        .queue
-        .iter_mut()
-        .rev()
-        .find_map(|task| match task {
-            crate::effects::Task::TraceBids { bid, .. } if bid.runner.is_none() => Some(bid),
-            _ => None,
-        })
-        .ok_or("Missing pending trace")?;
+    let trace = before_trace(g).ok_or("Missing pending trace")?;
+    let Some(Task::TraceBids { bid, .. }) = g.queue.get_mut(trace.slot) else {
+        return Err("Missing pending trace");
+    };
     bid.base = value;
     Ok(())
 }
@@ -241,7 +338,11 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
         g,
         bid,
         |bid, g| offer(g, source, bid),
-        |bid| crate::effects::Task::TraceBids { source, bid },
+        |bid| Task::TraceBids {
+            source,
+            bid,
+            reducers: None,
+        },
     )
 }
 

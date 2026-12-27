@@ -34,6 +34,10 @@ fn a_recorder_round_trip_preserves_each_portable_action_and_split() {
             let mut act = json!({"key":out["view"]["actions"][i]["key"]});
             if movement["kind"] == "pay" {
                 let source = &out["view"]["funding"]["sources"][0]["uid"];
+                // The shipped command above is readable by print alone.
+                // A fresh recording identifies the selected source.
+                assert_eq!(source, &out["view"]["rig"][0]["uid"]);
+                movement["source"]["uid"] = "rig.1".into();
                 act["plan"] = json!({"fundingPlan":[{"source":source,"amount":2},{"source":"pool","amount":1}]});
             }
             out = apply(&mut p, act);

@@ -9,21 +9,40 @@ use crate::{Source, terms::PriceQuote};
 use serde::{Deserialize, Serialize};
 use trace7_cards::Modifier;
 
-pub(crate) fn extra_cost(g: &Game, p: &Piece) -> i16 {
-    additional(g, p, |_, _| {})
+/// Both ordinary and additional charges are sums of signed adjustments.
+/// Only commitment needs the contributing copies. Applying a modifier
+/// changes its subtotal and, when requested, its receipt in one step.
+struct Subtotal<'a> {
+    value: i16,
+    parts: Option<&'a mut Adjustments>,
 }
 
-fn additional(g: &Game, p: &Piece, mut observe: impl FnMut(&Piece, i16)) -> i16 {
+impl<'a> Subtotal<'a> {
+    fn new(value: i16, parts: Option<&'a mut Adjustments>) -> Self {
+        Self { value, parts }
+    }
+
+    fn apply(&mut self, source: &Piece, amount: i16) {
+        self.value = self.value.saturating_add(amount);
+        if amount != 0
+            && let Some(parts) = &mut self.parts
+        {
+            parts.0.push((Some(source.into()), amount));
+        }
+    }
+}
+
+pub(crate) fn extra_cost(g: &Game, p: &Piece) -> i16 {
+    additional(g, p, None)
+}
+
+fn additional(g: &Game, p: &Piece, parts: Option<&mut Adjustments>) -> i16 {
     let event = p.id.card().kind == Kind::Event;
     // A grant that covers all install costs also waives the additional fees.
     if !event && g.runner_state.free_install() {
         return 0;
     }
-    let mut total = 0i16;
-    let mut add = |source: &Piece, amount: i16| {
-        total = total.saturating_add(amount);
-        observe(source, amount);
-    };
+    let mut total = Subtotal::new(0, parts);
     for source in g
         .named_cards
         .iter()
@@ -32,7 +51,7 @@ fn additional(g: &Game, p: &Piece, mut observe: impl FnMut(&Piece, i16)) -> i16 
     {
         for &m in modifiers(source) {
             if let Modifier::NamedRunnerTax(n) = m {
-                add(source, n);
+                total.apply(source, n);
             }
         }
     }
@@ -42,7 +61,7 @@ fn additional(g: &Game, p: &Piece, mut observe: impl FnMut(&Piece, i16)) -> i16 
         for source in runner::active(g) {
             for &m in modifiers(source) {
                 if let Modifier::FromHeapDiscount(n) = m {
-                    add(source, -n);
+                    total.apply(source, -n);
                 }
             }
         }
@@ -51,7 +70,7 @@ fn additional(g: &Game, p: &Piece, mut observe: impl FnMut(&Piece, i16)) -> i16 
             && !g.suppressed(identity.uid)
             && modifiers(identity).contains(&Modifier::HeapInstallTaxPerPower)
         {
-            add(identity, identity.power);
+            total.apply(identity, identity.power);
         }
     }
     if event
@@ -63,12 +82,12 @@ fn additional(g: &Game, p: &Piece, mut observe: impl FnMut(&Piece, i16)) -> i16 
         for source in g.corp_sources() {
             for &m in modifiers(source) {
                 if let Modifier::RepeatEventTax(n) = m {
-                    add(source, n);
+                    total.apply(source, n);
                 }
             }
         }
     }
-    total
+    total.value
 }
 
 /// A discount can take the ordinary cost to zero. Additional costs
@@ -83,15 +102,18 @@ impl Price {
         g: &Game,
         p: &Piece,
         ordinary: i16,
-        mut observe: impl FnMut(&Piece, i16),
+        parts: Option<&mut Adjustments>,
     ) -> Self {
-        let host = hosts::discount(g, p, |piece, n| observe(piece, -n));
+        let mut total = Subtotal::new(ordinary, parts);
+        if let Some((source, rule)) = hosts::host_rule(g, p) {
+            total.apply(source, -rule.discount);
+        }
         // Before a virus decision this is only a preview. An accepted
         // payment becomes a grant and a declined one contributes nothing.
         let virus = discount::virus(g, p).unwrap_or(0);
         Self {
-            ordinary: ordinary - host - virus,
-            additional: additional(g, p, observe),
+            ordinary: total.value - virus,
+            additional: additional(g, p, total.parts),
         }
     }
 
@@ -105,20 +127,18 @@ impl Price {
 }
 
 pub(in crate::runner) fn price(g: &Game, p: &Piece) -> Price {
-    price_with(g, p, |_, _| {})
+    price_with(g, p, None)
 }
 
-fn ordinary(g: &Game, p: &Piece, mut observe: impl FnMut(&Piece, i16)) -> i16 {
-    let terms = adjusted_with(g, p.id, &mut observe);
-    let reduction = terms.printed.total(g);
-    if reduction != 0 {
-        observe(p, -reduction);
-    }
-    terms.ordinary - reduction
+fn ordinary(g: &Game, p: &Piece, mut parts: Option<&mut Adjustments>) -> i16 {
+    let terms = adjusted_with(g, p.id, parts.as_deref_mut());
+    let mut total = Subtotal::new(terms.ordinary, parts);
+    total.apply(p, -terms.printed.total(g));
+    total.value
 }
 
-fn price_with(g: &Game, p: &Piece, mut observe: impl FnMut(&Piece, i16)) -> Price {
-    Price::for_placement(g, p, ordinary(g, p, &mut observe), observe)
+fn price_with(g: &Game, p: &Piece, mut parts: Option<&mut Adjustments>) -> Price {
+    Price::for_placement(g, p, ordinary(g, p, parts.as_deref_mut()), parts)
 }
 
 pub fn cost(g: &Game, p: &Piece) -> i16 {
@@ -149,7 +169,7 @@ impl Game {
     /// A standing hand action has ordinary modifiers but no permission or
     /// discount from another card's currently resolving install instruction.
     pub fn runner_hand_cost(&self, id: PrintId) -> i16 {
-        adjusted_for(self, id, 0, |_, _| {}).signed(self).max(0)
+        adjusted_for(self, id, 0, None).signed(self).max(0)
     }
 }
 
@@ -228,49 +248,44 @@ pub(in crate::runner) fn technology(id: PrintId) -> bool {
 }
 
 pub(crate) fn event_adjustment(g: &Game) -> i16 {
-    event_adjustment_with(g, |_, _| {})
+    let mut total = Subtotal::new(0, None);
+    event_modifiers(g, &mut total);
+    total.value
 }
 
-fn event_adjustment_with(g: &Game, mut observe: impl FnMut(&Piece, i16)) -> i16 {
-    let mut total = 0;
+fn event_modifiers(g: &Game, total: &mut Subtotal<'_>) {
     for (source, amount) in g.play_tax_sources() {
-        total += amount;
-        observe(source, amount);
+        total.apply(source, amount);
     }
     for source in runner::active(g) {
         for &m in modifiers(source) {
             if let Modifier::EventDiscount(n) = m {
-                total -= n;
-                observe(source, -n);
+                total.apply(source, -n);
             }
         }
     }
-    total
 }
 
 pub(super) fn adjusted(g: &Game, id: PrintId) -> Adjusted {
-    adjusted_with(g, id, |_, _| {})
+    adjusted_with(g, id, None)
 }
 
-fn adjusted_with(g: &Game, id: PrintId, observe: impl FnMut(&Piece, i16)) -> Adjusted {
+fn adjusted_with(g: &Game, id: PrintId, parts: Option<&mut Adjustments>) -> Adjusted {
     if g.runner_state.free_install() && id.card().kind != Kind::Event {
         return Adjusted::default();
     }
-    adjusted_for(g, id, g.runner_state.install_discount(), observe)
+    adjusted_for(g, id, g.runner_state.install_discount(), parts)
 }
 
 /// Read install discounts before paying or marking a first install. The menu
 /// only needs their sum. A recorded payment also needs each physical source.
-fn install_discounts(g: &Game, id: PrintId, mut observe: impl FnMut(&Piece, i16)) -> i16 {
-    let mut total = first_discount(g, id);
-    if total > 0 {
-        observe(&g.runner.identity, total);
-    }
+fn install_discounts(g: &Game, id: PrintId, total: &mut Subtotal<'_>) {
+    total.apply(&g.runner.identity, -first_discount(g, id));
     let program = id.card().kind == Kind::Program;
     let first_program = g.runner_state.installed_program != Some(g.serial);
     let first_equipment = first_program && g.runner_state.installed_hardware != Some(g.serial);
     if !(program || id.card().kind == Kind::Hardware && first_equipment) {
-        return total;
+        return;
     }
     for source in runner::active(g) {
         for &modifier in modifiers(source) {
@@ -280,26 +295,27 @@ fn install_discounts(g: &Game, id: PrintId, mut observe: impl FnMut(&Piece, i16)
                 Modifier::FirstHardwareOrProgramDiscount(n) if first_equipment => n,
                 _ => continue,
             };
-            observe(source, amount);
-            total += amount;
+            total.apply(source, -amount);
         }
     }
-    total
 }
 
 fn adjusted_for(
     g: &Game,
     id: PrintId,
     install_discount: i16,
-    mut observe: impl FnMut(&Piece, i16),
+    parts: Option<&mut Adjustments>,
 ) -> Adjusted {
     let card = id.card();
     // Apply discounts for an event's own text and active effects together.
-    let mut value = card.cost.unwrap_or_default();
+    let mut price = Subtotal::new(card.cost.unwrap_or_default(), parts);
     if card.kind == Kind::Event {
-        value += event_adjustment_with(g, &mut observe);
+        event_modifiers(g, &mut price);
     } else {
-        value -= install_discount + install_discounts(g, id, |piece, n| observe(piece, -n));
+        // The grant and any paid reductions already belong to the install.
+        // Settle their frozen sources after the live modifiers.
+        price.value -= install_discount;
+        install_discounts(g, id, &mut price);
         let first = first_install(g);
         for source in g.corp_sources() {
             for &m in modifiers(source) {
@@ -308,8 +324,7 @@ fn adjusted_for(
                     Modifier::FirstInstallPerPower(n) if first => n * source.power,
                     _ => continue,
                 };
-                value += n;
-                observe(source, n);
+                price.apply(source, n);
             }
         }
     }
@@ -318,8 +333,7 @@ fn adjusted_for(
             if let Some(d) = definition(g.ability_print(source)) {
                 for &m in d.modifiers {
                     if let Modifier::ResourceInstallTax(n) = m {
-                        value += n;
-                        observe(source, n);
+                        price.apply(source, n);
                     }
                 }
             }
@@ -328,15 +342,14 @@ fn adjusted_for(
             for source in &g.corp.scored {
                 for &m in modifiers(source) {
                     if let Modifier::PhysicalResourceTax(n) = m {
-                        value += n;
-                        observe(source, n);
+                        price.apply(source, n);
                     }
                 }
             }
         }
     }
     Adjusted {
-        ordinary: value,
+        ordinary: price.value,
         printed: printed_discount(g, id),
     }
 }
@@ -430,15 +443,9 @@ impl crate::observation::Observation {
 /// A price trace is collected only for a recorded move. Its ordinary
 /// surcharge or reduction is signed. A mandatory fee has its own floor.
 #[derive(Default)]
-struct Adjustments(Vec<(Option<Source>, i16)>);
+pub(super) struct Adjustments(Vec<(Option<Source>, i16)>);
 
 impl Adjustments {
-    fn observe(&mut self, source: &Piece, amount: i16) {
-        if amount != 0 {
-            self.0.push((Some(source.into()), amount));
-        }
-    }
-
     fn checked(
         mut self,
         p: &Piece,
@@ -486,7 +493,7 @@ impl InstallCharge {
             });
         }
         let mut parts = Adjustments::default();
-        let price = price_with(g, p, |source, n| parts.observe(source, n));
+        let price = price_with(g, p, Some(&mut parts));
         Self::settle(g, p, price, parts, None)
     }
 
@@ -501,7 +508,7 @@ impl InstallCharge {
         // The saved question owns X's price. An older question may not
         // describe exactly today's modifiers. Never reopen or reprice it.
         let mut parts = Adjustments::default();
-        let mut live = price_with(g, p, |source, n| parts.observe(source, n));
+        let mut live = price_with(g, p, Some(&mut parts));
         live.ordinary = live.ordinary.saturating_add(x);
         if live.discounted(0) != fee || live.additional.max(0) != price.minimum {
             return Ok(Self {
@@ -582,18 +589,14 @@ pub(in crate::runner) fn event_charge(
     let base = x.unwrap_or_else(|| p.id.card().cost.unwrap_or_default());
     let amount = reduction.map_or(0, |r| r.amount);
     let mut parts = Adjustments::default();
-    let observe = |source: &Piece, n| {
-        if g.activity.is_some() {
-            parts.observe(source, n);
-        }
-    };
+    let record = g.activity.is_some().then_some(&mut parts);
     let mut price = if waived {
         Price {
-            ordinary: ordinary(g, p, observe),
+            ordinary: ordinary(g, p, record),
             additional: 0,
         }
     } else {
-        price_with(g, p, observe)
+        price_with(g, p, record)
     };
     if let Some(x) = x {
         price.ordinary += x;

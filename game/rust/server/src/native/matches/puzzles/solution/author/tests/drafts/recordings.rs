@@ -474,3 +474,106 @@ fn capturing_an_opponent_install_leaves_a_version_eight_draft_intact_at_payment(
     assert_eq!(resumed["solutionVersion"], 8);
     assert_eq!(resumed["view"]["funding"]["sources"][0]["suggested"], 3);
 }
+
+#[test]
+fn solver_and_reply_preserve_the_same_split_across_duplicate_accounts() {
+    let opening = |side| {
+        let mut p = sample(side);
+        p["active"] = "runner".into();
+        p["timing"] = json!({"runner":{"stops":{"payment":"always"}}});
+        p["runner"]["hand"] = json!(["buzzsaw"]);
+        p["rig"] = json!([
+            {"id":"sahasrara","counters":{"credit":2}},
+            {"id":"sahasrara","counters":{"credit":2}}
+        ]);
+        p
+    };
+    let capture =
+        |p: &Value| author_play(&json!({"mode":"record","capture":true}), p.clone()).unwrap();
+    let mut p = opening(Side::Corp);
+    let install = capture(&p);
+    let offer = &install["offer"];
+    let movement = &offer["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["move"]["kind"] == "install")
+        .unwrap()["move"];
+    p["decisions"] = json!([{"at":offer["step"]["at"],"move":movement}]);
+    let pay = capture(&p);
+    let split = |board: &Value, first| {
+        let sources = &board["view"]["funding"]["sources"];
+        assert_eq!(sources.as_array().map(Vec::len), Some(3), "{sources}");
+        let key = key(board, |o| o["mode"] == first);
+        // UI order can differ from the rules' account order.
+        json!({"key":key,"plan":{"fundingPlan":[
+            {"source":"pool","amount":2},
+            {"source":sources[1]["uid"],"amount":2-first},
+            {"source":sources[0]["uid"],"amount":first}
+        ]}})
+    };
+    let inspect = |p: &Value, action: Value| {
+        author_play(&json!({"mode":"record","stop":1,"reply":action}), p.clone()).unwrap()
+    };
+    for first in [0, 2] {
+        let preview = inspect(&p, split(&pay, first));
+        assert_eq!(preview["view"], pay["view"]);
+        assert_eq!(preview["moves"], json!([]));
+        let staged = &preview["offer"]["preview"];
+        let recorded = &staged["move"];
+        assert_eq!(recorded["source"]["uid"], "rig.1");
+        assert_eq!(recorded["credits"], first);
+        assert_eq!(recorded["remaining"][0]["source"]["uid"], "rig.2");
+        assert_eq!(recorded["remaining"][0]["credits"], 2 - first);
+        assert!(staged["caption"].is_object());
+
+        let mut solver = opening(Side::Runner);
+        let before = record(&solver);
+        let button = key(&before, |a| a["id"] == "buzzsaw");
+        let payment = apply(&mut solver, json!({"key":button}));
+        let played = apply(&mut solver, split(&payment, first));
+        assert_eq!(&solver["moves"][1], recorded);
+        assert_eq!(played["states"][1]["caption"], staged["caption"]);
+        assert_eq!(record(&solver)["states"][1]["caption"], staged["caption"]);
+
+        let mut saved = p.clone();
+        saved["decisions"].as_array_mut().unwrap().push(json!({
+            "at":pay["offer"]["step"]["at"],"move":recorded
+        }));
+        let reopened = author_play(&json!({"mode":"record","stop":1}), saved.clone()).unwrap();
+        let option = reopened["offer"]["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["key"] == reopened["offer"]["selected"])
+            .unwrap();
+        assert_eq!(&option["move"], recorded);
+        assert_eq!(option["caption"], staged["caption"]);
+        let spent = capture(&saved);
+        assert_eq!(spent["view"]["runner"]["credits"], 2);
+        assert_eq!(spent["steps"][1]["rule"], 1);
+        for (i, credits) in [2 - first, first].into_iter().enumerate() {
+            let balance = &spent["view"]["rig"][i]["counters"]["credit"];
+            assert_eq!(balance.as_i64().unwrap_or_default(), credits);
+        }
+        saved["decisions"][1]["move"]["remaining"][0]["source"]["uid"] = "rig.1".into();
+        let rejected = capture(&saved);
+        assert_eq!(rejected["view"]["funding"], pay["view"]["funding"]);
+        assert_eq!(rejected["view"]["runner"]["credits"], 4);
+        // Old scripts recorded only the print. Do not retroactively
+        // require them to identify an account by slot.
+        let old = &mut saved["decisions"][1]["move"];
+        old["source"].as_object_mut().unwrap().remove("uid");
+        old["remaining"][0]["source"]
+            .as_object_mut()
+            .unwrap()
+            .remove("uid");
+        assert_eq!(capture(&saved)["view"]["runner"]["credits"], 2);
+    }
+    let mut stale = split(&pay, 0);
+    stale["key"] = "stale".into();
+    let rejected = inspect(&p, stale);
+    assert!(rejected["offer"].is_null() && rejected["error"].is_object());
+    assert_eq!(rejected["view"]["side"], "corp");
+    assert_eq!(rejected["moves"], json!([]));
+}

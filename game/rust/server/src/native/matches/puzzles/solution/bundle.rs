@@ -17,7 +17,7 @@ use trace7_live::manual::{Side, TriggerPlan};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct CopyRef {
-    slot: String,
+    pub(super) slot: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<String>,
 }

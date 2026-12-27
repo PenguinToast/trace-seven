@@ -67,19 +67,13 @@ pub(crate) fn rules(g: &Game, p: &Piece) -> Option<ProgramHost> {
     host_rule(g, p).map(|(_, rule)| rule)
 }
 
-/// Resolve price and copy together. Once an install is paid, even a
-/// reaction that trashes the host cannot change the source of the discount.
-pub(super) fn discount(g: &Game, p: &Piece, observe: impl FnOnce(&Piece, i16)) -> i16 {
-    let Some((source, rule)) = host_rule(g, p) else {
-        return 0;
-    };
-    if rule.discount > 0 {
-        observe(source, rule.discount);
-    }
-    rule.discount
+pub(super) fn discount(g: &Game, p: &Piece) -> i16 {
+    rules(g, p).map_or(0, |rule| rule.discount)
 }
 
-fn host_rule<'a>(g: &'a Game, p: &Piece) -> Option<(&'a Piece, ProgramHost)> {
+/// Resolve price and copy together. Once an install is paid, even a
+/// reaction that trashes the host cannot change the source of the discount.
+pub(super) fn host_rule<'a>(g: &'a Game, p: &Piece) -> Option<(&'a Piece, ProgramHost)> {
     host_rule_in(g, p, g.rig.iter())
 }
 

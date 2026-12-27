@@ -292,6 +292,10 @@ fn the_signed_destination_preserves_the_waiver_through_replacement() {
                 assert_eq!(branch.corp.discard.iter().any(|p| p.uid == guard), remove);
                 // Removing the last layer saves position, never Diwan.
                 let charge = if remove { paid.min(1) } else { paid };
+                assert_eq!(
+                    offer["serverInstall"]["costsByRemoval"][usize::from(remove)],
+                    charge
+                );
                 assert_eq!(install_debit(&branch, uid), charge);
                 assert_eq!(branch.corp.credits, paid - charge);
             }
@@ -326,6 +330,7 @@ fn a_split_reserves_the_full_install_before_spending_the_allowance() {
     let offer = crate::view::action(&g, &action);
     assert!(offer.get("installCost").is_none());
     assert!(offer["serverInstall"].get("cost").is_none());
+    assert!(offer["serverInstall"].get("costsByRemoval").is_none());
     assert_eq!(offer["serverInstall"]["minimum"], 0);
     let mut grouped = restore(&g);
     grouped.apply_install_plan(action.clone(), vec![]).unwrap();

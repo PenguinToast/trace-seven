@@ -1,8 +1,9 @@
 import { display } from '../i18n/slots.ts'
 import { visibleLimit } from '../disabled.ts'
 import { authorMove } from '../../liveMove.ts'
-import { puzzlePause, puzzleSelection, replyOption } from '../../puzzles/recording.ts'
-import { actionRepliesOnly, hasRecording, runnerShortcut } from '../../puzzles/author.ts'
+import { moveMessage } from '../../engine/playbackMove.ts'
+import { stableJSON } from '../../stableJSON.ts'
+import { actionRepliesOnly, hasRecording } from '../../puzzles/author.ts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Replies, type ReplyForm } from './Replies.tsx'
 import { locate, nextRemote, setupZones } from '../../puzzles/editorZones.ts'
@@ -115,13 +116,19 @@ export function Editor(props: Props) {
     if (!board) return
     if (offer) {
       const planned = plan && Object.keys(plan).length > 0
-      const move = actionsOnly && !runnerShortcut(plan) ? undefined
-        : planned ? puzzleSelection(board.view, key, plan, offer.options) : puzzlePause(board.view, key)
-      const extra = move && replyOption(move, board.view, key, planned ? plan : undefined)
-      const match = extra ?? (!planned && offer.options.find(o => o.key === key))
-      setReply(match ? { ...reply, picked: match.key, extra, bundled: false } : { ...reply, bundled: true })
-      open('reply')
-      return
+      const option = !planned && offer.options.find(o => o.key === key)
+      function choose(extra?: ReplyForm['extra']) {
+        const match = extra ?? option
+        setReply(match ? { ...reply, picked: match.key, extra, bundled: false } : { ...reply, bundled: true })
+        open('reply')
+      }
+      // Legacy click-based replies cannot store a plan or a timing change.
+      if (option || actionsOnly) return choose()
+      return rec.previewReply(authorMove(board.view, key, plan), preview => {
+        if (!preview) return choose()
+        const { move, caption } = preview
+        choose({ key: stableJSON(move), move, caption: caption ?? moveMessage(move) })
+      })
     }
     return play(cursor, authorMove(board.view, key, plan))
   }

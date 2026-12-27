@@ -596,6 +596,11 @@ impl Facts for Context<'_> {
         crate::trace::pending(self.game).unwrap_or(0)
     }
     fn first_active_copy(&self) -> bool {
+        if crate::trace::reducer(self.source) {
+            return crate::trace::reduction_copies(self.game, self.source.uid)
+                .next()
+                .is_some_and(|p| p.uid == self.source.uid);
+        }
         crate::runner::active(self.game)
             .find(|p| p.id == self.source.id)
             .is_some_and(|p| p.uid == self.source.uid)

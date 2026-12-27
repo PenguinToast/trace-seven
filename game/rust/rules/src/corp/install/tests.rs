@@ -327,7 +327,10 @@ fn a_waived_install_during_a_run_pays_the_server_charge_but_ignoring_all_costs_d
         let mut g = restore(&g);
         let pick = Action::Select(card);
         assert!(g.actions().contains(&pick));
-        assert_eq!(crate::view::action(&g, &pick)["serverInstall"]["cost"], 1);
+        let review = &crate::view::action(&g, &pick)["serverInstall"];
+        assert_eq!(review["costsByRemoval"], serde_json::json!([1, 1]));
+        assert_eq!(review["cost"], 1);
+        assert_eq!(review["emptyCost"], 1);
         // A fixed site still has a specific row. The incoming card can
         // never be one of the layers the Corp offers to remove.
         assert_eq!(
@@ -335,6 +338,12 @@ fn a_waived_install_during_a_run_pays_the_server_charge_but_ignoring_all_costs_d
             Err(crate::install_plan::INVALID)
         );
         g.check_install_plan(&pick, &[mine]).unwrap();
+        let mut removed = g.clone();
+        removed
+            .apply_install_plan(pick.clone(), vec![mine])
+            .unwrap();
+        assert_eq!(removed.corp.credits, 0);
+        assert_eq!(removed.server("rd").unwrap().ice[0].uid, card);
         let mut kept = g.clone();
         kept.check_install_plan(&pick, &[]).unwrap();
         kept.apply_install_plan(pick.clone(), vec![]).unwrap();

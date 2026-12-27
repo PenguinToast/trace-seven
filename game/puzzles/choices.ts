@@ -5,12 +5,13 @@ import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMo
 import { labeled } from '../engine/messages.ts'
 import { pauseSettings } from '../engine/timing.ts'
 import { canBreak } from '../engine/breakPlan.ts'
+import { orderedFundingPlan } from '../engine/fundingPlan.ts'
 import { positionCopies } from './locations.ts'
 import { InvalidInstall, InvalidDiscard, InvalidPick } from '../engine/errors.ts'
 import { bundlePlan } from './bundle.ts'
 import type { PuzzleMove } from './types.ts'
 import { stableJSON } from '../stableJSON.ts'
-import { puzzlePause, puzzlePayment, withoutUIDs } from './recording.ts'
+import { puzzlePause, withoutUIDs } from './recording.ts'
 import type { Action, Face, MovePlan, View } from '../types.ts'
 
 // Match UIDs change with the puzzle seed. When the print alone can't
@@ -174,18 +175,27 @@ export function controlChoice(view: View, step: PuzzleMove | undefined, where?: 
     const action: Action = { key, kind: step.kind, ...labeled(moveMessage(step)) }
     return { action, move: step, record: step, plan: undefined }
   }
-  if (step?.kind === 'pay' && step.remaining) {
+  if (step?.kind === 'pay') {
     // Match the first-source key, then check the full allocation against
     // this offer. Another line may have spent some of these credits already.
     const first = view.actions.find(a => a.mode === step.credits)
     const accounts = view.funding?.sources.filter(s => s.assigned === undefined)
-    if (!first || !accounts || accounts.length !== step.remaining.length + 1) return invalid('Invalid payment')
-    const choice = puzzlePayment(view, first.key, [step, ...step.remaining].map((s, i) => ({
+    if (!first || !accounts?.length || step.remaining && accounts.length !== step.remaining.length + 1)
+      return invalid('Invalid payment')
+    const shares = [step, ...step.remaining ?? []]
+    const slots = locations(view)
+    for (const [i, { source }] of shares.entries()) {
+      if (source && 'uid' in source && source.uid !== undefined &&
+          source.uid !== slots.get(accounts[i].uid ?? '')) return invalid('Invalid payment')
+    }
+    const fundingPlan = step.remaining && view.funding && orderedFundingPlan(view.funding, shares.map((s, i) => ({
       source: accounts[i].uid ?? accounts[i].kind, amount: s.credits,
     })))
-    if (!choice) return invalid('That action is unavailable')
-    if (!isDeepStrictEqual(choice.move, step)) return invalid('Invalid payment')
-    return choice
+    if (step.remaining && !fundingPlan) return invalid('That action is unavailable')
+    const plan = fundingPlan ? { fundingPlan } : undefined
+    const record = playedMove(view, first.key, plan)
+    if (withoutUIDs(record) !== withoutUIDs(step)) return invalid('Invalid payment')
+    return { action: first, plan, record, move: step }
   }
 }
 

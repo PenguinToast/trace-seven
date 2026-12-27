@@ -60,6 +60,81 @@ fn trashing_another_card_is_required_only_when_the_full_price_is_unaffordable() 
 }
 
 #[test]
+fn recording_after_a_saved_discount_choice_does_not_change_the_play_or_price() {
+    use crate::ModifierChange;
+
+    // Pair one ordinary discount with a tax. The event's repeat tax is
+    // additional, while the technology tax is part of the install price.
+    for (name, discount, tax, base, surcharge, income) in [
+        ("gordian_blade", "dzmz_optimizer", "technoco", 4, 1, 0),
+        ("sure_gamble", "ghosttongue", "student_loans", 5, 2, 9),
+    ] {
+        let mut g = table();
+        let source = install(&mut g, "patchwork");
+        let reducer = install(&mut g, discount);
+        let levy = install(&mut g, tax);
+        g.runner.discard.push(g.runner.deck.pop().unwrap());
+        g.runner.credits = base - 1 + surcharge;
+        let sacrifice = g.runner.hand[1].uid;
+        let target = play(&mut g, name);
+        for use_discount in [false, true] {
+            let answer = Action::Runner(if use_discount {
+                Choice::Pick(sacrifice)
+            } else {
+                Choice::Pass
+            });
+            let mut plain = g.clone();
+            let mut logged = restore(&g);
+            logged.begin_recording();
+            assert!(plain.actions().contains(&answer));
+            plain.apply(answer.clone()).unwrap();
+            logged.apply(answer).unwrap();
+            let paid = base - 1 + surcharge - if use_discount { 2 } else { 0 };
+            for branch in [&plain, &logged] {
+                assert_eq!(branch.runner.credits, g.runner.credits - paid + income);
+                assert_eq!(branch.runner.clicks, 3);
+                assert_eq!(branch.rig.iter().any(|p| p.uid == target), income == 0);
+                assert_eq!(
+                    branch.runner.discard.iter().any(|p| p.uid == sacrifice),
+                    use_discount
+                );
+            }
+            assert_eq!(logged.actions(), plain.actions());
+            assert_eq!(
+                (logged.phase, logged.side, logged.random_index),
+                (plain.phase, plain.side, plain.random_index)
+            );
+            let mut expected = vec![(reducer, -1), (levy, surcharge)];
+            if use_discount {
+                expected.push((source, -2));
+            }
+            let mut changes: Vec<_> = logged
+                .activity()
+                .modifiers
+                .iter()
+                .filter_map(|m| {
+                    let ModifierChange::Price {
+                        source: Some(s),
+                        amount,
+                        base: b,
+                        paid: n,
+                        ..
+                    } = *m
+                    else {
+                        return None;
+                    };
+                    assert_eq!((b, n), (base, paid));
+                    Some((s.uid, amount))
+                })
+                .collect();
+            changes.sort_unstable();
+            expected.sort_unstable();
+            assert_eq!(changes, expected);
+        }
+    }
+}
+
+#[test]
 fn a_discounted_install_carries_its_sacrifice_through_the_reaction_queue() {
     let mut g = table();
     let source = install(&mut g, "patchwork");

@@ -281,8 +281,11 @@ fn encounter_reactions(g: &mut Game, uid: Uid, include_runner: bool) -> Result<(
             if g.piece(uid)
                 .is_some_and(|p| g.matches_trigger(p, Event::Encountered))
             {
-                current(g)?.encounter_prevented = false;
-                g.queue.push(crate::effects::Task::EncounterAbility(uid));
+                let run = current(g)?;
+                run.encounter_prevented = false;
+                let owner = run.encounter_owner();
+                g.queue
+                    .push_reaction(crate::effects::Task::EncounterAbility(uid), Some(owner));
                 crate::runner::notify_on(g, Event::BeforeEncounterAbility, Some(uid))?;
             }
         }
@@ -290,19 +293,57 @@ fn encounter_reactions(g: &mut Game, uid: Uid, include_runner: bool) -> Result<(
     Ok(())
 }
 
+impl EncounterOwner {
+    /// The Runner's simultaneous entry reactions also share their lifetime.
+    /// Encounter-end and break rewards are earned in different windows.
+    pub(crate) fn runner_entry(event: Event) -> bool {
+        matches!(
+            event,
+            Event::EncounterFromHeap
+                | Event::EncounteredIce
+                | Event::OwnEncounter
+                | Event::OwnFirstEncounter
+                | Event::FirstEncounterThisRun
+                | Event::EncounterAfterRez
+                | Event::HostEncountered
+        )
+    }
+
+    fn entry(event: Event) -> bool {
+        matches!(
+            event,
+            Event::Encountered | Event::EncounteredHere | Event::BeforeEncounterAbility
+        ) || Self::runner_entry(event)
+    }
+
+    pub(crate) fn reaction(g: &Game, event: Event, subject: Option<Uid>) -> Option<Self> {
+        if subject.is_some() && Self::entry(event) {
+            Self::current(g)
+        } else {
+            None
+        }
+    }
+}
+
 impl Game {
     /// Closing the encounter expires its pending reactions (CR 9.2.8f).
     /// The run can still show the same ice while passing it or ending.
     /// Only the initial trigger carries the subject. Instructions already
     /// resolving and effects earned on exit have their own continuations.
-    pub(crate) fn encounter_trigger_expired(&self, event: Event, subject: Option<Uid>) -> bool {
+    pub(crate) fn encounter_trigger_expired(
+        &self,
+        event: Event,
+        subject: Option<Uid>,
+        owner: Option<EncounterOwner>,
+    ) -> bool {
         let Some(ice) = subject else { return false };
-        if !matches!(
-            event,
-            Event::Encountered | Event::EncounteredHere | Event::BeforeEncounterAbility
-        ) && crate::OrderWindow::runner(event, event) != Some(crate::OrderWindow::Encounter)
-        {
+        // Older checkpoints carried only the subject. Keep their physical
+        // and phase checks without guessing the owner from another window.
+        if !EncounterOwner::entry(event) {
             return false;
+        }
+        if owner.is_some_and(|o| !o.is_current(self)) {
+            return true;
         }
         // A mixed bypass order or an unanswered entry cost can still
         // belong to this encounter. A completed bypass cannot.

@@ -1,6 +1,6 @@
 //! Consent to decline a group of equivalent optional reactions.
 use super::CorpInstruction;
-use crate::{Action, Effect, Game, Side::Corp, effects::Task};
+use crate::{Action, Effect, Game, Side::Corp};
 
 impl Game {
     /// Check both the order picker and the individual question. An
@@ -10,9 +10,7 @@ impl Game {
     ) -> Option<(trace7_cards::reactions::Decline, &[CorpInstruction])> {
         use trace7_cards::reactions::Decline;
         let prompt = self.prompt?;
-        let Task::Triggers { remaining, .. } = self.queue.last()? else {
-            return None;
-        };
+        let (_, remaining) = self.pending_corp_group()?;
         if self.side != Corp
             || prompt.owner != Corp
             || remaining.is_empty()

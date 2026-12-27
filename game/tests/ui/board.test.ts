@@ -4,9 +4,34 @@ import assert from 'node:assert/strict'
 import { abilityLabel, abilityMessage, board, cardChoices, corpShortcut, hostDrop, playDrop } from '../../ui/table/board.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { basicOffers } from '../../ui/table/basicOffers.ts'
+import { installCostAfter } from '../../engine/installLocation.ts'
+import { playedMove } from '../../engine/playbackMove.ts'
 import { recommend } from '../../ai.ts'
 
 const samples = examples('board')
+
+test('a replacement records the quoted layer price, including mandatory fees and deferred discounts', () => {
+  const view = samples.view('placing-corp-card-offers-the/corp')
+  const site = view.servers.find(s => s.id === 'hq')!
+  site.ice = [{ uid: 'inside', id: 'ice_wall' }, { uid: 'outside', id: 'palisade' }]
+  const ice = { server: site.id, zone: 'ice' as const, minimum: 0 }
+  for (const [offer, expected] of [
+    [{ cost: 1, costsByRemoval: [1, 1, 1] }, [1, 1, 1]],
+    [{ cost: 3, costsByRemoval: [3, 2, 0] }, [3, 2, 0]],
+    [{ cost: 3, emptyCost: 0 }, [3, 2, 0]], // Older server
+    [{}, [undefined, undefined, undefined]], // Split discount
+  ] as const) {
+    const plan = { ...ice, ...offer }
+    view.actions = [{ key: 'install', kind: 'play', label: '', id: 'archer', serverInstall: plan }]
+    for (const [n, amount] of expected.entries()) {
+      const trashInstalled = site.ice.slice(0, n).map(f => f.uid)
+      assert.equal(installCostAfter(plan, n, site.ice.length), amount)
+      const move = playedMove(view, 'install', { trashInstalled })
+      assert.equal(move.kind, 'install')
+      assert.equal(move.credits, amount)
+    }
+  }
+})
 
 test('placing a Corp card offers the exact host separately from replacing that host', () => {
   const first = { uid: '86UT8AlWwvFZes', id: 'full_immersion_recstudio', server: 'remote1' }

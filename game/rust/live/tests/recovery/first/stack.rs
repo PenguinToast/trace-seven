@@ -109,7 +109,11 @@ impl Question<'_> {
                 ));
                 bid.base = spec["base"].as_i64().unwrap().try_into().unwrap()
             }
-            stack.push(Task::TraceBids { source: trace, bid });
+            stack.push(Task::TraceBids {
+                source: trace,
+                bid,
+                reducers: None,
+            });
         }
         if spec["gain"] == true {
             stack.push(Task::Apply {

@@ -1,10 +1,10 @@
 //! Record commands directly from a filtered decision. The reader below uses
 //! the same operands to check that a proposed script identifies exactly one
 //! offer before an author can save it.
-use super::super::{PumpCounter, author};
+use super::super::{PumpCounter, author, payment};
 use super::{
-    Action, Card, Command, CounterCost, FundingSource, Menu, Offer, Print, RunnerChoice, Side,
-    Step, Target, variant_token,
+    Action, Card, Command, CounterCost, Menu, Offer, Print, RunnerChoice, Side, Step, Target,
+    variant_token,
 };
 use trace7_live::manual::{Kind, RunChoice, cards};
 
@@ -335,22 +335,9 @@ impl Menu<'_> {
                 source: focus(),
             }
         } else if let Action::Funding(_) = a {
-            let (kind, source) = match self.accounts().next()? {
-                FundingSource::Pool => ("pool", None),
-                FundingSource::Run => ("run", None),
-                FundingSource::Card(uid) => {
-                    // Zero explicitly skips this account. Preserve the copy
-                    // even when its name alone would suffice for a spend.
-                    let source = if o.amount == Some(0) {
-                        self.visible_print(&g.uid(uid))?
-                    } else {
-                        visible(uid)?
-                    };
-                    ("card", Some(source))
-                }
-            };
+            let (account, source) = payment::account(self, self.accounts().next()?)?;
             Pay {
-                account: kind.into(),
+                account,
                 source,
                 remaining: None,
             }

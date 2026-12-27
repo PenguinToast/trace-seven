@@ -1,10 +1,10 @@
 //! Freeze the precise public offer the author accepted, including prices
 //! and unused tools. Rebind its copies before the normal Archives validator
 //! considers spending credits or deciding which card will be accessed.
-#[cfg(test)]
 use super::Value;
 use super::{CopyRef, ManualMatch, Menu, Plan, Result, UNAVAILABLE, board_move};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use trace7_live::manual::{Action, ArchiveOffer, ArchiveTool, PrintId, RunChoice, Side};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -36,6 +36,31 @@ enum ToolAction {
 }
 
 impl Pick {
+    pub(in super::super) fn caption(
+        &self,
+        name: impl Fn(&CopyRef) -> Option<Value>,
+    ) -> Option<Value> {
+        let target = name(&self.target)?;
+        let Some(source) = &self.source else {
+            let key = if self.steal == Some(true) {
+                "Steal {0}"
+            } else {
+                "Access {0}"
+            };
+            return Some(json!({"key":key,"args":{"0":target}}));
+        };
+        let tool = self.tools.iter().find(|t| t.slot == source.slot)?;
+        let verb = match tool.action {
+            ToolAction::Host => "Host",
+            ToolAction::Remove => "Remove from game",
+        };
+        let mut parts = vec![name(source)?, json!({"key":verb}), target];
+        if tool.price > 0 {
+            parts.push(json!({"key":"{0}₡","args":{"0":tool.price}}));
+        }
+        Some(crate::native::matches::transcript::join(parts))
+    }
+
     pub(super) fn selected(menu: &Menu<'_>, entry: board_move::Pick<'_>) -> Option<Self> {
         let g = menu.game.trusted_game();
         let index = menu.key_index(entry.key)?;

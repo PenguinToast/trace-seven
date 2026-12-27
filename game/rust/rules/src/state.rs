@@ -755,6 +755,7 @@ impl Game {
     pub fn bind(&mut self, seed: &str, formats: [&str; 2]) -> Result<()> {
         self.bind_recording(seed, formats)?;
         self.bind_run_owners()?;
+        crate::trace::bind_reducers(self);
         self.bind_source_costs();
         crate::pay::validate_pending(self)?;
         self.refresh_prevention()?;
@@ -790,7 +791,7 @@ impl Game {
                 crate::effects::Task::RevealBids { result, .. } => {
                     result.validate(self)?;
                 }
-                crate::effects::Task::TraceBids { source, bid } => {
+                crate::effects::Task::TraceBids { source, bid, .. } => {
                     crate::trace::validate(self, *source, *bid, false)?;
                 }
                 crate::effects::Task::DamageLosses {
@@ -869,6 +870,11 @@ impl Game {
             match prompt.effect {
                 Effect::Psi(corp) => crate::psi::validate(self, prompt.source, corp)?,
                 Effect::Trace(bid) => crate::trace::validate(self, prompt.source, bid, true)?,
+                Effect::Interrupt(cards::selection::Interrupt::TrashToReduce)
+                    if crate::trace::reducible_source(self).is_none() =>
+                {
+                    return Err("Missing interruptible trace");
+                }
                 Effect::Resolve(event) => {
                     self.decision_for(prompt.source, event)?;
                 }
@@ -2342,7 +2348,7 @@ impl Game {
         self.score_locks.retain(|lock| lock.target != Some(uid));
         self.runner_state.forget_installation(uid);
         if piece.id.card().side == Side::Runner {
-            self.retire_runner_observers(uid);
+            self.retire_runner_observers(piece);
         }
         if let Some(run) = self.run.as_mut() {
             run.including_suspended(|r| r.forget_installation(piece));
@@ -2551,6 +2557,7 @@ impl Game {
             self.queue.extend_card(
                 Some(host),
                 false,
+                None,
                 std::iter::once(effects::Task::GainBadPublicity(n)),
             );
         }

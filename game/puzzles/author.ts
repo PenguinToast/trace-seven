@@ -19,6 +19,9 @@ export type AuthorInput = {
   // Pause for the next unscripted choice after playing the solver action.
   capture?: boolean
   action?: { key: string; plan?: MovePlan<RowId> }
+  // Reopen the opponent menu at stop and validate a selection without
+  // appending a solver move or changing the recorded reply.
+  reply?: { key: string; plan?: MovePlan<RowId> }
 }
 // A small snapshot just before a decision. Regenerated during author replay,
 // never saved in a draft or sent to the solving player.
@@ -44,6 +47,7 @@ export type ReplyOffer = {
   board: View
   selected: string
   options: { key: string; move: PuzzleMove; caption: Message }[]
+  preview?: { move: PuzzleMove; caption?: Message }
 }
 export type AuthorResult = {
   view: View
@@ -74,10 +78,6 @@ export function hasRecording(line: PuzzleLine) {
 // for timing changes or questions during the action.
 export function actionRepliesOnly(p: PublishedPuzzle) {
   return !!p.replies?.length || (!!p.alternatives?.length && !p.decisions)
-}
-
-export function runnerShortcut(plan?: MovePlan) {
-  return !!(plan?.runServer || plan?.iceHost || plan?.rigHost || plan?.gripBreak || plan?.archives)
 }
 
 export function withLines(p: PublishedPuzzle, [first, ...others]: PuzzleLine[]): PublishedPuzzle {

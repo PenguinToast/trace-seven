@@ -135,13 +135,7 @@ impl OrderWindow {
         Some(match window {
             TurnStarted | OpponentTurnStarted => Self::TurnStart,
             ApproachRezzedIce | ApproachUnrezzedIce => Self::ApproachIce,
-            EncounterFromHeap
-            | EncounteredIce
-            | OwnEncounter
-            | OwnFirstEncounter
-            | FirstEncounterThisRun
-            | EncounterAfterRez
-            | HostEncountered => Self::Encounter,
+            e if crate::run::EncounterOwner::runner_entry(e) => Self::Encounter,
             PassedIce => Self::PassIce,
             FirstHostBreak => Self::Break,
             FullBreak

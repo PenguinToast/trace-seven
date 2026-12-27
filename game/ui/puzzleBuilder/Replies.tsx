@@ -116,6 +116,7 @@ export function Replies({ rec, draft, form, set, close, cancel }: {
   const fork = (form.branch || hasRest && changed) && lines.length < 8
   const inserting = rule === undefined || board?.steps?.some(s => s.rule === rule)
   const max = inserting && (line.decisions ?? line.replies ?? []).length >= 24
+  const unavailable = visibleLimit(max || form.bundled || ((legacy || !!picked) && !choice), 'selection')
   const side = t(draft.side === 'runner' ? 'Corp' : 'Runner')
   const detail = context(at, lang, false)
   const target = at.ice || at.focus
@@ -172,10 +173,10 @@ export function Replies({ rec, draft, form, set, close, cancel }: {
         : fork && <p>{t('Keep this line and record another reply from here.')}</p>}
       {when && !legacy && <p>{t('When no reply applies, Architect decides.')}</p>}
       <div className="pbFlow">
-        {fork && <button className="pbPrimary" disabled={busy || visibleLimit(max || ((legacy || !!picked) && !choice), 'selection')} onClick={() => commit(true)}>
+        {fork && <button className="pbPrimary" disabled={busy || unavailable} onClick={() => commit(true)}>
           <Icon name="branch" />{t('Branch here')}</button>}
         {form.branch ? <button title={t('Return to move log')} onClick={cancel}>{t('Cancel')}</button> :
-          <button className={fork ? '' : 'pbPrimary'} disabled={busy || visibleLimit(max || ((legacy || !!picked) && !choice), 'selection')}
+          <button className={fork ? '' : 'pbPrimary'} disabled={busy || unavailable}
           onClick={() => commit(false)}>{t(conflict ? 'Apply and replay' : hasRest ? 'Update this line' : 'Record reply')}</button>}
         {!form.branch && rule !== undefined && <button disabled={busy} onClick={() => {
           close()

@@ -275,7 +275,9 @@ export type Action = {
     minimum: number
     required?: string[]
     cost?: number
-    // Cost after removing all ice, and the floor for partial removals.
+    // Exact install cost indexed by the number of ice selected to trash.
+    costsByRemoval?: readonly number[]
+    // Older offers use the cost after removing all ice as a floor.
     emptyCost?: number
     inwardFrom?: string
   }

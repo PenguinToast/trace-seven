@@ -737,6 +737,109 @@ fn jacking_out_expires_pending_encounter_reactions_before_costs_or_penalties() {
 }
 
 #[test]
+fn waiting_single_and_ordered_reactions_cannot_follow_the_same_ice_to_a_later_encounter() {
+    // Isolate the boundary after a Runner reaction has opened but before
+    // the queued prevention, ice text and hosted operations can start.
+    for copies in 0..=2 {
+        let mut g = table();
+        g.runner.identity.id = id("nero_severn_information_broker").unwrap();
+        g.corp.points = 4;
+        let ice = install(&mut g, "jaguarundi");
+        for _ in 0..copies {
+            let shield = install(&mut g, "airbladex_jsrf_ed");
+            g.piece_mut(shield).unwrap().power = 1;
+            let mut operation = g.corp.hand.pop().unwrap();
+            operation.id = id("eavesdrop").unwrap();
+            g.attach_condition(operation, ice).unwrap();
+        }
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        assert_eq!(g.prompt.unwrap().source, g.runner.identity.uid);
+        let mut g = restore(&g);
+        let run = current(&mut g).unwrap();
+        run.encounters += 1;
+        run.encounter_index = run.encounters;
+        let mut g = restore(&g);
+        g.apply(Action::Answer(false)).unwrap();
+        assert_eq!(active(&g).unwrap().ice, Some(ice));
+        assert_eq!(active(&g).unwrap().phase, Window::EncounterIce);
+        assert!(g.prompt.is_none() && g.runner_pending.is_none(), "{copies}");
+        assert!(g.rig.iter().all(|p| p.power == 1));
+        assert_eq!((g.runner.clicks, g.runner.tags), (3, 0));
+    }
+}
+
+#[test]
+fn a_legacy_encounter_order_keeps_its_signed_menu_and_can_still_cancel_the_ice() {
+    let mut g = table();
+    install(&mut g, "tollbooth");
+    let first = install(&mut g, "airbladex_jsrf_ed");
+    let second = install(&mut g, "airbladex_jsrf_ed");
+    for shield in [first, second] {
+        g.piece_mut(shield).unwrap().power = 2;
+    }
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let signed = |game: &Game| {
+        game.actions()
+            .iter()
+            .map(|action| {
+                serde_json::to_vec(&(game.decision_scope(), game.offer_terms(action))).unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut old = serde_json::to_value(&g).unwrap();
+    for t in old["runner_pending"]["Order"]["remaining"]
+        .as_array_mut()
+        .unwrap()
+    {
+        assert!(t.as_object_mut().unwrap().remove("encounter").is_some());
+    }
+    for t in old["queue"]["pending"].as_array_mut().unwrap() {
+        t.as_object_mut().unwrap().remove("encounter");
+    }
+    let legacy = restore(&serde_json::from_value(old).unwrap());
+    assert_eq!(legacy.actions(), g.actions());
+    assert_eq!(signed(&legacy), signed(&g));
+    for mut game in [legacy, restore(&g)] {
+        game.apply(Action::Runner(crate::runner::Choice::Order(second)))
+            .unwrap();
+        let mut game = restore(&game);
+        game.apply(Action::Answer(true)).unwrap();
+        assert_eq!(game.piece(first).unwrap().power, 2);
+        assert_eq!(game.piece(second).unwrap().power, 1);
+        assert_eq!(game.runner.credits, 12);
+        assert!(game.prompt.is_none());
+    }
+}
+
+#[test]
+fn nested_encounters_with_the_same_ice_resume_the_outer_entry_exactly_once() {
+    let mut g = table();
+    let ice = install(&mut g, "tollbooth");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(g.runner.credits, 9);
+    // Force another encounter before the previous entry resolves. The
+    // caller remains live but must wait until its own priority returns.
+    forced::encounter_ice(&mut g, ice).unwrap();
+    let parent = active(&g).unwrap().encounter_owner();
+    forced::encounter_ice(&mut g, ice).unwrap();
+    g.settle().unwrap();
+    assert!(!parent.is_current(&g));
+    assert_eq!(g.runner.credits, 6);
+    let mut g = restore(&g);
+    forced::resume(&mut g).unwrap();
+    g.settle().unwrap();
+    assert!(parent.is_current(&g));
+    assert_eq!(g.runner.credits, 3);
+    let mut g = restore(&g);
+    forced::resume(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.credits, 3);
+}
+
+#[test]
 fn a_trace_that_bypasses_ice_or_ends_the_run_expires_its_entry_cost() {
     for bid in [0, 4] {
         let mut g = table();
