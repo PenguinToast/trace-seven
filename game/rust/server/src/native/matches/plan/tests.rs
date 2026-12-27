@@ -515,3 +515,4 @@ fn next_click_is_private_until_both_passes_and_dies_on_cancellation_or_a_respons
     click.apply(&mut game, Runner).unwrap();
     assert_eq!(game.trusted_game().runner.credits, 6);
 }
+mod parity;

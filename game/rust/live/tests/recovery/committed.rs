@@ -183,7 +183,7 @@ impl Commitment {
                 return vec![Task::RunnerAfter(
                     trace7_rules::runner::After::AttachInstalled {
                         source,
-                        target: copy(&progress["t"]),
+                        target: game.piece(copy(&progress["t"])).unwrap().installation_id(),
                     },
                 )];
             }

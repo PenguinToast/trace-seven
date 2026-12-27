@@ -17,6 +17,13 @@ pub enum TriggerPlan {
 
 const INVALID: &str = "Invalid trigger selection";
 
+/// The order currently available for review is also the only one the
+/// player can stop. This address is local to a single decision.
+enum OrderLocation {
+    Stack(usize),
+    Run,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Slot {
     uid: Uid,
@@ -24,6 +31,8 @@ struct Slot {
     id: PrintId,
     handle: u64,
     installed: u32,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    incarnation: u32,
     rezzed: bool,
     faceup: bool,
     income: Option<i16>,
@@ -35,6 +44,7 @@ impl Slot {
             p.id == self.id
                 && p.handle == self.handle
                 && p.installed == self.installed
+                && p.incarnation == self.incarnation
                 && p.rezzed == self.rezzed
                 && p.faceup == self.faceup
                 && self.income.is_none_or(|n| {
@@ -178,6 +188,7 @@ impl Game {
                 id: p.id,
                 handle: p.handle,
                 installed: p.installed,
+                incarnation: p.incarnation,
                 rezzed: p.rezzed,
                 faceup: p.faceup,
                 income: amount,
@@ -199,12 +210,22 @@ impl Game {
 
     pub fn apply_order(&mut self, selected: &[Action], plan: TriggerPlan) -> Result<Vec<Action>> {
         let batch = self.order_batch(selected, plan)?;
-        let income = plan == TriggerPlan::Collect && matches!(batch, Batch::Order(_));
+        // A group of fixed payouts stops at a fresh question. Its final
+        // occurrence identifies the unconsumed suffix even after a prefix
+        // settled. Never clear an unrelated plan on the stack.
+        let last = match &batch {
+            Batch::Order(order) if order.income() => order.remaining.last().map(|s| s.instruction),
+            _ => None,
+        };
         let menu = self.perform(selected[0].clone(), batch)?;
-        // A group of fixed payouts must stop at a fresh question.
-        if income {
-            self.queue
-                .retain(|t| !matches!(t,Task::Scheduled(s) if s.income()));
+        let stopped = last.and_then(|last| {
+            self.queue.iter().rposition(|task| {
+                matches!(task, Task::Scheduled(order) if order.remaining.last().is_some_and(|s| s.instruction == last))
+            })
+        });
+        if let Some(i) = stopped {
+            self.queue.remove(i);
+            return Ok(self.actions());
         }
         Ok(menu)
     }
@@ -232,7 +253,10 @@ impl Game {
         owner: Side,
         live: impl Iterator<Item = (InstructionId, Uid, Event)>,
     ) -> Option<InstructionId> {
-        if !matches!(self.queue.last(), Some(Task::Scheduled(plan)) if plan.owner == owner) {
+        let task = self.queue.last()?;
+        if !matches!(task, Task::Scheduled(plan) if plan.owner == owner)
+            || self.suspended_by_run(self.queue.len(), task)
+        {
             return None;
         }
         let Task::Scheduled(mut plan) = self.queue.pop()? else {
@@ -256,71 +280,79 @@ impl Game {
             || self.run.as_ref().is_some_and(|r| r.schedule.is_some())
     }
 
-    fn schedule_index(&self, side: Side) -> Option<usize> {
+    /// A nested access, encounter or run must leave the caller's stack
+    /// intact. Removing a marker below it would also shift its return depth.
+    fn stack_order(&self) -> Option<(usize, &Schedule)> {
         self.queue
             .iter()
-            .rposition(|t| matches!(t,Task::Scheduled(plan) if plan.owner == side))
+            .enumerate()
+            .rev()
+            .take_while(|(i, task)| !self.suspended_by_run(i + 1, task))
+            .find_map(|(i, task)| match task {
+                Task::Scheduled(plan) => Some((i, plan)),
+                _ => None,
+            })
+    }
+
+    /// A scheduled sibling excludes joint replies for its group only.
+    /// Nested instructions can have the same source, event and target.
+    pub(crate) fn group_has_order(&self, mut ids: impl Iterator<Item = InstructionId>) -> bool {
+        let Some((_, plan)) = self.stack_order() else {
+            return false;
+        };
+        ids.any(|id| {
+            plan.remaining
+                .iter()
+                .any(|s| s.instruction == OrderKey::Occurrence(id))
+        })
+    }
+
+    fn review_order(&self, side: Side) -> Option<(OrderLocation, &Schedule)> {
+        if self.is_finished() || side != self.side {
+            return None;
+        }
+        let (location, plan) = match self.stack_order() {
+            Some((i, plan)) => (OrderLocation::Stack(i), plan),
+            None => (OrderLocation::Run, self.run.as_ref()?.schedule.as_ref()?),
+        };
+        (plan.owner == side && !plan.is_empty() && plan.remaining.iter().all(|s| s.valid(self)))
+            .then_some((location, plan))
     }
 
     pub fn queued_order(
         &self,
         side: Side,
     ) -> Option<impl Iterator<Item = (Uid, Option<PrintId>)> + '_> {
-        if self.is_finished() || side != self.side {
-            return None;
-        }
-        let plan = match self.schedule_index(side).and_then(|i| self.queue.get(i)) {
-            Some(Task::Scheduled(plan)) => plan,
-            _ => self
-                .run
-                .as_ref()?
-                .schedule
-                .as_ref()
-                .filter(|p| p.owner == side)?,
+        let (location, plan) = self.review_order(side)?;
+        // Only the list immediately above this marker owns these subjects.
+        let pending: &[crate::runner::Trigger] = match location {
+            OrderLocation::Stack(i) => match self.queue.get(i + 1) {
+                Some(Task::RunnerTriggers(pending)) => pending.as_slice(),
+                _ => &[],
+            },
+            OrderLocation::Run => &[],
         };
-        if !plan.remaining.iter().all(|s| s.valid(self)) {
-            return None;
-        }
-        // Match the suspended instruction, never the first card sharing
-        // its source. The trigger already owns the physical target.
         Some(plan.remaining.iter().map(move |slot| {
-            let target = self.queue.iter().rev().find_map(|task| {
-                let Task::RunnerTriggers(pending) = task else {
-                    return None;
-                };
-                pending
-                    .iter()
-                    .find(|t| OrderKey::Occurrence(t.binding.id) == slot.instruction)
-                    .and_then(|t| t.public_subject(self))
-                    .map(|p| p.id)
-            });
+            let target = pending
+                .iter()
+                .find(|t| OrderKey::Occurrence(t.binding.id) == slot.instruction)
+                .and_then(|t| t.public_subject(self))
+                .map(|p| p.id);
             (slot.uid, target)
         }))
     }
 
-    pub fn cancel_order(&mut self, side: Side) -> Result<()> {
-        if !self
-            .queued_order(side)
-            .is_some_and(|mut ids| ids.next().is_some())
-        {
-            return Err(INVALID);
-        }
+    pub fn cancel_order(&mut self, side: Side) -> Result<Vec<Action>> {
+        let (location, _) = self.review_order(side).ok_or(INVALID)?;
         let generation = self.generation.checked_add(1).ok_or("Decision limit")?;
-        if let Some(i) = self.schedule_index(side) {
-            self.queue.remove(i);
-        } else if let Some(run) = self
-            .run
-            .as_mut()
-            .filter(|r| r.schedule.as_ref().is_some_and(|s| s.owner == side))
-        {
-            run.schedule = None;
-        } else {
-            return Err(INVALID);
+        match location {
+            OrderLocation::Stack(i) => self.queue.remove(i),
+            OrderLocation::Run => self.run.as_mut().ok_or(INVALID)?.schedule = None,
         }
         self.generation = generation;
         self.revealed.clear();
         self.looks.iter_mut().for_each(Vec::clear);
-        Ok(())
+        Ok(self.actions())
     }
 }
 

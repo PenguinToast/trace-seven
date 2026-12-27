@@ -228,6 +228,7 @@ impl Piece {
             power: 0,
             virus: 0,
             installed: 0,
+            incarnation: 0,
             advanced: 0,
             used: None,
             first_advanced: None,
@@ -2438,6 +2439,14 @@ impl Game {
         let in_play = matches!(from, Installed(_) | Hosted)
             || self.current.is_some_and(|active| active.source == uid);
         if in_play {
+            // A heap reinstall can keep both the old turn and the public
+            // handle. Moving between hosts in play never crosses this boundary.
+            if self.runner_state.installation_ids && p.id.card().side == Side::Runner {
+                p.incarnation = p
+                    .incarnation
+                    .checked_add(1)
+                    .ok_or("Too many installations")?;
+            }
             self.forget_installation(uid);
             if p.id.card().side == Side::Runner {
                 self.named_cards.retain(|&(source, _)| source != uid);

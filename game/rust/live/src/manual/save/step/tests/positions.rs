@@ -353,3 +353,66 @@ fn owned_play_and_live_recovery_agree_on_entropy_passes_and_recorded_effects() {
     }
     assert!(automatic > 0);
 }
+
+#[test]
+fn charge_targets_reopen_with_the_same_signed_lifetime_and_decline() {
+    use Side::{Corp, Runner};
+    use trace7_rules::{
+        Phase, id,
+        runner::{Choice, Pending},
+    };
+    let mut g = starter("test").game;
+    g.active = Runner;
+    g.side = Runner;
+    g.phase = Phase::Runner;
+    g.runner.clicks = 3;
+    let source = g.runner.identity.uid;
+    let mut card = g.runner.deck.pop().unwrap();
+    card.faceup = true;
+    card.id = id("hyperbaric").unwrap();
+    card.power = 1;
+    let uid = card.uid;
+    let target = card.installation_id();
+    assert_eq!(cbor(&target).unwrap(), cbor(&uid).unwrap());
+    g.runner_pending = Some(Pending::ChargeInstalled { source, target });
+    g.rig.push(card);
+    let original = ManualMatch::interactive(g);
+    let mut before = vec![];
+    original.write_decision(&mut before);
+    for incarnation in [0, 2] {
+        let mut game = original.clone();
+        game.game.runner_state.installation_ids = true;
+        let mut stored = Value::serialized(&snapshot(&game, &())).unwrap();
+        let position = field(&mut stored, "game");
+        if incarnation != 0 {
+            add(
+                &mut field(position, "rig").as_array_mut().unwrap()[0],
+                "incarnation",
+                incarnation.into(),
+            );
+            let question = field(field(position, "runner_pending"), "ChargeInstalled");
+            *field(question, "target") = Value::Array(vec![uid.into(), incarnation.into()]);
+        }
+        let (live, ()) = at(0).resume_step(&key(&stored)).unwrap();
+        let mut signed = vec![];
+        live.write_decision(&mut signed);
+        assert_eq!(signed == before, incarnation == 0);
+        assert!(live.menu(Corp).is_empty());
+        for yes in [false, true] {
+            let mut branch = reconnect(&live);
+            apply(&mut branch, Action::Runner(Choice::Confirm(yes)));
+            assert_eq!(branch.game.rig[0].power, 1 + i16::from(yes));
+            assert!(branch.game.runner_pending.is_none());
+        }
+        // Simulate a reader that discarded the unknown field. The envelope
+        // must prevent that reader from silently advancing this position.
+        *field(
+            field(field(&mut stored, "game"), "runner_state"),
+            "installation_ids",
+        ) = Value::Bool(false);
+        assert!(matches!(
+            at(0).resume_step::<()>(&key(&stored)),
+            Err(Failure::Unsupported)
+        ));
+    }
+}

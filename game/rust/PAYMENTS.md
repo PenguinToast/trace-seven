@@ -63,6 +63,18 @@ Refusal ends the offer. After payment the incoming copy owns placement
 and the facts needed by install reactions. For example, trashing a grip
 card to install a heap program cannot make it a grip install.
 
+An [installation ID](rules/src/installation.rs) names one lifetime of a
+physical copy. A program can be trashed and installed from the heap on
+the same turn without changing its public handle. Use the physical UID
+to move a card and the installation ID to follow a particular program
+through reactions. A [follow-up](rules/src/runner/install/follow.rs)
+in selected or paid terms is still conditional on placement. Register
+temporary obligations when the copy enters the rig and let charge and
+attachment instructions wait for its reactions. Run-end trash belongs to
+the initiating attack even inside a separate access. A saved instruction
+already on the effect stack does not need to be scheduled a second time.
+The original numeric target denotes the lifetime present at upgrade.
+
 A [board ability](rules/src/runner/targets.rs) can ask for an early
 selection to set X. Pay that X and any printed trash cost together.
 After cost reactions, use the proposed installation only if it still

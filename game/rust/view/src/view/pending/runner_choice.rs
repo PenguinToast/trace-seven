@@ -1255,7 +1255,7 @@ impl Board<'_> {
             }
             Pending::Charge { source, .. } => (msg("Charge an installed card"), g.piece(*source)),
             Pending::ChargeInstalled { source, target } => {
-                let q = g.piece(*target).map_or_else(
+                let q = target.in_rig(g).map_or_else(
                     || msg("Charge an installed card"),
                     |p| nested("Charge {0}?", printed(p.id)),
                 );

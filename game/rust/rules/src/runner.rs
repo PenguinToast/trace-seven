@@ -364,6 +364,9 @@ pub struct State {
     pub next_main_access: Vec<(Uid, u32, u8)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub played_run: Option<u32>,
+    /// A reader that lacks this capability would lose a pending follow-up.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub installation_ids: bool,
     #[serde(flatten)]
     pub(crate) installation: install::Terms,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -593,7 +596,7 @@ pub enum Pending {
     },
     ChargeInstalled {
         source: Uid,
-        target: Uid,
+        target: crate::InstallationId,
     },
     AccessVirus {
         source: Uid,
@@ -948,15 +951,20 @@ pub(crate) fn install_on_source(g: &mut Game, source: Uid, uid: Uid) -> Result<(
     card.host = Some(source);
     g.runner_state.return_to = Some((g.phase, g.side));
     g.runner_state.offer_free_install();
-    g.runner_state.installation.choose(uid, from, None);
+    g.runner_state.installation.choose(uid, from, None, None);
     install::install_on_source(g, card)
 }
 
 pub(crate) fn install_free(g: &mut Game, uid: Uid) -> Result<()> {
-    install_free_from(g, uid, false)
+    install_free_from(g, uid, false, None)
 }
 
-fn install_free_from(g: &mut Game, uid: Uid, heap: bool) -> Result<()> {
+fn install_free_from(
+    g: &mut Game,
+    uid: Uid,
+    heap: bool,
+    follow: Option<install::FollowUp>,
+) -> Result<()> {
     let pile = if heap {
         &g.runner.discard
     } else {
@@ -972,7 +980,7 @@ fn install_free_from(g: &mut Game, uid: Uid, heap: bool) -> Result<()> {
     p.faceup = true;
     g.runner_state.return_to = Some((g.phase, g.side));
     g.runner_state.offer_free_install();
-    install::begin(
+    install::begin_with(
         g,
         p,
         if heap {
@@ -980,6 +988,7 @@ fn install_free_from(g: &mut Game, uid: Uid, heap: bool) -> Result<()> {
         } else {
             crate::Location::Hand
         },
+        follow,
     )
 }
 
@@ -2210,7 +2219,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
                     .iter()
                     .any(|p| p.uid == uid && eligible_free(g, p))
             {
-                install_free_from(g, uid, true)?;
+                install_free_from(g, uid, true, None)?;
             }
             Ok(())
         }

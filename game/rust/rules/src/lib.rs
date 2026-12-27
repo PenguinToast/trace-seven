@@ -74,6 +74,10 @@ pub use trace7_catalog::{
 use trace7_chance::Chance;
 use trace7_entropy::Handles;
 pub type Uid = u32;
+
+mod installation;
+pub use installation::InstallationId;
+
 pub type Result<T> = std::result::Result<T, &'static str>;
 
 /// Keep the full counter totals in state. Only the derived signed stat
@@ -164,6 +168,9 @@ pub struct Piece {
     pub virus: i16,
     #[serde(default, skip_serializing_if = "is_default")]
     pub installed: u32,
+    // A turn number and a public handle can both survive a heap reinstall.
+    #[serde(default, skip_serializing_if = "is_default")]
+    incarnation: u32,
     /// A click advance differs from placing or moving counters by card effect.
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) advanced: u32,

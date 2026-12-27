@@ -40,7 +40,7 @@ fn corp_order(g: &Game, event: Event, menu: &[Action]) -> Option<Action> {
     // The first payout can open an intervening decision. When the
     // whole order picker is one group, advance just one instruction.
     if event == Event::TurnStarted
-        || g.has_schedule()
+        || g.group_has_order(choices.iter().map(|t| t.binding.id))
         || !choices
             .iter()
             .all(|t| t.event == event && t.target.is_none() && g.trigger_available(t.source, event))
@@ -54,6 +54,7 @@ fn corp_order(g: &Game, event: Event, menu: &[Action]) -> Option<Action> {
 fn runner_order(g: &Game, pending: &[runner::Trigger]) -> Option<usize> {
     let trigger = pending.first()?;
     if trigger.event != Event::TurnStarted
+        && !g.group_has_order(pending.iter().map(|t| t.binding.id))
         && pending.iter().all(|t| {
             !t.deferred
                 && t.event == trigger.event

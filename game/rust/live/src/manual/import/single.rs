@@ -1992,7 +1992,6 @@ mod tests {
             .find(|a| matches!(a, Action::Play { uid, .. } if *uid == source))
             .unwrap();
         game.menu = g.apply_and_offer(play).unwrap();
-        game.revision = g.generation;
         let mut pick = json!({
             "actor": "corp", "kind": "select", "purpose": "trash",
             "source": {"id": "hansei_review"},

@@ -13,7 +13,10 @@ impl Game {
         let Task::Triggers { remaining, .. } = self.queue.last()? else {
             return None;
         };
-        if self.side != Corp || prompt.owner != Corp || remaining.is_empty() || self.has_schedule()
+        if self.side != Corp
+            || prompt.owner != Corp
+            || remaining.is_empty()
+            || self.group_has_order(remaining.iter().map(|t| t.binding.id))
         {
             return None;
         }

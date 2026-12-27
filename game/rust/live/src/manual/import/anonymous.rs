@@ -384,7 +384,6 @@ mod tests {
             .find(|a| matches!(a, Action::Play {uid: u, ..} if *u == uid))
             .unwrap();
         parent.menu = g.apply_and_offer(play).unwrap();
-        parent.revision = g.generation;
         let choose = |index: usize| {
             let mut next = parent.clone();
             let target = next.game.runner.deck[index].uid;
@@ -398,7 +397,7 @@ mod tests {
                 })
                 .unwrap();
             next.begin_revision(2);
-            next.apply(Runner, next.revision, slot).unwrap();
+            next.apply(Runner, next.revision(), slot).unwrap();
             next
         };
         let (a, b) = (choose(0), choose(1));
@@ -481,7 +480,7 @@ mod tests {
                     .position(|a| *a == Action::Select(target))
                     .unwrap();
                 next.begin_revision(2);
-                next.apply(Corp, next.revision, slot).unwrap();
+                next.apply(Corp, next.revision(), slot).unwrap();
                 next
             };
             let (a, b) = (choose(0), choose(1));

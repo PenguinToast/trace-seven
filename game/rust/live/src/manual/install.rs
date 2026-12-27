@@ -14,13 +14,12 @@ impl ManualMatch {
         index: usize,
         ids: &[String],
     ) -> Result<()> {
-        if generation != self.revision {
+        if generation != self.revision() {
             return Err(INVALID);
         }
         let first = self.menu(seat).get(index).ok_or(INVALID)?;
         let order = self.install_removals(seat, first, ids)?;
         self.menu = self.game.apply_install_plan(first.clone(), order)?;
-        self.revision = self.game.generation;
         Ok(())
     }
 
@@ -192,6 +191,9 @@ mod tests {
         let selected = [m.game.uid(bran), m.game.uid(inner)];
         m.begin_recording();
         let before = m.clone();
+        // A script may still name both copies after Architect was rezzed.
+        // Reject it before committing to the installation or its first trash.
+        assert_eq!(m.check_install(Corp, i, &selected), Err(INVALID));
         assert_eq!(
             m.apply_install(Corp, m.revision(), i, &selected),
             Err(INVALID)
@@ -203,11 +205,95 @@ mod tests {
             serde_json::to_value(&m.game).unwrap(),
             serde_json::to_value(&before.game).unwrap()
         );
-        // The same instruction can still replace the firing ice alone.
+        // The ordinary prompt can still keep both layers or replace Bran.
+        let mut ordinary = before;
+        ordinary.apply(Corp, ordinary.revision(), i).unwrap();
+        assert_eq!(
+            ordinary.menu(Corp),
+            [Action::Select(bran), Action::Answer(false)]
+        );
+        play(&mut ordinary, Action::Select(bran));
+        m.check_install(Corp, i, &[]).unwrap();
+        m.check_install(Corp, i, &selected[..1]).unwrap();
         m.apply_install(Corp, m.revision(), i, &selected[..1])
             .unwrap();
-        let ice = &m.game.server("rd").unwrap().ice;
-        assert_eq!(ice.iter().map(|p| p.uid).collect::<Vec<_>>(), [inner, next]);
+        for branch in [&m, &ordinary] {
+            let ice = &branch.game.server("rd").unwrap().ice;
+            assert_eq!(ice.iter().map(|p| p.uid).collect::<Vec<_>>(), [inner, next]);
+            assert!(ice[0].rezzed && !ice[1].rezzed);
+            assert_eq!(branch.game.run.as_ref().unwrap().phase, Window::Movement);
+        }
+        assert_eq!(m.menu, ordinary.menu);
+    }
+
+    #[test]
+    fn a_hosted_asset_has_a_replay_address_but_cannot_be_replaced_separately() {
+        let mut m = starter("hosted-replacement");
+        let g = &mut m.game;
+        g.side = Corp;
+        g.active = Corp;
+        g.phase = Phase::Action;
+        g.corp.clicks = 3;
+        g.corp.hand[0].id = id("red_herrings").unwrap();
+        let incoming = g.corp.hand[0].uid;
+        let mut host = g.corp.deck.pop().unwrap();
+        host.id = id("worlds_plaza").unwrap();
+        host.rezzed = true;
+        let mut child = g.corp.deck.pop().unwrap();
+        child.id = id("spin_doctor").unwrap();
+        child.host = Some(host.uid);
+        let (plaza, asset) = (host.uid, child.uid);
+        let selected = [g.handle(&host), g.handle(&child)];
+        g.servers.push(trace7_rules::Server {
+            id: "remote1".into(),
+            root: vec![host, child],
+            ice: vec![],
+        });
+        g.next_remote = 2;
+        m.menu = g.actions();
+        let i = m.menu(Corp).iter().position(|action| matches!(
+            action, Action::Install { uid, server: Some(site), .. } if *uid == incoming && site == "remote1"
+        )).unwrap();
+        assert_eq!(
+            m.server_removals(incoming, "remote1", &selected).unwrap(),
+            [plaza, asset]
+        );
+        let before = serde_json::to_value(&m.game).unwrap();
+        for invalid in [&selected[1..], &selected[..]] {
+            assert_eq!(m.check_install(Corp, i, invalid), Err(INVALID));
+            assert_eq!(
+                m.apply_install(Corp, m.revision(), i, invalid),
+                Err(INVALID)
+            );
+            assert_eq!(serde_json::to_value(&m.game).unwrap(), before);
+        }
+        let mut ordinary = m.clone();
+        ordinary.apply(Corp, ordinary.revision(), i).unwrap();
+        assert_eq!(
+            ordinary.menu(Corp),
+            [Action::Select(plaza), Action::Answer(false)]
+        );
+        play(&mut ordinary, Action::Select(plaza));
+        m.check_install(Corp, i, &selected[..1]).unwrap();
+        m.apply_install(Corp, m.revision(), i, &selected[..1])
+            .unwrap();
+        for branch in [&m, &ordinary] {
+            let root = &branch.game.server("remote1").unwrap().root;
+            assert_eq!(root.iter().map(|p| p.uid).collect::<Vec<_>>(), [incoming]);
+            for uid in [plaza, asset] {
+                assert_eq!(
+                    branch
+                        .game
+                        .corp
+                        .discard
+                        .iter()
+                        .filter(|p| p.uid == uid)
+                        .count(),
+                    1
+                );
+            }
+            assert_eq!(branch.game.corp.clicks, 2);
+        }
     }
 
     #[test]
@@ -236,6 +322,7 @@ mod tests {
             vec![ids[0].clone(); 2],
             vec![ids[0].clone(), "other-row".into()],
         ] {
+            assert_eq!(m.check_install(Corp, index, &bad), Err(INVALID));
             assert!(m.apply_install(Corp, 0, index, &bad).is_err());
             assert_eq!(m.view(Corp), before);
         }
@@ -249,6 +336,7 @@ mod tests {
         let before_protected = protected.view(Corp);
         assert!(before_protected.as_ref().unwrap()["actions"][index]["serverInstall"].is_null());
         for unquoted in [&ids[..1], &ids[1..]] {
+            assert_eq!(protected.check_install(Corp, index, unquoted), Err(INVALID));
             assert_eq!(
                 protected.apply_install(Corp, 0, index, unquoted),
                 Err(INVALID)

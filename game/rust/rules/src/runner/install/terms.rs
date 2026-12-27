@@ -2,6 +2,7 @@
 //! belongs to one incoming copy. Park it with that copy when a sacrifice
 //! opens another decision. Committing or declining consumes it.
 use super::super::{INVALID, State};
+use super::FollowUp;
 use crate::{Location, Phase, Result, Side, Uid};
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +20,7 @@ struct Selected {
     from: Location,
     virus_answered: bool,
     sponsor: Option<Uid>,
+    follow_up: Option<FollowUp>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -70,11 +72,18 @@ impl State {
 }
 
 impl Terms {
-    pub(in crate::runner) fn choose(&mut self, uid: Uid, from: Location, sponsor: Option<Uid>) {
+    pub(in crate::runner) fn choose(
+        &mut self,
+        uid: Uid,
+        from: Location,
+        sponsor: Option<Uid>,
+        follow_up: Option<FollowUp>,
+    ) {
         self.selected = Some(Selected {
             uid: Some(uid),
             from,
             sponsor,
+            follow_up,
             virus_answered: false,
         });
     }
@@ -114,14 +123,14 @@ impl Terms {
         None
     }
 
-    pub(super) fn finish(self, uid: Uid) -> Result<(Location, Option<Uid>)> {
+    pub(super) fn finish(self, uid: Uid) -> Result<(Location, Option<Uid>, Option<FollowUp>)> {
         let Some(s) = self.selected else {
-            return Ok((Location::Other, None));
+            return Ok((Location::Other, None, None));
         };
         if s.uid.is_some_and(|p| p != uid) {
             return Err(INVALID);
         }
-        Ok((s.from, s.sponsor))
+        Ok((s.from, s.sponsor, s.follow_up))
     }
 }
 
@@ -169,6 +178,8 @@ struct Saved {
     sponsored_install: Option<(Uid, Uid)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     virus_offer_resolved: Option<Uid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    install_follow_up: Option<FollowUp>,
 }
 
 impl From<Saved> for Terms {
@@ -203,6 +214,7 @@ impl From<Saved> for Terms {
                         .filter(|p| Some(p.1) == uid)
                         .map(|p| p.0),
                     virus_answered: s.virus_offer_resolved.is_some(),
+                    follow_up: s.install_follow_up,
                 }
             });
         Self { grant, selected }
@@ -218,6 +230,7 @@ impl From<Terms> for Saved {
         }
         if let Some(p) = terms.selected {
             s.install_copy = p.uid;
+            s.install_follow_up = p.follow_up;
             if p.from == Location::Hand {
                 s.from_grip = p.uid;
             }

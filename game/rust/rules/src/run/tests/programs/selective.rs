@@ -709,6 +709,7 @@ fn turn_long_strength_survives_the_window_but_the_requested_break_does_not() {
 #[test]
 fn a_retained_granted_pump_follows_one_installation_through_one_run() {
     let (mut g, _, rig) = position("enigma", &["baba_yaga", "gordian_blade"], 10);
+    g.runner_state.installation_ids = true;
     let (host, from) = (rig[0], rig[1]);
     g.piece_mut(from).unwrap().host = Some(host);
     begin(&mut g, false, true);
@@ -729,7 +730,12 @@ fn a_retained_granted_pump_follows_one_installation_through_one_run() {
     current(&mut different_run).unwrap().owner = owner;
     let mut reinstalled = restore(&g);
     reinstalled.piece_mut(host).unwrap().handle += 1000;
-    for mut expired in [different_run, reinstalled] {
+    let mut same_handle = restore(&g);
+    let original = same_handle.piece(host).unwrap().installation_id();
+    let copy = same_handle.take(host).unwrap();
+    same_handle.rig.push(copy);
+    assert!(original.in_rig(&same_handle).is_none());
+    for mut expired in [different_run, reinstalled, restore(&same_handle)] {
         decline_damage(&mut expired);
         assert_eq!(strength(&expired, host), Some(0));
         assert_eq!(expired.runner.credits, 9);

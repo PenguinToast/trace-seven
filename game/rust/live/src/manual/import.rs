@@ -38,7 +38,6 @@ pub fn order_candidates(
             paths.push(ManualMatch {
                 game,
                 menu,
-                revision: path.revision,
                 #[cfg(feature = "checkpoint")]
                 instance: Default::default(),
             });

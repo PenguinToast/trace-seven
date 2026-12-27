@@ -349,19 +349,14 @@ pub(super) fn apply(
             let mut card = g.take(uid)?;
             if search.installs() {
                 card.faceup = true;
-                if matches!(search, Search::InstallMatching { attach: true, .. }) {
-                    g.queue
-                        .push(crate::effects::Task::RunnerAfter(After::AttachInstalled {
-                            source,
-                            target: uid,
-                        }));
-                }
-                if search == Search::RunProgram {
-                    g.runner_state.return_programs.push((source, uid));
-                }
-                if matches!(search, Search::TemporaryProgram(_)) {
-                    g.runner_state.expiring_installs.push(uid);
-                }
+                let follow = match search {
+                    Search::InstallMatching { attach: true, .. } => {
+                        Some(install::FollowUp::Attach(source))
+                    }
+                    Search::RunProgram => Some(install::FollowUp::ReturnAfterRun(source)),
+                    Search::TemporaryProgram(_) => Some(install::FollowUp::RemoveAtTurnEnd),
+                    _ => None,
+                };
                 let from = if inspection_count(search).is_some() {
                     crate::Location::Deck
                 } else {
@@ -369,7 +364,7 @@ pub(super) fn apply(
                     g.shuffle(Runner);
                     crate::Location::Other
                 };
-                return install::begin(g, card, from);
+                return install::begin_with(g, card, from, follow);
             }
             // Some searches set the selected copy aside while shuffling.
             // The transfer must use the resulting grip handle in either order.

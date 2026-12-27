@@ -180,7 +180,11 @@ impl Step {
                     target("t")
                 };
                 return vec![Task::RunnerAfter(
-                    trace7_rules::runner::After::ExpireProgram { source, target },
+                    trace7_rules::runner::After::ExpireProgram {
+                        source,
+                        target: g.piece(target).unwrap().installation_id(),
+                        attack: None,
+                    },
                 )];
             }
             Self::PreventScore => order(Orders::AfterInstall {

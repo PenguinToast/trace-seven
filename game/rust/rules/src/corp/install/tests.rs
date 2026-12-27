@@ -156,13 +156,33 @@ fn trashing_the_last_defender_clears_only_the_outer_layer_charge() {
     let uid = incoming(&mut g, "palisade");
     g.corp.credits = 0;
     assert!(at(&g, uid, "hq").is_none());
-    g.apply(at(&g, uid, "rd").unwrap()).unwrap();
+    let install = at(&g, uid, "rd").unwrap();
+    // Both defenses have the same print. Only the R&D copy can pay down
+    // this position, even when the order satisfies the minimum count.
+    let before = serde_json::to_value(&g).unwrap();
+    for invalid in [vec![], vec![hq]] {
+        assert_eq!(
+            g.check_install_plan(&install, &invalid),
+            Err(crate::install_plan::INVALID)
+        );
+        assert!(g.apply_install_plan(install.clone(), invalid).is_err());
+        assert_eq!(serde_json::to_value(&g).unwrap(), before);
+    }
+    let mut reviewed = restore(&g);
+    reviewed.check_install_plan(&install, &[rd]).unwrap();
+    reviewed
+        .apply_install_plan(install.clone(), vec![rd])
+        .unwrap();
+    g.apply(install).unwrap();
     let mut g = restore(&g);
     g.apply(Action::Select(rd)).unwrap();
-    assert!(g.corp.discard.iter().any(|p| p.uid == rd));
-    assert_eq!(g.server("hq").unwrap().ice[0].uid, hq);
-    assert_eq!(g.server("rd").unwrap().ice[0].uid, uid);
-    assert_eq!(g.corp.credits, 0);
+    for branch in [&g, &reviewed] {
+        assert!(branch.corp.discard.iter().any(|p| p.uid == rd));
+        assert_eq!(branch.server("hq").unwrap().ice[0].uid, hq);
+        assert_eq!(branch.server("rd").unwrap().ice[0].uid, uid);
+        assert_eq!(branch.corp.credits, 0);
+        assert_eq!(branch.corp.clicks, 2);
+    }
 }
 
 fn eden(g: &mut Game) {
@@ -308,6 +328,16 @@ fn a_waived_install_during_a_run_pays_the_server_charge_but_ignoring_all_costs_d
         let pick = Action::Select(card);
         assert!(g.actions().contains(&pick));
         assert_eq!(crate::view::action(&g, &pick)["serverInstall"]["cost"], 1);
+        // A fixed site still has a specific row. The incoming card can
+        // never be one of the layers the Corp offers to remove.
+        assert_eq!(
+            g.check_install_plan(&pick, &[card]),
+            Err(crate::install_plan::INVALID)
+        );
+        g.check_install_plan(&pick, &[mine]).unwrap();
+        let mut kept = g.clone();
+        kept.check_install_plan(&pick, &[]).unwrap();
+        kept.apply_install_plan(pick.clone(), vec![]).unwrap();
         g.apply(pick).unwrap();
         g.apply(Action::Answer(false)).unwrap();
         let row = |g: &Game| {
@@ -318,8 +348,10 @@ fn a_waived_install_during_a_run_pays_the_server_charge_but_ignoring_all_costs_d
                 .map(|p| p.uid)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(row(&g), [mine, card]);
-        assert_eq!(g.corp.credits, 0);
+        for branch in [&g, &kept] {
+            assert_eq!(row(branch), [mine, card]);
+            assert_eq!(branch.corp.credits, 0);
+        }
 
         let other = incoming(&mut g, "archer");
         let mut agenda = g.corp.deck.pop().unwrap();

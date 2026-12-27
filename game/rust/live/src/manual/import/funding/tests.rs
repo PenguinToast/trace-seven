@@ -38,7 +38,6 @@ fn a_discounted_rez_proves_that_an_install_kept_every_layer() {
     )
     .unwrap();
     game.menu = g.apply_and_offer(Action::Select(incoming)).unwrap();
-    game.revision = g.generation;
     let index = game
         .menu
         .iter()

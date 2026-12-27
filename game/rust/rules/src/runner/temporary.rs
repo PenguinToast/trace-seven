@@ -128,20 +128,19 @@ pub(super) fn apply(
                 // Cold Read requires an unpreventable trash at run end.
                 return g.trash_unpreventable(Runner, uid);
             }
-            if prompt == Grip || g.install_for_run(source) {
-                g.run.as_mut().ok_or(INVALID)?.marked_programs.push(uid);
+            let follow = if prompt == Grip || g.install_for_run(source) {
+                install::FollowUp::MarkForRun(g.active_run().ok_or(INVALID)?.owner)
             } else {
-                g.runner_state.return_programs.push((source, uid));
-                g.delay_effect(source, Some(uid))?;
-            }
+                install::FollowUp::ReturnAtTurnEnd(source)
+            };
             if prompt != Stack {
-                return super::install_free_from(g, uid, prompt == Heap);
+                return super::install_free_from(g, uid, prompt == Heap, Some(follow));
             }
             let mut card = g.take(uid)?;
             card.faceup = true;
             g.shuffle(Runner);
             g.runner_state.return_to = Some((g.phase, g.side));
-            install::begin(g, card, crate::Location::Other)
+            install::begin_with(g, card, crate::Location::Other, Some(follow))
         }
         _ => Err(INVALID),
     }

@@ -185,26 +185,15 @@ impl Replacement {
         (self.undiscounted() - self.allowance.unwrap_or_default()).max(self.minimum)
     }
 
-    /// Hosted cards leave with their host and cannot be picked separately.
-    /// Root replacements must leave enough funding for the incoming card.
-    /// Ice replacements can still lower their own installation price.
     fn alternatives<'a>(&'a self, g: &'a Game) -> Result<impl Iterator<Item = &'a Piece>> {
         let incoming = g.piece(self.uid).ok_or("Unknown install")?.id;
-        let price = self.cost();
-        let check_funds = price > g.corp.credits && incoming.card().kind != Kind::Ice;
-        let mut removed = Vec::new();
-        Ok(self.row(g)?.iter().filter(move |p| {
-            if p.host.is_some() || p.immune_to_trash() || self.selected.contains(&p.uid) {
-                return false;
-            }
-            if !check_funds {
-                return true;
-            }
-            removed.clear();
-            removed.extend_from_slice(&self.selected);
-            removed.push(p.uid);
-            price <= g.install_funds_after(incoming, &self.server, &removed)
-        }))
+        Ok(g.corp_replacements(
+            incoming,
+            &self.server,
+            self.row(g)?,
+            &self.selected,
+            self.cost(),
+        ))
     }
 
     fn choose(self, g: &mut Game) -> Result<()> {
@@ -944,6 +933,33 @@ impl Game {
             side: self.side,
         }
         .choose(self)
+    }
+
+    /// Use the same voluntary choices before reservation and in the picker.
+    /// Hosted copies leave with their host. A root must leave enough funding
+    /// for the install, while removing ice can lower the price itself.
+    pub(crate) fn corp_replacements<'a>(
+        &'a self,
+        incoming: PrintId,
+        server: &'a str,
+        row: &'a [Piece],
+        selected: &'a [Uid],
+        price: i16,
+    ) -> impl Iterator<Item = &'a Piece> {
+        let check_funds = price > self.corp.credits && incoming.card().kind != Kind::Ice;
+        let mut removed = Vec::new();
+        row.iter().filter(move |p| {
+            if p.host.is_some() || p.immune_to_trash() || selected.contains(&p.uid) {
+                return false;
+            }
+            if !check_funds {
+                return true;
+            }
+            removed.clear();
+            removed.extend_from_slice(selected);
+            removed.push(p.uid);
+            price <= self.install_funds_after(incoming, server, &removed)
+        })
     }
 
     pub(crate) fn replace_options(&self, out: &mut Vec<Action>) {

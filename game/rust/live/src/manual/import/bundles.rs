@@ -959,7 +959,6 @@ mod tests {
         )
         .unwrap();
         game.menu = g.apply_and_offer(Action::Select(incoming)).unwrap();
-        game.revision = g.generation;
         let mut played = json!({"actor":"corp","kind":"install","server":"remote1",
             "card":{"id":"ice_wall","uid":g.uid(incoming)}});
         for (removed, legacy) in [(false, 2), (true, 1)] {

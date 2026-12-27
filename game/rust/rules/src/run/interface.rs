@@ -16,6 +16,8 @@ use trace7_cards::{
 pub struct Payment {
     pub source: Uid,
     installation: u64,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    incarnation: u32,
     pub terms: Interface,
     pub picked: Vec<Uid>,
     pump: bool,
@@ -109,9 +111,11 @@ pub(super) fn activate(g: &mut Game, source: Uid, pump: bool) -> Result<()> {
 
 pub(super) fn activate_with(g: &mut Game, source: Uid, pump: bool, terms: Interface) -> Result<()> {
     g.passed = false;
+    let p = g.piece(source).ok_or("Missing interface source")?;
     let mut payment = Box::new(Payment {
         source,
-        installation: g.piece(source).ok_or("Missing interface source")?.handle,
+        installation: p.handle,
+        incarnation: p.incarnation,
         terms,
         pump,
         picked: Vec::new(),
@@ -212,7 +216,7 @@ impl Payment {
                 Some(window) => window,
                 None => breakers::PaidWindow::capture(g)?,
             };
-            let owner = breakers::BoostOwner::new(self.installation, window);
+            let owner = breakers::BoostOwner::new(self.installation, self.incarnation, window);
             g.paid_boost(
                 self.source,
                 i16::from(self.terms.amount),

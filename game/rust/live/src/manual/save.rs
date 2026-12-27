@@ -33,7 +33,7 @@ pub struct ProjectionSource {
 
 impl ProjectionSource {
     pub fn matches(&self, game: &ManualMatch) -> bool {
-        self.revision == game.revision
+        self.revision == game.revision()
             && game
                 .instance
                 .0
@@ -46,7 +46,7 @@ impl ManualMatch {
     pub fn projection_source(&self) -> ProjectionSource {
         ProjectionSource {
             instance: self.instance.0.get_or_init(|| Arc::new(())).clone(),
-            revision: self.revision,
+            revision: self.revision(),
         }
     }
 
@@ -129,7 +129,7 @@ struct Position<G, A> {
 fn snapshot<'a, A>(game: &'a ManualMatch, annotation: &'a A) -> Position<&'a Game, &'a A> {
     Position {
         requires: capabilities(&game.game),
-        decision: game.revision,
+        decision: game.revision(),
         game: &game.game,
         annotation,
     }
@@ -187,6 +187,7 @@ fn capabilities(g: &Game) -> u64 {
         | (u64::from(g.mission.is_some()) << 1)
         | (u64::from(g.has_schedule()) << 2)
         | (u64::from(g.queued_start().is_some()) << 3)
+        | (u64::from(g.runner_state.installation_ids) << 4)
 }
 
 pub struct Binding<'a> {
@@ -240,7 +241,6 @@ impl Binding<'_> {
             ManualMatch {
                 game: *p.game,
                 menu: Vec::new(),
-                revision: p.decision,
                 instance: Default::default(),
             }
         };

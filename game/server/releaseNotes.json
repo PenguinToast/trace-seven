@@ -2537,5 +2537,12 @@
     "changes": [
       "The Corp bot now uses a scored agenda’s ability if it would earn the winning point."
     ]
+  },
+  {
+    "id": "cancelling-a-trigger-order",
+    "title": "Cancelling a trigger order",
+    "changes": [
+      "After you cancel a trigger order, you can immediately decline the remaining identical reactions together."
+    ]
   }
 ]

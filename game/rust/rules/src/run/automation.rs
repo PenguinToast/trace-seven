@@ -170,7 +170,7 @@ impl Game {
             Window::Success | Window::RunEnd | Window::ApproachOrder
         ) && menu.len() > 1
             && menu.len() == run.pending.len()
-            && !self.has_schedule()
+            && run.schedule.is_none()
             && run
                 .pending
                 .iter()
@@ -274,7 +274,7 @@ fn equivalent_bypasses(g: &Game, r: &Run) -> bool {
         .into_iter()
         .chain(r.offered_instructions(g).map(|t| t.uid))
         .collect();
-    g.identical_sources(Side::Runner, r.ice, &ids)
+    r.schedule.is_none() && g.identical_sources(Side::Runner, r.ice, &ids)
 }
 
 fn bypass_shortcuts(g: &Game, r: &Run, out: &mut Vec<Action>) {
@@ -284,12 +284,17 @@ fn bypass_shortcuts(g: &Game, r: &Run, out: &mut Vec<Action>) {
     };
     if let Some(uid) = r.focus {
         if decline(uid).is_some() && equivalent_bypasses(g, r) {
-            out.retain(|a| {
-                !matches!(
-                    a,
-                    Action::Encounter(Choice::BypassDecline) | Action::Answer(false)
-                )
-            });
+            // Older paused games offered an individual decline under a
+            // suspended parent order. Keep that signed answer alongside
+            // the joint shortcut, which still needs its own consent.
+            if !g.has_schedule() {
+                out.retain(|a| {
+                    !matches!(
+                        a,
+                        Action::Encounter(Choice::BypassDecline) | Action::Answer(false)
+                    )
+                });
+            }
             out.push(Action::Encounter(Choice::SkipBypasses(uid)));
         }
         return;

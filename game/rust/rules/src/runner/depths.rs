@@ -67,7 +67,7 @@ pub enum After {
     TrashInspected(Vec<u64>),
     AttachInstalled {
         source: Uid,
-        target: Uid,
+        target: crate::InstallationId,
     },
     DiscountCost(Box<super::discount::Payment>),
     SearchToGrip {
@@ -98,11 +98,13 @@ pub enum After {
     Modes(Modes),
     ChargeInstalled {
         source: Uid,
-        target: Uid,
+        target: crate::InstallationId,
     },
     ExpireProgram {
         source: Uid,
-        target: Uid,
+        target: crate::InstallationId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attack: Option<run::RunOwner>,
     },
     CountAccess,
     CheckMemory,
@@ -162,28 +164,35 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             },
         ),
         After::Modes(progress) => interrupt(g, Pending::Modes(progress)),
-        After::ExpireProgram { source, target } => {
-            if let Some(run) = &mut g.run
-                && g.rig
-                    .iter()
-                    .any(|p| p.uid == target && !p.id.card().has_subtype("trojan"))
+        After::ExpireProgram {
+            source,
+            target,
+            attack,
+        } => {
+            let origin = g.queue.origin();
+            if let Some(uid) = target
+                .in_rig(g)
+                .filter(|p| !p.id.card().has_subtype("trojan"))
+                .map(|p| p.uid)
+                && let Some(run) = g.active_run_mut()
+                && attack.is_none_or(|owner| run.owner == owner)
             {
-                run.defer_trash(source, target, g.queue.origin());
+                run.defer_trash(source, uid, origin);
             }
             Ok(())
         }
         After::ChargeInstalled { source, target } => {
-            if g.rig.iter().any(|p| p.uid == target && p.power > 0) {
+            if target.in_rig(g).is_some_and(|p| p.power > 0) {
                 interrupt(g, Pending::ChargeInstalled { source, target })?;
             }
             Ok(())
         }
         After::AttachInstalled { source, target } => {
-            if g.rig.iter().any(|p| p.uid == target)
+            if let Some(uid) = target.in_rig(g).map(|p| p.uid)
                 && g.runner.resolving.iter().any(|p| p.uid == source)
             {
                 let condition = g.take(source)?;
-                g.attach_condition(condition, target)?;
+                g.attach_condition(condition, uid)?;
             }
             Ok(())
         }
@@ -676,8 +685,8 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             finish(g)
         }
         (Pending::ChargeInstalled { target, .. }, Choice::Confirm(yes)) => {
-            if *yes {
-                add_power(g, target)?;
+            if *yes && let Some(uid) = target.in_rig(g).map(|p| p.uid) {
+                add_power(g, uid)?;
             }
             finish(g)
         }

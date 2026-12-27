@@ -153,6 +153,173 @@ fn a_full_bypass_order_cannot_spend_a_counter_or_include_a_joint_decline() {
     assert_eq!(ids.map(|uid| g.piece(uid).unwrap().power), [2, 3, 1]);
 }
 
+fn alarm_order(g: &mut Game) -> [Uid; 3] {
+    let alarm = install(g, "alarm_clock");
+    let [a, b] = std::array::from_fn(|_| {
+        let uid = install(g, "daily_casts");
+        g.piece_mut(uid).unwrap().credits = 6;
+        uid
+    });
+    start(g, Runner);
+    let picks = [alarm, b, a];
+    let order = picks.map(|uid| Action::Runner(runner::Choice::Order(uid)));
+    g.apply_order(&order, TriggerPlan::Order).unwrap();
+    assert_eq!(g.queued_order(Runner).unwrap().next(), Some((b, None)));
+    picks
+}
+
+#[test]
+fn an_interrupted_breach_protects_its_return_depth_and_has_its_own_joint_decline() {
+    use crate::{corp_extra::orders::Choice::SkipWindow, run::Choice::Steal};
+    let mut g = table();
+    let pair = [0, 1].map(|_| {
+        let mut p = g.corp.deck.pop().unwrap();
+        p.id = id("divested_trust").unwrap();
+        p.faceup = true;
+        let uid = p.uid;
+        g.corp.scored.push(p);
+        uid
+    });
+    g.corp.hand.truncate(1);
+    g.corp.hand[0].id = id("offworld_office").unwrap();
+    let agenda = g.corp.hand[0].uid;
+    let order = alarm_order(&mut g);
+    // Isolate the depth-based caller. Insert a standalone breach above
+    // the pending siblings while declining the separate run offer.
+    g.effects(
+        Runner,
+        g.runner.identity.uid,
+        &[Effect::Breach {
+            server: trace7_cards::Central::Hq,
+            skip_root: true,
+        }],
+    )
+    .unwrap();
+    g.apply(Action::Runner(runner::Choice::Confirm(false)))
+        .unwrap();
+    if g.actions()
+        .contains(&Encounter(crate::run::Choice::Central))
+    {
+        g.apply(Encounter(crate::run::Choice::Central)).unwrap();
+    }
+    let mut g = restore(&g);
+    assert_eq!(g.accessed_card(), Some(agenda));
+    assert!(g.queued_order(Runner).is_none());
+    assert!(g.cancel_order(Runner).is_err());
+    g.apply(Encounter(Steal)).unwrap();
+    g.apply_order(&pair.map(Select), TriggerPlan::Order)
+        .unwrap();
+    let mut g = restore(&g);
+    assert!(g.queued_order(Runner).is_none());
+    assert_eq!(g.queued_order(Corp).unwrap().next(), Some((pair[1], None)));
+    assert!(g.decline_window().is_none());
+    let menu = g.cancel_order(Corp).unwrap();
+    assert!(menu.contains(&Answer(false)));
+    let both = menu
+        .into_iter()
+        .find(|a| matches!(a, Action::CorpChoice(SkipWindow { .. })))
+        .expect("the parent order cannot suppress a child decline");
+    let mut g = restore(&g);
+    g.apply(both).unwrap();
+    assert_eq!(g.runner.scored[0].uid, agenda);
+    assert_eq!(g.corp.scored.len(), 2);
+    assert!(g.run.is_none());
+    assert!(!g.has_schedule());
+    assert_eq!(
+        g.history(Runner)
+            .unwrap()
+            .resolved
+            .iter()
+            .map(|s| s.uid)
+            .collect::<Vec<_>>(),
+        order
+    );
+}
+
+#[test]
+fn a_nested_run_owns_only_its_bypass_order_and_returns_to_the_turn_order() {
+    use crate::run::Choice::SkipBypasses;
+    for smart in [false, true] {
+        let mut g = table();
+        let [first, second] = std::array::from_fn(|_| {
+            let uid = install(&mut g, "malandragem");
+            g.piece_mut(uid).unwrap().power = 2;
+            uid
+        });
+        install(&mut g, "palisade");
+        let [alarm, b, a] = alarm_order(&mut g);
+
+        g.manual_windows[Runner as usize] = !smart;
+        g.apply(Action::Runner(runner::Choice::Confirm(true)))
+            .unwrap();
+        for _ in 0..20 {
+            if !g.actions().contains(&Continue) {
+                break;
+            }
+            g.apply(Continue).unwrap();
+        }
+        let mut g = restore(&g);
+        assert!(g.actions().contains(&Encounter(Order(alarm))));
+        assert!(g.has_schedule());
+        assert!(g.queued_order(Runner).is_none());
+        let generation = g.generation;
+        assert!(g.cancel_order(Runner).is_err());
+        assert_eq!(g.generation, generation);
+
+        let child = [alarm, second, first].map(|uid| Encounter(Order(uid)));
+        g.apply_order(&child, TriggerPlan::Order).unwrap();
+        g.apply(Answer(false)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.run.as_ref().unwrap().focus, Some(second));
+        assert_eq!(
+            g.queued_order(Runner).unwrap().collect::<Vec<_>>(),
+            [(first, None)]
+        );
+        assert!(view(&g, Corp, &[])["reaction"]["queued"].is_null());
+        assert!(!g.actions().contains(&Encounter(SkipBypasses(second))));
+        let menu = g.cancel_order(Runner).unwrap();
+        assert_eq!(menu, g.actions());
+        assert!(menu.contains(&Encounter(BypassDecline)));
+        assert_eq!(menu.contains(&Encounter(SkipBypasses(second))), smart);
+        assert!(g.cancel_order(Runner).is_err());
+        assert!(g.has_schedule());
+
+        let mut g = restore(&g);
+        if smart {
+            let mut together = g.clone();
+            together.apply(Encounter(SkipBypasses(second))).unwrap();
+            assert!(!together.actions().contains(&Encounter(BypassDecline)));
+        }
+        g.apply(Encounter(BypassDecline)).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().focus, Some(first));
+        g.apply(Encounter(BypassDecline)).unwrap();
+        let before = g.runner.credits;
+        for _ in 0..20 {
+            if g.run.is_none() {
+                break;
+            }
+            g.apply(Continue).unwrap();
+        }
+        assert!(g.run.is_none());
+        assert!(!g.has_schedule());
+        assert_eq!(g.runner.credits, before + 4);
+        assert_eq!([a, b].map(|uid| g.piece(uid).unwrap().credits), [4, 4]);
+        assert_eq!(
+            [first, second].map(|uid| g.piece(uid).unwrap().power),
+            [2, 2]
+        );
+        assert_eq!(
+            g.history(Runner)
+                .unwrap()
+                .resolved
+                .iter()
+                .map(|s| s.uid)
+                .collect::<Vec<_>>(),
+            [alarm, b, a]
+        );
+    }
+}
+
 #[test]
 fn a_newly_eligible_bypass_cancels_the_remaining_plan() {
     let mut g = table();

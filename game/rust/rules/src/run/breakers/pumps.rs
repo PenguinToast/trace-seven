@@ -5,6 +5,8 @@ use super::*;
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct BoostOwner {
     installation: u64,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    incarnation: u32,
     window: PaidWindow,
 }
 
@@ -17,13 +19,14 @@ pub(in crate::run) enum PaidWindow {
 
 impl BoostOwner {
     pub(super) fn capture(g: &Game, uid: Uid) -> Result<Self> {
-        let installation = g.piece(uid).ok_or("Missing breaker")?.handle;
-        Ok(Self::new(installation, PaidWindow::capture(g)?))
+        let p = g.piece(uid).ok_or("Missing breaker")?;
+        Ok(Self::new(p.handle, p.incarnation, PaidWindow::capture(g)?))
     }
 
-    pub(in crate::run) fn new(installation: u64, window: PaidWindow) -> Self {
+    pub(in crate::run) fn new(installation: u64, incarnation: u32, window: PaidWindow) -> Self {
         Self {
             installation,
+            incarnation,
             window,
         }
     }
@@ -80,10 +83,13 @@ impl Game {
             Ok(())
         };
         if let Some(owner) = owner {
-            if !self
-                .rig
-                .iter()
-                .any(|p| p.uid == source && p.faceup && p.handle == owner.installation)
+            let target = crate::InstallationId {
+                uid: source,
+                incarnation: owner.incarnation,
+            };
+            if !target
+                .in_rig(self)
+                .is_some_and(|p| p.faceup && p.handle == owner.installation)
             {
                 return Ok(false);
             }

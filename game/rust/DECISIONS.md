@@ -49,6 +49,15 @@ entry. An encounter number distinguishes two meetings with the same ice
 within a single run. A [strength increase](rules/src/run/breakers/pumps.rs)
 also needs the installation that paid for it and the printed duration.
 
+A [trigger order](rules/src/triggers/schedule.rs) belongs to a pending
+group of instructions. Review and cancellation must locate the same order
+above the active caller’s return depth. An order in a suspended run or
+turn cannot suppress the current group’s joint decline. When a player
+cancels an order the rules return the new actions just as they do after
+a pick. [Live games](live/src/manual.rs) use the rules generation as their
+only revision. Check [both signed menus](server/src/native/matches/plan/tests/parity.rs)
+against ordinary actions and a cold checkpoint at that revision.
+
 ## From rules to an acting seat
 
 - [Game::legal_actions](rules/src/turns.rs) enumerates the current priority
@@ -185,6 +194,12 @@ remaining exceptions and tests for the next conversions.
   play still cannot be paid for, the original copy has never moved and
   the paid costs stand. A selection already moved out of its pile carries
   the detached card instead.
+* A [Corp replacement plan](rules/src/install_plan.rs) resolves the original
+  board handles, including the ones needed for historical display. Check
+  voluntary removals against the [ordinary picker](rules/src/corp/install.rs).
+  A protected defender or a hosted child can have a valid address and still
+  be unavailable. Preserve mandatory replacements and the offer’s own
+  pricing, including the position of ice installed during an encounter.
 * [Program replacement](rules/src/runner/install.rs) prices the incoming
   program, its host and the programs retained to fund the install against
   the same [memory pools](rules/src/runner/memory.rs). A program can grant

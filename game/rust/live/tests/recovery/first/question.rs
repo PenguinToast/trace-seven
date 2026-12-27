@@ -34,7 +34,7 @@ impl Question<'_> {
                 g,
                 Pending::ChargeInstalled {
                     source,
-                    target: self.pick("q"),
+                    target: g.piece(self.pick("q")).unwrap().installation_id(),
                 },
             ),
             "stack-copy" => {

@@ -1,7 +1,7 @@
 //! Returning a card to hand removes counters and detaches hosted programs.
 //! A cost based on the returned card uses its original printed price.
 use super::{Choice, INVALID, Pending, choose_run, finish, install, reactions::interrupt};
-use crate::{Action, Game, Kind, Piece, Result, Side, Side::Runner, Uid, effects::Task};
+use crate::{Action, Game, Kind, Piece, Result, Side, Side::Runner, Uid};
 use serde::{Deserialize, Serialize};
 use trace7_cards::selection::GripInstall;
 
@@ -212,13 +212,6 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                     )],
                 )?;
             }
-            if matches!(after_install, AfterInstall::Charge) {
-                g.queue
-                    .push(Task::RunnerAfter(super::After::ChargeInstalled {
-                        source,
-                        target: *uid,
-                    }));
-            }
             if let Some(next) = cards.and_then(GripInstall::next_install) {
                 // Continue only after this install, including any replacement
                 // and memory prompts, has actually resolved.
@@ -234,17 +227,21 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                     )],
                 )?;
             }
-            if cards == Some(GripInstall::ProgramsDuringRun) {
-                g.queue.push(Task::RunnerAfter(super::After::ExpireProgram {
-                    source,
-                    target: *uid,
-                }));
-            }
+            let follow = match (after_install, cards) {
+                (AfterInstall::Charge, _) => Some(install::FollowUp::Charge(source)),
+                (_, Some(GripInstall::ProgramsDuringRun)) => {
+                    Some(install::FollowUp::TrashAtRunEnd {
+                        source,
+                        attack: g.active_run().ok_or(INVALID)?.owner,
+                    })
+                }
+                _ => None,
+            };
             let sponsor = g
                 .piece(source)
                 .is_some_and(|p| g.matches_trigger(p, trace7_cards::Event::SponsoredInstall))
                 .then_some(source);
-            install::granted(g, *uid, sponsor)
+            install::granted(g, *uid, sponsor, follow)
         }
         _ => Err(INVALID),
     }

@@ -50,8 +50,9 @@ pub use save::{Binding, Failure, Frame, MAX_DELTAS, ProjectionSource, write_offe
 #[derive(Clone)]
 pub struct ManualMatch {
     game: Game,
+    // A successful move returns the next offer. Its revision always comes
+    // from the position that produced it, including for order cancellation.
     menu: Vec<Action>,
-    revision: u64,
     #[cfg(feature = "checkpoint")]
     instance: save::Instance,
 }
@@ -116,7 +117,6 @@ impl ManualMatch {
 
     fn interactive(game: Game) -> Self {
         Self {
-            revision: game.generation,
             menu: game.actions(),
             game,
             #[cfg(feature = "checkpoint")]
@@ -203,7 +203,7 @@ impl ManualMatch {
         generation: u64,
         index: usize,
     ) -> Result<(), &'static str> {
-        if self.revision != generation || self.menu(seat).get(index) != Some(&Action::Continue) {
+        if self.revision() != generation || self.menu(seat).get(index) != Some(&Action::Continue) {
             return Err("Invalid or stale input");
         }
         let mut next = self.clone();
@@ -247,7 +247,7 @@ impl ManualMatch {
         index: usize,
         target: Option<&str>,
     ) -> Result<(), &'static str> {
-        if self.revision != generation {
+        if self.revision() != generation {
             return Err("Invalid install plan");
         }
         let suggested = self.review_target(seat, index, target)?;
@@ -315,7 +315,7 @@ impl ManualMatch {
         (!self.game.is_finished()).then(|| board(self, seat))
     }
     pub fn revision(&self) -> u64 {
-        self.revision
+        self.game.generation
     }
     pub fn combine(&mut self) -> Result<(), &'static str> {
         self.combine_with(priority::Mode::Smart)
@@ -336,8 +336,7 @@ impl ManualMatch {
         if self.game.is_finished() {
             return Err("Match finished");
         }
-        self.revision = self.revision.checked_add(1).ok_or("Decision limit")?;
-        self.game.generation = self.revision;
+        self.game.generation = self.revision().checked_add(1).ok_or("Decision limit")?;
         self.game.win(side.other(), "concession");
         self.menu.clear();
         Ok(())
@@ -398,12 +397,11 @@ impl ManualMatch {
         ice: &str,
         handles: &[String],
     ) -> Result<(), &'static str> {
-        if self.revision != generation {
+        if self.revision() != generation {
             return Err("Invalid or stale input");
         }
         let (action, rows) = self.break_selection(seat, index, handles)?;
         self.menu = self.game.apply_break(action.clone(), ice, rows)?;
-        self.revision = self.game.generation;
         Ok(())
     }
 
@@ -452,11 +450,10 @@ impl ManualMatch {
         generation: u64,
         picks: Vec<trace7_rules::Uid>,
     ) -> Result<(), &'static str> {
-        if self.game.side != seat || self.revision != generation {
+        if self.game.side != seat || self.revision() != generation {
             return Err("Invalid or stale input");
         }
         self.menu = self.game.apply_picks(picks)?;
-        self.revision = self.game.generation;
         Ok(())
     }
 
@@ -489,18 +486,16 @@ impl ManualMatch {
         indices: &[usize],
         plan: TriggerPlan,
     ) -> Result<(), &'static str> {
-        if self.revision != generation {
+        if self.revision() != generation {
             return Err("Invalid or stale input");
         }
         let actions = self.order_actions(seat, indices)?;
         self.menu = self.game.apply_order(&actions, plan)?;
-        self.revision = self.game.generation;
         Ok(())
     }
 
     pub fn cancel_order(&mut self, seat: Side) -> Result<(), &'static str> {
-        self.game.cancel_order(seat)?;
-        self.revision = self.game.generation;
+        self.menu = self.game.cancel_order(seat)?;
         Ok(())
     }
 
@@ -524,7 +519,7 @@ impl ManualMatch {
         index: usize,
         execute: impl FnOnce(&mut Game, Action) -> Result<Vec<Action>, &'static str>,
     ) -> Result<(), &'static str> {
-        if self.game.side != seat || self.revision != generation {
+        if self.game.side != seat || self.revision() != generation {
             return Err("Invalid or stale input");
         }
         let action = self
@@ -533,7 +528,6 @@ impl ManualMatch {
             .ok_or("Invalid or stale input")?
             .clone();
         self.menu = execute(&mut self.game, action)?;
-        self.revision = self.game.generation;
         Ok(())
     }
 }

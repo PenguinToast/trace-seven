@@ -1397,7 +1397,7 @@ fn counter_rewards(g: &Game, group: &[Trigger]) -> Option<(Uid, u8)> {
     let first = group.first()?;
     if group.len() < 2
         || group.len() > i16::MAX as usize
-        || g.has_schedule()
+        || g.group_has_order(group.iter().map(|t| t.binding.id))
         || first.event != Event::RunnerTrashedCorp
         || group.iter().any(|t| {
             t.deferred || t.source != first.source || t.target.is_some() || t.event != first.event
@@ -1418,6 +1418,7 @@ fn take(g: &mut Game, mut pending: Vec<Trigger>, index: usize, selected: bool) -
     // applies only to genuinely identical offers on the same visible card.
     let joint_decline = archive_skip_target(g, &pending).is_some_and(|target| {
         pending.iter().all(|t| !t.deferred)
+            && !g.group_has_order(pending.iter().map(|t| t.binding.id))
             && g.identical_sources(
                 Runner,
                 Some(target),
@@ -1560,7 +1561,9 @@ fn encounter_copies(
 ) -> Option<crate::PrintId> {
     let ice = g.run.as_ref()?.ice?;
     let id = g.piece(first)?.id;
-    if !trace7_cards::definition(id)?.decline_encounter {
+    if !trace7_cards::definition(id)?.decline_encounter
+        || g.group_has_order(offered.iter().map(|t| t.binding.id))
+    {
         return None;
     }
     let mut sources = Vec::new();

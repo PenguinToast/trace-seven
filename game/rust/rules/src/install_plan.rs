@@ -130,6 +130,7 @@ impl Game {
 
     fn check_server(&self, first: &Action, order: &[Uid]) -> Result<ServerReview> {
         let (uid, site, price) = self.server_install(first).ok_or(INVALID)?;
+        let incoming = self.piece(uid).ok_or(INVALID)?;
         let row = self.installation_row(uid, site).ok_or(INVALID)?;
         if row.is_empty() || order.len() > row.len() {
             return Err(INVALID);
@@ -137,28 +138,29 @@ impl Game {
         // An effect choosing the card for a fixed remote can replace
         // root cards too. Only an encounter's ice-only offer has its own
         // positional contract.
-        let required = if matches!(first, Action::Install { .. })
+        let (required, charge) = if matches!(first, Action::Install { .. })
             || matches!(first, Action::Select(_) if self.fixed_ice_install().is_none())
         {
-            let terms = self.server_placement(self.piece(uid).ok_or(INVALID)?, site, price);
+            let terms = self.server_placement(incoming, site, price);
             let quote = terms.server.ok_or(INVALID)?;
             if order.len() < quote.minimum as usize {
                 return Err(INVALID);
             }
-            terms.replaces
+            (terms.replaces, quote.price.unwrap_or(price))
         } else {
-            Vec::new()
+            (Vec::new(), price)
         };
-        if !required.iter().all(|id| order.contains(id))
-            || order
-                .iter()
-                .enumerate()
-                .any(|(i, uid)| order[..i].contains(uid))
+        // The row also addresses historical copies. Only the current picker
+        // and the replacements already reserved can authorize a removal.
+        let mut offered = self
+            .corp_replacements(incoming.id, site, row, &required, charge)
+            .map(|p| p.uid)
+            .collect::<std::collections::HashSet<_>>();
+        let mandatory_only = offered.is_empty();
+        offered.extend(&required);
+        if !order.iter().all(|uid| offered.remove(uid))
+            || required.iter().any(|uid| offered.contains(uid))
         {
-            return Err(INVALID);
-        }
-        let mandatory_only = row.iter().filter(|p| p.host.is_none()).count() == required.len();
-        if mandatory_only && order.len() != required.len() {
             return Err(INVALID);
         }
         Ok(ServerReview {

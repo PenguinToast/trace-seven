@@ -78,6 +78,7 @@ impl Game {
         let mut copy = p.clone();
         copy.uid = 0;
         copy.handle = 0;
+        copy.incarnation = 0;
         copy.used = None;
         copy.installed = u32::from(self.active == Side::Corp && p.installed == self.serial);
         if place == Place::Scored {
@@ -108,13 +109,10 @@ impl Game {
         self.automation().smart(side) && self.identical_sources(side, subject, ids)
     }
 
-    /// Whether a single explicit response covers every copy. Presentation
-    /// preferences never change which other copies the response concerns.
+    /// Compare the copies themselves. Each caller checks the order of
+    /// its own pending instructions before combining their replies.
     pub(crate) fn identical_sources(&self, side: Side, subject: Option<Uid>, ids: &[Uid]) -> bool {
-        ids.len() >= 2
-            && self.can_group_sources()
-            && !self.has_schedule()
-            && self.same_sources(side, subject, ids)
+        ids.len() >= 2 && self.can_group_sources() && self.same_sources(side, subject, ids)
     }
 
     /// Only used with the deciding seat's live menu. Replay and observer
@@ -258,6 +256,7 @@ mod tests {
         g.rig[1].power = 3;
         g.rig[2].power = 2;
         g.rig[2].installed = g.serial;
+        g.rig[2].incarnation = 2;
         advance(&mut g, "hq");
         let actions = g.actions();
         assert_eq!(

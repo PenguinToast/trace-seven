@@ -671,6 +671,26 @@ impl Prompt {
 }
 
 impl Game {
+    /// Both resolution and order controls stop at the run's caller.
+    /// Depth includes the task being inspected.
+    pub(crate) fn suspended_by_run(&self, depth: usize, task: &Task) -> bool {
+        let Some(run) = &self.run else { return false };
+        run.waiting_on_access(depth)
+            || matches!(
+                task,
+                Task::FinishPlay { source, .. }
+                    | Task::BeforeEventDiscard(source)
+                    | Task::AfterPlay(source)
+                    | Task::AwaitRun(source)
+                    if run.source == Some(*source)
+            )
+            // An ice instruction can ask directly in the run window.
+            || matches!(
+                task,
+                Task::SubroutineResolved { .. } | Task::SubroutineEffect { .. }
+            ) && run.awaiting_subroutine_choice()
+    }
+
     /// A played event or operation stays public through every nested
     /// decision, including the entire run it initiates. It is not yet a
     /// valid target for a search or install from the discard pile.
@@ -1345,20 +1365,10 @@ impl Game {
             {
                 return Ok(());
             }
-            let running = matches!(self.queue.last(), Some(Task::FinishPlay {source,..} | Task::BeforeEventDiscard(source) | Task::AfterPlay(source) | Task::AwaitRun(source))
-                if self.run.as_ref().is_some_and(|r| r.source==Some(*source)));
-            let suspended = self.run.as_ref().is_some_and(|r| {
-                r.waiting_on_access(self.queue.len())
-                    // An ice instruction can ask for a choice directly in
-                    // the run window, without creating a separate prompt.
-                    || matches!(
-                        self.queue.last(),
-                        Some(Task::SubroutineResolved { .. } | Task::SubroutineEffect { .. })
-                    )
-                        && r.awaiting_subroutine_choice()
-            });
-            if !running
-                && !suspended
+            if !self
+                .queue
+                .last()
+                .is_some_and(|task| self.suspended_by_run(self.queue.len(), task))
                 && let Some(task) = self.queue.pop()
             {
                 match task {

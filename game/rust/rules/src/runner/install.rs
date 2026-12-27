@@ -1,8 +1,10 @@
 //! Validate one quote for both menu construction and payment. Unless the
 //! player explicitly reviews programs, only an actual shortage interrupts.
+mod follow;
 mod terms;
 use super::{Choice, INVALID, Pending, ask, bonuses, modifiers};
 use crate::{Action, Game, Kind, Phase, Piece, PrintId, Result, Side::Runner, Uid, definition};
+pub(super) use follow::FollowUp;
 pub(super) use terms::Grant;
 pub use terms::Suspended;
 pub(crate) use terms::Terms;
@@ -684,22 +686,42 @@ pub(super) fn install_on_source(g: &mut Game, incoming: Piece) -> Result<()> {
 }
 
 pub(super) fn begin(g: &mut Game, incoming: Piece, from: crate::Location) -> Result<()> {
-    g.runner_state.installation.choose(incoming.uid, from, None);
+    begin_with(g, incoming, from, None)
+}
+
+pub(super) fn begin_with(
+    g: &mut Game,
+    incoming: Piece,
+    from: crate::Location,
+    follow: Option<FollowUp>,
+) -> Result<()> {
+    let follow = FollowUp::pending(g, incoming.installation_id(), follow)?;
+    g.runner_state
+        .installation
+        .choose(incoming.uid, from, None, follow);
     super::discount::detached_install(g, incoming)
 }
 
 /// An install selected from the grip or heap remains there while the
 /// Runner decides whether to pay a discount's additional cost.
 pub(super) fn from_pile(g: &mut Game, uid: Uid, from: crate::Location) -> Result<()> {
-    g.runner_state.installation.choose(uid, from.clone(), None);
+    g.runner_state
+        .installation
+        .choose(uid, from.clone(), None, None);
     super::discount::from_pile(g, uid, from, super::discount::Destination::Install)
 }
 
-pub(super) fn granted(g: &mut Game, uid: Uid, sponsor: Option<Uid>) -> Result<()> {
+pub(super) fn granted(
+    g: &mut Game,
+    uid: Uid,
+    sponsor: Option<Uid>,
+    follow: Option<FollowUp>,
+) -> Result<()> {
+    let follow = FollowUp::pending(g, g.piece(uid).ok_or(INVALID)?.installation_id(), follow)?;
     let from = g.location_before_move(uid);
     g.runner_state
         .installation
-        .choose(uid, from.clone(), sponsor);
+        .choose(uid, from.clone(), sponsor, follow);
     if matches!(from, crate::Location::Hand | crate::Location::Discard) {
         return super::discount::from_pile(g, uid, from, super::discount::Destination::Install);
     }
@@ -1361,6 +1383,8 @@ pub struct PaidInstall {
     from: crate::Location,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sponsor: Option<Uid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    follow_up: Option<FollowUp>,
     intrinsic: i16,
     grant: i16,
     discounts: Vec<(crate::Source, i16)>,
@@ -1388,7 +1412,8 @@ fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result
                 .saturating_add(host);
         }
     }
-    let (from, sponsor) = std::mem::take(&mut g.runner_state.installation).finish(incoming.uid)?;
+    let (from, sponsor, follow_up) =
+        std::mem::take(&mut g.runner_state.installation).finish(incoming.uid)?;
     let checkpoint = g.before_cost();
     if fee != 0 {
         crate::pay::install_pay(g, (&incoming).into(), fee)?;
@@ -1399,6 +1424,7 @@ fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result
         power,
         from,
         sponsor,
+        follow_up,
         intrinsic,
         grant,
         discounts,
@@ -1421,6 +1447,7 @@ impl PaidInstall {
             power,
             from,
             sponsor,
+            follow_up,
             intrinsic,
             grant,
             discounts,
@@ -1459,7 +1486,11 @@ impl PaidInstall {
         g.runner_state
             .turn_strength
             .retain(|&(target, _)| target != uid);
+        let target = incoming.installation_id();
         g.rig.push(incoming);
+        if let Some(follow) = follow_up {
+            follow.placed(g, target)?;
+        }
         let receipt = g.record_install(source, source, from.clone(), None);
         if fee < base && fee.saturating_add(grant).saturating_add(intrinsic) >= base {
             g.record_discount(receipt, base, fee, intrinsic, &discounts);
