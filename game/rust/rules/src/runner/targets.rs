@@ -1,8 +1,7 @@
 //! Installed targets are discovered and rechecked through the same rule.
 //! A facedown Corp print never reaches a card predicate.
 use super::{
-    Action, Choice, Effect, Game, INVALID, Pending, Result, Runner, Uid, definition, finish,
-    interrupt,
+    Action, Choice, Game, INVALID, Pending, Result, Runner, Uid, definition, finish, interrupt,
 };
 use crate::{Kind, Piece, Side, Source, effects::Task, pay, run};
 use serde::{Deserialize, Serialize};
@@ -245,17 +244,12 @@ pub(super) fn apply(g: &mut Game, source: Uid, paid: Option<Paid>, choice: &Choi
     if let Some(paid) = paid {
         return paid.resolve(g, uid);
     }
-    if super::WRITE_PAID_INSTRUCTIONS
-        && matches!(
-            action,
-            Mode::BuyTrash | Mode::PayToDerezRecentIce | Mode::TrashToDerez
-        )
-    {
-        // Older unresolved Maxwell prompts have no paid marker. The pick
-        // still owes the original [trash] and can express intent once.
-        return pay(g, source, credits, Some(intended));
-    }
     match action {
+        // Earlier Maxwell prompts still owe the cost. An early pick
+        // supplies intent, including X for abilities with a variable cost.
+        Mode::BuyTrash | Mode::PayToDerezRecentIce | Mode::TrashToDerez => {
+            return pay(g, source, credits, Some(intended));
+        }
         Mode::RehostNonAi { .. } => {
             let old = g.piece(source).and_then(|p| p.host);
             g.piece_mut(source).ok_or(INVALID)?.host = Some(uid);
@@ -273,9 +267,6 @@ pub(super) fn apply(g: &mut Game, source: Uid, paid: Option<Paid>, choice: &Choi
                     discount: printed.cost.unwrap_or(0),
                 },
             )?;
-        }
-        Mode::PayToDerezRecentIce => {
-            g.effects(Runner, source, &[Effect::DerezTarget(uid)])?;
         }
         Mode::TurnFaceup => {
             // Turning an installed card faceup is not a new install.
@@ -298,22 +289,6 @@ pub(super) fn apply(g: &mut Game, source: Uid, paid: Option<Paid>, choice: &Choi
         }
         Mode::Trash => g.trash_by(Runner, uid)?,
         Mode::Derez => g.derez_by(Runner, uid)?,
-        Mode::TrashToDerez => {
-            g.effects(Runner, source, &[Effect::DerezTarget(uid)])?;
-            g.trash_for_ability(source)?;
-        }
-        Mode::BuyTrash => {
-            // X and the printed [trash] form one trigger cost. Keep the
-            // chosen effect below the whole payment window.
-            g.effects(Runner, source, &[Effect::TrashChosen(uid)])?;
-            let _ = g.begin_cost_group();
-            pay::ability_pay(g, source, credits)?;
-            return g.trash_for_ability(source);
-        }
-    }
-    // The effect waits below any payment reactions on the same stack.
-    if credits > 0 {
-        pay::ability_pay(g, source, credits)?;
     }
     Ok(())
 }
@@ -351,6 +326,115 @@ mod tests {
             assert_eq!(paid.runner.credits, credits - 2);
             assert_eq!(paid.piece(twin).unwrap().power, 1);
         }
+    }
+
+    #[test]
+    fn a_paid_trash_keeps_x_and_rechecks_the_intended_installation_after_reopen() {
+        let mut g = table();
+        g.phase = crate::Phase::Response;
+        g.runner.identity.id = crate::id("armand_geist_walker_tech_lord").unwrap();
+        install(&mut g, "the_class_act");
+        let source = install(&mut g, "political_operative");
+        let original = install(&mut g, "pad_campaign");
+        let alternative = install(&mut g, "pad_campaign");
+        let cheaper = install(&mut g, "adonis_campaign");
+        let grip = g.runner.hand.len();
+        let pick = |uid| Action::Runner(Choice::Pick(uid));
+        g.runner.credits = 4;
+        g.apply(Action::Ability {
+            uid: source,
+            index: 0,
+        })
+        .unwrap();
+        g.apply(pick(original)).unwrap();
+        assert_eq!(g.prompt.unwrap().effect, crate::Effect::BottomBeforeDraw(1));
+        assert_eq!(g.runner.credits, 0);
+        assert!(g.runner.discard.iter().any(|p| p.uid == source));
+        let answer = Action::Select(g.runner.deck[0].uid);
+
+        let mut valid = restore(&g);
+        valid.apply(answer.clone()).unwrap();
+        assert!(valid.corp.discard.iter().any(|p| p.uid == original));
+        assert!(valid.piece(alternative).unwrap().rezzed);
+
+        let mut gone = restore(&g);
+        gone.piece_mut(original).unwrap().rezzed = false;
+        gone.piece_mut(alternative).unwrap().rezzed = false;
+        gone.apply(answer.clone()).unwrap();
+        assert!(gone.corp.discard.is_empty());
+        assert!(gone.runner_pending.is_none());
+        assert_eq!(gone.runner.credits, 0);
+
+        for manual in [false, true] {
+            for mut branch in [g.clone(), restore(&g)] {
+                branch.manual_windows = [manual; 2];
+                branch.piece_mut(original).unwrap().rezzed = false;
+                branch.apply(answer.clone()).unwrap();
+                assert!(branch.corp.discard.is_empty());
+                assert_eq!(branch.actions(), [pick(alternative)]);
+                assert!(crate::runner::ability_price(&branch, &pick(alternative)).is_none());
+                let mut branch = restore(&branch);
+                branch.apply(pick(alternative)).unwrap();
+                assert!(branch.corp.discard.iter().any(|p| p.uid == alternative));
+                assert_eq!(branch.runner.credits, 0);
+                assert_eq!(branch.runner.hand.len(), grip + 1);
+            }
+        }
+
+        // Install the very same UID in a fresh slot. It can now be
+        // chosen, but the previous shortcut must not choose it again.
+        let mut replaced = restore(&g);
+        let old = Source::from(replaced.piece(original).unwrap());
+        replaced.return_to_hand(original).unwrap();
+        let mut card = replaced.take(original).unwrap();
+        card.rezzed = true;
+        replaced.server_mut("hq").unwrap().root.push(card);
+        assert_ne!(Source::from(replaced.piece(original).unwrap()), old);
+        replaced.apply(answer.clone()).unwrap();
+        assert!(replaced.actions().contains(&pick(original)));
+        assert!(replaced.actions().contains(&pick(alternative)));
+        assert!(!replaced.actions().contains(&pick(cheaper)));
+
+        // A live price modifier admits a different card at exactly X.
+        let mut taxed = restore(&g);
+        install(&mut taxed, "encryption_protocol");
+        taxed.apply(answer).unwrap();
+        assert!(!taxed.actions().contains(&pick(original)));
+        assert!(taxed.actions().contains(&pick(cheaper)));
+        taxed.apply(pick(cheaper)).unwrap();
+        assert_eq!(taxed.runner.credits, 0);
+        assert!(taxed.corp.discard.iter().any(|p| p.uid == cheaper));
+    }
+
+    #[test]
+    fn a_paid_derez_can_only_select_an_ice_rezzed_this_turn_at_the_original_x() {
+        let mut g = table();
+        let source = install(&mut g, "rubicon_switch");
+        let first = install(&mut g, "ice_wall");
+        let same = install(&mut g, "ice_wall");
+        let costly = install(&mut g, "enigma");
+        let untracked = install(&mut g, "ice_wall");
+        g.runner_state
+            .ice_rezzed_this_turn
+            .extend([first, same, costly]);
+        let twin = install(&mut g, "the_twinning");
+        let net = install(&mut g, "net_mercur");
+        g.piece_mut(net).unwrap().credits = 1;
+        g.runner.credits = 0;
+        // Isolate the cost checkpoint, then invalidate the intended ice.
+        let intended = Source::from(g.piece(first).unwrap());
+        pay(&mut g, source, 1, Some(intended)).unwrap();
+        g.piece_mut(first).unwrap().rezzed = false;
+        g.settle().unwrap();
+        let pick = |uid| Action::Runner(Choice::Pick(uid));
+        assert_eq!(g.actions(), [pick(same)]);
+        let mut paid = restore(&g);
+        paid.apply(pick(same)).unwrap();
+        assert!(!paid.piece(same).unwrap().rezzed);
+        assert!(paid.piece(costly).unwrap().rezzed);
+        assert!(paid.piece(untracked).unwrap().rezzed);
+        assert_eq!(paid.piece(twin).unwrap().power, 1);
+        assert_eq!(paid.piece(net).unwrap().credits, 0);
     }
 
     #[test]

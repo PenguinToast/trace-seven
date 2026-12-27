@@ -691,7 +691,7 @@ impl crate::effects::Task {
                 && definition(p.id).is_some_and(|d| d.blocks_sub_spending(g.threat()))
         });
         Ok(Self::SubroutineResolved {
-            run: RunOwner::current(g).ok_or("Missing firing run")?.saved(g),
+            run: RunOwner::current(g).ok_or("Missing firing run")?,
             ice,
             blocks_spending,
         })

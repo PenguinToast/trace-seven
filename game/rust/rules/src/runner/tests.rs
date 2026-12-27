@@ -160,12 +160,10 @@ fn an_install_grant_waits_with_its_copy_through_a_grip_cost_and_its_reward() {
         );
         for accept in [false, true] {
             let mut next = restore(&g);
-            if WRITE_PAID_INSTRUCTIONS {
-                // A different copy quoted during this window gets no part
-                // of the grant or the accepted Patchwork reduction.
-                assert_eq!(next.runner_state.install_discount(), 0);
-                assert_eq!(next.runner_hand_cost(id("gordian_blade").unwrap()), 4);
-            }
+            // A different copy quoted during this window gets no part
+            // of the grant or the accepted Patchwork reduction.
+            assert_eq!(next.runner_state.install_discount(), 0);
+            assert_eq!(next.runner_hand_cost(id("gordian_blade").unwrap()), 4);
             next.apply(Action::Runner(Choice::Confirm(accept))).unwrap();
             assert_eq!((next.phase, next.side), caller);
             assert_eq!(next.runner.credits, pool - 1 + if accept { 2 } else { 0 });
@@ -1829,6 +1827,92 @@ fn signed_trash_activations_keep_the_original_request_across_the_timing_change()
             serde_json::to_value(ability.contract(g.ability_counters(card))).unwrap(),
             serde_json::json!([index, mode, false, cost, { "Resolve": steps }, null, null])
         );
+    }
+}
+
+#[test]
+fn bookmark_sets_its_cards_aside_until_the_trash_reaction_has_finished() {
+    let mut g = table();
+    g.phase = Phase::Response;
+    g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
+    install(&mut g, "the_class_act");
+    let uid = install(&mut g, "bookmark");
+    let mut cards = Vec::new();
+    for name in ["daily_casts", "mimic"] {
+        let p = &mut g.runner.hand[0];
+        p.id = id(name).unwrap();
+        let target = p.uid;
+        g.host_hidden(uid, target).unwrap();
+        cards.push(crate::Source::from(g.piece(target).unwrap()));
+    }
+    let grip = g.runner.hand.len();
+    let clicks = g.runner.clicks;
+    g.apply(Action::Ability { uid, index: 2 }).unwrap();
+    assert_eq!(g.prompt.unwrap().effect, Effect::BottomBeforeDraw(1));
+    assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+    assert_eq!(g.runner.hand.len(), grip);
+    for mut paused in [g.clone(), restore(&g)] {
+        for stored in &cards {
+            assert!(paused.piece(stored.uid).is_none());
+        }
+        let peer = crate::view::view(&paused, Side::Corp, &[]).to_string();
+        assert!(!peer.contains("daily_casts") && !peer.contains("mimic"));
+        paused
+            .apply(Action::Select(paused.runner.deck[0].uid))
+            .unwrap();
+        assert_eq!(paused.runner.hand.len(), grip + 3);
+        assert_eq!(paused.runner.clicks, clicks);
+        for stored in &cards {
+            let returned = paused
+                .runner
+                .hand
+                .iter()
+                .find(|p| p.uid == stored.uid)
+                .unwrap();
+            assert_ne!(returned.handle, stored.handle);
+            assert_eq!(returned.host, None);
+        }
+        let peer = crate::view::view(&paused, Side::Corp, &[]).to_string();
+        assert!(!peer.contains("daily_casts") && !peer.contains("mimic"));
+    }
+}
+
+#[test]
+fn maxwell_pays_before_the_remote_ice_choice_and_an_old_choice_still_owes_the_cost() {
+    let mut g = table();
+    g.phase = Phase::Response;
+    let source = install(&mut g, "maxwell_james");
+    install(&mut g, "tech_trader");
+    let first = install(&mut g, "ice_wall");
+    let second = install(&mut g, "enigma");
+    let ice = std::mem::take(&mut g.server_mut("hq").unwrap().ice);
+    g.servers.push(crate::Server {
+        id: "remote1".into(),
+        root: vec![],
+        ice,
+    });
+    g.runner_state.run_responses.push(source);
+    let credits = g.runner.credits;
+    for old in [false, true] {
+        let mut branch = g.clone();
+        if old {
+            targets::start(&mut branch, source).unwrap();
+            assert_eq!(branch.runner.credits, credits);
+        } else {
+            branch
+                .apply(Action::Ability {
+                    uid: source,
+                    index: 0,
+                })
+                .unwrap();
+            assert!(branch.runner.discard.iter().any(|p| p.uid == source));
+            assert_eq!(branch.runner.credits, credits + 1);
+        }
+        let mut resumed = restore(&branch);
+        resumed.apply(Action::Runner(Choice::Pick(second))).unwrap();
+        assert!(resumed.piece(first).unwrap().rezzed);
+        assert!(!resumed.piece(second).unwrap().rezzed);
+        assert_eq!(resumed.runner.credits, credits + 1);
     }
 }
 

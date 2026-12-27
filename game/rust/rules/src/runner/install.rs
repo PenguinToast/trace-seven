@@ -1265,7 +1265,9 @@ fn place(g: &mut Game, incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
     if !g.runner_state.heap_targets.is_empty() {
         // Only older saves can still have a fully reserved debit here.
         // That reservation keeps its own review open for validation.
-        let install = (super::WRITE_PAID_INSTRUCTIONS && g.funding.is_none())
+        let install = g
+            .funding
+            .is_none()
             .then(|| Box::new(Suspended::take(&mut g.runner_state)));
         g.queue.push(crate::effects::Task::AfterProgramTrash {
             install,
@@ -1390,12 +1392,6 @@ fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result
     let checkpoint = g.before_cost();
     if fee != 0 {
         crate::pay::install_pay(g, (&incoming).into(), fee)?;
-    }
-    if !super::WRITE_PAID_INSTRUCTIONS && !checkpoint.settled(g) {
-        // Keep the old reader's origin and sponsor markers through rollout.
-        g.runner_state
-            .installation
-            .choose(incoming.uid, from.clone(), sponsor);
     }
     let paid = PaidInstall {
         incoming,

@@ -61,7 +61,7 @@ impl ClickTarget {
             source,
             handle: g.piece(source)?.handle,
             turn: g.serial,
-            window: g.run_clock,
+            window: crate::run::RunOwner::last_opened(g),
             target: self,
         })
     }
@@ -75,7 +75,7 @@ impl BoundTarget<'_> {
             || g.run.is_some()
             || g.is_finished()
             || g.serial != self.turn
-            || g.run_clock != self.window
+            || crate::run::RunOwner::last_opened(g) != self.window
         {
             return None;
         }
