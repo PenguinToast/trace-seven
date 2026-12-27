@@ -14,20 +14,26 @@ function readable(stream?: HTMLElement | null) {
   return !!stream && stream.clientHeight >= 26 && getComputedStyle(stream).visibility === 'visible'
 }
 
-// undefined is read, [] is unread without a preview (dismissal or a gap).
+// A timed-out turn panel keeps the trail for the next move. A deliberate
+// dismissal or a gap starts a fresh trail, leaving the unread dot in place.
 export function useLogRecap(desk: RefObject<HTMLElement | null>, incoming: IncomingLog[] | undefined,
-  batch: ChangeStep | undefined, timeline: string, reading: boolean, layout: string) {
-  const [pending, setPending] = useState<RecapEntry[]>()
-  const dismiss = useCallback(() => setPending([]), [])
+  batch: ChangeStep | undefined, timeline: string, reading: boolean, layout: string, logOnly: boolean) {
+  const [pending, setPending] = useState<{ lines: RecapEntry[]; quiet?: boolean }>()
+  const dismiss = useCallback(() => setPending({ lines: [] }), [])
+  const quiet = useCallback(() => setPending(old => old?.lines.length && !old.quiet ? { ...old, quiet: true } : old), [])
   useLayoutEffect(() => setPending(undefined), [timeline])
   useLayoutEffect(() => {
     if (!incoming) return
     if (reading || readable(desk.current?.querySelector<HTMLElement>('.recentStream'))) setPending(undefined)
-    else setPending(old => batch && incoming.length ? appendRecap(old ?? [], incoming, batch) : [])
+    else setPending(old => ({
+      lines: batch && incoming.length ? appendRecap(old?.lines ?? [], incoming, batch) : [],
+      quiet: logOnly,
+    }))
   }, [desk, incoming, batch])
   useLayoutEffect(() => {
     if (reading) setPending(undefined)
-  }, [reading])
+    else if (logOnly) quiet()
+  }, [reading, logOnly, quiet])
   // A chat split or a tall decision can leave just the log heading.
   // Keep one observer while unread, even as moves arrive or the bar folds.
   const unread = !!pending
@@ -41,7 +47,7 @@ export function useLogRecap(desk: RefObject<HTMLElement | null>, incoming: Incom
     observer.observe(desk.current!, { subtree: true, attributeFilter: ['data-log-hidden'] })
     return () => { stop(); observer.disconnect() }
   }, [desk, layout, unread])
-  return { lines: pending, dismiss }
+  return { unread, lines: pending?.quiet ? undefined : pending?.lines, count: pending?.lines.length, dismiss, quiet }
 }
 
 function symbol(item: RecapEntry): IconName {
@@ -56,7 +62,7 @@ function symbol(item: RecapEntry): IconName {
 
 // A short label is only a shortcut to the full localized log. Preserve the
 // original sentence for effects without a recognized, public subject.
-const ShortUpdate = memo(function ShortUpdate({ item }: { item: RecapEntry }) {
+const ShortUpdate = memo(function ShortUpdate({ item, icon }: { item: RecapEntry; icon?: boolean }) {
   const language = useLanguage()
   const { t, translate } = language
   const { entry, count, paid, gained, net, drawn, played, server } = item
@@ -74,16 +80,16 @@ const ShortUpdate = memo(function ShortUpdate({ item }: { item: RecapEntry }) {
   const cost = paid && !item.payout && (played || server || item.fullBreak) ? -paid : undefined
   const amount = net ?? (item.refund || source ? gained : cost)
   return <span className="logShort" title={full}>
-    {(!gained || played || item.refund) && <Glyph name={symbol(item)} />}
+    {icon && (!gained || played || item.refund) && <Glyph name={symbol(item)} />}
     <span>{label}</span>
     {amount !== undefined && <b>{amount < 0 ? '−' : '+'}{Math.abs(amount)}₡</b>}
   </span>
 })
 
-function Trail({ items }: { items: RecapEntry[] }) {
+function Trail({ items, icons }: { items: RecapEntry[]; icons?: boolean }) {
   return items.map((item, i) => <Fragment key={item.at}>
     {!!i && <Glyph name="chevron" />}
-    <ShortUpdate item={item} />
+    <ShortUpdate item={item} icon={icons} />
   </Fragment>)
 }
 
@@ -118,17 +124,9 @@ const Summary = memo(function Summary({ item, open }: { item: RecapEntry; open: 
   </div>
 })
 
-export const LogRecap = memo(function LogRecap({ lines, open, dismiss }: {
-  lines: RecapEntry[]; open: () => void; dismiss: () => void
-}) {
-  const { t } = useLanguage()
-  const ref = useRef<HTMLDivElement>(null)
-  const [folded, fold] = useState<RecapEntry[]>()
-  // A new array means a fresh update, even if only the count changed.
-  const compact = folded === lines
-  const swipe = useRecapSwipe(lines, dismiss)
+function useRecapTimeout(ref: RefObject<HTMLElement | null>, lines: RecapEntry[], fold?: (lines: RecapEntry[]) => void) {
   useEffect(() => {
-    if (compact) return
+    if (!fold) return
     const notice = ref.current!
     let timer: number | undefined
     let pressed = false
@@ -152,7 +150,51 @@ export const LogRecap = memo(function LogRecap({ lines, open, dismiss }: {
     notice.addEventListener('lostpointercapture', release, { signal })
     document.addEventListener('toggle', update, { signal, capture: true })
     return () => { clearTimeout(timer); stop(); events.abort() }
-  }, [lines, compact])
+  }, [ref, lines, fold])
+}
+
+type RecapProps = { lines: RecapEntry[]; open: () => void; dismiss: () => void }
+export type TurnUpdate = RecapProps & { quiet: () => void }
+
+export function TurnActivity({ detail, clicks }: { detail: string; clicks: number }) {
+  return <span className="turnActivity">
+    <span>{detail}</span>
+    <span role="img" aria-label={detail}>{clicks}<Glyph name="click" /></span>
+  </span>
+}
+
+export const TurnRecap = memo(function TurnRecap({ lines, open, dismiss, quiet, heading, detail, clicks }: TurnUpdate & {
+  heading: string; detail: string; clicks?: number
+}) {
+  const { t } = useLanguage()
+  const ref = useRef<HTMLDivElement>(null)
+  useRecapTimeout(ref, lines, quiet)
+  const swipe = useRecapSwipe(lines, dismiss, true)
+  const latest = lines.at(-1)!
+  return <div className="turnUpdate" ref={ref} {...swipe}>
+    <button className="bare turnRecap" aria-haspopup="dialog" onClick={open} title={t('Match log')}>
+      <span className="turnLine"><b>{heading}</b><span>· {clicks === undefined ? detail : <TurnActivity detail={detail} clicks={clicks} />}</span></span>
+      <span className="turnTrail">
+        {lines.length > 1 && <span className="turnPast">
+          <span role="img" aria-label={t('Earlier') + ' · ' + (lines.length - 1)}><Glyph name="archive" />{lines.length - 1}</span>
+          <Trail items={lines.slice(0, -1)} /><Glyph name="chevron" />
+        </span>}
+        <ShortUpdate item={latest} key={latest.at} />
+        <Glyph name="up" />
+      </span>
+    </button>
+    <button className="bare logDismiss" onClick={dismiss} aria-label={t('Close')}><Icon name="close" /></button>
+  </div>
+})
+
+export const LogRecap = memo(function LogRecap({ lines, open, dismiss }: RecapProps) {
+  const { t } = useLanguage()
+  const ref = useRef<HTMLDivElement>(null)
+  const [folded, fold] = useState<RecapEntry[]>()
+  // A new array means a fresh update, even if only the count changed.
+  const compact = folded === lines
+  const swipe = useRecapSwipe(lines, dismiss)
+  useRecapTimeout(ref, lines, compact ? undefined : fold)
   const latest = lines.at(-1)!
   return <div ref={ref} className={'logNotice ' + (latest.entry.side ?? '')}
     data-compact={compact || undefined} {...swipe}>
@@ -165,7 +207,7 @@ export const LogRecap = memo(function LogRecap({ lines, open, dismiss }: {
       <Summary item={latest} open={open} />
       {lines.length > 1 && <button className="bare logEarlier" aria-haspopup="dialog" onClick={open}>
         <span><Glyph name="archive" />{t('Earlier')}</span>
-        <Trail items={lines.slice(0, -1)} />
+        <Trail items={lines.slice(0, -1)} icons />
       </button>}
     </>}
     <button className="bare logDismiss" onClick={dismiss} aria-label={t('Close')}><Icon name="close" /></button>

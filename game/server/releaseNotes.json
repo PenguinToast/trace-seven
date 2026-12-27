@@ -2610,5 +2610,12 @@
       "If the Runner trashes and reinstalls a card, they can no longer choose its pending start-of-turn ability.",
       "The puzzle editor now records exactly which subroutines you choose to break."
     ]
+  },
+  {
+    "id": "portrait-opponent-moves",
+    "title": "Opponent moves on phones",
+    "changes": [
+      "On phones in portrait mode, your opponent’s moves now appear in the turn panel, keeping both players’ credits and clicks visible. Tap the preview to open the match log or swipe to dismiss it."
+    ]
   }
 ]

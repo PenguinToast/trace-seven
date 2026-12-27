@@ -7,11 +7,14 @@ import { Glyph } from '../icons.tsx'
 import { cardLabel, identityName } from '../cards/names.ts'
 import { waitingOnRun } from './runWindows.ts'
 import { capitalize } from './presentation.ts'
+import { TurnActivity, TurnRecap, type TurnUpdate } from './LogRecap.tsx'
 
 // Use only public state. A nested effect can switch between an action and
 // several private choices without changing whose turn it is.
-export function OpponentStatus({ view: v, phase, paused, name, offline, watching, stepping }: {
+export function OpponentStatus({ view: v, phase, paused, name, offline, watching, stepping, portrait, recap }: {
   view: View
+  portrait: boolean
+  recap?: TurnUpdate
   phase: Message
   watching?: boolean
   stepping?: boolean
@@ -42,20 +45,22 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   const accessLabel = scanning && access.total && access.total > 1
     ? t('Access') + ' ' + access.index + '/' + access.total + ' · ' : t('Accessing') + ' '
   const waiting = waitingOnRun(v)
-  const activity = v.responding === v.side ? t('Response requested')
+  const progress = v.responding === v.side ? t('Response requested')
     : v.incomingDamage ? t('Damage prevention') : v.psiBid ? t('Choosing a secret bid')
     : v.reaction?.ordering ? t('Choosing which ability resolves next')
     : resolving ? t('Resolving') + ' ' + identityName(title({ id: resolving }))
     : card
     ? (v.phase === 'access' ? accessLabel : t('Access effect') + ' · ') + cardLabel(title(card))
-    : waiting ? t(waiting) : turn && clicks ? locale !== 'en' ? t('Clicks left') + ' · ' + clicks : clicks + (clicks === 1 ? ' click left' : ' clicks left')
-    : turn ? t('After the last click')
+    : waiting ? t(waiting) : turn ? undefined
     : v.phase === 'mulligan' ? t('Keep or redraw')
     : v.phase === 'choice' ? t('Resolving a choice')
     : v.phase === 'access' ? t('Accessing a card')
     : translate(phase)
+  const activity = progress ?? (!clicks ? t('After the last click')
+    : locale !== 'en' ? t('Clicks left') + ' · ' + clicks : clicks + (clicks === 1 ? ' click left' : ' clicks left'))
   const detail = paused ? t(catalogKey(paused)) : offline ? t('Offline') + ' · ' + t('Seat reserved')
     : [server && translate(serverName(server)), activity].filter(Boolean).join(' · ')
+  const turnClicks = portrait && !paused && !offline && progress === undefined ? clicks : undefined
   return (
     <div className="opponentStatus" role="status" aria-atomic="true" data-stepping={stepping || undefined}>
       <span className="statusLight" aria-hidden="true" data-access-notice={scanning && !watching && !paused && !stepping && !offline || undefined}>
@@ -69,7 +74,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
           </>
         )}
       </span>
-      <div>
+      <div data-recap={!!recap || undefined}>
         <strong title={paused ? undefined : name}>
           <span>{heading}</span>
           {stepping && <span className="creditPool" aria-label={translate(creditMessage(credits))}>{credits}₡</span>}
@@ -78,8 +83,10 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
           </span>}
         </strong>
         {((!watching && !queued && !stepping) || paused || offline) && <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>
-          {name && !paused && !offline ? decision + ' · ' + detail : detail}
+          {name && !paused && !offline ? decision + ' · ' + detail : turnClicks !== undefined
+            ? <TurnActivity detail={detail} clicks={turnClicks} /> : detail}
         </span>}
+        {recap && <TurnRecap {...recap} heading={heading} detail={detail} clicks={turnClicks} />}
       </div>
     </div>
   )

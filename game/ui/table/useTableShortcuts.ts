@@ -152,7 +152,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
       if (e.key === 'Escape') {
         if (document.querySelector('.statTip:popover-open')) return
         const dismiss = table.querySelector<HTMLButtonElement>('.logDismiss')
-        if (dismiss && target.closest('.logNotice')) dismiss.click()
+        if (dismiss && target.closest('.logNotice, .turnUpdate')) dismiss.click()
         else if (preparing) {
           e.preventDefault()
           setPreparing(false)

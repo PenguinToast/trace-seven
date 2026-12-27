@@ -120,7 +120,7 @@ function ChatPreview({ recent, shared, inline, dismiss, reply }: {
 // Wide desks can keep the match log in view even in solo play. Touch
 // layouts and split screens need the space for choices and the keyboard.
 export function useChatDock() {
-  const [layout, setLayout] = useState<'compact' | 'inline' | 'log' | 'chat'>('compact')
+  const [layout, setLayout] = useState<'compact' | 'portrait' | 'inline' | 'log' | 'chat'>('compact')
   const [dock, attach] = useState<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
     const compact = matchMedia('(max-width: 1080px), (max-height: 559px), (orientation: portrait), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)')
@@ -128,13 +128,15 @@ export function useChatDock() {
     // invisible second history on each move. CSS fits it on larger mats.
     const inline = matchMedia('(min-width: 680px) and (min-height: 651px), (min-height: 560px) and (aspect-ratio > 5/4), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)')
     const hover = matchMedia('(hover: hover)')
-    const update = () => setLayout(compact.matches ? (inline.matches ? 'inline' : 'compact') : hover.matches ? 'chat' : 'log')
+    const portrait = matchMedia('(aspect-ratio < 1/1)')
+    const update = () => setLayout(!compact.matches ? hover.matches ? 'chat' : 'log'
+      : inline.matches ? 'inline' : portrait.matches ? 'portrait' : 'compact')
     update()
-    const queries = [compact, inline, hover]
+    const queries = [compact, inline, hover, portrait]
     for (const query of queries) query.addEventListener('change', update)
     return () => { for (const query of queries) query.removeEventListener('change', update) }
   }, [])
-  return { layout, attach, dock }
+  return { layout: layout === 'portrait' ? 'compact' : layout, portrait: layout === 'portrait', attach, dock }
 }
 
 // Spectators can flip the board or change perspective without losing a

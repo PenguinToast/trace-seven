@@ -128,6 +128,16 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Portrait opponent updates · December 27, 2026
+
+Ran the [table harness](tests/audit/browserTable.mjs) on all 45 Chromium and 35 WebKit profiles, including short landscape phones, ordinary Duo windows, both fold directions, safe areas and mixed input. All 160 runs passed with English on the right under reduced motion and German on the left with motion. Two Chromium workers stalled and their remaining cases passed in fresh processes. The 42 compact portrait runs kept a 44px tap area and Respond stayed fixed. The log took over on all 42 handoffs to the player. The other layouts retained the floating bar when the log was hidden. Also checked 40 crowded and two-choice decisions and four cover-to-inner round trips with the dialog open.
+
+Checked tap, Escape, both horizontal swipe directions, cancellation, interruption by a new move, a repeated draw, a hidden install, a net payout and a separate break and refund. Used the six-second timer at 382 × 580 in each engine and advanced the scheduled callback elsewhere. Chromium used touch emulation and WebKit used simulated touch pointer events with browser taps. German labels could shorten at 375 × 667 and the two 669px Duo widths. The result stayed visible. No physical phone or screen reader was tested. All 38 recap, receipt and rejoin tests passed.
+
+In Chromium, checked the net payout and refund at 320 × 568 and 390 × 844 in English and all 12 translations. All 52 amounts fit and the buttons stayed clear of Respond and Prepare. A heading or move label shortened in 18 cases. The match log kept the full text. A short drag and a vertical drag left the update in place. Sending another move during the swipe exit kept the new update visible.
+
+Compared six alternating pairs per condition in headless Chromium at 390 × 844 with the same local assets and the linked payout example from [recapEntries](tests/ui/recapEntries.test.ts). The 370 × 95 overlay became a 219 × 44 button inside the existing panel. Median time to the first usable control including harness setup went from 2,467 to 2,375 ms, with isolated table mount from 91 to 97 ms. Taking a credit, drawing and playing Hedge Fund took 62.5 ms together with reduced motion and five layouts in both versions. With motion, keeping the newest entry in its own stacking context removed three extra layouts, returning to 19. The 99th percentile animation frame interval stayed at 16.8 ms. CPU time across the animation window rose from 161 to 169 ms. An 18-step swipe changed no child nodes or text and sent no board commands. These local timings exclude the server and physical display.
+
 ### Optional Skirmish opponent · December 26, 2026
 
 The Skirmish and result walkthroughs each passed all 80 [responsive profiles](#responsive-ui-checks), including short landscapes and every iPhone Duo layout. Each pass covered 45 Chromium and 35 WebKit profiles and sampled all 13 languages. Checked selection, role removal, stale preferences, model availability, reconnects, rematches and replay sharing with fixture accounts and socket replies. Physical phones and screen readers were untested. After the browser files were split, the controls and CSS were unchanged. Rechecked the browser build, practice, home activity and prefetch tests.
