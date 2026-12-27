@@ -678,6 +678,37 @@ fn a_firing_uses_the_spending_restriction_of_its_own_ice() {
 }
 
 #[test]
+fn a_saved_trace_can_finish_without_charging_to_keep_an_ended_run_alive() {
+    for clicks in [1, 3] {
+        let mut g = table();
+        g.runner.clicks = clicks;
+        install(&mut g, "troll");
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let corp_pool = g.corp.credits;
+        let runner_pool = g.runner.credits;
+        g.apply(Action::Bid(1)).unwrap();
+        // Older checkpoints could still be awaiting the Runner's bid
+        // after a successful jack-out had already ended the run.
+        finish_jack(&mut g).unwrap();
+        assert_eq!(active(&g).unwrap().phase, Window::RunEnd);
+        let mut g = restore(&g);
+        g.begin_recording();
+        g.apply(Action::Bid(1)).unwrap();
+        assert!(g.run.is_none());
+        assert_eq!(g.runner.clicks, clicks - 1);
+        assert_eq!(g.corp.credits, corp_pool - 1);
+        assert_eq!(g.runner.credits, runner_pool - 1);
+        assert!(
+            !g.activity()
+                .events
+                .iter()
+                .any(|event| matches!(event.fact, crate::Occurrence::RunEnded { .. }))
+        );
+    }
+}
+
+#[test]
 fn jacking_out_expires_pending_encounter_reactions_before_costs_or_penalties() {
     for (clicks, hosts, shields) in [(2, 0, 0), (1, 0, 0), (2, 1, 1), (2, 2, 2)] {
         let mut g = table();

@@ -2631,5 +2631,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot now avoids repeating runs that let the Corp shuffle the last card in HQ back into R&D."
     ]
+  },
+  {
+    "id": "resume-trace-after-jack-out",
+    "title": "Resuming a trace",
+    "changes": [
+      "In older saved games, you can now finish a trace that stayed open after the Runner jacked out."
+    ]
   }
 ]

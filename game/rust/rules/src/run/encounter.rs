@@ -393,20 +393,24 @@ pub(super) fn continue_firing(g: &mut Game) -> Result<()> {
 }
 
 pub(super) fn offer_payment(g: &mut Game, uid: Uid, cost: i16, penalty: Penalty) -> Result<()> {
-    if cost > available(g) {
-        return resolve_penalty(g, uid, penalty);
-    }
-    offer_toll(g, uid, Choice::Pay(cost), penalty)
+    let payment = (cost <= available(g)).then_some(Choice::Pay(cost));
+    offer_toll(g, uid, payment, penalty)
 }
 
 pub(super) fn offer_clicks(g: &mut Game, uid: Uid, clicks: u8, penalty: Penalty) -> Result<()> {
-    if g.runner.clicks < clicks {
-        return resolve_penalty(g, uid, penalty);
-    }
-    offer_toll(g, uid, Choice::Spend(clicks), penalty)
+    let payment = (clicks <= g.runner.clicks).then_some(Choice::Spend(clicks));
+    offer_toll(g, uid, payment, penalty)
 }
 
-fn offer_toll(g: &mut Game, uid: Uid, cost: Choice, penalty: Penalty) -> Result<()> {
+fn offer_toll(g: &mut Game, uid: Uid, payment: Option<Choice>, penalty: Penalty) -> Result<()> {
+    // An older save can resume a trace during run-end cleanup. Its bids
+    // still count, but there is no run to keep alive or end a second time.
+    if penalty == Penalty::EndRun && g.run.as_ref().is_some_and(|r| r.phase == Window::RunEnd) {
+        return Ok(());
+    }
+    let Some(cost) = payment else {
+        return resolve_penalty(g, uid, penalty);
+    };
     // Paying on entry returns priority to the Runner. Paying a fired row
     // continues at the next unresolved subroutine instead.
     let phase = match active(g)?.phase {

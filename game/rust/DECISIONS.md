@@ -63,6 +63,12 @@ Check single instructions and ordered groups before dispatch. A declined
 or prevented jack-out leaves the window open. Instructions already resolving
 and reactions to leaving the encounter keep their own continuations.
 
+An older save can contain an outstanding trace bid in the run-end
+window. Resolve the contest with its original bids. A cost to keep that
+run going no longer applies, even if the Runner could pay. Applying the
+alternative when the Runner cannot pay would end the same run twice.
+Other trace outcomes and separate encounters still resolve normally.
+
 A [trigger order](rules/src/triggers/schedule.rs) belongs to a pending
 group of instructions. Review and cancellation must locate the same order
 above the active caller’s return depth. An order in a suspended run or
