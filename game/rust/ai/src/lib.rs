@@ -450,6 +450,9 @@ impl Seat<'_> {
     }
 
     fn rank_with_run(&self, action: &Offer, run: impl FnOnce() -> i64) -> i64 {
+        if self.winning_activation(action) {
+            return 400;
+        }
         if self.corp()
             && action.kind == "ability"
             && !action.early_answer
@@ -602,6 +605,52 @@ impl<'a> Seat<'a> {
             .score_on(trace7_rules::cards::Event::Played, self.view.side)
             .filter(|n| *n > 0)
             .map(i64::from)
+    }
+
+    /// An activation can consume the entire turn. Only a guaranteed win
+    /// puts it ahead of development, income and protection.
+    fn winning_activation(&self, a: &Offer) -> bool {
+        a.kind == "ability"
+            && self.corp()
+            && !a.early_answer
+            && !a.secondary
+            && !a.play_warning
+            && self
+                .activation_points(a)
+                .is_some_and(|n| n > 0 && near_win(&self.view.corp, n))
+    }
+
+    /// Count only the payout of this legal activation. A different mode
+    /// or another copy in the score area can pay nothing.
+    fn activation_points(&self, a: &Offer) -> Option<i64> {
+        use trace7_rules::cards::{Cost, Event, behavior::Scoring};
+
+        let ability = a.direct_ability()?;
+        if !matches!(ability.effects(), [Effect::Resolve(Event::Activated)])
+            || !matches!(ability.cost, Cost::Click(_) | Cost::ClickAdvance(_))
+            || ability.extra.is_some()
+        {
+            return None;
+        }
+        let side = self.view.side;
+        let d = rules(a)?;
+        if let Some(points) = d.score_on(Event::Activated, side) {
+            return Some(i64::from(points));
+        }
+        let gain = d.corp_agenda_counters_on(Event::Activated)?;
+        let id = a.id?;
+        let uid = a.card.as_deref()?;
+        let source = self
+            .view
+            .corp
+            .scored
+            .iter()
+            .find(|p| p.uid == uid && p.id == a.id)?;
+        let before = i16::try_from(source.counters.agenda).ok()?;
+        let base = source.score_value.or(id.card().points)?;
+        let rule = Scoring::for_print(id);
+        let value = |n| i64::from(rule.value(side, n, base));
+        Some(value(before.checked_add(gain)?) - value(before))
     }
 
     fn preferred_with(&self, menu: &Menu) -> Option<usize> {
@@ -764,9 +813,9 @@ fn ordered_choice(
         } else {
             &view.runner
         };
-        view.offers
-            .iter()
-            .position(|a| seat.play_points(a).is_some_and(|n| near_win(player, n)))
+        view.offers.iter().position(|a| {
+            seat.play_points(a).is_some_and(|n| near_win(player, n)) || seat.winning_activation(a)
+        })
     };
     let preferred = replay.or_else(score_win).unwrap_or(pilot);
     // Scripted moves are authoritative. Unscripted copies, exchanges

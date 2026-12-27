@@ -131,6 +131,15 @@ impl crate::Definition {
         let rule = self.scoring.unwrap_or(&Scoring::DEFAULT);
         rule.ability_area.is_none_or(|side| side == owner)
     }
+
+    /// A fixed addition to this scored copy, distinct from loading its
+    /// initial balance or choosing another agenda to receive counters.
+    pub fn corp_agenda_counters_on(&self, on: Event) -> Option<i16> {
+        match self.binding(on)? {
+            crate::TriggerCallback::AddCorpAgendaCounters(n, _) => Some(n),
+            _ => None,
+        }
+    }
 }
 
 /// Losses accumulate until the Runner's next turn. Taking them at

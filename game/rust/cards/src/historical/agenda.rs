@@ -17,8 +17,11 @@ pub(crate) fn excess<const RATE: i16>(g: &mut dyn Actions) -> crate::behavior::R
     g.load_agenda_counters(Corp, extra / RATE)
 }
 
-fn counters<const N: i16>(_: &crate::behavior::Context) -> Decision {
-    Decision::Apply(|g| g.add_agenda_counters(Corp, N))
+const fn counters<const N: i16>(on: Event) -> crate::Trigger {
+    crate::Trigger::bound(
+        on,
+        crate::TriggerCallback::AddCorpAgendaCounters(N, |g| g.add_agenda_counters(Corp, N)),
+    )
 }
 
 macro_rules! strengthen {
@@ -196,7 +199,7 @@ pub(crate) const fn utopia<const RATE: i16>() -> Definition {
 pub(crate) const fn firmware<const COUNT: i16>() -> Definition {
     use crate::orders::Placement::AdvanceableIce;
     Definition {
-        triggers: const { &[when(Event::Scored, counters::<COUNT>)] },
+        triggers: const { &[counters::<COUNT>(Event::Scored)] },
         abilities: const {
             &[action(
                 Cost::Agenda(1),
@@ -376,7 +379,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "armored_servers",
         &Definition {
-            triggers: &[when(Event::Scored, counters::<1>)],
+            triggers: &[counters::<1>(Event::Scored)],
             abilities: &[
                 action(Cost::Agenda(1), &[Effect::GripRunCost(1)], |_| Offer {
                     badge: Badge::Verb(Key("Trash")),
@@ -953,7 +956,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "house_of_knives",
         &Definition {
-            triggers: &[when(Event::Scored, counters::<3>)],
+            triggers: &[counters::<3>(Event::Scored)],
             timing: Timing {
                 // A jack out or an end-run subroutine can close the
                 // last chance to deal lethal damage before approach.
@@ -1034,7 +1037,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 g.agenda() > 0
             })],
             triggers: &[
-                when(Event::Scored, counters::<3>),
+                counters::<3>(Event::Scored),
                 when(Event::OpponentTurnStarted, |_| {
                     Decision::Choose(Choice {
                         side: Corp,
@@ -1433,7 +1436,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "domestic_sleepers",
         &Definition {
             scoring: Some(&Scoring::COUNTER_BONUS),
-            triggers: &[when(Event::Activated, counters::<1>)],
+            triggers: &[counters::<1>(Event::Activated)],
             abilities: &[action(
                 Cost::Click(3),
                 &[Effect::Resolve(Event::Activated)],
@@ -1478,7 +1481,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "high_risk_investment",
         &Definition {
             triggers: &[
-                when(Event::Scored, counters::<1>),
+                counters::<1>(Event::Scored),
                 when(Event::Activated, |_| {
                     Decision::Apply(|g| g.gain(Corp, g.context().stats.runner_credits))
                 }),
@@ -1692,7 +1695,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "elective_upgrade",
         &Definition {
-            triggers: &[when(Event::Scored, counters::<2>)],
+            triggers: &[counters::<2>(Event::Scored)],
             abilities: &[action(Cost::ClickAgenda(1), &[Effect::GainClicks(2)], |_| {
                 Offer::new(Key("Gain 2 clicks"))
             })

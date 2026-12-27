@@ -2530,5 +2530,12 @@
       "When you trash a card to use its ability, reactions to that cost now resolve before you choose the target.",
       "When you use Bookmark’s trash ability, its hosted cards now return to your grip only after reactions to the cost resolve."
     ]
+  },
+  {
+    "id": "winning-agenda-abilities",
+    "title": "Agenda abilities",
+    "changes": [
+      "The Corp bot now uses a scored agenda’s ability if it would earn the winning point."
+    ]
   }
 ]

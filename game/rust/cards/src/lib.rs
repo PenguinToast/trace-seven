@@ -836,6 +836,7 @@ enum TriggerCallback {
     TagPayoff(combat::TagPayoff),
     Combat(combat::Instruction),
     Access(combat::Access),
+    AddCorpAgendaCounters(i16, behavior::Handler),
     RunnerStartLoss(u8, behavior::Handler),
     Income(economy::Income),
 }
@@ -1048,7 +1049,8 @@ impl Definition {
             TriggerCallback::Combat(instruction) => instruction.decision(ctx),
             TriggerCallback::Ice(rule) => behavior::Decision::Ice(rule),
             TriggerCallback::Access(instruction) => instruction.decision(ctx),
-            TriggerCallback::RunnerStartLoss(_, apply) => behavior::Decision::Apply(apply),
+            TriggerCallback::AddCorpAgendaCounters(_, apply)
+            | TriggerCallback::RunnerStartLoss(_, apply) => behavior::Decision::Apply(apply),
             TriggerCallback::Income(rule) => behavior::Decision::Income(rule),
         })
     }

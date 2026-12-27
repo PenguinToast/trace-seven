@@ -54,6 +54,73 @@ fn names(actions: &[Offer]) -> Vec<&'static str> {
     actions.iter().map(name).collect()
 }
 
+#[test]
+fn take_the_winning_point_on_the_copy_that_still_gains_it() {
+    for level in 0..=2 {
+        let mut t = start();
+        t.level = level;
+        t.roll = Some(0.99);
+        t.add("hedge_fund");
+        let spent = scored(&mut t, Corp, "domestic_sleepers", 1);
+        t.game.piece_mut(spent).unwrap().agenda = 1;
+        let fresh = scored(&mut t, Corp, "domestic_sleepers", 0);
+        t.game.corp.points = t.game.goal - 1;
+        let mut view = t.observe();
+        for _ in 0..2 {
+            let (decision, ranks) = crate::ranked(&view, &t.memory, t.context()).unwrap();
+            let ability = |uid| {
+                view.offers
+                    .iter()
+                    .position(|a| a.kind == "ability" && a.card == t.handle(uid))
+                    .unwrap()
+            };
+            assert_eq!(decision.index, ability(fresh));
+            assert!(ranks[ability(fresh)] > ranks[ability(spent)]);
+            view.offers.reverse();
+        }
+        let win = t.step();
+        assert_eq!(win.card, t.handle(fresh));
+        assert_eq!(t.game.winner, Some(Corp));
+        assert_eq!(t.game.corp.clicks, 0);
+        assert_eq!(t.piece(spent).agenda, 1);
+    }
+}
+
+#[test]
+fn a_nonwinning_counter_does_not_take_priority_over_the_whole_turn() {
+    let mut t = start();
+    t.game.turn = 2;
+    t.game.corp.credits = 3;
+    t.add("quandary");
+    let agenda = scored(&mut t, Corp, "domestic_sleepers", 0);
+    let v = t.observe();
+    assert!(
+        v.offers
+            .iter()
+            .any(|a| a.kind == "ability" && a.card == t.handle(agenda))
+    );
+    assert_ne!(t.pick().card, t.handle(agenda));
+}
+
+#[test]
+fn score_an_installed_asset_only_when_its_activation_is_offered() {
+    let mut t = start();
+    let uid = t.put("gene_splicer", "new");
+    t.game.piece_mut(uid).unwrap().rezzed = true;
+    t.game.corp.points = t.game.goal - 1;
+    t.add("hedge_fund");
+    assert!(
+        !t.observe()
+            .offers
+            .iter()
+            .any(|a| a.kind == "ability" && a.card == t.handle(uid))
+    );
+    t.game.piece_mut(uid).unwrap().advancement = 3;
+    assert_eq!(t.step().kind, "ability");
+    assert!(t.scored(uid));
+    assert_eq!(t.game.winner, Some(Corp));
+}
+
 // advancedInstall:26
 #[test]
 fn recover_a_two_advance_score_on_the_last_click_without_throwing_away_another_agenda() {

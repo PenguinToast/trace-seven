@@ -27,6 +27,14 @@ The policy chooses which lines to explore, how likely the opponent is to
 respond and what a gain is worth. Keep estimates separate from costs and
 printed amounts, including when adding a card to a strategy.
 
+Before spending clicks on setup or income, check whether a legal play
+or activation wins immediately. A Corp ability can put its source in the
+score area or add counters to a scored agenda. For a counter gain, apply
+the [scoring rule](rust/cards/src/behavior.rs) to that copy before and
+after the gain. A second counter on one agenda can be worth less than
+the first counter on another copy. Plans and rankings use the same
+[point difference](rust/ai/src/lib.rs).
+
 The [Corp scoring schedule](rust/ai/src/corp/schedule.rs) tries the
 fewest advances needed now to score and reuse a defended remote next
 turn. Reserve the rez cost once, count scoring income only after scoring
