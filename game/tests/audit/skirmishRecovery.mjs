@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { wrapText } from './browserEdits.mjs'
 import { reachable, responsive } from './responsive.mjs'
 
 responsive('Skirmish deals once after a browser tool edits Start match', async ({ server, open, choose, press, t }) => {
@@ -26,12 +27,7 @@ responsive('Skirmish deals once after a browser tool edits Start match', async (
   const side = await selected.textContent()
   await reachable(start)
   const original = await start.elementHandle()
-  await start.evaluate(button => {
-    const text = document.createTreeWalker(button, NodeFilter.SHOW_TEXT).nextNode()
-    const wrapper = document.createElement('font')
-    text.replaceWith(wrapper)
-    wrapper.append(text)
-  })
+  await start.evaluate(wrapText)
   await choose(start)
   await start.filter({ hasText: 'Dealing…' }).waitFor()
   assert(await original.evaluate(button => button.isConnected))

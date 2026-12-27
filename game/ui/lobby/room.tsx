@@ -70,11 +70,12 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
   const [choosing, choose] = useState(false)
   const back = seat?.ready ? seat.cardBack ?? defaultCardBack : mine?.current
   const disconnected = seat?.mobile ? 'Mobile' : 'Offline'
+  const presence = seat?.online ? t('Preparing') : t(disconnected)
   return <div className={'mpSeat ' + side} data-ready={seat?.ready || undefined} data-open={!seat || undefined}>
     {!back && <Icon name={side} />}
     <div className="seatPlayer">
       <div className="seatName">
-        <small>{t(sideName(side))}{mine && ' · ' + t('You')}</small>
+        <small>{t(sideName(side)) + (mine ? ' · ' + t('You') : '')}</small>
         <strong key={seat?.name} title={seat && playerName(seat)}>
           {seat ? <ProfileName name={playerName(seat)} profileKey={seat.profileKey}>
             {seat.portrait && <span className="pcPortrait" aria-hidden="true"><Portrait name={seat.portrait} /></span>}
@@ -82,8 +83,7 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
         </strong>
         {seat && <span key={String(seat.ready)} data-online={seat.online}>
           {seat.ready && <Glyph name="check" />}
-          {t(seat.ready ? 'Ready' : seat.online ? 'Preparing' : disconnected)}
-          {seat.ready && !seat.online && ' · ' + t(disconnected)}
+          <span>{seat.ready ? t('Ready') + (seat.online ? '' : ' · ' + presence) : presence}</span>
         </span>}
       </div>
       {!back ? null : mine && !seat?.ready ? (
@@ -257,7 +257,8 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
             onClick={() => send('ready', { ready: !ready, ...(!ready && seatAppearance(profile)),
               openDecklists: r.openDecklists, livePointers: r.livePointers,
               spectators: r.spectators, publicSpectators: r.publicSpectators, fullInfo: r.fullInfo, publicFullInfo: r.publicFullInfo })}>
-            {ready ? t('Cancel ready') : <><Glyph name="check" />{t(consent)}</>}
+            {!ready && <Glyph name="check" />}
+            <span>{ready ? t('Cancel ready') : t(consent)}</span>
           </button>
         </div>}
         <RoomDeck key={first} side={first} all={all} deck={deck} issues={issues} format={r.format}

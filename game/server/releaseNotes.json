@@ -2515,5 +2515,12 @@
       "Starting a Skirmish no longer leaves you with a blank screen if a browser tool changes the button text.",
       "If a browser tool changes the phase label during a run, the next phase now starts without interrupting play."
     ]
+  },
+  {
+    "id": "multiplayer-browser-tools",
+    "title": "Multiplayer with browser tools",
+    "changes": [
+      "If a browser tool changes the text in multiplayer, choosing Ready no longer makes the room go blank. You can also reconnect during your opponent’s turn without having to select Try again."
+    ]
   }
 ]

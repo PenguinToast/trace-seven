@@ -280,6 +280,14 @@ Overlapping the HQ lift and turn brought the Steady reveal to the same 189 ms as
 
 Holding an emulated touch through the turn in Chromium could release onto a newly visible choice. The [tap guard](ui/table/useTapGuard.ts) now remembers that the press began before the reveal. On all 80 profiles, an early press over Trash spent nothing and a fresh tap worked. Three Chromium tablets used the duplicate-card scenario to keep the answer hidden until the press began. WebKit touch emulation covered short taps only.
 
+### Browser edits during multiplayer · December 27, 2026
+
+On build 364, the browser could lose the room after sending **Ready**. A disconnect during the opponent's turn could cause two more failures as the status changed to **Reconnecting** and back. The server restored the board but the player could still see **Try again**. Wrapping text in a local two-seat game reproduced the failures. The Ready label now stays separate from the checkmark. The seat and opponent status lines each update as one piece of text.
+
+Run `./postgres run node --experimental-strip-types --test tests/audit/multiplayerRecovery.mjs`. The [multiplayer walkthrough](tests/audit/multiplayerRecovery.mjs) verifies three deliberate votes, one deal and one reconnect. It holds the new connection while editing the reconnecting label, then checks that the original board shows the opponent's status again without a browser error over either transport.
+
+The multiplayer walkthrough and both setup and lesson checks below passed all 80 emulated profiles against the local Rust server with the shared text wrapper. These checks exercised both pointer types and short landscape phones. They did not emulate an entire translation service.
+
 ### Browser edits during setup and lessons · December 27, 2026
 
 On build 363, wrapping the text of **Start match** in an element could leave Skirmish blank while the server dealt the game. A browser tool could also move a space between linked terms on the run phase label or change the parent of a phrase in the lesson instructions. React could then fail to insert a link or remove the old words. Local edits reproduced the production stack locations. The traces cannot identify what changed the original pages.

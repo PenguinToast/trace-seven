@@ -70,14 +70,15 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
         )}
       </span>
       <div>
-        <strong title={paused ? undefined : name}>{heading}
+        <strong title={paused ? undefined : name}>
+          <span>{heading}</span>
           {stepping && <span className="creditPool" aria-label={translate(creditMessage(credits))}>{credits}₡</span>}
           {stepping && turn && <span className="clicksLeft" title={activity} aria-label={activity}>
             {clicks}<Glyph name="click" />
           </span>}
         </strong>
         {((!watching && !queued && !stepping) || paused || offline) && <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>
-          {name && !paused && !offline && decision + ' · '}{detail}
+          {name && !paused && !offline ? decision + ' · ' + detail : detail}
         </span>}
       </div>
     </div>
