@@ -27,6 +27,9 @@ fn position(side: Role, phase: &'static str) -> Observation {
         damage_attempts: 0,
         corp: Player {
             goal: 7,
+            // Model an ongoing game. Empty R&D gives the Runner a win
+            // on the next mandatory draw and can supersede income.
+            deck: 8,
             ..Default::default()
         },
         runner: Player {
@@ -328,7 +331,6 @@ fn compare_library_decks() {
 #[test]
 fn route_uses_the_visible_ice_and_the_actual_breaker_budget() {
     let mut board = position(Role::Runner, "action");
-    board.corp.deck = 8;
     board.runner.credits = 5;
     board.runner.clicks = 2;
     board.rig = vec![Seen {
@@ -573,7 +575,6 @@ fn an_extra_paid_break_only_values_eligible_live_rows() {
 #[test]
 fn an_optional_run_uses_only_the_offered_routes_and_the_remaining_budget() {
     let mut board = position(Role::Runner, "choice");
-    board.corp.deck = 8;
     board.servers = vec![
         Server {
             id: "rd".into(),
@@ -882,7 +883,6 @@ fn a_jack_out_between_hits_only_counts_rows_still_to_fire() {
 #[test]
 fn priced_runs_reserve_the_played_card_and_tally_damage_across_layers() {
     let mut board = position(Role::Runner, "action");
-    board.corp.deck = 8;
     board.runner.credits = 5;
     board.runner.hand_size = 4;
     board.hand = vec![
