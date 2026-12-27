@@ -18,6 +18,8 @@ pub struct BoundTarget<'a> {
     target: &'a ClickTarget,
     source: Uid,
     handle: u64,
+    turn: u32,
+    runs: usize,
 }
 
 impl ClickTarget {
@@ -58,6 +60,8 @@ impl ClickTarget {
         Some(BoundTarget {
             source,
             handle: g.piece(source)?.handle,
+            turn: g.serial,
+            runs: g.ran.len(),
             target: self,
         })
     }
@@ -65,7 +69,14 @@ impl ClickTarget {
 
 impl BoundTarget<'_> {
     pub fn follow(&self, g: &Game, menu: &[Action]) -> Option<usize> {
-        if g.side != Side::Runner || g.run.is_some() || g.is_finished() {
+        // A run can begin and end before control comes back to the same
+        // source. The turn's visits survive that boundary even with no log.
+        if g.side != Side::Runner
+            || g.run.is_some()
+            || g.is_finished()
+            || g.serial != self.turn
+            || g.ran.len() != self.runs
+        {
             return None;
         }
         let p = match (self.target, g.runner_pending.as_ref()?) {

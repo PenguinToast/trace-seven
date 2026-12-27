@@ -262,9 +262,9 @@ pub(super) fn activate(g: &mut Game, uid: Uid, from: Uid, grant: Grant) -> Resul
                 return breakers::BreakFee::activate(g, uid, from, cost, count, b.fixed_batch);
             }
             let selection = breakers::PaidInteraction::selection(g, count, b.fixed_batch)?;
-            let depth = g.queue.len();
+            let checkpoint = g.before_cost();
             pay::ability_pay(g, uid, cost)?;
-            selection.finish_interface(g, depth, uid, b.payment)
+            selection.finish_interface(g, checkpoint, uid, b.payment)
         }
         Grant::Interface => {
             let terms = g

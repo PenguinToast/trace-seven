@@ -347,6 +347,48 @@ fn both_run_events_boost_a_single_program_after_mars_counts_clan_and_tags() {
     }
 }
 #[test]
+fn simulchip_reinstall_drops_the_old_run_bonus_or_end_of_run_trash() {
+    for event in ["lean_and_mean", "dianas_hunt"] {
+        let mut g = setup();
+        rez(&mut g, "ice_wall", "rd");
+        let chip = rig(&mut g, "simulchip");
+        let program = if event == "dianas_hunt" {
+            add(&mut g, "corroder")
+        } else {
+            rig(&mut g, "corroder")
+        };
+        cast(&mut g, event);
+        drive(
+            &mut g,
+            |g| at(g, Window::EncounterIce) && has(&g.rig, program) && ability(g, chip).is_some(),
+            |g, m| {
+                central(m, "rd")
+                    .or_else(|| target(g, m, program).filter(|a| !matches!(a, Encounter(_))))
+                    .or_else(|| yes(m))
+            },
+        );
+        assert_eq!(
+            run::strength(&g, program),
+            Some(if event == "lean_and_mean" { 4 } else { 2 })
+        );
+        activate(&mut g, chip);
+        for mut branch in [super::super::ice_rows::restore(&g), g] {
+            let pick = Action::Runner(runner::Choice::Pick(program));
+            branch.apply(pick.clone()).unwrap();
+            assert!(has(&branch.runner.discard, program));
+            assert!(has(&branch.runner.discard, chip));
+            let mut branch = super::super::ice_rows::restore(&branch);
+            branch.apply(pick).unwrap();
+            assert!(has(&branch.rig, program));
+            assert_eq!(run::strength(&branch, program), Some(2));
+            let mut branch = super::super::ice_rows::restore(&branch);
+            drive(&mut branch, done, |_, _| None);
+            assert!(has(&branch.rig, program));
+        }
+    }
+}
+
+#[test]
 fn restored_surveillance_reopens_the_same_hidden_access_before_the_next_agenda() {
     let mut g = setup();
     top(&mut g, "pad_campaign");

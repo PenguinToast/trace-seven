@@ -372,7 +372,7 @@ impl Choice {
         let generation = game.revision();
         match self.plan {
             // A live shortcut must enter the timeline one answer at a time.
-            Plan::Grip(_) | Plan::Archives(_) => return Err(INVALID.into()),
+            Plan::Target(_) | Plan::Grip(_) | Plan::Archives(_) => return Err(INVALID.into()),
             Plan::Single | Plan::PassOnApproach => {}
             Plan::ReverseGroups => return Ok(game.apply_reverse_groups(side, generation, index)?),
             Plan::Picks(ids) => return Ok(game.apply_picks(side, generation, ids)?),
@@ -386,15 +386,6 @@ impl Choice {
             Plan::Install(ids) => return Ok(game.apply_install(side, generation, index, &ids)?),
             Plan::Break { ice, subs } => {
                 return Ok(game.apply_break(side, generation, index, &ice, &subs)?);
-            }
-            Plan::Target(target) => {
-                let action = game.menu(side).get(index).ok_or(INVALID)?;
-                let bound = target.bind(game.trusted_game(), action).ok_or(INVALID)?;
-                game.apply(side, generation, index)?;
-                if let Some(next) = bound.follow(game.trusted_game(), game.menu(side)) {
-                    game.apply_automatic(side, game.revision(), next)?;
-                }
-                return Ok(());
             }
             Plan::Discards(ids) => return Ok(game.apply_discards(side, generation, index, &ids)?),
             Plan::Funding(parts) => {
@@ -432,8 +423,9 @@ impl Choice {
             Plan::Install(ids) => game.check_install(side, self.index, ids)?,
             Plan::Break { ice, subs } => game.check_break(side, self.index, ice, subs)?,
             Plan::Triggers { indices, kind } => game.check_order(side, indices, *kind)?,
-            // Validated on construction by planned() and group().
-            Plan::Target(_) | Plan::Picks(_) | Plan::Single => {}
+            Plan::Picks(ids) => game.trusted_game().check_picks(ids)?,
+            // Validated on construction by planned().
+            Plan::Target(_) | Plan::Single => {}
             Plan::Grip(selection) => selection.check(game, self.index)?,
             Plan::Archives(_) => {} // Fully validated on construction.
             // Only live controls can request these shortcuts.

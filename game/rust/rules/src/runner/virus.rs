@@ -221,7 +221,7 @@ pub struct Payment {
 }
 
 pub(crate) fn spend(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<()> {
-    let depth = g.queue.len();
+    let checkpoint = g.before_cost();
     let n = i16::from(count);
     let p = g.piece(source).ok_or(INVALID)?;
     let own = p.virus;
@@ -256,7 +256,7 @@ pub(crate) fn spend(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<
         Then::Swap(_, a, b) => super::reactions::swap_ice(g, crate::Side::Runner, a, b),
         Then::TrashAccess(target) => run::trash_after_payment(g, target),
         Then::Break(rows) => run::select(g, source, rows),
-        Then::Ability(paid) => paid.finish(g, depth, source),
+        Then::Ability(paid) => paid.finish(g, checkpoint, source),
     }
 }
 

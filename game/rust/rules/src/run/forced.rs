@@ -37,10 +37,8 @@ impl Game {
             })
         }) {
             let run = self.run.as_mut().expect("active encounter");
-            if let Some(copy) = run.forced[index].temporary.take()
-                && run.last_encountered == Some(copy.face.uid)
-            {
-                run.last_encountered = None;
+            if let Some(copy) = run.forced[index].temporary.take() {
+                self.forget_installation(copy.face.uid);
             }
             if self.accessed_card() == Some(uid) {
                 self.defer_access_end(uid);
@@ -174,16 +172,19 @@ impl Run {
 
     /// Nested encounters temporarily change the encountered ice but leave
     /// the traversal cursor at the interrupted movement window.
+    pub(crate) fn traversal(&self) -> (Window, Option<Uid>) {
+        self.forced.first().map_or_else(
+            || (self.displayed_phase(), self.ice),
+            |outer| (outer.phase, outer.ice),
+        )
+    }
+
     pub(super) fn traversing_past_ice(&self) -> bool {
-        let (phase, ice) = self
-            .forced
-            .first()
-            .map_or((self.displayed_phase(), self.ice), |outer| {
-                (outer.phase, outer.ice)
-            });
+        // A vacated slot still owes the inward movement step. Position
+        // zero is movement on a server with no ice left to approach.
         self.redirecting.is_none()
-            && matches!(phase, Window::Movement | Window::JackOut)
-            && (ice.is_some() || self.replacement_ice.is_some())
+            && self.position > 0
+            && matches!(self.traversal().0, Window::Movement | Window::JackOut)
     }
 }
 
@@ -301,13 +302,6 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<EncounterCopy>>) -> Resul
 pub(super) fn resume(g: &mut Game) -> Result<()> {
     let r = current(g)?;
     let outer = r.forced.pop().ok_or("Missing outer encounter")?;
-    // A temporary copy existed only during this encounter. A later pass
-    // cannot refer to it after the physical card resumes being accessed.
-    if let Some(copy) = &outer.temporary
-        && r.last_encountered == Some(copy.face.uid)
-    {
-        r.last_encountered = None;
-    }
     r.ice = outer.ice;
     r.copied_rule = outer.copied_rule;
     r.phase = outer.phase;
@@ -341,6 +335,12 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     r.spent_trash = outer.spent_trash;
     r.encounter_prevented = outer.prevented;
     r.encounter_index = outer.index;
+    r.apply_replacement();
+    // A temporary face owns its own grants, even when its physical card
+    // never moved. Drop them after restoring any suspended effects.
+    if let Some(copy) = outer.temporary {
+        g.forget_installation(copy.face.uid);
+    }
     return_priority(g, outer.side, outer.passed)
 }
 
@@ -354,26 +354,112 @@ fn return_priority(g: &mut Game, side: Side, passed: bool) -> Result<()> {
     Ok(())
 }
 
+/// The live encounter and suspended frames store the same effects in
+/// different places. Borrow just the installation-bound part of each.
+/// Preserve any fired or broken instruction and its original row ID.
+struct EncounterEffects<'a> {
+    assigned: &'a mut Vec<Uid>,
+    added_types: &'a mut Vec<(crate::Source, Uid, std::borrow::Cow<'static, str>)>,
+    card_types: &'a mut Vec<(Uid, Kind)>,
+    boosts: &'a mut Vec<(Uid, i16)>,
+    bonuses: &'a mut Vec<(Uid, i16)>,
+    used: &'a mut Vec<Uid>,
+    spent_trash: &'a mut Vec<Uid>,
+    subs: &'a mut [Sub],
+}
+
+impl EncounterEffects<'_> {
+    fn forget(self, uid: Uid) {
+        self.assigned.retain(|&source| source != uid);
+        self.added_types.retain(|(_, ice, _)| *ice != uid);
+        self.card_types.retain(|&(ice, _)| ice != uid);
+        self.boosts.retain(|&(p, _)| p != uid);
+        self.bonuses.retain(|&(p, _)| p != uid);
+        self.used.retain(|&p| p != uid);
+        self.spent_trash.retain(|&source| source != uid);
+        for row in self.subs {
+            // A host or root can supply a new row before the suspended
+            // encounter refreshes. It must not inherit the old row's state.
+            if row.origin == grants::RowOrigin::Source(uid) {
+                row.origin = grants::RowOrigin::Source(grants::RETIRED);
+            }
+        }
+    }
+}
+
 impl Run {
+    /// The encounter remembers that its ice was advanced, even if the
+    /// counters leave while a different encounter is resolving.
+    pub(crate) fn advanced_ice_left(&mut self, uid: Uid) {
+        if self.ice == Some(uid) {
+            self.advanced_before_removal = Some(uid);
+        }
+        for outer in &mut self.forced {
+            if outer.ice == Some(uid) {
+                outer.advanced = Some(uid);
+            }
+        }
+    }
+
     /// A physical card can return with the same UID. Its new installation
     /// inherits no temporary effects, even from a suspended encounter.
     pub(crate) fn forget_installation(&mut self, uid: Uid) {
         grants::forget_ice(self, uid);
-        self.added_types.retain(|(_, ice, _)| *ice != uid);
+        self.cancel_trash(uid);
+        self.breaks.forget_installation(uid);
+        for target in [
+            &mut self.last_encountered,
+            &mut self.retry_ice,
+            &mut self.bypass_once,
+            &mut self.prepaid_bypass,
+            &mut self.restore_ice,
+        ] {
+            if *target == Some(uid) {
+                *target = None;
+            }
+        }
+        // Bribery has already found the first unrezzed ice. Neither the
+        // next approach nor another installation can be taxed in its place.
+        if matches!(self.first_unrezzed, Some((Some(ice), _)) if ice == uid) {
+            self.first_unrezzed = None;
+        }
+        self.ice_boosts.retain(|(_, _, ice, _)| *ice != uid);
+        self.ice_strength.retain(|&(ice, _)| ice != uid);
+        self.lasting_strength
+            .retain(|(target, _, _)| target.uid != uid);
+        self.rezzed_on_approach.retain(|&ice| ice != uid);
+        self.rezzed_ice.retain(|&ice| ice != uid);
+        self.broken_ice.retain(|&ice| ice != uid);
+        self.printed_limits.retain(|&(ice, _)| ice != uid);
+        self.disabled.retain(|&program| program != uid);
         self.break_locks.retain(|lock| lock.target.uid != uid);
         self.activated.retain(|&source| source != uid);
-        self.boosts.retain(|&(p, _)| p != uid);
         self.retained_boosts.retain(|&(p, _)| p != uid);
-        self.breaks.encounter_bonus.retain(|&(p, _)| p != uid);
-        self.breaks.used.retain(|&p| p != uid);
-        for encounter in &mut self.forced {
-            encounter.added_types.retain(|(_, ice, _)| *ice != uid);
-            encounter.boosts.retain(|&(p, _)| p != uid);
-            encounter.bonuses.retain(|&(p, _)| p != uid);
-            encounter.used.retain(|&p| p != uid);
+        self.marked_programs.retain(|&program| program != uid);
+        self.used_breakers.retain(|&program| program != uid);
+        EncounterEffects {
+            assigned: &mut self.assigned,
+            added_types: &mut self.added_types,
+            card_types: &mut self.card_types,
+            boosts: &mut self.boosts,
+            bonuses: &mut self.breaks.encounter_bonus,
+            used: &mut self.breaks.used,
+            spent_trash: &mut self.spent_trash,
+            subs: &mut self.subs,
         }
-        if let Some(outer) = &mut self.suspended {
-            outer.forget_installation(uid);
+        .forget(uid);
+        for frame in &mut self.forced {
+            EncounterEffects {
+                assigned: &mut frame.assigned,
+                added_types: &mut frame.added_types,
+                card_types: &mut frame.card_types,
+                boosts: &mut frame.boosts,
+                bonuses: &mut frame.bonuses,
+                used: &mut frame.used,
+                spent_trash: &mut frame.spent_trash,
+                subs: &mut frame.subs,
+            }
+            .forget(uid);
         }
     }
 
@@ -426,7 +512,7 @@ impl Run {
         }
     }
 
-    pub(super) fn active_encounter(&self) -> u16 {
+    pub(crate) fn active_encounter(&self) -> u16 {
         if self.encounter_index == 0 {
             self.encounters
         } else {

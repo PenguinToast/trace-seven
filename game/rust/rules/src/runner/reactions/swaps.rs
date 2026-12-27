@@ -176,35 +176,25 @@ pub(crate) fn exchange(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
     // with the physical ice as it changes slots, even across servers.
     std::mem::swap(left, right);
     std::mem::swap(&mut left.host, &mut right.host);
-    // An ordinary encounter follows the physical ice. Hosted or forced
-    // encounters have no such path, and a pass has already fixed its position.
+    // Only an ordinary encounter follows the physical ice. A forced
+    // encounter borrows that route and a pass has already fixed its slot.
     if left.host.is_none()
         && right.host.is_none()
         && let Some(run) = &mut g.run
-        && !run.forced_encounter()
-        && matches!(
-            run.phase,
-            crate::run::Window::EncounterIce
-                | crate::run::Window::Fire
-                | crate::run::Window::Enter
-                | crate::run::Window::Break
-        )
-        && let Some(ice) = run.ice
-        && (ice == a || ice == b)
     {
-        let (destination, position) = g
-            .servers
-            .iter()
-            .find_map(|server| {
-                server
-                    .ice
+        use crate::run::Window::{Break, EncounterIce, Enter, Fire};
+        run.including_suspended(|r| {
+            if let (EncounterIce | Fire | Enter | Break, Some(ice)) = r.traversal()
+                && (ice == a || ice == b)
+                && let Some((site, index)) = g
+                    .servers
                     .iter()
-                    .position(|p| p.uid == ice)
-                    .map(|i| (server, i + 1))
-            })
-            .ok_or(INVALID)?;
-        run.server.clone_from(&destination.id);
-        run.position = position;
+                    .find_map(|s| s.ice.iter().position(|p| p.uid == ice).map(|i| (s, i)))
+            {
+                r.server.clone_from(&site.id);
+                r.position = index + 1;
+            }
+        });
     }
     Ok(())
 }

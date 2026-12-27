@@ -27,11 +27,13 @@ pub(super) enum Grant {
     Next(PrintId),
 }
 
-/// CR 1.12.1. Reinstalling a physical copy creates a new object. Do not
-/// remove slots: later ordinals identify rows in live and suspended
-/// encounters. UID zero belongs to the Corp identity and can never be ice.
+/// UID zero belongs to the Corp identity. It can never be an installed
+/// target, or an installation supplying rows to a live encounter.
+pub(super) const RETIRED: Uid = 0;
+
+/// CR 1.12.1. A new installation cannot revive an old grant. Keep slots
+/// because later ordinals identify rows in live and suspended encounters.
 pub(super) fn forget_ice(run: &mut Run, uid: Uid) {
-    const NO_ICE: Uid = 0;
     for grant in &mut run.grants {
         let bound = match grant {
             Grant::Prefix(target, ..) | Grant::Borrowed(target, _) | Grant::Target(target, _) => {
@@ -42,7 +44,7 @@ pub(super) fn forget_ice(run: &mut Run, uid: Uid) {
             Grant::Next(_) => continue,
         };
         if *bound == uid {
-            *bound = NO_ICE;
+            *bound = RETIRED;
         }
     }
     run.run_types.retain(|(ice, _)| *ice != uid);

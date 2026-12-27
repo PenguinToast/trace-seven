@@ -110,6 +110,14 @@ even inside a suspended encounter. Keep the retired grant slots in place
 because other rows use their ordinals. Reinstalling the physical copy
 starts a new installation. See [run grants](rules/src/run/grants.rs).
 
+The [zone transfer](rules/src/state.rs) retires installation effects
+when a card leaves play. Apply that boundary to the current run, its
+suspended parents and each forced encounter. A program reinstalled
+from the heap loses its previous bonuses and any instruction to trash
+that installation at run end. A swap preserves effects on both copies.
+Keep facts that already occurred, including an advanced ice encounter
+that can still cause damage after the ice leaves.
+
 Reboot shares a definition only when the TypeScript registry shares it
 and it has no edition-dependent rules. [The registry check](cards/reboot.mjs)
 checks the reviewed mappings. Change edition-specific text with its

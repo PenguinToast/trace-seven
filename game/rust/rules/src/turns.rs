@@ -308,22 +308,32 @@ impl Game {
     }
 
     pub(crate) fn perform(&mut self, action: Action, batch: Batch) -> Result<Vec<Action>> {
+        let mut next = self.candidate(&action, &batch)?;
+        let offer = next.resolve_offered(action, batch)?;
+        *self = next;
+        Ok(offer)
+    }
+
+    pub(crate) fn candidate(&self, action: &Action, batch: &Batch) -> Result<Self> {
         if self.is_finished() || self.chance.is_none() {
             return Err("Invalid or stale action");
         }
         let mut next = self.clone();
-        if let Batch::Picks(picks) = &batch {
-            // apply_picks verified the selected physical copies. Finishing
-            // a nonempty prefix can become legal only after the first pick.
-            next.selected.extend_from_slice(picks);
+        if let Batch::Picks(picks) = batch {
+            // All copies were in the initial offer. Staging one can still
+            // exclude a different copy of its title from the next menu.
+            for (i, &uid) in picks.iter().enumerate() {
+                if i > 0 && !next.actions().contains(&Action::Select(uid)) {
+                    return Err("Invalid card selection");
+                }
+                next.selected.push(uid);
+            }
         }
-        if !next.actions().contains(&action) {
+        if !next.actions().contains(action) {
             return Err("Invalid or stale action");
         }
-        next.known_pick = self.announced_pick(&action);
-        let offer = next.resolve_offered(action, batch)?;
-        *self = next;
-        Ok(offer)
+        next.known_pick = self.announced_pick(action);
+        Ok(next)
     }
 
     // Setup resolves in seat order. A Corp installation may suspend before

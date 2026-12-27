@@ -23,6 +23,122 @@ fn next_action(g: &mut Game) {
 }
 
 #[test]
+fn window_of_opportunity_cannot_rez_the_same_copy_reinstalled_by_scatter_field() {
+    let mut g = table();
+    g.corp.credits = 20;
+    let old = install(&mut g, "ice_wall");
+    install(&mut g, "mitra_aman");
+    g.corp.hand[0].id = id("scatter_field").unwrap();
+    let field = g.corp.hand[0].uid;
+    play(&mut g, "window_of_opportunity");
+    g.apply(Action::Runner(crate::runner::Choice::Run("hq".into())))
+        .unwrap();
+    g.apply(Action::Select(old)).unwrap();
+    assert!(!g.piece(old).unwrap().rezzed);
+    assert_eq!(active(&g).unwrap().restore_ice, Some(old));
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    g.apply(Action::Select(field)).unwrap();
+    assert!(g.corp.hand.iter().any(|p| p.uid == old));
+    for mut branch in [restore(&g), g] {
+        branch.apply(Continue).unwrap();
+        let rez = branch
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Rez { uid, .. } if *uid == field))
+            .unwrap();
+        branch.apply(rez).unwrap();
+        pass(&mut branch, Window::Install);
+        branch.apply(Action::Select(old)).unwrap();
+        branch
+            .apply(Action::Install {
+                uid: old,
+                server: Some("rd".into()),
+                cost: 0,
+            })
+            .unwrap();
+        assert_eq!(branch.server("rd").unwrap().ice[0].uid, old);
+        assert!(!branch.piece(old).unwrap().rezzed);
+        // No free rez of the new installation when the last row ends the run.
+        assert!(branch.run.is_none());
+        assert!(branch.prompt.is_none());
+    }
+}
+
+#[test]
+fn bribery_cannot_tax_a_new_installation_or_the_next_unrezzed_ice() {
+    let mut g = table();
+    g.corp.credits = 20;
+    let inner = install(&mut g, "ice_wall");
+    let outer = install(&mut g, "palisade");
+    for uid in [inner, outer] {
+        g.piece_mut(uid).unwrap().rezzed = false;
+    }
+    let pool = g.runner.credits;
+    play(&mut g, "bribery");
+    g.apply(Action::CorpChoice(
+        crate::corp_extra::orders::Choice::Amount(3),
+    ))
+    .unwrap();
+    g.apply(Action::Runner(crate::runner::Choice::Run("hq".into())))
+        .unwrap();
+    pass(&mut g, Window::ApproachIce);
+    let surcharge = |g: &Game, uid| {
+        let p = g.piece(uid).unwrap();
+        g.discounted_rez_cost(p, 0).unwrap() - p.id.card().cost.unwrap()
+    };
+    assert_eq!(surcharge(&g, outer), 3);
+    g.return_to_hand(outer).unwrap();
+    g.settle().unwrap();
+    g.install_corp(outer, "rd".into(), 0).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    assert_eq!(surcharge(&g, outer), 0);
+    pass(&mut g, Window::Movement);
+    pass(&mut g, Window::ApproachIce);
+    assert_eq!(active(&g).unwrap().ice, Some(inner));
+    assert_eq!(surcharge(&g, inner), 0);
+    assert_eq!(g.runner.credits, pool - 3);
+}
+
+#[test]
+fn bravado_counts_the_pass_but_en_passant_requires_the_passed_installation() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    g.piece_mut(ice).unwrap().rezzed = false;
+    play(&mut g, "bravado");
+    g.apply(Action::Runner(crate::runner::Choice::Run("hq".into())))
+        .unwrap();
+    pass(&mut g, Window::Movement);
+    let balance = g.runner.credits;
+    g.return_to_hand(ice).unwrap();
+    assert!(active(&g).unwrap().has_passed_ice(ice));
+    g.install_corp(ice, "rd".into(), 0).unwrap();
+    g.settle().unwrap();
+    assert!(!active(&g).unwrap().has_passed_ice(ice));
+    for repass in [false, true] {
+        let mut branch = restore(&g);
+        if repass {
+            reroute::redirect_outside(&mut branch, "rd").unwrap();
+            branch.settle().unwrap();
+        }
+        pass(&mut branch, Window::Access);
+        branch.apply(Encounter(Choice::Leave)).unwrap();
+        assert!(branch.run.is_none());
+        assert_eq!(branch.runner.credits, balance + if repass { 8 } else { 7 });
+        assert_eq!(branch.runner_state.last_passed.contains(&ice), repass);
+        next_action(&mut branch);
+        play(&mut branch, "en_passant");
+        assert_eq!(branch.actions().contains(&Action::Select(ice)), repass);
+        if repass {
+            branch.apply(Action::Select(ice)).unwrap();
+        }
+        assert_eq!(branch.corp.discard.iter().any(|p| p.uid == ice), repass);
+    }
+}
+
+#[test]
 fn follow_up_run_success_checks_the_actual_destination_on_both_runs() {
     for event in ["mobius", "data_breach"] {
         let mut g = table();
@@ -763,6 +879,66 @@ fn bypass_spends_only_stealth_and_avoids_unbroken_damage() {
     assert_eq!(g.runner.hand.len(), cards);
     assert_eq!(passed_count(&g), 1);
     assert_eq!(active(&g).unwrap().phase, Window::Movement);
+}
+
+#[test]
+fn a_bypass_waits_for_shackleton_even_without_a_journal() {
+    for manual in [true, false] {
+        for cards in [5, 3] {
+            let mut g = table();
+            g.manual_windows = [manual; 2];
+            while g.runner.hand.len() > cards {
+                let card = g.runner.hand.pop().unwrap();
+                g.runner.deck.push(card);
+            }
+            let ice = install(&mut g, "tithe");
+            install(&mut g, "shackleton_grid");
+            let source = install(&mut g, "afterimage");
+            let bank = install(&mut g, "penumbral_toolkit");
+            g.piece_mut(bank).unwrap().credits = 4;
+            g.apply(Action::Run("hq".into())).unwrap();
+            pass(&mut g, Window::Bypass);
+            for record in [false, true] {
+                let mut paid = restore(&g);
+                if record {
+                    paid.begin_recording();
+                }
+                paid.apply(Action::Answer(true)).unwrap();
+                assert_eq!(paid.side, Corp);
+                assert_eq!(
+                    paid.actions(),
+                    [Action::Answer(true), Action::Answer(false)]
+                );
+                assert_eq!(paid.piece(source).unwrap().used, Some(paid.serial));
+                assert_eq!(paid.runner.credits, 12);
+                assert_eq!(paid.piece(bank).unwrap().credits, 2);
+                assert_eq!(passed_count(&paid), 0);
+                assert_eq!(active(&paid).unwrap().phase, Window::Bypass);
+                assert_eq!(active(&paid).unwrap().bypassed, None);
+                for damage in [true, false] {
+                    for mut next in [paid.clone(), restore(&paid)] {
+                        if record {
+                            next.begin_recording();
+                        }
+                        next.apply(Action::Answer(damage)).unwrap();
+                        let lethal = damage && cards < 4;
+                        assert_eq!(next.reason.as_deref(), lethal.then_some("flatline"));
+                        assert_eq!(passed_count(&next), usize::from(!lethal));
+                        assert_eq!(active(&next).unwrap().bypassed, (!lethal).then_some(ice));
+                        assert_eq!(next.piece(bank).unwrap().credits, 2);
+                        assert_eq!(next.runner.credits, 12);
+                        if !lethal {
+                            assert_eq!(
+                                next.runner.hand.len(),
+                                if damage { cards - 4 } else { cards }
+                            );
+                            assert_eq!(active(&next).unwrap().phase, Window::Movement);
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[test]

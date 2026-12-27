@@ -115,14 +115,14 @@ pub(super) fn activate_with(g: &mut Game, source: Uid, pump: bool, terms: Interf
         batch: None,
     });
     if matches!(terms.cost, InterfaceCost::Credits(_)) {
-        let start = g.queue.len();
+        let checkpoint = g.before_cost();
         let amount = g.interface_fee(terms, pump);
         if pay::pay_and_check_stealth(g, source, amount)?
             && let Some(n) = terms.with_stealth
         {
             payment.terms.amount = n;
         }
-        g.queue.insert(start, Task::ResolveInterface(payment));
+        checkpoint.defer(g, Task::ResolveInterface(payment));
         Ok(())
     } else {
         runner::interrupt(g, Pending::InterfaceCost(payment))

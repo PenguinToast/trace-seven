@@ -2,8 +2,8 @@
 //! same ice can be chained to a second activation or a virus-funded break.
 use super::encounter::BreakTerms;
 use crate::{
-    Action, Game, Piece, Uid,
-    run::{self, Choice, Window},
+    Action, Game, Piece, PrintId, Uid,
+    run::{self, Choice, RunOwner, Window},
     runner,
 };
 use serde::Serialize;
@@ -14,6 +14,14 @@ pub struct GripPump {
     pub source: Uid,
     pub amount: i16,
     pub combo: Option<Combo>,
+    // Private identity of the offered activation, including when the same
+    // ice and its printed rows are encountered twice in one run.
+    #[serde(skip)]
+    owner: Option<(RunOwner, u16)>,
+    #[serde(skip)]
+    handle: u64,
+    #[serde(skip)]
+    ability: PrintId,
 }
 
 #[derive(Debug, Serialize)]
@@ -68,12 +76,31 @@ impl Combo {
 }
 
 impl GripPump {
+    fn owner(g: &Game) -> Option<(RunOwner, u16)> {
+        Some((RunOwner::current(g)?, g.run.as_ref()?.active_encounter()))
+    }
+
     pub(super) fn new(g: &Game, p: &Piece, amount: i16) -> Box<Self> {
         Box::new(Self {
             source: p.uid,
             amount,
             combo: Combo::new(g, p, amount),
+            owner: Self::owner(g),
+            handle: p.handle,
+            ability: g.ability_print(p),
         })
+    }
+
+    /// A private payment prompt can hide the encounter window. Bind to
+    /// the installation and encounter independently of the current prompt.
+    pub fn current(&self, g: &Game) -> bool {
+        Self::owner(g) == self.owner
+            && g.rig.iter().any(|p| {
+                p.faceup
+                    && p.uid == self.source
+                    && p.handle == self.handle
+                    && g.ability_print(p) == self.ability
+            })
     }
 
     pub fn accepts(&self, g: &Game, ice: &str, cards: usize, rows: &[usize]) -> bool {
@@ -93,7 +120,7 @@ impl GripPump {
     ) -> Option<GripFollow> {
         let q = self.combo.as_ref()?;
         let run = g.run.as_ref()?;
-        if run.phase != Window::EncounterIce || run.ice != Some(q.ice) {
+        if !self.current(g) || run.phase != Window::EncounterIce || run.ice != Some(q.ice) {
             return None;
         }
         if remaining > 0 {
@@ -136,22 +163,19 @@ impl GripPump {
         }
         Some(step)
     }
-}
 
-impl Game {
-    pub fn grip_payment(&self, source: &str, action: &Action, card: &str) -> bool {
-        let Some(runner::Pending::TrashGrip { source: uid, .. }) = self.runner_pending.as_ref()
-        else {
+    pub fn payment(&self, g: &Game, action: &Action, card: &str) -> bool {
+        let Some(runner::Pending::TrashGrip { source: uid, .. }) = g.runner_pending.as_ref() else {
             return false;
         };
         let Action::Runner(runner::Choice::Pick(selected)) = *action else {
             return false;
         };
-        self.uid(*uid) == source
-            && self
-                .runner
+        *uid == self.source
+            && self.current(g)
+            && g.runner
                 .hand
                 .iter()
-                .any(|p| p.uid == selected && self.handle(p) == card)
+                .any(|p| p.uid == selected && g.handle(p) == card)
     }
 }

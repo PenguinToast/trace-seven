@@ -5,7 +5,7 @@ use super::{
     ManualMatch, Side,
     events::Events,
     language, playback,
-    receipts::{Report, Writer, archives, rule, title},
+    receipts::{ReceiptCause, Report, Writer, archives, rule, title},
 };
 use serde_json::{Value, json};
 use trace7_live::manual::cards::{Removal, TranscriptStyle, definition};
@@ -490,8 +490,9 @@ fn receipt(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction, tail: &[Jou
     // A public surcharge does not authorize disclosure of the agenda
     // under access. Choose the template using the access audience, then
     // independently name only the cards that imposed this price.
-    let source = if access {
-        w.access_cost(entry)
+    let access = access.then(|| w.access_cost(entry));
+    let source = if let Some(access) = access {
+        access.print()
     } else if toll.is_some() {
         None
     } else {
@@ -611,15 +612,15 @@ fn receipt(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction, tail: &[Jou
     if !matches!(t.purpose, Some(PaymentReason::PreventSubroutineEnd { .. })) {
         line = lower(line);
     }
-    if let Some(toll) = toll {
-        line["cause"] = toll.cause;
-    } else if access {
-        line["cause"] = source.map_or_else(
-            || json!({"kind":"hidden"}),
-            |s| json!({"kind":"card","id":s.name()}),
-        );
-    }
-    w.record(entry, line, json!({"kind":"effect","type":"payment"}));
+    let cause = toll
+        .map(|t| t.cause)
+        .or_else(|| access.map(ReceiptCause::Card));
+    w.record_as(
+        entry,
+        line,
+        json!({"kind":"effect","type":"payment"}),
+        cause,
+    );
     w.resource(entry, entry);
 }
 
@@ -678,14 +679,15 @@ fn fact(
     let disclosure = w.disclosure(entry);
     let origin = disclosure.print();
     let other = |card: Source| origin.filter(|_| !disclosure.same(card));
+    let mut cause = None;
     let (r, event) = match &entry.fact {
         Fact::Mulligan(side) => {
-            let mut r = lower(row(
+            let r = lower(row(
                 "other",
                 Some(*side),
                 language::msg(&format!("{} takes a mulligan", seat(*side))),
             ));
-            r["cause"] = rule("setup");
+            cause = Some(ReceiptCause::Rule("setup"));
             (r, json!({"kind":"mulligan","side":side}))
         }
         Fact::KnownHqInstall(print) => {
@@ -751,13 +753,13 @@ fn fact(
             (row("other", Some(Side::Corp), caption), event)
         }
         Fact::BottomDrawPending { side } => {
-            let mut line = row(
+            let line = row(
                 "economy",
                 Some(*side),
                 json!({"key":format!("{} spends {{clicks}}",seat(*side)),
                     "args":{"clicks":{"key":"{n} click","args":{"n":1}}}}),
             );
-            line["cause"] = rule("draw");
+            cause = Some(ReceiptCause::Rule("draw"));
             (line, json!({"kind":"effect","type":"payment"}))
         }
         Fact::SelectedServer { server, focus } => {
@@ -792,9 +794,13 @@ fn fact(
                     json!({"key":"Runner spends {clicks}","args":{"clicks":click_message(amount.unsigned_abs())}}),
                 ];
                 parts.extend(toll.names);
-                let mut line = lower(row("economy", Some(*side), join(parts)));
-                line["cause"] = toll.cause;
-                w.record(entry, line, json!({"kind":"effect","type":"board"}));
+                let line = lower(row("economy", Some(*side), join(parts)));
+                w.record_as(
+                    entry,
+                    line,
+                    json!({"kind":"effect","type":"board"}),
+                    Some(toll.cause),
+                );
                 w.detail(json!({"kind":"clicks","side":side,"amount":amount}));
                 return;
             }
@@ -1075,7 +1081,7 @@ fn fact(
             let mut parts = vec![json!({"key":key,"args":{"n":count}})];
             parts.extend(toll.names);
             let mut line = row("run", Some(Side::Runner), join(parts));
-            line["cause"] = toll.cause;
+            line["cause"] = toll.cause.render(game);
             w.report.caption(line);
             return;
         }
@@ -1228,14 +1234,6 @@ fn fact(
             if let Some(site) = from.origin(owner) {
                 event["from"] = site.into();
             }
-            // Keep the action responsible for the removal on its caption.
-            // The movement itself can link directly to the event it replaced.
-            if *public
-                && *reason == Removal::ReplaceTrash
-                && let Some(cause) = w.parent_cause(entry)
-            {
-                event["cause"] = cause;
-            }
             if *public && let Some(line) = removal_line(*card, *reason) {
                 return w.record(entry, line, event);
             }
@@ -1271,8 +1269,8 @@ fn fact(
         Fact::Discard { side, count } => {
             let message =
                 json!({"key":format!("{} discards {{n}}", seat(*side)),"args":{"n":count}});
-            let mut line = lower(row("other", Some(*side), message));
-            line["cause"] = rule("turn");
+            let line = lower(row("other", Some(*side), message));
+            cause = Some(ReceiptCause::Rule("turn"));
             (line, json!({"kind":"discard","side":side,"count":count}))
         }
         Fact::Sabotage { source, hq, cards } => {
@@ -1742,7 +1740,7 @@ fn fact(
                 w.record(entry, row("other", Some(Side::Corp), message), event);
                 return;
             }
-            let mut line = captions::trash(
+            let line = captions::trash(
                 faceup.then_some(*card),
                 other(*card),
                 (matches!(from, trace7_live::manual::Location::Hand) && *by == Some(side))
@@ -1750,7 +1748,7 @@ fn fact(
             );
             if matches!(entry.origin.cause, Cause::Access { card: source, .. } if source.uid == card.uid)
             {
-                line["cause"] = rule("access-trash");
+                cause = Some(ReceiptCause::Rule("access-trash"));
             }
             (line, event)
         }
@@ -1815,11 +1813,9 @@ fn fact(
             {
                 message = json!({"key":"@join","args":{"0":message,"1":language::msg(lock.effect),"separator":" · "}});
             }
-            let mut line = row(kind, Some(side), message);
-            if verb == "rez" && via.is_none() {
-                line["cause"] = rule("rez");
-            }
-            w.record(entry, line, json!({"kind":"effect","type":"board"}));
+            let line = row(kind, Some(side), message);
+            let cause = (verb == "rez" && via.is_none()).then_some(ReceiptCause::Rule("rez"));
+            w.record_as(entry, line, json!({"kind":"effect","type":"board"}), cause);
             let uid = w.subject_uid(entry, *card);
             w.detail(json!({"kind":verb, "uid":uid}));
             return;
@@ -1862,9 +1858,7 @@ fn fact(
             return;
         }
         Fact::Flipped(card) => {
-            let mut line = row("other", Some(card.print.card().side), title(*card));
-            line["cause"] =
-                json!({"kind":"card","id":card.print,"uid":w.subject_uid(entry, *card)});
+            let line = row("other", Some(card.print.card().side), title(*card));
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
             w.detail(json!({"kind":"flip","uid":w.subject_uid(entry, *card)}));
             return;
@@ -1872,9 +1866,7 @@ fn fact(
         Fact::IdentityFace { identity, face } => {
             let id = identity.print;
             let message = json!({"key":"@join","args":{"0":{"key":"Identity"},"1":identity_title(id, *face),"separator":" · "}});
-            let mut line = row("other", None, message);
-            line["cause"] =
-                json!({"kind":"card","id":id,"uid":w.subject_uid(entry, *identity),"face":face});
+            let line = row("other", None, message);
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
             w.detail(json!({"kind":"flip","uid":w.subject_uid(entry, *identity)}));
             return;
@@ -1947,7 +1939,7 @@ fn fact(
                 } if visible => {
                     let grant = grant.and_then(|origin| w.play_grant(origin));
                     let message = json!({"key":format!("{} plays {{card}}",seat(side)),"args":{"card":title(*card)}});
-                    let mut line = lower(row(
+                    let line = lower(row(
                         "other",
                         Some(side),
                         attributed(message, grant.as_ref().map(|(print, _, _)| *print)),
@@ -1955,11 +1947,11 @@ fn fact(
                     if *click_cost > 0 {
                         event["clickCost"] = (*click_cost).into();
                     }
-                    if let Some((_, cause, action)) = grant {
-                        line["cause"] = cause;
+                    if let Some((_, grant, action)) = grant {
+                        cause = Some(grant);
                         event["grantedBy"] = action;
                     } else if entry.origin.cause == Cause::Play(*card) {
-                        line["cause"] = rule("play");
+                        cause = Some(ReceiptCause::Rule("play"));
                     }
                     line
                 }
@@ -2123,7 +2115,7 @@ fn fact(
             (row("ice", Some(Side::Corp), message), event)
         }
     };
-    w.record(entry, r, event);
+    w.record_as(entry, r, event, cause);
 }
 
 /// A debit and the public result it buys share one receipt. Use a
@@ -2200,12 +2192,20 @@ fn counter(
     // play before the next decision. Captions separately authorize names.
     let slot = w.subject_uid(entry, card);
     if !initial {
-        let line = if slot.is_some() {
-            captions::counter(w, game, entry, label)
+        let (line, cause) = if slot.is_none() {
+            (masked(w), None)
+        } else if kind == CounterKind::Advancement
+            && delta == 1
+            && entry.origin.cause == Cause::Rule(trace7_live::manual::Rule::Action)
+        {
+            (
+                captions::advance(w, game, entry, card),
+                Some(ReceiptCause::Rule("advance")),
+            )
         } else {
-            masked(w)
+            (captions::counter(w, entry, label), None)
         };
-        w.record(entry, line, json!({"kind":"effect","type":"board"}));
+        w.record_as(entry, line, json!({"kind":"effect","type":"board"}), cause);
     }
     if matches!(kind, CounterKind::Credits) {
         w.resource(entry, entry);

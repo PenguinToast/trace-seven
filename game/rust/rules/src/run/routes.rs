@@ -583,6 +583,25 @@ pub(super) fn pass_bypassed(g: &mut Game, uid: Uid) -> Result<()> {
     complete_bypass(g, uid, None)
 }
 
+fn finish_bypass_cost(
+    g: &mut Game,
+    checkpoint: crate::pay::Checkpoint,
+    ice: Uid,
+    encounter: u16,
+    payment: Option<super::BypassCharge>,
+) -> Result<()> {
+    checkpoint.finish(
+        g,
+        payment,
+        |payment, g| resolve_paid_bypass(g, ice, encounter, payment),
+        |payment| crate::effects::Task::ResolveBypass {
+            ice,
+            encounter,
+            payment,
+        },
+    )
+}
+
 /// Spending from a hosted account can open a reaction window. The paid
 /// bypass belongs to the captured encounter, even if that window uses the
 /// same ice as a different target.
@@ -590,14 +609,17 @@ pub(crate) fn resolve_paid_bypass(
     g: &mut Game,
     ice: Uid,
     encounter: u16,
-    payment: super::BypassCharge,
+    payment: Option<super::BypassCharge>,
 ) -> Result<()> {
     if !g.run.as_ref().is_some_and(|r| {
         r.phase == Window::Bypass && r.ice == Some(ice) && r.active_encounter() == encounter
     }) {
         return Ok(());
     }
-    complete_bypass(g, ice, Some(payment))
+    if !can_bypass(g, ice) {
+        return next_bypass(g);
+    }
+    complete_bypass(g, ice, payment)
 }
 
 fn complete_bypass(g: &mut Game, uid: Uid, payment: Option<super::BypassCharge>) -> Result<()> {
@@ -727,6 +749,8 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             let uid = r.ice.ok_or("Missing encountered ice")?;
             let source = r.focus.ok_or("Missing bypass source")?;
             let payment = r.bypass_payment(g, mode).ok_or("Bypass cost unavailable")?;
+            let encounter = r.active_encounter();
+            let checkpoint = g.before_cost();
             if payment.power > 0 {
                 g.spend_power(source, payment.power)?;
             }
@@ -743,10 +767,15 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 let card = g.detach(source)?;
                 g.runner.removed.push(card);
             }
-            complete_bypass(
+            if payment.power == 0 {
+                return complete_bypass(g, uid, None);
+            }
+            finish_bypass_cost(
                 g,
+                checkpoint,
                 uid,
-                (payment.power > 0).then_some(super::BypassCharge::Power(payment.power)),
+                encounter,
+                Some(super::BypassCharge::Power(payment.power)),
             )
         }
         (Window::Bypass, Action::Answer(yes)) => {
@@ -755,7 +784,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 let source = r.focus.ok_or("Missing bypass source")?;
                 let rule = r.bypass(g).ok_or("Invalid bypass")?;
                 let mut payment = None;
-                let depth = g.queue.len();
+                let checkpoint = g.before_cost();
                 let encounter = r.active_encounter();
                 match rule.cost {
                     BypassCost::PerSubroutine(unit) => {
@@ -776,20 +805,13 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 if rule.once {
                     g.piece_mut(source).ok_or("Missing bypass source")?.used = Some(g.serial);
                 }
-                if let Some(payment) = payment
-                    && g.queue.len() > depth
-                {
-                    g.queue.insert(
-                        depth,
-                        crate::effects::Task::ResolveBypass {
-                            ice: uid,
-                            encounter,
-                            payment,
-                        },
-                    );
-                    return Ok(());
+                if matches!(rule.cost, BypassCost::Trash | BypassCost::TrashOnUse) {
+                    // Roll out the reader for an unlinked bypass before
+                    // saving one across a trash replacement in live play.
+                    complete_bypass(g, uid, None)
+                } else {
+                    finish_bypass_cost(g, checkpoint, uid, encounter, payment)
                 }
-                complete_bypass(g, uid, payment)
             } else {
                 next_bypass(g)
             }

@@ -22,6 +22,26 @@ cases separate excludes combinations like an event with a rez target.
 Once spent, the queue owns any remaining effect. A receipt describes the
 payment that occurred, even if the next effect becomes impossible.
 
+### Who owns the next step
+
+A [payment checkpoint](rules/src/pay.rs) marks the caller on the
+existing effect stack before a debit. A credit can start a reaction.
+Trashing a card can leave its destination unresolved even when the stack
+has the same depth. Once both have settled, continue with the paid value.
+If either is outstanding, put that value in its family’s existing task
+above the caller and below the reactions. A trace can resume with the
+next bid, a psi game with the reveal, and an install with placement.
+None needs the original command or a second debit.
+
+For example, spending hosted credits on a bypass can trigger Shackleton.
+Resolve the damage choice before bypassing, even in a simulation with
+no activity journal. The bypass still needs its original ice and encounter.
+The optional payment link identifies an actual recorded charge. Treating
+that link as a condition for waiting skipped the reaction in simulations.
+Keep multi-part costs together. A Runner ability can capture a hosted
+amount before sacrificing the source, and a steal can owe both clicks
+and credits. Their queued effects have different rules for ordering.
+
 ## Inventory and completion checks
 
 For each row, check the offer and the resulting game independently. Exercise
@@ -63,9 +83,9 @@ question, payment history and both seat views after saving and reopening.
 | Input | Boundary and check |
 | --- | --- |
 | Row first, ability first, combined boost or full break | [Break plans](../engine/breakPlan.ts) select instances. [Manual play](live/src/manual.rs) submits the plan. Each boost or break pays separately. Validate grip copies, counters and any copied fee before their respective debits. A paid activation consumes only its current intent. `ConfirmBreak` retains announced rows. |
-| Grouped picks and trigger order | [Draft picks](../ui/cards/pickDraft.ts) can batch only the [remaining simultaneous picks](rules/src/effects/picks.rs). Storage and recurring trash that resolve one at a time require fresh choices. [Scheduled triggers](rules/src/triggers/schedule.rs) recheck the occurrence before continuing an order. |
+| Grouped picks and trigger order | [Draft picks](../ui/cards/pickDraft.ts) can batch only the [remaining simultaneous picks](rules/src/effects/picks.rs). Each prefix must leave the next copy legal in the ordinary menu. A second copy of the same title can become illegal even though both copies were initially offered. Storage and recurring trash that resolve one at a time require fresh choices. [Scheduled triggers](rules/src/triggers/schedule.rs) recheck the occurrence before continuing an order. |
 | Pass, early answer, Smart and prepared action | [Prepared actions](server/src/native/matches/timing/preparation.rs) depend on the same private opportunity. A pass cannot answer a later question. [Start answers](rules/src/start.rs) enter the ordinary payment path only when both seats have passed. Smart remembers a permitted decline within its own plan and for the same seat, source and event. |
-| Play at a destination or start a run | [Bound targets](rules/src/terms/target.rs) follow the same source into the immediate matching choice. Stop for funding, tolls or a different question. Recheck the actual run before following a shortcut. |
+| Play at a destination or start a run | [Bound targets](rules/src/terms/target.rs) follow the same source into the immediate matching choice. Stop for funding, tolls or a different question. Live and scripted choices use the same follow-up. Bind Archives sequences to the run visit. A grip pump also needs its original encounter, breaker installation and ability, even on a second encounter with the same ice. |
 | Install and replace | [Placement](rules/src/terms/click.rs) preserves the original signed selection. Show the executable charge, including a waiver, and leave an undecided split open. [Historical imports](live/src/manual/import/single.rs) recognize the original selection or the corrected charge. Check the final receipt against the actual spend. |
 | Access, rez and steal | Check each [Archives step](server/src/native/matches/plan/archives.rs) against the current pile, question and balance. Keep a waiver distinct from an optional cost. A rez answer cannot skip an additional cost or disclose a hidden refusal. |
 | Automatic and manual funding | Apply each requested source to the next ordinary decision. Reject a stale sequence atomically. A pending split keeps its owner across intervening effects. [Playback](server/src/native/matches/playback/detail.rs) uses the recorded outcome and the viewer's disclosure. |
@@ -85,3 +105,10 @@ Playback reads the recorded result without asking for new authorization.
 The [native board check](../CHECKS.md#native-board-check) verifies both
 seats, observers, linked receipts, cold watch and rendering. Keep the
 audience captured at payment even if the card becomes public later.
+
+The [receipt disclosure](server/src/native/matches/receipts/disclosure.rs)
+for a viewer can hide the source, name a print, or identify one copy.
+Only the last case can attach an activation to its handle. A public
+caption can name a trashed card without disclosing a hand slot. A play
+can pay for another card without granting the latter a link to the
+original play. Project every part of a split debit under the same rule.

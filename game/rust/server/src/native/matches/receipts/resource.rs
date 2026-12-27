@@ -134,7 +134,7 @@ impl Writer<'_> {
 
     fn pending_payment(&self, row: &mut Value, entry: &JournalEntry, source: Disclosure<'_>) {
         row["cause"] = match entry.origin.cause {
-            Cause::Rule(r) if source.print().is_none() => self.rule_cause(entry, r),
+            Cause::Rule(r) if source.print().is_none() => self.rule_cause(entry, r).render(self.g),
             _ => source.linked_cause(self.g),
         };
         if let Some(action) = source.action(self.g) {

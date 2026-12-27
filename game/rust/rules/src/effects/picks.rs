@@ -113,9 +113,9 @@ impl Game {
         }
     }
 
-    /// Check every choice before the first mutation. A short batch is a
-    /// commitment to stop, so the ordinary Decline action must be legal.
-    pub fn apply_picks(&mut self, mut picks: Vec<Uid>) -> Result<Vec<Action>> {
+    /// The last reply commits the whole group. A short list explicitly
+    /// stops after its prefix, if that ordinary answer is then available.
+    fn pick_plan(&self, mut picks: Vec<Uid>) -> Result<(Action, crate::turns::Batch)> {
         const INVALID: &str = "Invalid card selection";
         let remaining = self.picks_remaining().ok_or(INVALID)?;
         if picks.is_empty() || picks.len() > remaining {
@@ -127,14 +127,24 @@ impl Game {
                 return Err(INVALID);
             }
         }
-        // Only the last answer advances the game. Never replay the rest
-        // of a submitted list into a new prompt opened by the outcome.
         let commit = if picks.len() == remaining {
             Action::Select(picks.pop().ok_or(INVALID)?)
         } else {
             Action::Answer(false)
         };
-        self.perform(commit, crate::turns::Batch::Picks(picks))
+        Ok((commit, crate::turns::Batch::Picks(picks)))
+    }
+
+    /// A script can still identify every card after the required count
+    /// changes. Check the final reply before consuming its script entry.
+    pub fn check_picks(&self, picks: &[Uid]) -> Result<()> {
+        let (commit, batch) = self.pick_plan(picks.to_vec())?;
+        self.candidate(&commit, &batch).map(drop)
+    }
+
+    pub fn apply_picks(&mut self, picks: Vec<Uid>) -> Result<Vec<Action>> {
+        let (commit, batch) = self.pick_plan(picks)?;
+        self.perform(commit, batch)
     }
 
     pub(super) fn select_rez_ice(
@@ -489,6 +499,7 @@ mod tests {
         decline.apply(Action::Answer(false)).unwrap();
         assert!(!decline.piece(a).unwrap().rezzed);
         let mut short = g.clone();
+        short.check_picks(&[c]).unwrap();
         short.apply_picks(vec![c]).unwrap();
         assert!(short.piece(c).unwrap().rezzed);
         assert!(!short.piece(a).unwrap().rezzed);
@@ -546,9 +557,11 @@ mod tests {
         let b = g.corp.deck[1].uid;
         let random = g.random_index;
         let generation = g.generation;
+        assert!(g.check_picks(&[b]).is_err());
         assert!(g.apply_picks(vec![b]).is_err());
         assert_eq!(g.generation, generation);
         assert_eq!(g.random_index, random);
+        g.check_picks(&[b, a]).unwrap();
         g.apply_picks(vec![b, a]).unwrap();
         assert!(g.corp.hand.iter().any(|p| p.uid == a));
         assert!(g.corp.hand.iter().any(|p| p.uid == b));

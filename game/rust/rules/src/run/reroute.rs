@@ -221,6 +221,10 @@ pub(crate) fn intercept(g: &mut Game, uid: Uid) -> Result<()> {
     }) else {
         return Ok(());
     };
+    if let Some(run) = &mut g.run {
+        run.ice_removed_at(&g.servers[s].id, i);
+        run.ice_inserted_at(&server, 0);
+    }
     let piece = g.servers[s].ice.remove(i);
     g.server_mut(&server)
         .ok_or("Missing destination")?
@@ -249,7 +253,7 @@ pub(crate) fn move_ice(g: &mut Game, source: Uid, server: &str, trash: bool) -> 
     if !trash && g.servers[from].id == server && index + 1 == g.servers[from].ice.len() {
         return Ok(());
     }
-    if trash && let Some(run) = &mut g.run {
+    if let Some(run) = &mut g.run {
         run.ice_removed_at(&g.servers[from].id, index);
     }
     let p = g.servers[from].ice.remove(index);
@@ -258,14 +262,14 @@ pub(crate) fn move_ice(g: &mut Game, source: Uid, server: &str, trash: bool) -> 
     let destination = g.server_mut(server).ok_or("Missing destination")?;
     destination.ice.push(p);
     let outside = destination.ice.len();
-    if let Some(r) = &mut g.run
-        && r.ice == Some(source)
-        && r.forced.is_empty()
-    {
-        // Unlike a redirection this still consumes a movement step, even
-        // after the outermost ice has trashed itself.
-        r.server = server.to_owned();
-        r.position = outside;
+    if let Some(run) = &mut g.run {
+        run.including_suspended(|r| {
+            if r.traversal().1 == Some(source) {
+                // This still consumes a step even if the moved ice trashes itself.
+                r.server = server.to_owned();
+                r.position = outside;
+            }
+        });
     }
     g.record_occurrence(crate::Occurrence::IceMoved {
         card,

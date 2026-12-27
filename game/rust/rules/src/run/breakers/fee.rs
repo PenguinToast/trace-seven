@@ -40,7 +40,7 @@ impl BreakFee {
     ) -> Result<()> {
         let after = PaidInteraction::selection(g, count, exact)?;
         let cost = g.run_breaker_tax();
-        let depth = g.queue.len();
+        let checkpoint = g.before_cost();
         if cost == total {
             pay_break(g, uid, total)?;
         } else if cost == 0 || g.funding.as_ref().is_some_and(|p| p.cost == total) {
@@ -56,8 +56,8 @@ impl BreakFee {
             };
             let base = Self::base(total, cost).ok_or("Invalid break price")?;
             crate::pay::ability_pay(g, uid, base)?;
-            g.queue.insert(
-                depth,
+            checkpoint.defer(
+                g,
                 crate::effects::Task::PaidActivation(Box::new(PaidActivation {
                     source: uid,
                     effect: PaidEffect::BreakFee(Box::new(fee)),
@@ -66,7 +66,7 @@ impl BreakFee {
             );
             return Ok(());
         }
-        after.finish(g, depth, uid)
+        after.finish(g, checkpoint, uid)
     }
 
     pub(crate) fn valid(&self, g: &Game, batch: Option<&crate::run::Batch>) -> bool {
@@ -99,8 +99,8 @@ impl BreakFee {
     }
 
     pub(crate) fn pay(&self, g: &mut Game) -> Result<()> {
-        let depth = g.queue.len();
+        let checkpoint = g.before_cost();
         pay_break(g, self.source.uid, self.cost)?;
-        self.after.finish(g, depth, self.source.uid)
+        self.after.finish(g, checkpoint, self.source.uid)
     }
 }

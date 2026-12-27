@@ -13,7 +13,7 @@ use trace7_live::manual::{EventId, Receipt};
 pub(super) mod archives;
 mod bank;
 mod disclosure;
-pub(super) use disclosure::{Disclosure, HandleGrant};
+pub(super) use disclosure::{Disclosure, HandleGrant, ReceiptCause};
 mod outcome;
 mod resource;
 pub(super) mod stats;
@@ -256,7 +256,7 @@ pub(super) struct Writer<'a> {
     current: Option<Emission<'a>>,
     /// A visible payment can have an undisclosed cause. Its own debits
     /// may cite that payment, but it cannot authorize a later invocation.
-    concealed: Vec<Link>,
+    concealed: Vec<Emission<'a>>,
     claimed_click: bool,
 }
 
@@ -306,12 +306,12 @@ impl<'a> Writer<'a> {
 
     /// An interrupted replacement can resolve in a later frame. A card
     /// becoming public now never discloses an earlier private event.
-    pub(super) fn parent_cause(&self, entry: &JournalEntry) -> Option<Value> {
+    fn parent_link(&self, entry: &JournalEntry) -> Option<Link> {
         self.report
             .links
             .active
             .get(&Receipt::Event(entry.parent?))
-            .map(|parent| parent.cause(self.g))
+            .copied()
     }
 
     pub(super) fn public_swap(&self, previous: Source) -> bool {
@@ -354,12 +354,22 @@ impl<'a> Writer<'a> {
     }
 
     pub(super) fn record(&mut self, entry: &JournalEntry, row: Value, event: Value) {
-        self.append(entry.id, Some(entry), Some(row), event);
+        self.record_as(entry, row, event, None);
+    }
+
+    pub(super) fn record_as(
+        &mut self,
+        entry: &JournalEntry,
+        row: Value,
+        event: Value,
+        cause: Option<ReceiptCause<'a>>,
+    ) {
+        self.append(entry.id, Some(entry), Some(row), event, cause);
     }
 
     /// A board movement advances the event cursor without consuming a caption.
     pub(super) fn silent(&mut self, entry: &JournalEntry, event: Value) {
-        self.append(entry.id, Some(entry), None, event);
+        self.append(entry.id, Some(entry), None, event, None);
     }
 
     /// A peek discloses only the count, without the private action or log.
@@ -369,6 +379,7 @@ impl<'a> Writer<'a> {
             None,
             None,
             json!({"kind":"peek","side":side,"deck":deck,"count":count,"cause":rule("look")}),
+            None,
         );
     }
 
@@ -395,9 +406,9 @@ impl<'a> Writer<'a> {
             }
             if source.uid().is_some()
                 && matches!(entry.fact, Occurrence::RunSuccessSuppressed(_))
-                && let Some(parent) = self.parent_cause(entry)
+                && let Some(parent) = self.parent_link(entry)
             {
-                row["cause"] = parent;
+                row["cause"] = parent.cause(self.g);
             }
             if let Some(play) = source.play_anchor()
                 && matches!(entry.fact, Occurrence::PlayRepeats(_))
@@ -452,8 +463,8 @@ impl<'a> Writer<'a> {
         true
     }
 
-    fn rule_cause(&self, entry: &JournalEntry, r: Rule) -> Value {
-        rule(match r {
+    fn rule_cause(&self, entry: &JournalEntry, r: Rule) -> ReceiptCause<'a> {
+        ReceiptCause::Rule(match r {
             Rule::Action => match entry.fact {
                 Occurrence::Installed { .. } => "install",
                 Occurrence::Draw { .. } => "draw",
@@ -478,6 +489,7 @@ impl<'a> Writer<'a> {
         entry: Option<&JournalEntry>,
         row: Option<Value>,
         mut event: Value,
+        mut explicit: Option<ReceiptCause<'a>>,
     ) {
         let caption = row.is_some();
         let mut row = row.unwrap_or_default();
@@ -486,8 +498,13 @@ impl<'a> Writer<'a> {
             at: self.report.start + self.report.rows.len() as u64 + u64::from(caption),
             ordinal: self.report.count + self.report.events.len() as u64 + 1,
         };
-        let mut activation = None;
+        let mut issued = Emission {
+            entry: id,
+            link,
+            activation: None,
+        };
         if let Some(entry) = entry {
+            let parent = self.parent_link(entry);
             if matches!(
                 entry.fact,
                 Occurrence::ToHand {
@@ -496,9 +513,7 @@ impl<'a> Writer<'a> {
                         | trace7_live::manual::Location::Resolving,
                     ..
                 }
-            ) && let Some(previous) = entry
-                .parent
-                .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
+            ) && let Some(previous) = parent
             {
                 event["revealAt"] = previous.at.into();
                 event["revealEvent"] = previous.reference(self.g);
@@ -507,13 +522,11 @@ impl<'a> Writer<'a> {
                 && let Occurrence::Trash {
                     card, ref from, by, ..
                 } = entry.fact
-                && let Some(parent) = entry
-                    .parent
-                    .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
+                && let Some(parent) = parent
             {
                 // An attachment lost with its host follows that host's
                 // trash, without being an additional result of the payment.
-                row["cause"] = parent.cause(self.g);
+                explicit = Some(ReceiptCause::Event(parent));
                 let role = if card.uid == target.uid {
                     Some("result")
                 } else if by == Some(Side::Corp)
@@ -536,82 +549,59 @@ impl<'a> Writer<'a> {
                 self.report.links.titles.insert(invocation);
             }
             let source = self.disclosure(entry);
-            let cause = match entry.origin.cause {
-                Cause::Rule(r) => self.rule_cause(entry, r),
-                _ => {
-                    activation = source.activation();
-                    source.caption_cause()
-                }
-            };
             // A condition is attached by its own play, but the visible
             // movement belongs to its host. A host's own activation (e.g.
             // storing a card for later) keeps its action and invocation.
-            if let Some(host) = self.host_cause(entry) {
-                row["cause"] = host;
-                activation = None;
-            }
-            let explicit = !row["cause"].is_null() || !event["cause"].is_null();
-            if row["cause"].is_null() {
-                row["cause"] = cause;
-            }
-            if event["cause"].is_null() {
-                event["cause"] = row["cause"].clone();
-            }
+            let activation = if let Some(host) = self.host_cause(entry) {
+                explicit = Some(host);
+                None
+            } else {
+                source.activation()
+            };
+            // A replacement movement can cite the event it replaced.
+            // Its caption still names the action responsible for removal.
+            let mut movement = match entry.fact {
+                Occurrence::Removed {
+                    public: true,
+                    reason: trace7_live::manual::cards::Removal::ReplaceTrash,
+                    ..
+                } => parent,
+                _ => None,
+            };
+            let explicit = explicit.or_else(|| self.flip_cause(entry));
+            let inherited = explicit.is_none() && movement.is_none();
+            let mut cause = explicit.unwrap_or_else(|| match entry.origin.cause {
+                Cause::Rule(r) => self.rule_cause(entry, r),
+                _ => source.caption_cause(),
+            });
             if let Some(active) = activation {
-                if let Cause::Subroutine(_) = entry.origin.cause {
-                    if matches!(entry.fact, Occurrence::Fired { .. }) {
-                        self.report
-                            .links
-                            .active
-                            .insert(Receipt::Invocation(invocation), link);
-                    } else if let Some(parent) = self
-                        .report
+                if active.announces(entry) {
+                    self.report
                         .links
                         .active
-                        .get(&Receipt::Invocation(invocation))
-                    {
-                        // The intervening question or earlier effect does
-                        // not take ownership of the rest of the instruction.
-                        row["cause"] = parent.cause(self.g);
-                        event["cause"] = parent.cause(self.g);
-                    }
-                } else if let Cause::Play(source) = entry.origin.cause {
-                    if let Some(previous) = self
-                        .report
-                        .links
-                        .active
-                        .get(&Receipt::Invocation(invocation))
-                    {
-                        // A flip is still the front's instruction, but the
-                        // reverse was never played. Only the action carries
-                        // that original invocation across the change of face.
-                        if !matches!(entry.fact, Occurrence::Flipped(card) if card != source) {
-                            active.link_play(&mut row["cause"], *previous, self.g);
-                            active.link_play(&mut event["cause"], *previous, self.g);
-                        }
-                        if !caption && let Occurrence::Resolved { by, .. } = entry.fact {
-                            let immediate = previous.ordinal > self.report.count;
-                            let owner = if immediate {
-                                previous
-                            } else {
-                                by.and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
-                                    .unwrap_or(previous)
-                            };
-                            event["ownerEvent"] = owner.reference(self.g);
-                            if !immediate {
-                                event["owner"] = owner.at.into();
-                            }
-                        }
-                    } else if matches!(entry.fact, Occurrence::Played { card, .. } if card == source)
-                    {
-                        self.report
-                            .links
-                            .active
-                            .insert(Receipt::Invocation(invocation), link);
+                        .insert(Receipt::Invocation(invocation), link);
+                } else if let Some(firing) = active.firing() {
+                    // An intervening decision cannot take ownership of
+                    // the rest of the subroutine, including a replacement.
+                    cause = ReceiptCause::Event(firing);
+                    movement = None;
+                } else if !caption
+                    && let Occurrence::Resolved { by, .. } = entry.fact
+                    && let Some(play) = source.play_anchor()
+                {
+                    let immediate = play.ordinal > self.report.count;
+                    let owner = if immediate {
+                        play
+                    } else {
+                        by.and_then(|id| self.report.links.active.get(&Receipt::Event(id)).copied())
+                            .unwrap_or(play)
+                    };
+                    event["ownerEvent"] = owner.reference(self.g);
+                    if !immediate {
+                        event["owner"] = owner.at.into();
                     }
                 }
-            } else if !explicit
-                && row["cause"]["kind"] == "rule"
+            } else if inherited
                 && matches!(
                     entry.origin.cause,
                     Cause::Rule(Rule::Action | Rule::Install)
@@ -620,24 +610,9 @@ impl<'a> Writer<'a> {
                     entry.fact,
                     Occurrence::Installed { .. } | Occurrence::Draw { .. }
                 )
-                && let Some(parent) = entry
-                    .parent
-                    .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
+                && let Some(parent) = parent
             {
-                row["cause"] = parent.cause(self.g);
-                event["cause"] = parent.cause(self.g);
-            }
-            // A multi-mode ability may return its own public source and
-            // ask another question. Keep the originally announced board
-            // handle, never the rotated secret hand handle, until it ends.
-            if let Cause::Card(source) = entry.origin.cause
-                && matches!(entry.fact,Occurrence::Returned{card,public:true,reported:true,..} if card==source)
-                && self.disclosure(entry).identifies(source)
-            {
-                self.report
-                    .links
-                    .active
-                    .insert(Receipt::Invocation(invocation), link);
+                cause = ReceiptCause::Event(parent);
             }
             // Outcomes identify this particular start even for a card run.
             // An access keeps the public card action when one was present.
@@ -656,31 +631,30 @@ impl<'a> Writer<'a> {
                 || basic_access
                 || Self::reward_draw(entry)
                 || matches!(entry.fact, Occurrence::Boost { .. }))
-                && let Some(parent) = entry
-                    .parent
-                    .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
+                && let Some(parent) = parent
             {
-                row["cause"] = parent.cause(self.g);
-                event["cause"] = parent.cause(self.g);
+                cause = ReceiptCause::Event(parent);
             }
             // A hidden access price can still belong to a public play.
-            // Abilities and subroutines need a disclosed cause on both
-            // the caption and the event, including any override above.
-            if let Some(active) = activation {
+            // No other activation may expose the concealed source.
+            let concealed = cause.concealed();
+            issued.activation = activation.filter(|a| !concealed || a.is_play());
+            let rendered = cause.for_action(self.g, issued.activation);
+            if caption {
+                row["cause"] = rendered.clone();
+            }
+            event["cause"] = movement.map_or(rendered, |parent| parent.cause(self.g));
+            if let Some(active) = issued.activation {
                 let action = active.render(self.g);
-                if action["kind"] != "play"
-                    && (row["cause"]["kind"] == "hidden" || event["cause"]["kind"] == "hidden")
-                {
-                    activation = None;
-                } else {
+                if caption {
                     row["action"] = action.clone();
-                    event["action"] = action;
                 }
+                event["action"] = action;
             }
             // The damage event itself is public even if its source is
             // concealed. Its ordinal can explain a lost hand-size point
             // without identifying the originating card or invocation.
-            if row["cause"]["kind"] != "hidden"
+            if !concealed
                 || matches!(entry.fact, Occurrence::Damage { .. })
                 || self
                     .g
@@ -693,18 +667,12 @@ impl<'a> Writer<'a> {
                     .active
                     .insert(Receipt::Event(entry.id), link);
             } else {
-                self.concealed.push(link);
+                self.concealed.push(issued);
             }
-        } else if !row["cause"].is_null() {
-            event["cause"] = row["cause"].clone();
         }
         event["eventId"] = link.reference(self.g);
         event["at"] = link.at.into();
-        self.current = Some(Emission {
-            entry: id,
-            link,
-            activation,
-        });
+        self.current = Some(issued);
         if caption {
             self.report.caption(row);
         } else {
@@ -919,14 +887,22 @@ impl<'a> Writer<'a> {
         self.report.resources.len()
     }
 
+    /// A later account must inherit even the absence of an action.
+    /// Rechecking the origin alone would miss a private purchase.
+    fn emission(&self, id: EventId) -> Option<Emission<'a>> {
+        self.current
+            .iter()
+            .chain(&self.concealed)
+            .find(|issued| issued.entry == id)
+            .copied()
+    }
+
     /// Some entries alias an earlier event (a load belongs to its install,
     /// for example). Hidden events are never copied into the durable links.
     fn resource_owner(&self, id: EventId) -> Option<Link> {
-        self.current
-            .filter(|current| current.entry == id)
-            .map(|current| current.link)
+        self.emission(id)
+            .map(|issued| issued.link)
             .or_else(|| self.report.links.active.get(&Receipt::Event(id)).copied())
-            .or_else(|| self.concealed.iter().find(|link| link.id == id).copied())
     }
 
     pub(super) fn pending_play_charge(&self, entry: &JournalEntry) -> bool {

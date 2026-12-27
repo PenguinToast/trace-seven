@@ -220,6 +220,14 @@ still applies across windows. `plan/queued.rs`, `plan/respond.rs` and
 builds browser rows alongside its typed options. It checks the submitted
 key against those options and resolves the play against the live menu.
 
+A group signs a proposed sequence of physical copies. Fold the prefix
+through the ordinary selection rules before committing the last pick
+or the explicit stop. [Validation](rules/src/turns.rs) uses the same
+candidate for scripts and live moves. Rejecting a bad middle choice
+leaves the original position and the script entry intact. Do not stage
+an effect that moves a card or gives another player a decision after
+each pick.
+
 ## Portable puzzles
 
 In `matches/puzzles/solution/`, `author.rs` reconstructs the supplied position
@@ -261,6 +269,13 @@ reads the older recording's board and audience data.
 
 ## Regression checks
 
+- The [recovery branches](live/tests/recovery/branches.rs) exercise
+  recorded and unrecorded decisions under manual and Smart policies.
+  Compare the menu, signed terms, run, material and both seats after
+  ordinary and grouped picks. The completed subroutine log belongs to
+  the journal. Check it with the full recorded activity and saved state
+  on reopen. Keep independent expected charges, target and parent
+  assertions even when all paths agree.
 - [checkEngineDeps.mjs](checkEngineDeps.mjs) rejects runtime `serde_json`
   paths through the rules crate in standalone and server dependency graphs.
   Server wire adapters remain outside that check.

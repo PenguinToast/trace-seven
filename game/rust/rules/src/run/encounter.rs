@@ -507,7 +507,7 @@ impl Run {
     /// The replacement still holds the approached position but was never
     /// encountered. Keep priority open without identifying it as a target.
     pub fn replacement_in_place<'g>(&self, g: &'g Game) -> Option<&'g crate::Piece> {
-        let replacement = self.replacement_ice?;
+        let replacement = self.active_replacement()?;
         let piece = g
             .server(&self.server)?
             .ice
@@ -518,17 +518,15 @@ impl Run {
 
 pub(super) fn leave(g: &mut Game) -> Result<()> {
     let r = active(g)?;
-    let (uid, rezzed) = if let Some(replacement) = r.replacement_ice {
-        let present = r.replacement_in_place(g).map(|p| p.rezzed);
+    let passing = if let Some(replacement) = r.active_replacement() {
+        let present = r.replacement_in_place(g).map(|_| replacement.uid);
         let r = current(g)?;
         r.replacement_ice = None;
-        r.ice = present.map(|_| replacement.uid);
-        (replacement.uid, present)
+        r.ice = present;
+        present
     } else {
-        let uid = r.ice.ok_or("Missing encountered ice")?;
-        (uid, g.installed().find(|p| p.uid == uid).map(|p| p.rezzed))
+        r.ice.filter(|&uid| g.installed().any(|p| p.uid == uid))
     };
-    let installed = rezzed.is_some();
     let r = current(g)?;
     let mut boosts = std::mem::take(&mut r.boosts);
     boosts.retain(|&(uid, n)| {
@@ -551,8 +549,8 @@ pub(super) fn leave(g: &mut Game) -> Result<()> {
         return super::forced::resume(g);
     }
 
-    r.movement(installed.then_some(uid));
-    if installed {
+    r.movement(passing);
+    if let Some(uid) = passing {
         passed(g, uid)?;
     }
     Ok(())
@@ -593,20 +591,17 @@ pub(crate) fn rank_subroutine(g: &mut Game, index: usize) -> Result<()> {
 }
 
 pub(super) fn fire(g: &mut Game) -> Result<()> {
-    // A removed encounter copy no longer has a face to look up. Keep
-    // its encounter ID until this window closes, without firing its rows.
-    let uid = active(g)?.ice.ok_or("Missing ice")?;
-    // A replacement can trash the ice whose subroutine is resolving.
-    // Temporary ice has an encounter but never enters an installed zone.
-    let rezzed = g
-        .installed()
-        .chain(active(g)?.temporary_ice())
-        .find(|p| p.uid == uid)
-        .map(|p| p.rezzed);
     let r = active(g)?;
+    // The encounter can outlive the installation. Its end effects still
+    // resolve, but only a live, rezzed encounter target can fire a row.
+    let firing = r.ice.filter(|&uid| {
+        r.bypassed != Some(uid)
+            && g.installed()
+                .chain(r.temporary_ice())
+                .any(|p| p.uid == uid && p.rezzed)
+    });
     let first = usize::from(r.breaks.skip);
-    if rezzed == Some(true)
-        && r.bypassed != Some(uid)
+    if let Some(uid) = firing
         && unranked(r).nth(1).is_some()
         && !r.subs.iter().any(|s| s.fire_rank > 0)
         && crate::runner::active(g).any(|p| {
@@ -627,10 +622,10 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         .filter(|(_, row)| live(row))
         .min_by_key(|(_, row)| std::cmp::Reverse(row.fire_rank))
         .map(|(i, _)| i);
-    let Some(index) = next.filter(|_| rezzed == Some(true) && r.bypassed != Some(uid)) else {
+    let Some((uid, index)) = firing.zip(next) else {
         // An encounter-end choice can redirect the run. Resolve it before
         // recording the pass, informing observers, or consuming a slot.
-        let bypassed = r.bypassed == Some(uid);
+        let bypassed = r.bypassed.is_some() && r.bypassed == r.ice;
         r.open(Window::LeaveEncounter);
         super::cascade::leave(g);
         // A bypass ends the encounter in its own window, before movement.

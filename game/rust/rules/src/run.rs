@@ -817,14 +817,35 @@ impl Run {
     }
 
     pub(crate) fn replace_ice(&mut self, old: crate::Source, new: crate::Source) {
-        if self.ice != Some(old.uid) && self.replacement_ice != Some(old) {
-            return;
+        let (phase, ice) = self.traversal();
+        if (ice == Some(old.uid) || self.replacement_ice == Some(old))
+            && matches!(
+                phase,
+                Window::ApproachIce | Window::EncounterIce | Window::Displaced | Window::Movement
+            )
+        {
+            self.replacement_ice = Some(new);
+            self.apply_replacement();
         }
+    }
+
+    /// The replacement belongs to the occupied slot. A nested encounter
+    /// must finish its own rows before the slot can change the window.
+    fn active_replacement(&self) -> Option<crate::Source> {
+        self.replacement_ice.filter(|_| self.forced.is_empty())
+    }
+
+    fn apply_replacement(&mut self) {
+        let Some(new) = self.active_replacement() else {
+            return;
+        };
         match self.phase {
-            Window::ApproachIce => self.ice = Some(new.uid),
+            Window::ApproachIce => {
+                self.ice = Some(new.uid);
+                self.replacement_ice = None;
+            }
             Window::EncounterIce | Window::Displaced | Window::Movement => {
                 self.ice = None;
-                self.replacement_ice = Some(new);
                 self.broke_subroutine |= self.subs.iter().any(|row| row.broken);
                 self.subs.clear();
                 if self.phase != Window::Movement {
@@ -841,10 +862,20 @@ impl Run {
             .min(game.server(&self.server).map_or(0, |site| site.ice.len()))
     }
 
-    /// Passing belongs to the physical copy, even if an on-pass effect
-    /// subsequently exchanges it with another piece of ice.
+    /// A swap may need to identify the copy returned to HQ. Keep that
+    /// link until it becomes a new installation.
     pub fn has_passed_ice(&self, uid: Uid) -> bool {
-        self.passed_ice.contains(&uid)
+        uid != grants::RETIRED && self.passed_ice.contains(&uid)
+    }
+
+    /// Bravado still counts the old pass. En Passant can only target the
+    /// new installation if it too is passed, earning a separate slot.
+    pub(crate) fn installed_ice(&mut self, uid: Uid) {
+        self.including_suspended(|r| {
+            if let Some(passed) = r.passed_ice.iter_mut().find(|p| **p == uid) {
+                *passed = grants::RETIRED;
+            }
+        });
     }
 
     /// Keep a run event's play distinct from a later activation of the
@@ -1010,7 +1041,7 @@ pub struct RunOwner {
 }
 
 impl RunOwner {
-    pub(crate) fn current(g: &Game) -> Option<Self> {
+    pub fn current(g: &Game) -> Option<Self> {
         Some(Self {
             turn: g.serial,
             visit: g.ran.len(),
@@ -2168,13 +2199,36 @@ pub fn apply(g: &mut Game, a: Action) -> Result<()> {
 }
 
 impl Run {
+    /// Movement changes the same board for every suspended access and run,
+    /// even when the current window does not borrow its parent's attack.
+    pub(crate) fn including_suspended(&mut self, mut update: impl FnMut(&mut Run)) {
+        let mut run = self;
+        loop {
+            update(run);
+            let Some(parent) = run.suspended.as_deref_mut() else {
+                break;
+            };
+            run = parent;
+        }
+    }
+
     /// An ice leaving inward of the Runner shifts their position immediately,
     /// before any reaction can inspect the server or install another ice.
     /// Movement consumes the current slot even if its ice has left play.
     pub(crate) fn ice_removed_at(&mut self, server: &str, index: usize) {
-        if self.server == server && index < self.position.saturating_sub(1) {
-            self.position -= 1;
-        }
+        self.including_suspended(|r| {
+            if r.server == server && index < r.position.saturating_sub(1) {
+                r.position -= 1;
+            }
+        });
+    }
+
+    pub(crate) fn ice_inserted_at(&mut self, server: &str, index: usize) {
+        self.including_suspended(|r| {
+            if r.server == server && index < r.position {
+                r.position += 1;
+            }
+        });
     }
 }
 
@@ -2248,7 +2302,7 @@ fn advance(g: &mut Game, phase: Window) -> Result<()> {
         // An empty position consumes no encounter and passes no ice. The
         // movement choice will still step inward from the original slot.
         DisplacedApproach => current(g)?.movement(None),
-        Displaced if active(g)?.replacement_ice.is_some() => {
+        Displaced if active(g)?.active_replacement().is_some() => {
             current(g)?.open(LeaveEncounter);
         }
         EncounterIce | Displaced => current(g)?.open(Fire),
@@ -2500,10 +2554,7 @@ pub fn resume(g: &mut Game) -> Result<bool> {
     }
     let r = active(g)?;
     match r.phase {
-        ApproachIce
-            if r.ice
-                .is_some_and(|uid| !g.installed().any(|p| p.uid == uid)) =>
-        {
+        ApproachIce if r.ice.is_none_or(|uid| !g.installed().any(|p| p.uid == uid)) => {
             current(g)?.open(DisplacedApproach);
         }
         EncounterIce if !r.ice.and_then(|id| g.piece(id)).is_some_and(|p| p.rezzed) => {
@@ -2609,7 +2660,9 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         }
         RunEnd if !r.leased.is_empty() => targets::release_inward(g)?,
         RunEnd => {
-            g.runner_state.last_passed = std::mem::take(&mut current(g)?.passed_ice);
+            let mut passed = std::mem::take(&mut current(g)?.passed_ice);
+            passed.retain(|&uid| uid != grants::RETIRED && g.installed().any(|p| p.uid == uid));
+            g.runner_state.last_passed = passed;
             g.run = current(g)?.suspended.take().map(|r| *r);
             if g.run.is_none() {
                 g.after_action()?;

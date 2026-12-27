@@ -114,7 +114,7 @@ impl<'a> Writer<'a> {
     pub(in crate::native::matches) fn access_cost(
         &mut self,
         entry: &JournalEntry,
-    ) -> Option<PrintId> {
+    ) -> Disclosure<'a> {
         if matches!(entry.fact, Occurrence::Credits(t) if matches!(
             t.purpose, Some(PaymentReason::Steal { public:false, .. } | PaymentReason::Trash { public:false, .. })
         )) {
@@ -122,7 +122,7 @@ impl<'a> Writer<'a> {
             // explanation for an observer, independent of either player.
             self.report.sparse = true;
         }
-        self.access_disclosure(entry).print()
+        self.access_disclosure(entry)
     }
 
     /// A receipt can name the target of an install or a rez while the
@@ -166,11 +166,10 @@ impl<'a> Writer<'a> {
         entry: &JournalEntry,
         owner: Link,
     ) -> Option<super::Activation<'a>> {
-        if let Some(current) = self.current
-            && current.entry == entry.id
-            && current.link == owner
+        if let Some(issued) = self.emission(entry.id)
+            && issued.link == owner
         {
-            return current.activation;
+            return issued.activation;
         }
         self.disclosure(entry).activation()
     }

@@ -201,6 +201,33 @@ fn mongoose_may_revisit_its_first_sentry_but_cannot_break_another_copy() {
     assert!(full(&g, mongoose).is_none() && basic(&g, mongoose).is_none());
 }
 
+#[test]
+fn reinstalling_mongoose_releases_its_first_sentry_restriction() {
+    let mut g = table();
+    let inner = rez(&mut g, "tithe", "hq");
+    let outer = rez(&mut g, "tithe", "hq");
+    let mongoose = put(&mut g, "mongoose", "");
+    let chip = put(&mut g, "simulchip", "");
+    approach(&mut g, "hq");
+    enter(&mut g, Window::EncounterIce);
+    assert_eq!(g.run.as_ref().unwrap().ice, Some(outer));
+    g.apply(full(&g, mongoose).unwrap()).unwrap();
+    enter(&mut g, Window::Movement);
+    enter(&mut g, Window::EncounterIce);
+    assert_eq!(g.run.as_ref().unwrap().ice, Some(inner));
+    assert!(full(&g, mongoose).is_none() && basic(&g, mongoose).is_none());
+    ability(&mut g, chip);
+    pick_one(&mut g, mongoose);
+    assert!(has(&g.runner.discard, mongoose));
+    let mut g = restore(&g);
+    pick_one(&mut g, mongoose);
+    let mut g = restore(&g);
+    g.apply(full(&g, mongoose).unwrap()).unwrap();
+    let run = g.run.as_ref().unwrap();
+    assert_eq!(run.ice, Some(inner));
+    assert!(run.subs.iter().all(|s| s.broken));
+}
+
 // historicalIceRulings:99
 #[test]
 fn bailiff_pays_for_both_rows_of_a_single_breach_activation() {

@@ -1473,8 +1473,21 @@ pub(super) fn apply(
             }
         }
         (Move { .. } | MoveUpgrade, Some(CorpChoice(Choice::MoveTo(destination)))) => {
+            // Changing roots leaves the upgrade installed. Keep any
+            // restrictions, grant order, counters and attachments in play.
             let public = g.activity.is_some() && g.public_piece(source).is_some();
-            let p = g.take(source)?;
+            let upgrade = g.corp_targets().find(|p| p.uid == source).ok_or(missing)?;
+            if !other_roots(g, upgrade).any(|s| s.id == destination) {
+                return Err(missing);
+            }
+            let p = g
+                .servers
+                .iter_mut()
+                .find_map(|s| {
+                    let index = s.root.iter().position(|p| p.uid == source)?;
+                    Some(s.root.remove(index))
+                })
+                .ok_or(missing)?;
             let card = crate::Source::from(&p);
             g.server_mut(&destination).ok_or(missing)?.root.push(p);
             g.record_occurrence(crate::Occurrence::RootMoved {

@@ -1369,7 +1369,7 @@ fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result
                 .saturating_add(host);
         }
     }
-    let before = g.queue.len();
+    let checkpoint = g.before_cost();
     if fee != 0 {
         crate::pay::install_pay(g, (&incoming).into(), fee)?;
     }
@@ -1390,14 +1390,9 @@ fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result
         grant,
         discounts,
     };
-    if g.cost_settled(before) {
-        paid.place(g)?;
-    } else {
-        g.queue.insert(
-            before,
-            crate::effects::Task::PaidRunnerInstall(Box::new(paid)),
-        );
-    }
+    checkpoint.finish(g, paid, PaidInstall::place, |paid| {
+        crate::effects::Task::PaidRunnerInstall(Box::new(paid))
+    })?;
     super::finish(g)
 }
 

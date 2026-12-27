@@ -1034,6 +1034,31 @@ fn an_interrupted_break_cannot_fire_against_rows_of_a_retired_face() {
 }
 
 #[test]
+fn temporary_ice_loses_run_effects_on_completion_or_loss_of_its_original() {
+    let mut g = table();
+    g.corp.deck[0].id = id("chrysalis").unwrap();
+    let physical = g.corp.deck[0].uid;
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let copy = active(&g).unwrap().ice.unwrap();
+    g.strengthen_ice_for_run(copy, 3, false);
+    assert_eq!(active(&g).unwrap().ice_strength, [(copy, 3)]);
+    for lost in [false, true] {
+        let mut branch = restore(&g);
+        if lost {
+            branch.draw(Corp, 1).unwrap();
+            branch.settle().unwrap();
+            assert!(branch.accessed_card().is_none());
+        } else {
+            pass(&mut branch, Window::Access);
+            assert_eq!(branch.accessed_card(), Some(physical));
+        }
+        assert!(branch.piece(copy).is_none());
+        assert!(active(&branch).unwrap().ice_strength.is_empty());
+    }
+}
+
+#[test]
 fn drawing_or_protecting_the_original_never_trashes_another_copy() {
     let mut g = table();
     for p in &mut g.corp.deck[..2] {

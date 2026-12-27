@@ -3,15 +3,15 @@
 use super::*;
 use trace7_live::manual::PrintId;
 
-pub(in super::super) struct Toll {
-    pub(in super::super) cause: Value,
+pub(in super::super) struct Toll<'a> {
+    pub(in super::super) cause: ReceiptCause<'a>,
     pub(in super::super) names: Vec<Value>,
     single: Option<(PrintId, bool)>,
     hidden_at: Option<usize>,
 }
 
-impl Writer<'_> {
-    pub(in super::super) fn run_toll(&self, entry: &JournalEntry) -> Option<Toll> {
+impl<'a> Writer<'a> {
+    pub(in super::super) fn run_toll(&self, entry: &JournalEntry) -> Option<Toll<'a>> {
         let sources = match &entry.fact {
             Occurrence::RunRefused { sources, .. } => sources.as_slice(),
             Occurrence::Credits(trace7_live::manual::Transaction {
@@ -44,11 +44,11 @@ impl Writer<'_> {
     pub(in super::super) fn charging_cards(
         &self,
         sources: impl ExactSizeIterator<Item = (Source, u8)>,
-    ) -> Toll {
+    ) -> Toll<'a> {
         self.charges(sources.map(|(card, face)| (self.charging_card(card, face), face)))
     }
 
-    fn charges<'a>(&self, sources: impl Iterator<Item = (Disclosure<'a>, u8)>) -> Toll {
+    fn charges(&self, sources: impl Iterator<Item = (Disclosure<'a>, u8)>) -> Toll<'a> {
         let mut ids = Vec::new();
         let mut causes = Vec::new();
         let mut names = Vec::new();
@@ -59,7 +59,7 @@ impl Writer<'_> {
                 hidden_at.get_or_insert(names.len());
                 continue;
             };
-            causes.push(source.cause());
+            causes.push(source);
             let identity = source.identity(self.g);
             single = Some((print, identity));
             if !ids.contains(&(print, face)) {
@@ -71,13 +71,13 @@ impl Writer<'_> {
             hidden_at = Some(0);
         }
         if hidden_at.is_some() {
-            causes.push(json!({"kind":"hidden"}));
+            causes.push(Disclosure::hidden());
         }
         let cause = if causes.len() == 1 {
-            causes.remove(0)
+            ReceiptCause::Card(causes.remove(0))
         } else {
             single = None;
-            json!({"kind":"sources","sources":causes})
+            ReceiptCause::Sources(causes)
         };
         Toll {
             cause,
@@ -88,7 +88,7 @@ impl Writer<'_> {
     }
 }
 
-impl Toll {
+impl Toll<'_> {
     pub(super) fn label(mut self, row: &mut Value) {
         if let Some((print, identity)) = self.single {
             row["sourceId"] = print.name().into();

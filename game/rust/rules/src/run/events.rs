@@ -88,16 +88,13 @@ impl Run {
         }
     }
 
-    /// A follow-up run can move a card before the parent run has finished.
-    /// Reinstalling that same physical copy must not revive the instruction.
-    pub(crate) fn cancel_trash(&mut self, target: Uid) {
+    /// The run-end queue can already hold the instruction when this
+    /// installation leaves play during another ability.
+    pub(super) fn cancel_trash(&mut self, target: Uid) {
         self.trash_on_end.retain(|t| t.target != target);
         let keep = |t: &Trigger| !matches!(t.event, RunEvent::Trash(uid) if uid==target);
         self.pending.retain(keep);
         self.corp_end.retain(keep);
-        if let Some(parent) = &mut self.suspended {
-            parent.cancel_trash(target);
-        }
     }
 
     /// A run can reach the server without being declared successful. Keep

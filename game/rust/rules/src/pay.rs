@@ -19,6 +19,65 @@ use trace7_cards::Effect;
 
 const INVALID: &str = "Invalid payment";
 
+/// Capture the caller before the first debit. This mark is consumed while
+/// executing the command. Only the existing typed task can outlive it.
+#[must_use]
+pub(crate) struct Checkpoint {
+    depth: usize,
+}
+
+impl Game {
+    pub(crate) fn before_cost(&self) -> Checkpoint {
+        Checkpoint {
+            depth: self.queue.len(),
+        }
+    }
+}
+
+impl Checkpoint {
+    /// A trash destination can be awaiting replacement outside the stack.
+    /// Whether the journal observed the debit never decides game timing.
+    pub(crate) fn settled(&self, g: &Game) -> bool {
+        g.queue.len() == self.depth && g.runner_state.heap_targets.is_empty()
+    }
+
+    /// Keep all reactions above the continuation, and its caller below it.
+    /// For several dependent steps, insert them in execution order.
+    pub(crate) fn defer(&self, g: &mut Game, task: crate::effects::Task) {
+        g.queue.insert(self.depth, task);
+    }
+
+    /// Some costs enqueue a whole set of effects. Capture them now, but
+    /// leave them below the payment observers and above the original caller.
+    pub(crate) fn defer_effects(
+        self,
+        g: &mut Game,
+        enqueue: impl FnOnce(&mut Game) -> Result<()>,
+    ) -> Result<()> {
+        let start = g.queue.len();
+        enqueue(g)?;
+        g.queue.defer_effects(self.depth, g.queue.len() - start);
+        Ok(())
+    }
+
+    /// The common path needs no boxed task. Both paths consume the same
+    /// committed instruction, so neither can restart payment.
+    pub(crate) fn finish<T>(
+        self,
+        g: &mut Game,
+        next: T,
+        resume: impl FnOnce(T, &mut Game) -> Result<()>,
+        suspend: impl FnOnce(T) -> crate::effects::Task,
+    ) -> Result<()> {
+        if self.settled(g) {
+            resume(next, g)
+        } else {
+            self.defer(g, suspend(next));
+            Ok(())
+        }
+    }
+}
+
 /// What the committed credit payment buys. Unlike account eligibility
 /// (`Purpose`), this distinguishes Corp bills and ordinary steal costs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

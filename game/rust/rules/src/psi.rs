@@ -121,7 +121,7 @@ pub(super) fn commit(
         Some(_) => (),
         None => collect_corp(g, corp)?,
     }
-    let depth = g.queue.len();
+    let checkpoint = g.before_cost();
     pay::demand_for(g, n, crate::PaymentReason::Psi)?;
     let p = g.piece(source).ok_or("Missing psi source")?;
     let reveal = Resolution {
@@ -131,19 +131,12 @@ pub(super) fn commit(
         corp: corp as u8,
         runner: n as u8,
     };
-    if g.cost_settled(depth) {
-        return self::reveal(g, reveal, event);
-    }
-    // The payment observers have their own causal debit. Keep the
-    // contest's scope on its continuation across nested decisions.
-    g.queue.insert(
-        depth,
-        crate::effects::Task::RevealBids {
-            result: reveal,
-            event,
-        },
-    );
-    Ok(())
+    checkpoint.finish(
+        g,
+        reveal,
+        |result, g| self::reveal(g, result, event),
+        |result| crate::effects::Task::RevealBids { result, event },
+    )
 }
 
 pub(super) fn reveal(g: &mut Game, reveal: Resolution, event: Option<Event>) -> Result<()> {

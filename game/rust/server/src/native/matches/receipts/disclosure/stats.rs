@@ -98,7 +98,7 @@ impl Writer<'_> {
                 matches!(*change, ModifierChange::AddType {source: card, ..} if card == source)
             })
         {
-            return json!({"kind":"card","id":source.print.name(),"uid":self.g.journal_handle(source)});
+            return Disclosure::known(source, &self.g.journal_handle(source)).cause();
         }
         Disclosure::hidden().cause()
     }

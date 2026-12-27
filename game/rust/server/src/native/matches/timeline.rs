@@ -22,12 +22,11 @@ use super::{
     ARCHIVE, INVALID, ManualMatch, Match, Result, SIDES, Side, Timing, board, bot, grants::View,
     now, playback, random,
 };
-use crate::native::spans::Span;
 use playback::Batch;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
-use trace7_live::manual::{Action, Frame, Phase, RunChoice, TriggerPlan};
+use trace7_live::manual::{Action, Frame, GripPump, Phase, RunChoice, TriggerPlan};
 
 /// A read-only cursor authorized against the current match or a stored report.
 /// The caller supplies presentation metadata separately from the sealed frames.
@@ -40,7 +39,7 @@ pub(super) enum Input<'a> {
     Move(super::plan::Choice),
     Respond(
         Option<(Action, super::timing::Offer)>,
-        Option<(String, String)>,
+        Option<(Box<GripPump>, String)>,
     ),
     Concede,
     CancelOrder,
@@ -569,14 +568,7 @@ impl Match {
         match input {
             Input::Move(choice) => {
                 let progress = self.follow(game, side, &choice)?;
-                timing.configure(game);
-                timing.before_choice(game, choice.index)?;
-                timing.plan_approach(game, choice.index, choice.pass_on_approach())?;
-                let failure = choice.invalid_selection();
-                Span::APPLY
-                    .sync_result(|| choice.apply(game, side))
-                    .map_err(|_| failure.message())?;
-                if timing.settle_move(game, Some(side))? {
+                if choice.play_step(game, side, &mut timing)? {
                     self.next_action = None;
                 }
                 self.completed(progress, game)?;

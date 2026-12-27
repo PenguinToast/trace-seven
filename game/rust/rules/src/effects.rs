@@ -74,7 +74,9 @@ pub enum Task {
     ResolveBypass {
         ice: Uid,
         encounter: u16,
-        payment: run::BypassCharge,
+        // Positive recorded charges keep their existing representation.
+        // A sacrifice or an unrecorded simulation has no receipt to link.
+        payment: Option<run::BypassCharge>,
     },
     FinishBypass {
         ice: Uid,

@@ -126,6 +126,68 @@ fn a_split_charge_keeps_its_own_action_across_another_invocation_of_the_same_cop
 }
 
 #[test]
+fn a_later_funding_share_cannot_reattach_an_action_hidden_by_the_purchase() {
+    let game = table();
+    let g = game.trusted_game();
+    let origin = Origin {
+        invocation: 5,
+        public_slot: true,
+        face: 0,
+        cause: Cause::Card(Source::from(&g.rig[0])),
+    };
+    let target = Source::from(&g.server("remote1").unwrap().root[0]);
+    let cost = credit(
+        21,
+        origin,
+        -1,
+        Pool::Run,
+        Some(PaymentReason::Trash {
+            card: target,
+            public: false,
+        }),
+    );
+    let reaction = credit(
+        22,
+        Origin {
+            invocation: 6,
+            ..origin
+        },
+        1,
+        Pool::Credits,
+        None,
+    );
+    let share = credit(
+        23,
+        origin,
+        -1,
+        Pool::Credits,
+        Some(PaymentReason::FundingShare(cost.id)),
+    );
+    for seat in [Side::Corp, Side::Runner] {
+        let view = project(
+            &game,
+            vec![cost.clone(), reaction.clone(), share.clone()],
+            seat,
+        );
+        let payment = &view["events"][0];
+        let [first, other, last] = view["resources"].as_array().unwrap().as_slice() else {
+            panic!("expected both accounts and the intervening reaction");
+        };
+        assert_eq!(other["action"]["key"], g.journal_action(6));
+        if seat == Side::Runner {
+            assert_eq!(payment["action"]["key"], g.journal_action(5));
+        } else {
+            assert!(payment.get("action").is_none());
+            assert!(!view.to_string().contains(&g.journal_action(5)));
+        }
+        for debit in [first, last] {
+            assert_eq!(debit.get("action"), payment.get("action"));
+            assert_eq!(debit["cause"]["event"], payment["eventId"]);
+        }
+    }
+}
+
+#[test]
 fn a_funding_share_uses_its_own_invocation_even_when_another_debit_aliases_its_receipt() {
     let game = table();
     let g = game.trusted_game();
@@ -511,6 +573,100 @@ fn swapping_private_banks_preserves_both_public_projections_and_the_real_grant()
                 card.print.card().title.as_str()
             );
         }
+    }
+}
+
+#[test]
+fn a_public_play_can_pay_a_private_charge_without_granting_its_target_a_play_link() {
+    use super::super::events::Audience;
+    let game = ManualMatch::from_puzzle(&json!({
+        "id":"payment","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"hand":["pinhole_threading"]},
+        "servers":[{"id":"remote1","root":[{"id":"manegarm_skunkworks","rezzed":false}]}]
+    })).unwrap();
+    let g = game.trusted_game();
+    let target = Source::from(&g.server("remote1").unwrap().root[0]);
+    // An earlier play authorized its own slot. A later hand handle and
+    // the newly accessed target remain independent of that announcement.
+    let hand = Source::from(&g.runner.hand[0]);
+    let source = Source {
+        handle: hand.handle + 100,
+        ..hand
+    };
+    let origin = Origin {
+        invocation: 3,
+        public_slot: true,
+        face: 0,
+        cause: Cause::Play(source),
+    };
+    let cost = credit(
+        8,
+        origin,
+        -2,
+        Pool::Credits,
+        Some(PaymentReason::Trash {
+            card: target,
+            public: false,
+        }),
+    );
+    let share = credit(
+        9,
+        origin,
+        -1,
+        Pool::Run,
+        Some(PaymentReason::FundingShare(cost.id)),
+    );
+    let activity = Activity {
+        events: vec![cost, share],
+        ..Activity::default()
+    };
+    let mut events = Events::derive(&game, &activity);
+    for (seat, audience, named) in [
+        (Side::Runner, Audience::Player, true),
+        (Side::Corp, Audience::Player, false),
+        (Side::Runner, Audience::Public, false),
+        (Side::Corp, Audience::Omniscient, true),
+    ] {
+        events.audience = audience;
+        events.anchors[seat as usize].active.insert(
+            Receipt::Invocation(origin.invocation),
+            Link {
+                id: EventId::from_raw(3),
+                at: 1,
+                ordinal: 1,
+            },
+        );
+        events.log[seat as usize] = 1;
+        events.counts[seat as usize] = 1;
+        let mut view = json!({});
+        events.project(&game, seat, Side::Runner, "choice", &mut view);
+        let payment = &view["events"][0];
+        let line = &view["logMessages"][0];
+        let expected = if named {
+            json!({"kind":"card","id":target.print.name()})
+        } else {
+            json!({"kind":"hidden"})
+        };
+        assert_eq!(line["cause"], expected);
+        assert_eq!(payment["cause"], expected);
+        assert_eq!(
+            payment["action"],
+            json!({
+                "kind":"play","id":"pinhole_threading","uid":g.journal_handle(source),
+                "key":g.journal_action(origin.invocation)
+            })
+        );
+        assert_eq!(line["action"], payment["action"]);
+        let debits = view["resources"].as_array().unwrap();
+        assert_eq!(debits.len(), 2);
+        for debit in debits {
+            assert_eq!(debit["cause"]["event"], payment["eventId"]);
+            assert_eq!(debit["action"], payment["action"]);
+            assert_eq!(debit["sourceId"] == target.print.name(), named);
+        }
+        assert!(!view.to_string().contains(&g.journal_handle(target)));
+        assert!(!view.to_string().contains(&g.journal_handle(hand)));
     }
 }
 

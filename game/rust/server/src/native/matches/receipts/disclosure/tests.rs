@@ -130,23 +130,37 @@ fn a_prior_play_authorizes_only_its_original_handle_and_invocation() {
     assert_ne!(source.uid(), Some(g.journal_handle(hand).as_str()));
     assert_eq!(source.action(g).unwrap()["key"], g.journal_action(5));
     assert_eq!(source.linked_cause(g)["playEvent"], play.reference(g));
-    let action = source.activation().unwrap();
-    let mut own = source.cause();
-    action.link_play(&mut own, play, g);
-    assert_eq!(own, source.linked_cause(g));
-    for mut cause in [
-        Disclosure::hidden().cause(),
-        Disclosure::printed(prior.print).cause(),
-        Disclosure::known(hand, &g.journal_handle(hand)).cause(),
-        json!({"kind":"card","id":"pinhole_threading","uid":action.uid}),
-        json!({"kind":"rule","rule":"access"}),
-        json!({"kind":"event","event":2}),
-        json!({"kind":"card","id":prior.print.name(),"uid":action.uid,"playEvent":3}),
+    let active = source.activation().unwrap();
+    let own = ReceiptCause::Card(Disclosure::known(prior, active.uid));
+    assert_eq!(own.for_action(g, Some(active)), source.linked_cause(g));
+    let hand_uid = g.journal_handle(hand);
+    let front = Source {
+        print: trace7_live::manual::id("pinhole_threading").unwrap(),
+        ..prior
+    };
+    let earlier = Link {
+        id: EventId::from_raw(2),
+        ..play
+    };
+    let replayed = Disclosure::authorized(
+        prior,
+        active.uid,
+        events.journal[1].origin,
+        Some(earlier),
+        None,
+    );
+    for cause in [
+        ReceiptCause::Card(Disclosure::hidden()),
+        ReceiptCause::Card(Disclosure::printed(prior.print)),
+        ReceiptCause::Card(Disclosure::known(hand, &hand_uid)),
+        ReceiptCause::Card(Disclosure::known(front, active.uid)),
+        ReceiptCause::Rule("access"),
+        ReceiptCause::Event(earlier),
+        ReceiptCause::Card(replayed),
     ] {
-        let before = cause.clone();
-        action.link_play(&mut cause, play, g);
-        assert_eq!(cause, before);
+        assert_eq!(cause.for_action(g, Some(active)), cause.render(g));
     }
+    assert_eq!(replayed.linked_cause(g)["playEvent"], earlier.reference(g));
     let other = writer.disclosure(&events.journal[1]);
     assert!(other.print().is_none());
     assert!(other.action(g).is_none());

@@ -370,10 +370,8 @@ impl Replacement {
             site.ice.insert(i, p);
             if position.is_some()
                 && let Some(r) = &mut g.run
-                && r.server == self.server
-                && i < r.position
             {
-                r.position += 1;
+                r.ice_inserted_at(&self.server, i);
             }
         } else {
             site.root.push(p);
@@ -419,6 +417,12 @@ impl Placement {
         receipt: Option<crate::EventRef>,
         entry: BreachEntry,
     ) -> Result<()> {
+        if g.piece(self.uid)
+            .is_some_and(|p| p.id.card().kind == Kind::Ice)
+            && let Some(run) = &mut g.run
+        {
+            run.installed_ice(self.uid);
+        }
         g.during_event(receipt, |g| {
             if g.run.as_ref().is_some_and(|r| r.breaching(&self.server))
                 && g.piece(self.uid)

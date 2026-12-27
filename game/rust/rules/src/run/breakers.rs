@@ -69,6 +69,24 @@ impl History {
         Ok(())
     }
 
+    /// Retain the fact that a break occurred, even if its ice left play.
+    /// Mongoose cannot treat a new installation as the same target. A
+    /// reinstalled Mongoose itself starts without that restriction.
+    pub(super) fn forget_installation(&mut self, uid: Uid) {
+        if self.first_boost == Some(uid) {
+            self.first_boost = None;
+        }
+        self.bonuses.retain(|&(p, _)| p != uid);
+        self.event_bonuses.retain(|&(p, _)| p != uid);
+        self.grip_boosts.retain(|&(p, _)| p != uid);
+        self.targets.retain_mut(|(source, target)| {
+            if *target == uid {
+                *target = grants::RETIRED;
+            }
+            *source != uid
+        });
+    }
+
     pub(super) fn remembered(&self, uid: Uid) -> bool {
         self.targets.iter().any(|&(source, _)| source == uid)
     }
@@ -1120,20 +1138,19 @@ impl Game {
         // The balance and result both continue the stealth payment. Keep
         // them underneath any reactions to that first debit, including
         // those that interrupt this activation with another decision.
-        let depth = self.queue.len();
+        let checkpoint = self.before_cost();
         let debit = crate::pay::ability_payment(self, source, 1, true)?;
         self.during_event(debit, |g| {
-            g.queue
-                .insert(depth, Task::BoostAfterPayment { source, amount });
             if cost > 1 {
-                g.queue.insert(
-                    depth + 1,
+                checkpoint.defer(
+                    g,
                     Task::AbilityBalance {
                         source,
                         cost: cost - 1,
                     },
                 );
             }
+            checkpoint.defer(g, Task::BoostAfterPayment { source, amount });
         });
         Ok(())
     }
@@ -1190,11 +1207,11 @@ impl Game {
         self.passed = false;
         record_program_use(self, source);
         let ice = self.run.as_ref().and_then(|r| r.ice);
-        let depth = self.queue.len();
+        let checkpoint = self.before_cost();
         let debit = crate::pay::ability_payment(self, source, cost, false)?;
         self.during_event(debit, |g| {
-            g.queue.insert(
-                depth,
+            checkpoint.defer(
+                g,
                 crate::effects::Task::BoostAndBreak {
                     source,
                     from,
@@ -1342,19 +1359,20 @@ impl PaidActivation {
         }
     }
 
-    fn finish(g: &mut Game, depth: usize, source: Uid, effect: PaidEffect) -> Result<()> {
+    fn finish(
+        g: &mut Game,
+        checkpoint: crate::pay::Checkpoint,
+        source: Uid,
+        effect: PaidEffect,
+    ) -> Result<()> {
         let paid = Self {
             source,
             effect,
             plan: None,
         };
-        if !g.cost_settled(depth) {
-            g.queue
-                .insert(depth, crate::effects::Task::PaidActivation(Box::new(paid)));
-            Ok(())
-        } else {
-            paid.resume(g)
-        }
+        checkpoint.finish(g, paid, Self::resume, |paid| {
+            crate::effects::Task::PaidActivation(Box::new(paid))
+        })
     }
 
     pub(crate) fn resume(self, g: &mut Game) -> Result<()> {
@@ -1432,14 +1450,14 @@ pub(super) fn granted_pump(
     amount: i16,
     retained: bool,
 ) -> Result<()> {
-    let depth = g.queue.len();
+    let checkpoint = g.before_cost();
     let debit = crate::pay::ability_payment(g, uid, cost, false)?;
     let effect = if retained {
         PaidEffect::RunPump(amount, debit)
     } else {
         PaidEffect::Pump(amount, debit)
     };
-    PaidActivation::finish(g, depth, uid, effect)
+    PaidActivation::finish(g, checkpoint, uid, effect)
 }
 
 pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -> Result<()> {
@@ -1482,7 +1500,7 @@ pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -
             crate::runner::Pending::VariablePump { source: uid, from },
         );
     }
-    let depth = g.queue.len();
+    let checkpoint = g.before_cost();
     let payment = if let Some(text) = g.piece(from).and_then(|p| definition(p.id)?.breaker)
         && text.pump.counter().is_some()
     {
@@ -1514,7 +1532,7 @@ pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -
     };
     g.passed = false;
     record_program_use(g, uid);
-    PaidActivation::finish(g, depth, uid, PaidEffect::Pump(n, payment))
+    PaidActivation::finish(g, checkpoint, uid, PaidEffect::Pump(n, payment))
 }
 
 impl Game {
@@ -1541,14 +1559,11 @@ impl Game {
         {
             self.runner_state.turn_pump.retain(|&(p, _)| p != uid);
         }
-        if self
-            .run
-            .as_ref()
-            .is_some_and(|r| !r.retained_boosts.is_empty())
+        if self.run.is_some()
             && !self.attached_modifier(uid, Modifier::HostRetainsBoost)
             && let Some(run) = self.run.as_mut()
         {
-            run.retained_boosts.retain(|&(p, _)| p != uid);
+            run.including_suspended(|r| r.retained_boosts.retain(|&(p, _)| p != uid));
         }
     }
 
@@ -1923,7 +1938,7 @@ fn printed_break(
     };
     let exact = matches!(count, BreakLimit::Fixed(2..)) && printed.is_some_and(|b| b.fixed_batch);
     let selection = PaidInteraction::selection(g, count, exact)?;
-    let depth = g.queue.len();
+    let checkpoint = g.before_cost();
     if let Some(cost) = charge {
         pay_break(g, uid, cost)?;
     }
@@ -1932,9 +1947,9 @@ fn printed_break(
         if b.trash_after_run {
             current(g)?.defer_trash(uid, uid, None);
         }
-        return selection.finish_interface(g, depth, uid, b.payment);
+        return selection.finish_interface(g, checkpoint, uid, b.payment);
     }
-    selection.finish(g, depth, uid)
+    selection.finish(g, checkpoint, uid)
 }
 
 pub(super) fn per_row(
@@ -1953,7 +1968,7 @@ pub(super) fn per_row(
         return Err("Missing variable break");
     };
     let selection = PaidInteraction::selection(g, BreakLimit::Fixed(count), true)?;
-    let depth = g.queue.len();
+    let checkpoint = g.before_cost();
     pay_break(g, uid, cost)?;
     match extra {
         AdditionalCost::Power(_) => g.spend_power(uid, 1)?,
@@ -1967,7 +1982,7 @@ pub(super) fn per_row(
             copy.faceup = false;
         }
     }
-    selection.finish(g, depth, uid)
+    selection.finish(g, checkpoint, uid)
 }
 
 pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
@@ -2011,7 +2026,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 uid,
                 Instruction::Select(BreakLimit::Fixed(usize::from(d.break_count))),
             );
-            let depth = g.queue.len();
+            let checkpoint = g.before_cost();
             g.spend(Side::Runner, cost)?;
             g.queue.paid_click_break(uid, cost);
             current(g)?.clicks_to_break = true;
@@ -2026,7 +2041,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             }
             // A reaction to spending the click sees the unbroken rows.
             // Carry this activation and any selected batch through it.
-            paid.finish(g, depth, uid)?;
+            paid.finish(g, checkpoint, uid)?;
         }
         (EncounterIce, Encounter(Choice::GripBreak)) => {
             let (uid, _) = ice(g)?;
@@ -2049,10 +2064,10 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         (EncounterIce, Encounter(Choice::CreditBreak(cost))) => {
             let (uid, _) = ice(g)?;
             let selection = PaidInteraction::selection(g, BreakLimit::Fixed(1), false)?;
-            let depth = g.queue.len();
+            let checkpoint = g.before_cost();
             crate::pay::demand_for(g, cost, crate::PaymentReason::Break)?;
             g.queue.paid_break(uid, cost.unsigned_abs());
-            selection.finish(g, depth, uid)?;
+            selection.finish(g, checkpoint, uid)?;
         }
         (EncounterIce, Action::Ability { uid, index }) => ability(g, uid, index)?,
         (Break, Encounter(Choice::Sub(index))) => select_row(g, Some(index))?,
@@ -2294,9 +2309,9 @@ impl Game {
         // Keep the final effects below the paid interaction. If the cost
         // ends the encounter, they still apply to the original activation.
         self.effects(Side::Runner, source, after)?;
-        let depth = self.queue.len();
+        let checkpoint = self.before_cost();
         self.effects(Side::Runner, source, cost)?;
-        paid.finish(self, depth, source)
+        paid.finish(self, checkpoint, source)
     }
 }
 
@@ -2338,7 +2353,7 @@ pub(super) fn bound_ability(
     }
     let source = crate::Source::from(&*p);
     let paid = PaidInteraction::bind(active(g)?, source, target, grantor, index, interaction)?;
-    let depth = g.queue.len();
+    let checkpoint = g.before_cost();
     match g.break_ability_cost(ability) {
         Cost::AnyInstalledVirus => {
             return crate::runner::virus::spend_any(
@@ -2386,7 +2401,7 @@ pub(super) fn bound_ability(
         }
         _ => return Err("Unexpected encounter cost"),
     }
-    paid.finish(g, depth, uid)
+    paid.finish(g, checkpoint, uid)
 }
 
 /// Once a cost starts resolving, neither the target nor the instruction
@@ -2455,13 +2470,13 @@ impl PaidInteraction {
     pub(super) fn finish_interface(
         self,
         g: &mut Game,
-        depth: usize,
+        checkpoint: crate::pay::Checkpoint,
         uid: Uid,
         payment: BreakPayment,
     ) -> Result<()> {
         if let BreakPayment::Virus(n) = payment {
             use crate::runner::virus::{Then, spend};
-            if g.cost_settled(depth) {
+            if checkpoint.settled(g) {
                 return spend(g, uid, n, Then::Ability(self));
             }
             // The original debit already queued observers. Park the
@@ -2470,7 +2485,7 @@ impl PaidInteraction {
         } else {
             pay_interface(g, uid, payment)?;
         }
-        self.finish(g, depth, uid)
+        self.finish(g, checkpoint, uid)
     }
 
     fn bind(
@@ -2525,8 +2540,13 @@ impl PaidInteraction {
         })
     }
 
-    pub(crate) fn finish(self, g: &mut Game, depth: usize, source: Uid) -> Result<()> {
-        PaidActivation::finish(g, depth, source, PaidEffect::Encounter(self))
+    pub(crate) fn finish(
+        self,
+        g: &mut Game,
+        checkpoint: crate::pay::Checkpoint,
+        source: Uid,
+    ) -> Result<()> {
+        PaidActivation::finish(g, checkpoint, source, PaidEffect::Encounter(self))
     }
 
     fn resolve(self, g: &mut Game, uid: Uid) -> Result<()> {

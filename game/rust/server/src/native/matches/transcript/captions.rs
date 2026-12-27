@@ -209,13 +209,32 @@ fn hidden_slot(game: &trace7_live::manual::Game, target: Source) -> Value {
     language::msg("Facedown card")
 }
 
-pub(super) fn counter(
+fn counter_public(w: &super::Writer<'_>, entry: &JournalEntry, card: Source) -> bool {
+    match entry.fact {
+        Fact::AdvancementMoved {
+            to_public: Some(public),
+            ..
+        } => public,
+        _ => w.public_uid(card).is_some(),
+    }
+}
+
+pub(super) fn advance(
     w: &super::Writer<'_>,
     game: &trace7_live::manual::Game,
     entry: &JournalEntry,
-    label: &str,
+    card: Source,
 ) -> Value {
-    use trace7_live::manual::{Cause, CounterKind, Rule};
+    let message = if counter_public(w, entry, card) && w.stayed_rezzed(card) {
+        json!({"key":"Corp advances {card}","args":{"card":title(card)}})
+    } else {
+        json!({"key":"Corp advances {server}","args":{"server":hidden_slot(game,card)}})
+    };
+    row("other", Some(Side::Corp), message)
+}
+
+pub(super) fn counter(w: &super::Writer<'_>, entry: &JournalEntry, label: &str) -> Value {
+    use trace7_live::manual::CounterKind;
     let (card, kind, delta, remaining) = match entry.fact {
         Fact::Counter {
             card,
@@ -232,13 +251,7 @@ pub(super) fn counter(
         } => (to, CounterKind::Advancement, amount, remaining),
         _ => unreachable!(),
     };
-    let public = match entry.fact {
-        Fact::AdvancementMoved {
-            to_public: Some(public),
-            ..
-        } => public,
-        _ => w.public_uid(card).is_some(),
-    };
+    let public = counter_public(w, entry, card);
     let draw = match entry.fact {
         Fact::Counter {
             purpose:
@@ -315,16 +328,6 @@ pub(super) fn counter(
         );
     }
     if kind == CounterKind::Advancement && delta > 0 {
-        if entry.origin.cause == Cause::Rule(Rule::Action) && delta == 1 {
-            let message = if public && w.stayed_rezzed(card) {
-                json!({"key":"Corp advances {card}","args":{"card":title(card)}})
-            } else {
-                json!({"key":"Corp advances {server}","args":{"server":hidden_slot(game,card)}})
-            };
-            let mut line = row("other", Some(Side::Corp), message);
-            line["cause"] = rule("advance");
-            return line;
-        }
         let message = if public {
             json!({"key":"Corp places {counter} on {card}","args":{"counter":units,"card":title(card)}})
         } else {

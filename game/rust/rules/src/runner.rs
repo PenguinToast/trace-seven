@@ -124,6 +124,48 @@ pub(crate) struct Departing {
 }
 
 impl State {
+    /// Forget turn-long permissions and restrictions for this installation.
+    /// An obligation owned by another copy survives losing its source.
+    pub(crate) fn forget_installation(&mut self, uid: Uid) {
+        self.expiring_installs.retain(|&id| id != uid);
+        // A later install of this copy is not the one leased until turn end.
+        self.delayed.retain(|d| d.program != Some(uid));
+        self.return_programs.retain(|&(_, target)| target != uid);
+        self.run_responses.retain(|&source| source != uid);
+        self.last_passed.retain(|&ice| ice != uid);
+        self.turn_strength.retain(|&(target, _)| target != uid);
+        if self.next_boost.is_some_and(|(_, target, _)| target == uid) {
+            self.next_boost = None;
+        }
+        // A vanished target leaves a consumed choice. Reinstalling the same
+        // piece does not restore the link to its prior instance.
+        self.assignments
+            .retain(|assignment| assignment.source != uid);
+        self.designated.retain(|(source, _)| *source != uid);
+        self.server_uses.retain(|(source, ..)| *source != uid);
+        self.chosen_breach.retain(|(source, ..)| *source != uid);
+        self.declarations.retain(|(program, _)| *program != uid);
+        self.run_targets.retain(|(uid0, _)| *uid0 != uid);
+        self.painted.retain(|(ice, _)| *ice != uid);
+        self.extra_rez.retain(|&(target, _, _)| target != uid);
+        self.muted.retain(|&(target, _)| target != uid);
+        self.temporary_blanks
+            .retain(|&(_, target, _, _)| target != uid);
+        self.primary_types.retain(|&ice| ice != uid);
+        self.no_rez.retain(|&target| target != uid);
+        self.no_access.retain(|&target| target != uid);
+        self.rez_observers.retain(|&(_, ice)| ice != uid);
+        self.gained_virus.retain(|&id| id != uid);
+        self.marked_ice.retain_mut(|(source, target)| {
+            if *target == Some(uid) {
+                *target = None;
+            }
+            *source != uid
+        });
+        self.turn_pump.retain(|&(target, _)| target != uid);
+        self.equipped.retain(|&source| source != uid);
+    }
+
     pub fn designated_site(&self, uid: Uid) -> Option<trace7_cards::selection::Site> {
         let (_, chosen) = self.designated.iter().find(|(source, _)| *source == uid)?;
         trace7_cards::selection::Site::from_id(chosen)

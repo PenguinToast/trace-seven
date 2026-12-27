@@ -6,7 +6,7 @@ use super::Action;
 use super::{Choice, INVALID, ManualMatch, Match, Plan, Result, Side::Runner};
 use std::collections::HashSet;
 use tokio_postgres::Transaction;
-use trace7_live::manual::{Game, GripFollow, GripPump, Occurrence, PrintId, RowId, Source};
+use trace7_live::manual::{Game, GripFollow, GripPump, RowId, Source};
 
 #[derive(Clone, PartialEq, Eq)]
 pub(in super::super) struct Selection {
@@ -18,8 +18,6 @@ pub(in super::super) struct Selection {
 /// Physical targets for the lifetime of this request. The server never
 /// reinterprets a numeric position after an intervening trigger.
 struct Encounter {
-    source: Source,
-    print: PrintId,
     pump: Action,
     ice: Source,
     server: String,
@@ -27,14 +25,12 @@ struct Encounter {
 }
 
 impl Encounter {
-    fn indices(&self, g: &Game) -> Option<Vec<usize>> {
+    fn indices(&self, g: &Game, first: &GripPump) -> Option<Vec<usize>> {
         let run = g.run.as_ref()?;
-        if g.window() != Some("encounter-ice")
+        if !first.current(g)
+            || g.window() != Some("encounter-ice")
             || self.server != run.server
             || run.ice != Some(self.ice.uid)
-            || !g.rig.iter().any(|p| {
-                p.faceup && Source::from(p) == self.source && g.ability_print(p) == self.print
-            })
             || !g
                 .piece(self.ice.uid)
                 .is_some_and(|p| p.rezzed && Source::from(p) == self.ice)
@@ -61,16 +57,12 @@ fn holds(g: &Game, cards: &[String]) -> bool {
 }
 
 impl Selection {
-    fn source(&self, g: &Game, first: &GripPump) -> Result<Source> {
-        if !holds(g, &self.cards) {
+    fn activation(&self, g: &Game, action: &Action) -> Result<Box<GripPump>> {
+        let first = g.action_terms(action).grip_pump.ok_or(INVALID)?;
+        if !first.current(g) || !holds(g, &self.cards) {
             return Err(INVALID.into());
         }
-        let p = g
-            .rig
-            .iter()
-            .find(|p| p.faceup && p.uid == first.source)
-            .ok_or(INVALID)?;
-        Ok(Source::from(p))
+        Ok(first)
     }
 
     fn validate(
@@ -79,22 +71,19 @@ impl Selection {
         action: &Action,
     ) -> Result<(Box<GripPump>, Option<Encounter>)> {
         let g = game.trusted_game();
-        let first = g.action_terms(action).grip_pump.ok_or(INVALID)?;
-        let source = self.source(g, &first)?;
+        let first = self.activation(g, action)?;
         if self.single() {
             return Ok((first, None));
         }
         let run = g.run.as_ref().ok_or(INVALID)?;
         let ice = g.piece(run.ice.ok_or(INVALID)?).ok_or(INVALID)?;
         let intent = Encounter {
-            source,
-            print: g.ability_print(g.piece(source.uid).ok_or(INVALID)?),
             pump: action.clone(),
             ice: Source::from(ice),
             server: run.server.clone(),
             rows: game.break_rows(&self.subs).ok_or(INVALID)?,
         };
-        let indices = intent.indices(g).ok_or(INVALID)?;
+        let indices = intent.indices(g, &first).ok_or(INVALID)?;
         if !first.accepts(
             g,
             self.ice.as_deref().ok_or(INVALID)?,
@@ -111,14 +100,12 @@ impl Selection {
     }
 
     /// An off-turn response can pay for one activation only.
-    pub(super) fn payment(self, game: &Game, action: &Action) -> Result<(String, String)> {
-        let first = game.action_terms(action).grip_pump.ok_or(INVALID)?;
+    pub(super) fn payment(self, game: &Game, action: &Action) -> Result<(Box<GripPump>, String)> {
         if !self.single() {
             return Err(INVALID.into());
         }
-        let source = self.source(game, &first)?;
         Ok((
-            game.uid(source.uid),
+            self.activation(game, action)?,
             self.cards.into_iter().next().ok_or(INVALID)?,
         ))
     }
@@ -134,7 +121,7 @@ impl Selection {
         if !remaining.is_empty() && !holds(g, remaining) {
             return None;
         }
-        let indices = intent.indices(g)?;
+        let indices = intent.indices(g, first)?;
         game.menu(Runner)
             .iter()
             .enumerate()
@@ -192,7 +179,6 @@ pub(super) struct Sequence {
     selection: Selection,
     first: Box<GripPump>,
     encounter: Option<Encounter>,
-    source: String,
     paid: usize,
     awaiting_payment: bool,
 }
@@ -201,12 +187,10 @@ impl Sequence {
     pub(super) fn new(game: &ManualMatch, selection: Selection, index: usize) -> Result<Self> {
         let action = game.menu(Runner).get(index).ok_or(INVALID)?;
         let (first, encounter) = selection.validate(game, action)?;
-        let source = game.trusted_game().uid(first.source);
         Ok(Self {
             selection,
             first,
             encounter,
-            source,
             paid: 0,
             awaiting_payment: true,
         })
@@ -215,20 +199,12 @@ impl Sequence {
     pub(super) fn next(&mut self, game: &ManualMatch) -> Option<Choice> {
         if self.awaiting_payment {
             let card = self.selection.cards.get(self.paid)?;
-            let pick = payment_index(game, &self.source, card)?;
+            let pick = payment_index(game, &self.first, card)?;
             self.paid += 1;
             self.awaiting_payment = false;
             return Some(pick.into());
         }
         let intent = self.encounter.as_ref()?;
-        if game.trusted_game().activity().events.iter().any(|e| {
-            matches!(
-                e.fact,
-                Occurrence::RunStarted { .. } | Occurrence::RunEnded { .. }
-            )
-        }) {
-            return None;
-        }
         self.awaiting_payment = true;
         self.selection.follow(
             game,
@@ -239,11 +215,11 @@ impl Sequence {
     }
 }
 
-pub(super) fn payment_index(game: &ManualMatch, source: &str, card: &str) -> Option<usize> {
+pub(super) fn payment_index(game: &ManualMatch, first: &GripPump, card: &str) -> Option<usize> {
     let g = game.trusted_game();
     game.menu(Runner)
         .iter()
-        .position(|action| g.grip_payment(source, action, card))
+        .position(|action| first.payment(g, action, card))
 }
 
 #[cfg(test)]
@@ -251,6 +227,18 @@ mod tests {
     use super::*;
     use serde_json::json;
     use trace7_live::manual::view;
+
+    // Keep the visit, server, installation, printed rows and menu intact.
+    // Only the active encounter has changed in the saved run.
+    fn repeat_encounter(g: &Game) -> Game {
+        let mut repeated = g.clone();
+        let run = repeated.run.as_mut().unwrap();
+        let mut saved = serde_json::to_value(&*run).unwrap();
+        saved["encounter_index"] = json!(run.encounters + 1);
+        saved["encounters"] = json!(run.encounters + 1);
+        *run = serde_json::from_value(saved).unwrap();
+        repeated
+    }
 
     #[test]
     fn grip_pump_revalidates_rows_and_selects_the_exact_copy_before_spending_a_counter() {
@@ -306,26 +294,36 @@ mod tests {
         pick.cards.pop();
         let (first, intent) = pick.validate(&game, action).unwrap();
         let intent = intent.unwrap();
-        let source = g.uid(first.source);
+        // Same turn, server, cards and row IDs, but a new visit. A game
+        // running without the journal must also drop the old shortcut.
+        let mut later = g.clone();
+        later.ran.push("remote1".into());
+        assert_eq!(intent.indices(&later, &first), None);
+        assert_eq!(intent.indices(&repeat_encounter(g), &first), None);
         // Inserting another row can move the original targets. A replacement
         // at the same position may look identical but cannot inherit a pick.
         let mut changed = g.clone();
         let replaced = changed.run.as_mut().unwrap();
         replaced.subs.insert(0, Default::default());
-        assert_eq!(intent.indices(&changed), Some(vec![1, 2]));
+        assert_eq!(intent.indices(&changed, &first), Some(vec![1, 2]));
         changed.run.as_mut().unwrap().subs.remove(1);
-        assert_eq!(intent.indices(&changed), None);
+        assert_eq!(intent.indices(&changed, &first), None);
         game.apply(Runner, game.revision(), i).unwrap();
         let picker = game.acting_view(Runner).unwrap();
         assert_eq!(picker["focus"]["uid"], row["card"]);
-        assert!(payment_index(&game, "wrong-source", &card).is_none());
         let second = picker["actions"]
             .as_array()
             .unwrap()
             .iter()
             .position(|a| a["card"] == card && a["pickPurpose"] == "trash")
             .unwrap();
-        assert_eq!(payment_index(&game, &source, &card), Some(second));
+        assert_eq!(payment_index(&game, &first, &card), Some(second));
+        let pending = game.trusted_game();
+        let action = &game.menu(Runner)[second];
+        assert!(!first.payment(&repeat_encounter(pending), action, &card));
+        let mut reinstalled = pending.clone();
+        reinstalled.rig[0].handle += 1;
+        assert!(!first.payment(&reinstalled, action, &card));
         game.apply(Runner, game.revision(), second).unwrap();
         assert_eq!(game.trusted_game().runner.discard[0].uid, uid);
         assert_eq!(game.trusted_game().rig[0].virus, 1);

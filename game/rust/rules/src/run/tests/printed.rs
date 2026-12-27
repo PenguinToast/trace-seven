@@ -136,6 +136,175 @@ fn ice_grants_follow_swaps_and_expire_without_renumbering_other_rows() {
 }
 
 #[test]
+fn leaving_play_releases_only_the_selected_program_and_ice_in_the_suspended_run() {
+    let mut g = table();
+    let inner = install(&mut g, "unsmiling_tsarevna");
+    let outer = install(&mut g, "bandwidth");
+    let root = install(&mut g, "oaktown_grid");
+    let charlatan = install(&mut g, "charlatan");
+    let program = install(&mut g, "cleaver");
+    let other = install(&mut g, "unity");
+    start(&mut g);
+    // Isolate the resolved target restrictions from the actions that
+    // granted them. The bypass has already consumed Charlatan's use.
+    let run = current(&mut g).unwrap();
+    run.activated.push(charlatan);
+    run.prepaid_bypass = Some(inner);
+    run.disabled.extend([program, other]);
+    run.printed_limits.extend([(inner, 1), (outer, 1)]);
+    access_root(&mut g, root).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    reroute::move_ice(&mut g, inner, "rd", false).unwrap();
+    let run = g.active_run().unwrap();
+    assert_eq!(run.prepaid_bypass, Some(inner));
+    assert_eq!(run.printed_limits, [(inner, 1), (outer, 1)]);
+    g.trash(inner).unwrap();
+    g.return_to_hand(program).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    let run = active(&g).unwrap();
+    assert!(run.activated.contains(&charlatan));
+    assert_eq!(run.prepaid_bypass, None);
+    assert_eq!(run.printed_limits, [(outer, 1)]);
+    assert_eq!(run.disabled, [other]);
+    assert!(g.source_disabled(g.piece(other).unwrap()));
+    assert_eq!(g.break_limits(outer).printed, 1);
+}
+
+#[test]
+fn a_direct_access_preserves_the_encounter_while_its_route_changes() {
+    let mut g = table();
+    let inner = install(&mut g, "ice_wall");
+    let outer = install(&mut g, "bandwidth");
+    let root = install(&mut g, "oaktown_grid");
+    start(&mut g);
+    g.strengthen_ice_for_run(inner, 3, false);
+    let original = active(&g).unwrap().row_id(0).unwrap();
+    access_root(&mut g, root).unwrap();
+    g.settle().unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Access);
+    for mut branch in [restore(&g), g] {
+        branch.trash(inner).unwrap();
+        branch.settle().unwrap();
+        let parent = branch.active_run().unwrap();
+        assert_eq!(parent.position, 1);
+        assert!(parent.ice_strength.is_empty());
+
+        // Inserting inside the same suspended encounter restores the
+        // distance but does not revive the lost installation's bonus.
+        branch.install_inward(inner, "hq", 0).unwrap();
+        branch.settle().unwrap();
+        if branch.replacement.is_some() {
+            branch.apply(Action::Answer(false)).unwrap();
+        }
+        assert_eq!(branch.active_run().unwrap().position, 2);
+        reroute::move_ice(&mut branch, inner, "rd", false).unwrap();
+        assert_eq!(branch.active_run().unwrap().position, 1);
+        crate::runner::swap_ice(&mut branch, Corp, inner, outer).unwrap();
+        let mut branch = restore(&branch);
+        branch.apply(Encounter(Choice::Leave)).unwrap();
+        let run = active(&branch).unwrap();
+        assert_eq!(run.phase, Window::EncounterIce);
+        assert_eq!(
+            (run.server.as_str(), run.position, run.ice),
+            ("rd", 1, Some(outer))
+        );
+        assert_eq!(run.row_id(0), Some(original));
+        assert_eq!(run.passed, 0);
+    }
+}
+
+#[test]
+fn a_missing_encounter_target_finishes_end_effects_without_firing_or_passing() {
+    let mut g = table();
+    g.corp.identity.id = id("weyland_consortium_builder_of_nations").unwrap();
+    let inner = install(&mut g, "bandwidth");
+    let outer = install(&mut g, "ice_wall");
+    g.piece_mut(outer).unwrap().advancement = 1;
+    let grip = g.runner.hand.len();
+    start(&mut g);
+    g.trash(outer).unwrap();
+    // The encounter and its saved end condition outlive the installation.
+    current(&mut g).unwrap().ice = None;
+    g.settle().unwrap();
+    for mut branch in [restore(&g), g] {
+        assert_eq!(active(&branch).unwrap().phase, Window::Displaced);
+        pass(&mut branch, Window::Movement);
+        let r = active(&branch).unwrap();
+        assert_eq!((r.passed, r.ice_ahead(&branch)), (0, 1));
+        assert_eq!(branch.runner.hand.len(), grip - 1);
+        pass(&mut branch, Window::ApproachIce);
+        assert_eq!(active(&branch).unwrap().ice, Some(inner));
+        assert_eq!(branch.runner.hand.len(), grip - 1);
+    }
+}
+
+#[test]
+fn builder_of_nations_remembers_only_the_interrupted_advanced_ice() {
+    let mut g = table();
+    g.corp.identity.id = id("weyland_consortium_builder_of_nations").unwrap();
+    let inner = install(&mut g, "bandwidth");
+    let outer = install(&mut g, "ice_wall");
+    g.piece_mut(outer).unwrap().advancement = 1;
+    let grip = g.runner.hand.len();
+    start(&mut g);
+    encounter_ice(&mut g, inner).unwrap();
+    g.settle().unwrap();
+    g.trash(outer).unwrap();
+    g.settle().unwrap();
+    for mut branch in [restore(&g), g] {
+        branch.apply(Continue).unwrap();
+        branch.apply(Continue).unwrap();
+        assert_eq!(branch.runner.hand.len(), grip);
+        assert_eq!(active(&branch).unwrap().phase, Window::Displaced);
+        pass(&mut branch, Window::Movement);
+        assert_eq!(branch.runner.hand.len(), grip - 1);
+        assert_eq!(active(&branch).unwrap().passed, 0);
+    }
+}
+
+#[test]
+fn a_reinstalled_warden_supplies_a_new_row_when_the_outer_encounter_resumes() {
+    let mut g = table();
+    let inner = install(&mut g, "bandwidth");
+    let outer = install(&mut g, "eli_1_0");
+    let warden = install(&mut g, "warden_fatuma");
+    start(&mut g);
+    let original = active(&g).unwrap();
+    assert_eq!(original.ice, Some(outer));
+    assert!(original.subs[0].granted && !original.subs[1].granted);
+    let granted = original.row_id(0).unwrap();
+    let printed = original.row_id(1).unwrap();
+    for row in &mut current(&mut g).unwrap().subs[..2] {
+        row.broken = true;
+    }
+    encounter_ice(&mut g, inner).unwrap();
+    g.settle().unwrap();
+    g.trash(warden).unwrap();
+    g.settle().unwrap();
+    // Isolate the interval where the supplier returns before the outer
+    // layout can refresh. The printed row never left the encounter.
+    for mut branch in [restore(&g), g] {
+        let mut card = branch.take(warden).unwrap();
+        branch.rotate(&mut card);
+        card.rezzed = true;
+        branch.server_mut("hq").unwrap().root.push(card);
+        let mut branch = restore(&branch);
+        assert_eq!(active(&branch).unwrap().ice, Some(inner));
+        branch.apply(Continue).unwrap();
+        branch.apply(Continue).unwrap();
+        let r = active(&branch).unwrap();
+        assert_eq!((r.ice, r.passed), (Some(outer), 0));
+        assert!(r.subs[0].granted && !r.subs[0].broken);
+        assert_ne!(r.row_id(0), Some(granted));
+        assert_eq!(r.row_id(1), Some(printed));
+        assert!(r.subs[1].broken);
+    }
+}
+
+#[test]
 fn event_horizons_equal_tolls_keep_distinct_declines_under_a_borrowed_ice() {
     for (i, penalty) in [(0, Penalty::TrashProgram), (1, Penalty::EndRun)] {
         let (g, ice, breaker) = borrowed("event_horizon", i);

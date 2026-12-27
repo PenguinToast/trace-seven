@@ -1205,14 +1205,7 @@ fn swap_install(
                     Some(trace7_cards::orders::Rule::ReplaceIce { archives: true, .. })
                 )
             });
-    // A normal departure shortens the route. This exchange fills the same
-    // slot before any reaction resolves, so retain the Runner's position.
-    let approach = g
-        .run
-        .as_ref()
-        .filter(|run| ice && run.server == server)
-        .map(|run| run.position);
-    let mut old = g.detach(outgoing)?;
+    let mut old = g.detach_for_replacement(outgoing)?;
     let previous = crate::Source::from(&old);
     let public = old.rezzed || old.faceup;
     if archives {
@@ -1247,9 +1240,12 @@ fn swap_install(
     let site = g.server_mut(&server).ok_or("Missing attacked server")?;
     if ice {
         site.ice.insert(index, next);
-        if let (Some(run), Some(position)) = (&mut g.run, approach) {
-            run.position = position;
-            run.replace_ice(previous, installed);
+        if let Some(run) = &mut g.run {
+            run.including_suspended(|r| {
+                if r.server == server {
+                    r.replace_ice(previous, installed);
+                }
+            });
         }
     } else {
         site.root.insert(index, next);

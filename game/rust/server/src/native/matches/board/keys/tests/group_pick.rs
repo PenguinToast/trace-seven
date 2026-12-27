@@ -5,7 +5,7 @@ use crate::native::matches::{
     Timing, board,
     events::{Events, Slots},
     perspective,
-    plan::Request,
+    plan::{Choice, Request},
     selective::{binding, restore},
 };
 use serde_json::Value;
@@ -70,11 +70,13 @@ fn card_key(m: &Match, g: &ManualMatch, side: Side, uid: u32) -> String {
         .into()
 }
 
-fn submit(m: &Match, g: &mut ManualMatch, side: Side, first: &str, keys: &[&str]) -> Result<()> {
+fn group(m: &Match, g: &ManualMatch, side: Side, first: &str, keys: &[&str]) -> Result<Choice> {
     let frame = json!({"key":format!("pick/{first}"),"pickKeys":keys});
-    Request::parse(side, &frame)?
-        .resolve(m, g, side)?
-        .apply(g, side)
+    Request::parse(side, &frame)?.resolve(m, g, side)
+}
+
+fn submit(m: &Match, g: &mut ManualMatch, side: Side, first: &str, keys: &[&str]) -> Result<()> {
+    group(m, g, side, first, keys)?.apply(g, side)
 }
 
 #[test]
@@ -121,6 +123,10 @@ fn a_private_deck_order_authenticates_each_position_across_a_reordered_restart()
         .unwrap();
     m.branch -= 1;
     let before = frame(&g);
+    // All three cards are individually legal. Stopping the mandatory
+    // order there must fail before an authored opponent commits to it.
+    let short = group(&m, &g, Runner, a, &[a, b, c]).unwrap();
+    assert!(short.check_scripted(&g, Runner).is_err());
     for bad in [
         vec![a, b, c],
         vec![a, b, c, b],
@@ -132,6 +138,10 @@ fn a_private_deck_order_authenticates_each_position_across_a_reordered_restart()
         assert_eq!(frame(&g), before);
     }
     let keys = [a, b, c, d];
+    group(&m, &restored, Runner, a, &keys)
+        .unwrap()
+        .check_scripted(&restored, Runner)
+        .unwrap();
     submit(&m, &mut g, Runner, a, &keys).unwrap();
     let deck = &g.trusted_game().corp.deck;
     assert_eq!(
@@ -158,6 +168,61 @@ fn a_private_deck_order_authenticates_each_position_across_a_reordered_restart()
         .apply_picks(Runner, restored.revision(), picks)
         .unwrap();
     assert_eq!(frame(&g), frame(&restored));
+}
+
+#[test]
+fn a_duplicate_sysop_inside_the_prefix_cannot_bypass_the_ordinary_menu() {
+    use trace7_live::manual::CorpChoice;
+    let m = fixture();
+    let mut g = position(
+        Corp,
+        json!({"hand":["recruiting_trip"],"deck":[
+            "marcus_batty","marcus_batty","ryon_knight","keegan_lane"
+        ]}),
+        json!({}),
+        json!([]),
+        json!([]),
+    );
+    let [a, duplicate, b, c] = std::array::from_fn(|i| g.trusted_game().corp.deck[i].uid);
+    play(&mut g, Corp);
+    step(&mut g, Action::CorpChoice(CorpChoice::Amount(3)));
+    assert_eq!(g.trusted_game().picks_remaining(), Some(3));
+    let mut manual = restore(&g);
+    step(&mut manual, Action::Select(a));
+    assert!(!manual.menu(Corp).contains(&Action::Select(duplicate)));
+    step(&mut manual, Action::Select(b));
+    step(&mut manual, Action::Select(c));
+    let signed = SignedMenu::new(&m, &g, Corp);
+    let [ak, other, bk, ck] = [a, duplicate, b, c].map(|uid| {
+        let index = g
+            .menu(Corp)
+            .iter()
+            .position(|a| *a == Action::Select(uid))
+            .unwrap();
+        signed.key(index)
+    });
+    let before = frame(&g);
+    // Both prefixes used to be installed wholesale. The ordinary check
+    // of the final card (or Done) cannot detect the duplicate within one.
+    let picks: [&str; 3] = [&ak, &other, &bk];
+    for keys in [&picks[..2], &picks[..]] {
+        let invalid = group(&m, &g, Corp, &ak, keys).unwrap();
+        assert!(invalid.check_scripted(&g, Corp).is_err());
+        assert!(invalid.apply(&mut g, Corp).is_err());
+        assert_eq!(frame(&g), before);
+    }
+    let valid = group(&m, &g, Corp, &ak, &[&ak, &bk, &ck]).unwrap();
+    valid.check_scripted(&g, Corp).unwrap();
+    valid.apply(&mut g, Corp).unwrap();
+    let state = g.trusted_game();
+    assert_eq!(state.corp.credits, 7);
+    assert_eq!(state.corp.deck.len(), 1);
+    assert_eq!(state.corp.deck[0].uid, duplicate);
+    assert_eq!(
+        state.corp.hand.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [a, b, c]
+    );
+    assert_eq!(state.random_index, manual.trusted_game().random_index);
 }
 
 #[test]
@@ -194,10 +259,20 @@ fn a_subset_of_distinct_heap_titles_keeps_the_public_shuffle_linked_to_its_play(
     assert!(card_action.is_object());
     let [uk, ak, bk] = [unity, a, b].map(|uid| card_key(&m, &g, Runner, uid));
     let prior = frame(&g);
+    assert!(
+        group(&m, &g, Runner, &ak, &[&ak, &bk])
+            .unwrap()
+            .check_scripted(&g, Runner)
+            .is_err()
+    );
     assert!(submit(&m, &mut g, Runner, &ak, &[&ak, &bk]).is_err());
     assert_eq!(frame(&g), prior);
     let slots = Slots::capture(&g);
     g.begin_recording();
+    group(&m, &g, Runner, &bk, &[&bk, &uk])
+        .unwrap()
+        .check_scripted(&g, Runner)
+        .unwrap();
     submit(&m, &mut g, Runner, &bk, &[&bk, &uk]).unwrap();
     let runner = &g.trusted_game().runner;
     assert!(

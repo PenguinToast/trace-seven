@@ -341,6 +341,11 @@ impl Server {
     }
 }
 
+enum IceSlot {
+    Vacated,
+    Replaced,
+}
+
 enum ClickPayment {
     Action,
     Replay,
@@ -2329,24 +2334,37 @@ impl Game {
         }
         Ok(())
     }
+
+    /// Expire effects on this object when it leaves play. Keep paid costs,
+    /// captured instructions and the history of the physical card. The same
+    /// boundary applies when an encounter's temporary face ceases to exist.
+    pub(crate) fn forget_installation(&mut self, uid: Uid) {
+        self.prefix_order.retain(|&p| p != uid);
+        self.rez_marks
+            .retain(|&(source, target)| source != uid && target != uid);
+        self.ice_types.retain(|&(source, _)| source != uid);
+        self.power_boosts.retain(|&(target, _)| target != uid);
+        self.score_locks.retain(|lock| lock.target != Some(uid));
+        self.runner_state.forget_installation(uid);
+        if let Some(run) = self.run.as_mut() {
+            run.including_suspended(|r| r.forget_installation(uid));
+        }
+    }
+
+    /// Take a physical card out of its zone. Only an object already in
+    /// play can lose an installation. In particular a program fetched from
+    /// the stack can already be promised back at the end of this run.
+    /// Relocating installed cards in play must leave their bindings intact.
     pub(crate) fn take(&mut self, uid: Uid) -> Result<Piece> {
-        // Moving a temporary copy cancels its end-of-turn removal, including
-        // when the same UID is reinstalled later in this turn.
+        self.take_from_slot(uid, IceSlot::Vacated)
+    }
+
+    fn take_from_slot(&mut self, uid: Uid, slot: IceSlot) -> Result<Piece> {
         if let Some(card) = self.hosted.iter().find(|p| p.uid == uid)
             && let Some(host) = card.host
             && let Some(delta) = card.host_point_modifier()
         {
             self.apply_host_points(host, -delta)?;
-        }
-        self.runner_state.expiring_installs.retain(|&id| id != uid);
-        self.prefix_order.retain(|&p| p != uid);
-        self.rez_marks
-            .retain(|&(source, target)| source != uid && target != uid);
-        self.ice_types.retain(|&(source, _)| source != uid);
-        if let Some(run) = &mut self.run {
-            run.cancel_trash(uid);
-            run.ice_boosts.retain(|(_, _, target, _)| *target != uid);
-            run.ice_strength.retain(|&(ice, _)| ice != uid);
         }
         let Self {
             corp,
@@ -2392,7 +2410,9 @@ impl Game {
                         return Some((site.root.remove(i), Installed(None)));
                     }
                     let i = site.ice.iter().position(|p| p.uid == uid)?;
-                    if let Some(run) = &mut self.run {
+                    if matches!(slot, IceSlot::Vacated)
+                        && let Some(run) = &mut self.run
+                    {
                         run.ice_removed_at(&site.id, i);
                     }
                     Some((site.ice.remove(i), Installed(None)))
@@ -2406,6 +2426,15 @@ impl Game {
         }
         let in_play = matches!(from, Installed(_) | Hosted)
             || self.current.is_some_and(|active| active.source == uid);
+        if in_play {
+            self.forget_installation(uid);
+            if p.id.card().side == Side::Runner {
+                self.named_cards.retain(|&(source, _)| source != uid);
+            }
+            if let Some(host) = p.host {
+                self.expire_pump(host);
+            }
+        }
         if in_play
             && let Some(front) = definition(p.id).and_then(|d| {
                 d.modifiers.iter().find_map(|m| match m {
@@ -2419,7 +2448,7 @@ impl Game {
         // A previously blocked victory is checked after the entire move,
         // including a return to the grip or a removal from the game.
         if p.faceup
-            && corp.points > 0
+            && self.corp.points > 0
             && definition(p.id)
                 .is_some_and(|d| d.modifiers.contains(&cards::Modifier::BlockCorpPointWin))
         {
@@ -2479,24 +2508,31 @@ impl Game {
     /// Uninstalling and trashing both remove counters and recursively
     /// trash hosted cards, but only trashing sends the card to discard.
     pub(crate) fn detach(&mut self, uid: Uid) -> Result<Piece> {
-        let card = self.detach_copy(uid)?;
+        self.uninstall(uid, IceSlot::Vacated)
+    }
+
+    /// An exchange uninstalls the departing copy and loses its hosted
+    /// cards, but never shortens the route through the server.
+    pub(crate) fn detach_for_replacement(&mut self, uid: Uid) -> Result<Piece> {
+        self.uninstall(uid, IceSlot::Replaced)
+    }
+
+    fn uninstall(&mut self, uid: Uid, slot: IceSlot) -> Result<Piece> {
+        let card = self.detach_copy(uid, slot)?;
         self.trash_hosted(uid)?;
         Ok(card)
     }
 
     /// Remove just this copy. A trash commits the host's destination before
     /// resolving the loss of its children, including their own replacements.
-    fn detach_copy(&mut self, uid: Uid) -> Result<Piece> {
-        // A later install of this copy is not the one leased until turn end.
-        self.runner_state.delayed.retain(|d| d.program != Some(uid));
-        self.runner_state
-            .return_programs
-            .retain(|&(_, target)| target != uid);
-        if self.run.as_ref().is_some_and(|r| r.ice == Some(uid))
-            && self.piece(uid).is_some_and(|p| self.advancement(p) > 0)
+    fn detach_copy(&mut self, uid: Uid, slot: IceSlot) -> Result<Piece> {
+        if self.run.is_some()
+            && self
+                .piece(uid)
+                .is_some_and(|p| p.id.card().kind == Kind::Ice && self.advancement(p) > 0)
             && let Some(run) = self.run.as_mut()
         {
-            run.advanced_before_removal = Some(uid);
+            run.including_suspended(|r| r.advanced_ice_left(uid));
         }
         // Capture the active host before the move clears its counters and
         // severs its location. A release bypasses the prevention window but
@@ -2523,70 +2559,8 @@ impl Game {
         if let Some((card, amount, public)) = bank {
             self.retire_credits(card, amount, public);
         }
-        let mut p = self.take(uid)?;
+        let mut p = self.take_from_slot(uid, slot)?;
         p.runner_seen = false;
-        if p.id.card().side == Side::Runner {
-            self.named_cards.retain(|&(source, _)| source != uid);
-        }
-        // A vanished target leaves a consumed choice. Reinstalling the same
-        // piece does not restore the link to its prior instance.
-        self.runner_state
-            .assignments
-            .retain(|assignment| assignment.source != uid);
-        self.runner_state
-            .designated
-            .retain(|(source, _)| *source != uid);
-        self.runner_state
-            .server_uses
-            .retain(|(source, ..)| *source != uid);
-        self.runner_state
-            .chosen_breach
-            .retain(|(source, ..)| *source != uid);
-        self.runner_state
-            .declarations
-            .retain(|(program, _)| *program != uid);
-        self.runner_state
-            .run_targets
-            .retain(|(uid0, _)| *uid0 != uid);
-        self.runner_state.painted.retain(|(ice, _)| *ice != uid);
-        self.runner_state
-            .extra_rez
-            .retain(|&(target, _, _)| target != uid);
-        self.runner_state.muted.retain(|&(target, _)| target != uid);
-        self.runner_state
-            .temporary_blanks
-            .retain(|&(_, target, _, _)| target != uid);
-        self.runner_state.primary_types.retain(|&ice| ice != uid);
-        if let Some(run) = &mut self.run {
-            if run.last_encountered == Some(uid) {
-                run.last_encountered = None;
-            }
-            if run.retry_ice == Some(uid) {
-                run.retry_ice = None;
-            }
-        }
-        self.runner_state.no_rez.retain(|&target| target != uid);
-        self.runner_state.no_access.retain(|&target| target != uid);
-        self.runner_state
-            .rez_observers
-            .retain(|&(_, ice)| ice != uid);
-        self.runner_state.gained_virus.retain(|&id| id != uid);
-        self.runner_state.marked_ice.retain_mut(|(source, target)| {
-            if *target == Some(uid) {
-                *target = None;
-            }
-            *source != uid
-        });
-        self.runner_state
-            .turn_pump
-            .retain(|&(target, _)| target != uid);
-        self.runner_state.equipped.retain(|&source| source != uid);
-        if let Some(run) = self.run.as_mut() {
-            run.forget_installation(uid);
-        }
-        if let Some(host) = p.host {
-            self.expire_pump(host);
-        }
         p.host = None;
         p.credits = 0;
         p.credit_spent = 0;
@@ -2601,7 +2575,6 @@ impl Game {
         p.virus = 0;
         p.installed = 0;
         p.advanced = 0;
-        self.score_locks.retain(|lock| lock.target != Some(p.uid));
         p.used = None;
         p.first_advanced = None;
         Ok(p)
@@ -2678,13 +2651,6 @@ impl Game {
         {
             self.trigger(uid, Event::Uninstalled)?;
         }
-        self.power_boosts.retain(|&(target, _)| target != uid);
-        self.runner_state
-            .run_responses
-            .retain(|&source| source != uid);
-        self.runner_state
-            .turn_strength
-            .retain(|&(target, _)| target != uid);
         let remove = self.rig.iter().any(|p| {
             p.uid == uid
                 && p.faceup
@@ -3118,14 +3084,6 @@ impl Game {
         }
         self.corp.identity.used = Some(self.serial);
         Ok(())
-    }
-
-    /// A single instruction may trash several cards (including attachments).
-    /// Reactions to payment and a replacement of a cost's destination
-    /// both suspend the instruction. The latter is collected as a batch
-    /// outside the effect queue, even if it has only a single target.
-    pub(crate) fn cost_settled(&self, depth: usize) -> bool {
-        self.queue.len() == depth && self.runner_state.heap_targets.is_empty()
     }
 
     /// Collect physical copies, then settle the destination before executing
@@ -3586,7 +3544,7 @@ impl Game {
             }
             target
         });
-        let mut p = self.during_event(movement, |g| g.detach_copy(uid))?;
+        let mut p = self.during_event(movement, |g| g.detach_copy(uid, IceSlot::Vacated))?;
         self.resolved_by(movement);
         // A facedown Corp card gets a new handle when it moves to
         // Archives, even if trashing during access reveals it immediately.

@@ -213,7 +213,7 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
     if side == Corp {
         return pay::corp::Bill::Trace(source, bid).pay(g, n);
     }
-    let depth = g.queue.len();
+    let checkpoint = g.before_cost();
     let debit = pay::pay_trace(g, n)?;
     // The payment can increase the Corp's available bid in a reversed trace.
     let income: Vec<_> = g
@@ -236,14 +236,13 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
         runner: Some(n),
         ..bid
     };
-    if g.cost_settled(depth) {
-        return offer(g, source, bid);
-    }
-    // A spend reaction may open another contest. Only this continuation
-    // may reveal this pair or request the second bid of a reversed trace.
-    g.queue
-        .insert(depth, crate::effects::Task::TraceBids { source, bid });
-    Ok(())
+    // Spending may open a nested contest. This bid alone owns the return.
+    checkpoint.finish(
+        g,
+        bid,
+        |bid, g| offer(g, source, bid),
+        |bid| crate::effects::Task::TraceBids { source, bid },
+    )
 }
 
 fn resolve(g: &mut Game, source: Uid, bid: Bid, corp: i16, runner: i16) -> Result<()> {

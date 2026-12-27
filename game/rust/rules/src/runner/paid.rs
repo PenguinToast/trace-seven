@@ -221,7 +221,7 @@ pub(crate) fn resolve_bound(
     {
         return super::interrupt(g, super::Pending::TradeProgram { source: uid, index });
     }
-    let payment_depth = g.queue.len();
+    let checkpoint = g.before_cost();
     if let Some(cost) = price(a) {
         pay::ability_pay(g, uid, cost)?;
     }
@@ -262,16 +262,16 @@ pub(crate) fn resolve_bound(
             // before resolving its reactions, then resolve the ability.
             // Capture hosted amounts before the source leaves play.
             let trash = matches!(a.cost, Cost::TrashAndPay(_));
-            let start = g.queue.len();
-            if trash
-                && let Some(effect) =
-                    a.cash_out_effect(g.ability_counters(g.piece(uid).ok_or(INVALID)?))
-            {
-                g.effects(Runner, uid, &[effect])?;
-            } else {
-                g.effects(Runner, uid, a.effects())?;
-            }
-            g.queue.defer_effects(payment_depth, g.queue.len() - start);
+            checkpoint.defer_effects(g, |g| {
+                if trash
+                    && let Some(effect) =
+                        a.cash_out_effect(g.ability_counters(g.piece(uid).ok_or(INVALID)?))
+                {
+                    g.effects(Runner, uid, &[effect])
+                } else {
+                    g.effects(Runner, uid, a.effects())
+                }
+            })?;
             if trash {
                 g.trash_as_cost(uid)?;
             }

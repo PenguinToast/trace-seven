@@ -2477,5 +2477,13 @@
     "changes": [
       "When agendas pile up in HQ during a long game of Hard Skirmish, the Corp bot is now more likely to install one in a remote server it can afford to defend."
     ]
+  },
+  {
+    "id": "temporary-effects-and-card-choices",
+    "title": "Temporary effects and card choices",
+    "changes": [
+      "Reinstalling a card now clears temporary strength changes. Moving the card while it stays installed preserves those changes.",
+      "When an effect requires different titles, you can no longer select two copies of the same card by choosing several cards at once."
+    ]
   }
 ]

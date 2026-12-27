@@ -71,6 +71,39 @@ fn approach_resolves_trash_before_the_private_swap_and_returns_to_the_origin_pil
 }
 
 #[test]
+fn replacing_the_outer_slot_during_a_forced_encounter_displaces_only_the_outer_ice() {
+    let mut g = table();
+    let inner = install(&mut g, "bandwidth");
+    let outer = install(&mut g, "palisade");
+    g.corp.hand[0].id = id("tithe").unwrap();
+    let incoming = g.corp.hand[0].uid;
+    g.apply(Action::Run("hq".into())).unwrap();
+    for _ in 0..4 {
+        g.apply(Action::Continue).unwrap();
+    }
+    assert_eq!(g.run.as_ref().unwrap().phase, Window::EncounterIce);
+    run::encounter_ice(&mut g, inner).unwrap();
+    g.settle().unwrap();
+    // Isolate the swap from any optional follow-up on the granting card.
+    swap(&mut g, outer, outer, incoming).unwrap();
+    g.settle().unwrap();
+    for mut branch in [restore(&g), g] {
+        let run = branch.run.as_ref().unwrap();
+        assert_eq!((run.ice, run.position), (Some(inner), 2));
+        assert!(run.replacement_in_place(&branch).is_none());
+        branch.apply(Action::Continue).unwrap();
+        branch.apply(Action::Continue).unwrap();
+        let run = branch.run.as_ref().unwrap();
+        assert_eq!(
+            (run.phase, run.ice, run.passed),
+            (Window::Displaced, None, 0)
+        );
+        assert_eq!(run.replacement_in_place(&branch).unwrap().uid, incoming);
+        assert!(run.subs.is_empty());
+    }
+}
+
+#[test]
 fn smart_approach_does_not_commit_an_early_answer_until_both_players_pass() {
     let mut g = table();
     g.manual_windows = [false; 2];

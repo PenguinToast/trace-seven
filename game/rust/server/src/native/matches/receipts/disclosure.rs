@@ -43,7 +43,7 @@ enum Visible<'a> {
     Copy {
         card: Source,
         uid: &'a str,
-        face: u8,
+        face: Option<u8>,
         action: Option<Action>,
     },
 }
@@ -65,23 +65,51 @@ enum Kind {
 /// handle from one disclosure. No caller supplies the source separately.
 #[derive(Clone, Copy)]
 pub(super) struct Activation<'a> {
-    print: PrintId,
+    card: Source,
     uid: &'a str,
     action: Action,
 }
 
 impl Activation<'_> {
-    // A play can pay for or affect another card. Its action remains
-    // visible, but only its own disclosed copy can point to that play.
-    pub(super) fn link_play(self, cause: &mut Value, play: Link, game: &Game) {
-        if matches!(self.action.kind, Kind::Play(_))
-            && cause["kind"] == "card"
-            && cause["id"] == self.print.name()
-            && cause["uid"] == self.uid
-            && cause.get("playEvent").is_none()
-            && cause.get("playAt").is_none()
-        {
-            cause["playEvent"] = play.reference(game);
+    /// Only a firing, the announced play, or a public return of the
+    /// acting copy can grant this invocation a durable viewer-local link.
+    /// The return preserves the visible handle across a later hand choice.
+    pub(super) fn announces(self, entry: &JournalEntry) -> bool {
+        match (self.action.kind, &entry.fact) {
+            (Kind::Subroutine(_), Occurrence::Fired { .. }) => true,
+            (Kind::Play(None), Occurrence::Played { card, .. })
+            | (
+                Kind::Ability,
+                Occurrence::Returned {
+                    card,
+                    public: true,
+                    reported: true,
+                    ..
+                },
+            ) => *card == self.card,
+            _ => false,
+        }
+    }
+
+    pub(super) fn firing(self) -> Option<Link> {
+        match self.action.kind {
+            Kind::Subroutine(link) => link,
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_play(self) -> bool {
+        matches!(self.action.kind, Kind::Play(_))
+    }
+
+    /// A play can pay for another card. Its payment can show the action,
+    /// but only the original, disclosed copy can link to that play.
+    fn play_for(self, cause: Disclosure<'_>) -> Option<Link> {
+        match self.action.kind {
+            Kind::Play(play) if cause.identifies(self.card) && cause.uid() == Some(self.uid) => {
+                play
+            }
+            _ => None,
         }
     }
 
@@ -91,12 +119,12 @@ impl Activation<'_> {
             Kind::Play(_) => "play",
             Kind::Subroutine(_) => "subroutine",
         };
-        json!({"kind":kind,"key":game.journal_action(self.action.invocation),"id":self.print.name(),"uid":self.uid})
+        json!({"kind":kind,"key":game.journal_action(self.action.invocation),"id":self.card.print.name(),"uid":self.uid})
     }
 }
 
 impl<'a> Disclosure<'a> {
-    fn hidden() -> Self {
+    pub(super) fn hidden() -> Self {
         Self {
             source: Visible::Hidden,
             caption_only: None,
@@ -115,7 +143,7 @@ impl<'a> Disclosure<'a> {
             source: Visible::Copy {
                 card,
                 uid,
-                face: 0,
+                face: None,
                 action: None,
             },
             caption_only: None,
@@ -124,7 +152,7 @@ impl<'a> Disclosure<'a> {
 
     fn with_face(mut self, value: u8) -> Self {
         if let Visible::Copy { ref mut face, .. } = self.source {
-            *face = value;
+            *face = (value != 0).then_some(value);
         }
         self
     }
@@ -182,7 +210,11 @@ impl<'a> Disclosure<'a> {
 
     pub(in super::super) fn title(self) -> Option<Value> {
         match self.source {
-            Visible::Copy { card, face, .. } if face != 0 => Some(identity_title(card.print, face)),
+            Visible::Copy {
+                card,
+                face: Some(face),
+                ..
+            } => Some(identity_title(card.print, face)),
             _ => self.print().map(printed_title),
         }
     }
@@ -197,26 +229,31 @@ impl<'a> Disclosure<'a> {
         else {
             return None;
         };
-        Some(Activation {
-            print: card.print,
-            uid,
-            action,
-        })
+        Some(Activation { card, uid, action })
     }
 
     pub(in super::super) fn action(self, game: &Game) -> Option<Value> {
         self.activation().map(|action| action.render(game))
     }
 
-    pub(in super::super) fn cause(self) -> Value {
+    pub(super) fn cause(self) -> Value {
+        self.card_cause(None)
+    }
+
+    fn card_cause(self, play: Option<(&Game, Link)>) -> Value {
         match self.source {
             Visible::Hidden => json!({"kind":"hidden"}),
             Visible::Print(print) => json!({"kind":"card","id":print.name()}),
             Visible::Copy {
                 card, uid, face, ..
             } => {
-                let mut cause = json!({"kind":"card","id":card.print.name(),"uid":uid});
-                if face != 0 {
+                let mut cause = match play {
+                    Some((game, link)) => {
+                        json!({"kind":"card","id":card.print.name(),"uid":uid,"playEvent":link.reference(game)})
+                    }
+                    None => json!({"kind":"card","id":card.print.name(),"uid":uid}),
+                };
+                if let Some(face) = face {
                     cause["face"] = face.into();
                 }
                 cause
@@ -231,29 +268,65 @@ impl<'a> Disclosure<'a> {
         }
     }
 
-    pub(in super::super) fn linked_cause(self, game: &Game) -> Value {
-        match self.kind() {
-            Some(Kind::Subroutine(Some(parent))) => parent.cause(game),
-            Some(Kind::Play(Some(play))) => {
-                let mut cause = self.cause();
-                cause["playEvent"] = play.reference(game);
-                cause
-            }
-            _ => self.cause(),
+    pub(super) fn linked_cause(self, game: &Game) -> Value {
+        self.linked().render(game)
+    }
+
+    fn linked(self) -> ReceiptCause<'a> {
+        match self.activation().and_then(Activation::firing) {
+            Some(parent) => ReceiptCause::Event(parent),
+            None => ReceiptCause::Card(self),
         }
     }
 
-    pub(super) fn caption_cause(self) -> Value {
-        match self.caption_only {
-            Some(print) => Self::printed(print).cause(),
-            None => self.cause(),
-        }
+    pub(super) fn caption_cause(self) -> ReceiptCause<'a> {
+        ReceiptCause::Card(self.caption_only.map_or(self, Self::printed))
     }
 
     pub(super) fn play_anchor(self) -> Option<Link> {
         match self.kind() {
             Some(Kind::Play(link)) => link,
             _ => None,
+        }
+    }
+}
+
+/// A receipt cites a fact visible to this audience. A joint charge
+/// names its contributors without attributing the purchase to any one
+/// of them. Only a single identified copy can acquire a play reference.
+pub(in super::super) enum ReceiptCause<'a> {
+    Rule(&'a str),
+    Event(Link),
+    Card(Disclosure<'a>),
+    Sources(Vec<Disclosure<'a>>),
+}
+
+impl ReceiptCause<'_> {
+    pub(super) fn concealed(&self) -> bool {
+        matches!(self, Self::Card(d) if d.print().is_none())
+    }
+
+    pub(in super::super) fn render(&self, game: &Game) -> Value {
+        self.for_action(game, None)
+    }
+
+    pub(super) fn for_action(&self, game: &Game, action: Option<Activation<'_>>) -> Value {
+        match self {
+            Self::Rule(name) => super::rule(name),
+            Self::Event(link) => link.cause(game),
+            Self::Card(d) => {
+                // The copy's original invocation takes precedence over
+                // an action that happened to pay for the same card.
+                let play = match d.kind() {
+                    Some(_) => d.play_anchor(),
+                    None => action.and_then(|active| active.play_for(*d)),
+                };
+                d.card_cause(play.map(|link| (game, link)))
+            }
+            Self::Sources(cards) => {
+                let sources = cards.iter().map(|d| d.cause()).collect();
+                json!({"kind":"sources","sources":Value::Array(sources)})
+            }
         }
     }
 }
@@ -406,7 +479,7 @@ impl<'a> Disclosure<'a> {
             source: Visible::Copy {
                 card,
                 uid,
-                face: origin.face,
+                face: (origin.face != 0).then_some(origin.face),
                 action: kind.map(|kind| Action {
                     kind,
                     invocation: origin.invocation,
@@ -432,7 +505,7 @@ impl<'a> Writer<'a> {
             .then(|| self.uid(card))
     }
 
-    pub(super) fn host_cause(&self, entry: &JournalEntry) -> Option<Value> {
+    pub(super) fn host_cause(&self, entry: &JournalEntry) -> Option<ReceiptCause<'a>> {
         let (Occurrence::HostedFaceup { host, .. } | Occurrence::HostedFacedown { host, .. }) =
             entry.fact
         else {
@@ -441,7 +514,30 @@ impl<'a> Writer<'a> {
         if entry.origin.cause.source() == Some(host) {
             return None;
         }
-        Some(Disclosure::known(host, self.subject_uid(entry, host)?).cause())
+        Some(ReceiptCause::Card(Disclosure::known(
+            host,
+            self.subject_uid(entry, host)?,
+        )))
+    }
+
+    /// A flip names the new face. Only the action can identify the play
+    /// of the front when the underlying print has changed.
+    pub(super) fn flip_cause(&self, entry: &JournalEntry) -> Option<ReceiptCause<'a>> {
+        let (card, face) = match entry.fact {
+            Occurrence::Flipped(card) => (card, None),
+            Occurrence::IdentityFace { identity, face } => (identity, Some(face)),
+            _ => return None,
+        };
+        let uid = self.subject_uid(entry, card)?;
+        Some(ReceiptCause::Card(Disclosure {
+            source: Visible::Copy {
+                card,
+                uid,
+                face,
+                action: None,
+            },
+            caption_only: None,
+        }))
     }
 
     pub(in super::super) fn disclosure(&self, entry: &JournalEntry) -> Disclosure<'a> {
@@ -539,7 +635,10 @@ impl<'a> Writer<'a> {
 
     /// Nested effects may cite a play or firing only when its announcement
     /// was already visible to this audience.
-    pub(in super::super) fn play_grant(&self, origin: Origin) -> Option<(PrintId, Value, Value)> {
+    pub(in super::super) fn play_grant(
+        &self,
+        origin: Origin,
+    ) -> Option<(PrintId, ReceiptCause<'a>, Value)> {
         let d = self
             .report
             .links
@@ -547,6 +646,6 @@ impl<'a> Writer<'a> {
         if matches!(d.kind(), Some(Kind::Play(None) | Kind::Subroutine(None))) {
             return None;
         }
-        Some((d.print()?, d.linked_cause(self.g), d.action(self.g)?))
+        Some((d.print()?, d.linked(), d.action(self.g)?))
     }
 }

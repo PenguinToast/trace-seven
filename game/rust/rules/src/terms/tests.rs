@@ -90,6 +90,15 @@ fn run_shortcuts_must_match_both_the_owners_offer_and_the_next_route() {
         menu[i],
         Action::Runner(crate::runner::Choice::Run("hq".into()))
     );
+    // Even if the same route becomes legal again, a later visit or turn
+    // must ask afresh. This branch has no event recording enabled.
+    let mut later = crate::test_support::restore(&g);
+    later.ran.push("archives".into());
+    assert!(later.actions().contains(&menu[i]));
+    assert!(bound.follow(&later, &later.actions()).is_none());
+    later.ran = g.ran.clone();
+    later.serial += 1;
+    assert!(bound.follow(&later, &later.actions()).is_none());
     g.side = crate::Side::Corp;
     assert!(bound.follow(&g, &menu).is_none());
 }

@@ -105,6 +105,36 @@ fn menu(game: &ManualMatch, keys: &[Vec<u8>], limit: usize) -> Vec<Input> {
     out
 }
 
+/// Journal event IDs and frame numbering legitimately differ. The actual
+/// decision, material, run progress and both seat views must agree.
+fn same_decision(a: &ManualMatch, b: &ManualMatch, path: &str) {
+    let left = a.trusted_game();
+    let right = b.trusted_game();
+    assert_eq!(left.side, right.side, "{path} acting seat");
+    assert_eq!(left.phase, right.phase, "{path} phase");
+    assert_eq!(left.winner, right.winner, "{path} winner");
+    assert_eq!(left.reason, right.reason, "{path} ending");
+    let progress = |m: &ManualMatch| {
+        m.trusted_game()
+            .run
+            .as_ref()
+            .map(|r| (r.phase, r.ice, r.bypassed, r.passed))
+    };
+    assert_eq!(progress(a), progress(b), "{path} run");
+    assert!(terms(a) == terms(b), "{path} offer terms");
+    for seat in [Side::Corp, Side::Runner] {
+        assert_eq!(a.menu(seat), b.menu(seat), "{path} {seat:?} menu");
+        let board = |m: &ManualMatch| {
+            let mut view = trace7_live::manual::board(m, seat);
+            // Cascades are the journal of completed subroutines. The run
+            // itself, including individual rows, must still match.
+            view.as_object_mut().unwrap().remove("cascades");
+            view
+        };
+        assert!(board(a) == board(b), "{path} {seat:?} board");
+    }
+}
+
 #[derive(Default, Debug)]
 struct Counts {
     roots: usize,
@@ -214,8 +244,10 @@ impl Walk<'_> {
                 }
             };
             let path = format!("{path}:{mark}");
-            let play = |mut next: ManualMatch| {
-                next.begin_revision(depth + 1);
+            let play = |mut next: ManualMatch, record: bool| {
+                if record {
+                    next.begin_revision(depth + 1);
+                }
                 let result = match &input {
                     Input::Single(i) => next.apply(seat, rev, *i),
                     Input::Picks(p) => {
@@ -248,8 +280,13 @@ impl Walk<'_> {
                 assert!(next.revision() > rev, "{path} did not advance");
                 next
             };
-            let hot = play(game.clone());
-            let resumed = play(cold.clone());
+            let hot = play(game.clone(), true);
+            let resumed = play(cold.clone(), true);
+            // Activity is transient, so the restored root is the same
+            // position without the previous command's journal.
+            let simulated = play(cold.clone(), false);
+            assert!(simulated.trusted_game().activity().events.is_empty());
+            same_decision(&hot, &simulated, &format!("{path} without recording"));
             assert!(
                 hot.trusted_game().activity() == resumed.trusted_game().activity(),
                 "{path} receipts changed after reopening"
@@ -258,6 +295,42 @@ impl Walk<'_> {
                 position(&hot) == position(&resumed),
                 "{path} changed after reopening"
             );
+            if let Input::Picks(indices) = &input {
+                // Use the current ordinary menu for each physical card.
+                // A shorter submission also commits to the legal stop.
+                let mut ordinary = cold.clone();
+                let stop = indices.len() < g.picks_remaining().unwrap();
+                for (n, action) in indices
+                    .iter()
+                    .map(|&i| offered[i].clone())
+                    .chain(stop.then_some(Action::Answer(false)))
+                    .enumerate()
+                {
+                    // Smart can finish a mandatory order (e.g. CBI Raid)
+                    // with the last remaining copy after the previous click.
+                    if self.smart && n > 0 && !stop && n + 1 == indices.len() {
+                        let mut staged = g.clone();
+                        staged
+                            .selected
+                            .extend(indices[..n].iter().map(|&i| copy(&offered[i])));
+                        if staged.actions() == [action.clone()]
+                            && ordinary.trusted_game().selected != staged.selected
+                        {
+                            break;
+                        }
+                    }
+                    let i = ordinary
+                        .menu(seat)
+                        .iter()
+                        .position(|a| a == &action)
+                        .unwrap_or_else(|| panic!("{path} missing ordinary pick {action:?}"));
+                    ordinary.apply(seat, ordinary.revision(), i).unwrap();
+                }
+                if self.smart && !ordinary.trusted_game().is_finished() {
+                    settle(&mut ordinary);
+                }
+                same_decision(&simulated, &ordinary, &format!("{path} individual picks"));
+            }
             self.branch(&hot, Some(&frame), &path, depth + 1);
         }
     }

@@ -1,10 +1,27 @@
 //! Each generated answer is a real decision. Settle timing and record a
 //! checkpoint before considering any follow-up. The outer SQL transaction
 //! publishes only the final state.
-use super::super::{Input, Point, quota};
-use super::{Action, Choice, INVALID, ManualMatch, Match, Plan, Result, Side};
+use super::super::{Input, Point, Timing, quota};
+use super::{Action, Choice, INVALID, ManualMatch, Match, Plan, Result, Side, Target};
+use crate::native::spans::Span;
 use tokio_postgres::Transaction;
-use trace7_live::manual::Occurrence;
+use trace7_live::manual::BoundTarget;
+
+/// Only the first step is unconditional. Both callers must settle that
+/// step before asking the bound destination for its ordinary menu index.
+fn target_steps<'a>(
+    game: &ManualMatch,
+    side: Side,
+    index: usize,
+    target: &'a Target,
+) -> Result<(Choice, BoundTarget<'a>)> {
+    if side != Side::Runner {
+        return Err(INVALID.into());
+    }
+    let action = game.menu(side).get(index).ok_or(INVALID)?;
+    let bound = target.bind(game.trusted_game(), action).ok_or(INVALID)?;
+    Ok((index.into(), bound))
+}
 
 impl Match {
     pub(in super::super) async fn advance(
@@ -24,12 +41,12 @@ impl Match {
                 plan: Plan::Archives(order),
                 ..
             }) => order.play(self, tx, game, previous).await?,
-            Input::Respond(action, Some((source, card))) => {
+            Input::Respond(action, Some((first, card))) => {
                 quota::recording(self.revision, 1)?;
                 let point = self
                     .advance_one(tx, game, previous, side, Input::Respond(action, None))
                     .await?;
-                if let Some(i) = super::grip::payment_index(game, &source, &card) {
+                if let Some(i) = super::grip::payment_index(game, &first, &card) {
                     self.advance_one(tx, game, &point, side, Input::Move(i.into()))
                         .await?
                 } else {
@@ -76,21 +93,11 @@ impl Match {
                 .advance_one(tx, game, previous, side, Input::Move(choice))
                 .await;
         };
-        if side != Side::Runner {
-            return Err(INVALID.into());
-        }
-        let action = game.menu(side).get(choice.index).ok_or(INVALID)?;
-        let bound = target.bind(game.trusted_game(), action).ok_or(INVALID)?;
-        let first = Input::Move(choice.index.into());
-        let point = self.advance_one(tx, game, previous, side, first).await?;
-        if !game
-            .trusted_game()
-            .activity()
-            .events
-            .iter()
-            .any(|entry| matches!(entry.fact, Occurrence::RunStarted { .. }))
-            && let Some(index) = bound.follow(game.trusted_game(), game.menu(side))
-        {
+        let (first, bound) = target_steps(game, side, choice.index, &target)?;
+        let point = self
+            .advance_one(tx, game, previous, side, Input::Move(first))
+            .await?;
+        if let Some(index) = bound.follow(game.trusted_game(), game.menu(side)) {
             return self
                 .advance_one(tx, game, &point, side, Input::Move(index.into()))
                 .await;
@@ -102,18 +109,40 @@ impl Match {
 /// Resolve an authored action in the editor or a demonstration. Share the
 /// live iterators so a fresh prompt always interrupts the remaining answers.
 impl Choice {
+    /// Timing is part of an ordinary decision in both live play and the
+    /// editor. The live caller additionally records a separate checkpoint.
+    pub(in super::super) fn play_step(
+        self,
+        game: &mut ManualMatch,
+        side: Side,
+        timing: &mut Timing,
+    ) -> Result<bool> {
+        timing.configure(game);
+        timing.before_choice(game, self.index)?;
+        timing.plan_approach(game, self.index, self.pass_on_approach())?;
+        let failure = self.invalid_selection();
+        Span::APPLY
+            .sync_result(|| self.apply(game, side))
+            .map_err(|_| failure.message())?;
+        timing.settle_move(game, Some(side))
+    }
+
     pub(in super::super) fn apply_scripted(
         self,
         game: &mut ManualMatch,
         side: Side,
-        timing: &mut super::super::Timing,
+        timing: &mut Timing,
     ) -> Result<()> {
-        let mut step = |game: &mut ManualMatch, choice: Choice| {
-            timing.configure(game);
-            choice.apply(game, side)?;
-            timing.settle(game)
-        };
+        let mut step =
+            |game: &mut ManualMatch, choice: Choice| choice.play_step(game, side, timing).map(drop);
         match self.plan {
+            Plan::Target(target) => {
+                let (first, bound) = target_steps(game, side, self.index, &target)?;
+                step(game, first)?;
+                if let Some(index) = bound.follow(game.trusted_game(), game.menu(side)) {
+                    step(game, index.into())?;
+                }
+            }
             Plan::Grip(selection) if side == Side::Runner => {
                 let mut sequence = super::grip::Sequence::new(game, selection, self.index)?;
                 step(game, self.index.into())?;

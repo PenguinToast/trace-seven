@@ -2,6 +2,106 @@ use super::*;
 use serde_json::json;
 
 #[test]
+fn a_signed_destination_has_the_same_stops_as_two_timed_choices() {
+    use super::super::{Timing, selective::restore};
+    use Side::{Corp, Runner};
+    use trace7_live::manual::RunnerChoice;
+    crate::native::KEY.get_or_init(|| [42; 32]);
+    let m: Match = serde_json::from_value(json!({
+        "id":"quoted", "title":"Route", "seed":"seed", "at":10,
+        "revision":5,"branch":0,"head":5,"score":{},"seats":crate::native::matches::test_seats()
+    }))
+    .unwrap();
+    for manual in [false, true] {
+        for taxed in [false, true] {
+            let identity = if taxed {
+                "earth_station_sea_headquarters"
+            } else {
+                "the_syndicate_profit_over_principle"
+            };
+            let mut game = ManualMatch::from_puzzle(&json!({
+                "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+                "corp":{"identity":identity,"credits":5,"deck":["hedge_fund"]},
+                "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"hand":["jailbreak"]},
+                "servers":[{"id":"hq","ice":["palisade"]}]
+            })).unwrap();
+            let mut timing = if manual {
+                Timing::manual()
+            } else {
+                Timing::smart()
+            };
+            timing.update(Runner, "stop/initiation/always").unwrap();
+            timing.configure(&mut game);
+            timing.settle(&mut game).unwrap();
+            while !game
+                .menu(Runner)
+                .iter()
+                .any(|a| matches!(a, Action::Play { .. }))
+            {
+                let side = game.trusted_game().side;
+                let pass = game
+                    .menu(side)
+                    .iter()
+                    .position(|a| *a == Action::Continue)
+                    .unwrap();
+                game.apply(side, game.revision(), pass).unwrap();
+                timing.settle(&mut game).unwrap();
+            }
+            let menu = board::menu(&m, &game, Runner);
+            let i = menu.iter().position(|a| a["id"] == "jailbreak").unwrap();
+            let key = menu[i]["key"].as_str().unwrap();
+            let frame = json!({"key":format!("run/{key}"),"runServer":"hq"});
+            let mut ordinary = restore(&game);
+            let mut direct = timing.clone();
+            ordinary.apply(Runner, ordinary.revision(), i).unwrap();
+            direct.settle_move(&mut ordinary, Some(Runner)).unwrap();
+            let hq = ordinary
+                .menu(Runner)
+                .iter()
+                .position(|a| matches!(a, Action::Runner(RunnerChoice::Run(name)) if name == "hq"))
+                .unwrap();
+            ordinary.apply(Runner, ordinary.revision(), hq).unwrap();
+            direct.settle_move(&mut ordinary, Some(Runner)).unwrap();
+
+            let choice = Request::parse(Runner, &frame)
+                .unwrap()
+                .resolve(&m, &game, Runner)
+                .unwrap();
+            choice
+                .apply_scripted(&mut game, Runner, &mut timing)
+                .unwrap();
+            assert_eq!(game.revision(), ordinary.revision());
+            for side in [Runner, Corp] {
+                assert_eq!(game.menu(side), ordinary.menu(side));
+                assert_eq!(game.view(side), ordinary.view(side));
+            }
+            let state = game.trusted_game();
+            assert_eq!(state.runner.credits, 5);
+            assert_eq!(state.runner.clicks, 3);
+            if taxed {
+                assert!(state.run.is_none());
+                for yes in [true, false] {
+                    let mut branch = restore(&game);
+                    let answer = branch
+                        .menu(Runner)
+                        .iter()
+                        .position(|a| *a == Action::Runner(RunnerChoice::Confirm(yes)))
+                        .unwrap();
+                    branch.apply(Runner, branch.revision(), answer).unwrap();
+                    assert_eq!(
+                        branch.trusted_game().runner.credits,
+                        if yes { 4 } else { 5 }
+                    );
+                    assert_eq!(branch.trusted_game().run.is_some(), yes);
+                }
+            } else {
+                assert_eq!(state.run.as_ref().unwrap().server, "hq");
+            }
+        }
+    }
+}
+
+#[test]
 fn grouped_rez_authenticates_every_key_against_one_private_menu() {
     use Side::{Corp, Runner};
     crate::native::KEY.get_or_init(|| [42; 32]);

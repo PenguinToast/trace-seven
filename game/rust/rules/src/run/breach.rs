@@ -1773,7 +1773,7 @@ impl StealQuote {
         g.pay_grip_cost(taxes.grip, taxes.grip_sources)?;
         // Spending non-pool credits may interrupt the steal. Keep the
         // accessed agenda in its original zone until those reactions end.
-        let depth = g.queue.len();
+        let checkpoint = g.before_cost();
         let suspended = taxes.net == 0 && fee > 0;
         if suspended {
             g.queue.push(crate::effects::Task::PayPrintedSteal(uid));
@@ -1783,9 +1783,7 @@ impl StealQuote {
             // Settle the quoted split before a spent click can drain the
             // pool. Keep queued click reactions behind the payment and
             // its continuation, just as for a click-only steal.
-            let start = g.queue.len();
-            g.spend(Side::Runner, taxes.clicks)?;
-            g.queue.defer_effects(depth, g.queue.len() - start);
+            checkpoint.defer_effects(g, |g| g.spend(Side::Runner, taxes.clicks))?;
         }
         if suspended {
             return Ok(());

@@ -8,7 +8,7 @@ use Side::Runner;
 use serde_json::Value;
 use subtle::ConstantTimeEq;
 use tokio_postgres::Transaction;
-use trace7_live::manual::{ArchiveOffer, ArchiveTool, Game, RunChoice, funding};
+use trace7_live::manual::{ArchiveOffer, ArchiveTool, Game, RunChoice, RunOwner, funding};
 
 /// Order validation consumes the same typed offers that were authenticated.
 /// Each plan is scoped to the whole private menu, including decline buttons.
@@ -199,7 +199,7 @@ fn credits(g: &Game) -> i32 {
 
 #[derive(PartialEq)]
 struct Boundary {
-    serial: u32,
+    run: Option<RunOwner>,
     breach: usize,
     random: u64,
     grip: usize,
@@ -211,7 +211,7 @@ struct Boundary {
 impl From<&Game> for Boundary {
     fn from(g: &Game) -> Self {
         Self {
-            serial: g.serial,
+            run: RunOwner::current(g),
             breach: g.breached.len(),
             random: g.random_index,
             grip: g.runner.hand.len(),
@@ -486,9 +486,19 @@ mod tests {
     }
 
     fn position(tools: Vec<&str>, discard: &[&str], root: &[&str]) -> (Match, ManualMatch, Timing) {
+        visit(tools, discard, root, 0)
+    }
+
+    fn visit(
+        tools: Vec<&str>,
+        discard: &[&str],
+        root: &[&str],
+        prior: usize,
+    ) -> (Match, ManualMatch, Timing) {
         let m = match_record();
         let mut game = ManualMatch::from_puzzle(&json!({
             "id":"quick","side":"runner","target":{"kind":"points"},"clicks":4,
+            "flags":{"ran:archives":prior},
             "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
                 "deck":["hedge_fund"],"discard":discard},
             "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
@@ -521,6 +531,32 @@ mod tests {
             panic!()
         };
         Ok(Sequence::new(game, order))
+    }
+
+    #[test]
+    fn an_archives_order_cannot_cross_to_a_new_visit_with_the_same_pile() {
+        let open = |prior| {
+            visit(
+                vec!["cupellation"],
+                &["hedge_fund", "hedge_fund", "ice_wall"],
+                &[],
+                prior,
+            )
+        };
+        let (m, first, _) = open(0);
+        let (_, later, _) = open(1);
+        let key = board::menu(&m, &first, Runner)
+            .into_iter()
+            .find(|a| a["id"] == "hedge_fund")
+            .unwrap()["key"]
+            .clone();
+        let order = json!({"quote":quote(&m,&first),"picks":[{"key":key}]});
+        assert_eq!(first.menu(Runner), later.menu(Runner));
+        assert_eq!(first.trusted_game().serial, later.trusted_game().serial);
+        assert_eq!(first.trusted_game().ran.len(), 1);
+        assert_eq!(later.trusted_game().ran.len(), 2);
+        assert!(sequence(&m, &first, &order).unwrap().next(&first).is_some());
+        assert!(sequence(&m, &first, &order).unwrap().next(&later).is_none());
     }
 
     #[test]
