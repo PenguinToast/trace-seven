@@ -174,7 +174,7 @@ impl Seat<'_> {
     }
 
     fn prize(&self, site: &Server) -> Prize {
-        if self.view.run.is_none() && self.escaping_root(site).is_some() {
+        if self.view.run.is_none() && self.after_withdrawal(site).is_some() {
             return Prize::default();
         }
         let mut prize = self.steal_cost(site, None);

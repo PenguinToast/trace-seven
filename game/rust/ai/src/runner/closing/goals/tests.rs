@@ -69,6 +69,39 @@ fn agenda_probability(g: &Goal<'_>) -> f64 {
         .sum()
 }
 
+#[test]
+fn a_withdrawn_agenda_is_not_a_winning_access_behind_the_remaining_upgrades() {
+    let mut t = setup(
+        json!({"servers":[{"id":A,"root":["project_atlas",
+            {"id":"sansan_city_grid","rezzed":true},
+            {"id":"reboot_the_sisters","rezzed":true}]}]}),
+        json!({"project_atlas":1,"sansan_city_grid":1,"reboot_the_sisters":1}),
+        2,
+    );
+    t.face(A, "project_atlas");
+    let s = t.seat();
+    let original = s.server(A);
+    assert_eq!(agenda_probability(&t.goal(A)), 1.);
+    let mut room = original.clone();
+    let remaining = s.after_withdrawal(&room).unwrap();
+    let goal = s.breach_goal(&remaining, 1).unwrap();
+    assert_eq!(agenda_probability(&goal), 0.);
+    assert_eq!(goal.evaluate(&s, budget(20, 5), 3, 0).win, 0.);
+    assert_eq!(
+        remaining.root.iter().map(|p| p.print()).collect::<Vec<_>>(),
+        [
+            Some(print("sansan_city_grid")),
+            Some(print("reboot_the_sisters"))
+        ]
+    );
+    room.root[2].suppressed = true;
+    assert!(s.after_withdrawal(&room).is_none());
+    room.root[2].suppressed = false;
+    room.root[1].rezzed = false;
+    room.root[1].id = None;
+    assert!(s.after_withdrawal(&room).is_none());
+}
+
 // breachGoals:12
 #[test]
 fn paying_to_remove_a_score_penalty_wins_while_stealing_under_it_does_not() {

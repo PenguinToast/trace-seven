@@ -1087,6 +1087,14 @@ A separate reaction to trace success, such as damage or a tag, can
 give a reason to bid even when the cards available would be identical.
 Treat unknown cards, agendas and central accesses separately.
 
+When a successful run lets the Corp return the only unrezzed root card
+to R&D, Hard checks the target rule against its known title or every
+possible agenda in the registered list. It prices the cards left in the
+remote after that return, including any other upgrades. It can still
+run to prevent a winning score or to trash a defense it can afford
+after passing the ice. With several unrezzed cards it cannot assume
+that one return would remove every chance to steal.
+
 For an advanced remote behind an access restriction, the
 [Runner](ai/src/runner/access_trace.rs) compares beating the trace now
 with trashing the upgrade and returning. Both plans pay for passage and

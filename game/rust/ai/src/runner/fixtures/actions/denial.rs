@@ -509,21 +509,32 @@ fn money_for_trashing_an_installation_does_not_pay_for_the_same_print_from_rd() 
 
 #[test]
 fn fund_removal_when_a_successful_run_would_move_the_prize_before_access() {
-    for (bank, match_point) in [(3, false), (5, false), (5, true), (7, false)] {
+    for (bank, match_point, guards) in [
+        (3, false, 1),
+        (5, false, 1),
+        (5, true, 1),
+        (7, false, 1),
+        (3, false, 2),
+        (5, true, 2),
+        (7, false, 2),
+    ] {
+        let mut root = vec![json!({"id":"reboot_the_sisters","rezzed":true}); guards];
+        root.insert(
+            1,
+            json!({"id":"reboot_fetal_ai","counters":{"advancement":2}}),
+        );
         let mut p = access_position(json!({
             "clicks":1,
             "runner":{"credits":bank,"hand":["sharpshooter","sharpshooter","sharpshooter"]},
             "corp":{"credits":11,"hand":[],"deck":["hedge_fund","hedge_fund"]},
             "servers":[
                 {"id":"rd","ice":[{"id":"reboot_monarch","rezzed":true}]},
-                {"id":"remote1","ice":[{"id":"reboot_mastiff","rezzed":true}],
-                 "root":[{"id":"reboot_the_sisters","rezzed":true},
-                         {"id":"reboot_fetal_ai","counters":{"advancement":2}}]}
+                {"id":"remote1","ice":[{"id":"reboot_mastiff","rezzed":true}],"root":root}
             ]
         }));
         p.opponent = serde_json::from_value(json!({
           "reboot_monarch":1,"reboot_mastiff":1,"reboot_fetal_ai":1,
-          "hedge_fund":2,"reboot_the_sisters":1
+          "hedge_fund":2,"reboot_the_sisters":guards
         }))
         .unwrap();
         p.game.runner.deck.clear();

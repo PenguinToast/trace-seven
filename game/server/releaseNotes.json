@@ -2493,5 +2493,12 @@
       "Cards that reward trash abilities now trigger only when you pay a cost marked with the trash symbol.",
       "When you trash a card to bypass ice, any choice about where that card goes now resolves before you pass the ice."
     ]
+  },
+  {
+    "id": "trashing-upgrades",
+    "title": "Trashing upgrades",
+    "changes": [
+      "In Hard Skirmish, the Runner bot is less likely to repeat a run if it can’t afford to trash the upgrade that lets the Corp move an agenda out of reach."
+    ]
   }
 ]

@@ -2614,10 +2614,7 @@ impl Seat<'_> {
         // and removal tools. A second attack on R&D is a fresh choice.
         let escaped =
             if success_site == breach.id && succeeds && plan.is_none_or(|p| !p.suppress_root) {
-                self.escaping_root(breach).map(|guard| Server {
-                    root: vec![guard.clone()],
-                    ..breach.clone()
-                })
+                self.after_withdrawal(breach)
             } else {
                 None
             };

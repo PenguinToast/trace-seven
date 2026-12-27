@@ -321,50 +321,59 @@ pub(super) fn guard(site: &Server) -> Option<(&Seen, i64)> {
 }
 
 impl Seat<'_> {
-    /// In a two-card room the other root is the entire agenda
-    /// opportunity. Use the printed predicate for the known card,
-    /// or check each possible agenda in the public registration.
-    pub(super) fn escaping_root<'a>(&self, site: &'a Server) -> Option<&'a Seen> {
+    /// Project the root after success only when one withdrawal can
+    /// remove the entire agenda opportunity. Extra faceup upgrades
+    /// remain accessible, including other copies of the same defense.
+    pub(super) fn after_withdrawal(&self, site: &Server) -> Option<Server> {
         if self.level != ARCHITECT
+            || site.root.len() < 2
             || !site.id.starts_with("remote")
             || self.view.mission.is_some()
             || self.view.heist.is_some()
         {
             return None;
         }
-        let [a, b] = site.root.as_slice() else {
-            return None;
-        };
-        let (guard, face) = if a.rezzed { (a, b) } else { (b, a) };
-        if !guard.rezzed || guard.suppressed || face.rezzed {
+        let mut hidden = site.root.iter().enumerate().filter(|(_, p)| !p.rezzed);
+        let (index, face) = hidden.next()?;
+        if hidden.next().is_some() {
             return None;
         }
-        let effect = escape(guard)?;
-        if !self.arrival_succeeds(&site.id) {
-            return None;
-        }
-        let eligible = |id: PrintId| {
-            let mut p = face.clone();
-            p.id = Some(id);
-            self.ice_candidate(&p).is_some_and(|mut c| {
-                c.attacked = true;
-                (effect.eligible)(c)
-            })
-        };
-        if let Some(id) = face
+        let known = face
             .print()
-            .or_else(|| self.memory.knowledge.known_root(&face.uid))
-        {
-            return (id.card().kind == Kind::Agenda && eligible(id)).then_some(guard);
+            .or_else(|| self.memory.knowledge.known_root(&face.uid));
+        let mut guards = site
+            .root
+            .iter()
+            .filter(|p| p.rezzed && !p.suppressed)
+            .filter_map(escape);
+        let protected = guards.any(|effect| {
+            let eligible = |id: PrintId| {
+                let mut p = face.clone();
+                p.id = Some(id);
+                self.ice_candidate(&p).is_some_and(|mut c| {
+                    c.attacked = true;
+                    (effect.eligible)(c)
+                })
+            };
+            if let Some(id) = known {
+                return id.card().kind == Kind::Agenda && eligible(id);
+            }
+            let Some(list) = self.opponent else {
+                return false;
+            };
+            let mut agendas = list
+                .keys()
+                .copied()
+                .filter(|id| id.card().kind == Kind::Agenda)
+                .peekable();
+            agendas.peek().is_some() && agendas.all(eligible)
+        });
+        if !protected || !self.arrival_succeeds(&site.id) {
+            return None;
         }
-        let mut agendas = self
-            .opponent?
-            .keys()
-            .copied()
-            .filter(|id| id.card().kind == Kind::Agenda)
-            .peekable();
-        agendas.peek()?;
-        agendas.all(eligible).then_some(guard)
+        let mut remaining = site.clone();
+        remaining.root.remove(index);
+        Some(remaining)
     }
 
     fn defended_prizes(&self, site: &Server) -> Option<Vec<Prize>> {
@@ -528,6 +537,12 @@ impl Seat<'_> {
                 .iter()
                 .any(|p| !p.rezzed && p.counters.advancement > 0)
             {
+                continue;
+            }
+            // Beating an access trace cannot restore a card already
+            // withdrawn on success. Let the ordinary run quote value
+            // any remaining targets and the cost of delaying a score.
+            if self.after_withdrawal(site).is_some() {
                 continue;
             }
             let Some(prizes) = self.defended_prizes(site) else {

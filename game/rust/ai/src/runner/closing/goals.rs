@@ -148,7 +148,7 @@ pub(super) fn settle(
 
 impl Seat<'_> {
     pub(super) fn breach_goal<'s>(&self, site: &'s Server, width: usize) -> Option<Goal<'s>> {
-        let samples = self.access_samples(&site.id, width)?;
+        let samples = self.samples_for_site(site, width)?;
         let blind_archive =
             site.id == "archives" && self.view.corp.discard.iter().any(|p| p.print().is_none());
         Some(Goal {

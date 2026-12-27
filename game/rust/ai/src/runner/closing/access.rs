@@ -390,9 +390,16 @@ impl Seat<'_> {
     }
 
     pub(super) fn access_samples(&self, server: &str, width: usize) -> Option<Vec<Row>> {
+        let site = self.view.servers.iter().find(|s| s.id == server)?;
+        self.samples_for_site(site, width)
+    }
+
+    // A run forecast can change the root before the breach. Sample
+    // that root while accounting for known copies on the real board.
+    pub(super) fn samples_for_site(&self, site: &Server, width: usize) -> Option<Vec<Row>> {
         let list = self.opponent?;
         let v = self.view;
-        let site = v.servers.iter().find(|s| s.id == server)?;
+        let server = site.id.as_str();
         let memory = &self.memory.knowledge;
         let mut breach = Breach {
             rd: memory.depths(),
