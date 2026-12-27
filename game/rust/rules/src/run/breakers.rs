@@ -1144,9 +1144,8 @@ impl Game {
         // The stealth requirement restricts one credit of the same cost.
         // Collect the remainder before either side reacts to the payment.
         let owner = Some(BoostOwner::capture(self, source)?);
-        let grouped = cost > 1 && super::interface::WRITE_INTERFACE_PAYMENTS;
         let checkpoint = self.before_cost();
-        if grouped {
+        if cost > 1 {
             self.queue.push(Task::CostObservers(
                 crate::effects::CostObservers::OnePrice {
                     pending: Vec::new(),
@@ -1158,15 +1157,10 @@ impl Game {
         let debit = crate::pay::ability_payment(self, source, 1, true)?;
         self.during_event(debit, |g| {
             if cost > 1 {
-                let balance = Task::AbilityBalance {
+                g.queue.push(Task::AbilityBalance {
                     source,
                     cost: cost - 1,
-                };
-                if grouped {
-                    g.queue.push(balance);
-                } else {
-                    checkpoint.defer(g, balance);
-                }
+                });
             }
             checkpoint.defer(
                 g,

@@ -302,6 +302,62 @@ fn multilingual_deltas_authenticate_the_exact_encoded_length_and_content() {
 }
 
 #[test]
+fn a_bank_can_pay_for_its_own_sacrifice_across_two_checkpoints() {
+    use trace7_rules::{run::Choice as Ice, runner::Choice as Runner};
+
+    let mut game = ManualMatch::from_puzzle(&serde_json::json!({
+        "id":"sacrifice", "side":"runner", "clicks":4, "target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":4},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":1},
+        "rig":["endless_hunger", {"id":"ghost_runner","counters":{"credit":1}}],
+        "servers":[{"id":"hq","ice":["eli_1_0"],"root":[{"id":"midway_station_grid","rezzed":true}]}]
+    }))
+    .unwrap();
+    game.set_manual_funding([true; 2]);
+    let source = game.game.rig[0].uid;
+    let bank = game.game.rig[1].uid;
+    for action in [
+        Action::Run("hq".into()),
+        Action::Encounter(Ice::Interface(source)),
+    ] {
+        for _ in 0..16 {
+            if game.menu(Side::Runner).contains(&action) {
+                break;
+            }
+            apply(&mut game, Action::Continue);
+        }
+        apply(&mut game, action);
+    }
+    apply(&mut game, Action::Runner(Runner::Pick(bank)));
+    let binding = Binding {
+        seed: "puzzle/sacrifice",
+        formats: ["puzzle"; 2],
+        ..at(0)
+    };
+    let reopen = |game: &ManualMatch| {
+        let (bytes, _) = binding.save_step(game, &(), None).unwrap();
+        let frame = binding.open_step(&bytes, None).unwrap();
+        let (cold, ()) = binding.resume_step(&frame).unwrap();
+        same(game, &cold);
+        cold
+    };
+    assert!(game.game.runner_state.interface_payments);
+    assert!(game.game.runner.discard.is_empty());
+    let mut paid = reopen(&game);
+    apply(&mut paid, Action::Funding(1));
+    assert_eq!(paid.game.runner.credits, 1);
+    assert_eq!(paid.game.runner.discard.len(), 1);
+    assert_eq!(paid.game.runner.discard[0].credits, 0);
+    let mut selected = reopen(&paid);
+    apply(&mut selected, Action::Encounter(Ice::Sub(1)));
+    let subs = &selected.game.run.as_ref().unwrap().subs;
+    assert!(!subs[0].broken && subs[1].broken);
+    assert_eq!(selected.game.runner.credits, 1);
+    assert_eq!(selected.game.runner.discard.len(), 1);
+    assert_eq!(selected.game.runner.discard[0].uid, bank);
+}
+
+#[test]
 fn an_invalid_funding_source_cannot_be_sealed_or_restored_for_spending() {
     let mut game=ManualMatch::from_puzzle(&serde_json::json!({
         "id":"funding", "side":"runner", "clicks":4, "target":{"kind":"points"},

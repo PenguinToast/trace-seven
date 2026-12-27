@@ -2580,5 +2580,12 @@
     "changes": [
       "If you trash an icebreaker while paying to boost its strength, reinstalling it no longer gives it that bonus."
     ]
+  },
+  {
+    "id": "icebreaker-payment-reactions",
+    "title": "Icebreaker payments",
+    "changes": [
+      "When you pay an icebreaker cost in parts, reactions now wait until you finish paying."
+    ]
   }
 ]

@@ -3,6 +3,34 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const shell = messages({
+  'Icebreaker payments': [
+    'Pagaments dels trencagels',
+    'Ice-Brecher bezahlen',
+    'Pagos de rompehielos',
+    'Paiement des brise-glace',
+    'Pagamenti per i rompighiaccio',
+    'アイスブレイカーのコスト',
+    '아이스브레이커 비용 지불',
+    'Opłacanie lodołamaczy',
+    'Pagamentos de quebra-gelos',
+    'Оплата ледоколов',
+    '支付破解器费用',
+    '支付破解器費用',
+  ],
+  'When you pay an icebreaker cost in parts, reactions now wait until you finish paying.': [
+    'Quan pagues el cost d’un trencagels en diverses parts, ara les reaccions esperen fins que acabes de pagar.',
+    'Wenn du die Kosten eines Ice-Brechers in mehreren Schritten bezahlst, werden Reaktionen jetzt erst nach der vollständigen Zahlung abgehandelt.',
+    'Cuando pagas el coste de un rompehielos en varias partes, ahora las reacciones esperan a que termines de pagar.',
+    'Quand vous payez le coût d’un brise-glace en plusieurs fois, les réactions attendent désormais la fin du paiement.',
+    'Quando paghi il costo di un rompighiaccio in più parti, ora le reazioni attendono la fine del pagamento.',
+    'アイスブレイカーのコストを分けて支払う場合、支払いがすべて終わってからリアクションが解決されるようになりました。',
+    '아이스브레이커 비용을 나누어 지불할 때 이제 지불이 모두 끝난 뒤에 반응을 처리합니다.',
+    'Gdy opłacasz koszt lodołamacza w kilku etapach, reakcje czekają teraz na zakończenie płatności.',
+    'Quando você paga o custo de um quebra-gelo em partes, as reações agora aguardam o fim do pagamento.',
+    'Если вы оплачиваете стоимость ледокола по частям, реакции теперь разрешаются только после завершения оплаты.',
+    '分多次支付破解器的费用时，现在会等到全部付清后再结算响应。',
+    '分次支付破解器的費用時，現在會等到全部付清後再結算回應。',
+  ],
   'Icebreaker strength': [
     'Força dels trencagels',
     'Stärke von Ice-Brechern',
