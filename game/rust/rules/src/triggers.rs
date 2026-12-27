@@ -463,6 +463,9 @@ impl Game {
         subject: Option<Uid>,
         mut remaining: Vec<CorpInstruction>,
     ) -> Result<()> {
+        if self.encounter_trigger_expired(event, subject) {
+            return Ok(());
+        }
         // All trash instructions were earned together, before any of the
         // targeted copies left play. Subsequent batches collect fresh sources.
         if event == Event::CorpCardTrashedByRunner {

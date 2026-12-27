@@ -1349,14 +1349,8 @@ impl Game {
 pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
     let run_source = g.run.as_ref().and_then(|r| r.source);
     pending.retain(|e| {
-        if g.access_trigger_expired(e.event, e.target) {
-            return false;
-        }
-        // Losing the encountered ice closes this window for every remaining
-        // instruction, even when its own source is still available.
-        if e.order_window() == Some(crate::OrderWindow::Encounter)
-            && let Some(ice) = e.target
-            && g.encounter_target().is_none_or(|p| p.uid != ice)
+        if g.access_trigger_expired(e.event, e.target)
+            || g.encounter_trigger_expired(e.window(), e.target)
         {
             return false;
         }

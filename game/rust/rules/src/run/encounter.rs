@@ -290,6 +290,32 @@ fn encounter_reactions(g: &mut Game, uid: Uid, include_runner: bool) -> Result<(
     Ok(())
 }
 
+impl Game {
+    /// Closing the encounter expires its pending reactions (CR 9.2.8f).
+    /// The run can still show the same ice while passing it or ending.
+    /// Only the initial trigger carries the subject. Instructions already
+    /// resolving and effects earned on exit have their own continuations.
+    pub(crate) fn encounter_trigger_expired(&self, event: Event, subject: Option<Uid>) -> bool {
+        let Some(ice) = subject else { return false };
+        if !matches!(
+            event,
+            Event::Encountered | Event::EncounteredHere | Event::BeforeEncounterAbility
+        ) && crate::OrderWindow::runner(event, event) != Some(crate::OrderWindow::Encounter)
+        {
+            return false;
+        }
+        // A mixed bypass order or an unanswered entry cost can still
+        // belong to this encounter. A completed bypass cannot.
+        let Some(run) = &self.run else { return true };
+        !matches!(
+            run.phase,
+            Window::EncounterIce | Window::Bypass | Window::Enter | Window::EncounterToll
+        ) || run.bypassed == Some(ice)
+            || run.displaced()
+            || self.rezzed_encounter_ice().is_none_or(|p| p.uid != ice)
+    }
+}
+
 impl Run {
     /// After encounter priority, direct damage followed by an end-run
     /// row can close the run before another opportunity to spend counters.

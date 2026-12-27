@@ -2617,5 +2617,12 @@
     "changes": [
       "On phones in portrait mode, your opponent’s moves now appear in the turn panel, keeping both players’ credits and clicks visible. Tap the preview to open the match log or swipe to dismiss it."
     ]
+  },
+  {
+    "id": "jacking-out-during-an-encounter",
+    "title": "Jacking out",
+    "changes": [
+      "When you jack out during an encounter, the ice’s pending ability now expires."
+    ]
   }
 ]

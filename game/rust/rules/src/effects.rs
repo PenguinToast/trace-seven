@@ -1739,11 +1739,8 @@ impl Game {
                         run::finish_bypass(self, ice, encounter)?;
                     }
                     Task::EncounterAbility(ice) => {
-                        if self
-                            .run
-                            .as_ref()
-                            .is_some_and(|r| r.ice == Some(ice) && !r.encounter_prevented)
-                            && self.piece(ice).is_some_and(|p| p.rezzed)
+                        if !self.encounter_trigger_expired(Event::Encountered, Some(ice))
+                            && self.run.as_ref().is_some_and(|r| !r.encounter_prevented)
                         {
                             self.trigger(ice, Event::Encountered)?;
                         }
@@ -2101,8 +2098,11 @@ impl Game {
                         subject,
                     } => {
                         // A lone reaction can already be on the stack when
-                        // another ability closes its access.
-                        if event.is_some_and(|e| self.access_trigger_expired(e, subject)) {
+                        // another ability closes its timing window.
+                        if event.is_some_and(|e| {
+                            self.access_trigger_expired(e, subject)
+                                || self.encounter_trigger_expired(e, subject)
+                        }) {
                             continue;
                         }
                         let dispatch =

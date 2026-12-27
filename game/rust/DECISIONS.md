@@ -55,6 +55,14 @@ entry. An encounter number distinguishes two meetings with the same ice
 within a single run. A [strength increase](rules/src/run/breakers/pumps.rs)
 also needs the installation that paid for it and the printed duration.
 
+An [encounter-start reaction](rules/src/run/encounter.rs) needs both the
+original rezzed ice and an open encounter. A successful jack-out or bypass
+expires the ice's pending ability, hosted and root reactions, and unused
+prevention opportunities, even if the board still displays that ice.
+Check single instructions and ordered groups before dispatch. A declined
+or prevented jack-out leaves the window open. Instructions already resolving
+and reactions to leaving the encounter keep their own continuations.
+
 A [trigger order](rules/src/triggers/schedule.rs) belongs to a pending
 group of instructions. Review and cancellation must locate the same order
 above the active caller’s return depth. An order in a suspended run or

@@ -176,8 +176,15 @@ impl Game {
     /// A recorded window can outlive its target. Use the physical piece,
     /// including temporary encounters, never the next ice in the same slot.
     pub fn encounter_target(&self) -> Option<&Piece> {
+        if self.run.as_ref()?.phase != Window::EncounterIce {
+            return None;
+        }
+        self.rezzed_encounter_ice()
+    }
+
+    pub(crate) fn rezzed_encounter_ice(&self) -> Option<&Piece> {
         let run = self.run.as_ref()?;
-        let uid = run.ice.filter(|_| run.phase == Window::EncounterIce)?;
+        let uid = run.ice?;
         self.installed()
             .chain(run.temporary_ice())
             .find(|piece| piece.uid == uid && piece.rezzed)

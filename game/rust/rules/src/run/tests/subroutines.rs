@@ -678,6 +678,89 @@ fn a_firing_uses_the_spending_restriction_of_its_own_ice() {
 }
 
 #[test]
+fn jacking_out_expires_pending_encounter_reactions_before_costs_or_penalties() {
+    for (clicks, hosts, shields) in [(2, 0, 0), (1, 0, 0), (2, 1, 1), (2, 2, 2)] {
+        let mut g = table();
+        g.runner.identity.id = id("nero_severn_information_broker").unwrap();
+        g.runner.clicks = clicks;
+        g.corp.points = 4;
+        let ice = install(&mut g, "jaguarundi");
+        for _ in 0..shields {
+            let shield = install(&mut g, "airbladex_jsrf_ed");
+            g.piece_mut(shield).unwrap().power = 1;
+        }
+        for _ in 0..hosts {
+            let mut operation = g.corp.hand.pop().unwrap();
+            operation.id = id("eavesdrop").unwrap();
+            g.attach_condition(operation, ice).unwrap();
+        }
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let mut g = restore(&g);
+        g.apply(Action::Answer(true)).unwrap();
+        assert!(g.run.is_none(), "{hosts} hosts: {:?}", g.actions());
+        assert!(g.rig.iter().all(|shield| shield.power == 1));
+        assert_eq!(g.runner.clicks, clicks - 1);
+        assert_eq!(g.runner.tags, 0);
+    }
+}
+
+#[test]
+fn a_trace_that_bypasses_ice_or_ends_the_run_expires_its_entry_cost() {
+    for bid in [0, 4] {
+        let mut g = table();
+        install(&mut g, "security_nexus");
+        install(&mut g, "tollbooth");
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        g.apply(Action::Answer(true)).unwrap();
+        g.apply(Action::Bid(0)).unwrap();
+        let mut g = restore(&g);
+        g.apply(Action::Bid(bid)).unwrap();
+        assert_eq!(g.runner.credits, 12 - bid);
+        if bid == 0 {
+            assert_eq!(g.runner.tags, 1);
+            assert!(g.run.is_none());
+        } else {
+            assert_eq!(g.runner.tags, 0);
+            assert!(active(&g).unwrap().bypassed.is_some());
+        }
+    }
+}
+
+#[test]
+fn declining_or_preventing_a_jack_out_keeps_the_encounter_cost() {
+    for prevent in [false, true] {
+        let mut g = table();
+        g.runner.identity.id = id("nero_severn_information_broker").unwrap();
+        g.corp.points = 4;
+        install(&mut g, "jaguarundi");
+        if prevent {
+            let mut agenda = g.corp.hand.pop().unwrap();
+            agenda.id = id("labyrinthine_servers").unwrap();
+            agenda.faceup = true;
+            agenda.power = 1;
+            g.corp.scored.push(agenda);
+        }
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        g.apply(Action::Answer(prevent)).unwrap();
+        if prevent {
+            assert_eq!(g.side, Corp);
+            g = restore(&g);
+            g.apply(Action::Answer(true)).unwrap();
+            assert_eq!(g.corp.scored[0].power, 0);
+        }
+        assert_eq!(active(&g).unwrap().phase, Window::EncounterToll);
+        let mut g = restore(&g);
+        g.apply(Encounter(Choice::Spend(1))).unwrap();
+        assert_eq!(active(&g).unwrap().phase, Window::EncounterIce);
+        assert_eq!(g.runner.clicks, 2);
+        assert_eq!(g.runner.tags, 0);
+    }
+}
+
+#[test]
 fn click_tolls_resume_at_priority_on_entry_and_next_row_after_firing() {
     let mut g = table();
     install(&mut g, "jaguarundi");
