@@ -93,6 +93,24 @@ flat priority and install fields. Keep that reader or a newer build as
 the rollback target once a paid target, held return or suspended grant
 has been written.
 
+### Program moves and breaker purchases
+
+Under [CR 9.5.7 and 8.8.2–4](https://rules.nullsignal.games/), a Deva
+swap or Ika move can pause after the debit and before target announcement.
+[PaidMove](rules/src/runner/movement.rs) releases the original picker,
+then waits behind payment reactions. Apply a surviving intention once,
+ask again if there are alternatives, or return to the caller when none
+remain. A swap keeps the original host and slot, skips ordinary install
+costs and trash choices, and still produces install reactions.
+
+A grip pump follows the installed breaker. A granted pump follows the
+recipient. The [copied break fee](rules/src/run/breakers/fee.rs) needs
+both installations until the final debit. A [batch](rules/src/run/batch.rs)
+checks its original installation before each new purchase. Losing the
+breaker cannot cancel a completed payment's break instruction. Older
+numeric batches retain their copy identity, including a breaker already
+reinstalled when the position was saved.
+
 ### Trashing as a cost
 
 [Comprehensive Rules](https://rules.nullsignal.games/) v26.03 §§1.16.1,

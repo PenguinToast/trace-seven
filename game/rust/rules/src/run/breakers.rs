@@ -2371,6 +2371,11 @@ pub(super) fn bound_ability(
     if ability.once {
         p.used = Some(serial);
     }
+    // The host pays for its own increase. Keep the same recipient,
+    // duration and payment receipt as an ordinary granted pump.
+    if let (Cost::Pay(cost), Interaction::BoostSelf(amount)) = (ability.cost, interaction) {
+        return granted_pump(g, uid, cost, amount, false);
+    }
     // A target choice must not spend a power counter until a legal target is confirmed.
     if let (Cost::Power(cost), Interaction::BoostBreaker { amount, allow_ai }) =
         (ability.cost, interaction)
@@ -2459,6 +2464,7 @@ pub(crate) struct PaidInteraction {
 /// were consumed on activation, before any payment could suspend.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 enum Instruction {
+    // Pending purchases saved before granted boosts carried a BoostOwner.
     Boost(i16),
     PreventEnd(crate::Source),
     Infect,
@@ -2545,7 +2551,7 @@ impl PaidInteraction {
     ) -> Result<Self> {
         let instruction = match interaction {
             Interaction::BoostBreaker { .. } => return Err("Expected a paid strength target"),
-            Interaction::BoostSelf(n) => Instruction::Boost(n),
+            Interaction::BoostSelf(_) => return Err("Expected a paid pump"),
             Interaction::PreventEnd(_) => Instruction::PreventEnd(source),
             Interaction::Infect(_) => Instruction::Infect,
             Interaction::SwapAdjacent(_) => Instruction::SwapAdjacent,

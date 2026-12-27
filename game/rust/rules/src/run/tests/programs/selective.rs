@@ -730,15 +730,56 @@ fn a_retained_granted_pump_follows_one_installation_through_one_run() {
     let mut reinstalled = restore(&g);
     reinstalled.piece_mut(host).unwrap().handle += 1000;
     let mut same_handle = restore(&g);
-    let original = same_handle.piece(host).unwrap().installation_id();
-    let copy = same_handle.take(host).unwrap();
-    same_handle.rig.push(copy);
-    assert!(original.in_rig(&same_handle).is_none());
+    reinstall(&mut same_handle, host);
     for mut expired in [different_run, reinstalled, restore(&same_handle)] {
         decline_damage(&mut expired);
         assert_eq!(strength(&expired, host), Some(0));
         assert_eq!(expired.runner.credits, 9);
         assert_eq!(crate::view::recorded(&expired, Runner)["run"]["credits"], 4);
+    }
+}
+
+// Model the departure and return in isolation during a payment reaction,
+// without changing the public handle, board position or encounter.
+fn reinstall(g: &mut Game, uid: Uid) {
+    let original = g.piece(uid).unwrap().installation_id();
+    let slot = g.rig.iter().position(|p| p.uid == uid).unwrap();
+    let copy = g.take(uid).unwrap();
+    g.rig.insert(slot, copy);
+    assert!(original.in_rig(g).is_none());
+}
+
+#[test]
+fn a_paid_strength_grant_belongs_to_the_recipient_even_if_the_grantor_leaves() {
+    let (mut g, _, rig) = position("enigma", &["corroder", "dedicated_processor"], 10);
+    let (uid, from) = (rig[0], rig[1]);
+    g.piece_mut(from).unwrap().host = Some(uid);
+    let overclock = g.runner.hand[0].uid;
+    begin(&mut g, false, true);
+    g.apply(Encounter(Choice::Granted {
+        uid,
+        from,
+        grant: Grant::Ability(0),
+    }))
+    .unwrap();
+    spend_overclock(&mut g, 2, 2);
+    assert_eq!(strength(&g, uid), Some(2));
+    assert_eq!(g.piece(overclock).unwrap().credits, 3);
+    let attachment = g.detach(from).unwrap();
+    g.runner.discard.push(attachment);
+    for changed in [false, true] {
+        let mut branch = g.clone();
+        if changed {
+            reinstall(&mut branch, uid);
+        }
+        for mut state in [branch.clone(), restore(&branch)] {
+            state.begin_recording();
+            decline_damage(&mut state);
+            assert_eq!(strength(&state, uid), Some(if changed { 2 } else { 6 }));
+            assert_eq!(state.runner.credits, 9);
+            assert_eq!(state.piece(overclock).unwrap().credits, 3);
+            check_activations(&state, "corroder", usize::from(!changed));
+        }
     }
 }
 
@@ -1006,8 +1047,9 @@ fn after_announcement_only_the_surviving_target_is_broken() {
 }
 
 #[test]
-fn a_lost_future_target_stops_unpaid_activations_but_keeps_the_current_choice() {
+fn a_lost_row_or_reinstalled_breaker_stops_only_the_unpaid_activations() {
     let (mut g, ice, rig) = position("endless_eula", &["corroder"], 10);
+    g.runner_state.paid_moves = true;
     begin(&mut g, false, true);
     let uid = rig[0];
     for all in [false, true] {
@@ -1028,23 +1070,53 @@ fn a_lost_future_target_stops_unpaid_activations_but_keeps_the_current_choice() 
             .find(|e| matches!(e.fact, Occurrence::Credits(t) if t.delta == -1))
             .unwrap()
             .origin;
-        let mut branch = restore(&branch);
-        current(&mut branch).unwrap().subs[4].fired = true;
-        branch.begin_recording();
-        decline_damage(&mut branch);
-        assert_eq!(broken(&branch), [if all { 0 } else { 1 }]);
-        assert!(branch.funding.is_none());
-        assert_eq!(branch.runner.credits, 9);
-        assert_eq!(crate::view::recorded(&branch, Runner)["run"]["credits"], 4);
-        check_activations(&branch, "corroder", 1);
-        assert!(
-            branch
-                .activity()
-                .events
-                .iter()
-                .any(|e| e.origin == debit && matches!(e.fact, Occurrence::Broken { paid: 1, .. }))
-        );
+        let mut lost_row = restore(&branch);
+        current(&mut lost_row).unwrap().subs[4].fired = true;
+        reinstall(&mut branch, uid);
+        for mut state in [lost_row, restore(&branch), branch] {
+            state.begin_recording();
+            decline_damage(&mut state);
+            assert_eq!(broken(&state), [if all { 0 } else { 1 }]);
+            assert!(state.funding.is_none());
+            assert_eq!(state.runner.credits, 9);
+            assert_eq!(crate::view::recorded(&state, Runner)["run"]["credits"], 4);
+            check_activations(&state, "corroder", 1);
+            assert!(
+                state
+                    .activity()
+                    .events
+                    .iter()
+                    .any(|e| e.origin == debit
+                        && matches!(e.fact, Occurrence::Broken { paid: 1, .. }))
+            );
+        }
     }
+}
+
+#[test]
+fn a_pre_upgrade_break_allocation_can_pay_for_a_copy_already_reinstalled() {
+    let (mut g, ice, rig) = position("endless_eula", &["corroder"], 10);
+    let uid = rig[0];
+    reinstall(&mut g, uid);
+    g.runner_state.paid_moves = true;
+    begin(&mut g, false, true);
+    g.apply_break(quote(&g, uid), &g.uid(ice), vec![1]).unwrap();
+    let mut saved = serde_json::to_value(g.funding.as_ref().unwrap()).unwrap();
+    // Numeric IDs in previous batches did not imply first installation.
+    saved["batch"]["source"] = uid.into();
+    let mut legacy = g.clone();
+    legacy.funding = Some(serde_json::from_value(saved).unwrap());
+    for mut state in [restore(&g), restore(&legacy)] {
+        spend_overclock(&mut state, 1, 1);
+        decline_damage(&mut state);
+        assert_eq!(broken(&state), [1]);
+        assert_eq!(active(&state).unwrap().displayed_credits(&state), 4);
+    }
+    // A new unpaid plan must still belong to its offered installation.
+    reinstall(&mut g, uid);
+    assert!(g.apply(Action::Funding(1)).is_err());
+    assert_eq!(active(&g).unwrap().displayed_credits(&g), 5);
+    assert!(broken(&g).is_empty());
 }
 
 #[test]

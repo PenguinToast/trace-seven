@@ -41,6 +41,23 @@ fn key(saved: &Value) -> Frame {
 }
 
 #[test]
+fn a_reader_that_loses_paid_movement_cannot_advance_the_saved_position() {
+    let mut game = starter("test");
+    game.game.runner_state.paid_moves = true;
+    let mut stored = Value::serialized(&snapshot(&game, &())).unwrap();
+    let (cold, ()) = at(0).resume_step(&key(&stored)).unwrap();
+    assert!(cold.game.runner_state.paid_moves);
+    field(field(&mut stored, "game"), "runner_state")
+        .as_map_mut()
+        .unwrap()
+        .retain(|(key, _)| key.as_text() != Some("paid_moves"));
+    assert!(matches!(
+        at(0).resume_step::<()>(&key(&stored)),
+        Err(Failure::Unsupported)
+    ));
+}
+
+#[test]
 fn private_future_fields_remain_authenticated_in_ancestors_only() {
     let game = starter("test");
     let mut stored = Value::serialized(&snapshot(&game, &())).unwrap();

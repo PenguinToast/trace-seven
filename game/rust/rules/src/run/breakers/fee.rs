@@ -1,7 +1,15 @@
 //! Copied printed breaks pay their ordinary ability charge before the
 //! surcharge. Only the surcharge is included in the break receipt.
 use super::*;
-use crate::Source;
+use crate::{InstallationId, Source};
+
+/// Both installations authorize the remaining charge. Once paid,
+/// the encounter instruction alone owns the break.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct GrantOwners {
+    recipient: InstallationId,
+    grantor: InstallationId,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct BreakFee {
@@ -10,6 +18,9 @@ pub(crate) struct BreakFee {
     pub(crate) cost: i16,
     total: i16,
     after: PaidInteraction,
+    // An older signed allocation names only the two physical copies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    installations: Option<GrantOwners>,
 }
 
 impl BreakFee {
@@ -51,12 +62,18 @@ impl BreakFee {
             // Older allocations committed the entire price in one bill.
             crate::pay::ability_pay(g, uid, total)?;
         } else {
+            let recipient = g.piece(uid).ok_or("Missing breaker")?;
+            let grantor = g.piece(from).ok_or("Missing grantor")?;
             let fee = Self {
-                source: g.piece(uid).ok_or("Missing breaker")?.into(),
-                grantor: g.piece(from).ok_or("Missing grantor")?.into(),
+                source: recipient.into(),
+                grantor: grantor.into(),
                 cost,
                 total,
                 after,
+                installations: g.uses_paid_moves().then_some(GrantOwners {
+                    recipient: recipient.installation_id(),
+                    grantor: grantor.installation_id(),
+                }),
             };
             let base = Self::base(total, cost).ok_or("Invalid break price")?;
             crate::pay::ability_pay(g, uid, base)?;
@@ -80,13 +97,21 @@ impl BreakFee {
         };
         let uid = self.source.uid;
         let from = self.grantor.uid;
+        let (Some(recipient), Some(grantor)) = (g.piece(uid), g.piece(from)) else {
+            return false;
+        };
         self.cost > 0
             && self.total > self.cost
             && self.after.is_current(g)
-            && g.piece(uid)
-                .is_some_and(|p| p.faceup && Source::from(p) == self.source)
-            && g.piece(from)
-                .is_some_and(|p| p.faceup && p.host == Some(uid) && Source::from(p) == self.grantor)
+            && recipient.faceup
+            && grantor.faceup
+            && grantor.host == Some(uid)
+            && Source::from(recipient) == self.source
+            && Source::from(grantor) == self.grantor
+            && self.installations.is_none_or(|owners| {
+                owners.recipient == recipient.installation_id()
+                    && owners.grantor == grantor.installation_id()
+            })
             && batch.is_none_or(|batch| {
                 batch.accepts_balance(
                     g,

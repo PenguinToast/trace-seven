@@ -21,7 +21,9 @@ pub use depths::mode_warning;
 pub use depths::stack_choices;
 pub use depths::{After, Mode, Modes, programs, rd_access};
 pub(crate) use depths::{heap_programs, install_from_discard, install_from_trash};
+mod movement;
 mod power;
+pub use movement::PaidMove;
 mod reactions;
 mod source;
 mod temporary;
@@ -367,6 +369,9 @@ pub struct State {
     /// A reader that lacks this capability would lose a pending follow-up.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub installation_ids: bool,
+    /// Readers must preserve an interrupted move or a bound breaker purchase.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub paid_moves: bool,
     #[serde(flatten)]
     pub(crate) installation: install::Terms,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -738,6 +743,7 @@ pub enum Pending {
         filter: trace7_cards::selection::Program,
         swap_cost: Option<i16>,
     },
+    PaidMove(PaidMove),
     Search {
         source: Uid,
     },
@@ -816,6 +822,11 @@ pub(crate) fn ask(g: &mut Game, pending: Pending) -> Result<()> {
 }
 
 impl Game {
+    /// During rollout only resume upgraded positions with the new rules.
+    pub(crate) fn uses_paid_moves(&self) -> bool {
+        self.runner_state.paid_moves
+    }
+
     /// The pending mode and the matching public preview use one contract.
     /// The queued branch is for rendering the controller's private answer.
     pub fn reward_source(&self) -> Option<Uid> {
@@ -1407,6 +1418,7 @@ pub(crate) fn pending_options(g: &Game, pending: &Pending, out: &mut Vec<Action>
         Pending::MoveHost { .. } | Pending::InstallOtherProgram { .. } => {
             hosting::options(g, pending, out)
         }
+        Pending::PaidMove(paid) => paid.options(g, out),
         Pending::DeclareClass { types, .. } => out.extend(class_choices(types)),
         Pending::RunTarget { .. } => {
             out.push(Action::Runner(Choice::Assign(None)));
@@ -1958,6 +1970,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 g.effects(Runner, source, a.effects())?;
                 g.trash_grip_cost(&[uid])
             }
+            Pending::PaidMove(paid) => paid.apply(g, choice),
             Pending::MoveHost { .. } | Pending::InstallOtherProgram { .. } => {
                 hosting::resume(g, pending, choice)
             }

@@ -188,6 +188,7 @@ fn capabilities(g: &Game) -> u64 {
         | (u64::from(g.has_schedule()) << 2)
         | (u64::from(g.queued_start().is_some()) << 3)
         | (u64::from(g.runner_state.installation_ids) << 4)
+        | (u64::from(g.runner_state.paid_moves) << 5)
 }
 
 pub struct Binding<'a> {

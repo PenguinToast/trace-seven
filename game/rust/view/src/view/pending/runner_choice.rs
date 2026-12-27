@@ -668,7 +668,10 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 row["pickVerbMessage"] = verb.fields;
                 return row;
             }
-            if matches!(g.runner_pending, Some(Pending::MoveProgram { .. })) {
+            if matches!(
+                g.runner_pending,
+                Some(Pending::MoveProgram { .. } | Pending::PaidMove(runner::PaidMove::Swap(..)))
+            ) {
                 return target(g, p, "select", "");
             }
             if let Some(Pending::TradeRig { source }) = g.runner_pending
@@ -1564,6 +1567,12 @@ impl Board<'_> {
                 ..
             } => (msg("Choose ice"), g.piece(*source)),
             Pending::MoveHost { source, .. } => (msg("Choose a new host"), g.piece(*source)),
+            Pending::PaidMove(runner::PaidMove::Rehost(program)) => {
+                (msg("Choose ice"), program.in_rig(g))
+            }
+            Pending::PaidMove(runner::PaidMove::Swap(program, _)) => {
+                (msg("Swap"), program.in_rig(g))
+            }
             Pending::InstallOtherProgram { source, .. } => (msg("Install"), g.piece(*source)),
             Pending::DeclareClass { source, .. } => (msg("Choose ice subtypes"), g.piece(*source)),
             Pending::ChallengeServer { .. } => (msg("Challenge a server"), None),

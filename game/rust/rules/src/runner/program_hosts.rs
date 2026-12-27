@@ -28,12 +28,15 @@ pub(super) fn resolve(
         return Err(INVALID);
     }
     if let Some(price) = swap_cost {
-        let host = g
+        let program = g
             .rig
             .iter()
             .find(|p| p.uid == source && p.faceup)
-            .ok_or(INVALID)?
-            .host;
+            .ok_or(INVALID)?;
+        if g.uses_paid_moves() {
+            return super::PaidMove::Swap(program.installation_id(), filter).pay(g, price, target);
+        }
+        let host = program.host;
         crate::pay::ability_pay(g, source, price)?;
         g.return_to_hand(source)?;
         let mut incoming = g.take(target)?;
@@ -222,6 +225,15 @@ impl Game {
 /// Valid after installation, including a program put here by a search.
 /// An ordinary install checks the separate permission on the returned rule.
 pub(super) fn placement(g: &Game, incoming: &Piece, host: &Piece) -> Option<ProgramHost> {
+    placement_after(g, incoming, host, None)
+}
+
+pub(super) fn placement_after(
+    g: &Game,
+    incoming: &Piece,
+    host: &Piece,
+    outgoing: Option<Uid>,
+) -> Option<ProgramHost> {
     if !host.faceup || host.uid == incoming.uid {
         return None;
     }
@@ -241,7 +253,7 @@ pub(super) fn placement(g: &Game, incoming: &Piece, host: &Piece) -> Option<Prog
     for (i, p) in g
         .rig
         .iter()
-        .filter(|p| p.host == Some(host.uid))
+        .filter(|p| p.host == Some(host.uid) && Some(p.uid) != outgoing)
         .enumerate()
     {
         if i + 1 >= rules.slots || (rules.distinct && p.id == incoming.id) {

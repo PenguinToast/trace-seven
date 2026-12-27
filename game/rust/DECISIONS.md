@@ -32,6 +32,12 @@ and keep any independent exit cost if the run can no longer move. A copied
 instruction that suspends inside another encounter must return to the row
 that called it, including after reopening a save.
 
+For a [paid program move](rules/src/runner/movement.rs), the first pick
+authorizes payment. Damage from that payment hits the original grip. The
+paid instruction follows the program's installation, then checks its
+intended destination again. A replacement choice cannot charge a second
+time. A swap uses the old slot even on a full host.
+
 For a [batch of breaks](rules/src/run/batch.rs), the chosen X commits the
 cost. Any rows sent early are instructions for a shortcut. Resolve payment
 reactions before announcing targets. A stale shortcut leaves the Runner

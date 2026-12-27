@@ -31,6 +31,82 @@ fn reopen(m: &Match, game: &ManualMatch) -> ManualMatch {
     cold
 }
 
+#[test]
+fn a_signed_swap_waits_for_damage_on_the_original_grip_across_reopen() {
+    let m = room();
+    let deal = ManualMatch::from_puzzle(&json!({
+        "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":8,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":0,
+            "deck":["creative_commission"],"hand":["sadyojata","sure_gamble","sure_gamble","sure_gamble"]},
+        "rig":["vamadeva"],
+        "servers":[{"id":"hq","root":[{"id":"shackleton_grid","rezzed":true}],
+            "ice":[{"id":"enigma","rezzed":true}]}]
+    })).unwrap();
+    let mut g = deal.trusted_game().clone();
+    g.bad_pub = 2;
+    g.runner_state.paid_moves = true;
+    let source = g.rig[0].uid;
+    let activate = Action::Ability {
+        uid: source,
+        index: 0,
+    };
+    for mut timing in [Timing::manual(), Timing::smart()] {
+        let mut game = ManualMatch::opened(g.clone());
+        timing.configure(&mut game);
+        timing.settle(&mut game).unwrap();
+        for _ in 0..16 {
+            if game.menu(Runner).contains(&activate) && game.trusted_game().run.is_some() {
+                break;
+            }
+            let seat = game.trusted_game().side;
+            let actions = game.menu(seat);
+            let i = actions
+                .iter()
+                .position(|a| *a == Action::Run("hq".into()))
+                .or_else(|| actions.iter().position(|a| *a == Action::Continue))
+                .unwrap();
+            game.apply(seat, game.revision(), i).unwrap();
+            timing.settle(&mut game).unwrap();
+        }
+        let mut choose = |game: &mut ManualMatch, action: &Action| {
+            let seat = game.trusted_game().side;
+            let index = game.menu(seat).iter().position(|a| a == action).unwrap();
+            let key = board::menu(&m, game, seat)[index]["key"].clone();
+            let input = json!({"key":key});
+            let choice = Request::parse(seat, &input)
+                .unwrap()
+                .resolve(&m, game, seat)
+                .unwrap();
+            choice.apply_scripted(game, seat, &mut timing).unwrap();
+        };
+        choose(&mut game, &activate);
+        if game.trusted_game().side == Runner {
+            let [pick] = game.menu(Runner) else {
+                panic!("expected a single Deva")
+            };
+            let pick = pick.clone();
+            choose(&mut game, &pick);
+        }
+        let cold = reopen(&m, &game);
+        assert!(game.menu(Corp).contains(&Action::Answer(true)));
+        assert_eq!(game.trusted_game().rig[0].uid, source);
+        assert_eq!(game.trusted_game().run.as_ref().unwrap().credits, 0);
+        assert!(!board::view(&game, Corp).to_string().contains("sadyojata"));
+        for damage in [false, true] {
+            for mut branch in [game.clone(), cold.clone()] {
+                choose(&mut branch, &Action::Answer(damage));
+                let after = branch.trusted_game();
+                assert_eq!(after.rig[0].uid == source, damage);
+                assert_eq!(after.runner.hand.len(), if damage { 0 } else { 4 });
+                assert_eq!(after.runner.credits, 0);
+                assert_eq!(after.run.as_ref().unwrap().credits, 0);
+                reopen(&m, &branch);
+            }
+        }
+    }
+}
+
 fn run_until(game: &mut ManualMatch, site: &str, stop: impl Fn(&Action) -> bool) {
     let run = Action::Run(site.into());
     for _ in 0..24 {

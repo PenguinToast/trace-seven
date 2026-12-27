@@ -181,6 +181,10 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             if targets(g, program).any(|p| p.uid == *target) =>
         {
             if let Some(fee) = price {
+                if g.uses_paid_moves() {
+                    let id = g.piece(program).ok_or(INVALID)?.installation_id();
+                    return super::PaidMove::Rehost(id).pay(g, fee, *target);
+                }
                 crate::pay::ability_pay(g, program, fee)?;
             }
             g.rehost_on_ice(program, *target)?;

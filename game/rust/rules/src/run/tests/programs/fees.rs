@@ -168,7 +168,20 @@ fn a_copied_break_funds_its_ability_then_its_fee_and_keeps_the_selected_row() {
         })
         .unwrap();
     assert_eq!(origin.cause, Cause::Card(recipient));
-    let mut old = legacy_payment(&g, "/funding/resume/BreakFee/after", "/12/0/BreakFee/after");
+    let mut previous = serde_json::to_value(g.funding.as_ref().unwrap()).unwrap();
+    previous["resume"]["BreakFee"]
+        .as_object_mut()
+        .unwrap()
+        .remove("installations");
+    previous["batch"]["source"] = host.into();
+    let mut legacy = g.clone();
+    legacy.funding = Some(serde_json::from_value(previous.clone()).unwrap());
+    let mut old = legacy_payment(
+        &legacy,
+        "/funding/resume/BreakFee/after",
+        "/12/0/BreakFee/after",
+    );
+    assert_eq!(serde_json::to_value(&old.funding).unwrap(), previous);
     old.begin_recording();
     old.apply(Action::Funding(1)).unwrap();
     assert_eq!(breaks(&old), [vec![1]]);
@@ -188,6 +201,84 @@ fn a_copied_break_funds_its_ability_then_its_fee_and_keeps_the_selected_row() {
         matches!(e.fact, Occurrence::Credits(t) if t.delta == -1 && t.purpose == Some(PaymentReason::Break))));
     assert!(g.activity().events.iter().any(|e| e.origin == origin
         && matches!(e.fact, Occurrence::Broken{source,paid:1,..} if source == recipient)));
+}
+
+#[test]
+fn only_an_unpaid_copied_break_fee_still_needs_both_installations() {
+    use super::plans::{broken, decline_damage};
+    use super::selective::{begin, spend_overclock};
+    let mut start = table();
+    start.runner_state.paid_moves = true;
+    let ice = install(&mut start, "enigma");
+    let host = install(&mut start, "baba_yaga");
+    let from = install(&mut start, "gordian_blade");
+    start.piece_mut(from).unwrap().host = Some(host);
+    let account = start.runner.hand[0].uid;
+    // Interrupt 0 adds a two-credit surcharge. Shackleton can react to
+    // either charge without making the two payments interchangeable.
+    begin(&mut start, true, true);
+    current(&mut start)
+        .unwrap()
+        .breaks
+        .strengthen(host, 2)
+        .unwrap();
+    let activation = Encounter(Choice::Granted {
+        uid: host,
+        from,
+        grant: Grant::Break {
+            cost: 3,
+            count: BreakLimit::Fixed(1),
+        },
+    });
+    let reinstall = |g: &mut Game, uid| {
+        // Keep the handle, print and host relation unchanged.
+        let slot = g.rig.iter().position(|p| p.uid == uid).unwrap();
+        let card = g.take(uid).unwrap();
+        g.rig.insert(slot, card);
+        assert_eq!(g.piece(from).unwrap().host, Some(host));
+    };
+    for planned in [false, true] {
+        let mut g = restore(&start);
+        if planned {
+            g.apply_break(activation.clone(), &g.uid(ice), vec![1])
+                .unwrap();
+        } else {
+            g.apply(activation.clone()).unwrap();
+        }
+        let mut first = restore(&g);
+        spend_overclock(&mut first, 1, 1);
+        spend_overclock(&mut g, 1, 0);
+        let mut paid = restore(&g);
+        spend_overclock(&mut paid, 2, 2);
+        for uid in [host, from] {
+            let mut interrupted = restore(&first);
+            reinstall(&mut interrupted, uid);
+            decline_damage(&mut interrupted);
+            assert!(interrupted.funding.is_none() && broken(&interrupted).is_empty());
+            assert_eq!(interrupted.piece(account).unwrap().credits, 4);
+            assert_eq!(interrupted.runner.credits, start.runner.credits);
+
+            let mut waiting = restore(&g);
+            reinstall(&mut waiting, uid);
+            assert!(waiting.apply(Action::Funding(2)).is_err());
+            assert!(broken(&waiting).is_empty());
+            assert_eq!(waiting.piece(account).unwrap().credits, 5);
+            assert_eq!(waiting.runner.credits, start.runner.credits - 1);
+
+            let mut complete = paid.clone();
+            reinstall(&mut complete, uid);
+            for mut state in [restore(&complete), complete] {
+                decline_damage(&mut state);
+                if !planned {
+                    state.apply(Encounter(Choice::Sub(1))).unwrap();
+                }
+                assert_eq!(broken(&state), [1]);
+                assert!(state.funding.is_none());
+                assert_eq!(state.piece(account).unwrap().credits, 3);
+                assert_eq!(state.runner.credits, start.runner.credits - 1);
+            }
+        }
+    }
 }
 
 /// Midway quotes one credit per Revolver activation and preserves each payment through reopening.

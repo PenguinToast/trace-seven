@@ -767,21 +767,170 @@ fn only_a_direct_trash_can_leave_a_facedown_card_on_its_host() {
 #[test]
 fn swaps_ask_before_charging_and_keep_the_existing_host() {
     let mut g = table();
-    let host = install(&mut g, "leprechaun");
+    g.runner_state.paid_moves = true;
+    g.runner_state.always_review_programs = true;
+    let daemon = install(&mut g, "leprechaun");
+    let other = install(&mut g, "corroder");
+    g.piece_mut(other).unwrap().host = Some(daemon);
     let old = install(&mut g, "vamadeva");
-    g.piece_mut(old).unwrap().host = Some(host);
     g.phase = Phase::Response;
     assert!(!g.actions().contains(&ability(old)));
     g.runner.hand[0].id = id("aghora").unwrap();
     let replacement = g.runner.hand[0].uid;
-    g.apply(ability(old)).unwrap();
+    // A full host still has the outgoing slot. A spare slot cannot
+    // invite an unhosted replacement onto the daemon.
+    for host in [Some(daemon), None] {
+        let mut branch = g.clone();
+        branch.piece_mut(old).unwrap().host = host;
+        branch.apply(ability(old)).unwrap();
+        let mut branch = restore(&branch);
+        assert_eq!(branch.runner.credits, 12);
+        assert!(!branch.actions().contains(&pick(branch.runner.hand[1].uid)));
+        branch.apply(pick(replacement)).unwrap();
+        assert!(branch.runner.hand.iter().any(|p| p.uid == old));
+        assert!(
+            branch
+                .rig
+                .iter()
+                .any(|p| p.uid == replacement && p.host == host)
+        );
+        assert_eq!(branch.piece(other).unwrap().host, Some(daemon));
+        assert_eq!((branch.runner.credits, branch.runner.clicks), (10, 4));
+    }
+}
+
+fn move_during_run(print: &str, manual: bool, outside: i16) -> (Game, Uid, Uid) {
+    let mut g = table();
+    g.runner_state.paid_moves = true;
+    g.manual_funding[Runner as usize] = manual;
+    let ice = install(&mut g, "enigma");
+    install(&mut g, "shackleton_grid");
+    let source = install(&mut g, print);
+    // Four damage has a deterministic consequence with exactly four cards.
+    g.runner.deck.extend(g.runner.hand.split_off(4));
+    g.runner.hand[0].id = id("sadyojata").unwrap();
+    let intended = if print == "ika" {
+        ice
+    } else {
+        g.runner.hand[0].uid
+    };
+    g.bad_pub = 2;
+    g.runner.credits = if outside == 2 { 0 } else { 2 };
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.apply(ability(source)).unwrap();
     let mut g = restore(&g);
-    assert_eq!(g.runner.credits, 12);
-    assert!(!g.actions().contains(&pick(g.runner.hand[1].uid)));
-    g.apply(pick(replacement)).unwrap();
-    assert!(g.runner.hand.iter().any(|p| p.uid == old));
-    assert_eq!(g.piece(replacement).unwrap().host, Some(host));
-    assert_eq!((g.runner.credits, g.runner.clicks), (10, 4));
+    g.apply(pick(intended)).unwrap();
+    if outside != 2 {
+        assert!(g.funding.is_some());
+        g = restore(&g);
+        g.apply(Action::Funding(outside)).unwrap();
+    }
+    if outside != 0 {
+        assert_eq!(g.side, Side::Corp);
+        assert!(g.actions().contains(&Action::Answer(true)));
+        assert!(g.rig.iter().any(|p| p.uid == source && p.host.is_none()));
+        assert_eq!(g.runner.hand[0].id, id("sadyojata").unwrap());
+        let corp = crate::view::view(&g, Side::Corp, &g.actions());
+        assert_eq!(corp["promptMessage"]["key"], "Do {0} meat damage?");
+        assert!(!corp.to_string().contains("sadyojata"));
+    }
+    (g, source, intended)
+}
+
+#[test]
+fn damage_hits_the_original_grip_before_swapping_or_changing_hosts() {
+    for print in ["vamadeva", "ika"] {
+        for (manual, outside) in [(false, 2), (true, 1), (true, 0)] {
+            let (g, source, intended) = move_during_run(print, manual, outside);
+            for damage in [false, true] {
+                if outside == 0 && damage {
+                    continue;
+                }
+                for mut branch in [g.clone(), restore(&g)] {
+                    if outside != 0 {
+                        branch.apply(Action::Answer(damage)).unwrap();
+                    }
+                    assert_eq!((branch.phase, branch.side), (Phase::Run, Runner));
+                    assert!(branch.runner_pending.is_none() && branch.funding.is_none());
+                    assert_eq!(branch.run.as_ref().unwrap().credits, 2 - outside);
+                    assert_eq!(branch.runner.credits, i16::from(outside == 1));
+                    assert_eq!(branch.runner.hand.len(), if damage { 0 } else { 4 });
+                    if print == "ika" {
+                        assert_eq!(branch.piece(source).unwrap().host, Some(intended));
+                    } else if damage {
+                        assert!(branch.rig.iter().any(|p| p.uid == source));
+                        assert!(branch.runner.discard.iter().any(|p| p.uid == intended));
+                    } else {
+                        assert!(branch.rig.iter().any(|p| p.uid == intended));
+                        assert!(branch.runner.hand.iter().any(|p| p.uid == source));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_swap_cannot_bypass_a_new_install_prohibition_or_refund_the_trigger() {
+    let (g, source, intended) = move_during_run("vamadeva", false, 2);
+    for mut branch in [g.clone(), restore(&g)] {
+        branch.run.as_mut().unwrap().no_install = true;
+        branch.apply(Action::Answer(false)).unwrap();
+        assert_eq!((branch.phase, branch.side), (Phase::Run, Runner));
+        assert!(branch.rig.iter().any(|p| p.uid == source));
+        assert!(branch.runner.hand.iter().any(|p| p.uid == intended));
+        assert_eq!(branch.run.as_ref().unwrap().credits, 0);
+        assert_eq!(branch.runner.credits, 0);
+        assert!(branch.runner_pending.is_none() && branch.funding.is_none());
+    }
+}
+
+#[test]
+fn an_expired_move_intent_can_ask_again_but_never_pay_again() {
+    for print in ["vamadeva", "ika"] {
+        let (mut g, source, intended) = move_during_run(print, false, 2);
+        // Isolate a replacement of the source during the reaction. Even
+        // the same physical program and handle cannot inherit this effect.
+        let mut lost = restore(&g);
+        let card = lost.take(source).unwrap();
+        lost.rig.push(card);
+        lost.apply(Action::Answer(false)).unwrap();
+        assert!(lost.rig.iter().any(|p| p.uid == source && p.host.is_none()));
+        assert_eq!(lost.phase, Phase::Run);
+        assert_eq!(lost.run.as_ref().unwrap().credits, 0);
+
+        let target = if print == "ika" {
+            // The same public slot now addresses a different ice offer.
+            g.piece_mut(intended).unwrap().handle += 1;
+            install(&mut g, "ice_wall")
+        } else {
+            let removed = g.take(intended).unwrap();
+            g.runner.discard.push(removed);
+            g.runner.hand[0].id = id("aghora").unwrap();
+            g.runner.hand[0].uid
+        };
+        let mut g = restore(&g);
+        g.apply(Action::Answer(false)).unwrap();
+        assert!(matches!(g.runner_pending, Some(Pending::PaidMove(_))));
+        assert_eq!(g.side, Runner);
+        assert!(g.actions().contains(&pick(target)));
+        assert_eq!(crate::runner::ability_price(&g, &pick(target)), None);
+        let mut g = restore(&g);
+        let menu = crate::view::view(&g, Runner, &g.actions());
+        assert_eq!(menu["actions"].as_array().unwrap().len(), g.actions().len());
+        let corp = crate::view::view(&g, Side::Corp, &[]);
+        assert!(!corp.to_string().contains("aghora"));
+        assert!(corp["actions"].as_array().unwrap().is_empty());
+        g.apply(pick(target)).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Run, Runner));
+        assert_eq!(g.run.as_ref().unwrap().credits, 0);
+        assert_eq!(g.runner.credits, 0);
+        if print == "ika" {
+            assert_eq!(g.piece(source).unwrap().host, Some(target));
+        } else {
+            assert!(g.rig.iter().any(|p| p.uid == target));
+        }
+    }
 }
 
 #[test]

@@ -591,7 +591,7 @@ pub(super) fn eligible_with(g: &Game, p: &Piece, discount: i16) -> bool {
     can_pay(g, p, Funding::preview(g, p, discount, 0))
 }
 
-fn permitted(g: &Game, p: &Piece) -> bool {
+pub(super) fn permitted(g: &Game, p: &Piece) -> bool {
     matches!(
         p.id.card().kind,
         Kind::Program | Kind::Hardware | Kind::Resource
@@ -1427,6 +1427,27 @@ fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result
         crate::effects::Task::PaidRunnerInstall(Box::new(paid))
     })?;
     super::finish(g)
+}
+
+/// CR 8.8.4b. The incoming program takes the same slot and receives
+/// installation reactions. No host choice, voluntary trash or install bill.
+pub(super) fn swap(g: &mut Game, old: crate::InstallationId, target: Uid) -> Result<()> {
+    let host = old.in_rig(g).ok_or(INVALID)?.host;
+    g.return_to_hand(old.uid)?;
+    let mut incoming = g.take(target)?;
+    incoming.host = host;
+    PaidInstall {
+        incoming,
+        fee: 0,
+        power: 0,
+        from: crate::Location::Hand,
+        sponsor: None,
+        follow_up: None,
+        intrinsic: 0,
+        grant: 0,
+        discounts: vec![],
+    }
+    .place(g)
 }
 
 impl PaidInstall {

@@ -64,6 +64,10 @@ pub fn mode_warning(g: &Game, option: &OptionText) -> Option<&'static str> {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum After {
+    Move {
+        paid: super::PaidMove,
+        intended: crate::Source,
+    },
     TrashInspected(Vec<u64>),
     AttachInstalled {
         source: Uid,
@@ -113,6 +117,7 @@ pub enum After {
 
 pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
     match next {
+        After::Move { paid, intended } => paid.announce(g, intended),
         After::SearchToGrip { source, filter } => super::routes::search_to_grip(g, source, filter),
         After::StackPurchase { offer, target } => offer.paid(g, target),
         After::StackChoice { source, search } => super::stack::select(g, source, search),

@@ -830,7 +830,11 @@ impl Offer {
                         runner::protect::Step::TrashFromGrip(_) => Some("trash"),
                         runner::protect::Step::Fund(_) => None,
                     },
-                    Some(Pending::MoveHost { program, .. }) => {
+                    Some(Pending::MoveHost { program, .. })
+                    | Some(Pending::PaidMove(runner::PaidMove::Rehost(crate::InstallationId {
+                        uid: program,
+                        ..
+                    }))) => {
                         if let Some(p) = g.piece(*program) {
                             self.interaction = Some(Interaction::MoveHost {
                                 program: p.id,

@@ -57,10 +57,47 @@ struct Pumps {
     per: BreakLimit,
 }
 
+/// The next purchase belongs to the offered breaker. Ice abilities and
+/// legacy batches carry only the copy. Keep that numeric encoding distinct
+/// from a first installation, which can also have a numeric ID.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+enum BreakSource {
+    Copy(Uid),
+    Installed { installation: crate::InstallationId },
+}
+
+impl BreakSource {
+    fn capture(g: &Game, uid: Uid) -> Self {
+        if g.uses_paid_moves()
+            && let Some(p) = g.rig.iter().find(|p| p.uid == uid)
+        {
+            return Self::Installed {
+                installation: p.installation_id(),
+            };
+        }
+        Self::Copy(uid)
+    }
+
+    fn uid(self) -> Uid {
+        match self {
+            Self::Copy(uid) => uid,
+            Self::Installed { installation } => installation.uid,
+        }
+    }
+
+    fn current(self, g: &Game) -> bool {
+        match self {
+            Self::Copy(_) => true,
+            Self::Installed { installation } => installation.in_rig(g).is_some(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Batch {
     ice: Uid,
-    source: Uid,
+    source: BreakSource,
     activation: Action,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pumps: Option<Pumps>,
@@ -259,7 +296,7 @@ fn reacts(g: &Game, ice: Uid) -> bool {
 pub(super) fn full_break(g: &mut Game, action: &Action) -> Result<()> {
     let q = g.action_terms(action).full_break.ok_or(INVALID)?;
     let batch = Batch {
-        source: q.source,
+        source: BreakSource::capture(g, q.source),
         ice: q.ice,
         activation: q.activation.clone(),
         pumps: q.pump.map(|(remaining, _, price, per)| Pumps {
@@ -340,7 +377,7 @@ impl Batch {
         {
             return Err(INVALID);
         }
-        let source = quote.source;
+        let source = BreakSource::capture(g, quote.source);
         let pumps = quote.pump.map(|(remaining, _, price, per)| Pumps {
             remaining,
             price,
@@ -371,15 +408,20 @@ impl Batch {
     }
 
     /// Before charging, every remaining purchase must still be authorized.
-    /// A removed row cannot authorize a replacement or a smaller purchase.
     pub(crate) fn available(&self, g: &Game) -> bool {
+        self.source.current(g) && self.rows_available(g)
+    }
+
+    /// A removed row cannot authorize a replacement or a smaller purchase.
+    /// The current paid instruction can outlive its source.
+    fn rows_available(&self, g: &Game) -> bool {
         let Some(r) = g.run.as_ref() else {
             return false;
         };
         if self.rows.is_empty() || g.interaction_target(self.ice).is_none() {
             return false;
         }
-        let limits = g.break_limits(self.source);
+        let limits = g.break_limits(self.source.uid());
         let mut printed = 0;
         self.rows.len() <= limits.total
             && self.rows.iter().all(|&id| {
@@ -396,7 +438,7 @@ impl Batch {
     /// its targets. A stale shortcut leaves the normal row choice open.
     /// Losing a later purchase alone cannot undo this one's valid choice.
     pub(super) fn paid_rows(mut self, g: &Game, limit: BreakLimit) -> Option<Self> {
-        if self.available(g) {
+        if self.rows_available(g) {
             return Some(self);
         }
         // Stored in reverse order, with this activation at the end.
@@ -408,7 +450,7 @@ impl Batch {
             return None;
         }
         self.rows.drain(..future);
-        self.available(g).then_some(self)
+        self.rows_available(g).then_some(self)
     }
 
     pub(super) fn targets(&self, ice: Uid) -> bool {
@@ -429,7 +471,9 @@ impl Batch {
             .map(|&id| r.row_index(id).ok_or(INVALID))
             .collect::<Result<_>>()?;
         let current = Self::new(g, action, &g.uid(self.ice), rows)?;
-        if self.source != current.source || self.pumps != current.pumps || self.base != current.base
+        if self.source.uid() != current.source.uid()
+            || self.pumps != current.pumps
+            || self.base != current.base
         {
             return Err(INVALID);
         }
@@ -450,7 +494,7 @@ impl Batch {
     /// here would require the same credits to be available a second time.
     pub(super) fn accepts_balance(&self, g: &Game, action: &Action, count: BreakLimit) -> bool {
         self.activation == *action
-            && matches!(action, Action::Encounter(Choice::Granted { uid, .. }) if *uid == self.source)
+            && matches!(action, Action::Encounter(Choice::Granted { uid, .. }) if *uid == self.source.uid())
             && self.pumps.is_none()
             && self.base == g.queue.len()
             && self.rows.len() <= count.capacity(self.rows.len())
@@ -460,7 +504,7 @@ impl Batch {
     pub(super) fn pending_grip_break(&self, g: &Game, ice: Uid) -> bool {
         self.activation == Action::Encounter(Choice::GripBreak)
             && self.ice == ice
-            && self.source == ice
+            && self.source.uid() == ice
             && self.rows.len() == 1
             && self.pumps.is_none()
             && self.base.checked_add(1) == Some(g.queue.len())
@@ -472,7 +516,7 @@ impl Batch {
         // eligibility or the cost of the next activation.
         if let Some(pumps) = &self.pumps
             && (!self.available(g)
-                || break_plan(g, self.source).is_none_or(|live| {
+                || break_plan(g, self.source.uid()).is_none_or(|live| {
                     live.price != pumps.price || live.per != pumps.per || live.max < self.rows.len()
                 }))
         {
@@ -489,10 +533,10 @@ impl Batch {
             return false;
         };
         let row = &run.subs[index];
-        (row.broken && row.by == Some(self.source))
+        (row.broken && row.by == Some(self.source.uid()))
             || g.queue.iter().skip(self.base).any(|task| {
                 matches!(task, crate::effects::Task::ConfirmBreak { ice, source, rows }
-                    if *ice == self.ice && *source == self.source && rows.contains(&id))
+                    if *ice == self.ice && *source == self.source.uid() && rows.contains(&id))
             })
     }
 
@@ -501,6 +545,7 @@ impl Batch {
         {
             return Ok(());
         }
+        let source = self.source.uid();
         loop {
             if let Some(crate::runner::Pending::InterfaceCost(payment)) = &mut g.runner_pending {
                 payment.batch = Some(self);
@@ -516,7 +561,7 @@ impl Batch {
             }
             if let Some(crate::effects::Task::PaidActivation(paid)) =
                 g.queue.iter_mut().nth(self.base)
-                && paid.source == self.source
+                && paid.source == source
                 && paid.plan.is_none()
             {
                 paid.plan = Some(self);
@@ -527,7 +572,7 @@ impl Batch {
                 return Err(INVALID);
             }
             if let Some(pumps) = &mut self.pumps {
-                let plan = break_plan(g, self.source).ok_or(INVALID)?;
+                let plan = break_plan(g, source).ok_or(INVALID)?;
                 if plan.times >= pumps.remaining
                     || plan.price != pumps.price
                     || plan.per != pumps.per
@@ -541,7 +586,7 @@ impl Batch {
                     // Never fall through to FullBreak, even when all rows
                     // are affordable. Only the selected indices are signed.
                     self.activation =
-                        Action::Encounter(activation(g, self.source, pumps.price, pumps.per)?);
+                        Action::Encounter(activation(g, source, pumps.price, pumps.per)?);
                     self.pumps = None;
                 }
             } else if r.phase == Window::Break {

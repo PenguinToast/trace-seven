@@ -56,6 +56,8 @@ impl Pending {
             SpendVirus(payment) => Unfocused(payment.source),
             VariableInstall { incoming, .. } => Unfocused(incoming.uid),
             ScoreToll { owner, .. } => Unfocused(*owner),
+            PaidMove(super::PaidMove::Swap(program, _)) => Unfocused(program.uid),
+            PaidMove(super::PaidMove::Rehost(program)) => Visible(program.uid),
 
             MarkIce { source }
             | BoardTarget { source, .. }

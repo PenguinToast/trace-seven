@@ -2,7 +2,7 @@
 //! same ice can be chained to a second activation or a virus-funded break.
 use super::encounter::BreakTerms;
 use crate::{
-    Action, Game, Piece, PrintId, Uid,
+    Action, Game, InstallationId, Piece, PrintId, Uid,
     run::{self, Choice, EncounterOwner, Window},
     runner,
 };
@@ -11,7 +11,8 @@ use trace7_cards::ice::{BreakLimit, BreakPayment};
 
 #[derive(Debug, Serialize)]
 pub struct GripPump {
-    pub source: Uid,
+    #[serde(serialize_with = "offer_source")]
+    source: InstallationId,
     pub amount: i16,
     pub combo: Option<Combo>,
     // Private identity of the offered activation, including when the same
@@ -22,6 +23,12 @@ pub struct GripPump {
     handle: u64,
     #[serde(skip)]
     ability: PrintId,
+}
+
+// The quote lasts only for this request. Keep the signed offer's physical
+// UID stable while checking the exact installation at each ordinary step.
+fn offer_source<S: serde::Serializer>(id: &InstallationId, s: S) -> Result<S::Ok, S::Error> {
+    id.uid.serialize(s)
 }
 
 #[derive(Debug, Serialize)]
@@ -82,7 +89,7 @@ impl GripPump {
 
     pub(super) fn new(g: &Game, p: &Piece, amount: i16) -> Box<Self> {
         Box::new(Self {
-            source: p.uid,
+            source: p.installation_id(),
             amount,
             combo: Combo::new(g, p, amount),
             owner: Self::owner(g),
@@ -93,14 +100,17 @@ impl GripPump {
 
     /// A private payment prompt can hide the encounter window. Bind to
     /// the installation and encounter independently of the current prompt.
+    fn recipient<'a>(&self, g: &'a Game) -> Option<&'a Piece> {
+        self.source.in_rig(g).filter(|p| {
+            p.faceup
+                && p.handle == self.handle
+                && g.ability_print(p) == self.ability
+                && Self::owner(g) == self.owner
+        })
+    }
+
     pub fn current(&self, g: &Game) -> bool {
-        Self::owner(g) == self.owner
-            && g.rig.iter().any(|p| {
-                p.faceup
-                    && p.uid == self.source
-                    && p.handle == self.handle
-                    && g.ability_print(p) == self.ability
-            })
+        self.recipient(g).is_some()
     }
 
     pub fn accepts(&self, g: &Game, ice: &str, cards: usize, rows: &[usize]) -> bool {
@@ -120,14 +130,15 @@ impl GripPump {
     ) -> Option<GripFollow> {
         let q = self.combo.as_ref()?;
         let run = g.run.as_ref()?;
-        if !self.current(g) || run.phase != Window::EncounterIce || run.ice != Some(q.ice) {
+        let p = self.recipient(g)?;
+        if run.phase != Window::EncounterIce || run.ice != Some(q.ice) {
             return None;
         }
         if remaining > 0 {
             let Action::Ability { uid, .. } = *action else {
                 return None;
             };
-            if uid != self.source {
+            if uid != p.uid {
                 return None;
             }
             let next = g.action_terms(action).grip_pump?;
@@ -140,24 +151,23 @@ impl GripPump {
             .then_some(GripFollow::Activate);
         }
         let step = match *action {
-            Action::Encounter(Choice::Break { uid, cost: 0, .. }) if uid == self.source => {
+            Action::Encounter(Choice::Break { uid, cost: 0, .. }) if uid == p.uid => {
                 GripFollow::PickRows
             }
             Action::Encounter(Choice::FullBreak {
                 uid,
                 cost: 0,
                 boost: 0,
-            }) if uid == self.source && run.subs.len() == 1 => GripFollow::Activate,
+            }) if uid == p.uid && run.subs.len() == 1 => GripFollow::Activate,
             _ => return None,
         };
-        let p = g.piece(self.source)?;
-        let plan = run::break_plan(g, self.source)?;
+        let plan = run::break_plan(g, p.uid)?;
         if g.preferred_break(p).is_some()
             || plan.price != 0
             || plan.boost != 0
             || plan.payment != BreakPayment::Virus(q.viruses)
             || plan.per != q.per
-            || !g.break_terms(run, self.source, plan.max).accepts(rows)
+            || !g.break_terms(run, p.uid, plan.max).accepts(rows)
         {
             return None;
         }
@@ -171,7 +181,7 @@ impl GripPump {
         let Action::Runner(runner::Choice::Pick(selected)) = *action else {
             return false;
         };
-        *uid == self.source
+        *uid == self.source.uid
             && self.current(g)
             && g.runner
                 .hand

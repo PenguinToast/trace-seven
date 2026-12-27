@@ -294,6 +294,20 @@ mod tests {
         pick.cards.pop();
         let (first, intent) = pick.validate(&game, action).unwrap();
         let intent = intent.unwrap();
+        // A heap reinstall can reuse the handle on the same turn. The
+        // private shortcut must expire even if the same offer comes back.
+        let reinstall = |g: &Game| {
+            let mut later = g.clone();
+            let mut saved = serde_json::to_value(&later.rig[0]).unwrap();
+            saved["incarnation"] = json!(1);
+            later.rig[0] = serde_json::from_value(saved).unwrap();
+            later
+        };
+        let later = reinstall(g);
+        assert_eq!(intent.indices(&later, &first), None);
+        let fresh = later.action_terms(action).grip_pump.unwrap();
+        assert!(fresh.current(&later));
+        assert_eq!(json!(first), json!(fresh));
         // Same turn, server, cards and row IDs, but a new visit. A game
         // running without the journal must also drop the old shortcut.
         let mut later = g.clone();
@@ -324,9 +338,10 @@ mod tests {
         let pending = game.trusted_game();
         let action = &game.menu(Runner)[second];
         assert!(!first.payment(&repeat_encounter(pending), action, &card));
-        let mut reinstalled = pending.clone();
-        reinstalled.rig[0].handle += 1;
-        assert!(!first.payment(&reinstalled, action, &card));
+        assert!(!first.payment(&reinstall(pending), action, &card));
+        let mut changed = pending.clone();
+        changed.rig[0].handle += 1;
+        assert!(!first.payment(&changed, action, &card));
         game.apply(Runner, game.revision(), second).unwrap();
         assert_eq!(game.trusted_game().runner.discard[0].uid, uid);
         assert_eq!(game.trusted_game().rig[0].virus, 1);
