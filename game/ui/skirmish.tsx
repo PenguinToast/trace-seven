@@ -1,4 +1,5 @@
 import { DisabledButton } from './DisabledButton.tsx'
+import { DomRecovery } from './DomRecovery.tsx'
 import { pending } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
@@ -59,7 +60,7 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
     workshop(choice ? { ...selection, seat, choice, remember } : undefined)
   }
   const own = { side, format, workshop: () => editSeat(side), selected: key, lists, choose: setDeck }
-  return (
+  const setup = (
     <section className="practice sheet">
       <header className="row">
         <h1>{t('Skirmish')}</h1>
@@ -141,9 +142,12 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
             deal(false)
           }
         }}>
-          {!online ? t('Connecting…') : dealing ? t('Dealing…') : <>{t('Start match')} <Icon name="arrow" /></>}
+          <span>{!online ? t('Connecting…') : dealing ? t('Dealing…') : t('Start match')}</span>
+          {online && !dealing && <Icon name="arrow" />}
         </button>}
       </div>
     </section>
   )
+  // A repair replaces the controls, never the selected decks or the pending deal.
+  return <DomRecovery retry={t('Try again')}>{setup}</DomRecovery>
 }

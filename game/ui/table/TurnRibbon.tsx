@@ -22,6 +22,18 @@ import './relay.css'
 
 type Props = { controls: BoardControls; stage: Message }
 
+// The separators and linked terms form one caption. A translator can wrap
+// any of its text nodes, so replace the caption as a unit when it changes.
+function RunStage({ stage, showRun }: { stage: Message; showRun?: boolean }) {
+  const language = useLanguage()
+  const prefix = showRun ? language.t('Run') + stageSeparator : ''
+  const text = language.translate(stage)
+  return <span key={prefix + text}>
+    {showRun && <><Glyph name="bolt" /> {prefix}</>}
+    {displayKeywords(text, undefined, language, english(stage))}
+  </span>
+}
+
 function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNullable<View['runSource']> }) {
   const language = useLanguage()
   const { card: localize, t, translate } = language
@@ -52,7 +64,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
           {cardLabel(card.title)}
         </button>
         <Glyph name="arrow" />
-        {v.run ? <span>{displayKeywords(translate(stage), undefined, language, english(stage))}</span> :
+        {v.run ? <RunStage stage={stage} /> :
           <span className="relayTargets">
             <span>{prompt}</span>
             {targets.map(s => <span key={s.id} data-run-target={s.id}>{t('Run {0}', { 0: translate(serverName(s.label)) })}</span>)}
@@ -87,7 +99,7 @@ export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: bo
     {source && cards[source.id] ? <Relay key={source.uid} source={source} controls={controls} stage={stage} /> :
       <small className={v.run ? 'runphase' : ''}>
         {v.run
-          ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> {t('Run') + stageSeparator}</>}{displayKeywords(translate(stage), undefined, language, english(stage))}</>
+          ? <RunStage stage={stage} showRun={v.run.traversal !== null} />
           : <span className="turnTitle">{turn}</span>}
       </small>}
     <span className="turnRail" aria-hidden />

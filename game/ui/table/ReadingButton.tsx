@@ -1,6 +1,6 @@
 import { cardLabel } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cards } from '../../catalog.ts'
 import type { Reading } from '../../story/cardReadings.ts'
@@ -9,6 +9,7 @@ import { fullArt } from '../cards/cardArt.ts'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
 import { LessonText } from './LessonText.tsx'
+import type { References } from './boardReferences.ts'
 import { CardReading, MarkedArt, PrintZoom, readingNote } from './CardReading.tsx'
 
 export const examples: Reading[] = [
@@ -48,9 +49,14 @@ export function ReadingButton({ lesson, named, preview }: { lesson: Reading; nam
 
 // Show the printed location and the rule in readable type beside the next
 // real move. Expanding the card is for exploring other parts, never required.
-export function LessonReading({ lesson, children }: { lesson?: Reading; children: ReactNode }) {
+export function LessonReading({ lesson, references, children }: { lesson?: Reading; references: References; children: string }) {
   const cardArt = useCardArt()
-  const text = <p className="lessonText" id="lesson-instruction">{children}</p>
+  const { locale } = useLanguage()
+  // The same step can change its advice as clicks are spent. Replace the
+  // sentence, including any browser-added markup, without closing the card.
+  const text = <p key={locale + children} className="lessonText" id="lesson-instruction">
+    <LessonText references={references}>{children}</LessonText>
+  </p>
   if (!lesson) return text
   const note = readingNote(lesson)
   return <div className="lessonReading">

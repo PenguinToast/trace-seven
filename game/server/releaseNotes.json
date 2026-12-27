@@ -2507,5 +2507,13 @@
     "changes": [
       "With Smart timing, if a subroutine interrupts the Runner’s choice to continue the run or jack out, the game asks again once the subroutine resolves."
     ]
+  },
+  {
+    "id": "browser-text-changes",
+    "title": "Browser tools",
+    "changes": [
+      "Starting a Skirmish no longer leaves you with a blank screen if a browser tool changes the button text.",
+      "If a browser tool changes the phase label during a run, the next phase now starts without interrupting play."
+    ]
   }
 ]

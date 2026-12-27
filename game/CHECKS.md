@@ -280,6 +280,16 @@ Overlapping the HQ lift and turn brought the Steady reveal to the same 189 ms as
 
 Holding an emulated touch through the turn in Chromium could release onto a newly visible choice. The [tap guard](ui/table/useTapGuard.ts) now remembers that the press began before the reveal. On all 80 profiles, an early press over Trash spent nothing and a fresh tap worked. Three Chromium tablets used the duplicate-card scenario to keep the answer hidden until the press began. WebKit touch emulation covered short taps only.
 
+### Browser edits during setup and lessons · December 27, 2026
+
+On build 363, wrapping the text of **Start match** in an element could leave Skirmish blank while the server dealt the game. A browser tool could also move a space between linked terms on the run phase label or change the parent of a phrase in the lesson instructions. React could then fail to insert a link or remove the old words. Local edits reproduced the production stack locations. The traces cannot identify what changed the original pages.
+
+Keep a plain label in its own element when an adjacent icon appears or disappears. Replace a changing sentence that contains links as a unit. Keep the controls, their requests and the rest of the board mounted. The Skirmish recovery boundary is below the setup state so a repair cannot forget the selected decks or start another deal.
+
+With a local Rust server built, run `./postgres run node --experimental-strip-types --test tests/audit/skirmishRecovery.mjs tests/audit/lessonRecovery.mjs`. The [Skirmish check](tests/audit/skirmishRecovery.mjs) changes sides and wraps the button text, then holds the deal to check the pending state and single request. The [lesson check](tests/audit/lessonRecovery.mjs) moves the text nodes in the run label and in advice that changes as clicks are spent. It verifies the original board stays mounted.
+
+Both checks passed all 80 emulated profiles, including short landscape phones, all Duo layouts and mixed input. Two additional checks passed the same matrix. Rezzing ice as the Corp after wrapping the run text kept the original board mounted. Moving the Skirmish arrow itself triggered a repair that preserved the chosen side and sent only one deal. In Chromium and WebKit, both introductory lessons also finished with edits throughout, including three credit actions before the final run. These checks simulate changes to the page. They do not test a specific extension or physical device.
+
 ### Browser edits during a move · December 26, 2026
 
 On build 345, wrapping text in a closed Rewind tooltip before keeping the starting hand left a blank board. The server had accepted the move. A local game with the same lesson and opponent pace reproduced all five stack locations. The trace cannot identify which tool, if any, moved the original text.

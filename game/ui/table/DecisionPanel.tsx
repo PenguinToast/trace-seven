@@ -769,10 +769,10 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
           )}
           {opening && <p className="boardCue">{prose(opening.opening)}</p>}
           {instruction && !guide?.back && (
-            <LessonReading lesson={reading}>{prose(instruction.text)}</LessonReading>
+            <LessonReading lesson={reading} references={references}>{instruction.text}</LessonReading>
           )}
           {chosen?.id && guide?.back && instruction?.feedback?.[chosen.id] && (
-            <LessonReading>{prose(instruction.feedback[chosen.id])}</LessonReading>
+            <LessonReading references={references}>{instruction.feedback[chosen.id]}</LessonReading>
           )}
           {instruction?.topic === 'facedown' && !guide?.back && (
             <div className="lessonFacedown" aria-hidden="true">
