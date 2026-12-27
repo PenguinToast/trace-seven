@@ -98,18 +98,13 @@ impl Game {
             Ok(())
         };
         for task in self.queue.iter() {
-            match task {
-                Task::RunnerTriggers(pending) | Task::CostObservers(pending) => {
-                    for t in pending {
-                        validate(t.binding)?;
-                    }
+            for t in task.runner_observers() {
+                validate(t.binding)?;
+            }
+            if let Task::Triggers { remaining, .. } = task {
+                for t in remaining {
+                    validate(t.binding)?;
                 }
-                Task::Triggers { remaining, .. } => {
-                    for t in remaining {
-                        validate(t.binding)?;
-                    }
-                }
-                _ => {}
             }
         }
         if let Some(Pending::CounterRewards { remaining, .. } | Pending::Order { remaining }) =

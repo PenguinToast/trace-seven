@@ -103,8 +103,11 @@ ask again if there are alternatives, or return to the caller when none
 remain. A swap keeps the original host and slot, skips ordinary install
 costs and trash choices, and still produces install reactions.
 
-A grip pump follows the installed breaker. A granted pump follows the
-recipient. The [copied break fee](rules/src/run/breakers/fee.rs) needs
+An increase in strength belongs to one installation and its duration.
+[Paid boosts](rules/src/run/breakers/pumps.rs) capture both before paying
+with credits, grip cards or virus counters. A loss of memory can force a
+program out before the increase resolves. Reinstalling the same physical
+copy cannot restore that increase. A granted pump follows the recipient. The [copied break fee](rules/src/run/breakers/fee.rs) needs
 both installations until the final debit. A [batch](rules/src/run/batch.rs)
 checks its original installation before each new purchase. Losing the
 breaker cannot cancel a completed payment's break instruction. Older
@@ -115,6 +118,22 @@ The first paid move, installation-bound batch or split copied break
 sets the paid-moves capability. A reader that would discard its new
 terms must reject the save. After enabling writes, use the reader
 release built from `0e16cf5f1` or a later release for rollback.
+
+### One activation with multiple costs
+
+An [interface payment](rules/src/run/interface.rs) can spend a bank’s last
+credit and sacrifice that same card. A split must keep the installation or
+the selected grip copies until the debit. A copied ability can also have
+different legal credit sources for its printed fee and a surcharge. The
+first allocation has already been paid when the second opens. Keep their
+receipts distinct, collect all components and then resolve payment
+reactions together. Spending a required stealth credit and then funding
+the balance of that same price triggers outside spending only once.
+A subsequent boost or break starts its own payment.
+
+The interface-payments capability covers new splits. Deploy readers first.
+Older saves waiting for a balance still resume at the stage they recorded,
+including a grip cost that was already paid or a reaction that already ran.
 
 ### Trashing as a cost
 

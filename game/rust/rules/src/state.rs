@@ -108,8 +108,8 @@ impl Game {
             if let Some(effects::Task::CostObservers(batch)) = g.queue.last_mut() {
                 // Keep the collector on top until every component is paid.
                 // The checkpoint orders both sides once the group closes.
-                batch.append(&mut group.runner);
-                if !group.corp.is_empty() {
+                batch.collect(group.runner);
+                if batch.outside_spend() && !group.corp.is_empty() {
                     let below = g.queue.len() - 1;
                     g.queue_instructions(event, None, group.corp);
                     g.queue.defer_last(below);
@@ -3215,7 +3215,9 @@ impl Game {
     /// offer one ordering window. A deferred benefit belongs below it.
     pub(crate) fn begin_cost_group(&mut self) -> crate::pay::Checkpoint {
         let checkpoint = self.before_cost();
-        self.queue.push(effects::Task::CostObservers(Vec::new()));
+        self.queue.push(effects::Task::CostObservers(
+            effects::CostObservers::Components(Vec::new()),
+        ));
         checkpoint
     }
 

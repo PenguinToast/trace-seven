@@ -781,6 +781,12 @@ fn swaps_ask_before_charging_and_keep_the_existing_host() {
     assert!(!blocked.actions().contains(&ability(old)));
     assert!(blocked.apply(ability(old)).is_err());
     assert_eq!(blocked.runner.credits, 12);
+    let mut expired = g.clone();
+    expired.apply(ability(old)).unwrap();
+    expired.runner_state.install_prohibited = Some(expired.serial);
+    assert!(!expired.actions().contains(&pick(replacement)));
+    assert!(expired.apply(pick(replacement)).is_err());
+    assert_eq!(expired.runner.credits, 12);
     // A full host still has the outgoing slot. A spare slot cannot
     // invite an unhosted replacement onto the daemon.
     for host in [Some(daemon), None] {

@@ -145,7 +145,7 @@ fn a_copied_break_funds_its_ability_then_its_fee_and_keeps_the_selected_row() {
     assert_eq!(breaks(&combined), [vec![1]]);
 
     // With exact funds there is still a choice of which bank to spend
-    // first. Emptying the installed bank resolves before the fee.
+    // first. Its empty reaction waits for the fee.
     exact.apply(Action::Funding(1)).unwrap();
     assert!(exact.runner.discard.iter().any(|p| p.uid == account));
     assert_eq!(exact.runner.credits, 0);
@@ -168,13 +168,28 @@ fn a_copied_break_funds_its_ability_then_its_fee_and_keeps_the_selected_row() {
         })
         .unwrap();
     assert_eq!(origin.cause, Cause::Card(recipient));
+    let signed = serde_json::to_value(g.decision_scope()).unwrap();
+    let allocation = signed.pointer("/12/0/BreakFee").unwrap();
+    assert!(allocation.get("group").is_none());
     let mut previous = serde_json::to_value(g.funding.as_ref().unwrap()).unwrap();
     previous["resume"]["BreakFee"]
         .as_object_mut()
         .unwrap()
         .remove("installations");
+    assert!(
+        previous["resume"]["BreakFee"]
+            .as_object_mut()
+            .unwrap()
+            .remove("group")
+            .is_some()
+    );
     previous["batch"]["source"] = host.into();
     let mut legacy = g.clone();
+    assert!(matches!(
+        legacy.queue.pop(),
+        Some(crate::effects::Task::CostObservers(_))
+    ));
+    legacy.runner_state.interface_payments = false;
     legacy.funding = Some(serde_json::from_value(previous.clone()).unwrap());
     let mut old = legacy_payment(
         &legacy,
@@ -213,8 +228,8 @@ fn only_an_unpaid_copied_break_fee_still_needs_both_installations() {
     let from = install(&mut start, "gordian_blade");
     start.piece_mut(from).unwrap().host = Some(host);
     let account = start.runner.hand[0].uid;
-    // Interrupt 0 adds a two-credit surcharge. Shackleton can react to
-    // either charge without making the two payments interchangeable.
+    // Interrupt 0 adds a two-credit surcharge. Shackleton observes either
+    // charge, but cannot intervene before the other one is paid.
     begin(&mut start, true, true);
     current(&mut start)
         .unwrap()
@@ -246,14 +261,26 @@ fn only_an_unpaid_copied_break_fee_still_needs_both_installations() {
         }
         let mut first = restore(&g);
         spend_overclock(&mut first, 1, 1);
+        assert_eq!(first.side, Runner);
+        assert_eq!(first.funding.as_ref().unwrap().cost, 2);
+        let mut completed = restore(&first);
+        spend_overclock(&mut completed, 2, 0);
+        assert_eq!(completed.runner.credits, start.runner.credits - 2);
+        assert_eq!(completed.piece(account).unwrap().credits, 4);
+        assert!(broken(&completed).is_empty());
+        decline_damage(&mut completed);
+        if !planned {
+            completed.apply(Encounter(Choice::Sub(1))).unwrap();
+        }
+        assert_eq!(broken(&completed), [1]);
         spend_overclock(&mut g, 1, 0);
         let mut paid = restore(&g);
         spend_overclock(&mut paid, 2, 2);
         for uid in [host, from] {
             let mut interrupted = restore(&first);
             reinstall(&mut interrupted, uid);
-            decline_damage(&mut interrupted);
-            assert!(interrupted.funding.is_none() && broken(&interrupted).is_empty());
+            assert!(interrupted.apply(Action::Funding(0)).is_err());
+            assert!(broken(&interrupted).is_empty());
             assert_eq!(interrupted.piece(account).unwrap().credits, 4);
             assert_eq!(interrupted.runner.credits, start.runner.credits);
 

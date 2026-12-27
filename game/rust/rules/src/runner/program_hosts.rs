@@ -7,11 +7,14 @@ use crate::{Game, Kind, Piece, Uid, definition};
 use trace7_cards::selection::{Program, ProgramArea as Area};
 use trace7_cards::{Modifier, selection::ProgramHost};
 
-pub(super) fn targets(g: &Game, filter: Program, from_grip: bool) -> impl Iterator<Item = &Piece> {
-    let source = if from_grip { &g.runner.hand } else { &g.rig };
-    source
+pub(super) fn stack_targets(g: &Game, filter: Program) -> impl Iterator<Item = &Piece> {
+    g.rig
         .iter()
-        .filter(move |p| (from_grip || p.faceup) && filter.accepts(p.id))
+        .filter(move |p| p.faceup && filter.accepts(p.id))
+}
+
+pub(super) fn swap_source(g: &Game, source: Uid) -> Option<&Piece> {
+    g.rig.iter().find(|p| p.uid == source && p.faceup)
 }
 
 /// Quote a swap and announce it against the same slot rules. The ordinary
@@ -22,8 +25,9 @@ pub(crate) fn replacements<'a>(
     filter: Program,
 ) -> impl Iterator<Item = &'a Piece> {
     let (uid, host) = (outgoing.uid, outgoing.host);
-    targets(g, filter, true).filter(move |p| {
-        install::permitted(g, p)
+    g.runner.hand.iter().filter(move |p| {
+        filter.accepts(p.id)
+            && install::permitted(g, p)
             && host.is_none_or(|id| {
                 g.piece(id)
                     .is_some_and(|host| placement_after(g, p, host, Some(uid)).is_some())
@@ -41,16 +45,15 @@ pub(super) fn resolve(
     let Choice::Pick(target) = *choice else {
         return Err(INVALID);
     };
-    if !targets(g, filter, swap_cost.is_some()).any(|p| p.uid == target) {
-        return Err(INVALID);
-    }
     if let Some(price) = swap_cost {
-        let program = g
-            .rig
-            .iter()
-            .find(|p| p.uid == source && p.faceup)
-            .ok_or(INVALID)?;
+        let program = swap_source(g, source).ok_or(INVALID)?;
+        if !replacements(g, program, filter).any(|p| p.uid == target) {
+            return Err(INVALID);
+        }
         return super::PaidMove::Swap(program.installation_id(), filter).pay(g, price, target);
+    }
+    if !stack_targets(g, filter).any(|p| p.uid == target) {
+        return Err(INVALID);
     }
     if let Some(mut p) = g.leave_play(target)? {
         g.rotate(&mut p);

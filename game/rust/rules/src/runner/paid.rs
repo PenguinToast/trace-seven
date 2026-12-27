@@ -191,6 +191,21 @@ pub(super) fn pay_program_trade(
     g.trash_for_ability_with(source, program)
 }
 
+/// A printed strength ability and a breaker pump buy the same increase.
+/// Capture its owner before any cost reaction can replace the program.
+pub(super) fn effects(g: &mut Game, source: Uid, ability: &Ability) -> Result<()> {
+    if let [crate::Effect::Runner(trace7_cards::RunnerEffect::Boost(amount))] = ability.effects() {
+        let owner = crate::run::BoostOwner::capture(g, source)?;
+        g.queue.push(crate::effects::Task::BoostAfterPayment {
+            source,
+            amount: *amount,
+            owner: Some(owner),
+        });
+        return Ok(());
+    }
+    g.effects(Runner, source, ability.effects())
+}
+
 pub(crate) fn resolve_bound(
     g: &mut Game,
     uid: Uid,
@@ -258,7 +273,7 @@ pub(crate) fn resolve_bound(
     }
     match a.cost {
         Cost::AnyInstalledVirus => {
-            g.effects(Runner, uid, a.effects())?;
+            effects(g, uid, a)?;
             return super::virus::spend_any(g, uid, super::virus::Then::Done);
         }
         Cost::TrashGrip => {
@@ -296,7 +311,7 @@ pub(crate) fn resolve_bound(
                 {
                     g.effects(Runner, uid, &[effect])
                 } else {
-                    g.effects(Runner, uid, a.effects())
+                    effects(g, uid, a)
                 }
             })?;
             if trash {
@@ -305,7 +320,7 @@ pub(crate) fn resolve_bound(
             return Ok(());
         }
         Cost::Virus(n) => {
-            g.effects(Runner, uid, a.effects())?;
+            effects(g, uid, a)?;
             return super::virus::spend(g, uid, n, super::virus::Then::Done);
         }
         // The transfer is committed when the Runner has picked a trojan.
@@ -314,7 +329,7 @@ pub(crate) fn resolve_bound(
         Cost::Power(n) => g.spend_power(uid, n)?,
         _ => return Err(INVALID),
     }
-    g.effects(Runner, uid, a.effects())
+    effects(g, uid, a)
 }
 
 #[cfg(test)]

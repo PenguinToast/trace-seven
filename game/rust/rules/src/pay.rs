@@ -19,9 +19,11 @@ use trace7_cards::Effect;
 
 const INVALID: &str = "Invalid payment";
 
-/// Capture the caller before the first debit. This mark is consumed while
-/// executing the command. Only the existing typed task can outlive it.
+/// Capture the caller before the first debit. A payment with more than
+/// one allocation can keep this mark while collecting the second part.
 #[must_use]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(transparent)]
 pub(crate) struct Checkpoint {
     depth: usize,
 }
@@ -35,6 +37,28 @@ impl Game {
 }
 
 impl Checkpoint {
+    pub(crate) fn depth(&self) -> usize {
+        self.depth
+    }
+
+    /// Between the two allocations only this cost's observer group can
+    /// sit above its caller, with an optional Corp spending reaction.
+    pub(crate) fn owns_group(&self, g: &Game) -> bool {
+        use crate::effects::Task;
+        let mut pending = g.queue.iter().skip(self.depth);
+        let mut group = pending.next();
+        if matches!(
+            group,
+            Some(Task::Triggers {
+                event: crate::Event::OutsideSpent,
+                ..
+            })
+        ) {
+            group = pending.next();
+        }
+        matches!(group, Some(Task::CostObservers(_))) && pending.next().is_none()
+    }
+
     /// A trash destination can be awaiting replacement outside the stack.
     /// Whether the journal observed the debit never decides game timing.
     pub(crate) fn settled(&self, g: &Game) -> bool {
@@ -586,6 +610,7 @@ enum Resume {
     /// Only the detached copy's final placement remains.
     Install(Box<crate::Piece>, crate::Side),
     BreakFee(Box<crate::run::BreakFee>),
+    Interface(Box<crate::run::interface::Purchase>),
     /// The Runner already chose a host and made room. Do not reopen
     /// either question or trash any program again when the split resumes.
     ReviewedInstall(Box<crate::Piece>, crate::Side),
@@ -681,6 +706,7 @@ impl Pending {
             | Resume::Install(..)
             | Resume::ReviewedInstall(..)
             | Resume::Event(..)
+            | Resume::Interface(_)
             | Resume::BreakFee(_) => None,
         }
     }
@@ -740,9 +766,7 @@ impl Pending {
         // the original surcharge key across a rolling upgrade.
         let resume = match &self.resume {
             Resume::BreakFee(fee) => {
-                let mut signed = fee.clone();
-                signed.bind_run_owner(Default::default());
-                std::borrow::Cow::Owned(Resume::BreakFee(signed))
+                std::borrow::Cow::Owned(Resume::BreakFee(Box::new(fee.signed())))
             }
             other => std::borrow::Cow::Borrowed(other),
         };
@@ -1004,12 +1028,28 @@ pub(crate) fn reserve(g: &mut Game, action: &Action) -> Result<bool> {
 }
 
 pub(crate) fn break_fee(g: &mut Game, fee: Box<crate::run::BreakFee>) -> Result<()> {
+    if g.funding.is_some() {
+        return Err("Unsettled base charge");
+    }
     let purpose = Purpose::Ability(fee.source.uid);
     let cost = fee.cost;
     let Some(sources) = split_sources(g, purpose, cost, None) else {
         return fee.pay(g);
     };
     Pending::open(g, Resume::BreakFee(fee), purpose, cost, sources)
+}
+
+pub(crate) fn interface(
+    g: &mut Game,
+    purchase: Box<crate::run::interface::Purchase>,
+) -> Result<()> {
+    let purpose = Purpose::Ability(purchase.source);
+    let cost = purchase.fee(g);
+    let Some(sources) = split_sources(g, purpose, cost, None) else {
+        return purchase.pay(g);
+    };
+    g.runner_state.interface_payments = true;
+    Pending::open(g, Resume::Interface(purchase), purpose, cost, sources)
 }
 
 /// A Corp instruction makes the Runner pay without a separate action.
@@ -1126,6 +1166,7 @@ impl Resume {
             | Self::Install(..)
             | Self::ReviewedInstall(..)
             | Self::Event(..)
+            | Self::Interface(_)
             | Self::BreakFee(_) => Runner,
         }
     }
@@ -1200,6 +1241,11 @@ impl Pending {
                 quote(g, action).is_some_and(|q| q.authorizes(self.purpose, self.cost))
             }
             Resume::Debit => RunnerCharge::mandatory(self.purpose).is_ok(),
+            Resume::Interface(purchase) => {
+                self.purpose == Purpose::Ability(purchase.source)
+                    && self.cost == purchase.fee(g)
+                    && purchase.valid(g)
+            }
             Resume::BreakFee(fee) => {
                 self.purpose == Purpose::Ability(fee.source.uid)
                     && self.cost == fee.cost
@@ -1414,14 +1460,23 @@ fn commit(g: &mut Game, mut pending: Box<Pending>) -> Result<()> {
             g.funding = Some(pending);
             fee.pay(g)?;
         }
+        Resume::Interface(purchase) => {
+            g.funding = Some(pending);
+            purchase.pay(g)?;
+        }
         Resume::Debit => {
             let purpose = pending.purpose;
             g.funding = Some(pending);
             RunnerCharge::mandatory(purpose)?.settle(g, crate::Side::Corp, cost)?;
         }
     }
-    if g.funding.is_some() {
-        return Err("Payment did not settle");
+    if let Some(next) = &g.funding {
+        // The first allocation was consumed as Resume::Debit. Only a
+        // fresh, validated surcharge can still be pending at this point.
+        if !matches!(next.resume, Resume::BreakFee(_)) {
+            return Err("Payment did not settle");
+        }
+        validate_accounts(g, next)?;
     }
     if let Some(batch) = batch {
         batch.finish(g)?;

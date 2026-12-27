@@ -372,6 +372,9 @@ pub struct State {
     /// Readers must preserve an interrupted move or a bound breaker purchase.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub paid_moves: bool,
+    /// A pending surcharge owns the cards selected for the same cost.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub interface_payments: bool,
     #[serde(flatten)]
     pub(crate) installation: install::Terms,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1500,12 +1503,16 @@ pub(crate) fn pending_options(g: &Game, pending: &Pending, out: &mut Vec<Action>
             program_hosts::search_options(g, *source, *area, out)
         }
         Pending::MoveProgram {
-            filter, swap_cost, ..
+            source,
+            filter,
+            swap_cost,
         } => {
-            out.extend(
-                program_hosts::targets(g, *filter, swap_cost.is_some())
-                    .map(|p| Action::Runner(Choice::Pick(p.uid))),
-            );
+            let pick = |p: &Piece| Action::Runner(Choice::Pick(p.uid));
+            if swap_cost.is_none() {
+                out.extend(program_hosts::stack_targets(g, *filter).map(pick));
+            } else if let Some(program) = program_hosts::swap_source(g, *source) {
+                out.extend(program_hosts::replacements(g, program, *filter).map(pick));
+            }
         }
         Pending::Resource(p) => resource::options(g, p, out),
         Pending::Host { .. } | Pending::Memory { .. } | Pending::OverMemory { .. } => {
@@ -1962,7 +1969,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                     return Err(INVALID);
                 }
                 finish(g)?;
-                g.effects(Runner, source, a.effects())?;
+                paid::effects(g, source, a)?;
                 g.trash_grip_cost(&[uid])
             }
             Pending::PaidMove(paid) => paid.apply(g, choice),
@@ -2383,7 +2390,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             },
         ),
         RunnerEffect::StackInstalled(filter) => {
-            if program_hosts::targets(g, filter, false).next().is_none() {
+            if program_hosts::stack_targets(g, filter).next().is_none() {
                 return Ok(());
             }
             interrupt(

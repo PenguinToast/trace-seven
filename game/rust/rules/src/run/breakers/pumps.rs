@@ -18,7 +18,7 @@ pub(in crate::run) enum PaidWindow {
 }
 
 impl BoostOwner {
-    pub(super) fn capture(g: &Game, uid: Uid) -> Result<Self> {
+    pub(crate) fn capture(g: &Game, uid: Uid) -> Result<Self> {
         let p = g.piece(uid).ok_or("Missing breaker")?;
         Ok(Self::new(p.handle, p.incarnation, PaidWindow::capture(g)?))
     }

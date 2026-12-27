@@ -169,7 +169,7 @@ pub enum Task {
     RunnerTriggers(Vec<runner::Trigger>),
     /// All components of one payment share one Runner reaction window.
     /// Keep the individual causes while another cost decision is open.
-    CostObservers(Vec<runner::Trigger>),
+    CostObservers(CostObservers),
     /// The chosen replacement handles this target or declines it for all
     /// interchangeable copies. Retain the siblings for the live question.
     ArchiveAlternates(Vec<Uid>),
@@ -395,6 +395,50 @@ pub enum Task {
         owner: run::RunOwner,
         effect: Effect,
     },
+}
+
+/// Additional costs can trigger separate spends. Allocating the stealth
+/// credit and the balance of one price is a single spend. Ordinary groups
+/// keep their original vector representation across a rolling upgrade.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CostObservers {
+    Components(Vec<runner::Trigger>),
+    OnePrice {
+        pending: Vec<runner::Trigger>,
+        outside_spent: bool,
+    },
+}
+
+impl CostObservers {
+    pub(crate) fn collect(&mut self, more: Vec<runner::Trigger>) {
+        let (Self::Components(pending) | Self::OnePrice { pending, .. }) = self;
+        pending.extend(more);
+    }
+
+    pub(crate) fn outside_spend(&mut self) -> bool {
+        match self {
+            Self::Components(_) => true,
+            Self::OnePrice { outside_spent, .. } => !std::mem::replace(outside_spent, true),
+        }
+    }
+
+    fn finish(self, g: &mut Game) -> Result<()> {
+        let (Self::Components(pending) | Self::OnePrice { pending, .. }) = self;
+        runner::finish_cost_group(g, pending)
+    }
+}
+
+impl Task {
+    pub(crate) fn runner_observers(&self) -> &[runner::Trigger] {
+        match self {
+            Self::RunnerTriggers(pending)
+            | Self::CostObservers(
+                CostObservers::Components(pending) | CostObservers::OnePrice { pending, .. },
+            ) => pending,
+            _ => &[],
+        }
+    }
 }
 
 /// A card can ask several questions and compose more effects before the
@@ -1791,7 +1835,7 @@ impl Game {
                     }
                     Task::RunnerAfter(next) => runner::after(self, next)?,
                     Task::RunnerTriggers(pending) => runner::triggers(self, pending)?,
-                    Task::CostObservers(pending) => runner::finish_cost_group(self, pending)?,
+                    Task::CostObservers(group) => group.finish(self)?,
                     Task::ArchiveAlternates(_) => {}
                     Task::Triggers {
                         event,

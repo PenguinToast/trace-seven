@@ -177,12 +177,11 @@ impl Game {
                 }
                 let pending = |t: &Trigger| t.source == source.uid && t.event == activation.on;
                 self.pending_runner_triggers().iter().any(pending)
-                    || self.queue.iter().any(|task| match task {
-                        Task::RunnerTriggers(group) | Task::CostObservers(group) => {
-                            group.iter().any(pending)
-                        }
-                        _ => false,
-                    })
+                    || self
+                        .queue
+                        .iter()
+                        .flat_map(Task::runner_observers)
+                        .any(pending)
             })
     }
 
@@ -1203,7 +1202,7 @@ fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint)
     if !matches!(checkpoint, Checkpoint::Payment)
         && let Some(Task::CostObservers(batch)) = g.queue.last_mut()
     {
-        batch.append(&mut pending);
+        batch.collect(pending);
         return Ok(());
     }
     if !pending.iter().any(|e| e.event == Event::HostThreshold) {

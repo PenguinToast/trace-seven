@@ -41,20 +41,58 @@ fn key(saved: &Value) -> Frame {
 }
 
 #[test]
-fn a_reader_that_loses_paid_movement_cannot_advance_the_saved_position() {
-    let mut game = starter("test");
-    game.game.runner_state.paid_moves = true;
-    let mut stored = Value::serialized(&snapshot(&game, &())).unwrap();
-    let (cold, ()) = at(0).resume_step(&key(&stored)).unwrap();
-    assert!(cold.game.runner_state.paid_moves);
-    field(field(&mut stored, "game"), "runner_state")
-        .as_map_mut()
-        .unwrap()
-        .retain(|(key, _)| key.as_text() != Some("paid_moves"));
-    assert!(matches!(
-        at(0).resume_step::<()>(&key(&stored)),
-        Err(Failure::Unsupported)
-    ));
+fn a_reader_that_loses_a_paid_continuation_cannot_advance_the_saved_position() {
+    for capability in ["paid_moves", "interface_payments"] {
+        let mut game = starter("test");
+        game.game.runner_state.paid_moves = capability == "paid_moves";
+        game.game.runner_state.interface_payments = capability == "interface_payments";
+        let mut stored = Value::serialized(&snapshot(&game, &())).unwrap();
+        let (cold, ()) = at(0).resume_step(&key(&stored)).unwrap();
+        assert_eq!(
+            cold.game.runner_state.paid_moves,
+            capability == "paid_moves"
+        );
+        assert_eq!(
+            cold.game.runner_state.interface_payments,
+            capability == "interface_payments"
+        );
+        field(field(&mut stored, "game"), "runner_state")
+            .as_map_mut()
+            .unwrap()
+            .retain(|(key, _)| key.as_text() != Some(capability));
+        assert!(matches!(
+            at(0).resume_step::<()>(&key(&stored)),
+            Err(Failure::Unsupported)
+        ));
+    }
+}
+
+#[test]
+fn reopening_keeps_pending_reactions_and_whether_the_spend_already_triggered() {
+    use serde_json::json;
+
+    // Older checkpoints store just the list. A split stealth price also
+    // remembers that its first credit already earned a spending reaction.
+    let pending = json!([{
+        "binding":{"id":0,"split":false}, "source":1, "event":"Emptied", "target":null
+    }]);
+    for group in [
+        pending.clone(),
+        json!({"pending":pending, "outside_spent":true}),
+    ] {
+        let mut game = starter("test");
+        game.game.runner_state.interface_payments = group.is_object();
+        let mut stored = Value::serialized(&snapshot(&game, &())).unwrap();
+        let tasks = json!([{"task":{"CostObservers":group}}]);
+        add(
+            field(field(&mut stored, "game"), "queue"),
+            "pending",
+            Value::serialized(&tasks).unwrap(),
+        );
+        let (reopened, ()) = at(0).resume_step(&key(&stored)).unwrap();
+        let saved = serde_json::to_value(snapshot(&reopened, &())).unwrap();
+        assert_eq!(saved["game"]["queue"]["pending"], tasks);
+    }
 }
 
 #[test]

@@ -348,7 +348,7 @@ fn blackat_reads_the_actual_split_of_the_combined_break_payment() {
 #[test]
 fn a_trash_target_remains_installed_through_its_own_payment() {
     for credits in [1, 3] {
-        let (mut g, ice, pieces) = position("eli_1_0", &["endless_hunger", "ghost_runner"], 1);
+        let (mut g, _, pieces) = position("eli_1_0", &["endless_hunger", "ghost_runner"], 1);
         let [source, bank] = [pieces[0], pieces[1]];
         g.piece_mut(bank).unwrap().credits = credits;
         g.manual_funding[Runner as usize] = true;
@@ -360,13 +360,38 @@ fn a_trash_target_remains_installed_through_its_own_payment() {
         }
         assert_eq!(action(&g, &buy)["creditCost"], 3);
         g.apply(buy).unwrap();
+        let Some(runner::Pending::InterfaceCost(mut former)) = g.runner_pending.clone() else {
+            panic!("Missing installed cost");
+        };
         g.apply(Action::Runner(Pick(bank))).unwrap();
-        let mut forged = g.clone();
-        for task in forged.queue.iter_mut() {
+        // A previous writer put the selected sacrifice under an ordinary
+        // debit. Preserve that question and its validation on reopen.
+        let mut previous = g.clone();
+        previous.runner_state.interface_payments = false;
+        let mut funding = serde_json::to_value(&previous.funding).unwrap();
+        funding["resume"] = "Debit".into();
+        previous.funding = serde_json::from_value(funding).unwrap();
+        former.picked.push(bank);
+        previous
+            .queue
+            .push(crate::effects::Task::ResolveInterface(former));
+        let mut old = restore(&previous);
+        old.apply(Action::Funding(3)).unwrap();
+        old.apply(Encounter(Choice::Sub(1))).unwrap();
+        assert_eq!(broken(&old), [1]);
+        assert_eq!(old.runner.credits, 1);
+        assert!(old.runner.discard.iter().any(|p| p.uid == bank));
+        for task in previous.queue.iter_mut() {
             if let crate::effects::Task::ResolveInterface(cost) = task {
-                cost.picked = vec![ice];
+                cost.picked = vec![active(&g).unwrap().ice.unwrap()];
             }
         }
+        assert!(previous.bind("production-rules", ["starter"; 2]).is_err());
+        let mut forged = g.clone();
+        // Even with the same UID, handle and credits, another installation
+        // cannot inherit the sacrifice while the split is open.
+        let replacement = forged.take(bank).unwrap();
+        forged.rig.push(replacement);
         assert!(forged.bind("production-rules", ["starter"; 2]).is_err());
         let mut later = restore(&g);
         current(&mut later).unwrap().encounter_index = active(&g).unwrap().active_encounter() + 1;
@@ -383,6 +408,119 @@ fn a_trash_target_remains_installed_through_its_own_payment() {
         g.apply(Encounter(Choice::Sub(1))).unwrap();
         assert_eq!(broken(&g), [1]);
         assert_eq!(active(&g).unwrap().subs[1].by, Some(source));
+    }
+}
+
+#[test]
+fn a_mixed_stealth_cost_allocates_the_balance_before_outside_spend_reacts() {
+    let (mut g, _, rig) = position("ice_wall", &["houdini", "penumbral_toolkit"], 10);
+    let source = rig[0];
+    let battery = rig[1];
+    begin(&mut g, false, true);
+    g.piece_mut(battery).unwrap().credits = 1;
+    let before = strength(&g, source).unwrap();
+    let pool = g.runner.credits;
+    g.apply(pump(&g, source)).unwrap();
+    assert_eq!(g.piece(battery).unwrap().credits, 0);
+    assert_eq!(g.side, Runner);
+    assert!(g.rig.iter().any(|p| p.uid == battery));
+    for outside in [0, 1] {
+        let mut paid = restore(&g);
+        spend_overclock(&mut paid, 1, outside);
+        assert_eq!(paid.runner.credits, pool - 1 + outside);
+        assert!(paid.runner.discard.iter().any(|p| p.uid == battery));
+        assert_eq!(strength(&paid, source), Some(before));
+        let mut resumed = restore(&paid);
+        decline_damage(&mut resumed);
+        assert_eq!(strength(&resumed, source), Some(before + 4));
+        assert_eq!(resumed.runner.credits, pool - 1 + outside);
+    }
+}
+
+#[test]
+fn a_surcharge_and_the_selected_card_are_paid_before_the_spend_reaction() {
+    for print in ["endless_hunger", "faust"] {
+        let (mut g, _, rig) = position("enigma", &[print, "daily_casts"], 10);
+        let source = rig[0];
+        let account = g.runner.hand[0].uid;
+        begin(&mut g, true, true);
+        let from_grip = print == "faust";
+        let card = if from_grip {
+            g.runner.hand[0].id = id("diesel").unwrap();
+            g.runner.hand[0].uid
+        } else {
+            rig[1]
+        };
+        g.apply(Encounter(Choice::Interface(source))).unwrap();
+        g.apply(Action::Runner(Pick(card))).unwrap();
+        assert!(g.runner_state.interface_payments);
+        assert!(!g.runner.discard.iter().any(|p| p.uid == card));
+        let corp = crate::view::view(&g, Corp, &[]);
+        assert!(!corp.to_string().contains("diesel"));
+        let terms = serde_json::to_value(g.decision_scope()).unwrap();
+        for mut paying in [restore(&g), g] {
+            assert_eq!(
+                serde_json::to_value(paying.decision_scope()).unwrap(),
+                terms
+            );
+            let pool = paying.runner.credits;
+            spend_overclock(&mut paying, 2, 2);
+            assert_eq!(paying.side, Corp);
+            assert!(broken(&paying).is_empty());
+            assert!(paying.runner.discard.iter().any(|p| p.uid == card));
+            assert_eq!(paying.runner.hand.len(), if from_grip { 3 } else { 4 });
+            let mut after = restore(&paying);
+            decline_damage(&mut after);
+            if from_grip {
+                after.apply(Encounter(Choice::Sub(1))).unwrap();
+            }
+            assert_eq!(broken(&after), [1]);
+            assert_eq!(after.runner.credits, pool);
+            assert_eq!(after.piece(account).unwrap().credits, 3);
+            assert_eq!(
+                after
+                    .runner
+                    .discard
+                    .iter()
+                    .filter(|p| p.uid == card)
+                    .count(),
+                1
+            );
+            assert!(after.funding.is_none());
+        }
+    }
+}
+
+#[test]
+fn a_printed_credit_pump_belongs_to_its_original_encounter_and_installation() {
+    let (mut g, _, rig) = position("hadrians_wall", &["pressure_spike"], 10);
+    g.corp.points = 4;
+    let source = rig[0];
+    let account = g.runner.hand[0].uid;
+    begin(&mut g, false, true);
+    let before = strength(&g, source).unwrap();
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    spend_overclock(&mut g, 2, 2);
+    assert_eq!(strength(&g, source), Some(before));
+    for mut paid in [restore(&g), g] {
+        let mut replaced = paid.clone();
+        let program = replaced.take(source).unwrap();
+        replaced.rig.push(program);
+        let mut later = paid.clone();
+        current(&mut later).unwrap().encounter_index =
+            active(&paid).unwrap().active_encounter() + 1;
+        for mut changed in [replaced, later] {
+            decline_damage(&mut changed);
+            assert_eq!(strength(&changed, source), Some(before));
+            assert_eq!(changed.piece(account).unwrap().credits, 3);
+        }
+        decline_damage(&mut paid);
+        assert_eq!(strength(&paid, source), Some(before + 9));
+        assert_eq!(paid.piece(account).unwrap().credits, 3);
     }
 }
 

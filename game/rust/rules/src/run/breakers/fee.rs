@@ -1,5 +1,5 @@
-//! Copied printed breaks pay their ordinary ability charge before the
-//! surcharge. Only the surcharge is included in the break receipt.
+//! A copied break has two allocations but only one cost checkpoint.
+//! Only the surcharge is included in the break receipt.
 use super::*;
 use crate::{InstallationId, Source};
 
@@ -21,9 +21,21 @@ pub(crate) struct BreakFee {
     // An older signed allocation names only the two physical copies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     installations: Option<GrantOwners>,
+    // Existing splits already resolved the first debit's reactions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    group: Option<crate::pay::Checkpoint>,
 }
 
 impl BreakFee {
+    /// The checkpoint authenticates stack position and run ownership.
+    /// Neither changes the player's allocation commitment.
+    pub(crate) fn signed(&self) -> Self {
+        let mut fee = self.clone();
+        fee.bind_run_owner(Default::default());
+        fee.group = None;
+        fee
+    }
+
     pub(crate) fn bind_run_owner(&mut self, id: RunOwner) {
         self.after.bind_run_owner(id);
     }
@@ -65,7 +77,7 @@ impl BreakFee {
             g.runner_state.paid_moves = true;
             let recipient = g.piece(uid).ok_or("Missing breaker")?;
             let grantor = g.piece(from).ok_or("Missing grantor")?;
-            let fee = Self {
+            let mut fee = Self {
                 source: recipient.into(),
                 grantor: grantor.into(),
                 cost,
@@ -75,8 +87,15 @@ impl BreakFee {
                     recipient: recipient.installation_id(),
                     grantor: grantor.installation_id(),
                 }),
+                group: None,
             };
             let base = Self::base(total, cost).ok_or("Invalid break price")?;
+            if crate::run::interface::WRITE_INTERFACE_PAYMENTS {
+                g.runner_state.interface_payments = true;
+                fee.group = Some(g.begin_cost_group());
+                crate::pay::ability_pay(g, uid, base)?;
+                return crate::pay::break_fee(g, Box::new(fee));
+            }
             crate::pay::ability_pay(g, uid, base)?;
             checkpoint.defer(
                 g,
@@ -103,6 +122,7 @@ impl BreakFee {
         };
         self.cost > 0
             && self.total > self.cost
+            && self.group.as_ref().is_none_or(|mark| mark.owns_group(g))
             && self.after.is_current(g)
             && recipient.faceup
             && grantor.faceup
@@ -116,6 +136,9 @@ impl BreakFee {
             && batch.is_none_or(|batch| {
                 batch.accepts_balance(
                     g,
+                    self.group
+                        .as_ref()
+                        .map_or(g.queue.len(), |mark| mark.depth()),
                     &Action::Encounter(Choice::Granted {
                         uid,
                         from,
@@ -130,7 +153,7 @@ impl BreakFee {
     }
 
     pub(crate) fn pay(&self, g: &mut Game) -> Result<()> {
-        let checkpoint = g.before_cost();
+        let checkpoint = self.group.clone().unwrap_or_else(|| g.before_cost());
         pay_break(g, self.source.uid, self.cost)?;
         self.after.finish(g, checkpoint, self.source.uid)
     }

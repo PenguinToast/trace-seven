@@ -2573,5 +2573,12 @@
     "changes": [
       "When the Runner pays to swap a program or move it to another host, reactions to the payment now resolve before the program moves."
     ]
+  },
+  {
+    "id": "icebreaker-strength-after-reinstall",
+    "title": "Icebreaker strength",
+    "changes": [
+      "If you trash an icebreaker while paying to boost its strength, reinstalling it no longer gives it that bonus."
+    ]
   }
 ]

@@ -490,11 +490,17 @@ impl Batch {
 
     /// The base price is already spent. Requoting the whole purchase
     /// here would require the same credits to be available a second time.
-    pub(super) fn accepts_balance(&self, g: &Game, action: &Action, count: BreakLimit) -> bool {
+    pub(super) fn accepts_balance(
+        &self,
+        g: &Game,
+        base: usize,
+        action: &Action,
+        count: BreakLimit,
+    ) -> bool {
         self.activation == *action
             && matches!(action, Action::Encounter(Choice::Granted { uid, .. }) if *uid == self.source.uid())
             && self.pumps.is_none()
-            && self.base == g.queue.len()
+            && self.base == base
             && self.rows.len() <= count.capacity(self.rows.len())
             && self.available(g)
     }

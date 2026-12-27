@@ -503,13 +503,7 @@ impl Stack {
             .chain(
                 self.pending
                     .iter()
-                    .filter_map(|p| match &p.task {
-                        Task::RunnerTriggers(triggers) | Task::CostObservers(triggers) => {
-                            Some(triggers.as_slice())
-                        }
-                        _ => None,
-                    })
-                    .flatten()
+                    .flat_map(|p| p.task.runner_observers())
                     .flat_map(crate::runner::Trigger::receipts),
             )
             .chain(

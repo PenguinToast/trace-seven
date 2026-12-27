@@ -2,6 +2,7 @@
 //! payment source. Defer all benefits until costs and their reactions settle.
 use super::{Action, Batch, Game, Piece, Result, Uid, breakers, definition};
 use crate::{
+    InstallationId,
     effects::Task,
     pay,
     runner::{self, Choice, Pending},
@@ -12,14 +13,19 @@ use trace7_cards::{
     ice::{BreakLimit, Interface, InterfaceCost},
 };
 
+// Deploy the funding reader before writing a split that still owns cards.
+pub(super) const WRITE_INTERFACE_PAYMENTS: bool = cfg!(test);
+
+/// While choosing cards, the signed prompt contains physical picks. Once
+/// complete, the split owns the exact sacrifice until all costs are paid.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Payment {
+pub struct Payment<Cards = Vec<Uid>> {
     pub source: Uid,
     installation: u64,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     incarnation: u32,
     pub terms: Interface,
-    pub picked: Vec<Uid>,
+    pub picked: Cards,
     pump: bool,
     ice: Option<Uid>,
     // Only the committed task carries a window. The signed, pre-debit
@@ -27,6 +33,33 @@ pub struct Payment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     window: Option<breakers::PaidWindow>,
     pub(crate) batch: Option<Batch>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) enum Sacrifice {
+    Installed(InstallationId),
+    Grip(Vec<Uid>),
+}
+
+pub(crate) type Purchase = Payment<Sacrifice>;
+
+impl<Cards> Payment<Cards> {
+    fn replace_cards<T>(self, picked: T) -> (Payment<T>, Cards) {
+        (
+            Payment {
+                source: self.source,
+                installation: self.installation,
+                incarnation: self.incarnation,
+                terms: self.terms,
+                picked,
+                pump: self.pump,
+                ice: self.ice,
+                window: self.window,
+                batch: self.batch,
+            },
+            self.picked,
+        )
+    }
 }
 
 impl Game {
@@ -171,6 +204,20 @@ impl Payment {
             return Err("Invalid subroutine selection");
         }
         self.window = Some(breakers::PaidWindow::capture(g)?);
+        if WRITE_INTERFACE_PAYMENTS && fee > 0 {
+            let cards = if installed {
+                let p = g
+                    .rig
+                    .iter()
+                    .find(|p| p.uid == uid)
+                    .ok_or("Invalid sacrifice")?;
+                Sacrifice::Installed(p.installation_id())
+            } else {
+                Sacrifice::Grip(std::mem::take(&mut self.picked))
+            };
+            let (purchase, _) = self.replace_cards(cards);
+            return pay::interface(g, Box::new(purchase));
+        }
         if installed && fee > 0 {
             // A trashed card can pay the same ability's surcharge. Keep the
             // physical target while the payment and its interrupts resolve.
@@ -179,19 +226,9 @@ impl Payment {
             return Ok(());
         }
         let cards = std::mem::take(&mut self.picked);
-        if !self.pump && !installed && !self.terms.end_run_only {
-            // Trash reactions or a surcharge can outlive this encounter.
-            let count = BreakLimit::Fixed(usize::from(self.terms.amount));
-            let selection = breakers::PaidInteraction::selection(g, count, false)?;
-            if self.ice != g.run.as_ref().and_then(|run| run.ice) {
-                return Err("Invalid interface target");
-            }
-            selection.enqueue(g, source, self.batch);
-        } else {
-            g.queue.push(Task::ResolveInterface(self));
-        }
+        self.enqueue(g)?;
         if fee > 0 {
-            // Grip costs precede an additional break fee, paid after trash reactions.
+            // Earlier writers committed grip cards before the credit split.
             g.queue.push(Task::AbilityBalance { source, cost: fee });
         }
         if installed {
@@ -199,6 +236,21 @@ impl Payment {
         } else {
             g.trash_grip_cost(&cards)
         }
+    }
+
+    fn enqueue(self: Box<Self>, g: &mut Game) -> Result<()> {
+        if !self.pump && !self.terms.end_run_only {
+            // Trash reactions or a surcharge can outlive this encounter.
+            let count = BreakLimit::Fixed(usize::from(self.terms.amount));
+            let selection = breakers::PaidInteraction::selection(g, count, false)?;
+            if self.ice != g.run.as_ref().and_then(|run| run.ice) {
+                return Err("Invalid interface target");
+            }
+            selection.enqueue(g, self.source, self.batch);
+        } else {
+            g.queue.push(Task::ResolveInterface(self));
+        }
+        Ok(())
     }
 
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
@@ -245,5 +297,53 @@ impl Payment {
             batch.finish(g)?;
         }
         Ok(())
+    }
+}
+
+impl Purchase {
+    pub(crate) fn fee(&self, g: &Game) -> i16 {
+        g.interface_fee(self.terms, self.pump)
+    }
+
+    pub(crate) fn valid(&self, g: &Game) -> bool {
+        let breaker = InstallationId {
+            uid: self.source,
+            incarnation: self.incarnation,
+        };
+        breaker
+            .in_rig(g)
+            .is_some_and(|p| p.faceup && p.handle == self.installation)
+            && self.window.is_some()
+            && match (&self.picked, self.terms.cost) {
+                (Sacrifice::Installed(id), InterfaceCost::TrashInstalled) => id.in_rig(g).is_some(),
+                (Sacrifice::Grip(cards), InterfaceCost::TrashGrip(n)) => {
+                    cards.len() == usize::from(n)
+                        && cards.iter().enumerate().all(|(i, uid)| {
+                            !cards[..i].contains(uid) && g.runner.hand.iter().any(|p| p.uid == *uid)
+                        })
+                }
+                _ => false,
+            }
+    }
+
+    pub(crate) fn pay(self, g: &mut Game) -> Result<()> {
+        if !self.valid(g) {
+            return Err("Invalid interface cost");
+        }
+        let source = self.source;
+        let fee = self.fee(g);
+        // A committed cost stands even when its encounter has expired.
+        let (effect, cards) = self.replace_cards(Vec::new());
+        if effect.window.is_some_and(|window| window.current(g)) {
+            Box::new(effect).enqueue(g)?;
+        }
+        // An installed sacrifice may supply the very last credit. Neither
+        // its empty reaction nor the opponent can act mid-payment.
+        let _ = g.begin_cost_group();
+        pay::ability_pay(g, source, fee)?;
+        match cards {
+            Sacrifice::Installed(id) => g.trash_as_cost(id.uid),
+            Sacrifice::Grip(cards) => g.trash_grip_cost(&cards),
+        }
     }
 }

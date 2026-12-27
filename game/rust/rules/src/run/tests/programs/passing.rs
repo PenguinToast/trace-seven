@@ -599,6 +599,45 @@ fn a_grip_payment_can_lower_the_memory_limit_before_the_next_break() {
 }
 
 #[test]
+fn a_printed_grip_pump_expires_when_its_breaker_pays_the_memory_shortfall() {
+    use runner::Choice::{Pick, Trash};
+    let mut g = table();
+    install(&mut g, "ice_wall");
+    install(&mut g, "reboot_ekomind");
+    let source = install(&mut g, "audrey_v2");
+    let other = install(&mut g, "mimic");
+    while runner::memory(&g) < runner::max_memory(&g) {
+        install(&mut g, "medium");
+    }
+    encounter(&mut g, "hq");
+    let base = strength(&g, source).unwrap();
+    let card = g.runner.hand[0].uid;
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    g.apply(Action::Runner(Pick(card))).unwrap();
+    for mut paid in [restore(&g), g] {
+        assert!(paid.runner.discard.iter().any(|p| p.uid == card));
+        assert_eq!(strength(&paid, source), Some(base));
+        let mut keep = restore(&paid);
+        keep.apply(Action::Runner(Trash(other))).unwrap();
+        assert_eq!(strength(&keep, source), Some(base + 3));
+        paid.apply(Action::Runner(Trash(source))).unwrap();
+        assert!(paid.runner.discard.iter().any(|p| p.uid == source));
+        assert!(
+            !active(&paid)
+                .unwrap()
+                .boosts
+                .iter()
+                .any(|(uid, _)| *uid == source)
+        );
+        assert_eq!(paid.runner.hand.len(), 4);
+    }
+}
+
+#[test]
 fn grip_payment_waits_for_the_entire_batch_and_uses_the_printed_cost() {
     for (print, price) in [("faust", 1), ("reboot_faust", 3)] {
         let mut g = table();

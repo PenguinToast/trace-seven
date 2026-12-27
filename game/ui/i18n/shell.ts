@@ -3,6 +3,34 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const shell = messages({
+  'Icebreaker strength': [
+    'Força dels trencagels',
+    'Stärke von Ice-Brechern',
+    'Fuerza de los rompehielos',
+    'Force des brise-glace',
+    'Forza dei rompighiaccio',
+    'アイスブレイカーの強度',
+    '아이스브레이커의 힘',
+    'Siła lodołamaczy',
+    'Força dos quebra-gelos',
+    'Сила ледоколов',
+    '破解器强度',
+    '破解器強度',
+  ],
+  'If you trash an icebreaker while paying to boost its strength, reinstalling it no longer gives it that bonus.': [
+    'Si destrueixes un trencagels mentre pagues per augmentar-ne la força, ja no rep la bonificació quan el tornes a instal·lar.',
+    'Wenn du einen Ice-Brecher zerstörst, während du für seine Verstärkung bezahlst, erhält er den Bonus bei einer erneuten Installation nicht mehr.',
+    'Si destruyes un rompehielos mientras pagas para aumentar su fuerza, ya no recibe esa bonificación al volver a instalarlo.',
+    'Si vous effacez un brise-glace en payant pour augmenter sa force, il ne reçoit plus ce bonus quand vous le réinstallez.',
+    'Se elimini un rompighiaccio mentre paghi per aumentarne la forza, non riceve più quel bonus quando lo reinstalli.',
+    'アイスブレイカーの強度を上げるコストの支払い中にそのアイスブレイカーをトラッシュした場合、再インストールしてもそのボーナスは得られなくなりました。',
+    '아이스브레이커의 힘을 높이는 비용을 지불하는 도중 그 아이스브레이커를 폐기하면, 다시 설치해도 해당 보너스를 받지 않습니다.',
+    'Jeśli usuniesz lodołamacz podczas opłacania zwiększenia jego siły, po ponownej instalacji nie otrzyma już tej premii.',
+    'Se você destruir um quebra-gelo enquanto paga para aumentar sua força, ele não receberá mais esse bônus ao ser reinstalado.',
+    'Если вы сбрасываете ледокол во время оплаты усиления, при повторной установке он больше не получает этот бонус.',
+    '支付提高破解器强度的费用时，若你销毁了该破解器，重新安装后它将不再获得这次加成。',
+    '支付提高破解器強度的費用時，若你銷毀了該破解器，重新安裝後它將不再獲得這次加成。',
+  ],
   'Moving programs': [
     'Moviment de programes', 'Programme verschieben', 'Mover programas',
     'Déplacement des programmes', 'Spostare i programmi', 'プログラムの移動',
