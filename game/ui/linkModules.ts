@@ -5,8 +5,8 @@ import { build, type Metafile, type OutputFile } from 'esbuild-wasm'
 import type { BrowserMaps } from './browserMaps.ts'
 
 // esbuild splits shared dependencies into separate chunks. Rebundle the
-// shared exports with the entry so the opening table still takes a single
-// CDN request. Optional modules import those exact bindings (including
+// shared exports with the UI entry. The shell loads the independent data
+// catalog first. Optional modules import those exact bindings (including
 // React, context objects and the catalog) from the already-verified entry.
 // Their hashes live in HTML to avoid a cycle in the SHA-256 references.
 export async function linkModules(files: OutputFile[], meta: Metafile, maps?: BrowserMaps) {

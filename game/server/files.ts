@@ -69,7 +69,16 @@ for (const locale of translated)
   assets.set('/languages/' + locale + '.json', resolve(root, 'data/languages/' + locale + '.json'))
 for (const guide of guides)
   assets.set(guidePaths[guide], resolve(root, 'public/pages/' + guide + '.html'))
-const staticBundle = /^\/static\/([a-f0-9]{64})\.(js|css)$/
+// Map only this build's flat browser URLs to known local files. The same
+// digest check as the named packs applies before conditional responses.
+const { opening, notes } = JSON.parse(readFileSync(resolve(root, 'public/manifest.json'), 'utf8'))
+const staticBundle = /^\/static\/([a-f0-9]{64})\.(js|css|json)$/
+for (const [file, pin] of [
+  ['game.js', opening.script], ['catalog.js', opening.catalog], ['game.css', opening.style],
+  ...translated.map(locale => ['packs/notes-' + locale + '.json', notes[locale]]),
+]) {
+  if (/^[a-f0-9]{64}$/.test(pin)) assets.set('/static/' + pin + extname(file), resolve(root, 'public', file))
+}
 // Optional browser modules and data stay at the game origin.
 // Check the exact body before allowing an immutable cache entry.
 const packPath = /^\/packs\/((?:locale|art|historical|rules|rulings)-[a-z]{2}(?:-Han[st])?)\/([a-f0-9]{64})\.json$/
@@ -159,7 +168,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
   const path = pack ? resolve(root, 'public/packs', pack[1] + extname(url))
     : entry ? mode === 'packed' ? resolve(root, 'media-objects', objectName(entry))
     : checkoutMediaPath(logical)
-    : assets.get(bundle ? '/game.' + bundle[2] : url) ?? (route && (route.page === 'home' ? homeShell : gameShell))
+    : assets.get(url) ?? (route && (route.page === 'home' ? homeShell : gameShell))
   if (!path) return void res.writeHead(404).end()
 
   let file: FileHandle | undefined

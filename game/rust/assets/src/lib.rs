@@ -92,7 +92,7 @@ impl Assets {
         let browser = Browser::load();
         Ok(Self(Arc::new(Store {
             media: Media::load(&root, mode)?,
-            files: browser.files(),
+            files: browser.files(&root)?,
             root,
             browser,
             site,
@@ -213,7 +213,10 @@ impl Store {
             expected = Some(bundle.hash);
             Source::File(self.root.join(bundle.file))
         } else if let Some(relative) = self.files.get(path) {
-            if matches!(path, "/game.js" | "/game.css") {
+            if let Some(key) = path.strip_prefix("/static/") {
+                immutable = true;
+                expected = Some(key.rsplit_once('.').ok_or(StatusCode::NOT_FOUND)?.0);
+            } else if matches!(path, "/game.js" | "/game.css") {
                 expected = uri.query().and_then(|query| query.strip_prefix("v="));
             }
             if path == "/join-alerts.js" {

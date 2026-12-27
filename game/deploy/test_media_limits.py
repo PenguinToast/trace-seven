@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from browser_files import LAZY_LIMITS
+from browser_files import LAZY_LIMITS, PACK_LIMITS
 from bundle_image import BundleError
 from media_handoff import fingerprint, manifest
 from media_limits import MAX_ASSETS, MAX_MANIFEST
@@ -66,6 +66,16 @@ class MediaLimitTest(unittest.TestCase):
         for name in ("previous/packs/unknown.json", "previous/previous/game.js", "previous/banner.svg"):
             with self.subTest(unexpected=name), self.assertRaises(BundleError):
                 parse(bridge + [entry(name)])
+
+    def test_catalog_and_notes_require_one_complete_generation(self):
+        current = [entry(key) for key in ("catalog.js", "game.js", "game.css", *PACK_LIMITS)]
+        self.assertEqual(len(parse(current)), 81)
+        for name in ("catalog.js", "packs/notes-zh-Hant.json", "packs/locale-es.json", "packs/importReplay.js"):
+            with self.subTest(missing=name), self.assertRaises(BundleError):
+                parse([row for row in current if row["path"] != "/" + name])
+        for name in ("packs/notes-en.json", "packs/notes-xx.json", "previous/catalog.js"):
+            with self.subTest(unexpected=name), self.assertRaises(BundleError):
+                parse(current + [entry(name)])
 
     def test_combined_limit_counts_bundles_and_aliases(self):
         def alias(path):

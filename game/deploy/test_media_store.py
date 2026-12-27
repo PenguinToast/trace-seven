@@ -7,8 +7,8 @@ import unittest
 from unittest.mock import patch
 
 from bundle_image import BundleError
-from media_handoff import fingerprint
-from media_store import ENDPOINT, PRIVATE, PUBLIC, PUBLIC_CACHE, Store
+from media_handoff import STATIC_MIME, fingerprint
+from media_store import BROWSER_CACHE, ENDPOINT, PRIVATE, PUBLIC, PUBLIC_CACHE, Store, verify_public_metadata
 
 
 class MediaStoreTests(unittest.TestCase):
@@ -42,6 +42,22 @@ class MediaStoreTests(unittest.TestCase):
         self.store.bucket = PRIVATE
         self.store.create(f"static-manifests/{self.digest}.json", self.body, "application/json")
         self.assertFalse(any(a.startswith("x-amz-checksum-") for a in self.run.call_args.args[0]))
+
+    def test_only_browser_uploads_allow_compression_and_keep_legacy_reads(self):
+        self.run.return_value = subprocess.CompletedProcess([], 0, b"412")
+        for ext, mime in STATIC_MIME.items():
+            with self.subTest(ext=ext):
+                key = f"static/{self.digest}.{ext}"
+                policy = BROWSER_CACHE if ext in ("css", "js", "json") else PUBLIC_CACHE
+                self.store.create(key, self.body, mime)
+                self.assertIn("Cache-Control: " + policy, self.run.call_args.args[0])
+                verify_public_metadata(key, mime.encode(), policy.encode())
+                verify_public_metadata(key, mime.encode(), PUBLIC_CACHE.encode())
+                with self.assertRaises(BundleError):
+                    verify_public_metadata(key, mime.encode(), (policy + ", private").encode())
+                if policy == PUBLIC_CACHE:
+                    with self.assertRaises(BundleError):
+                        verify_public_metadata(key, mime.encode(), BROWSER_CACHE.encode())
 
     def head(self, headers):
         # curl writes the final response's headers as arrays, including duplicates.

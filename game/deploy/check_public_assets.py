@@ -8,6 +8,7 @@ import argparse
 import base64
 import hashlib
 import http.client
+import json
 import re
 import sys
 import time
@@ -15,12 +16,17 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from browser_files import HTML_PINS, NOTES
+from media_limits import MAX_MANIFEST
+
 
 SITES = ("https://traceseven.net", "https://netrunner.penguintoast.net")
-MIME = {"game.js": {"text/javascript", "application/javascript"}, "game.css": {"text/css"}}
+JS = {"text/javascript", "application/javascript"}
+MIME = {"catalog.js": JS, "game.js": JS, "game.css": {"text/css"}}
 MAX_OBJECT = 8 * 1024**2
 # Outgoing releases can still have the full printing indexes in game.js.
-BUNDLE_LIMITS = {"game.js": 12 * 1024**2, "game.css": MAX_OBJECT}
+LEGACY_BUNDLES = {"game.js": 12 * 1024**2, "game.css": MAX_OBJECT}
+BUNDLE_LIMITS = {"catalog.js": MAX_OBJECT, **LEGACY_BUNDLES}
 
 
 class Shell(HTMLParser):
@@ -28,13 +34,42 @@ class Shell(HTMLParser):
         super().__init__()
         self.scripts = []
         self.styles = []
+        self.pins = {}
 
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if tag == "script" and attrs.get("src"):
-            self.scripts.append((attrs["src"], attrs.get("integrity")))
+    def handle_starttag(self, tag, pairs):
+        attrs = dict(pairs)
+        if tag in ("meta", "script", "link") and len(attrs) != len(pairs):
+            raise ValueError("Duplicate attribute in the game shell")
+        if tag == "script" and "src" in attrs:
+            ordered = attrs.get("type") == "module" and "async" not in attrs
+            self.scripts.append((attrs["src"] or "", attrs.get("integrity"), ordered))
         if tag == "link" and "stylesheet" in (attrs.get("rel") or "").lower().split():
             self.styles.append((attrs.get("href"), attrs.get("integrity")))
+        name = attrs.get("name") or ""
+        if tag == "meta" and name.startswith(("pack-", "module-", "notes-")):
+            key = HTML_PINS.get(name)
+            digest = attrs.get("content") or ""
+            if not key or key in self.pins or not re.fullmatch("[a-f0-9]{64}", digest):
+                raise ValueError("Unknown, duplicate or malformed browser pin")
+            self.pins[key] = digest
+
+
+def note_pins(raw, opening):
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("Duplicate browser manifest field")
+        return obj
+
+    manifest = json.loads(raw, object_pairs_hook=unique)
+    expected = {"script": opening["game.js"], "catalog": opening["catalog.js"], "style": opening["game.css"]}
+    if not isinstance(manifest, dict) or manifest.get("opening") != expected:
+        raise ValueError("Browser prefetch pins differ from the game shell")
+    notes = manifest.get("notes")
+    if (not isinstance(notes, dict) or notes.keys() != NOTES.keys()
+            or not all(isinstance(pin, str) and re.fullmatch("[a-f0-9]{64}", pin) for pin in notes.values())):
+        raise ValueError("Missing or invalid release note pins")
+    return {NOTES[locale]: pin for locale, pin in notes.items()}
 
 
 class Site:
@@ -110,46 +145,67 @@ def check_object(site, path, size, sha, types, *, conditional=False, limit=MAX_O
     return headers, body
 
 
-def shell_bundles(html):
+def shell_references(html, *, live=False):
     shell = Shell()
     shell.feed(html.decode("utf-8"))
     shell.close()
     # Cloudflare may append its versioned Web Analytics beacon at the edge.
-    # Only the public response can contain it. The image verifier uses Shell
-    # directly and requires exactly the game's own script and stylesheet.
+    # Only the public response can contain it.
     scripts = list(shell.scripts)
-    for ref in scripts:
-        url, sri = ref
+    for ref in scripts if live else ():
+        url, sri, _ = ref
         if (re.fullmatch(r"https://static\.cloudflareinsights\.com/beacon\.min\.js/v[0-9a-f]{32}[0-9]{13}", url)
                 and re.fullmatch(r"sha512-[A-Za-z0-9+/]{85}[AQgw]==", sri or "")):
             scripts.remove(ref)
             break  # A second beacon, like any additional external script, fails below.
+    # The catalog must run before the game. A second arbitrary script, a
+    # duplicated URL or an async module must never satisfy this contract.
+    if len(scripts) == 1:
+        names = ["game.js"]
+        if any(key.endswith(".json") for key in shell.pins):
+            raise ValueError("Missing catalog script in game shell")
+    elif len(scripts) == 2 and all(ordered for _, _, ordered in scripts):
+        names = ["catalog.js", "game.js"]
+        if shell.pins.keys() != set(HTML_PINS.values()):
+            raise ValueError("Incomplete game shell pins")
+    else:
+        raise ValueError("Expected exactly one external game.js and its ordered catalog when present")
+    if len(shell.styles) != 1:
+        raise ValueError("Expected exactly one game stylesheet")
     found = {}
-    for name, refs in (("game.js", scripts), ("game.css", shell.styles)):
+    refs = [ref[:2] for ref in scripts] + shell.styles
+    for name, (path, integrity) in zip([*names, "game.css"], refs, strict=True):
         ext = name.rsplit(".", 1)[1]
-        if len(refs) != 1:
-            raise ValueError(f"Expected exactly one external {name} reference in the shell")
-        path, integrity = refs[0]
         match = re.fullmatch(r"/static/([0-9a-f]{64})\." + ext, path or "")
         if not match:
-            raise ValueError(f"{name} URL in the live HTML is not a same-origin static fingerprint")
+            raise ValueError(f"{name} URL is not a same-origin static fingerprint")
         sha = match[1]
         if integrity != "sha256-" + base64.b64encode(bytes.fromhex(sha)).decode("ascii"):
-            raise ValueError(f"{name} integrity in the live HTML differs from its URL")
+            raise ValueError(f"{name} integrity differs from its URL")
         found[name] = sha
-    return found
+    if found.get("catalog.js") == found["game.js"]:
+        raise ValueError("Duplicate script in game shell")
+    return found, shell.pins
 
 
-def check_bundles(site, bundles=None, *, pre_cutover=False):
+def check_bundles(site, bundles=None, *, pre_cutover=False, packs=None):
     if not pre_cutover:
         _, html = site.fetch("/", limit=256 * 1024)
-        referenced = shell_bundles(html)
+        referenced, pins = shell_references(html, live=True)
+        if "catalog.js" in referenced:
+            _, game = site.fetch("/match/example", limit=256 * 1024)
+            if shell_references(game, live=True) != (referenced, pins):
+                raise ValueError("Home and game HTML reference different browser files")
+            if packs:
+                _, raw = site.fetch("/manifest.json", limit=MAX_MANIFEST)
+                if {**pins, **note_pins(raw, referenced)} != packs:
+                    raise ValueError("Live pack pins differ from the supplied release")
         if bundles is None:
             bundles = {name: (sha, None) for name, sha in referenced.items()}
         elif referenced != {name: details[0] for name, details in bundles.items()}:
             raise ValueError("The live HTML references different bundles from the supplied build")
-    if not bundles or bundles.keys() != MIME.keys():
-        raise ValueError("The candidate must include both /game.js and /game.css")
+    if not bundles or bundles.keys() not in (BUNDLE_LIMITS.keys(), LEGACY_BUNDLES.keys()):
+        raise ValueError("Incomplete browser bundles")
     for name, (sha, size) in bundles.items():
         path = f"/static/{sha}.{name.rsplit('.', 1)[1]}"
         check_object(site, path, size, sha, MIME[name], conditional=True, limit=BUNDLE_LIMITS[name])
@@ -161,6 +217,8 @@ def main():
     args = parser.parse_args()
     assets = {}
     for name in MIME:
+        if name == "catalog.js" and not (args.public_dir / name).exists():
+            continue
         body = (args.public_dir / name).read_bytes()
         if not 0 < len(body) <= BUNDLE_LIMITS[name]:
             raise ValueError(f"Invalid bundle length for {name}")
@@ -168,7 +226,7 @@ def main():
     for origin in SITES:
         with Site(origin) as site:
             check_bundles(site, assets)
-        print(origin, "verified both exact release bundles and live HTML integrity attributes.")
+        print(origin, "verified exact release bundles and live HTML integrity attributes.")
 
 
 if __name__ == "__main__":

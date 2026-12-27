@@ -12,7 +12,7 @@ esac
 
 build=false
 if ! cmp -s assets.lock.json .source-assets-built.json; then build=true; fi
-for file in public/index.html public/pages/game.html public/game.js public/game.css public/manifest.json \
+for file in public/index.html public/pages/game.html public/catalog.js public/game.js public/game.css public/manifest.json \
             public/packs/historical-en.json public/packs/rules-en.json public/packs/pages.js \
             media-manifest.json public/site.webmanifest; do
   if [ ! -s "$file" ]; then build=true; break; fi

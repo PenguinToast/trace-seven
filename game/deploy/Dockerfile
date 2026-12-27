@@ -92,6 +92,7 @@ RUN --mount=from=log-audit,source=/tmp/log-verified,target=/tmp/log-verified \
     test -f /tmp/log-verified && npm run check && node --test deploy/test-stage-media.mjs
 
 FROM catalog AS browser
+COPY --link game/server/releaseNotes.json ./server/
 COPY --link --exclude=recovery --exclude=server --exclude=media --exclude=audit/logGames.ts \
     --exclude=audit/decisionPanel.ts --exclude=checkProgressSchema.mjs --exclude=checkEffects.mjs \
     --exclude=checkDecisionPanel.ts --exclude=checkLanguages.ts --exclude=checkNativeViews.ts game/tests/ ./tests/

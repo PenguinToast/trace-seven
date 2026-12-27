@@ -1,6 +1,8 @@
 use regex_lite::Regex;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
+use std::io;
+use std::path::Path;
 use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq, Debug)]
@@ -61,7 +63,7 @@ impl Browser {
         }
     }
 
-    pub fn files(&self) -> HashMap<String, String> {
+    pub fn files(&self, root: &Path) -> io::Result<HashMap<String, String>> {
         let mut files: HashMap<_, _> = [
             ("/privacy", "public/privacy.html"),
             ("/guides/guide.css", "public/pages/guide.css"),
@@ -84,7 +86,26 @@ impl Browser {
         for (guide, path) in &self.guides {
             files.insert(path.clone(), format!("public/pages/{guide}.html"));
         }
-        files
+        // The CDN maps these flat URLs to immutable objects. In a checkout
+        // only fixed, allowlisted filenames can be selected by the manifest.
+        // Selection checks the digest again before serving any bytes.
+        let manifest = root.join("public/manifest.json");
+        if manifest.try_exists()? {
+            let pins: serde_json::Value = serde_json::from_slice(&std::fs::read(manifest)?)?;
+            let mut add = |pin: &serde_json::Value, file: &str| {
+                if let Some(hash) = pin.as_str().filter(|h| crate::media::valid_hash(h)) {
+                    let ext = file.rsplit_once('.').unwrap().1;
+                    files.insert(format!("/static/{hash}.{ext}"), format!("public/{file}"));
+                }
+            };
+            add(&pins["opening"]["catalog"], "catalog.js");
+            add(&pins["opening"]["script"], "game.js");
+            add(&pins["opening"]["style"], "game.css");
+            for lang in &self.translated {
+                add(&pins["notes"][lang], &format!("packs/notes-{lang}.json"));
+            }
+        }
+        Ok(files)
     }
 
     pub fn discovery(&self, path: &str, site: &str) -> Option<String> {
@@ -131,7 +152,6 @@ impl<'a> Bundle<'a> {
             return None;
         }
         let file = match (dir, ext) {
-            ("/static", "js" | "css") => format!("public/game.{ext}"),
             ("/modules/pages" | "/modules/ai" | "/modules/importReplay", "js") => {
                 format!("public/packs/{}.js", dir.strip_prefix("/modules/")?)
             }

@@ -11,6 +11,7 @@ import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
 import rebootGuides from '../data/rebootGuides.json' with { type: 'json' }
 import { translated, type Locale } from '../ui/i18n/messages.ts'
 import { language, placeholders, rows, type Catalog } from '../ui/i18n/translator.ts'
+import { notesOnly } from '../ui/localeData.ts'
 import { glossaryForms } from '../ui/i18n/glossaryForms.ts'
 import { literalCardNames } from '../ui/i18n/cards.ts'
 import { compactName } from '../ui/cards/names.ts'
@@ -160,14 +161,18 @@ for (const [name, lesson] of Object.entries(lessons))
   for (const step of lesson.steps)
     for (const key of [step.title, step.text, step.watch, ...Object.values(step.feedback ?? {})])
       if (key) keys.set(key, 'lesson · ' + name)
-for (const { id, title, changes } of releaseNotes)
-  for (const key of [title, ...changes]) keys.set(key, 'server/releaseNotes.json · ' + id)
 for (const [id, { plan, watch }] of Object.entries(rebootGuides))
   for (const key of [plan, watch]) keys.set(key, 'data/rebootGuides.json · ' + id)
 for (const [full, short] of shortClauses) {
   if (placeholders(full) !== placeholders(short)) problems.push('Ability button changes a slot · ' + full)
   keys.set(short, 'ui/i18n/abilityShort.ts · ' + full)
 }
+for (const key of notesOnly) {
+  const where = keys.get(key) ?? gameplay.get(key)
+  if (where) problems.push(where + ' · keep this release note key shared in ui/localeData.ts · ' + key)
+}
+for (const { id, title, changes } of releaseNotes)
+  for (const key of [title, ...changes]) keys.set(key, 'server/releaseNotes.json · ' + id)
 
 // Some prints use ordinary nouns for the Runner's hand. Accept those and
 // case endings in prose without making "hand" a Runner-only glossary link.

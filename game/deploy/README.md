@@ -180,7 +180,11 @@ Run [the browser handoff audit](../tests/audit/rollout.mjs) with the [responsive
 
 ### Browser files during a rollout
 
-The [publisher](publish_media.py) reads each digest-pinned image without starting it. It verifies the shell's main script, stylesheet and three module hashes, each module's main import and the 63 JSON hashes embedded in the main script. Keep [the file list](browser_files.py), the edge rules and the runner's retention parser in sync. An incomplete generation stops promotion.
+The [publisher](publish_media.py) reads each digest-pinned image without starting it. It verifies both shells, the integrity and order of the catalog and game modules, the stylesheet, three optional modules, their main import and the 63 JSON pack hashes in the HTML. It checks the opening hashes and 12 release translation hashes against `public/manifest.json`. Keep [the file list](browser_files.py), the edge rules and the runner's retention parser in sync. An incomplete generation stops promotion.
+
+Install the retention parser that accepts the complete 81-file generation before deploying it. The catalog and release translations use flat `/static/` URLs. Keep support for the older 2-file and 68-file generations and the historical 68+68 bridge. Keep the older hashes available through the normal retention window.
+
+New JS, CSS and JSON objects allow negotiated compression. All other media retain `no-transform`. Accept both cache policies for existing browser files so a deployment never needs to overwrite a live key or purge a cache. Use identity requests for size and SHA-256 checks. After rollout, request a new script with `Accept-Encoding: gzip, br, zstd` on both game domains. Check the content encoding and compare the decoded SHA-256 to the URL.
 
 ### Public asset verification
 

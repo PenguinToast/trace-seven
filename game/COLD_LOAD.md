@@ -17,7 +17,9 @@ The first playable frame is the one where the player can tap **Keep** in their c
 
 When introducing another optional entry, check its implementation in `checkOpeningScript` and update the [module delivery tests](tests/media/files.test.ts). The build check covers specific dependencies. Run the benchmark as well to catch a new fetch on startup or growth in code that already ships.
 
-[JSON packs](browserData.ts) use digests from the main script. [Optional scripts](ui/loadModule.ts) use digests from the HTML and share that build’s React contexts and catalog. Both verify the download, share pending requests and allow retry after failure. The 30-second timeout applies to JSON packs. An obsolete URL can require a refresh to load the matching shell. Rebuild the browser and media manifest together after changing the renderer or artwork.
+The HTML pins [JSON packs](browserData.ts) and [optional scripts](ui/loadModule.ts). The two ordered module tags let the browser fetch the generated catalog and UI together. Each file has independent subresource integrity. The UI reads the verified catalog synchronously and shares it and its React contexts with optional modules. Keep standalone walkthroughs self-contained. Both loaders verify the download, share pending requests and allow retry after failure. The 30-second timeout applies to JSON packs. An obsolete URL can require a refresh to load the matching shell. Rebuild the browser and media manifest together after changing the renderer or artwork.
+
+Run `node --experimental-strip-types tests/audit/updateReload.mjs` from `game/` with the [responsive browser setup](CHECKS.md#responsive-ui-checks). Pass `chromium` or `webkit` to run just that engine. The walkthrough uses the reload fixture below to check a release-only reconnect, translated history, background requests without executing future code, and refresh from the notice or the dialog.
 
 ## Reproduce
 
@@ -43,7 +45,29 @@ Each round starts a fresh Chromium with the HTTP cache disabled, touch, 390 × 8
 
 - Compare median `playableMs` and `artMs` from navigation. The control must be enabled and hit-testable at its center. The benchmark waits for the five localized images, taps Keep and verifies revision 1 on the server. Account setup and lobby navigation are outside the timing.
 - Sum the encoded sizes in `assets` for JS, CSS and JSON. Count HTML separately. Fonts and images compete for bandwidth but are outside those totals. Report the browser version, build revisions, compression and sample sizes. The proxy uses gzip. Report offline Brotli estimates separately.
-- A stock English opening uses one script, one stylesheet and no JSON packs. Other locales may add their own text and art. The benchmark checks requested paths against completed responses and rejects historical packs, unrelated art, extra scripts and page errors. Reserve `ALLOW_ENGLISH_ART=1` for comparisons against older builds that first painted English cards.
+- A stock English opening uses the catalog and UI scripts, one stylesheet and no JSON packs. Other locales may add their own text and art. The benchmark checks requested paths against completed responses and rejects historical packs, unrelated art, extra scripts and page errors. Reserve `ALLOW_ENGLISH_ART=1` for comparisons against older builds that first painted English cards.
+
+## Reload across builds
+
+Run [the reload benchmark](bench/reload.mjs) from `game/` after building the browser. It uses the same Playwright setup as the cold benchmark. Set `BASELINE` to another build's public directory with matching media to include a comparison. For an older build with a single script, only `game.js`, `game.css`, `manifest.json`, `index.html` and `pages/game.html` are needed.
+
+```sh
+BASELINE=/path/to/previous/game/public ROUNDS=3 node --experimental-strip-types bench/reload.mjs
+BASELINE=/path/to/previous/game/public BASELINE_IDENTITY=1 ROUNDS=3 node --experimental-strip-types bench/reload.mjs
+```
+
+Each sample uses a fresh Chromium context with HTTP caching enabled. The [loopback server](bench/reloadOrigin.mjs) serves the built files and a second generation with a one-character label edit, a new UI script URL and matching integrity. Account and socket messages are fixtures. The reference engine deals the same Standard hand with seed `cold`, Overtime and Wrecking Crew. After a cold visit and an unchanged reload, the socket reconnects to the second generation. The control omits the next build's download hashes. With prefetch enabled, the benchmark waits for the background download before tapping **Refresh**. Then it taps **Keep** and verifies both the legal move and revision 1 on screen.
+
+These are medians from three samples per row on Windows with Chromium 149, a 390 × 844 touch viewport, 3× display scale, 4× CPU slowdown, 100 ms latency, 1,000,000 bytes/s down and 200,000 bytes/s up. The gzip runs alternated order. A separate run used uncompressed JS and CSS to simulate the former CDN policy. The old build was `16779475c`. The split build used UI script `3a583dc8c543` and catalog `7745919e59bd`.
+
+| Delivery | Cold to Keep | Same build to Keep | UI edit to Keep | JS and CSS bytes on edited reload | Keep click to revision 1 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Single script, uncompressed | 8.08 s | 1.76 s | 6.75 s | 4,134,366 | 218 ms |
+| Single script, gzip | 4.19 s | 1.70 s | 3.94 s | 1,279,775 | 223 ms |
+| Split, gzip | 4.03 s | 1.66 s | 3.26 s | 923,831 | 211 ms |
+| Split, gzip, prefetch complete | 4.18 s | 1.66 s | 2.35 s | 0 | 229 ms |
+
+Prefetch transferred 923,831 bytes before Refresh in a median 1.08 seconds. Reload times start at navigation. The byte totals count encoded bodies only when the browser reports a nonzero transfer size. All 36 opening hands decoded and all 12 Keep actions succeeded. The small sample cannot establish a difference in board update speed. Production networks and the Rust database path are outside this measurement.
 
 ## Resolve a browser error
 
@@ -63,7 +87,7 @@ The [resolver](ui/browserMaps.ts) follows the linked script through the import r
 
 Follow the [responsive matrix](CHECKS.md#responsive-ui-checks) for affected interactions. Use the production browser build. Standalone table walkthroughs embed the catalog and cannot detect a missing lazy pack.
 
-- Hold the script and CSS independently, check first paint and reduced motion, then fail each. Verify the refresh control appears on failure or after a 25-second wait and retains a match URL and its fragment.
+- Hold the catalog, UI script and CSS independently, check first paint and reduced motion, then fail each. Verify the refresh control appears on failure or after a 25-second wait and retains a match URL and its fragment.
 - Switch languages mid-install, including from a second tab. Hold a reply until after a later switch. Keep the socket, selection, open inspector and revision. Accept the same move. Changing the log clock alone should leave the translator unchanged.
 - Interrupt translated text, art and historical rules separately. When the preferred locale fails, the displayed language still needs its own rules. Retry from the same search or decision. Block the historical image index and inspect the thumbnail and full print.
 - Inspect a card that has appeared only as text. Hold the original response and check that the selected thumbnail fills the same box. A sustained touch can preload that one thumbnail after 120 ms. Cancel on early release or scroll and skip the preload on data-saving connections. Avoid warming hidden cards or a whole list. Also let the original finish first and switch cards mid-request.

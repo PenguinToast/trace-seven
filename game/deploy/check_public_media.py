@@ -1,7 +1,7 @@
 """Verify sampled native CDN responses on both Trace Seven domains.
 
 Before deployment, pass --pre-cutover and a candidate's combined static manifest
-(including /game.js and /game.css), then --browser-routes on the same manifest
+(including the opening scripts and style), then --browser-routes on the same manifest
 to authorize promotion. After deployment, pass the CI handoff media
 manifest or combined manifest to also verify actual HTML, SRI and icons.
 No credentials, player data, historical URLs or Worker-specific headers are used.
@@ -16,9 +16,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 
-from browser_files import LAZY_LIMITS
+from browser_files import LAZY_LIMITS, PACK_LIMITS
 from check_public_assets import MAX_OBJECT, MIME, SITES, Site, check_bundles, check_object
-from media_handoff import BROWSER_LIMITS, PREVIOUS_ROUTES, manifest
+from media_handoff import BROWSER_LIMITS, LEGACY_LIMITS, PREVIOUS_ROUTES, manifest
 
 
 TYPES = {"jpg": {"image/jpeg"}, "jpeg": {"image/jpeg"}, "png": {"image/png"}, "webp": {"image/webp"},
@@ -33,7 +33,8 @@ def canonical(asset):
     ext = PurePosixPath(path).suffix[1:]
     sha = asset["sha256"]
     limit = BROWSER_LIMITS.get(path[1:].removeprefix("previous/"))
-    if ((limit is None and (ext not in TYPES or path.startswith(("/previous/", "/packs/"))))
+    if ((path.startswith("/previous/") and path not in PREVIOUS_ROUTES)
+            or (limit is None and (ext not in TYPES or path.startswith("/packs/")))
             or not re.fullmatch(r"[a-f0-9]{64}", sha)
             or type(asset["size"]) is not int or not 0 < asset["size"] <= (limit or MAX_OBJECT)):
         raise ValueError("Invalid static manifest entry")
@@ -137,11 +138,12 @@ def check_browser_routes(origin, assets):
 def check_site(origin, assets, *, pre_cutover=False):
     routes = {canonical(a) for a in assets}
     bundles = {a["path"][1:]: (a["sha256"], a["size"]) for a in assets if a["path"][1:] in MIME}
-    lazy = {a["path"][1:]: a for a in assets if a["path"][1:] in LAZY_LIMITS}
+    lazy = {a["path"][1:]: a for a in assets if a["path"][1:] in PACK_LIMITS}
     previous = {a["path"]: a for a in assets if a["path"] in PREVIOUS_ROUTES}
-    if (lazy or previous) and lazy.keys() != LAZY_LIMITS.keys():
+    expected = PACK_LIMITS if "catalog.js" in bundles else LAZY_LIMITS
+    if (lazy or previous or "catalog.js" in bundles) and lazy.keys() != expected.keys():
         raise ValueError("Incomplete browser module or language pack set")
-    if previous and previous.keys() != PREVIOUS_ROUTES:
+    if previous and (previous.keys() != PREVIOUS_ROUTES or "catalog.js" in bundles):
         raise ValueError("Incomplete outgoing browser generation")
     media = [a for a in assets if a["path"][1:] not in BROWSER_LIMITS and a["path"] not in previous]
     selected = samples(media)
@@ -150,7 +152,8 @@ def check_site(origin, assets, *, pre_cutover=False):
     if not {"printed card", "voice", "Heist face"} <= {kind for kind, _ in selected}:
         raise ValueError("The release manifest is missing an expected game media family")
     with Site(origin) as site:
-        check_bundles(site, bundles or None, pre_cutover=pre_cutover)
+        check_bundles(site, bundles or None, pre_cutover=pre_cutover,
+                      packs={name: a["sha256"] for name, a in lazy.items()})
         # These can be requested for the first time long after a tab opens.
         # Check every candidate pin while the outgoing HTML is still live.
         checked = set()
@@ -250,7 +253,7 @@ def main():
     def check(site):
         count = check_site(site, data["assets"], pre_cutover=args.pre_cutover)
         stage = "candidate URLs" if args.pre_cutover else "live game references"
-        print(f"{site} verified {stage}, both bundles and {count} media samples.", flush=True)
+        print(f"{site} verified {stage}, browser bundles and {count} media samples.", flush=True)
 
     check_origins(origins, check)
     if not args.pre_cutover and any(a["path"].startswith("/packs/") for a in data["assets"]):

@@ -21,7 +21,8 @@ PRIVATE = "trace7-browser-bundles"
 PUBLIC = "trace7-public-assets"
 FINGERPRINT = re.compile(r"[a-f0-9]{64}\.(" + "|".join(STATIC_MIME) + ")")
 CONTROL = re.compile(r"(?:static-manifests/[a-f0-9]{64}|static-candidates/[1-9][0-9]*-[1-9][0-9]*-[a-f0-9]{64})\.json")
-PUBLIC_CACHE = "public, max-age=31536000, immutable, no-transform"
+BROWSER_CACHE = "public, max-age=31536000, immutable"
+PUBLIC_CACHE = BROWSER_CACHE + ", no-transform"
 READY_KEY = "recovery/latest-ready.json"
 READY_LIMIT = 4096
 STRONG_ETAG = re.compile(r'"[!#-~]{1,256}"', re.ASCII)
@@ -30,10 +31,16 @@ TRANSFER_INTERRUPTED = {16, 18, 23, 26, 28, 52, 55, 56, 92}
 TEMPORARY_HTTP_ERRORS = {408, 500, 502, 503, 504, 520, 521, 522, 523, 524}
 
 
+def public_cache(key):
+    return BROWSER_CACHE if key.endswith((".js", ".css", ".json")) else PUBLIC_CACHE
+
+
 def verify_public_metadata(key, mime, cache):
+    # Existing immutable browser files retain their original no-transform
+    # directive. Only new browser uploads opt in to edge compression.
+    flags = {v.strip().lower() for v in cache.split(b",")}
     if (mime.strip().lower() != STATIC_MIME[key.rsplit(".", 1)[1]].encode()
-            or {v.strip().lower() for v in cache.split(b",")}
-            != {v.strip() for v in PUBLIC_CACHE.encode().split(b",")}):
+            or not any(flags == set(policy.encode().split(b", ")) for policy in (PUBLIC_CACHE, public_cache(key)))):
         raise BundleError("R2 returned different MIME or cache metadata for a public asset.")
 
 
@@ -176,7 +183,7 @@ class Store:
     def create(self, key, body, mime):
         # The provider checks the payload SHA and the precondition. A retry of
         # an acknowledged write may return 412. The caller verifies either case.
-        cache = PUBLIC_CACHE if self.bucket == PUBLIC else "private, no-store"
+        cache = public_cache(key) if self.bucket == PUBLIC else "private, no-store"
         self.request("PUT", key, body=body, limit=16384, statuses=(200, 412),
                      headers=["Content-Type: " + mime, "If-None-Match: *",
                               "Cache-Control: " + cache])

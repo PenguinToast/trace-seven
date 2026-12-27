@@ -191,9 +191,13 @@ test('Mutable files revalidate, while catalog image hashes cache across games', 
 test('Current bundles cache under the exact content hash and unknown versions return a cache miss', async t => {
   const get = await host(t)
   const shell = await (await get('/')).text()
-  for (const name of ['game.js', 'game.css']) {
-    const raw = await get('/' + name)
-    const bytes = Buffer.from(await raw.arrayBuffer())
+  for (const name of ['catalog.js', 'game.js', 'game.css']) {
+    const bytes = await readFile(new URL('../../public/' + name, import.meta.url))
+    if (name !== 'catalog.js') {
+      const raw = await get('/' + name)
+      assert.equal(raw.headers.get('cache-control'), 'no-cache')
+      assert.deepEqual(Buffer.from(await raw.arrayBuffer()), bytes)
+    }
     const digest = createHash('sha256').update(bytes).digest()
     const hash = digest.toString('hex')
     const extension = name.split('.')[1]
@@ -201,13 +205,19 @@ test('Current bundles cache under the exact content hash and unknown versions re
     const noncanonical = await get(current + '?v=other')
     assert.equal(noncanonical.status, 404)
     assert.equal(noncanonical.headers.get('cache-control'), 'no-store')
-    const tags = name === 'game.js' ? shell.match(/<script\b[^>]*>/gi) : shell.match(/<link\b[^>]*>/gi)
+    const script = extension === 'js'
+    const tags = script ? shell.match(/<script\b[^>]*>/gi) : shell.match(/<link\b[^>]*>/gi)
     const links = (tags ?? []).map(tag => Object.fromEntries(
       [...tag.matchAll(/\s([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]),
-    )).filter(attrs => name === 'game.js' ? attrs.src : attrs.rel?.split(/\s+/).includes('stylesheet'))
-    assert.deepEqual(links.map(attrs => [name === 'game.js' ? attrs.src : attrs.href, attrs.integrity]),
-      [[current, 'sha256-' + digest.toString('base64')]])
-    assert.equal(raw.headers.get('cache-control'), 'no-cache')
+    )).filter(attrs => script ? attrs.src : attrs.rel?.split(/\s+/).includes('stylesheet'))
+    assert.equal(links.length, script ? 2 : 1)
+    const attrs = links[name === 'game.js' ? 1 : 0]
+    assert.equal(script ? attrs.src : attrs.href, current)
+    assert.equal(attrs.integrity, 'sha256-' + digest.toString('base64'))
+    if (script) {
+      assert.equal(attrs.type, 'module')
+      assert(!Object.hasOwn(attrs, 'async'))
+    }
     const fresh = await get(current, { headers: { 'If-None-Match': '"old-build"' } })
     assert.equal(fresh.status, 200)
     assert.deepEqual(Buffer.from(await fresh.arrayBuffer()), bytes)
@@ -231,10 +241,12 @@ test('Current bundles cache under the exact content hash and unknown versions re
 
 test('Lazy packs stay available at the game origin and cannot mix releases or languages', async t => {
   const get = await host(t, true)
+  const shell = await (await get('/')).text()
   for (const key of ['locale-zh-Hant', 'art-zh-Hant', 'historical-en', 'rules-en', 'rulings-zh-Hant']) {
     const bytes = await readFile(new URL('../../public/packs/' + key + '.json', import.meta.url))
     const hash = createHash('sha256').update(bytes).digest('hex')
     const path = '/packs/' + key + '/' + hash + '.json'
+    assert.ok(shell.includes('name="pack-' + key + '" content="' + hash + '"'))
     const current = await get(path)
     assert.equal(current.status, 200)
     assert.equal(current.headers.get('content-type'), 'application/json')
@@ -248,10 +260,27 @@ test('Lazy packs stay available at the game origin and cannot mix releases or la
   }
 })
 
+test('Release translations follow the live manifest without invalidating either shell', async t => {
+  const get = await host(t)
+  const { notes } = await (await get('/manifest.json')).json()
+  assert.equal(Object.keys(notes).length, 12)
+  const shells = await Promise.all(['/', '/skirmish'].map(async path => (await get(path)).text()))
+  for (const [locale, hash] of Object.entries(notes)) {
+    const files = await readFile(new URL('../../public/packs/notes-' + locale + '.json', import.meta.url))
+    assert.equal(createHash('sha256').update(files).digest('hex'), hash)
+    const path = '/static/' + hash + '.json'
+    const response = await get(path)
+    assert.match(response.headers.get('cache-control')!, /immutable/)
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), files)
+    assert(shells.every(html => !html.includes(String(hash))))
+    assert.equal((await get(path + '?other')).status, 404)
+  }
+})
+
 test('Optional scripts match the shell, reuse the pinned game and only retry the same verified bytes', async t => {
   const get = await host(t, true)
   const shell = await (await get('/match/example')).text()
-  const game = shell.match(/src="(\/static\/[a-f0-9]{64}\.js)"/)![1]
+  const game = [...shell.matchAll(/src="(\/static\/[a-f0-9]{64}\.js)"/g)][1][1]
   const refs = [...shell.matchAll(/name="module-(\w+)" content="([a-f0-9]{64})"/g)]
   assert.deepEqual(refs.map(m => m[1]).sort(), ['ai', 'importReplay', 'pages'])
   for (const [, name, hash] of refs) {

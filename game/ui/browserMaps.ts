@@ -21,7 +21,7 @@ type Edit = { line: number; column: number; before: number; after: number }
 export class BrowserMaps {
   private first = new Map<string, ReturnType<typeof lookup>>()
   private edits = new Map<string, Edit[]>()
-  private scripts = new Map<string, { code: string; locate: ReturnType<typeof lookup> }>()
+  private scripts = new Map<string, { code: string; locate: ReturnType<typeof lookup>; direct: boolean }>()
 
   chunks(files: OutputFile[]) {
     for (const file of files) if (file.path.endsWith('.js.map'))
@@ -43,10 +43,10 @@ export class BrowserMaps {
     this.edits.set(name, edits)
   }
 
-  linked(files: OutputFile[]) {
+  linked(files: OutputFile[], direct = false) {
     const code = files.find(f => f.path.endsWith('.js'))!.text
     const hash = createHash('sha256').update(code).digest('hex')
-    this.scripts.set(hash, { code, locate: lookup(files.find(f => f.path.endsWith('.js.map'))!) })
+    this.scripts.set(hash, { code, locate: lookup(files.find(f => f.path.endsWith('.js.map'))!), direct })
     return code
   }
 
@@ -56,11 +56,12 @@ export class BrowserMaps {
     const matches = [...this.scripts.keys()].filter(hash => hash.startsWith(prefix))
     if (!/^[a-f0-9]{12,64}$/.test(prefix) || matches.length !== 1)
       throw Error('Expected one matching script. Check the release and module hash.')
-    const { code, locate } = this.scripts.get(matches[0])!
+    const { code, locate, direct } = this.scripts.get(matches[0])!
     const row = code.split('\n')[line - 1]
     if (!row || !Number.isInteger(column) || column < 1 || column > row.length)
       throw Error('Frame outside the generated script')
     const pos = locate(line - 1, column - 1)
+    if (direct) return `${pos.originalSource}:${pos.originalLine + 1}:${pos.originalColumn + 1}`
     const chunk = pos.originalSource.replace(/^chunks:/, '')
     if (chunk === 'loader.ts') return `ui/loadModule.ts:${pos.originalLine + 1}:${pos.originalColumn + 1}`
     const original = this.first.get(chunk)

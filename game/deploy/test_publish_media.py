@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from browser_files import LAZY_LIMITS
+from browser_files import LAZY_LIMITS, NOTES, PACK_LIMITS
 from bundle_image import Bundle, BundleError, manifest_proof
 from check_media_layers import check as check_layers
 from checkout_media import git
@@ -247,7 +247,7 @@ class MediaTest(unittest.TestCase):
         store.gets.clear()
         store.puts.clear()
         lazy = []
-        for name in LAZY_LIMITS:
+        for name in ("catalog.js", *PACK_LIMITS):
             body = json.dumps(name).encode()
             lazy.append(Bundle(name, hashlib.sha256(body).hexdigest(), body))
         candidate = "sha256:" + "2" * 64
@@ -347,6 +347,31 @@ class MediaTest(unittest.TestCase):
         self.public.files["static/" + key(self.face)] = b"broken"
         with self.assertRaisesRegex(BundleError, "differ"):
             self.phase("plan", 321, ready, [CANDIDATE], pending=pending, attempt=4)
+
+    def test_catalog_rollout_reuses_prior_manifests_without_reading_old_images(self):
+        self.bridge_fixture()
+        ready = {"run": 320, "commit": "a" * 40, "digest": "sha256:" + "a" * 64}
+        pending = {"run": 321, "commit": "b" * 40, "digest": "sha256:" + "b" * 64}
+        digests = [ready["digest"], pending["digest"], CANDIDATE]
+        # Both old releases used game.js for data pins. Keep identical
+        # browser files across the upgrade to isolate the 13 new flat URLs.
+        old = self.images[CANDIDATE]
+        raw, _, _, bodies = release_assets(self.handoff, ready["digest"], lambda _: old)
+        for prior in digests[:-1]:
+            self.controls.files[manifest_key(prior)] = raw
+        self.public.files = {"static/" + key: body for key, body in bodies.items()}
+        extra = [Bundle(name, hashlib.sha256(name.encode()).hexdigest(), name.encode())
+                 for name in ("catalog.js", *NOTES.values())]
+        self.images = {CANDIDATE: (self.proof, old[1] + extra)}
+        for phase in ("plan", "publish"):
+            self.assertEqual(self.phase(phase, 322, ready, digests, pending=pending), [CANDIDATE])
+        new = {"static/" + item.key for item in extra}
+        self.assertEqual({k for k in self.public.puts if k.endswith((".js", ".css", ".json"))}, new)
+        self.assertTrue(all(self.controls.files[manifest_key(d)] == raw for d in digests[:-1]))
+        self.public.heads.clear()
+        selected = {"run": 322, "commit": "c" * 40, "digest": CANDIDATE}
+        self.assertEqual(self.phase("plan", 322, ready, [CANDIDATE], pending=selected, attempt=2), [CANDIDATE])
+        self.assertCountEqual(self.public.heads, new)
 
     def test_provider_checksum_avoids_body_downloads_and_errors_stop_publication(self):
         store = Fake()
@@ -516,7 +541,7 @@ class MediaTest(unittest.TestCase):
                 self.assertNotIn("d"*64, str(args))
                 self.assertNotIn("p"*64, str(args))
                 self.assertTrue(args[-1].endswith("/trace7-public-assets/static/" + self.bundles[0].key))
-                self.assertIn("Cache-Control: public, max-age=31536000, immutable, no-transform", args)
+                self.assertIn("Cache-Control: public, max-age=31536000, immutable", args)
                 self.assertIn("If-None-Match: *", args)
                 self.assertIn("x-amz-content-sha256: " + self.bundles[0].digest, args)
                 self.assertIn("Content-Type: text/javascript; charset=utf-8", args)

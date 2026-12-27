@@ -206,7 +206,8 @@ pub(super) async fn greeting(db: Option<&mut Client>) -> io::Result<Value> {
     };
     Ok(json!({
         "hello": version, "heistEdition":trace7_heist::EDITION, "role":"player", "livePointers":true,
-        "release": {"live":live,"earlier":earlier,"started":started,"browser":manifest["browser"]}
+        "release": {"live":live,"earlier":earlier,"started":started,"browser":manifest["browser"],
+            "notes":manifest["notes"],"opening":manifest["opening"]}
     }))
 }
 

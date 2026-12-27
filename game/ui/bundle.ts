@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
-import { build, type BuildOptions, type Metafile } from 'esbuild-wasm'
+import { basename } from 'node:path'
+import { build, type BuildOptions, type Metafile, type Plugin } from 'esbuild-wasm'
 import { browserPrintings, englishHistoricalRules, namedMediaUrls, printingData } from '../browserPrintings.ts'
 import { localeData, localeRows } from './localeData.ts'
 import { linkModules } from './linkModules.ts'
@@ -42,6 +42,58 @@ function checkOpeningScript(meta: Metafile) {
     'and move shared helpers to a separate module. See COLD_LOAD.md.\n' + eager.join('\n'))
 }
 
+// Use the same public projections for the shipping catalog and standalone
+// walkthroughs. Neither may pull the executable card programs into the page.
+const registry = {
+  supported, cardHints, lockdowns, assetTriggers, advanceable, icePreview, hosting, turnStamps, turnActions, breakerRates,
+}
+const registryPlugin: Plugin = {
+  name: 'public-registry',
+  setup(b) {
+    b.onLoad({ filter: /[\\/]registry\.ts$/ }, () => ({
+      contents: Object.entries(registry).map(([key, value]) => 'export const ' + key + '=' +
+        (value instanceof Set ? 'new Set(' + JSON.stringify([...value]) + ')' : JSON.stringify(value))).join('\n'),
+    }))
+  },
+}
+
+// Both module tags start downloading during HTML parsing. They execute in
+// order, so even top-level catalog consumers get synchronous access. Stable
+// field names keep UI minification and chunk numbering out of catalog.js.
+const tables = [
+  'cards', 'historicalCards', 'rebootCards', 'formatHistory', 'rebootPools', 'legacyMessages',
+  'poolPrintings', 'cardArt', 'printedTitles', 'historicalRules', 'setIndex', 'worlds',
+]
+const catalogBindings: Plugin = {
+  name: 'opening-catalog',
+  setup(b) {
+    b.onLoad({ filter: /[\\/]data[\\/][^\\/]+\.json$/ }, ({ path }) => {
+      const key = basename(path, '.json')
+      if (tables.includes(key)) return { contents: 'export default globalThis.trace7Catalog.' + key, loader: 'js' }
+    })
+    b.onLoad({ filter: /[\\/]registry\.ts$/ }, () => ({
+      contents: 'export const {' + Object.keys(registry).join() + '} = globalThis.trace7Catalog.registry',
+    }))
+  },
+}
+
+async function bundleCatalog(plugins: Plugin[], maps?: BrowserMaps) {
+  const { outputFiles } = await build({
+    stdin: {
+      resolveDir: process.cwd(), sourcefile: 'catalog-entry.js',
+      contents: [
+        ...tables.map(key => 'import ' + key + ' from "./data/' + key + '.json"'),
+        'import * as registry from "./registry.ts"',
+        'globalThis.trace7Catalog = {' + tables.join() + ',registry}',
+      ].join('\n'),
+    },
+    outfile: 'catalog.js', bundle: true, write: false, format: 'esm', target: 'es2022',
+    minify: true, charset: 'utf8', plugins,
+    ...(maps && { sourcemap: 'external', sourcesContent: false }),
+  })
+  return maps ? maps.linked(outputFiles, true) : outputFiles[0].text
+}
+
 // CSS Module names belong to one build. Each entry point must use its
 // own matching script and stylesheet, including the board walkthroughs.
 export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOptions, 'entryPoints' | 'stdin' | 'format'>,
@@ -55,17 +107,17 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
   }
 
   const packs = new Map<string, string>()
-  const hashes: Record<string, string> = {}
   if (split) {
     for (const [key, value] of Object.entries({
       ...printingData(entries), ...await localeData(rulings), 'rules-en': englishHistoricalRules(), 'rulings-en': rulings,
     })) {
       const body = JSON.stringify(value)
       packs.set(key, body)
-      hashes[key] = createHash('sha256').update(body).digest('hex')
     }
   }
 
+  const projections = [browserPrintings(entries, split), registryPlugin, ...(split ? [localeRows()] : [])]
+  const catalog = split ? await bundleCatalog(projections, maps) : undefined
   const { outputFiles, metafile } = await build({
     bundle: true,
     external: ['*.jpg', '*.webp', '*.ttf', '*.svg'],
@@ -83,33 +135,10 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
     define: {
       'process.env.NODE_ENV': '"production"',
       CARD_EMPHASIS: JSON.stringify(printedEmphasis(cards, printings)),
-      ...(split && { BROWSER_PACKS: JSON.stringify(hashes) }),
+      ...(split && { BROWSER_PACKS: 'true' }),
       MEDIA_URLS: JSON.stringify(named),
     },
-    plugins: [
-      browserPrintings(entries, split),
-      hintData(),
-      ...(split ? [localeRows()] : []),
-      {
-        name: 'catalog',
-        setup(b) {
-          b.onLoad({ filter: /[\\/]registry\.ts$/ }, () => ({
-            contents: [
-              'export const supported=new Set(' + JSON.stringify([...supported]) + ')',
-              'export const cardHints=' + JSON.stringify(cardHints),
-              'export const lockdowns=' + JSON.stringify(lockdowns),
-              'export const assetTriggers=' + JSON.stringify(assetTriggers),
-              'export const advanceable=new Set(' + JSON.stringify([...advanceable]) + ')',
-              'export const icePreview=' + JSON.stringify(icePreview),
-              'export const hosting=' + JSON.stringify(hosting),
-              'export const turnStamps=' + JSON.stringify(turnStamps),
-              'export const turnActions=' + JSON.stringify(turnActions),
-              'export const breakerRates=' + JSON.stringify(breakerRates),
-            ].join('\n'),
-          }))
-        },
-      },
-    ],
+    plugins: [...(split ? [catalogBindings] : []), ...projections, hintData()],
   })
   const js = outputFiles.find(file => file.path.endsWith('.js'))
   const cssFile = outputFiles.find(file => file.path.endsWith(split ? 'main.css' : 'game.css'))
@@ -117,5 +146,5 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
   const css = styleUrls(cssFile.text, namedMedia)
   if (split) checkOpeningScript(metafile!)
   const scripts = split ? await linkModules(outputFiles, metafile!, maps) : { js: js.text, modules: new Map<string, string>() }
-  return { ...scripts, css, namedMedia, packs }
+  return { ...scripts, catalog, css, namedMedia, packs }
 }

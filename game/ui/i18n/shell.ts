@@ -3,6 +3,26 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const shell = messages({
+  'Faster game updates': [
+    'Actualitzacions del joc més ràpides', 'Schnellere Spielupdates', 'Actualizaciones del juego más rápidas',
+    'Mises à jour du jeu plus rapides', 'Aggiornamenti del gioco più rapidi', 'ゲーム更新の高速化',
+    '더 빨라진 게임 업데이트', 'Szybsze aktualizacje gry', 'Atualizações do jogo mais rápidas',
+    'Более быстрые обновления игры', '游戏更新更快', '遊戲更新更快',
+  ],
+  'Game updates reuse more of what you’ve already downloaded. New release notes alone no longer prompt you to refresh.': [
+    'Les actualitzacions del joc aprofiten més fitxers que ja has baixat. Si només canvien les notes de la versió, ja no se’t demana que actualitzis la pàgina.',
+    'Spielupdates verwenden mehr der bereits heruntergeladenen Dateien. Wenn sich nur die Versionshinweise ändern, wirst du nicht mehr zum Neuladen aufgefordert.',
+    'Las actualizaciones del juego aprovechan más archivos que ya has descargado. Si solo cambian las notas de la versión, ya no se te pide que recargues la página.',
+    'Les mises à jour du jeu réutilisent davantage de fichiers déjà téléchargés. Si seules les notes de version changent, le jeu ne vous demande plus de recharger la page.',
+    'Gli aggiornamenti del gioco riutilizzano più file già scaricati. Se cambiano solo le note di rilascio, il gioco non ti chiede più di ricaricare la pagina.',
+    'ゲームの更新時に、ダウンロード済みのファイルをより多く再利用します。更新情報だけが変わった場合は、再読み込みを促す表示が出なくなりました。',
+    '게임 업데이트 시 이미 다운로드한 파일을 더 많이 재사용합니다. 업데이트 내역만 바뀐 경우에는 새로고침을 요청하지 않습니다.',
+    'Przy aktualizacji gry wykorzystywanych jest więcej wcześniej pobranych plików. Jeśli zmienił się tylko opis aktualizacji, gra nie prosi już o odświeżenie strony.',
+    'As atualizações do jogo reaproveitam mais arquivos já baixados. Se apenas as notas da versão mudarem, o jogo não pedirá mais que você recarregue a página.',
+    'При обновлении игры используется больше уже загруженных файлов. Если изменилось только описание обновления, игра больше не предлагает перезагрузить страницу.',
+    '游戏更新时会复用更多已下载的文件。如果只有更新说明发生变化，游戏将不再提示你刷新页面。',
+    '遊戲更新時會沿用更多已下載的檔案。如果只有更新說明變動，遊戲就不會再提示你重新整理頁面。',
+  ],
   'When a remote disappears': [
     'Quan desapareix un servidor remot',
     'Wenn ein ausgelagertes System verschwindet',

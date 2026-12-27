@@ -14,9 +14,9 @@ import tarfile
 import time
 from xml.etree.ElementTree import ParseError
 
-from bundle_image import BundleError, DIGEST, manifest_proof, read_static_files
+from bundle_image import BundleError, DIGEST, ORIGIN_DIGEST, manifest_proof, read_static_files
 from checkout_media import check_revision, git
-from media_handoff import (BROWSER_LIMITS, STATIC_MIME, bounded_file, checkout_path, fingerprint, generated_bodies,
+from media_handoff import (LEGACY_LIMITS, STATIC_MIME, bounded_file, checkout_path, fingerprint, generated_bodies,
                            manifest, read_handoff, verify, verify_source)
 from media_limits import MAX_ASSETS, MAX_MANIFEST, MAX_PUBLIC_OBJECTS
 from media_store import PRIVATE, PUBLIC, Store
@@ -29,7 +29,7 @@ from source_assets import read_lock, sync
 # Last release that served lazy browser files only from the game pods.
 ORIGIN_RELEASE = {
     "run": 296, "commit": "22d813468d1d8adcc4f241b72c1f9fe6a3908422",
-    "digest": "sha256:8aa7bff15e44488e0b45fa8af477a5cfb2aa4571137cea4d8deab69340ae49e4",
+    "digest": ORIGIN_DIGEST,
 }
 
 
@@ -94,7 +94,7 @@ def encode_manifest(entries):
 def previous_files(raw, read):
     manifest(raw, bundles=True)
     proof, files = read(ORIGIN_RELEASE["digest"])
-    if {b.name for b in files} != BROWSER_LIMITS.keys() or len(files) != len(BROWSER_LIMITS):
+    if {b.name for b in files} != LEGACY_LIMITS.keys() or len(files) != len(LEGACY_LIMITS):
         raise BundleError("Incomplete browser files in the outgoing image.")
     # The original combined manifest added only these two entries to the
     # sorted compact JSON from stage-media.mjs. Restore its exact trailing LF.

@@ -318,22 +318,29 @@ fn verify(path: &str, content: &[u8], hash: &str) {
 
 #[tokio::test]
 #[ignore = "requires built browser and checkout media"]
-async fn the_app_shell_binds_one_integrity_checked_bundle_per_type_without_cache_aliases() {
+async fn the_app_shell_binds_the_catalog_before_the_game_and_pins_each_file() {
     let store = assets();
     let body = text(read(&store, "/").await).await;
     let scripts = Regex::new(r#"<script[^>]* src="([^"]+)"[^>]*>"#).unwrap();
     let sheets = Regex::new(r#"<link[^>]* rel="stylesheet"[^>]* href="([^"]+)"[^>]*>"#).unwrap();
-    for (ext, tags) in [("js", scripts), ("css", sheets)] {
-        let r = read(&store, &format!("/game.{ext}")).await;
-        assert_eq!(header(&r, "cache-control"), "no-cache");
-        let content = bytes(r).await;
+    for (name, ext, tags, index) in [
+        ("catalog", "js", &scripts, 0),
+        ("game", "js", &scripts, 1),
+        ("game", "css", &sheets, 0),
+    ] {
+        let content = fs::read(root().join(format!("public/{name}.{ext}"))).unwrap();
+        if name == "game" {
+            let r = read(&store, &format!("/game.{ext}")).await;
+            assert_eq!(header(&r, "cache-control"), "no-cache");
+            assert_eq!(bytes(r).await, content);
+        }
         let hash = digest(&content);
         let addr = format!("/static/{hash}.{ext}");
         miss(&store, &format!("{addr}?v=other")).await;
         let links = tags.captures_iter(&body).collect::<Vec<_>>();
-        assert_eq!(links.len(), 1);
-        assert_eq!(&links[0][1], addr.as_str());
-        assert!(links[0][0].contains(&format!(
+        assert_eq!(links.len(), if ext == "js" { 2 } else { 1 });
+        assert_eq!(&links[index][1], addr.as_str());
+        assert!(links[index][0].contains(&format!(
             "integrity=\"sha256-{}\"",
             STANDARD.encode(Sha256::digest(&content))
         )));
@@ -364,6 +371,13 @@ async fn the_app_shell_binds_one_integrity_checked_bundle_per_type_without_cache
 #[ignore = "requires built browser and checkout media"]
 async fn a_pinned_pack_cannot_be_reused_for_another_locale_or_release() {
     let store = assets();
+    let notes = fs::read(root().join("public/packs/notes-zh-Hant.json")).unwrap();
+    let url = format!("/static/{}.json", digest(&notes));
+    let response = read(&store, &url).await;
+    assert_eq!(header(&response, "cache-control"), IMMUTABLE);
+    assert_eq!(bytes(response).await, notes);
+    miss(&store, &format!("{url}?v=old")).await;
+    miss(&store, &format!("/static/{}.json", "0".repeat(64))).await;
     for key in [
         "locale-zh-Hant",
         "art-zh-Hant",
@@ -396,7 +410,8 @@ async fn optional_modules_reference_the_released_game_and_allow_an_identical_ret
     let shell = text(read(&store, "/match/example").await).await;
     let game = Regex::new(r#"src="(/static/[a-f0-9]{64}\.js)""#)
         .unwrap()
-        .captures(&shell)
+        .captures_iter(&shell)
+        .nth(1)
         .unwrap()[1]
         .to_owned();
     let pattern = Regex::new(r#"name="module-(\w+)" content="([a-f0-9]{64})""#).unwrap();

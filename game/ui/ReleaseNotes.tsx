@@ -1,8 +1,11 @@
 import { catalogKey } from './i18n/messages.ts'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Release, ReleaseInfo, ReleaseNotes } from '../protocol.ts'
+import { fetchPack } from '../browserData.ts'
 import { errorMessage, ReplayReadError } from '../engine/messageError.ts'
 import { useLanguage } from './i18n/language.tsx'
+import type { Catalog } from './i18n/translator.ts'
+import { prefetchUpdate } from './prefetchUpdate.ts'
 import { Icon, Modal } from './shared.tsx'
 import { local, tab } from './storage.ts'
 import type { Route } from './routeUrl.ts'
@@ -29,6 +32,9 @@ export function BrowserUpdates({ info, online, route, children }: { info?: Relea
   const [dismissed, setDismissed] = useState(() => tab.get(dismissedKey))
   const [failed, setFailed] = useState<{ build: string; route: Route }>()
   const update = info && browserUpdate(info, online)
+  useEffect(() => {
+    if (update && update !== dismissed && info?.opening) return prefetchUpdate(info.opening)
+  }, [update, dismissed, info?.opening])
   // A replay request can finish after reconnecting to a new build.
   const latest = useRef(update)
   useLayoutEffect(() => {
@@ -102,12 +108,19 @@ function BuildTime({ at }: { at: number }) {
   </time>
 }
 
+const NoteTranslations = createContext<Catalog | undefined>(undefined)
+
 function Highlights({ notes }: { notes: ReleaseNotes }) {
   const { t } = useLanguage()
+  const translations = useContext(NoteTranslations)
+  // Combined releases use the shared Highlights label. An older server
+  // or a failed download can still show every original title and bullet.
+  const text = (key: string) => translations && Object.hasOwn(translations, key) && typeof translations[key] === 'string'
+    ? translations[key] : t(catalogKey(key))
   if (!notes.changes.length) return <p>{t('No new release notes for this build.')}</p>
   return <>
-    <h3>{t(catalogKey(notes.title))}</h3>
-    <ul>{notes.changes.map((change, index) => <li key={index}>{t(catalogKey(change))}</li>)}</ul>
+    <h3>{text(notes.title)}</h3>
+    <ul>{notes.changes.map((change, index) => <li key={index}>{text(change)}</li>)}</ul>
   </>
 }
 
@@ -136,7 +149,20 @@ function ReleaseHistory({ builds }: { builds: Release[] }) {
 }
 
 function Notes({ info, featured, offline, refresh }: { info: ReleaseInfo; featured?: Release; offline: boolean; refresh: boolean }) {
-  const { t, phrase } = useLanguage()
+  const { t, phrase, locale } = useLanguage()
+  // Notes follow the connected server, independently of the game's
+  // pinned language. Never apply a late result to a new build or locale.
+  const hash = featured && locale !== 'en' ? info.notes?.[locale] : undefined
+  const [loaded, setLoaded] = useState<{ hash: string; catalog: Catalog }>()
+  useEffect(() => {
+    if (!hash) return
+    let current = true
+    fetchPack<Catalog>('/static/' + hash + '.json', hash).then(
+      catalog => { if (current) setLoaded({ hash, catalog }) },
+      () => { /* Keep the original text. Reopening retries the download. */ },
+    )
+    return () => { current = false }
+  }, [hash])
   const { live } = info
   const earlier = info.earlier.filter(build => build !== featured)
   return <article className="releaseNotes">
@@ -156,9 +182,11 @@ function Notes({ info, featured, offline, refresh }: { info: ReleaseInfo; featur
       <p>{t('This tab and the server are running different game files. Refresh when you’re ready.')}</p>
       <button className="primary" onClick={() => location.reload()}>{t('Refresh game')}</button>
     </div>}
-    <Highlights notes={live.notes} />
-    {featured && featured !== live && <EarlierBuild build={featured} />}
-    {earlier.length > 0 && <ReleaseHistory builds={earlier} />}
+    <NoteTranslations.Provider value={loaded?.hash === hash ? loaded?.catalog : undefined}>
+      <Highlights notes={live.notes} />
+      {featured && featured !== live && <EarlierBuild build={featured} />}
+      {earlier.length > 0 && <ReleaseHistory builds={earlier} />}
+    </NoteTranslations.Provider>
   </article>
 }
 

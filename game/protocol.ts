@@ -38,7 +38,14 @@ export const difficulty = ['Apprentice', 'Operator', 'Architect', 'Adaptive'] as
 export const skillLabels = ['Easy', 'Medium', 'Hard'] as const
 export type ReleaseNotes = { title: string; changes: string[] }
 export type Release = { number: number; commit: string; notes: ReleaseNotes; firstLive?: number }
-export type ReleaseInfo = { live: Release; earlier: Release[]; started: number; browser?: string }
+export type ReleaseInfo = {
+  live: Release
+  earlier: Release[]
+  started: number
+  browser?: string
+  notes?: Record<string, string>
+  opening?: { script: string; catalog: string; style: string }
+}
 export const maxReplayBytes = 32 * 1024 * 1024
 // Public cosmetics are chosen once per seat, never per hidden card.
 export const cardBacks = ['Classic', 'Trace', 'Orbit', 'Koi', 'Skyhook', 'Vault', 'Headquarters', 'Laboratory'] as const

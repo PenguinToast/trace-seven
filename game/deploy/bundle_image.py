@@ -1,6 +1,5 @@
 """Read the media manifest digest and browser files from a tested release image."""
 
-import base64
 from dataclasses import dataclass
 import hashlib
 import json
@@ -10,15 +9,18 @@ import subprocess
 import tarfile
 import tempfile
 
-from browser_files import LAZY_LIMITS, MODULES, PACKS
-from check_public_assets import BUNDLE_LIMITS, Shell
+from browser_files import LAZY_LIMITS, MODULES, PACK_LIMITS, PACKS
+from check_public_assets import BUNDLE_LIMITS, LEGACY_BUNDLES, note_pins, shell_references
+from media_limits import MAX_MANIFEST
 
 GHCR = "ghcr.io/penguintoast/netrunner"
 GAME = "/srv/netrunner/game"
-FILES = {"index.html": 256 * 1024, **BUNDLE_LIMITS}
+ORIGIN_DIGEST = "sha256:8aa7bff15e44488e0b45fa8af477a5cfb2aa4571137cea4d8deab69340ae49e4"
+LEGACY_FILES = {"index.html": 256 * 1024, **LEGACY_BUNDLES}
+FILES = {"index.html": 256 * 1024, "pages/game.html": 256 * 1024, "manifest.json": MAX_MANIFEST, **BUNDLE_LIMITS}
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 MANIFEST_PROOF = "media-manifest.sha256"
-PUBLIC_FILES = {**FILES, **LAZY_LIMITS}
+PUBLIC_FILES = {**FILES, **PACK_LIMITS}
 
 
 class BundleError(ValueError):
@@ -36,74 +38,53 @@ class Bundle:
         return self.digest + "." + self.name.rsplit(".", 1)[1]
 
 
-class ImageShell(Shell):
-    def __init__(self):
-        super().__init__()
-        self.modules = {}
-
-    def handle_starttag(self, tag, attrs):
-        super().handle_starttag(tag, attrs)
-        if tag != "meta" or not any(k == "name" and (v or "").startswith("module-") for k, v in attrs):
-            return
-        fields = dict(attrs)
-        name = (fields["name"] or "").removeprefix("module-")
-        if len(fields) != len(attrs) or name not in MODULES or name in self.modules:
-            raise BundleError("Duplicate or unknown optional script in image HTML.")
-        self.modules[name] = fields.get("content")
-
-
-def verify_lazy(files, modules, game_digest):
-    bundles = []
-    for name in LAZY_LIMITS:
-        body = files[name]
-        bundles.append(Bundle(name, hashlib.sha256(body).hexdigest(), body))
-    pins = {b.name: b.digest for b in bundles}
-    if modules != {name: pins[f"packs/{name}.js"] for name in MODULES}:
-        raise BundleError("Optional script bytes differ from the image HTML pins.")
-    # The linker shares bindings with this exact main script. A stale module
-    # must not load a second copy of the game even if its own SRI is correct.
-    main = f"/static/{game_digest}.js".encode("ascii")
-    for name in MODULES:
-        imports = re.findall(rb'\bfrom\s*"(/static/[^"]+\.js)"', files[f"packs/{name}.js"])
-        if set(imports) != {main}:
-            raise BundleError("Optional script does not import the pinned game.")
-
-    # ui/bundle.ts embeds BROWSER_PACKS as one compact JSON object. Require
-    # each key exactly once, even when two language packs have identical bytes.
+def legacy_pack_pins(js):
+    # Only the pinned transition image (release 296) embeds packs in game.js.
     pin = rb'"[a-zA-Z-]{5,24}":"[0-9a-f]{64}"'
     table = rb'\{' + b','.join([pin] * len(PACKS)) + rb'\}'
-    matches = re.findall(table, files["game.js"])
-    if len(matches) != 1 or json.loads(matches[0]) != {key: pins[f"packs/{key}.json"] for key in PACKS}:
+    matches = re.findall(table, js)
+    pins = json.loads(matches[0]) if len(matches) == 1 else {}
+    if pins.keys() != set(PACKS):
         raise BundleError("Browser data files differ from the pinned game catalog.")
-    return bundles
+    return {f"packs/{key}.json": digest for key, digest in pins.items()}
 
 
-def verify_files(files, *, lazy=False):
-    limits = PUBLIC_FILES if lazy else FILES
+def verify_files(files, *, lazy=False, legacy=False):
+    if not lazy:
+        limits, bundles, packs = LEGACY_FILES, LEGACY_BUNDLES, {}
+    elif legacy:
+        limits, bundles, packs = {**LEGACY_FILES, **LAZY_LIMITS}, LEGACY_BUNDLES, LAZY_LIMITS
+    else:
+        limits, bundles, packs = PUBLIC_FILES, BUNDLE_LIMITS, PACK_LIMITS
     if files.keys() != limits.keys():
         raise BundleError("Unexpected or missing browser files in release image.")
     for name, limit in limits.items():
         if not 0 < len(files[name]) <= limit:
             raise BundleError(f"Missing or oversized image file {name}.")
-    shell = ImageShell()
-    shell.feed(files["index.html"].decode("utf-8"))
-    shell.close()
-    result = []
-    for name, references in (("game.js", shell.scripts), ("game.css", shell.styles)):
-        body = files[name]
-        digest = hashlib.sha256(body).hexdigest()
-        key = digest + "." + name.rsplit(".", 1)[1]
-        if len(references) != 1 or references[0][0] != "/static/" + key:
-            raise BundleError(f"Image HTML must reference {name} once with its exact SHA-256.")
-        if references[0][1] != "sha256-" + base64.b64encode(bytes.fromhex(digest)).decode("ascii"):
-            raise BundleError(f"Image HTML integrity for {name} differs from its bytes.")
-        result.append(Bundle(name, digest, body))
+    try:
+        opening, pins = shell_references(files["index.html"])
+        if lazy and not legacy:
+            if "catalog.js" not in opening or shell_references(files["pages/game.html"]) != (opening, pins):
+                raise ValueError("Inconsistent browser pins")
+            pins.update(note_pins(files["manifest.json"], opening))
+        elif lazy:
+            pins.update(legacy_pack_pins(files["game.js"]))
+    except ValueError as error:
+        raise BundleError("Invalid image HTML or browser manifest pins.") from error
+    result = [Bundle(name, hashlib.sha256(files[name]).hexdigest(), files[name]) for name in (*bundles, *packs)]
+    if {**opening, **pins} != {b.name: b.digest for b in result}:
+        raise BundleError("Browser files differ from the image pins.")
     if lazy:
-        result.extend(verify_lazy(files, shell.modules, result[0].digest))
+        # Every optional module must import the exact game already in the tab.
+        main = f"/static/{opening['game.js']}.js".encode("ascii")
+        for name in MODULES:
+            imports = re.findall(rb'\bfrom\s*"(/static/[^"]+\.js)"', files[f"packs/{name}.js"])
+            if set(imports) != {main}:
+                raise BundleError("Optional script does not import the pinned game.")
     return result
 
 
-def read_packs(archive):
+def read_packs(archive, limits=PACK_LIMITS):
     # docker cp sends an uncompressed tar with the source basename. Never
     # unpack paths or follow links from the image on the deployment runner.
     files = {}
@@ -112,17 +93,17 @@ def read_packs(archive):
             name = member.name
             if name == "packs" and member.isdir():
                 continue
-            if (name not in LAZY_LIMITS or name in files or member.type != tarfile.REGTYPE
-                    or member.sparse is not None or not 0 < member.size <= LAZY_LIMITS[name]):
+            if (name not in limits or name in files or member.type != tarfile.REGTYPE
+                    or member.sparse is not None or not 0 < member.size <= limits[name]):
                 raise BundleError("Unexpected file in the image browser packs.")
             with tar.extractfile(member) as body:
                 files[name] = body.read()
-    if files.keys() != LAZY_LIMITS.keys():
+    if files.keys() != limits.keys():
         raise BundleError("Missing image browser packs.")
     return files
 
 
-def read_image_files(digest, directory, limits, *, include_packs=False):
+def read_image_files(digest, directory, limits, packs):
     # Let Docker resolve the pinned runtime image and interpret all its layers.
     # During an upgrade, the outgoing and candidate pulls reuse common layers.
     if not DIGEST.fullmatch(digest):
@@ -146,15 +127,14 @@ def read_image_files(digest, directory, limits, *, include_packs=False):
                 if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= limit:
                     raise BundleError(f"Invalid image file {name}.")
                 files[name] = path.read_bytes()
-        if include_packs:
-            # Copy the directory once. Leave room for tar headers and padding
-            # in addition to the individual file bounds enforced by read_packs.
-            with tempfile.TemporaryFile() as archive:
-                docker("cp", f"{container}:{directory}/public/packs", "-", stdout=archive)
-                if archive.tell() > sum(LAZY_LIMITS.values()) + 1024**2:
-                    raise BundleError("Oversized image browser archive.")
-                archive.seek(0)
-                files.update({"public/" + k: v for k, v in read_packs(archive).items()})
+        # Copy the directory once. Leave room for tar headers and padding
+        # in addition to the individual file bounds enforced by read_packs.
+        with tempfile.TemporaryFile() as archive:
+            docker("cp", f"{container}:{directory}/public/packs", "-", stdout=archive)
+            if archive.tell() > sum(packs.values()) + 1024**2:
+                raise BundleError("Oversized image browser archive.")
+            archive.seek(0)
+            files.update({"public/" + k: v for k, v in read_packs(archive, packs).items()})
         return files
     finally:
         docker("rm", "-v", container)
@@ -165,6 +145,9 @@ def manifest_proof(raw):
 
 
 def read_static_files(digest):
-    limits = {MANIFEST_PROOF: 65, **{"public/" + name: limit for name, limit in FILES.items()}}
-    files = read_image_files(digest, GAME, limits, include_packs=True)
-    return files[MANIFEST_PROOF], verify_files({name: files["public/" + name] for name in PUBLIC_FILES}, lazy=True)
+    legacy = digest == ORIGIN_DIGEST
+    pages, packs = (LEGACY_FILES, LAZY_LIMITS) if legacy else (FILES, PACK_LIMITS)
+    limits = {MANIFEST_PROOF: 65, **{"public/" + name: limit for name, limit in pages.items()}}
+    files = read_image_files(digest, GAME, limits, packs)
+    browser = {name: files["public/" + name] for name in (*pages, *packs)}
+    return files[MANIFEST_PROOF], verify_files(browser, lazy=True, legacy=legacy)

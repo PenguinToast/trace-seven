@@ -215,7 +215,10 @@ for (let round = 1; round <= rounds; round++) {
       }))
       assert.equal((await session(id).watch(corp)).brief.revision, 1)
       assert.deepEqual(requests.sort(), sample.assets.map(([path]) => path).sort(), 'Incomplete download count')
-      assert.equal(requests.filter(p => p.endsWith('.js')).length, 1, 'Unexpected script')
+      const scripts = await page.evaluate(() => [...document.querySelectorAll('script[src^="/static/"]')]
+        .map(script => new URL(script.src).pathname))
+      assert.equal(scripts.length, 2, 'Expected the catalog and game entry')
+      assert.deepEqual(requests.filter(p => p.endsWith('.js')), scripts.sort(), 'Unexpected script')
       assert.equal(requests.filter(p => p.endsWith('.css')).length, 1, 'Unexpected stylesheet')
       if (process.env.ALLOW_ENGLISH_ART === '1') assert(otherPrints.every(p => prints.get(p).has('en')))
       else assert.deepEqual(otherPrints, [])

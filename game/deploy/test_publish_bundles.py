@@ -8,7 +8,7 @@ import tarfile
 import unittest
 from unittest.mock import patch
 
-from browser_files import LAZY_LIMITS, MODULES, PACKS
+from browser_files import MODULES, NOTES, PACK_LIMITS, PACKS
 from bundle_image import BundleError, GAME, GHCR, MANIFEST_PROOF, read_packs, read_static_files, verify_files
 from release_sources import release_digests
 from push_release import ApiError, IMAGE_REPOSITORY, INTENT
@@ -27,16 +27,30 @@ def files(js=b"console.log(1)\r\n", css=b"body{}\n"):
     return {"index.html": html.encode(), "game.js": js, "game.css": css}
 
 
-def browser_files(change_pins=lambda pins: pins, previous_main=None):
+def browser_files(change_pins=lambda pins: pins, previous_main=None, *, legacy=False):
     packs = {key: json.dumps([key]).encode() for key in PACKS}
     pins = json.dumps({key: hashlib.sha256(body).hexdigest() for key, body in packs.items()}, separators=(",", ":"))
-    image = files(f"const packs={change_pins(pins)};".encode())
+    image = files(f"const packs={change_pins(pins)};".encode() if legacy else b"game()")
     image.update({f"packs/{key}.json": body for key, body in packs.items()})
     main = previous_main or hashlib.sha256(image["game.js"]).hexdigest()
     for name in MODULES:
         module = f'import{{{name}}}from"/static/{main}.js";'.encode()
         image[f"packs/{name}.js"] = module
         image["index.html"] += f'<meta name="module-{name}" content="{hashlib.sha256(module).hexdigest()}">'.encode()
+    if not legacy:
+        image["catalog.js"] = b"catalog()"
+        opening = {key: hashlib.sha256(image[name]).hexdigest() for key, name in
+                   (("catalog", "catalog.js"), ("script", "game.js"), ("style", "game.css"))}
+        sri = base64.b64encode(bytes.fromhex(opening["catalog"])).decode()
+        html = f'<script type="module" src="/static/{opening["catalog"]}.js" integrity="sha256-{sri}"></script>'
+        html += image["index.html"].decode()
+        html += change_pins("".join(f'<meta name="pack-{key}" content="{pin}">' for key, pin in json.loads(pins).items()))
+        image["index.html"] = image["pages/game.html"] = html.encode()
+        notes = {}
+        for locale, name in NOTES.items():
+            image[name] = json.dumps([locale]).encode()
+            notes[locale] = hashlib.sha256(image[name]).hexdigest()
+        image["manifest.json"] = json.dumps({"notes": notes, "opening": opening}).encode()
     return image
 
 
@@ -45,7 +59,7 @@ def pack_archive(output, image, extra=None):
         root = tarfile.TarInfo("packs")
         root.type = tarfile.DIRTYPE
         archive.addfile(root)
-        for name in LAZY_LIMITS:
+        for name in PACK_LIMITS:
             if name in image:
                 member = tarfile.TarInfo(name)
                 member.size = len(image[name])
@@ -98,10 +112,11 @@ class BundleTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0)
         with patch("bundle_image.subprocess.run", side_effect=docker) as run:
             actual, bundles = read_static_files(A)
-            self.assertEqual(run.call_count, 7)
+            self.assertEqual(run.call_count, 10)
             self.assertEqual(actual, proof)
-            self.assertEqual(len(bundles), 68)
-            self.assertEqual({b.name: b.body for b in bundles}, {k: v for k, v in image.items() if k != "index.html"})
+            self.assertEqual(len(bundles), 81)
+            self.assertEqual({b.name: b.body for b in bundles},
+                             {k: v for k, v in image.items() if k not in ("index.html", "pages/game.html", "manifest.json")})
             self.assertTrue(all(b.digest == hashlib.sha256(b.body).hexdigest() for b in bundles))
             image.pop("packs/pages.js")
             with self.assertRaises(BundleError):
@@ -115,15 +130,43 @@ class BundleTests(unittest.TestCase):
             {"packs/locale-ca.json": good["packs/locale-es.json"]},
             {"packs/ai.js": good["packs/pages.js"]},
             {"packs/extra.js": b"unexpected"},
-            {"packs/pages.js": b"x" * (LAZY_LIMITS["packs/pages.js"] + 1)},
+            {"packs/pages.js": b"x" * (PACK_LIMITS["packs/pages.js"] + 1)},
             {"index.html": html + html[html.rindex(b"<meta"):]},
             {"index.html": html.replace(b"module-pages", b"module-other")},
+            {"index.html": html + b'<meta name="notes-de" content="' + b"0" * 64 + b'">'},
+            {"pages/game.html": html.replace(b"module-pages", b"module-other")},
+            {"pages/game.html": html.replace(b"pack-art-de", b"unrelated")},
+            {"pages/game.html": html.replace(b' type="module"', b" async", 1)},
+            {"index.html": html.replace(b'integrity="sha256-', b'integrity="sha512-', 1)},
+            {"catalog.js": b"wrong"},
+            {"packs/notes-de.json": good["packs/notes-ca.json"]},
+            {"manifest.json": good["manifest.json"].replace(b'"de":', b'"de":"wrong", "de":')},
+            {"manifest.json": good["manifest.json"].replace(b'"de":', b'"en":')},
+            {"manifest.json": good["manifest.json"].replace(b'"catalog":', b'"unexpected":')},
             browser_files(lambda pins: pins.replace("locale-ca", "locale-es")),
-            browser_files(lambda pins: pins + ";const duplicate=" + pins),
+            browser_files(lambda pins: pins + pins),
             browser_files(previous_main="0" * 64),
         ):
             with self.assertRaises(BundleError):
                 verify_files({**good, **edited}, lazy=True)
+
+    def test_legacy_bridge_pins_are_valid_only_for_the_original_image_layout(self):
+        old = browser_files(legacy=True)
+        self.assertEqual(len(verify_files(old, lazy=True, legacy=True)), 68)
+        with self.assertRaises(BundleError):
+            verify_files(old, lazy=True)
+        for change in (lambda pins: pins.replace("locale-ca", "locale-es"), lambda pins: pins + ";" + pins):
+            with self.assertRaises(BundleError):
+                verify_files(browser_files(change, legacy=True), lazy=True, legacy=True)
+
+    def test_both_shells_must_load_the_catalog_before_the_game(self):
+        good = browser_files()
+        html = good["index.html"]
+        stop = html.index(b"</script>") + len(b"</script>")
+        for edited in (html[stop:] + html[:stop], html.replace(b"<script ", b"<script async ", 1),
+                       html[stop:], html + html[:stop], html.replace(b' type="module"', b"", 1)):
+            with self.assertRaises(BundleError):
+                verify_files({**good, "index.html": edited, "pages/game.html": edited}, lazy=True)
 
     def test_pack_copy_rejects_duplicates_links_and_paths_outside_the_allowlist(self):
         image = browser_files()

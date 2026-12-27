@@ -2551,5 +2551,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot now avoids spending clicks to break a subroutine if that would redirect the run or leave too few clicks to pass the next ice."
     ]
+  },
+  {
+    "id": "faster-game-updates",
+    "title": "Faster game updates",
+    "changes": [
+      "Game updates reuse more of what you’ve already downloaded. New release notes alone no longer prompt you to refresh."
+    ]
   }
 ]

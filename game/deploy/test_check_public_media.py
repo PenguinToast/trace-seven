@@ -8,6 +8,7 @@ from threading import Barrier
 from unittest.mock import patch
 
 import check_public_media as checker
+from browser_files import HTML_PINS, NOTES
 from bundle_image import BundleError, verify_files
 from media_handoff import manifest
 
@@ -31,7 +32,7 @@ class CDN:
         self.assets.append(dict(path="/"+name, size=len(body), sha256=sha))
         path = "/static/"+sha+"."+ext
         key = name.removeprefix("previous/")
-        if key in checker.LAZY_LIMITS:
+        if key in checker.PACK_LIMITS:
             mime = "text/javascript" if ext == "js" else "application/json"
         else:
             mime = next(iter(checker.MIME.get(key) or checker.TYPES[ext]))
@@ -52,6 +53,10 @@ class CDN:
         if path == "/":
             self.shell_reads += 1
             return res, self.html
+        if path == "/match/example":
+            return res, self.game
+        if path == "/manifest.json":
+            return res, self.manifest
         if path == "/trace-seven.webmanifest":
             return res, json.dumps({"icons": [{"src": self.paths[7]}]}).encode()
         if path not in self.objects:
@@ -161,9 +166,35 @@ class AdmissionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "integrity"):
             self.check()
 
+    def test_flat_catalog_and_note_urls_and_both_entry_points_belong_to_the_candidate(self):
+        cdn = self.cdn
+        catalog = cdn.add("catalog.js")
+        script = f'<script type="module" src="{catalog}" integrity="{cdn.integrity(-1)}"></script>'
+        files = {name: cdn.add(name) for name in checker.PACK_LIMITS}
+        pins = {a["path"][1:]: a["sha256"] for a in cdn.assets}
+        metas = "".join(f'<meta name="{tag}" content="{pins[name]}">' for tag, name in HTML_PINS.items())
+        cdn.html = (metas + script).encode() + cdn.html.replace(b"<script ", b'<script type="module" ')
+        cdn.game = cdn.html
+        opening = {"script": pins["game.js"], "catalog": pins["catalog.js"], "style": pins["game.css"]}
+        notes = {lang: pins[name] for lang, name in NOTES.items()}
+        cdn.manifest = json.dumps({"opening": opening, "notes": notes}).encode()
+        self.check(pre_cutover=True)
+        self.assertEqual(cdn.shell_reads, 0)
+        self.check()
+        for url in (catalog, *(files[name] for name in NOTES.values())):
+            with self.subTest(url=url), patch.dict(cdn.objects, {url: ("text/html", b"missing")}):
+                with self.assertRaisesRegex(ValueError, "differs from its SHA-256"):
+                    self.check(pre_cutover=True)
+        with patch.object(cdn, "game", cdn.html.replace(pins["packs/locale-ca.json"].encode(), b"0" * 64)):
+            with self.assertRaisesRegex(ValueError, "different browser files"):
+                self.check()
+        with patch.object(cdn, "manifest", cdn.manifest.replace(notes["de"].encode(), b"0" * 64)):
+            with self.assertRaisesRegex(ValueError, "pack pins differ"):
+                self.check()
+
     def test_promotion_requires_live_imports_for_both_the_outgoing_and_new_tabs(self):
         urls = {}
-        for prefix, files in (("", checker.LAZY_LIMITS), ("previous/", checker.BROWSER_LIMITS)):
+        for prefix, files in (("", checker.LAZY_LIMITS), ("previous/", checker.LEGACY_LIMITS)):
             for name in files:
                 flat = self.cdn.add(prefix + name)
                 if name in checker.LAZY_LIMITS:
@@ -252,7 +283,7 @@ class AdmissionTest(unittest.TestCase):
         baseline = self.cdn.html
         self.cdn.html = baseline + beacon
         self.check()
-        with self.assertRaisesRegex(BundleError, "Image HTML must reference game.js once"):
+        with self.assertRaisesRegex(BundleError, "Invalid image HTML"):
             verify_files({"index.html": self.cdn.html, "game.js": b"game.js", "game.css": b"game.css"})
         for extra in (beacon * 2, beacon.replace(origin, origin+b".example.org"), beacon.replace(path, b"/other.js"),
                       beacon.replace(path, path+b"?src=other"), beacon.replace(good_sri, b"sha512-malformed")):

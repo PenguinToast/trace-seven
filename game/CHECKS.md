@@ -128,6 +128,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Game updates · December 26, 2026
+
+[The reload walkthrough](tests/audit/updateReload.mjs) passed 45 Chromium and 35 WebKit profiles, including short landscape phones, all ordinary iPhone Duo sizes, both fold orientations, safe areas and mixed inputs. The emulated runs rotated through English and all 12 translations. They checked a notes-only reconnect without a refresh notice, opening What’s new and earlier highlights, fetching only the changed UI script in the background and refreshing from the notice or the dialog after dismissal. The walkthrough uses local account and socket fixtures. No physical devices were tested.
+
+An in-memory build without this release entry produced the same catalog, UI, stylesheet, three optional modules and 63 gameplay packs. Only the 12 release translations changed. See [the timed comparison](COLD_LOAD.md#reload-across-builds) for transfer sizes, time to Keep and board updates.
+
 ### Opponent update bar · December 26, 2026
 
 Checked all 45 Chromium and 35 WebKit profiles with both hands, including the ten ordinary Duo sizes, short landscape phones, display overrides and mixed input. All 160 runs passed. Used English with reduced motion and German with motion. Checked earlier actions, expanding the folded row, opening the log, the unread dot, dismissal by swipe, Close and Escape, interrupted gestures and a move arriving during a swipe. Where the inline log was readable, checked suppression before hiding it to exercise the bar. A missing hinge value had collapsed the bar in left-handed WebKit. Both engines now pass 40 additional German decision checks, including a 16-remote board.

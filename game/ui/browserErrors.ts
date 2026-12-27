@@ -34,9 +34,11 @@ const kinds = ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIE
 // modules have separate content hashes, independent of the server release.
 function gameScripts() {
   const scripts = new Map<string, string>()
-  const src = document.querySelector<HTMLScriptElement>('script[type=module][src^="/static/"]')?.getAttribute('src')
-  const main = src?.match(/^\/static\/([a-f\d]{64})\.js$/)
-  if (main) scripts.set(location.origin + src, main[1].slice(0, 12))
+  for (const tag of document.querySelectorAll<HTMLScriptElement>('script[type=module][src^="/static/"]')) {
+    const src = tag.getAttribute('src')
+    const pin = src?.match(/^\/static\/([a-f\d]{64})\.js$/)
+    if (pin) scripts.set(location.origin + src, pin[1].slice(0, 12))
+  }
   for (const tag of document.querySelectorAll<HTMLMetaElement>('meta[name^="module-"]')) {
     if (/^[a-f\d]{64}$/.test(tag.content))
       scripts.set(location.origin + '/modules/' + tag.name.slice(7) + '/' + tag.content + '.js', tag.content.slice(0, 12))

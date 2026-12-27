@@ -144,7 +144,7 @@ const manifest = {
 }
 if (cached) {
   if (JSON.stringify(index) !== await readFile('public/rulings.json', 'utf8') ||
-      JSON.stringify(manifest) !== JSON.stringify({ ...cached, browser: undefined }))
+      JSON.stringify(manifest) !== JSON.stringify({ ...cached, browser: undefined, opening: undefined, notes: undefined }))
     throw Error('The card catalog or rulings changed. Run npm run build.')
   console.log('Refreshing browser files for', version, 'using the ruling audit from', cached.version)
 } else {
@@ -162,16 +162,27 @@ if (cached) {
       ' missing',
   )
 }
-const { js, css, namedMedia, packs, modules } = await bundleBrowser(entries, { entryPoints: ['main.tsx'] }, index)
+const { js, catalog, css, namedMedia, packs, modules } = await bundleBrowser(entries, { entryPoints: ['main.tsx'] }, index)
+const digest = body => createHash('sha256').update(body).digest('hex')
+manifest.opening = { script: digest(js), catalog: digest(catalog), style: digest(css) }
+// Notes follow the release greeting. An older tab can show new highlights
+// without changing its gameplay dictionaries or asking the player to reload.
+manifest.notes = {}
 await mkdir('public/packs', { recursive: true })
-for (const [key, body] of packs) await writeFile('public/packs/' + key + '.json', body)
-let moduleTags = ''
+let pins = ''
+function pin(name, body) {
+  return renderToStaticMarkup(createElement('meta', { name, content: digest(body) }))
+}
+for (const [key, body] of packs) {
+  await writeFile('public/packs/' + key + '.json', body)
+  if (key.startsWith('notes-')) manifest.notes[key.slice(6)] = digest(body)
+  else pins += pin('pack-' + key, body)
+}
 for (const [key, body] of modules) {
   await writeFile('public/packs/' + key + '.js', body)
-  moduleTags += renderToStaticMarkup(createElement('meta', {
-    name: 'module-' + key, content: createHash('sha256').update(body).digest('hex'),
-  }))
+  pins += pin('module-' + key, body)
 }
+await writeFile('public/catalog.js', catalog)
 await writeFile('public/game.js', js)
 await writeFile('public/game.css', css)
 const html = (await readFile('index.html', 'utf8')).replace(/href="(\/[\w./-]+\.(?:ico|svg|png))"/g,
@@ -190,7 +201,7 @@ function script(bytes, path) {
   const src = path ? path + '?v=' + hash.toString('hex') : '/static/' + hash.toString('hex') + '.js'
   return renderToStaticMarkup(createElement('script', { type: 'module', src, integrity: 'sha256-' + hash.toString('base64') }))
 }
-const gameModule = script(js)
+const gameModule = script(catalog) + script(js)
 const guideModule = script(guideScript.contents, '/guides/language.js')
 // Render the public entry points before the game or its socket is available.
 // Deep links into a game must skip the homepage even on a slow connection.
@@ -203,7 +214,7 @@ function page(content, description, module = gameModule, title = 'Trace Seven') 
   return html.replace('{{title}}', () => renderToStaticMarkup(createElement('title', null, title)))
              .replace('{{cssUrl}}', game ? '/static/' + hex + '.css' : '/guides/guide.css?v=' + hex)
              .replace('{{cssIntegrity}}', cssHash.toString('base64'))
-             .replace('{{description}}', () => meta + (game ? moduleTags : ''))
+             .replace('{{description}}', () => meta + (game ? pins : ''))
              .replace('{{opening}}', () => game ? `<style>${openingStyle}</style>` : '')
              .replace('{{media}}', game ? ' disabled media="print" fetchpriority="high"' : '')
              .replace('{{script}}', () => game ? `<script>${openingScript}</script>${module}` : module)
@@ -218,7 +229,7 @@ for (const guide of guides) {
   const { title, intro } = guideCopy[guide]
   pages.set('pages/' + guide + '.html', page(createElement(PlayGuide, { guide }), intro, guideModule, guideTitle(title)))
 }
-// Compare the loaded shell and both bundles independently of the server's
+// Compare the loaded shell and opening files independently of the server's
 // release number. Backend-only changes don't require a browser refresh.
 manifest.browser = createHash('sha256').update([...pages.values()].join('\n')).digest('hex')
 await writeFile('public/manifest.json', JSON.stringify(manifest, null, 2))

@@ -71,6 +71,7 @@ __pycache__/
 
 # Rebuilt by npm run build
 /game/public/game.js
+/game/public/catalog.js
 /game/public/index.html
 /game/public/pages/
 /game/public/packs/
