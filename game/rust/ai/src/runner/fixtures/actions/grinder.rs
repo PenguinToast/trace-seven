@@ -303,3 +303,121 @@ fn voluntary_removal_and_a_paid_theft_protect_the_same_next_reply() {
         }
     }
 }
+
+#[test]
+fn reserve_the_trash_price_prevention_and_the_following_turn_from_one_pool() {
+    // The purchased copy is still an observer. Each shot costs three,
+    // and one more shot is due on the Corp's turn.
+    for (shield, cash, buy) in [
+        ("feedback_filter", 10, false),
+        ("feedback_filter", 13, false),
+        ("feedback_filter", 14, true),
+        ("caldera", 14, true),
+        ("net_shield", 14, false),
+    ] {
+        let mut p = listed_position(
+            json!({"clicks":0, "runner":{"credits":cash}, "rig":[shield],
+            "servers":[
+                 {"id":"remote1","root":[{"id":"hostile_infrastructure","rezzed":true}]},
+                 {"id":"remote2","root":[{"id":"hostile_infrastructure","rezzed":true}]},
+                 {"id":"remote3","root":[{"id":"bio_ethics_association","rezzed":true}]}
+            ]}),
+            &[
+                ("hostile_infrastructure", 2),
+                ("bio_ethics_association", 1),
+                ("hedge_fund", 8),
+            ],
+        );
+        let uid = p.game.server("remote1").unwrap().root[0].uid;
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let funds = crate::runner::access::Funding {
+            cash,
+            ..Default::default()
+        };
+        let target = &seat.server("remote1").root[0];
+        let after = seat.purchase(target, true, false, funds);
+        assert_eq!(
+            after.map(|m| (m.cash, m.cards)),
+            buy.then_some((3, 0)),
+            "{shield} {cash}"
+        );
+        access(&mut p, "remote1");
+        assert!(p.game.winner.is_none());
+        assert_eq!(
+            p.game.corp.discard.iter().any(|c| c.uid == uid),
+            buy,
+            "{shield} {cash}"
+        );
+        assert_eq!(i64::from(p.game.runner.credits), if buy { 3 } else { cash });
+    }
+}
+
+#[test]
+fn remove_a_recurring_refill_before_the_last_draw_even_with_a_paid_hit() {
+    // Two facedown discards raise the trash price to five. Prevention
+    // costs another three, but leaving a refill online costs every turn.
+    let mut p = listed_position(
+        json!({
+            "clicks":3,
+            "runner":{"credits":11,"hand":vec!["sure_gamble";3]},
+            "rig":["feedback_filter"],
+            "corp":{"identity":"industrial_genomics_growing_solutions",
+                    "deck":vec!["hedge_fund";19],
+                    "discard":vec![json!({"id":"hedge_fund","faceup":false});2]},
+            "servers":[{"id":"remote1","root":[{"id":"museum_of_history","rezzed":true}]},
+                       {"id":"remote2","root":[{"id":"hostile_infrastructure","rezzed":true}]}]
+        }),
+        &[
+            ("museum_of_history", 1),
+            ("hostile_infrastructure", 1),
+            ("hedge_fund", 21),
+        ],
+    );
+    let uid = p.game.server("remote1").unwrap().root[0].uid;
+    assert!(p.game.corp.deck.len() > 1);
+    access(&mut p, "remote1");
+    assert!(p.game.corp.discard.iter().any(|c| c.uid == uid));
+    assert_eq!((p.game.runner.credits, p.game.runner.hand.len()), (3, 3));
+}
+
+#[test]
+fn net_prevention_cannot_cover_the_first_installed_meat_trigger() {
+    let p = listed_position(
+        json!({"runner":{"credits":30}, "rig":["feedback_filter"],
+           "servers":[{"id":"remote1","root":[{"id":"hostile_infrastructure","rezzed":true}]},
+              {"id":"remote2","root":[{"id":"hostile_architecture","rezzed":true}]}]}),
+        &[("hostile_infrastructure", 1), ("hostile_architecture", 1)],
+    );
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let target = &seat.server("remote1").root[0];
+    assert_eq!(seat.trash_loss(target, true, 30), (2, 3));
+    assert_eq!(seat.trash_loss(target, false, 30), (0, 3));
+    assert_eq!(seat.trash_loss(target, true, 2), (3, 0));
+}
+
+#[test]
+fn a_free_trash_still_has_to_fund_observers_from_the_arrival_pool() {
+    let p = listed_position(
+        json!({
+            "runner":{"credits":30}, "rig":["feedback_filter",{"id":"imp","counters":{"virus":1}}],
+            "servers":[{"id":"remote1","root":[{"id":"hostile_infrastructure","rezzed":true}]}]
+        }),
+        &[("hostile_infrastructure", 1), ("hedge_fund", 8)],
+    );
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let target = &seat.server("remote1").root[0];
+    let after = |cash| {
+        seat.tool_trash(
+            target,
+            crate::runner::access::Funding {
+                cash,
+                ..Default::default()
+            },
+        )
+    };
+    assert!(after(2).is_none());
+    assert_eq!(after(3).unwrap().cash, 0);
+}

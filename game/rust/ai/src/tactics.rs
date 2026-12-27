@@ -212,18 +212,61 @@ impl Seat<'_> {
         // the next turn. Prevention opens again before those attacks.
         let next_turn = !access && !during_run && !self.view.active.is_corp();
         let first = next_turn || !self.view.damage_attempted(kind);
+        self.prevention_at(
+            kind,
+            remaining,
+            access,
+            during_run,
+            first,
+            self.defense_bank(),
+        )
+    }
+
+    fn prevention_at(
+        &self,
+        kind: Damage,
+        remaining: usize,
+        access: bool,
+        during_run: bool,
+        first: bool,
+        funds: i64,
+    ) -> impl Iterator<Item = prevention::Offer> {
         self.rig().filter(|p| !p.suppressed).filter_map(move |p| {
             rules(p)?.prevention?(prevention::Facts {
                 kind,
                 first,
                 remaining,
                 power: p.counters.power as i16,
-                funds: self.defense_bank().clamp(0, i16::MAX.into()) as i16,
+                funds: funds.clamp(0, i16::MAX.into()) as i16,
                 copies: 1,
                 access,
                 during_run,
             })
         })
+    }
+
+    /// Several observers can deal separate hits. Reserve only a repeatable
+    /// per-point payment, never a first-hit discount or a finite shield
+    /// that another access or the next turn might spend again.
+    pub(crate) fn paid_trash_prevention(&self, net: i64, cash: i64) -> (i64, i64) {
+        if net <= 0 || cash <= 0 || self.level != ARCHITECT {
+            return (0, 0);
+        }
+        let during_run = self.view.run.is_some() || self.view.phase == "action";
+        self.prevention_at(Damage::Net, net as usize, false, during_run, false, cash)
+            .filter_map(|offer| {
+                let prevention::Cost::Credits(price) = offer.cost else {
+                    return None;
+                };
+                let price = i64::from(price);
+                if price <= 0 {
+                    return None;
+                }
+                let covered = net.min(offer.limit as i64).min(cash / price);
+                Some((covered, covered * price))
+            })
+            .max_by_key(|&(n, price)| (n, -price))
+            .unwrap_or_default()
     }
 
     /// Direct damage on passing an active ice is currently net. Reserve

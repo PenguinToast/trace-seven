@@ -298,15 +298,25 @@ pub(super) fn projected_strength(id: PrintId, server: &str, ice: &Seen) -> Optio
 
 impl Seat<'_> {
     pub(super) fn runner_plan(&self, menu: &crate::Menu) -> Option<usize> {
-        if self.practice
-            && self.level == ARCHITECT
+        if self.level == ARCHITECT
             && self.view.phase == "action"
             && !self.view.active.is_corp()
             && self.view.run.is_none()
         {
-            let (choice, parameter) = self.compare_runner_plans(menu)?;
-            let _ = menu.turn.set((choice, parameter));
-            return Some(choice.index);
+            // An income plan could replace a safe credit with a run.
+            // Decide whether to wait before comparing ways to earn.
+            if self.view.corp.deck <= 1
+                && self.view.mission.is_none()
+                && self.view.heist.is_none()
+                && let Some(i) = self.protect_last_draw()
+            {
+                return Some(i);
+            }
+            if self.practice {
+                let (choice, parameter) = self.compare_runner_plans(menu)?;
+                let _ = menu.turn.set((choice, parameter));
+                return Some(choice.index);
+            }
         }
         if self.level == ARCHITECT
             && self.view.phase == "action"
@@ -2948,7 +2958,7 @@ impl Seat<'_> {
                     ..Default::default()
                 };
                 without_access |= self.purchase(defense, true, true, funds).is_none()
-                    && !self.tool_trash(defense, funds.cards);
+                    && self.tool_trash(defense, funds).is_none();
             }
         }
         let success_only = |after: &Approach, denial: i64| {

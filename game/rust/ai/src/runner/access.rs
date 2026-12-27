@@ -11,7 +11,8 @@ pub(super) struct Funding {
     pub cards: i64,
 }
 
-/// Amounts at access, after passage but before paying for removal.
+/// Cash and grip at access. The fee includes any pool credits reserved
+/// for prevention. Only the uncovered hits are charged to grip.
 pub(crate) struct TrashQuote {
     pub cash: i64,
     pub fee: i64,
@@ -19,6 +20,45 @@ pub(crate) struct TrashQuote {
     pub committed: i64,
     pub hits: i64,
     pub left: i64,
+}
+
+/// Observers can mix net and meat damage. Keep the type until we know
+/// which credits remain after buying the card.
+#[derive(Clone, Copy, Default)]
+pub(super) struct TrashHits {
+    pub points: i64,
+    net: i64,
+}
+
+impl TrashHits {
+    pub(super) fn observe(&mut self, id: PrintId, first: bool) {
+        use trace7_rules::cards::{Event, effects};
+        self.record(effects(id, Event::CorpCardTrashedByRunner));
+        if first {
+            self.record(effects(id, Event::FirstInstalledCorpTrash));
+        }
+    }
+
+    fn departure(&mut self, card: &Seen) {
+        use trace7_rules::cards::{Event, effects};
+        if card.rezzed
+            && !card.suppressed
+            && let Some(id) = card.id
+        {
+            self.record(effects(id, Event::InstalledTrashedByRunner));
+        }
+    }
+
+    fn record(&mut self, effects: impl Iterator<Item = Effect>) {
+        for effect in effects {
+            if let Effect::Damage(kind, n) = effect {
+                self.points += i64::from(n);
+                if kind == trace7_rules::cards::behavior::Damage::Net {
+                    self.net += i64::from(n);
+                }
+            }
+        }
+    }
 }
 
 impl Seat<'_> {
@@ -187,40 +227,46 @@ impl Seat<'_> {
 
     /// The access menu spends a tool for income or protection. A card
     /// already spent this turn (or out of charges) is no alternative.
-    pub(super) fn tool_trash(&self, target: &Seen, grip: i64) -> bool {
+    pub(super) fn tool_trash(&self, target: &Seen, funds: Funding) -> Option<Funding> {
         if target.trash_blocked {
-            return false;
+            return None;
         }
         let extra = Self::trash_grip(target);
-        self.rig().any(|p| {
-            let Some(cost) = p.access_tool_grip else {
-                return false;
-            };
-            if !self.safe_trash_payment(grip, cost, extra, self.damage_on_own_trash(target), true) {
-                return false;
-            }
-            if let Some(score) = self.checked_trash(
-                target,
+        self.rig().find_map(|p| {
+            let cost = p.access_tool_grip?;
+            let (hits, prevention) = self.trash_loss(target, true, funds.cash);
+            if !self.safe_trash_payment(
+                funds.cards,
+                cost,
+                extra,
+                self.damage_on_own_trash(target).min(hits),
                 true,
-                &TrashQuote {
-                    grip,
-                    committed: i64::from(cost) + extra,
-                    hits: self.trash_hits(true) as i64,
-                    cash: self.credits,
-                    fee: 0,
-                    left: self.clicks - i64::from(self.view.run.is_none()),
-                },
             ) {
-                return score > 75;
+                return None;
             }
-            let denial = self
-                .view
-                .servers
-                .iter()
-                .find(|s| s.root.iter().any(|root| root.uid == target.uid))
-                .map_or(0., |s| self.remote_denial(s, target));
-            let draw = rules(p).map_or(0, Self::trash_tool_draw);
-            self.tool_score(target, true, 0, cost, draw, denial) > 75
+            let quote = TrashQuote {
+                grip: funds.cards,
+                committed: i64::from(cost) + extra,
+                hits,
+                cash: funds.cash,
+                fee: prevention,
+                left: self.clicks - i64::from(self.view.run.is_none()),
+            };
+            let value = self.checked_trash(target, true, &quote).unwrap_or_else(|| {
+                let denial = self
+                    .view
+                    .servers
+                    .iter()
+                    .find(|s| s.root.iter().any(|root| root.uid == target.uid))
+                    .map_or(0., |s| self.remote_denial(s, target));
+                let draw = rules(p).map_or(0, Self::trash_tool_draw);
+                self.tool_score(target, true, prevention, cost, draw, denial)
+            });
+            (value > 75).then_some(Funding {
+                cards: funds.cards - quote.committed - hits,
+                cash: funds.cash - prevention,
+                ..funds
+            })
         })
     }
 
@@ -304,10 +350,10 @@ impl Seat<'_> {
                         card.counters.advancement,
                     )
                     - Self::trash_grip(card);
-                if grip < self.damage_on_own_trash(card) {
+                if grip < 0 {
                     continue;
                 }
-                let bid = self.tactical_trash(card, true, grip).unwrap_or_else(|| {
+                let bid = ready.tactical_trash(card, true, grip).unwrap_or_else(|| {
                     self.tool_score(card, true, 0, 0, draw, self.remote_denial(site, card))
                 });
                 if bid > 75 {
@@ -441,20 +487,19 @@ impl Seat<'_> {
     ) -> Option<i64> {
         let held = q.grip - q.committed;
         let chosen = self.trash_consequences(card, installed, held, q.hits);
-        if self.level != ARCHITECT
-            || self.finale()
-            || self.opponent.is_none()
-            || chosen.is_some_and(|n| n <= 75 || n >= 400)
-        {
+        if self.level != ARCHITECT || self.finale() || chosen.is_some_and(|n| n <= 75 || n >= 400) {
             return chosen;
         }
-        let grip = held - self.trash_damage(card, installed, q.hits);
+        let grip = held - q.hits;
         let cash = q.cash - q.fee;
         let left = q.left.max(0);
         let guard = q.fee > 0
             && self
                 .rig()
                 .any(|p| rules(p).is_some_and(|d| d.prevention.is_some()));
+        // Visible start-of-turn damage can exhaust prevention even
+        // without the opposing list. Only speculate about cards in a
+        // registered deck when that list was actually supplied.
         let net = (grip < q.grip || guard)
             && self.net_uncovered(grip, cash, left)
             && !self.net_uncovered(q.grip, q.cash, left);
@@ -569,12 +614,13 @@ impl Seat<'_> {
         let id = card.print()?;
         let price = self.trash_price(card, id, installed)?;
         let extra = if installed { Self::trash_grip(card) } else { 0 };
-        let hits = prior.damage(self, installed);
-        let cards = extra + self.trash_damage(card, installed, hits);
         let temporary = price.min(funds.temporary);
         let restricted = (price - temporary)
             .min((self.trash_credits(id, installed) - funds.restricted_spent).max(0));
-        let cash = price - temporary - restricted;
+        let pool = price - temporary - restricted;
+        let (hits, prevention) = prior.loss(self, card, installed, funds.cash - pool);
+        let cash = pool + prevention;
+        let cards = extra + hits;
         if cash > funds.cash || cards > funds.cards {
             return None;
         }
@@ -608,13 +654,19 @@ impl Seat<'_> {
 #[derive(Clone, Copy, Default)]
 struct Trashes {
     installed: bool,
-    removed: usize,
+    removed: TrashHits,
 }
 
 impl Trashes {
-    fn damage(self, seat: &Seat<'_>, installed: bool) -> i64 {
-        seat.trash_hits(installed && !self.installed)
-            .saturating_sub(self.removed) as i64
+    fn loss(self, seat: &Seat<'_>, card: &Seen, installed: bool, cash: i64) -> (i64, i64) {
+        let mut hits = seat.trash_observers(installed && !self.installed);
+        hits.points = (hits.points - self.removed.points).max(0);
+        hits.net = (hits.net - self.removed.net).clamp(0, hits.points);
+        if installed {
+            hits.departure(card);
+        }
+        let (covered, price) = seat.paid_trash_prevention(hits.net, cash);
+        (hits.points - covered, price)
     }
 
     fn remove(&mut self, card: &Seen) {
@@ -623,7 +675,7 @@ impl Trashes {
             && !card.suppressed
             && let Some(id) = card.print()
         {
-            self.removed += Seat::observer_trash_hit(id, false);
+            self.removed.observe(id, false);
         }
     }
 }
@@ -1087,28 +1139,15 @@ impl Seat<'_> {
 }
 
 impl Seat<'_> {
-    pub(crate) fn trash_damage(&self, card: &Seen, installed: bool, observed: i64) -> i64 {
-        observed
-            + if installed {
-                self.damage_on_own_trash(card)
-            } else {
-                0
-            }
+    pub(crate) fn damage_on_own_trash(&self, card: &Seen) -> i64 {
+        let mut hits = TrashHits::default();
+        hits.departure(card);
+        hits.points
     }
 
-    pub(crate) fn damage_on_own_trash(&self, card: &Seen) -> i64 {
-        use trace7_rules::cards::{Event, effects};
-        if !card.rezzed || card.suppressed {
-            return 0;
-        }
-        card.id
-            .into_iter()
-            .flat_map(|id| effects(id, Event::InstalledTrashedByRunner))
-            .filter_map(|e| match e {
-                Effect::Damage(_, n) => Some(i64::from(n)),
-                _ => None,
-            })
-            .sum()
+    /// Damage left for the grip and prevention paid from the post-fee pool.
+    pub(crate) fn trash_loss(&self, card: &Seen, installed: bool, cash: i64) -> (i64, i64) {
+        Trashes::default().loss(self, card, installed, cash)
     }
 
     pub(crate) fn winning_access_trigger(&self, card: &Seen) -> bool {

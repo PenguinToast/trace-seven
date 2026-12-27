@@ -343,14 +343,13 @@ impl Seat<'_> {
             };
             let before = funds.cash;
             let funds = self.enter_root(site, funds)?;
-            let triggered = self.trash_hits(true) as i64;
             let host = self.host_investment_fee(id, funds);
             let (fee, damage) = if let Some(fee) = host {
                 (fee, damage)
-            } else if self.tool_trash(face, funds.cards) {
-                (0, damage + self.trash_damage(face, true, triggered))
             } else {
-                let left = self.purchase(face, true, false, funds)?;
+                let left = self
+                    .tool_trash(face, funds)
+                    .or_else(|| self.purchase(face, true, false, funds))?;
                 (funds.cash - left.cash, grip - left.cards)
             };
             if damage > grip {
@@ -430,9 +429,9 @@ impl Seat<'_> {
             {
                 return Some(index);
             }
-            if self.trash_hits(true) <= self.hand.len() {
-                // Delegate the actual decision to the normal paid-trash
-                // policy. The target or available funds may have changed.
+            if self.level == ARCHITECT || self.trash_hits(true) <= self.hand.len() {
+                // Hard quotes each legal payment against its own balance,
+                // including any credits needed to survive the observers.
                 return None;
             }
             return v.offers.iter().position(|a| a.access == Some("leave"));

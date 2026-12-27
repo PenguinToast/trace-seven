@@ -362,7 +362,9 @@ impl Seat<'_> {
 
     /// Count damage from the installed copies the Runner has actually
     /// seen. A replacement in the same server has a different handle.
-    pub(crate) fn start_damage(&self) -> i64 {
+    pub(super) fn start_hits(
+        &self,
+    ) -> impl Iterator<Item = (trace7_rules::cards::behavior::Damage, u16)> {
         self.view
             .servers
             .iter()
@@ -370,9 +372,12 @@ impl Seat<'_> {
             .filter(|(p, _)| !p.suppressed)
             .filter_map(|(p, open)| {
                 let id = p.id.or_else(|| self.memory.knowledge.known_root(&p.uid))?;
-                definition(id)?.root_start_damage(p.counters.advancement, open)
+                definition(id)?.root_start_hit(p.counters.advancement, open)
             })
-            .sum()
+    }
+
+    pub(crate) fn start_damage(&self) -> i64 {
+        self.start_hits().map(|(_, n)| i64::from(n)).sum()
     }
 
     /// Pool money saved by one other legal event. Compare the same
@@ -740,6 +745,7 @@ mod tests {
     #[test]
     fn drawing_to_fund_a_held_payout_requires_enough_live_outs() {
         let mut v = position(Runner, "action");
+        v.corp.deck = 10;
         v.runner.limit = 5;
         v.runner.deck = 10;
         v.runner.clicks = 3;

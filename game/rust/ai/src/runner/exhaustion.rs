@@ -83,6 +83,136 @@ impl Seat<'_> {
         })
     }
 
+    // A final countdown or a score can resolve before the draw. The
+    // normal score window counts free counters but no action clicks
+    // on an empty deck. Without a list, respect any advanced candidate.
+    fn can_act_before_draw(&self, site: &Server) -> bool {
+        if site.root.iter().any(|p| {
+            p.rezzed
+                && !p.suppressed
+                && p.counters.power == 1
+                && p.id.is_some_and(|id| {
+                    crate::income::countdown(id).is_some() && self.clock_pays(id, 1)
+                })
+        }) {
+            return true;
+        }
+        site.id.starts_with("remote")
+            && site.root.iter().any(|p| {
+                !p.cannot_score
+                    && self.may_hold_agenda(p)
+                    && (self.opponent.is_some() || p.counters.advancement > 0)
+            })
+            && (self.opponent.is_none() || self.score_window(site).ready > 0.)
+    }
+
+    /// A start-of-turn return can keep up with the mandatory draw even
+    /// after the Corp draws its last card. A one-shot paid ability can
+    /// fire during the approach and is not the same removal opportunity.
+    pub(crate) fn sustains_rd(&self, card: &Seen) -> bool {
+        self.level == ARCHITECT
+            && self.view.mission.is_none()
+            && self.view.heist.is_none()
+            && card.rezzed
+            && !card.suppressed
+            && card.id.is_some_and(crate::corp::recycler)
+    }
+
+    // Only the pool left after removal and its reactions can pay for
+    // prevention on the next turn. End-of-turn damage is unpreventable.
+    fn can_wait(&self, grip: i64, cash: i64) -> bool {
+        use trace7_rules::cards::behavior::Damage;
+        let mut other = self.turn_end_hit();
+        let mut net = 0;
+        for (kind, n) in self.start_hits() {
+            if kind == Damage::Net {
+                net += i64::from(n);
+            } else {
+                other += i64::from(n);
+            }
+        }
+        self.flatline_blocked()
+            || grip.min(self.view.runner.limit)
+                >= other + (net - self.with_defense_bank(cash, |s| s.net_guard(net))).max(0)
+    }
+
+    fn contest_recycling(&self) -> Option<usize> {
+        // Earlier in the game, value the removal during normal route
+        // selection. Only displace other plans at the last draw.
+        if self.view.corp.deck > 1 {
+            return None;
+        }
+        self.view.offers.iter().position(|run| {
+            if !ready(run) || run.kind != "run" {
+                return false;
+            }
+            let Some(name) = run.server.as_deref().filter(|id| id.starts_with("remote")) else {
+                return false;
+            };
+            let site = self.server(name);
+            let [card] = site.root.as_slice() else {
+                return false;
+            };
+            if !self.sustains_rd(card) || self.breach_reward(name).is_some() {
+                return false;
+            }
+            let Some(funds) = self.open_arrival(site, run) else {
+                return false;
+            };
+            let Some(after) = self
+                .tool_trash(card, funds)
+                .or_else(|| self.purchase(card, true, false, funds))
+            else {
+                return false;
+            };
+            self.can_wait(after.cards, after.cash)
+                && self.safe_removal(site, run, card, funds, after)
+        })
+    }
+
+    /// With R&D already empty the Runner can win without giving the Corp
+    /// an encounter, success or access trigger. Reassess after every click.
+    pub(super) fn protect_last_draw(&self) -> Option<usize> {
+        let recycling = self.visible_recycler();
+        if self.view.corp.deck > 0 && !recycling {
+            return None;
+        }
+        if let Some(i) = self.exhaust_rd() {
+            return Some(i);
+        }
+        let basic = |kind| {
+            self.view
+                .offers
+                .iter()
+                .position(|a| ready(a) && a.kind == kind)
+        };
+        let credit = basic("credit")?;
+        if self
+            .view
+            .servers
+            .iter()
+            .any(|site| self.can_act_before_draw(site))
+        {
+            return None;
+        }
+        if let Some((i, true)) = self.finishing_run() {
+            return Some(i);
+        }
+        if recycling {
+            return self.contest_recycling();
+        }
+        let grip = self.hand.len() as i64;
+        if self.can_wait(grip, self.credits) {
+            return Some(credit);
+        }
+        if self.available_draws(1) > 0
+            && self.can_wait(self.grip_after_draws(grip, self.clicks), self.credits)
+        {
+            return basic("draw");
+        }
+        None
+    }
+
     /// Extra draws win immediately. Otherwise exhaust R&D with a legal
     /// draw and/or enough repeatable mills, including the two setup
     /// purchases if necessary. Recheck the offers after each action.

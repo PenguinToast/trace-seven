@@ -281,11 +281,16 @@ impl Definition {
         })
     }
 
-    pub fn root_start_damage(&self, advancement: i64, unprotected: bool) -> Option<i64> {
+    pub fn root_start_hit(&self, advancement: i64, unprotected: bool) -> Option<(Damage, u16)> {
         match self.combat(Event::TurnStarted) {
-            Some(Instruction::UnprotectedRoot(_, n)) => unprotected.then_some(i64::from(n)),
-            _ => self.start_damage(advancement),
+            Some(Instruction::UnprotectedRoot(kind, n)) => unprotected.then_some((kind, n)),
+            _ => self.start_hit(advancement),
         }
+    }
+
+    pub fn root_start_damage(&self, advancement: i64, unprotected: bool) -> Option<i64> {
+        self.root_start_hit(advancement, unprotected)
+            .map(|(_, n)| i64::from(n))
     }
 
     pub fn start_damage(&self, advancement: i64) -> Option<i64> {

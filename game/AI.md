@@ -55,6 +55,18 @@ installation can use printed rows while the real encounter uses its visible
 grants and replacements. For costs after the run, use the Runner's quoted
 tag removal price and exclude unused run credits.
 
+With R&D empty, Hard Runner [checks the mandatory draw](rust/ai/src/runner/exhaustion.rs)
+before planning income. A run can give the Corp a chance to refill R&D.
+If the Runner can wait safely, it takes basic credits or draws enough
+cards to survive known damage. It checks again after each click. A
+forced draw or a winning steal can end the game sooner. A visible
+score or final countdown can give the Corp time to act first. Hard
+values removing a recurring refill throughout the game. With at most
+one card left, it prioritizes an exposed refill when it
+can pay for removal, survive the reactions and cover the next start
+window. The approach and access spend the trash fee before reserving
+pool credits for repeatable net damage prevention.
+
 The [visit planner](rust/ai/src/runner/closing/visits.rs) counts attacks and
 breaches separately. A failed HQ run leaves first-breach access available.
 When pricing another run after jacking out, settle exit effects first,

@@ -164,6 +164,11 @@ impl Seat<'_> {
     }
 
     pub(super) fn trash_value(&self, accessed: &Seen, site: bool) -> i64 {
+        if site && self.sustains_rd(accessed) {
+            // A recurring refill can deny exhaustion indefinitely. Price
+            // it like repeatable draw denial even before the final draw.
+            return if self.view.corp.deck <= 1 { 400 } else { 330 };
+        }
         if site
             && self.opponent.is_some()
             && let Some(value) = self.bank_denial_value(accessed)
@@ -419,7 +424,12 @@ impl Seat<'_> {
     /// Immediate consequences belong to the target, independent of
     /// whether the Runner buys it or pays with an installed tool.
     pub(crate) fn tactical_trash(&self, card: &Seen, installed: bool, grip: i64) -> Option<i64> {
-        self.trash_consequences(card, installed, grip, self.trash_hits(installed) as i64)
+        self.trash_consequences(
+            card,
+            installed,
+            grip,
+            self.trash_loss(card, installed, self.credits).0,
+        )
     }
 
     pub(crate) fn trash_consequences(
@@ -429,11 +439,7 @@ impl Seat<'_> {
         grip: i64,
         hits: i64,
     ) -> Option<i64> {
-        if self.level == ARCHITECT
-            && !self.finale()
-            && !self.flatline_blocked()
-            && self.trash_damage(card, installed, hits) > grip
-        {
+        if self.level == ARCHITECT && !self.finale() && !self.flatline_blocked() && hits > grip {
             return Some(-60);
         }
         if installed && (self.prevents_retaliation(card, grip) || self.winning_access_trigger(card))
@@ -528,15 +534,6 @@ impl Seat<'_> {
                 if let Some(card) = accessed {
                     let root = self.accessed_installation().map(|(_, p)| p);
                     let installed = root.is_some();
-                    if !self.safe_trash_payment(
-                        self.hand.len() as i64,
-                        a.trash_grip,
-                        i64::from(a.return_grip),
-                        self.damage_on_own_trash(card),
-                        installed,
-                    ) {
-                        return -100;
-                    }
                     let grip =
                         self.hand.len() as i64 - i64::from(a.trash_grip) - i64::from(a.return_grip);
                     // Use the stable installation for both tactical and economic
@@ -545,6 +542,17 @@ impl Seat<'_> {
                     let fee = a.trash_pool_cost.unwrap_or_else(|| {
                         (cost(a) - self.view.run.as_ref().map_or(0, |r| r.credits)).max(0)
                     });
+                    let (hits, prevention) = self.trash_loss(face, installed, self.credits - fee);
+                    let fee = fee + prevention;
+                    if !self.safe_trash_payment(
+                        self.hand.len() as i64,
+                        a.trash_grip,
+                        i64::from(a.return_grip),
+                        self.damage_on_own_trash(card).min(hits),
+                        installed,
+                    ) {
+                        return -100;
+                    }
                     let assessment = if self.view.runner.successful_run {
                         let hand = self.hand.len() as i64;
                         self.checked_trash(
@@ -555,12 +563,12 @@ impl Seat<'_> {
                                 fee,
                                 grip: hand,
                                 committed: hand - grip,
-                                hits: self.trash_hits(installed) as i64,
+                                hits,
                                 left: self.clicks,
                             },
                         )
                     } else {
-                        self.tactical_trash(face, installed, grip)
+                        self.trash_consequences(face, installed, grip, hits)
                     };
                     if let Some(value) = assessment {
                         return value;

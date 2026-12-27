@@ -2558,5 +2558,13 @@
     "changes": [
       "Game updates reuse more of what you’ve already downloaded. New release notes alone no longer prompt you to refresh."
     ]
+  },
+  {
+    "id": "when-r-and-d-is-empty",
+    "title": "When R&D is empty",
+    "changes": [
+      "When R&D is empty in Hard Skirmish, the Runner bot now avoids runs that could let the Corp put a card back before its mandatory draw.",
+      "In Hard Skirmish, the Runner bot now targets unprotected assets that keep refilling R&D when it can pay to trash them and prevent damage."
+    ]
   }
 ]

@@ -2,37 +2,38 @@
 //! published opposing list and the Runner's own board authorize estimates.
 use super::*;
 use crate::prizes::SiteTax;
+use crate::runner::access::TrashHits;
 use trace7_rules::cards::{Event, effects};
 
 impl Seat<'_> {
     /// The installed-only reaction spends a turn limit shared by copies.
     /// Each active observer, including the one removed, sees the trash.
     pub(crate) fn observer_trash_hit(id: PrintId, first_installed: bool) -> usize {
-        let rows = effects(id, Event::CorpCardTrashedByRunner);
-        let first = first_installed.then(|| effects(id, Event::FirstInstalledCorpTrash));
-        rows.chain(first.into_iter().flatten())
-            .filter_map(|e| match e {
-                Effect::Damage(_, n) => Some(n as usize),
-                _ => None,
-            })
-            .sum()
+        let mut hits = TrashHits::default();
+        hits.observe(id, first_installed);
+        hits.points as usize
+    }
+
+    pub(in crate::runner) fn trash_observers(&self, installed: bool) -> TrashHits {
+        let mut hits = TrashHits::default();
+        for p in self.view.servers.iter().flat_map(|s| &s.root) {
+            if p.rezzed
+                && !p.suppressed
+                && let Some(id) = p.id
+            {
+                hits.observe(id, installed && !p.used.first().copied().unwrap_or(false));
+            }
+        }
+        hits
     }
 
     pub(crate) fn trash_hits(&self, installed: bool) -> usize {
-        self.view
-            .servers
-            .iter()
-            .flat_map(|s| &s.root)
-            .filter(|p| p.rezzed && !p.suppressed)
-            .filter_map(|p| {
-                let first = installed && !p.used.first().copied().unwrap_or(false);
-                Some(Self::observer_trash_hit(p.id?, first))
-            })
-            .sum()
+        self.trash_observers(installed).points as usize
     }
 
     pub(crate) fn anti_retaliation(&self, card: &Seen, installed: bool, grip: i64) -> Option<i64> {
-        self.observed_trash(card, installed, grip, self.trash_hits(installed) as i64)
+        let (hits, _) = self.trash_loss(card, installed, self.credits);
+        self.observed_trash(card, installed, grip, hits)
     }
 
     pub(crate) fn observed_trash(

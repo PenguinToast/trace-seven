@@ -1055,12 +1055,11 @@ impl Seat<'_> {
             funds.cards -=
                 self.single_access_damage(id, AccessSite::Installed, card.counters.advancement);
         }
-        if self.tool_trash(card, funds.cards) {
-            return Some(0);
-        }
         let mandatory = access::Breach::start(self, funds, 0).must_trash(self, card, true);
         let special = self.view.heist.is_some() || self.view.mission.is_some();
-        let fee = if !mandatory
+        let fee = if let Some(after) = self.tool_trash(card, funds) {
+            funds.cash - after.cash
+        } else if !mandatory
             && !special
             && let Some(fee) = self.host_investment_fee(id, funds)
         {

@@ -1500,6 +1500,125 @@ fn do_not_claim_a_deckout_through_a_visible_free_recycler() {
 }
 
 #[test]
+fn protect_an_empty_rd_instead_of_offering_the_corp_an_access_trigger() {
+    for practice in [true, false] {
+        let mut p = access_position(json!({
+            "clicks":4,
+            "runner":{"hand":["surfer","surfer","surfer","gauss","gauss"]},
+            "corp":{"hand":["hedge_fund"]},
+            "servers":[{"id":"hq","root":[{"id":"disposable_hq","rezzed":true}]}]
+        }));
+        p.practice = practice;
+        p.game.corp.deck.clear();
+        p.opponent = list(json!({"disposable_hq":1,"hedge_fund":1}));
+        assert!(
+            p.observe()
+                .offers
+                .iter()
+                .any(|a| a.kind == "run" && a.server.as_deref() == Some("hq"))
+        );
+        for _ in 0..4 {
+            assert_eq!(step(&mut p).kind, "credit");
+        }
+        if p.game.winner.is_none() {
+            p.apply(trace7_rules::Action::EndTurn);
+            settle(&mut p);
+        }
+        assert_eq!(p.game.winner, Some(trace7_rules::Side::Runner));
+    }
+}
+
+#[test]
+fn waiting_for_exhaustion_requires_surviving_the_start_window() {
+    let mut p = access_position(json!({
+        "clicks":2, "runner":{"hand":[]},
+        "servers":[{"id":"remote1","root":[{"id":"bio_ethics_association","rezzed":true}]}]
+    }));
+    p.game.corp.deck.clear();
+    p.opponent = list(json!({"bio_ethics_association":1}));
+    assert_eq!(step(&mut p).kind, "draw");
+    assert_eq!(step(&mut p).kind, "credit");
+    if p.game.winner.is_none() {
+        p.apply(trace7_rules::Action::EndTurn);
+        settle(&mut p);
+    }
+    assert_eq!(p.game.winner, Some(trace7_rules::Side::Runner));
+}
+
+#[test]
+fn break_the_refill_cycle_only_with_a_survivable_trash() {
+    for (deck, listed) in [(0, true), (1, true), (0, false), (1, false)] {
+        for exact in [false, true] {
+            let mut p = access_position(json!({
+                "clicks":1,
+                "runner":{"hand":[]},
+                "rig":["feedback_filter"],
+                "corp":{"discard":["hedge_fund"]},
+                "servers":[
+                    {"id":"remote1","root":[{"id":"museum_of_history","rezzed":true}]},
+                    {"id":"remote2","root":[{"id":"hostile_infrastructure","rezzed":true}]},
+                    {"id":"remote3","root":[{"id":"hostile_infrastructure","rezzed":true}]},
+                    {"id":"remote4","root":[{"id":"bio_ethics_association","rezzed":true}]}
+                ]
+            }));
+            p.game.runner.deck.clear();
+            p.game.corp.deck.truncate(deck);
+            p.opponent = list(json!({"museum_of_history":1, "hostile_infrastructure":2,
+                "bio_ethics_association":1, "hedge_fund":2}));
+            if !listed {
+                p.opponent.clear();
+                p.practice = false;
+            }
+            let price = print("museum_of_history").card().trash.unwrap();
+            // Two trash reactions and one hit before the next draw.
+            p.game.runner.credits = price + 8 + i16::from(exact);
+            if !exact {
+                assert!(inspect(&p, |s| s.protect_last_draw().is_none()));
+                // A run can still happen for other reasons. Recheck at access.
+                attack(&mut p, "remote1");
+                assert_eq!(p.game.runner.credits, price + 8);
+                assert!(p.game.server("remote1").is_some());
+                continue;
+            }
+            let action = step(&mut p);
+            assert_eq!(action.server.as_deref(), Some("remote1"));
+            assert!(
+                p.game
+                    .corp
+                    .discard
+                    .iter()
+                    .any(|c| c.id == print("museum_of_history"))
+            );
+            assert_eq!(p.game.runner.credits, 3);
+            p.apply(trace7_rules::Action::EndTurn);
+            settle(&mut p);
+            assert_eq!(p.game.runner.credits, 0);
+            assert_eq!(p.game.winner, (deck == 0).then_some(Runner));
+        }
+    }
+}
+
+#[test]
+fn do_not_wait_for_exhaustion_when_the_corp_can_intervene_first() {
+    for (id, counters) in [
+        ("jackson_howard", json!({})),
+        ("public_support", json!({"power":1})),
+        ("offworld_office", json!({"advancement":4})),
+    ] {
+        let mut p = access_position(json!({
+            "clicks":1, "corp":{"discard":["hedge_fund"]},
+            "servers":[{"id":"remote1","root":[{
+                "id":id,"rezzed":id!="offworld_office","counters":counters
+            }]}]
+        }));
+        p.game.corp.deck.clear();
+        p.game.corp.points = p.game.goal - 1;
+        p.opponent = list(json!({(id):1,"hedge_fund":1}));
+        assert!(inspect(&p, |s| s.protect_last_draw().is_none()), "{id}");
+    }
+}
+
+#[test]
 fn force_a_draw_on_an_empty_open_central_before_the_corp_gets_a_turn() {
     let mut p = access_position(json!({
         "clicks":1, "runner":{"identity":"laramy_fisk_savvy_investor","hand":["sure_gamble"]},
