@@ -408,24 +408,29 @@ fn muting_a_central_access_resource_is_worth_the_gift_only_while_loaded() {
     }
 }
 
+fn offer_return_on_run_click(t: &mut Office, site: &str, names: &[&str]) {
+    t.identity("seidr_laboratories_destiny_defined");
+    t.live("enigma", site);
+    for name in names {
+        let mut card = t.copy(name);
+        card.faceup = true;
+        t.game.corp.discard.push(card);
+    }
+    attack(t, site);
+    for _ in 0..20 {
+        if t.game.side == Corp && t.observe().offers.iter().any(|a| a.kind == "select") {
+            return;
+        }
+        t.pass();
+    }
+    panic!("expected a return from Archives");
+}
+
 #[test]
 fn recover_a_prize_from_archives_but_keep_it_off_an_attacked_rd() {
     for (site, want) in [("archives", "offworld_office"), ("rd", "hedge_fund")] {
         let mut t = Office::standard();
-        t.identity("seidr_laboratories_destiny_defined");
-        t.live("enigma", site);
-        for id in ["offworld_office", "hedge_fund"] {
-            let mut card = t.copy(id);
-            card.faceup = true;
-            t.game.corp.discard.push(card);
-        }
-        attack(&mut t, site);
-        for _ in 0..20 {
-            if t.game.side == Corp && t.observe().offers.iter().any(|a| a.kind == "select") {
-                break;
-            }
-            t.pass();
-        }
+        offer_return_on_run_click(&mut t, site, &["offworld_office", "hedge_fund"]);
         let chosen = t.step();
         assert_eq!(
             chosen.id,
@@ -433,6 +438,64 @@ fn recover_a_prize_from_archives_but_keep_it_off_an_attacked_rd() {
             "{chosen:?}"
         );
         assert_eq!(t.game.corp.deck[0].id.name(), want);
+    }
+}
+
+#[test]
+fn a_free_return_to_rd_costs_the_next_draw() {
+    for (site, bank, deck, choices, want) in [
+        (
+            "hq",
+            30,
+            8,
+            &["ipo", "ultraviolet_clearance"][..],
+            Some("ultraviolet_clearance"),
+        ),
+        ("hq", 30, 8, &["hedge_fund"], None),
+        ("hq", 6, 8, &["ipo"], Some("ipo")),
+        ("hq", 30, 1, &["ipo"], Some("ipo")),
+        ("rd", 30, 8, &["ipo"], Some("ipo")),
+        (
+            "rd",
+            30,
+            8,
+            &["hedge_fund", "green_level_clearance"],
+            Some("green_level_clearance"),
+        ),
+    ] {
+        let mut t = Office::standard();
+        t.game.corp.credits = bank;
+        t.game.corp.deck.truncate(deck);
+        let next = t.game.corp.deck[0].uid;
+        offer_return_on_run_click(&mut t, site, choices);
+        let chosen = t.step();
+        let pile = &t.game.corp.deck;
+        if let Some(name) = want {
+            assert_eq!(
+                chosen.id,
+                Some(trace7_rules::id(name).unwrap()),
+                "{site} {bank} {choices:?}"
+            );
+            assert_eq!(pile[0].id.name(), name);
+            assert_eq!(pile[1].uid, next);
+        } else {
+            assert_eq!(chosen.answer, Some(false));
+            assert_eq!(pile[0].uid, next);
+        }
+    }
+}
+
+#[test]
+fn keep_recovering_income_when_an_agenda_is_ready_to_develop() {
+    for installed in [false, true] {
+        let mut t = Office::standard();
+        if installed {
+            t.put("offworld_office", "new");
+        } else {
+            t.add("offworld_office");
+        }
+        offer_return_on_run_click(&mut t, "hq", &["hedge_fund"]);
+        assert_eq!(t.step().id, Some(trace7_rules::id("hedge_fund").unwrap()));
     }
 }
 

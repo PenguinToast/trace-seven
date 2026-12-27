@@ -187,6 +187,30 @@ impl Seat<'_> {
             .or_else(|| menu.iter().position(crate::choices::closes_selection))
     }
 
+    // Putting a card on top spends the next mandatory draw. Once funded,
+    // a Corp with nothing to score needs a fresh card more than another
+    // cash operation. Returning and replaying it can consume every turn.
+    fn replaces_draw_with_surplus(&self, id: PrintId) -> bool {
+        if !self.shared_hard_policy()
+            || self.credits < 12
+            || id.card().kind != Kind::Operation
+            || self.hand.iter().any(agenda)
+            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+        {
+            return false;
+        }
+        let Some(d) = definition(id) else {
+            return false;
+        };
+        let terms = d.play_economy();
+        let net = terms.credits - i64::from(id.card().cost.unwrap_or_default());
+        terms.direct()
+            && terms.cash_only()
+            && !self.spends_last_turns(1)
+            && self.safe_optional_draw(1, 0)
+            && self.funding_threshold(self.credits, net) < 0.25
+    }
+
     fn free_defense(&self, source: PrintId, d: &Definition) -> Option<usize> {
         use trace7_rules::cards::{
             Subroutine,
@@ -248,7 +272,13 @@ impl Seat<'_> {
                         || (v.corp.deck == 0 && server != Some("rd")))
                     .then_some(300 + i64::from(printed(a)?.points.unwrap_or_default()));
                 }
-                self.tutor_value(a.id?)
+                let id = a.id?;
+                if self.replaces_draw_with_surplus(id) {
+                    // Even surplus income can cover an R&D access. Prefer
+                    // a useful non-agenda when another one is available.
+                    return (server == Some("rd")).then_some(0);
+                }
+                self.tutor_value(id)
             });
         }
         if let Some(Rule::FindAndReveal {

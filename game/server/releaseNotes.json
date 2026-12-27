@@ -2594,5 +2594,12 @@
     "changes": [
       "When you pay an icebreaker cost in parts, reactions now wait until you finish paying."
     ]
+  },
+  {
+    "id": "hard-corp-fresh-draw",
+    "title": "A fresh draw for the Corp",
+    "changes": [
+      "In Hard Skirmish, the Corp bot can now break out of a loop where it keeps recovering the same operation from Archives for credits it no longer needs."
+    ]
   }
 ]

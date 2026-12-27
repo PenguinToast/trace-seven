@@ -55,6 +55,12 @@ combines only free steals. After each pick it checks the remaining offers
 again, leaving cover in HQ once the breach can no longer win the game.
 Recovering cards from Archives is a separate decision.
 
+When a run lets the Corp [put a card from Archives on top of R&D](rust/ai/src/corp/optional.rs),
+it can replace the next mandatory draw. With no agenda in HQ or installed,
+Hard skips operations that only add to an already ample bank when a fresh
+draw is safe and the payout would not materially improve defense. It can
+still use one to cover an R&D access or buy another turn before deck-out.
+
 When comparing routes, feed only the rows that will fire, in order, to
 [`Sequence`](rust/rules/src/observation/row.rs). An earlier tag can enable
 the next damage instruction. A broken or replaced tag cannot. A hypothetical
