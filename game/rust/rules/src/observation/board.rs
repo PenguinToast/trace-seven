@@ -587,11 +587,14 @@ impl Projection<'_> {
                 stats.stolen_from.clone_from(&g.observed.stolen_from);
                 stats.steal_limits.all = g.steal_restricted();
                 stats.steal_limits.outside_archives = g.steal_restricted_outside_archives();
-                stats.steal_limits.denied.extend(
-                    g.protected_titles
-                        .iter()
-                        .filter_map(|&(id, turn)| (turn == g.serial).then_some(id)),
-                );
+                // Older saves can repeat a title. Both seats see each
+                // restriction once, in the order it first took effect.
+                let denied = &mut stats.steal_limits.denied;
+                for &(id, turn) in &g.protected_titles {
+                    if turn == g.serial && !denied.contains(&id) {
+                        denied.push(id);
+                    }
+                }
                 let (used, limit) = runner::memory::visible(self);
                 stats.memory = used.into();
                 stats.max_memory = limit.into();

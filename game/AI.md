@@ -140,7 +140,12 @@ additional damage cost. The policy estimates the chance that the card is
 in hand. Only a live offer authorizes a play.
 
 The [loop guard](rust/ai/src/visits.rs) remembers each seat's visible progress.
-It can favor a legal exit when swaps repeat a layout, or try a different
+For example, revealing an agenda can protect every copy of its title for
+the turn. Both seats see that restriction once, even when reopening an
+older game. Another reveal still counts as progress if it spends counters
+or earns credits. A free repeat with the same board can lead to a pass.
+
+The guard can favor a legal exit when swaps repeat a layout, or try a different
 copy target. A redirect can also repeat across several servers when the
 Corp recovers its bids on the way back. If zero is the Runner's only
 possible psi bid, the Corp can tie to let the run continue. Compare

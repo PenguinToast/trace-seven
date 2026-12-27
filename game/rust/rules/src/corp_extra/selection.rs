@@ -2104,7 +2104,7 @@ pub(crate) fn apply(
                 g.spend_power(source, cost)?;
             }
             g.reveal_by_corp(print);
-            g.protected_titles.push((print, g.serial));
+            g.protect_title_this_turn(print);
             Ok(())
         }
         (RecycleAgendaForPoints, Some(Select(uid))) => {

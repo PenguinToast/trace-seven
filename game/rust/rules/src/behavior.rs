@@ -1217,7 +1217,7 @@ impl Actions for Resolution<'_> {
             return Err("Unavailable agenda protection");
         }
         let id = self.game.piece(self.source).ok_or("Missing agenda")?.id;
-        self.game.protected_titles.push((id, self.game.serial));
+        self.game.protect_title_this_turn(id);
         Ok(())
     }
 

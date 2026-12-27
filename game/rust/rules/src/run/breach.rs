@@ -473,6 +473,15 @@ impl Game {
         Ok(())
     }
 
+    /// Each activation still pays and reveals. Protection applies once to
+    /// every copy of a title. Keep prior turns for once-per-game conditions.
+    pub(crate) fn protect_title_this_turn(&mut self, id: crate::PrintId) {
+        let entry = (id, self.serial);
+        if !self.protected_titles.contains(&entry) {
+            self.protected_titles.push(entry);
+        }
+    }
+
     pub fn cannot_steal(&self, p: &Piece, taxes: &Taxes) -> bool {
         self.steal_restricted()
             || (self.steal_restricted_outside_archives()

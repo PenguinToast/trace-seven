@@ -79,6 +79,43 @@ fn assembly_lines_install_temple_funds_a_rez_and_museum_returns_the_trashed_asse
     assert!(has(&b.game.corp.deck, line));
 }
 
+#[test]
+fn lakshmi_charges_each_reveal_but_protects_each_title_once_per_turn() {
+    let mut b = table();
+    let lak = live(&mut b, "lakshmi_smartfabrics", "new");
+    live(&mut b, "ice_wall", "rd");
+    let free = hand(&mut b, "domestic_sleepers");
+    let paid = hand(&mut b, "hostile_takeover");
+    let power = piece(&b, lak).power;
+    for card in [free, paid, free, paid] {
+        use_card(&mut b, lak, &[Card(card)]);
+    }
+    assert_eq!(piece(&b, lak).power, power - 2);
+    let sleepers = piece(&b, free).id;
+    let takeover = piece(&b, paid).id;
+    let turn = b.game.serial;
+    assert_eq!(
+        b.game.protected_titles,
+        [(sleepers, turn), (takeover, turn)]
+    );
+
+    // Earlier saves recorded every reveal, including interleaved duplicates.
+    b.game.protected_titles.push((sleepers, turn));
+    let mut b = b.reopen();
+    let denied = |g: &crate::Game| {
+        g.observe(g.side, &g.actions())
+            .unwrap()
+            .runner
+            .steal_limits
+            .denied
+    };
+    assert_eq!(denied(&b.game), [sleepers, takeover]);
+    b.game.serial += 1;
+    assert!(denied(&b.game).is_empty());
+    use_card(&mut b, lak, &[Card(free)]);
+    assert_eq!(denied(&b.game), [sleepers]);
+}
+
 // mumbadCorp:85
 #[test]
 fn lakshmi_protects_the_other_copy_of_the_agenda_after_the_asset_is_recalled() {

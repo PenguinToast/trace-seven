@@ -61,6 +61,52 @@ fn resolve(p: &mut Pilot, mut inspect: impl FnMut(&Observation, &Offer)) {
 }
 
 #[test]
+fn repeating_a_free_reveal_can_pass_once_the_title_is_already_protected() {
+    let mut p = Pilot::open(json!({
+        "side":"runner","clicks":4,
+        "corp":{"identity":"hyoubu_institute_absolute_clarity","credits":1,
+            "deck":vec!["hedge_fund";8],"hand":["domestic_sleepers"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":0,"deck":vec!["sure_gamble";8]},
+        "servers":[{"id":"remote1","root":[{"id":"lakshmi_smartfabrics","rezzed":true}]}]
+    }));
+    p.until_action();
+    p.apply(Action::Run("hq".into()));
+    if p.game.side == Runner {
+        p.pass();
+    }
+    let mut guard = LoopGuard::default();
+    for visit in 0..=3 {
+        let v = p.observe();
+        assert_eq!(v.side, Corp);
+        let ability = v.offers.iter().position(|o| o.kind == "ability").unwrap();
+        let pass = v.offers.iter().position(|o| o.kind == "continue").unwrap();
+        assert_eq!(v.corp.credits, if visit == 0 { 1 } else { 2 });
+        let allowed = guard.allowed(&v);
+        assert!(allowed[pass]);
+        assert_eq!(allowed[ability], visit < 3);
+        assert_eq!(guard.redirect(&v, ability), (visit == 3).then_some(pass));
+        if visit == 3 {
+            p.pass();
+            let next = p.observe();
+            assert_eq!(next.side, Runner);
+            assert_eq!(
+                next.runner.steal_limits.denied,
+                [id("domestic_sleepers").unwrap()]
+            );
+            break;
+        }
+        guard.record(&v, ability);
+        p.apply(p.game.actions()[ability].clone());
+        let selection = p.observe();
+        assert_eq!(selection.offers.len(), 1);
+        assert_eq!(guard.redirect(&selection, 0), None);
+        guard.record(&selection, 0);
+        p.apply(p.game.actions()[0].clone());
+        guard = serde_json::from_value(serde_json::to_value(guard).unwrap()).unwrap();
+    }
+}
+
+#[test]
 fn repeated_mind_game_redirects_end_when_herald_refunds_both_bids() {
     use trace7_rules::corp_extra::orders::Choice::MoveTo;
 
