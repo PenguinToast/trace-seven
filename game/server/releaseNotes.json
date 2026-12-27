@@ -2638,5 +2638,12 @@
     "changes": [
       "In older saved games, you can now finish a trace that stayed open after the Runner jacked out."
     ]
+  },
+  {
+    "id": "hard-runner-targets-upgrades",
+    "title": "Targeting upgrades",
+    "changes": [
+      "When R&D runs low in Hard Skirmish, the Runner bot now prioritizes trashing upgrades that let the Corp refill it on access."
+    ]
   }
 ]

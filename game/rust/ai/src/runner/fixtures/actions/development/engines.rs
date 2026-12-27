@@ -1529,6 +1529,52 @@ fn protect_an_empty_rd_instead_of_offering_the_corp_an_access_trigger() {
 }
 
 #[test]
+fn price_an_access_refill_after_the_corp_empties_hq_into_rd() {
+    for practice in [false, true] {
+        for (deck, rezzed, hostile, trash) in [
+            (3, false, false, true),
+            (3, true, false, true),
+            (4, true, false, false),
+            (3, true, true, false),
+        ] {
+            let mut servers =
+                vec![json!({"id":"hq","root":[{"id":"disposable_hq","rezzed":rezzed}]})];
+            if hostile {
+                servers.push(
+                    json!({"id":"remote1","root":[{"id":"hostile_infrastructure","rezzed":true}]}),
+                );
+            }
+            let mut p = access_position(json!({
+                "clicks":1, "corp":{"hand":["hedge_fund","hedge_fund"]},
+                "runner":{"credits":20,"hand":[]}, "servers":servers
+            }));
+            p.practice = practice;
+            p.game.corp.deck.truncate(deck);
+            if practice {
+                p.opponent = list(json!({"disposable_hq":1,"hedge_fund":deck+2}));
+                if hostile {
+                    p.opponent.insert(print("hostile_infrastructure"), 1);
+                }
+            }
+            // Access, unlike a paid or mandatory return, is avoidable.
+            inspect(&p, |s| {
+                assert!(!s.visible_recycler());
+                assert_eq!(
+                    s.refill_target(&s.server("hq").root[0]),
+                    rezzed && deck == 3
+                );
+            });
+            attack(&mut p, "hq");
+            assert!(p.game.corp.hand.is_empty());
+            assert_eq!(p.game.corp.deck.len(), deck + 2);
+            assert_eq!(p.game.server("hq").unwrap().root.is_empty(), trash);
+            assert_eq!(p.game.runner.credits, if trash { 15 } else { 20 });
+            assert!(p.game.winner.is_none());
+        }
+    }
+}
+
+#[test]
 fn waiting_for_exhaustion_requires_surviving_the_start_window() {
     let mut p = access_position(json!({
         "clicks":2, "runner":{"hand":[]},

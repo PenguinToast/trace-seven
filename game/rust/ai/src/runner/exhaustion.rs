@@ -1,7 +1,10 @@
 //! Price the Corp's mandatory draw separately from a draw past the
 //! end of R&D. Resource installs and activations share the same clicks.
 use super::*;
-use trace7_rules::{Side, cards::CorpEffect};
+use trace7_rules::{
+    Side,
+    cards::{CorpEffect, Event, effects, orders::Batch},
+};
 
 fn ready(a: &Offer) -> bool {
     !a.secondary && !a.early_answer && !a.play_warning
@@ -21,6 +24,22 @@ fn corp_draw(a: &Offer) -> Option<i64> {
 
 fn repeatable(a: &Offer) -> bool {
     a.kind == "ability" && a.direct_ability().is_some_and(Seat::tagged_activation)
+}
+
+fn start_refill(card: &Seen) -> bool {
+    card.rezzed && !card.suppressed && card.id.is_some_and(crate::corp::recycler)
+}
+
+fn access_refill(id: PrintId) -> bool {
+    [
+        Event::Accessed,
+        Event::AccessedOutsideArchives,
+        Event::AccessedInstalled,
+    ]
+    .into_iter()
+    .any(|event| {
+        effects(id, event).any(|e| matches!(e, Effect::Corp(CorpEffect::Batch(Batch::BottomHq))))
+    })
 }
 
 impl Seat<'_> {
@@ -106,16 +125,19 @@ impl Seat<'_> {
             && (self.opponent.is_none() || self.score_window(site).ready > 0.)
     }
 
-    /// A start-of-turn return can keep up with the mandatory draw even
-    /// after the Corp draws its last card. A one-shot paid ability can
-    /// fire during the approach and is not the same removal opportunity.
-    pub(crate) fn sustains_rd(&self, card: &Seen) -> bool {
+    /// A recurring start-of-turn return works even if the Runner waits.
+    /// An access trigger needs another visit. Prioritize it when the Corp
+    /// can cycle the entire remaining pool through one hand. Moving cards
+    /// from HQ to R&D must not change that estimate during the access.
+    pub(crate) fn refill_target(&self, card: &Seen) -> bool {
+        let corp = &self.view.corp;
         self.level == ARCHITECT
             && self.view.mission.is_none()
             && self.view.heist.is_none()
-            && card.rezzed
-            && !card.suppressed
-            && card.id.is_some_and(crate::corp::recycler)
+            && (start_refill(card)
+                || corp.deck + corp.hand_size as i64 <= corp.limit
+                    && !card.suppressed
+                    && card.print().is_some_and(access_refill))
     }
 
     // Only the pool left after removal and its reactions can pay for
@@ -153,7 +175,7 @@ impl Seat<'_> {
             let [card] = site.root.as_slice() else {
                 return false;
             };
-            if !self.sustains_rd(card) || self.breach_reward(name).is_some() {
+            if !start_refill(card) || self.breach_reward(name).is_some() {
                 return false;
             }
             let Some(funds) = self.open_arrival(site, run) else {

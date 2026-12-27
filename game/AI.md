@@ -80,6 +80,13 @@ can pay for removal, survive the reactions and cover the next start
 window. The approach and access spend the trash fee before reserving
 pool credits for repeatable net damage prevention.
 
+Some upgrades let the Corp return cards from HQ to R&D on access.
+When the cards left in HQ and R&D together fit in one Corp hand, Hard
+prioritizes trashing a known installed copy. Counting both zones keeps
+the estimate stable as the Corp moves cards between them. The Runner
+can avoid triggering the refill by waiting, so the upgrade alone never
+rules out a win on the next mandatory draw.
+
 The [visit planner](rust/ai/src/runner/closing/visits.rs) counts attacks and
 breaches separately. A failed HQ run leaves first-breach access available.
 When pricing another run after jacking out, settle exit effects first,

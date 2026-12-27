@@ -164,7 +164,7 @@ impl Seat<'_> {
     }
 
     pub(super) fn trash_value(&self, accessed: &Seen, site: bool) -> i64 {
-        if site && self.sustains_rd(accessed) {
+        if site && self.refill_target(accessed) {
             // A recurring refill can deny exhaustion indefinitely. Price
             // it like repeatable draw denial even before the final draw.
             return if self.view.corp.deck <= 1 { 400 } else { 330 };
