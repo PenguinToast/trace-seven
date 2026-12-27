@@ -100,6 +100,76 @@ fn fired_rows_redirect_to_archives_only_if_the_encounter_is_not_answered() {
 }
 
 #[test]
+fn hard_does_not_refill_a_dwindling_rd_for_lamprey_alone() {
+    for count in [1, 2] {
+        let hand = vec!["project_atlas"; count];
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "runner":{"credits":5},
+                "corp":{"credits":3,"hand":hand},
+                "rig":["lamprey"],
+                "servers":[{"id":"hq","ice":[{"id":"miraju","rezzed":true}]},
+                           {"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+            }),
+            &[
+                ("miraju", 1),
+                ("ice_wall", 1),
+                ("project_atlas", count as u16),
+                ("hedge_fund", 3),
+            ],
+        );
+        p.game.corp.deck.truncate(3);
+        p.game.runner.points = p.game.goal - 2;
+        p.memory.knowledge.remember_public(&[], &hand);
+
+        // The Corp can decline the draw and shuffle one card out of HQ.
+        // With two known agendas the Runner can still steal the other.
+        if count == 1 {
+            let v = p.observe();
+            let seat = Seat::new(&v, &p.memory, p.context());
+            assert!(seat.finishing_run().is_none());
+        }
+        let pick = p.pick();
+        assert_eq!(
+            pick.kind == "run" && pick.server.as_deref() == Some("hq"),
+            count == 2,
+            "HQ size {count}, HQ value {}",
+            route_value(&p, "hq")
+        );
+    }
+}
+
+#[test]
+fn a_central_read_survives_a_bypass_but_not_an_unbroken_shuffle() {
+    for site in ["hq", "rd"] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "runner":{"credits":5,"hand":["inside_job"]},
+                "corp":{"hand":["project_atlas"]},
+                "servers":[{"id":site,"ice":[{"id":"miraju","rezzed":true}]}]
+            }),
+            &[("miraju", 1), ("project_atlas", 2), ("hedge_fund", 15)],
+        );
+        p.game.runner.points = p.game.goal - 2;
+        let agenda = ["project_atlas"];
+        if site == "hq" {
+            p.memory.knowledge.remember_public(&[], &agenda);
+        } else {
+            p.memory.knowledge.remember_public(&agenda, &[]);
+        }
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let event = v.offers.iter().find(|a| a.kind == "play").unwrap();
+        assert!(seat.known_rd_finish().is_none());
+        assert!(!seat.changes_known_pile(seat.server(site), event.id));
+        assert!(
+            seat.offered_route(event, site) > seat.run(site, 0),
+            "{site}"
+        );
+    }
+}
+
+#[test]
 fn keep_the_breach_when_breaking_the_native_row_would_redirect_the_run() {
     for (rig, credits) in [
         (vec!["always_be_running", "mayfly"], 2),

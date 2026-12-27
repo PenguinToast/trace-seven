@@ -69,7 +69,7 @@ pub(super) struct Route<'a> {
     lock: Option<&'static str>,
     stopped: bool,
     hq_unknown: bool,
-    rd_shuffled: bool,
+    hq_returns: usize,
     transient: bool,
     first_leg: bool,
     pass_hit: bool,
@@ -117,7 +117,7 @@ impl<'a> Route<'a> {
             lock: None,
             stopped: false,
             hq_unknown: false,
-            rd_shuffled: false,
+            hq_returns: 0,
             transient: live.is_some(),
             first_leg: true,
             pass_hit: false,
@@ -393,6 +393,10 @@ impl Seat<'_> {
     }
 
     pub(super) fn bypass_passage(&self, site: &Server, via: PrintId) -> Option<Approach> {
+        self.bypass_arrival(site, via).map(|(after, _)| after)
+    }
+
+    pub(super) fn bypass_arrival(&self, site: &Server, via: PrintId) -> Option<(Approach, usize)> {
         let notes = &definition(via)?.run_notes;
         if notes.bypasses.is_empty() && notes.automatic.is_none()
             || self.view.run.is_none() && site_tolls(site).next().is_some()
@@ -416,7 +420,7 @@ impl Seat<'_> {
                 return None;
             }
         }
-        Some(Approach {
+        let after = Approach {
             unbroken: route.unbroken,
             risk: 0,
             anonymous: 0,
@@ -428,7 +432,23 @@ impl Seat<'_> {
             program_spent: (self.runner_accounts(site).program - route.carry.breaker_bank).max(0),
             grip: route.left.hand,
             pending_install: false,
-        })
+        };
+        Some((after, route.hq_returns))
+    }
+
+    /// A speculative steal requires the card to survive every encounter.
+    /// A bypass may skip only one of several copies on the way in.
+    pub(super) fn hq_returns_on_path(&self, site: &Server, via: Option<PrintId>) -> usize {
+        let count = site
+            .ice
+            .iter()
+            .filter(|ice| self.break_would_divert(ice))
+            .count();
+        if count == 0 {
+            return 0;
+        }
+        via.and_then(|id| self.bypass_arrival(site, id))
+            .map_or(count, |(_, returns)| returns)
     }
 }
 
@@ -443,7 +463,7 @@ impl Route<'_> {
     fn single_access(&self, name: &str) -> Option<PrintId> {
         let memory = &self.actor.memory.knowledge;
         match name {
-            "rd" if !self.rd_shuffled => memory.top(),
+            "rd" if self.hq_returns == 0 => memory.top(),
             "hq" if !self.hq_unknown && self.left.hq == 1 => memory.known_hq().next(),
             "archives" if self.archive_size() == 1 => self.actor.view.corp.discard.first()?.id,
             _ => None,

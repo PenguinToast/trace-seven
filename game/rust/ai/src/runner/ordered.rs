@@ -340,6 +340,9 @@ impl Seat<'_> {
         };
         let action = direct.or_else(run)?;
         let crossing = if direct.is_none() {
+            if self.changes_known_pile(rd, None) {
+                return None;
+            }
             // repeat_cost includes the basic run click.
             self.repeat_cost(rd, action)?
         } else {

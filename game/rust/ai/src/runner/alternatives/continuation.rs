@@ -77,6 +77,7 @@ impl Seat<'_> {
                 if opening.is_some_and(|(_, visited, _)| visited == name)
                     || !site.root.is_empty()
                     || can_move(name)
+                    || self.changes_known_pile(site, None)
                     || self.pile_steal_bid(id) > 0
                 {
                     continue;

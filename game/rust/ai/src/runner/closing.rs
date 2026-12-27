@@ -597,7 +597,7 @@ impl Seat<'_> {
         let site = self.server(name);
         let rd = name == "rd";
         let width = self.access_width(rd, Access::None, None).max(0) as usize;
-        if width == 0 {
+        if width == 0 || self.changes_known_pile(site, None) {
             return None;
         }
         let k = &self.memory.knowledge;

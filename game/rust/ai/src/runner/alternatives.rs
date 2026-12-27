@@ -18,6 +18,8 @@ pub(super) struct Traversal {
     /// Number of outer layers already crossed before a forced redirect.
     pub outside_archives: Option<usize>,
     pub access_penalty: i64,
+    /// Cards the Corp can move out of HQ before the breach.
+    pub hq_returns: usize,
 }
 
 pub(super) struct Arrival {

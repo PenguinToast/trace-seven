@@ -458,10 +458,21 @@ impl Seat<'_> {
         let mut fee = self.repeat_cost(site, i)?;
         fee.cards += i64::from(a.kind == "play");
         fee.clicks -= i64::from(pending);
+        let returns = self.hq_returns_on_path(site, via);
         let rows = if rd {
+            if returns > 0 {
+                return None;
+            }
             Vec::new()
         } else {
-            self.access_samples(name, v.corp.hand_size)?
+            // The Corp chooses which cards leave HQ. Require a win for
+            // every surviving subset, still funding a full-width breach
+            // in case the Corp takes the optional draws.
+            let retained = v.corp.hand_size.saturating_sub(returns);
+            if retained == 0 {
+                return None;
+            }
+            self.access_samples(name, retained)?
         };
         let income = self.successful_run_income(name);
         let approach = if site.ice.is_empty() {

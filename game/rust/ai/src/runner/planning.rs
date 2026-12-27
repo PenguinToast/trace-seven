@@ -920,6 +920,13 @@ impl Seat<'_> {
         })
     }
 
+    /// A run can rely on a known HQ singleton or the top of R&D
+    /// only while the approach leaves that read intact. A direct breach
+    /// or an actual steal needs no such forecast.
+    pub(super) fn changes_known_pile(&self, site: &Server, via: Option<PrintId>) -> bool {
+        matches!(site.id.as_str(), "hq" | "rd") && self.hq_returns_on_path(site, via) > 0
+    }
+
     fn prize_runs(&self) -> Vec<Run<'_>> {
         self.view
             .offers
@@ -929,7 +936,10 @@ impl Seat<'_> {
             .filter_map(|(action, a)| {
                 let server = self.server(a.server.as_deref()?);
                 let prize = self.prize(server);
-                (prize.points + prize.contested > 0).then_some(Run {
+                if prize.points + prize.contested <= 0 || self.changes_known_pile(server, None) {
+                    return None;
+                }
+                Some(Run {
                     action,
                     server,
                     prize,

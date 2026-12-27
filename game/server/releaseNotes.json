@@ -2624,5 +2624,12 @@
     "changes": [
       "When you jack out during an encounter, the ice’s pending ability now expires."
     ]
+  },
+  {
+    "id": "hard-runner-hq-loop",
+    "title": "Repeated runs on HQ",
+    "changes": [
+      "In Hard Skirmish, the Runner bot now avoids repeating runs that let the Corp shuffle the last card in HQ back into R&D."
+    ]
   }
 ]

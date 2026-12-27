@@ -322,7 +322,7 @@ impl<'a> Route<'a> {
             // Firing keeps the destination and the breaker budget, but
             // the Corp can change both central piles before access.
             next.hq_unknown = true;
-            next.rd_shuffled = true;
+            next.hq_returns += 1;
         } else if let Some(mut trace) = TraceBudget::new(self.actor, self.site)
             && trace.pay_with_bid(layer, 0).is_some()
         {

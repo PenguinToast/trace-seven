@@ -1494,6 +1494,7 @@ impl Seat<'_> {
             result.installed = None;
             result.outside_archives = None;
             result.access_penalty = 0;
+            result.hq_returns = 0;
         }
         let remote = !matches!(site, "hq" | "rd" | "archives");
         let mut held = if self.level == ARCHITECT {
@@ -1921,6 +1922,14 @@ impl Seat<'_> {
                     }
                     continue;
                 }
+            }
+            // This row is free to pass precisely because we let it fire.
+            // Record it after removal, bypass and replacement, before
+            // dismissing rows that cannot stop the run.
+            if let Some(path) = result.as_deref_mut()
+                && self.break_would_divert(ice)
+            {
+                path.hq_returns += 1;
             }
             let risk = self.ice_threat(ice);
             if risk == 0 {
@@ -2773,7 +2782,7 @@ impl Seat<'_> {
         let now = matches!(launch, Launch::Now | Launch::FromHeap { .. });
         let bypass = via
             .filter(|_| now && outside_archives.is_none())
-            .and_then(|id| self.bypass_passage(target, id));
+            .and_then(|id| self.bypass_arrival(target, id));
         let bypassed = bypass.is_some();
         // Quote passage with access first. A second quote may use a
         // breaker that locks access, but only for a separate objective.
@@ -2785,9 +2794,18 @@ impl Seat<'_> {
         let optional_drain = drain::Drain::from_source(via.filter(|_| applies));
         let mut traversal = (result.is_some()
             || optional_drain.is_some()
-            || self.level == ARCHITECT && layers.iter().any(trace_passage::affects_breach))
+            || self.level == ARCHITECT
+                && layers
+                    .iter()
+                    .any(|ice| trace_passage::affects_breach(ice) || self.break_would_divert(ice)))
         .then(alternatives::Traversal::default);
         let Some(mut after) = bypass
+            .map(|(arrival, returns)| {
+                if let Some(path) = traversal.as_mut() {
+                    path.hq_returns = returns;
+                }
+                arrival
+            })
             .or_else(|| {
                 let goal = if entry.is_some() {
                     BreakGoal::Access
@@ -2876,7 +2894,29 @@ impl Seat<'_> {
             .filter_map(|tool| rules(tool).and_then(passage::click_refund))
             .map(|(gain, _)| gain)
             .sum();
-        let covered = self.can_cover_rd(breach, entry.is_some_and(|e| e.clicks > after.clicks));
+        // The Corp can decline the draw, return a card and shuffle.
+        // Forecast only the breach against these piles. The live seat
+        // keeps its reads until the Corp actually makes that choice.
+        let returns = traversal.as_ref().map_or(0, |path| path.hq_returns);
+        let returned = returns.min(self.view.corp.hand_size);
+        let piles = (returns > 0 && matches!(breach.id.as_str(), "hq" | "rd")).then(|| {
+            let mut view = self.view.clone();
+            view.corp.hand_size -= returned;
+            view.corp.deck += returned as i64;
+            let mut memory = self.memory.clone();
+            memory.knowledge.project_hq_returns(returned);
+            (view, memory)
+        });
+        let projected = piles.as_ref().map(|(view, memory)| Seat {
+            view,
+            memory,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        });
+        let at_breach = projected.as_ref().unwrap_or(self);
+        let covered =
+            at_breach.can_cover_rd(breach, entry.is_some_and(|e| e.clicks > after.clicks));
         let repayment = if succeeds && !bypassed {
             entry.map_or(0, |e| {
                 self.click_repayment((e.clicks - after.clicks).max(0))
@@ -2903,6 +2943,12 @@ impl Seat<'_> {
         let bank_before = after.corp_credits;
         after.corp_credits -= swing.lost;
         let mut denial = self.denial_value(bank_before, after.corp_credits);
+        // Replacing a mandatory draw buys the Corp another turn. Trading
+        // that draw for one recoverable credit is not lasting denial.
+        // Keep extra drain and any concrete delay to scoring.
+        if breach.id == "hq" && at_breach.view.corp.hand_size == 0 {
+            denial -= drain::credit_value(swing.lost.min(returned as i64));
+        }
         if swing.tags > 0 {
             denial -= (100.
                 * self.tag_price(
@@ -3041,7 +3087,7 @@ impl Seat<'_> {
             && self.level == ARCHITECT
             && matches!(breach.id.as_str(), "hq" | "rd")
         {
-            self.price_arrival(
+            at_breach.price_arrival(
                 breach,
                 access,
                 via,
@@ -3058,7 +3104,7 @@ impl Seat<'_> {
             && !self.replaces_access(via)
             && self.breach_reward(&breach.id).is_none()
         {
-            let Some(reduced) = self.reduced_breach(breach, quota, via, penalty) else {
+            let Some(reduced) = at_breach.reduced_breach(breach, quota, via, penalty) else {
                 return success_only(&after, denial);
             };
             reduced
@@ -3089,7 +3135,7 @@ impl Seat<'_> {
             quota
         };
         let prize = if forecast_access && self.level != APPRENTICE {
-            self.known_rd_points(breach, quota, via, left, after.clicks, after.grip)
+            at_breach.known_rd_points(breach, quota, via, left, after.clicks, after.grip)
         } else {
             None
         };
@@ -3147,8 +3193,8 @@ impl Seat<'_> {
                 cards: arrival.cards + self.access_cover(success_site, setup.draw),
                 ..arrival
             };
-            let sample = self.central_sample(breach, quota, via, funds, after.clicks);
-            let denial = self.hq_denial(breach, quota, via, funds, after.clicks, sample);
+            let sample = at_breach.central_sample(breach, quota, via, funds, after.clicks);
+            let denial = at_breach.hq_denial(breach, quota, via, funds, after.clicks, sample);
             (sample, denial)
         } else {
             (None, 0)
@@ -3168,7 +3214,7 @@ impl Seat<'_> {
             0
         };
         let mut value = self.job_reward(target, plan).unwrap_or_else(|| {
-            self.reward(
+            at_breach.reward(
                 breach,
                 quota,
                 via,
@@ -3180,7 +3226,7 @@ impl Seat<'_> {
                     sample,
                     hq_denial,
                     arrival: (forecast_access && self.level != APPRENTICE).then_some(arrival),
-                    operation: self.denied_operation_value(breach, budget, tax),
+                    operation: at_breach.denied_operation_value(breach, budget, tax),
                     install: setup.install,
                     drawn,
                     clicks: after.clicks,
@@ -3214,7 +3260,7 @@ impl Seat<'_> {
             value = receipt.value;
         }
         if forecast_access && self.level == ARCHITECT && payout.is_none() {
-            value += self.removal_breach(breach, quota, via, after.clicks, sample);
+            value += at_breach.removal_breach(breach, quota, via, after.clicks, sample);
         }
         if let Some(recovery) =
             success_source.and_then(|id| self.tagged_recovery(id, pool, after.clicks, after.grip))
@@ -3711,7 +3757,7 @@ impl Seat<'_> {
                             grip: path.grip + self.access_cover(success_site, setup.draw),
                             ..*path
                         };
-                        self.access_pressure(breach, access, via, &paid, income, sample)
+                        at_breach.access_pressure(breach, access, via, &paid, income, sample)
                     };
                 let mut pressure = at_access(&after, income, quota, bank - left, sample);
                 // Keep the source's contingent payout in the ordinary run

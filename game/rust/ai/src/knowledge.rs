@@ -428,6 +428,18 @@ impl Knowledge {
             .filter(|p| p.card().side == Side::Corp)
     }
 
+    /// For a forecast only. The Corp chooses the returns. A title is
+    /// still certain in HQ only to the extent that extra copies remain.
+    pub(super) fn project_hq_returns(&mut self, count: usize) {
+        self.shown_cards.top.clear();
+        let mut seen = BTreeMap::new();
+        self.shown_cards.hand.retain(|id| {
+            let copies = seen.entry(*id).or_insert(0);
+            *copies += 1;
+            *copies > count
+        });
+    }
+
     /// Known copies available through the next mandatory draw if
     /// nothing changes the deck order or removes them first.
     pub(super) fn known_after_draw(&self) -> impl Iterator<Item = PrintId> + '_ {

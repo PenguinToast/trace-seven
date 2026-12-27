@@ -95,6 +95,14 @@ redirect, Hard lets the Corp cycle HQ instead. That keeps the run on
 course but can change both HQ and the top of R&D. A bypass avoids both
 effects. Reassess a replacement damage row for survival.
 
+For each such encounter, allow the Corp to decline its draw and shuffle
+one card from HQ into R&D. Price the breach against the smaller hand and
+the shuffled deck. A known agenda can leave HQ, but a second known copy
+survives one return. The same uncertainty applies when planning a winning
+run or saving credits for a steal. Emptying HQ this way can undo the
+mandatory draw every turn. Hard discounts a matching credit loss while
+still valuing a delayed score, installed targets and income from success.
+
 Before spending clicks on a break, [check the whole route](rust/ai/src/runner/directives.rs).
 A bioroid's printed break can cost more clicks than the Runner would
 have left. When the run can end safely and the inner ice would stop it

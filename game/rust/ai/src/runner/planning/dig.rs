@@ -218,6 +218,11 @@ impl Seat<'_> {
     }
 
     fn fits(&self, goal: Goal<'_>, draw: Draw, tools: &[PrintId], via: Option<PrintId>) -> bool {
+        // Only the actual run event can establish that a bypass protects
+        // the central prize used to pick this goal.
+        if self.changes_known_pile(goal.site, via) {
+            return false;
+        }
         if tools
             .iter()
             .map(|p| i64::from(p.card().memory.unwrap_or_default()))

@@ -29,6 +29,10 @@ impl Swing {
     }
 }
 
+pub(super) fn credit_value(credits: i64) -> i64 {
+    credits * 110
+}
+
 impl Seat<'_> {
     /// Successful-run losses precede any optional transfer that
     /// replaces the breach. Multiple installations share one Corp bank.
@@ -78,7 +82,7 @@ impl Seat<'_> {
         if after >= before {
             return 0;
         }
-        (before - after) * 110
+        credit_value(before - after)
             + self
                 .delayed_score(before, after)
                 .map_or(0, |(_, value)| value)
