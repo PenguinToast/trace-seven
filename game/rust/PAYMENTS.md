@@ -63,6 +63,20 @@ Refusal ends the offer. After payment the incoming copy owns placement
 and the facts needed by install reactions. For example, trashing a grip
 card to install a heap program cannot make it a grip install.
 
+A [board ability](rules/src/runner/targets.rs) can ask for an early
+selection to set X. Pay that X and any printed trash cost together.
+After cost reactions, use the proposed installation only if it still
+qualifies at that amount. If it left play, ask about the remaining
+eligible copies. A fixed trash cost can precede the question entirely.
+An old unpaid prompt still owes its cost. A newly saved paid prompt
+cannot charge it again. For Bookmark, the paid instruction alone holds
+the cards until the return to grip resolves.
+
+The first release that reads these instructions also accepts the previous
+flat priority and install fields. Keep that reader or a newer build as
+the rollback target once a paid target, held return or suspended grant
+has been written.
+
 ### Trashing as a cost
 
 [Comprehensive Rules](https://rules.nullsignal.games/) v26.03 §§1.16.1,

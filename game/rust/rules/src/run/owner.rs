@@ -13,21 +13,12 @@ pub struct RunOwner {
     window: usize,
 }
 
-// The previous reader compares the opening event on these two tasks.
-// Emit its fields for one rollout. Only the inner address governs play.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub struct SavedOwner {
-    #[serde(flatten)]
-    pub(crate) owner: RunOwner,
-    started: Option<crate::EventId>,
-}
-
 impl RunOwner {
-    pub(super) fn saved(self, g: &Game) -> SavedOwner {
-        SavedOwner {
-            owner: self,
-            started: g.run.as_ref().and_then(|r| r.started).map(|e| e.id),
-        }
+    /// A shortcut must also stop if another window opened and finished
+    /// before the same caller got priority back.
+    pub fn last_opened(g: &Game) -> Option<Self> {
+        g.run_clock
+            .filter(|id| id.turn == g.serial && (id.visit != 0 || id.window != 0))
     }
 
     pub fn current(g: &Game) -> Option<Self> {
@@ -137,9 +128,7 @@ impl crate::effects::Task {
                 });
             }
             Self::PaidActivation(paid) => paid.bind_run_owner(id),
-            Self::SubroutineResolved { run, .. } if run.owner.same_attack(id.turn, id.visit) => {
-                run.owner = id
-            }
+            Self::SubroutineResolved { run, .. } if run.same_attack(id.turn, id.visit) => *run = id,
             Self::Breach(breach) => breach.bind_run_owner(id),
             _ => {}
         }

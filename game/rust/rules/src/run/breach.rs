@@ -9,7 +9,7 @@ pub(super) mod prior;
 /// Only the original run may consume the remaining instruction.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct BreachContinuation {
-    owner: SavedOwner,
+    owner: RunOwner,
     step: BreachStep,
     trash_cost: Option<crate::Source>,
 }
@@ -41,7 +41,7 @@ impl BreachStep {
         trash_cost: Option<crate::Source>,
     ) -> Result<crate::effects::Task> {
         Ok(crate::effects::Task::Breach(BreachContinuation {
-            owner: RunOwner::live(g).ok_or("Missing breach run")?.saved(g),
+            owner: RunOwner::live(g).ok_or("Missing breach run")?,
             step: self,
             trash_cost,
         }))
@@ -50,13 +50,13 @@ impl BreachStep {
 
 impl BreachContinuation {
     pub(super) fn bind_run_owner(&mut self, id: RunOwner) {
-        if self.owner.owner.same_attack(id.turn, id.visit) {
-            self.owner.owner = id;
+        if self.owner.same_attack(id.turn, id.visit) {
+            self.owner = id;
         }
     }
 
     pub(crate) fn resume(mut self, g: &mut Game) -> Result<()> {
-        if RunOwner::live(g) != Some(self.owner.owner) {
+        if RunOwner::live(g) != Some(self.owner) {
             return Ok(());
         }
         // Older saves could pause between the credit and the sacrifice.

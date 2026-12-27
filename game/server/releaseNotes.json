@@ -2522,5 +2522,13 @@
     "changes": [
       "If a browser tool changes the text in multiplayer, choosing Ready no longer makes the room go blank. You can also reconnect during your opponent’s turn without having to select Try again."
     ]
+  },
+  {
+    "id": "trash-cost-reactions",
+    "title": "Reactions to trash costs",
+    "changes": [
+      "When you trash a card to use its ability, reactions to that cost now resolve before you choose the target.",
+      "When you use Bookmark’s trash ability, its hosted cards now return to your grip only after reactions to the cost resolve."
+    ]
   }
 ]
