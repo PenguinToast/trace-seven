@@ -43,6 +43,7 @@ struct Peer {
     id: u32,
     identity: Identity,
     connection: String,
+    neural_advertised: bool,
     initial_speed: Speed,
     timers: Timers,
     network: String,
@@ -125,16 +126,14 @@ impl Peer {
         }
         let mut greeting = state.hello.clone();
         if identity.user.is_some()
-            && matches!(
-                db.query_opt(
-                    "SELECT 1 FROM admin_accounts WHERE owner=$1",
-                    &[&identity.owner]
-                )
-                .await,
-                Ok(Some(_))
-            )
+            && super::reports::is_admin(&*db, &identity.owner)
+                .await
+                .unwrap_or(false)
         {
             greeting["role"] = json!("admin");
+            if super::neural::ready() {
+                greeting["neural"] = true.into();
+            }
         }
         drop(db);
         let connection =
@@ -166,6 +165,7 @@ impl Peer {
             id,
             identity,
             connection,
+            neural_advertised: greeting["neural"] == true,
             initial_speed: Speed::read(&frame),
             timers: Timers::default(),
             network: request.client.network,
@@ -200,6 +200,21 @@ impl Peer {
         } else {
             self.state.close(self.id, 4001, "Session changed");
         }
+    }
+
+    // A stale capability must disappear on demotion, including when the
+    // command deliberately returns the same error as an ordinary table.
+    async fn lost_neural_access(&self) -> bool {
+        if !self.neural_advertised {
+            return false;
+        }
+        let Ok(db) = self.state.games.acquire().await else {
+            return false;
+        };
+        matches!(
+            super::reports::is_admin(&*db, &self.identity.owner).await,
+            Ok(false)
+        )
     }
 
     async fn deadline(&self, db: &tokio_postgres::Client) -> Option<tokio::time::Instant> {
@@ -688,7 +703,11 @@ impl Peer {
                 {
                     return false;
                 }
-                if error == "Admin access required." {
+                if error == "Admin access required."
+                    || (matches!(error.as_str(), "Table unavailable" | "Choose a difficulty")
+                        && self.lost_neural_access().await)
+                {
+                    self.neural_advertised = false;
                     if self.following.as_ref().is_some_and(|s| s["admin"] == true) {
                         self.follow(None);
                     }

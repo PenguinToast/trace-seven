@@ -118,7 +118,7 @@ impl Match {
                 .all(|k| self.option(k).is_null())
     }
     fn practice_list(&self, side: Side) -> Option<List> {
-        if self.option("level") == 2 && self.practice(side) {
+        if (self.option("level") == 2 || self.neural()) && self.practice(side) {
             self.bot_list(side.other())
         } else {
             None
@@ -163,7 +163,15 @@ impl Match {
         };
         let initial = Memory::default();
         let saved = point.memory.as_deref().unwrap_or(&initial);
-        let choose = || decide(&visible, saved, ctx, scripted);
+        let choose = || {
+            if !self.neural() || scripted.is_some() {
+                return decide(&visible, saved, ctx, scripted);
+            }
+            let weights = crate::native::neural::weights()?;
+            let identities = super::SIDES.map(|side| self.seats[side].deck.identity.as_deref());
+            let (index, memory) = weights.decide(&visible, saved, ctx, identities)?;
+            Ok((index.into(), memory))
+        };
         #[cfg(feature = "native-metrics")]
         let choose = || crate::native::metrics::game::thought(self, side, choose);
         let (choice, memory) = choose()?;

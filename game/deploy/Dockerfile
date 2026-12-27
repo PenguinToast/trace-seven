@@ -280,10 +280,33 @@ FROM checked AS native-views
 RUN --network=none --mount=from=native-tests,source=/tmp/trace7-wire,target=/tmp/trace7-wire,ro \
     NODE_ENV=production node --experimental-strip-types tests/checkNativeViews.ts /tmp/trace7-wire
 
+# Standalone builds supply an empty directory. Only the runtime consumes
+# the optional named context, independently of the source and media trees.
+FROM scratch AS opponent-bundle
+
 FROM debian:bookworm-slim AS native-runtime
 WORKDIR /srv/netrunner/game
 RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-0 ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+# Both the expected digest and the mounted bytes key this layer. Reject
+# unpinned inputs, links and extra files without printing their contents.
+ARG TRACE7_OPPONENT_SHA256=""
+RUN --network=none --mount=from=opponent-bundle,target=/run/trace7-opponent,ro \
+    set -eu; \
+    src=/run/trace7-opponent/opponent.so; \
+    dest=/usr/local/lib/trace7/opponent.so; \
+    test ! -e "$dest"; test ! -L "$dest"; \
+    entries=$(find /run/trace7-opponent -mindepth 1 -maxdepth 1 -printf .); \
+    if [ -z "${TRACE7_OPPONENT_SHA256:-}" ]; then \
+        test -z "$entries"; \
+    else \
+        test "$entries" = .; test ! -L "$src"; test -f "$src"; test -s "$src"; \
+        test "${#TRACE7_OPPONENT_SHA256}" = 64; \
+        case "$TRACE7_OPPONENT_SHA256" in *[!0-9a-f]*) exit 1 ;; esac; \
+        printf '%s  %s\n' "$TRACE7_OPPONENT_SHA256" "$src" | sha256sum --check --status -; \
+        install -D -m 0444 "$src" "$dest"; \
+        touch -d @0 /usr/local/lib/trace7 "$dest"; \
+    fi
 # Copy the complete, timestamp-normalized directory tree. Creating usr,
 # local or bin here would give identical executables a new layer digest.
 COPY --link --from=native-compiler /export/ /

@@ -13,6 +13,7 @@ mod cluster;
 mod commands;
 mod delivery;
 mod matches;
+mod neural;
 #[cfg(feature = "native-metrics")]
 pub(crate) mod metrics;
 pub(super) use matches::preflight::cli as check_saves_cli;
@@ -303,6 +304,7 @@ pub(crate) async fn run(
     #[cfg(feature = "native-metrics")]
     let telemetry = state.telemetry.as_ref().map(metrics::Metrics::start);
     let mail = account::mail::reports::start();
+    let _neural = neural::start();
     let _retention = matches::retention::start(state.clone());
     let mut jobs = JoinSet::new();
     let mut inboxes = HashMap::<u32, Inbox>::new();

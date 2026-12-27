@@ -824,7 +824,7 @@ pub struct Quote {
 }
 
 /// A credit charge and an independently waivable physical tag cost.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TagPayment {
     pub credits: i16,
     pub remove: u16,

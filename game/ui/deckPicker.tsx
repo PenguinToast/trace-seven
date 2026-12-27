@@ -4,7 +4,7 @@ import { opaque } from '../engine/messageFormat.ts'
 import { useLanguage } from './i18n/language.tsx'
 import type { Language } from './i18n/translator.ts'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
-import { difficulty, legacyAdaptiveLevel, skillLabels } from '../protocol.ts'
+import { difficulty, legacyAdaptiveLevel, neuralLevel, skillLabels } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { factionName } from './cards/labels.ts'
 import { cardLabel } from './cards/names.ts'
@@ -124,23 +124,28 @@ export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; com
   )
 }
 
-export const skillName = (i: number) => i === legacyAdaptiveLevel ? difficulty[i] : skillLabels[i]
+export const skillName = (i: number) => i === legacyAdaptiveLevel || i === neuralLevel ? difficulty[i] : skillLabels[i]
 const plans = ['Apprentice reacts', 'Operator sets up plays', 'Architect plans ahead'] as const
 
-export function Level({ value, change, skirmish }: { value: number; change: (n: number) => void; skirmish?: boolean }) {
+export function Level({ value, change, skirmish, neural }: {
+  value: number; change: (n: number) => void; skirmish?: boolean; neural?: boolean
+}) {
   const { t } = useLanguage()
   const id = useId()
+  const options = skillLabels.map((_, i) => i)
+  if (skirmish && neural) options.push(neuralLevel)
   return <div className="skillPicker">
     <div className="skillHeading">
       <strong id={id}>{t('Opponent skill')}</strong>
       <span role="status">
-        {t(skirmish && value === 2 ? 'Knows your decklist' : plans[value])}
+        {value === neuralLevel && t('Experimental') + ' · '}
+        {t(skirmish && (value === 2 || value === neuralLevel) ? 'Knows your decklist' : plans[value])}
       </span>
     </div>
     <ChoiceGroup value={value} className="skillOptions" role="radiogroup" aria-labelledby={id}>
-      {skillLabels.map((name, i) => <label key={name}>
+      {options.map(i => <label key={i}>
         <input type="radio" name={id} value={i} checked={value === i} onChange={() => change(i)} />
-        {t(name)}
+        {t(skillName(i))}
       </label>)}
     </ChoiceGroup>
   </div>

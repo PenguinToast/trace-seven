@@ -73,7 +73,10 @@ async fn check(
         let row = tx
             .query_one(
                 "SELECT count(*), count(*) FILTER (WHERE active) FROM (
-                SELECT data->>'winner' IS NULL AS active FROM native_matches
+                SELECT data->>'winner' IS NULL AND (
+                    data->>'level' IS DISTINCT FROM '4'
+                    OR EXISTS (SELECT FROM admin_accounts WHERE owner=$1)
+                ) AS active FROM native_matches
                 WHERE owners @> ARRAY[$1::text]
                   AND COALESCE((data->>'guestExpiresAt')::bigint > $2, true)
                   AND CASE WHEN data->>'winner' IS NULL
@@ -121,6 +124,10 @@ async fn expired_slots_and_reopens_are_counted_under_both_seat_locks() {
         for (actor, expected) in [("right",OPPONENT_FULL), ("left",FULL)] {
             assert_eq!(check(&tx,&players,actor,Admission::New).await.unwrap_err(),expected);
         }
+        // A former administrator can no longer open or concede this game.
+        // It still counts toward storage, but no longer occupies an active slot.
+        tx.batch_execute("UPDATE native_matches SET data='{\"level\":4}' WHERE id='open1'").await.unwrap();
+        check(&tx,&players,"left",Admission::New).await.unwrap();
         tx.batch_execute("UPDATE native_matches SET data='{\"openExpiresAt\":1}' WHERE id='open1'").await.unwrap();
         check(&tx,&players,"left",Admission::New).await.unwrap();
         tx.batch_execute("UPDATE native_matches SET data='{\"winner\":\"runner\"}' WHERE id='pruned'").await.unwrap();

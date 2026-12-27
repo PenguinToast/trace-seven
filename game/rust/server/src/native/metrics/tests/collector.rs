@@ -475,6 +475,50 @@ fn dropped_frames_and_failed_jobs_release_the_correct_queue_without_exposing_ope
     assert_eq!(elapsed("bot"), 0.);
 }
 
+#[tokio::test]
+async fn neural_attempts_and_loads_are_bounded_and_independent_of_match_commits() {
+    use crate::native::matches::Match;
+    use trace7_live::manual::Side;
+
+    let metrics = measurements();
+    let table: Match = serde_json::from_value(serde_json::json!({
+        "id":"table","seed":"test","title":"sample","at":1,
+        "seats":{"corp":{"owner":"AI","name":"AI","account":false},
+                 "runner":{"owner":"owner","name":"Player","account":true}},
+        "level":crate::native::neural::LEVEL,"revision":0,"head":0,"branch":0,"score":{}
+    }))
+    .unwrap();
+    let result = observe::operation(Some(&metrics), None, async {
+        game::thought(&table, Side::Corp, || Ok::<_, ()>(()))?;
+        Err::<(), _>(())
+    })
+    .await;
+    assert!(result.is_err());
+    let wire = decode(&metrics.snapshot());
+    assert!(counts(&wire, "trace7_ai_attempts_total").iter().any(
+        |p| labels(&p.attributes)["difficulty"] == "neural" && p.value == Some(Value::AsInt(1))
+    ));
+    let finishes = counts(&wire, "trace7_matches_finished_total")
+        .iter()
+        .filter(|p| labels(&p.attributes)["difficulty"] == "neural")
+        .collect::<Vec<_>>();
+    assert_eq!(finishes.len(), 12);
+    assert!(
+        finishes
+            .iter()
+            .all(|p| labels(&p.attributes)["mode"] == "skirmish")
+    );
+    for points in [
+        gauge(&wire, "trace7_neural_revision_timestamp_seconds"),
+        gauge(&wire, "trace7_neural_last_success_timestamp_seconds"),
+        counts(&wire, "trace7_neural_loads_total"),
+        counts(&wire, "trace7_neural_failures_total"),
+    ] {
+        assert_eq!(points.len(), 1);
+        assert!(points[0].attributes.is_empty());
+    }
+}
+
 #[test]
 fn two_native_replicas_fit_the_prometheus_rollout_limit() {
     let metrics = measurements();

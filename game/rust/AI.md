@@ -10,7 +10,8 @@ policies](#comparing-native-policies).
 The [server](server/src/native/matches/bot.rs) passes the [Rust policy](ai/src/lib.rs)
 a typed [seat observation](rules/src/observation.rs), its own registered
 cards, difficulty, practice context and the previous memory. Fixed Hard
-Skirmish also authorizes the public counts in the opposing list. The policy
+Skirmish and the [optional admin opponent](../deploy/opponents.md) also
+authorize the public counts in the opposing list. The policy
 never receives hidden hands, future draws, deck order, or the random seed.
 For practice actions and psi bids, the server supplies a deterministic
 private sample independent of game randomness.

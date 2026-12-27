@@ -18,7 +18,7 @@ pub mod start;
 
 /// The printed size of each pile affected by an optional sabotage. No
 /// private HQ choice or as-yet-unseen card enters this quote.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Sabotage {
     pub draw: i64,
     pub amount: i64,

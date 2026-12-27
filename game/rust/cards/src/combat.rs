@@ -58,7 +58,7 @@ impl Hit {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Impact {
     Damage(Damage, usize),
     Tags(u16),

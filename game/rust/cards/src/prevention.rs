@@ -22,7 +22,7 @@ pub struct Facts {
 }
 
 /// The printed order within one trash payment also determines heap order.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, serde::Deserialize)]
 pub enum TrashPart {
     Source,
     Grip,

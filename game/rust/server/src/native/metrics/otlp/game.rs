@@ -2,10 +2,21 @@ use super::super::{
     LATENCY,
     game::{COMMIT, DURATION, Stats, THINK, TURNS},
 };
-use super::{AggregationTemporality, Batch, Data, Metric, Sum, attrs, number_data_point};
+use super::{
+    AggregationTemporality, Batch, Data, Gauge, Metric, Series, Sum, attrs, number_data_point,
+};
 
 impl Batch {
     pub(super) fn gameplay(&self, s: &Stats) -> Vec<Metric> {
+        let (revision, checked, loads, failures) = crate::native::neural::metrics();
+        let timestamp = |name: &str, value| Metric {
+            name: name.into(),
+            unit: "s".into(),
+            data: Some(Data::Gauge(Gauge {
+                data_points: vec![self.number(vec![], value)],
+            })),
+            ..Default::default()
+        };
         let mut turns = self.latency("trace7_match_turns", ["mode"], &s.turns, TURNS);
         turns.unit.clear();
         let read = ["path", "outcome"];
@@ -41,6 +52,18 @@ impl Batch {
                 &s.attempts,
             ),
             self.counter("trace7_ai_errors_total", ["difficulty", "side"], &s.errors),
+            timestamp("trace7_neural_revision_timestamp_seconds", revision),
+            timestamp("trace7_neural_last_success_timestamp_seconds", checked),
+            self.counter(
+                "trace7_neural_loads_total",
+                [],
+                &Series::from([([], loads)]),
+            ),
+            self.counter(
+                "trace7_neural_failures_total",
+                [],
+                &Series::from([([], failures)]),
+            ),
             self.counter("trace7_restores_total", ["outcome"], &s.restored),
             self.counter("trace7_reconstruction_requests_total", read, &s.reads),
             self.counter("trace7_reconstruction_steps_total", read, &s.steps),

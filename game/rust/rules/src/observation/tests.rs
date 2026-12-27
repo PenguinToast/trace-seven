@@ -284,6 +284,59 @@ fn an_acting_observation_preserves_facedown_knowledge_without_guessing_hidden_ic
     for (a, b) in before.offers.iter().zip(&after.offers) {
         assert_eq!((a.kind, a.id, a.credit_cost), (b.kind, b.id, b.credit_cost));
     }
+    let projected = serde_json::to_value(&before).unwrap();
+    assert_eq!(projected["offers"].as_array().unwrap().len(), cards.len());
+    assert_eq!(projected, serde_json::to_value(&after).unwrap());
+}
+
+#[test]
+fn seat_terms_keep_tactical_information_out_of_previews_and_signed_quotes() {
+    use super::{Consequence, Offer, Row};
+    use trace7_cards::selection::breach::{Outcome, Quote};
+
+    let effect = Consequence {
+        advance: true,
+        damage: Some(2),
+        net_damage: true,
+        pay_instead: Some(3),
+        requires_subtype: Some("barrier"),
+        extra_condition: Some("tagged"),
+        ..Default::default()
+    };
+    let breach = Quote {
+        outcome: Outcome::RandomTrash {
+            clicks: 1,
+            count: 2,
+        },
+        preferred: true,
+    };
+    assert_eq!(
+        serde_json::to_value(&effect).unwrap(),
+        serde_json::json!({"damage": 2})
+    );
+    assert!(
+        serde_json::to_value(breach)
+            .unwrap()
+            .get("preferred")
+            .is_none()
+    );
+    let terms = serde_json::to_value(Offer {
+        breach: Some(breach),
+        row: Row {
+            effect,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(terms["breach"]["preferred"], true);
+    assert_eq!(
+        terms["row"]["effect"],
+        serde_json::json!({
+            "advance": true, "damage": 2, "netDamage": true, "payInstead": 3,
+            "requiresSubtype": "barrier", "extraCondition": "tagged"
+        })
+    );
 }
 
 #[test]

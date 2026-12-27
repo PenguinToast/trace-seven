@@ -14,7 +14,7 @@ pub(super) const THINK: &[f64] = &[
     0.0001, 0.0005, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1., 2.5, 5.,
 ];
 const SIDES: [Label; 2] = ["corp", "runner"];
-const LEVELS: [Label; 3] = ["easy", "medium", "hard"];
+const LEVELS: [Label; 4] = ["easy", "medium", "hard", "neural"];
 const REASONS: [Label; 7] = [
     "points",
     "flatline",
@@ -138,7 +138,8 @@ impl Stats {
                 let difficulties: &[Label] = match mode {
                     "multiplayer" => &["none"],
                     "puzzle" => &["hard"],
-                    _ => &LEVELS,
+                    "skirmish" => &LEVELS,
+                    _ => &LEVELS[..3],
                 };
                 let opponents: &[Label] = if multi { &["none"] } else { &SIDES };
                 for &level in difficulties {
@@ -238,6 +239,7 @@ fn level(m: &Match) -> Label {
         Some(0) => "easy",
         Some(1) => "medium",
         Some(2) => "hard",
+        Some(crate::native::neural::LEVEL) if mode(m) == "skirmish" => "neural",
         _ => "none",
     }
 }

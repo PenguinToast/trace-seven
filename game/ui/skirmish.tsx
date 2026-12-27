@@ -6,7 +6,7 @@ import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useMemo, useState } from 'react'
 import { deckIssues, formatSpec } from '../catalog.ts'
 import { rebootRatings, sparringSet, sparringSets } from '../lists.ts'
-import { levels, sides, rival } from '../protocol.ts'
+import { levels, neuralLevel, sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { faction, Level, sparringLabels, type Library } from './deckPicker.tsx'
 import type { Navigation } from './navigation.ts'
@@ -21,8 +21,8 @@ import { LessonText } from './table/LessonText.tsx'
 import { useStored } from './storage.ts'
 import { useDeckOrganization, useRecentDeck } from './useDeckOrganization.ts'
 
-export function Practice({ all, solo, initial, online, workshop, resume }: {
-  all: Library; solo: Navigation['solo']; initial: string; online: boolean
+export function Practice({ all, solo, initial, online, neural, workshop, resume }: {
+  all: Library; solo: Navigation['solo']; initial: string; online: boolean; neural: boolean
   workshop: (setup?: PracticeWorkshop) => void; resume?: PracticeWorkshop
 }) {
   const [dealing, deal] = useState(false)
@@ -52,7 +52,8 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
   const unavailable = !deck ? missing(key) : !bot ? missing(against)
     : issues[0].length ? translate(issues[0][0]) : issues[1].length ? translate(issues[1][0]) : ''
   const [preferred, setLevel] = useStored('skirmish-level', 1)
-  const level = Number.isInteger(preferred) && preferred >= 0 && preferred < levels.length ? preferred : 1
+  const level = preferred === neuralLevel && neural ? neuralLevel
+    : Number.isInteger(preferred) && preferred >= 0 && preferred < levels.length ? preferred : 1
   const sets = useMemo(() => practiceSets(format), [format])
   const reboot = !!format && formatSpec(format)?.pool.family === 'reboot'
   const spar = sets.find(set => set === sparringSet(key) && set === sparringSet(against))
@@ -128,7 +129,7 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
       )}
       {deck && bot && deck.format !== bot.format && <p><LessonText>Skirmish checks each deck against its own format. Play to 7 agenda points.</LessonText></p>}
       <div className="row practice-start">
-        <Level value={level} change={setLevel} skirmish />
+        <Level value={level} change={setLevel} skirmish neural={neural} />
         {unavailable ? <DisabledButton className="primary" label={t('Start match')} reason={unavailable}>
           {t('Start match')} <Icon name="arrow" />
         </DisabledButton> : <button className="primary" disabled={pending(!online || dealing)} onClick={async () => {

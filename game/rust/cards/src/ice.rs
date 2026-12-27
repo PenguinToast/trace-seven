@@ -726,7 +726,7 @@ pub const fn pay_end(credits: i16) -> Subroutine {
 }
 
 /// Counting as tagged does not supply a tag toward a numeric threshold.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TagRequirement {
     Tagged,
     AtLeast(u8),

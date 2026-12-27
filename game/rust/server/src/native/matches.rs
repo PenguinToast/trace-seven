@@ -217,6 +217,17 @@ impl Match {
     pub(super) fn option(&self, key: &str) -> &Value {
         self.settings.get(key).unwrap_or(&Value::Null)
     }
+    fn neural(&self) -> bool {
+        self.option("level") == super::neural::LEVEL
+    }
+    async fn authorize_neural(&self, tx: &Transaction<'_>, identity: &Identity) -> Result<()> {
+        if self.neural() {
+            super::reports::require_admin(tx, identity)
+                .await
+                .map_err(|_| UNAVAILABLE)?;
+        }
+        Ok(())
+    }
     pub(super) fn rewind_pending(&self) -> bool {
         self.rewind.is_some() && self.reopen_deadline().is_none_or(|end| end > now())
     }
@@ -638,6 +649,7 @@ async fn play(
     mut m: Match,
 ) -> Result<Update> {
     let player = delivery::Player::authenticate(&m, identity)?;
+    m.authorize_neural(tx, identity).await?;
     let side = player.seat();
     if op == "matchTotals" {
         if m.winner.is_none() || p["branch"] != m.branch {

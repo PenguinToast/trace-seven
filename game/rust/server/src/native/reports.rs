@@ -40,13 +40,18 @@ pub(super) fn handles(op: &str) -> bool {
 
 // The dispatcher also calls this before serving an old close receipt and
 // after leaving a read snapshot. A role advertised at hello can be revoked.
+pub(super) async fn is_admin(
+    db: &(impl GenericClient + Sync),
+    owner: &str,
+) -> std::result::Result<bool, tokio_postgres::Error> {
+    Ok(db
+        .query_opt("SELECT FROM admin_accounts WHERE owner=$1", &[&owner])
+        .await?
+        .is_some())
+}
+
 pub(super) async fn require_admin(db: &(impl GenericClient + Sync), who: &Identity) -> Result<()> {
-    if who.user.is_none()
-        || db
-            .query_opt("SELECT FROM admin_accounts WHERE owner=$1", &[&who.owner])
-            .await?
-            .is_none()
-    {
+    if who.user.is_none() || !is_admin(db, &who.owner).await? {
         return Err("Admin access required.".into());
     }
     Ok(())

@@ -43,7 +43,7 @@ pub enum Zone {
 
 /// Public text of a faceup attachment. A stored copy has no condition,
 /// even when its owner can see the print or it is held faceup.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct HostedCondition {
     pub points_modifier: Option<i16>,
 }

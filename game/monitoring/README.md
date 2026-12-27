@@ -692,7 +692,7 @@ file sizes and individual estimates.
 
 [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) opens on the last day across all releases. **Release** filters by the build that emitted the event. A match can start on one build and finish on another. Use the table filters and sort by sample size before comparing results.
 
-The [gameplay counters](../rust/server/src/native/metrics/game.rs) group starts by mode alone. First finishes use the difficulty at the finish. [Unfinished Adaptive games](../rust/server/src/native/matches/bot.rs) resume at Medium, so their finishes can count toward Medium on a later build. Previously completed results retain their original difficulty.
+The [gameplay counters](../rust/server/src/native/metrics/game.rs) group starts by mode alone. First finishes use the difficulty at the finish. [Unfinished Adaptive games](../rust/server/src/native/matches/bot.rs) resume at Medium, so their finishes can count toward Medium on a later build. Previously completed results retain their original difficulty. **AI difficulty** filters AI failures, skirmish results, think time and workload. Select `neural` for experimental admin skirmishes. The **Neural policy** section always shows this difficulty.
 
 | Measure | What counts |
 | --- | --- |
@@ -705,6 +705,22 @@ The [gameplay counters](../rust/server/src/native/metrics/game.rs) group starts 
 | First endings | Heist distinguishes project scored, job complete, bonus secured and lockdown. Older builds grouped these under alternate. |
 
 Production win rates reflect the people, decks and formats actually played. Player skill, repeated games by one player, rewinds, early concessions and small samples can all affect them. Use controlled self-play to investigate a suspected imbalance.
+
+### Did the latest Neural policy load?
+
+Expand **Neural policy** in Gameplay and AI. **Neural weights by replica**
+shows replicas with a revision sample less than 90 seconds old at the end
+of the range. Compare `trace7_neural_revision_timestamp_seconds` with the
+manifest revision. A zero means the replica has no loaded policy. An absent
+row can mean stale telemetry. Check the release filter and the Gameplay feed.
+
+**Check age** measures the time since `trace7_neural_last_success_timestamp_seconds`.
+The server checks every five minutes, including when a revision stays unchanged.
+No successful check leaves the cell empty. The process counters
+`trace7_neural_loads_total` and `trace7_neural_failures_total` count successful
+installations and failed checks since startup. A failure leaves an already
+loaded policy in service. Investigate increasing failures or check ages over
+ten minutes even if a revision is present.
 
 ## Missing data and estimates
 
@@ -738,8 +754,10 @@ max_over_time(scrape_samples_post_metric_relabeling{cluster="trace7-production",
 During the release 279 rollout, Prometheus counted 3,013 samples after filtering in steady state and 6,013 while the two releases overlapped. The previous limit of 6,000 dropped six complete scrapes. The 7,000 limit leaves room for 987 more samples at that peak.
 
 With 16 storage components plus the database total, the native exporter
-budget is **3,296 raw samples per replica**. Two replicas use 6,592 samples.
-Allow another 200 for collector overhead, leaving 208 below the limit.
+budget is **3,348 raw samples per replica**. Neural accounts for 52 of these,
+including 32 think-time histogram samples and 12 skirmish finish cohorts.
+Two replicas use 6,696 samples. Allow another 200 for collector overhead,
+leaving 104 below the limit.
 During rollout, verify actual series counts and response size with the
 collector, especially while an earlier release is present.
 

@@ -330,6 +330,10 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 
 ## Admin dashboard
 
+With the [optional opponent library](deploy/opponents.md) installed, administrators
+can select **Neural** above Hard in Skirmish. It knows both starting lists.
+These games stay private, including their replays and profile results.
+
 Existing and new accounts start as players. After an operator [grants admin access](SECURITY.md#admin-access), refresh the game and choose **Admin** on Home or open `/admin`.
 
 - **Reports** shows open and closed reports. Search by receipt, text, player, screen or match. Filter for reports with or without a match and sort by submission date. **Reported move** opens the linked board with both sides visible. The bug icon above the timeline jumps back to that move. **Watch live** follows the current game. Closing a report keeps it in **Closed**.

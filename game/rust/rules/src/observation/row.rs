@@ -445,7 +445,9 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
 
 /// The part of a row a route can price without executing arbitrary callbacks.
 /// Unknown consequences must never be silently treated as a harmless pass.
-#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq)]
+#[derive(
+    Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, serde::Deserialize,
+)]
 pub enum Passage {
     #[default]
     Other,

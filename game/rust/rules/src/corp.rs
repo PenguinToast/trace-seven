@@ -17,7 +17,7 @@ pub use install::{InstallDiscount, Replacement};
 
 /// Keep the installed modifiers separate from the agenda's own text until
 /// the total is known. A discount can already exceed the printed cost.
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AdvancementRequirement {
     base: i16,
     own: i16,
