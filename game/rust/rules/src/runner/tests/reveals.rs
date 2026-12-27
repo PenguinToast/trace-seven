@@ -78,7 +78,7 @@ fn a_restored_install_uses_only_the_revealed_copy_and_preserves_the_decline_cons
             saved.begin_recording();
             saved.apply(action).unwrap();
             assert_eq!(saved.runner.credits, balance);
-            assert_eq!(saved.runner_state.install_discount, 0);
+            assert_eq!(saved.runner_state.install_discount(), 0);
             assert_eq!(saved.runner.deck[0].uid, next);
             assert!(saved.runner.hand.iter().any(|p| p.uid == held));
             assert_eq!(saved.rig.iter().any(|p| p.uid == top), install);
@@ -121,7 +121,7 @@ fn the_uninstalled_copy_is_trashed_even_if_the_stack_has_no_legal_install() {
     assert_eq!(g.runner.deck[0].uid, next);
     assert!(g.runner.discard.iter().any(|p| p.uid == top));
     assert!(g.runner.hand.iter().any(|p| p.uid == held));
-    assert_eq!(g.runner_state.install_discount, 0);
+    assert_eq!(g.runner_state.install_discount(), 0);
 }
 
 #[test]

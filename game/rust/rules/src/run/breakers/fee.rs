@@ -13,6 +13,10 @@ pub(crate) struct BreakFee {
 }
 
 impl BreakFee {
+    pub(crate) fn bind_run_owner(&mut self, id: RunOwner) {
+        self.after.bind_run_owner(id);
+    }
+
     fn base(total: i16, fee: i16) -> Option<i16> {
         (fee > 0 && fee < total).then(|| total - fee)
     }
@@ -61,6 +65,7 @@ impl BreakFee {
                 crate::effects::Task::PaidActivation(Box::new(PaidActivation {
                     source: uid,
                     effect: PaidEffect::BreakFee(Box::new(fee)),
+                    boost: None,
                     plan: None,
                 })),
             );

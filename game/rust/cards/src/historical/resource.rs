@@ -1760,7 +1760,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: &[action(
                 Cost::TrashAndPay(0),
                 &[Effect::Runner(RunnerEffect::RunBoost(
-                    crate::selection::RunBoost::Bind(Event::Activated),
+                    crate::selection::RunBoost::Grip,
                 ))],
                 |_| Offer {
                     badge: Badge::Hidden,
@@ -1768,12 +1768,6 @@ pub(crate) const CARDS: crate::Definitions = &[
                 },
             )
             .requires(Requirement::Icebreaker)],
-            triggers: &[
-                on(Event::Activated, Effect::TrashSourceAsCost),
-                crate::on_subject(Event::Activated, |target| {
-                    Effect::Runner(RunnerEffect::StrengthenByGrip(target))
-                }),
-            ],
             ..Definition::EMPTY
         },
     ),

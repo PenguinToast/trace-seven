@@ -47,6 +47,207 @@ fn only_real_priority_stops_point_to_the_selected_ability() {
     assert!(view(&g, Runner, &menu).get("pause").is_none());
 }
 
+fn batty_during_movement(g: &mut Game, print: &str, choice: Action) -> Uid {
+    set_smart(g, true, [true; 2]);
+    let inner = install(g, print);
+    install(g, "tithe");
+    let batty = install(g, "marcus_batty");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(g, Window::Movement);
+    g.apply(choice).unwrap();
+    g.apply(ability(batty)).unwrap();
+    g.apply(Action::Bid(1)).unwrap();
+    g.apply(Action::Bid(0)).unwrap();
+    g.apply(Action::Select(inner)).unwrap();
+    g.apply(Action::CorpChoice(
+        crate::corp_extra::orders::Choice::Subroutine(0),
+    ))
+    .unwrap();
+    inner
+}
+
+#[test]
+fn batty_firing_an_inner_row_preserves_the_interrupted_movement_choice() {
+    for (choice, name) in [
+        (Continue, "continue"),
+        (Encounter(Choice::JackOut), "jack-out"),
+    ] {
+        let mut g = table();
+        let lunch = install(&mut g, "no_free_lunch");
+        let inner = batty_during_movement(&mut g, "bandwidth", choice);
+        for mut branch in [restore(&g), g] {
+            branch.apply(Continue).unwrap();
+            assert_eq!(branch.runner.tags, 1);
+            assert_eq!(branch.side, Runner);
+            assert_eq!(active(&branch).unwrap().phase, Window::Movement);
+            let interrupted = json!({"state":"interrupted","choice":name,"id":"marcus_batty"});
+            assert_eq!(view(&branch, Runner, &[])["movementChoice"], interrupted);
+            assert!(view(&branch, Corp, &[]).get("movementChoice").is_none());
+            assert!(branch.actions().contains(&Action::Ability {
+                uid: lunch,
+                index: 1
+            }));
+            assert!(branch.actions().contains(&Encounter(Choice::JackOut)));
+            // The Runner still owns the decision and can reverse either answer.
+            if name == "continue" {
+                branch.apply(Encounter(Choice::JackOut)).unwrap();
+                assert!(branch.run.is_none());
+            } else {
+                branch.apply(Continue).unwrap();
+                let run = active(&branch).unwrap();
+                assert_eq!(
+                    (run.phase, run.position, run.passed),
+                    (Window::Inward, 1, 1)
+                );
+                branch.apply(Continue).unwrap();
+                branch.apply(Continue).unwrap();
+                let run = active(&branch).unwrap();
+                assert_eq!(
+                    (run.phase, run.ice, run.passed),
+                    (Window::ApproachIce, Some(inner), 1)
+                );
+            }
+            assert!(branch.movement_choice(Runner).is_none());
+        }
+    }
+}
+
+#[test]
+fn a_saved_separate_firing_keeps_the_original_movement_private_until_it_returns() {
+    let mut g = table();
+    g.begin_recording();
+    let inner = batty_during_movement(&mut g, "hunter", Encounter(Choice::JackOut));
+    assert_eq!(g.prompt.unwrap().source, inner);
+    for seat in [Corp, Runner] {
+        assert!(view(&g, seat, &[]).get("movementChoice").is_none());
+    }
+    // Old saves used these flat caller fields and omitted the lost intent.
+    let mut legacy = g.clone();
+    current(&mut legacy).unwrap().moving = None;
+    let frame = serde_json::to_value(active(&legacy).unwrap()).unwrap();
+    let row = &frame["external"][0];
+    assert_eq!(row["phase"], json!(Window::Movement));
+    assert!(row.get("priority").is_none());
+    for (mut branch, interrupted) in [(restore(&g), true), (restore(&legacy), false)] {
+        branch.apply(Action::Bid(0)).unwrap();
+        branch.apply(Action::Bid(0)).unwrap();
+        assert_eq!(branch.runner.tags, 1);
+        assert_eq!(branch.side, Corp);
+        assert_eq!(active(&branch).unwrap().phase, Window::Movement);
+        assert_eq!(
+            matches!(
+                branch.movement_choice(Runner),
+                Some(MovementChoice::Interrupted { .. })
+            ),
+            interrupted
+        );
+        assert!(branch.movement_choice(Corp).is_none());
+        branch.apply(Continue).unwrap();
+        assert_eq!(branch.side, Runner);
+        assert!(branch.actions().contains(&Encounter(Choice::JackOut)));
+    }
+}
+
+#[test]
+fn a_redirect_during_a_separate_firing_cancels_movement_even_on_the_same_server() {
+    let mut g = table();
+    let inner = batty_during_movement(&mut g, "cell_portal", Encounter(Choice::JackOut));
+    assert_eq!(g.prompt.unwrap().source, inner);
+    for mut branch in [restore(&g), g] {
+        branch.apply(Action::Answer(false)).unwrap();
+        assert!(!branch.piece(inner).unwrap().rezzed);
+        assert!(active(&branch).unwrap().moving.is_none());
+        pass(&mut branch, Window::ApproachIce);
+        let run = active(&branch).unwrap();
+        assert_eq!(run.ice, Some(branch.server("hq").unwrap().ice[1].uid));
+        assert_eq!(run.passed, 1);
+    }
+}
+
+#[test]
+fn moving_the_passed_ice_cancels_the_old_movement_but_moving_an_inner_ice_does_not() {
+    use crate::corp_extra::orders::Choice::{MoveTo, Subroutine};
+    let mut g = table();
+    set_smart(&mut g, true, [true; 2]);
+    let inner = install(&mut g, "bullfrog");
+    let outer = install(&mut g, "bullfrog");
+    let batty = install(&mut g, "marcus_batty");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    g.apply(Action::Bid(0)).unwrap();
+    g.apply(Action::Bid(0)).unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    g.apply(Encounter(Choice::JackOut)).unwrap();
+    g.apply(ability(batty)).unwrap();
+    g.apply(Action::Bid(1)).unwrap();
+    g.apply(Action::Bid(0)).unwrap();
+    for moved in [inner, outer] {
+        let mut branch = restore(&g);
+        branch.apply(Action::Select(moved)).unwrap();
+        branch.apply(Action::CorpChoice(Subroutine(0))).unwrap();
+        branch.apply(Action::Bid(1)).unwrap();
+        branch.apply(Action::Bid(0)).unwrap();
+        let mut branch = restore(&branch);
+        branch
+            .apply(Action::CorpChoice(MoveTo("rd".into())))
+            .unwrap();
+        let run = active(&branch).unwrap();
+        assert_eq!(run.server, if moved == outer { "rd" } else { "hq" });
+        assert_eq!(run.ice, Some(outer));
+        assert_eq!(
+            (run.phase, run.passed, run.ice_ahead(&branch)),
+            (Window::Movement, 1, 0)
+        );
+        assert_eq!(
+            matches!(run.moving, Some(MovementChoice::Interrupted { .. })),
+            moved == inner
+        );
+        assert!(branch.movement_choice(Corp).is_none());
+    }
+}
+
+#[test]
+fn a_forced_encounter_returns_to_movement_only_if_the_run_survives() {
+    let mut g = table();
+    set_smart(&mut g, true, [true; 2]);
+    let wall = install(&mut g, "ice_wall");
+    let raven = install(&mut g, "data_raven");
+    g.piece_mut(raven).unwrap().power = 1;
+    let outer = install(&mut g, "tithe");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Movement);
+    g.apply(Encounter(Choice::JackOut)).unwrap();
+    g.apply(ability(raven)).unwrap();
+    // Isolate the nested window after the Corp has interrupted movement.
+    encounter_ice(&mut g, wall).unwrap();
+    g.settle().unwrap();
+    for seat in [Corp, Runner] {
+        assert!(g.movement_choice(seat).is_none());
+    }
+    let mut ended = restore(&g);
+    ended.apply(Continue).unwrap();
+    ended.apply(Continue).unwrap();
+    assert!(ended.run.is_none());
+    assert!(ended.movement_choice(Runner).is_none());
+
+    g.derez(wall).unwrap();
+    g.settle().unwrap();
+    let mut stayed = restore(&g);
+    pass(&mut stayed, Window::Movement);
+    let run = active(&stayed).unwrap();
+    assert_eq!(
+        (run.ice, run.passed, run.ice_ahead(&stayed)),
+        (Some(outer), 1, 2)
+    );
+    assert!(matches!(
+        stayed.movement_choice(Runner),
+        Some(MovementChoice::Interrupted { .. })
+    ));
+    assert!(stayed.movement_choice(Corp).is_none());
+}
+
 #[test]
 fn a_fresh_paid_stop_and_an_interrupted_movement_keep_distinct_consent() {
     use crate::priority::{Mode, Opening, Pause, pause};

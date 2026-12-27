@@ -2,7 +2,10 @@
 //! several rows, whereas a full break buys exactly the necessary batches.
 mod amounts;
 mod fee;
+mod pumps;
 pub(crate) use fee::BreakFee;
+pub use pumps::BoostOwner;
+pub(super) use pumps::PaidWindow;
 
 use super::encounter::ice;
 use super::*;
@@ -407,7 +410,10 @@ impl Game {
                     .any(|(uid, site, turn, n)| {
                         *uid == source
                             && site == key
-                            && (self.run.is_none() || *turn != self.serial || *n != self.ran.len())
+                            && self
+                                .run
+                                .as_ref()
+                                .is_none_or(|r| !r.owner.same_attack(*turn, *n))
                     })
             })
     }
@@ -647,7 +653,7 @@ fn record_program_use(g: &mut Game, uid: Uid) {
         {
             g.runner_state
                 .server_uses
-                .push((uid, site.into(), g.serial, g.ran.len()));
+                .push((uid, site.into(), r.owner.turn, r.owner.visit));
         }
     }
 }
@@ -1138,6 +1144,7 @@ impl Game {
         // The balance and result both continue the stealth payment. Keep
         // them underneath any reactions to that first debit, including
         // those that interrupt this activation with another decision.
+        let owner = Some(BoostOwner::capture(self, source)?);
         let checkpoint = self.before_cost();
         let debit = crate::pay::ability_payment(self, source, 1, true)?;
         self.during_event(debit, |g| {
@@ -1150,7 +1157,14 @@ impl Game {
                     },
                 );
             }
-            checkpoint.defer(g, Task::BoostAfterPayment { source, amount });
+            checkpoint.defer(
+                g,
+                Task::BoostAfterPayment {
+                    source,
+                    amount,
+                    owner,
+                },
+            );
         });
         Ok(())
     }
@@ -1207,12 +1221,14 @@ impl Game {
         self.passed = false;
         record_program_use(self, source);
         let ice = self.run.as_ref().and_then(|r| r.ice);
+        let owner = Some(BoostOwner::capture(self, source)?);
         let checkpoint = self.before_cost();
         let debit = crate::pay::ability_payment(self, source, cost, false)?;
         self.during_event(debit, |g| {
             checkpoint.defer(
                 g,
                 crate::effects::Task::BoostAndBreak {
+                    owner,
                     source,
                     from,
                     ice,
@@ -1229,8 +1245,11 @@ impl Game {
         from: Uid,
         ice: Option<Uid>,
         amount: i16,
+        owner: Option<BoostOwner>,
     ) -> Result<()> {
-        apply_boost(self, source, amount);
+        if !self.paid_boost(source, amount, None, owner, false)? {
+            return Ok(());
+        }
         let Some((target, limit, gap)) = self.bound_break_target(source, from) else {
             return Ok(());
         };
@@ -1265,6 +1284,8 @@ pub(super) fn pump(g: &mut Game, uid: Uid, cost: i16, n: i16) -> Result<()> {
 pub struct PaidActivation {
     pub(super) source: Uid,
     effect: PaidEffect,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    boost: Option<BoostOwner>,
     pub(super) plan: Option<super::Batch>,
 }
 
@@ -1352,6 +1373,14 @@ impl Game {
 }
 
 impl PaidActivation {
+    pub(super) fn bind_run_owner(&mut self, id: RunOwner) {
+        match &mut self.effect {
+            PaidEffect::Encounter(paid) => paid.bind_run_owner(id),
+            PaidEffect::BreakFee(fee) => fee.bind_run_owner(id),
+            _ => {}
+        }
+    }
+
     pub(crate) fn payment_receipt(&self) -> Option<crate::EventRef> {
         match &self.effect {
             PaidEffect::Pump(_, receipt) | PaidEffect::RunPump(_, receipt) => *receipt,
@@ -1364,10 +1393,12 @@ impl PaidActivation {
         checkpoint: crate::pay::Checkpoint,
         source: Uid,
         effect: PaidEffect,
+        boost: Option<BoostOwner>,
     ) -> Result<()> {
         let paid = Self {
             source,
             effect,
+            boost,
             plan: None,
         };
         checkpoint.finish(g, paid, Self::resume, |paid| {
@@ -1379,17 +1410,11 @@ impl PaidActivation {
         let uid = self.source;
         let mut plan = self.plan;
         match self.effect {
-            PaidEffect::Pump(amount, receipt) => {
-                measure_boost(g, uid, amount, receipt, |g| increase(g, uid, amount));
-            }
-            PaidEffect::RunPump(amount, receipt) => {
-                measure_boost(g, uid, amount, receipt, |g| -> Result<()> {
-                    g.note_boost(uid);
-                    if let Some(r) = &mut g.run {
-                        r.breaks.strengthen(uid, amount)?;
-                    }
-                    Ok(())
-                })?;
+            PaidEffect::Pump(amount, receipt) | PaidEffect::RunPump(amount, receipt) => {
+                let run_long = matches!(self.effect, PaidEffect::RunPump(..));
+                if !g.paid_boost(uid, amount, receipt, self.boost, run_long)? {
+                    return Ok(());
+                }
             }
             PaidEffect::BreakFee(fee) => {
                 // A payment reaction can move the ice or end the run. The
@@ -1450,6 +1475,7 @@ pub(super) fn granted_pump(
     amount: i16,
     retained: bool,
 ) -> Result<()> {
+    let owner = BoostOwner::capture(g, uid)?;
     let checkpoint = g.before_cost();
     let debit = crate::pay::ability_payment(g, uid, cost, false)?;
     let effect = if retained {
@@ -1457,7 +1483,7 @@ pub(super) fn granted_pump(
     } else {
         PaidEffect::Pump(amount, debit)
     };
-    PaidActivation::finish(g, checkpoint, uid, effect)
+    PaidActivation::finish(g, checkpoint, uid, effect, Some(owner))
 }
 
 pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -> Result<()> {
@@ -1500,6 +1526,7 @@ pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -
             crate::runner::Pending::VariablePump { source: uid, from },
         );
     }
+    let owner = BoostOwner::capture(g, uid)?;
     let checkpoint = g.before_cost();
     let payment = if let Some(text) = g.piece(from).and_then(|p| definition(p.id)?.breaker)
         && text.pump.counter().is_some()
@@ -1532,7 +1559,13 @@ pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -
     };
     g.passed = false;
     record_program_use(g, uid);
-    PaidActivation::finish(g, checkpoint, uid, PaidEffect::Pump(n, payment))
+    PaidActivation::finish(
+        g,
+        checkpoint,
+        uid,
+        PaidEffect::Pump(n, payment),
+        Some(owner),
+    )
 }
 
 impl Game {
@@ -2049,6 +2082,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 PaidActivation {
                     source: uid,
                     effect: PaidEffect::GripBreak,
+                    boost: None,
                     plan: None,
                 },
             )));
@@ -2410,10 +2444,15 @@ pub(super) fn bound_ability(
 /// and a reaction can change or end the encounter before its effect.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct PaidInteraction {
-    run: Option<crate::EventRef>,
+    // Keep the four original fields in signing order. The event link is
+    // only for older readers and keys. It never establishes ownership.
+    #[serde(rename = "run")]
+    legacy_run: Option<crate::EventRef>,
     ice: Uid,
     encounter: u16,
     instruction: Instruction,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    owner: RunOwner,
 }
 
 /// Execution only. The card's price, prerequisites and menu callbacks
@@ -2438,12 +2477,18 @@ enum Instruction {
 }
 
 impl PaidInteraction {
+    pub(crate) fn bind_run_owner(&mut self, id: RunOwner) {
+        self.owner = id;
+    }
+
     fn new(run: &Run, ice: Uid, instruction: Instruction) -> Self {
+        let EncounterOwner { owner, encounter } = run.encounter_owner();
         Self {
-            run: run.started,
+            legacy_run: run.started,
             ice,
-            encounter: run.active_encounter(),
+            encounter,
             instruction,
+            owner,
         }
     }
 
@@ -2461,6 +2506,7 @@ impl PaidInteraction {
             PaidActivation {
                 source,
                 effect: PaidEffect::Encounter(self),
+                boost: None,
                 plan,
             },
         )));
@@ -2534,11 +2580,11 @@ impl PaidInteraction {
     }
 
     fn is_current(&self, g: &Game) -> bool {
-        g.run.as_ref().is_some_and(|r| {
-            r.started == self.run
-                && r.active_encounter() == self.encounter
-                && g.interaction_target(self.ice).is_some()
-        })
+        let encounter = EncounterOwner {
+            owner: self.owner,
+            encounter: self.encounter,
+        };
+        encounter.is_current(g) && g.interaction_target(self.ice).is_some()
     }
 
     pub(crate) fn finish(
@@ -2547,7 +2593,7 @@ impl PaidInteraction {
         checkpoint: crate::pay::Checkpoint,
         source: Uid,
     ) -> Result<()> {
-        PaidActivation::finish(g, checkpoint, source, PaidEffect::Encounter(self))
+        PaidActivation::finish(g, checkpoint, source, PaidEffect::Encounter(self), None)
     }
 
     fn resolve(self, g: &mut Game, uid: Uid) -> Result<()> {

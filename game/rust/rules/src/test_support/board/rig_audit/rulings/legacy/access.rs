@@ -188,7 +188,7 @@ fn bug_out_bag_counts_x_before_discounts_costs_zero_and_draws_before_prevention(
     for defense in [false, true] {
         let mut b = runner_board();
         let bag = hand(&mut b, "bug_out_bag");
-        b.game.runner_state.install_discount = 3;
+        b.game.runner_state.offer_install_discount(3);
         play(&mut b, bag);
         complete(&mut b, &[Number(5)]);
         assert_eq!((piece(&b, bag).power, b.game.runner.credits), (5, 28));

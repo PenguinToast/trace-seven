@@ -140,7 +140,7 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
                     },
                 );
             }
-            g.runner_state.install_discount = discount;
+            g.runner_state.offer_install_discount(discount);
             interrupt(
                 g,
                 Pending::StackInstall {
@@ -436,7 +436,7 @@ fn offer_batch(
     if g.heap_locked() {
         return Ok(());
     }
-    g.runner_state.install_discount = discount;
+    g.runner_state.offer_install_discount(discount);
     candidates.retain(|uid| {
         g.runner
             .discard
@@ -444,7 +444,7 @@ fn offer_batch(
             .any(|p| p.uid == *uid && install::eligible(g, p))
     });
     if candidates.is_empty() {
-        g.runner_state.install_discount = 0;
+        g.runner_state.cancel_install();
         return Ok(());
     }
     interrupt(
@@ -475,10 +475,10 @@ pub(super) fn install_from_heap(g: &mut Game, source: Uid) -> Result<()> {
         .and_then(|p| crate::definition(p.id))
         .and_then(|d| d.heap_install)
         .ok_or(INVALID)?;
-    g.runner_state.install_discount = terms.discount;
+    g.runner_state.offer_install_discount(terms.discount);
     // Costs and their reactions may have changed the public candidate pool.
     if heap_targets(g, source).next().is_none() {
-        g.runner_state.install_discount = 0;
+        g.runner_state.cancel_install();
         return Ok(());
     }
     interrupt(g, Pending::HeapProgram { source })
@@ -618,7 +618,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             install::from_pile(g, source, crate::Location::Discard)
         }
         (Pending::HeapBatch { .. }, Choice::Pass) => {
-            g.runner_state.install_discount = 0;
+            g.runner_state.cancel_install();
             finish(g)
         }
         (
@@ -666,7 +666,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             install::begin(g, incoming, crate::Location::Deck)
         }
         (Pending::StackInstall { .. }, Choice::Pass) => {
-            g.runner_state.install_discount = 0;
+            g.runner_state.cancel_install();
             g.shuffle(Runner);
             finish(g)
         }

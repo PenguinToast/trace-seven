@@ -436,7 +436,7 @@ fn run_event_and_publicity_remain_distinct_through_a_saved_payment() {
         let mut invalid = quoted.clone();
         invalid.funding.as_mut().unwrap().sources.swap(i, i + 1);
         assert!(validate_commitment(&invalid).is_err());
-        assert!(resume(&mut invalid, 1).is_err());
+        assert!(resume(&mut invalid, 1, None).is_err());
         assert_eq!(invalid.run.as_ref().unwrap().credits, 2);
         assert_eq!(invalid.piece(event).unwrap().credits, 5);
         assert_eq!(invalid.runner.credits, 11);
@@ -658,7 +658,16 @@ fn assigned_zero_survives_restore_and_cannot_be_replaced_by_later_split() {
         (g.uid(mantle), 0),
     ];
     let choices = g.funding.as_ref().unwrap().plan(&g, 0, &parts).unwrap();
-    assert_eq!(choices.decisions, [0, 0, 0]);
+    assert_eq!(choices.questions, 3);
+    assert_eq!(
+        choices.contributions,
+        [
+            (Source::Run, 0),
+            (Source::Card(mantle), 0),
+            (Source::Card(toolkit), 0),
+            (Source::Pool, price)
+        ]
+    );
     g.apply(Action::Funding(0)).unwrap();
     let mut g = restore(&g);
     let funding = g.funding.as_ref().unwrap();
@@ -680,6 +689,111 @@ fn assigned_zero_survives_restore_and_cannot_be_replaced_by_later_split() {
     assert_eq!(g.piece(mantle).unwrap().credits, 1);
     assert_eq!(g.piece(azimat).unwrap().credits, 2);
     assert_eq!(ability(&g, uid), 12 - price + 6);
+}
+
+#[test]
+fn a_split_after_a_zero_uses_the_original_banks_and_the_forced_suffix() {
+    let mut g = table();
+    let first = loaded(&mut g, "mantle", 1);
+    let second = loaded(&mut g, "mantle", 1);
+    put(&mut g, "cleaver");
+    g.runner.credits = 1;
+    g.bad_pub = 1;
+    g.manual_funding[Runner as usize] = true;
+    g.apply(Action::Run("hq".into())).unwrap();
+    let pump = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Encounter(Choice::Pump { cost: 2, .. })))
+        .unwrap();
+    g.apply(pump).unwrap();
+    let parts = vec![("pool".into(), 1), (g.uid(second), 1), (g.uid(first), 0)];
+    let mut whole = parts.clone();
+    whole.push(("run".into(), 0));
+    let mut complete = g.clone();
+    complete.apply_funding(Action::Funding(0), whole).unwrap();
+
+    g.apply(Action::Funding(0)).unwrap();
+    let mut ordinary = restore(&g);
+    ordinary.apply(Action::Funding(0)).unwrap();
+    // No third question: both remaining credits are now required.
+    assert!(ordinary.funding.is_none());
+    assert_eq!(ordinary.generation, g.generation + 1);
+    assert_eq!(complete.generation, ordinary.generation);
+
+    g.rig.swap(0, 1);
+    let mut reopened = restore(&g);
+    assert_eq!(reopened.funding.as_ref().unwrap().assigned, [0]);
+    let mut bad = parts.clone();
+    bad[1].1 = 0;
+    assert!(reopened.apply_funding(Action::Funding(0), bad).is_err());
+    assert_eq!(reopened.generation, g.generation);
+    assert_eq!(reopened.funding.as_ref().unwrap().assigned, [0]);
+    reopened.begin_recording();
+    reopened.apply_funding(Action::Funding(0), parts).unwrap();
+    for paid in [&ordinary, &complete, &reopened] {
+        assert!(paid.funding.is_none());
+        assert_eq!(paid.generation, ordinary.generation);
+        assert_eq!(paid.runner.credits, 0);
+        assert_eq!(paid.run.as_ref().unwrap().credits, 1);
+        assert_eq!(paid.piece(first).unwrap().credits, 1);
+        assert_eq!(paid.piece(second).unwrap().credits, 0);
+    }
+    let debits = payments(&reopened);
+    assert_eq!(debits.len(), 2);
+    assert!(matches!(debits[0].1.pool, crate::Pool::Hosted { card, .. } if card.uid == second));
+    assert_eq!(debits[1].1.pool, crate::Pool::Credits);
+    assert_eq!([debits[0].1.delta, debits[1].1.delta], [-1, -1]);
+}
+
+#[test]
+fn a_complete_split_stops_at_the_next_identically_priced_pump() {
+    let mut g = table();
+    put(&mut g, "pharos");
+    let breaker = put(&mut g, "cleaver");
+    let bank = loaded(&mut g, "mantle", 1);
+    g.bad_pub = 2;
+    g.runner.credits = 6;
+    g.manual_funding[Runner as usize] = true;
+    g.apply(Action::Run("hq".into())).unwrap();
+    for _ in 0..32 {
+        if g.window() == Some("encounter-ice") {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    let full = g
+        .actions()
+        .into_iter()
+        .find(|a| {
+            matches!(a,
+        Action::Encounter(Choice::FullBreak { uid, cost: 6, .. }) if *uid == breaker)
+        })
+        .unwrap();
+    g.apply(full).unwrap();
+    let mut ordinary = restore(&g);
+    ordinary.apply(Action::Funding(1)).unwrap();
+    ordinary.apply(Action::Funding(0)).unwrap();
+    let parts = vec![(g.uid(bank), 0), ("pool".into(), 1), ("run".into(), 1)];
+    let mut planned = restore(&g);
+    planned.apply_funding(Action::Funding(1), parts).unwrap();
+    assert_eq!(planned.generation, g.generation + 2);
+    assert_eq!(
+        serde_json::to_vec(&planned).unwrap(),
+        serde_json::to_vec(&ordinary).unwrap()
+    );
+    let mut next = restore(&planned);
+    let bill = next.funding.as_ref().unwrap();
+    assert_eq!(bill.cost, 2);
+    assert!(bill.assigned.is_empty());
+    assert_eq!(bill.sources[0].source, Source::Run);
+    assert_eq!(next.runner.credits, 5);
+    assert_eq!(next.run.as_ref().unwrap().credits, 1);
+    assert_eq!(next.piece(bank).unwrap().credits, 1);
+    assert!(next.run.as_ref().unwrap().subs.iter().all(|s| !s.broken));
+    next.apply(Action::Funding(0)).unwrap();
+    assert_eq!(next.funding.as_ref().unwrap().assigned, [0]);
+    assert_eq!(next.runner.credits, 5);
 }
 
 #[test]
@@ -1012,12 +1126,22 @@ fn trash_as_cost_is_reserved_until_the_selected_credits_are_paid() {
 
 #[test]
 fn automatic_and_forced_splits_spend_expiring_money_first() {
-    for (pool, manual) in [(4, false), (2, true)] {
-        let g = toll(pool, manual);
-        assert!(g.funding.is_none());
-        assert_eq!(g.runner.credits, pool - 2);
-        assert_eq!(g.run.as_ref().unwrap().credits, 0);
+    let automatic = toll(4, false);
+    let forced = toll(2, true);
+    let mut confirmed = restore(&toll(4, true));
+    confirmed
+        .apply_funding(
+            Action::Funding(3),
+            vec![("pool".into(), 2), ("run".into(), 3)],
+        )
+        .unwrap();
+    for (game, left) in [(&automatic, 2), (&forced, 0), (&confirmed, 2)] {
+        assert!(game.funding.is_none());
+        assert_eq!(game.runner.credits, left);
+        assert_eq!(game.run.as_ref().unwrap().credits, 0);
     }
+    assert_eq!(confirmed.side, automatic.side);
+    assert_eq!(confirmed.actions(), automatic.actions());
 }
 
 #[test]

@@ -244,7 +244,7 @@ fn discounted_savoir_faire_and_larger_capstone_and_exile_draws_stack() {
     use_card(&mut b, cap, &[Card(other)]);
     assert_eq!(b.game.runner.hand.len(), 3);
     assert!(has(&b.game.runner.discard, other));
-    b.game.runner_state.free_install = true;
+    b.game.runner_state.offer_free_install();
     runner::install_heap_program(&mut b.game, other).unwrap();
     settle(&mut b);
     complete(&mut b, &[]);

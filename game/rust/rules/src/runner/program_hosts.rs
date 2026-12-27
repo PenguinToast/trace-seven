@@ -39,7 +39,7 @@ pub(super) fn resolve(
         let mut incoming = g.take(target)?;
         incoming.faceup = true;
         incoming.host = host;
-        g.runner_state.free_install = true;
+        g.runner_state.offer_free_install();
         return install::begin(g, incoming, crate::Location::Hand);
     }
     if let Some(mut p) = g.leave_play(target)? {

@@ -394,6 +394,42 @@ fn declining_an_extra_break_only_skips_repeats_of_the_current_plan() {
 }
 
 #[test]
+fn a_forced_encounter_of_the_same_ice_cannot_share_extra_break_declines() {
+    let (g, breaker, extra, _) = extras();
+    let ice = active(&g).unwrap().ice.unwrap();
+    for already_declined in [false, true] {
+        let mut child = restore(&g);
+        if already_declined {
+            child.remember_break_decline();
+        }
+        // Isolate the timing boundary by parking the outer question and
+        // entering the same ice. Buy one ordinary row in the child.
+        let parked = child.prompt.take().unwrap();
+        child.phase = Phase::Run;
+        encounter_ice(&mut child, ice).unwrap();
+        child.settle().unwrap();
+        let purchase = quote(&child, breaker);
+        child.apply(purchase).unwrap();
+        child.apply(Encounter(Choice::Sub(0))).unwrap();
+        let mut child = restore(&child);
+        assert_eq!(child.prompt.unwrap().source, extra);
+        assert!(!child.group_break_declines());
+        assert!(!child.declined_break_reaction());
+        child.apply(Action::Answer(false)).unwrap();
+        assert_eq!(broken(&child), [0]);
+
+        forced::resume(&mut child).unwrap();
+        child.phase = Phase::Choice;
+        child.prompt = Some(parked);
+        assert!(child.group_break_declines());
+        assert_eq!(child.declined_break_reaction(), already_declined);
+        child.apply(Action::Answer(false)).unwrap();
+        assert_eq!(broken(&child), [0, 1]);
+        assert_eq!(child.runner.credits, 17);
+    }
+}
+
+#[test]
 fn one_extra_row_is_bound_to_the_offer_and_does_not_replace_the_queued_plan() {
     let (mut original, breaker, extra, ice) = extras();
     let yes = Action::Answer(true);

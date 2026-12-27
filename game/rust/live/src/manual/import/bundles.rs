@@ -811,22 +811,16 @@ pub(super) fn payment(game: &ManualMatch, played: &Value) -> Option<ManualMatch>
         parts.push((account.name(g), amount(part)?));
     }
     let first = parts.first()?.1;
-    let choices = if rest.is_empty() {
-        vec![first]
-    } else {
-        pending.plan(g, first, &parts).ok()?.decisions
-    };
+    let index = game
+        .menu(g.side)
+        .iter()
+        .position(|a| *a == Action::Funding(first))?;
     let mut next = game.clone();
-    for (ordinal, amount) in choices.into_iter().enumerate() {
-        let index = next
-            .menu(g.side)
-            .iter()
-            .position(|a| *a == Action::Funding(amount))?;
-        if ordinal == 0 {
-            next.apply(g.side, next.revision(), index).ok()?;
-        } else {
-            next.apply_automatic(g.side, next.revision(), index).ok()?;
-        }
+    if rest.is_empty() {
+        next.apply(g.side, next.revision(), index).ok()?;
+    } else {
+        next.apply_funding(g.side, next.revision(), index, parts)
+            .ok()?;
     }
     Some(next)
 }

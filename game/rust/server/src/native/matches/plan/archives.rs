@@ -486,39 +486,48 @@ mod tests {
     }
 
     fn position(tools: Vec<&str>, discard: &[&str], root: &[&str]) -> (Match, ManualMatch, Timing) {
-        visit(tools, discard, root, 0)
+        visit(tools, discard, root, false)
     }
 
     fn visit(
         tools: Vec<&str>,
         discard: &[&str],
         root: &[&str],
-        prior: usize,
+        mut jack_out_first: bool,
     ) -> (Match, ManualMatch, Timing) {
         let m = match_record();
         let mut game = ManualMatch::from_puzzle(&json!({
             "id":"quick","side":"runner","target":{"kind":"points"},"clicks":4,
-            "flags":{"ran:archives":prior},
             "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
                 "deck":["hedge_fund"],"discard":discard},
             "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
-            "rig":tools, "servers":[{"id":"archives","root":root}]
+            "rig":tools, "servers":[{"id":"archives","root":root},
+                {"id":"hq","ice":[{"id":"ice_wall","rezzed":false}]}]
         }))
         .unwrap();
         let timing = Timing::smart();
         timing.configure(&mut game);
-        for _ in 0..20 {
+        for _ in 0..40 {
             let g = game.trusted_game();
             if g.archives_order() {
                 return (m, game, timing);
             }
             let side = g.side;
             let menu = game.menu(side);
-            let i = menu
+            // Enter and leave a real run without breaching or changing
+            // the pile. A puzzle flag is a rule fact, not a run address.
+            let server = if jack_out_first { "hq" } else { "archives" };
+            let action = menu.iter().position(|a| *a == Action::Run(server.into()));
+            let leave = menu
                 .iter()
-                .position(|a| *a == Action::Run("archives".into()))
+                .position(|a| *a == Action::Encounter(RunChoice::JackOut));
+            let i = action
+                .or(leave.filter(|_| jack_out_first))
                 .or_else(|| menu.iter().position(|a| *a == Action::Continue))
                 .expect("Run through to the order");
+            if Some(i) == leave {
+                jack_out_first = false;
+            }
             game.apply(side, game.revision(), i).unwrap();
         }
         panic!("Missing Archives choices");
@@ -535,16 +544,16 @@ mod tests {
 
     #[test]
     fn an_archives_order_cannot_cross_to_a_new_visit_with_the_same_pile() {
-        let open = |prior| {
+        let open = |jack_out_first| {
             visit(
                 vec!["cupellation"],
                 &["hedge_fund", "hedge_fund", "ice_wall"],
                 &[],
-                prior,
+                jack_out_first,
             )
         };
-        let (m, first, _) = open(0);
-        let (_, later, _) = open(1);
+        let (m, first, _) = open(false);
+        let (_, later, _) = open(true);
         let key = board::menu(&m, &first, Runner)
             .into_iter()
             .find(|a| a["id"] == "hedge_fund")
@@ -553,6 +562,10 @@ mod tests {
         let order = json!({"quote":quote(&m,&first),"picks":[{"key":key}]});
         assert_eq!(first.menu(Runner), later.menu(Runner));
         assert_eq!(first.trusted_game().serial, later.trusted_game().serial);
+        assert_ne!(
+            RunOwner::current(first.trusted_game()),
+            RunOwner::current(later.trusted_game())
+        );
         assert_eq!(first.trusted_game().ran.len(), 1);
         assert_eq!(later.trusted_game().ran.len(), 2);
         assert!(sequence(&m, &first, &order).unwrap().next(&first).is_some());

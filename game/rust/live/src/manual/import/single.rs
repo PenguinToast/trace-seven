@@ -1740,7 +1740,7 @@ mod tests {
         g.runner.hand[0].id = id("revolver").unwrap();
         let incoming = g.runner.hand[0].uid;
         g.phase = Phase::Runner;
-        g.runner_state.install_discount = 1;
+        g.runner_state.offer_install_discount(1);
         g.runner_pending = Some(RunnerPending::Resource(Box::new(resource::Pending {
             source,
             question: resource::Question::Install,

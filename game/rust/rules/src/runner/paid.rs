@@ -35,7 +35,7 @@ impl Game {
 }
 
 pub fn ability_price(g: &Game, action: &Action) -> Option<(Uid, i16)> {
-    if let Some(super::Pending::BoardTarget { source }) = g.runner_pending
+    if let Some(super::Pending::BoardTarget { source, paid: None }) = g.runner_pending
         && let Action::Runner(super::Choice::Pick(uid)) = *action
     {
         return super::targets::payment(g, source, uid);
@@ -268,10 +268,28 @@ pub(crate) fn resolve_bound(
             g.remove_from_game(uid)?;
         }
         Cost::TrashAndPay(0)
-            if a.run_boost_target()
-                || super::targets::rule(g, uid).is_some_and(|r| r.action.preselect()) =>
+            if !super::WRITE_PAID_INSTRUCTIONS && a.prior_trash_sequence().is_some() =>
         {
-            // Choices are locked in before the source leaves the rig.
+            let (_, effects) = a.prior_trash_sequence().ok_or(INVALID)?;
+            return g.effects(Runner, uid, effects);
+        }
+        Cost::TrashAndPay(0) if a.returns_held() => {
+            return super::holding::return_after_trash(g, uid);
+        }
+        Cost::TrashAndPay(0)
+            if super::targets::rule(g, uid).is_some_and(|r| {
+                matches!(r.action, trace7_cards::selection::BoardAction::TrashToDerez)
+            }) =>
+        {
+            if !super::WRITE_PAID_INSTRUCTIONS {
+                return g.effects(Runner, uid, a.effects());
+            }
+            return super::targets::pay(g, uid, 0, None);
+        }
+        Cost::TrashAndPay(0)
+            if super::targets::rule(g, uid).is_some_and(|r| r.action.preselect()) =>
+        {
+            // Only the choice of X is needed before paying the source.
             return g.effects(Runner, uid, a.effects());
         }
         Cost::TrashAndPay(0) if a.shuffles_held() => return super::holding::release(g, uid),

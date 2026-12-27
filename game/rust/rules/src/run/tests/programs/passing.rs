@@ -363,7 +363,7 @@ fn the_run_source_observes_a_firing_only_after_the_trace_resolves() {
         if next_turn {
             stale.serial += 1;
         } else {
-            stale.ran.push("hq".into());
+            stale.run.as_mut().unwrap().owner = stale.open_attack().unwrap();
         }
         stale.apply(Action::Bid(0)).unwrap();
         assert!(!active(&stale).unwrap().resolved_subroutine);
@@ -768,6 +768,13 @@ fn a_mixed_boost_pays_one_stealth_credit_then_allocates_the_balance() {
         assert_eq!(g.piece(battery).unwrap().credits, 2);
         assert_eq!(strength(&g, source), Some(start));
         assert!(g.funding.is_some());
+        let mut later = restore(&g);
+        let owner = later.open_attack().unwrap();
+        current(&mut later).unwrap().owner = owner;
+        later.apply(Action::Funding(0)).unwrap();
+        assert_eq!(later.runner.credits, pool - (price - 1));
+        assert_eq!(later.piece(battery).unwrap().credits, 2);
+        assert_eq!(strength(&later, source), Some(start));
         g.begin_recording();
         g.apply(Action::Funding(0)).unwrap();
         assert_eq!(g.runner.credits, pool - (price - 1));
@@ -1107,7 +1114,7 @@ fn replacement_search_uses_the_trashed_cards_type_and_clears_a_declined_discount
     assert!(!g.actions().contains(&pick(other)));
     let mut decline = restore(&g);
     decline.apply(Action::Runner(runner::Choice::Pass)).unwrap();
-    assert_eq!(decline.runner_state.install_discount, 0);
+    assert_eq!(decline.runner_state.install_discount(), 0);
     assert!(decline.runner.deck.iter().any(|p| p.uid == wanted));
     g.apply(pick(wanted)).unwrap();
     // The replacement source is itself a program. Manual timing
@@ -1115,7 +1122,7 @@ fn replacement_search_uses_the_trashed_cards_type_and_clears_a_declined_discount
     let mut g = restore(&g);
     g.apply(Action::Runner(runner::Choice::Keep)).unwrap();
     assert_eq!(g.runner.credits, 0);
-    assert_eq!(g.runner_state.install_discount, 0);
+    assert_eq!(g.runner_state.install_discount(), 0);
     assert!(g.rig.iter().any(|p| p.uid == wanted));
 }
 

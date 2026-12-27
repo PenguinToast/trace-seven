@@ -555,7 +555,7 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
             }
         }
         ReserveInstall { host, keep } => {
-            g.runner_state.install_discount = 0;
+            g.runner_state.cancel_install();
             return begin(g, source, ReserveRecycle { host, keep });
         }
         ReserveRecycle { host, .. } => return runner::set_aside::recycle(g, host),

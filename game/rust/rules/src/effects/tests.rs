@@ -77,9 +77,9 @@ fn discounted_install_only_offers_physical_cards_from_the_current_trash_batch() 
     saved.apply(choice(fresh)).unwrap();
     assert!(saved.rig.iter().any(|p| p.uid == fresh));
     assert_eq!(saved.runner.credits, credits);
-    assert_eq!(saved.runner_state.install_discount, 0);
+    assert_eq!(saved.runner_state.install_discount(), 0);
     g.apply(Action::Runner(runner::Choice::Pass)).unwrap();
-    assert_eq!(g.runner_state.install_discount, 0);
+    assert_eq!(g.runner_state.install_discount(), 0);
     assert!(g.runner.discard.iter().any(|p| p.uid == fresh));
 }
 

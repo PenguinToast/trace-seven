@@ -40,6 +40,15 @@ surviving targets. A future lost row or a loss of credits can stop the
 next purchase without cancelling the paid effect. Recheck all remaining
 identities and their combined affordability before buying again.
 
+A [forced encounter or separately fired row](rules/src/run/forced.rs)
+borrows priority. Return the caller's phase, passes and outstanding choice
+together. In particular, firing a subroutine during movement still leaves
+the Runner a decision to continue or jack out. A redirect can instead make
+that decision obsolete. Never infer the caller from a server, ice or log
+entry. An encounter number distinguishes two meetings with the same ice
+within a single run. A [strength increase](rules/src/run/breakers/pumps.rs)
+also needs the installation that paid for it and the printed duration.
+
 ## From rules to an acting seat
 
 - [Game::legal_actions](rules/src/turns.rs) enumerates the current priority

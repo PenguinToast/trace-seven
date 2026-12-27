@@ -46,6 +46,16 @@ fn detach_held(g: &mut Game, host: Uid) -> Result<Vec<crate::Piece>> {
     Ok(held)
 }
 
+/// CR 9.5.5. The paid ability, and only that ability, can still
+/// interact with these hosted cards while its cost reactions resolve.
+pub(super) fn return_after_trash(g: &mut Game, host: Uid) -> Result<()> {
+    let held = detach_held(g, host)?;
+    if !held.is_empty() {
+        g.queue.push(Task::ReturnHeld(held));
+    }
+    g.trash_for_ability(host)
+}
+
 pub(super) fn release(g: &mut Game, host: Uid) -> Result<()> {
     let held = detach_held(g, host)?;
     g.queue.push(Task::ShuffleHeld(held));
@@ -156,7 +166,7 @@ impl SelectedCard for ChoiceTarget<'_> {
         }
         let mut p = self.g.take(self.uid)?;
         p.host = None;
-        self.g.runner_state.free_install = true;
+        self.g.runner_state.offer_free_install();
         self.g.runner_state.return_to = Some((self.g.phase, self.g.side));
         install::begin(self.g, p, crate::Location::Hosted)
     }
@@ -225,12 +235,12 @@ pub(crate) fn released(
     let ids = cards.iter().map(|p| p.uid).collect::<Vec<_>>();
     g.hosted.extend(cards);
     g.queue.push(Task::DiscardUninstalled(ids.clone()));
-    g.runner_state.install_discount = discount;
+    g.runner_state.offer_install_discount(discount);
     let grant = Grant::Detached(ids);
     if choices(g, source, &grant).next().is_some() {
         interrupt(g, Pending::InstallHeld { source, grant })
     } else {
-        g.runner_state.install_discount = 0;
+        g.runner_state.cancel_install();
         Ok(())
     }
 }
@@ -288,7 +298,7 @@ pub(super) fn offer_storage_install(g: &mut Game, source: Uid) -> Result<()> {
     if quoted_install_offers(g, host, 0, discount).next().is_none() {
         return Ok(());
     }
-    g.runner_state.install_discount = discount;
+    g.runner_state.offer_install_discount(discount);
     interrupt(
         g,
         Pending::InstallHeld {
@@ -306,7 +316,7 @@ pub(super) fn offer_install(
     discount: i16,
     optional: bool,
 ) -> Result<()> {
-    g.runner_state.install_discount = discount;
+    g.runner_state.offer_install_discount(discount);
     if installable_hosted(g, source).next().is_some() {
         interrupt(
             g,
@@ -320,7 +330,7 @@ pub(super) fn offer_install(
             },
         )?;
     } else {
-        g.runner_state.install_discount = 0;
+        g.runner_state.cancel_install();
     }
     Ok(())
 }
@@ -360,7 +370,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             },
             Choice::Pass,
         ) => {
-            g.runner_state.install_discount = 0;
+            g.runner_state.cancel_install();
             finish(g)
         }
         (Pending::InstallHeld { source, grant }, Choice::Pick(uid))

@@ -407,6 +407,35 @@ impl ManualMatch {
         Ok(())
     }
 
+    pub fn check_funding(
+        &self,
+        seat: Side,
+        index: usize,
+        parts: &[(String, i16)],
+    ) -> Result<(), &'static str> {
+        let Some(Action::Funding(amount)) = self.menu(seat).get(index) else {
+            return Err("Invalid or stale input");
+        };
+        self.game
+            .funding
+            .as_ref()
+            .ok_or("Invalid or stale input")?
+            .plan(&self.game, *amount, parts)
+            .map(drop)
+    }
+
+    pub fn apply_funding(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        index: usize,
+        parts: Vec<(String, i16)>,
+    ) -> Result<(), &'static str> {
+        self.apply_selected(seat, generation, index, |game, first| {
+            game.apply_funding(first, parts)
+        })
+    }
+
     pub fn apply_discards(
         &mut self,
         seat: Side,

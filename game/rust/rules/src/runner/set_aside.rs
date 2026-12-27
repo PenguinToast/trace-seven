@@ -43,7 +43,7 @@ pub(super) fn reserve(g: &mut Game, source: Uid, count: u8, discount: i16, keep:
         g.runner_state.reserved.push((source, p.uid));
         g.runner.resolving.push(p);
     }
-    g.runner_state.install_discount = discount;
+    g.runner_state.offer_install_discount(discount);
     g.effects(
         Runner,
         source,
@@ -74,7 +74,7 @@ pub(super) fn reserve_to_program(g: &mut Game, source: Uid, discount: i16) -> Re
         g.runner_state.reserved.push((source, p.uid));
         g.runner.resolving.push(p);
     }
-    g.runner_state.install_discount = discount;
+    g.runner_state.offer_install_discount(discount);
     g.effects(
         Runner,
         source,
@@ -86,7 +86,7 @@ pub(super) fn reserve_to_program(g: &mut Game, source: Uid, discount: i16) -> Re
 }
 
 pub(super) fn return_reserved(g: &mut Game, source: Uid) -> Result<()> {
-    g.runner_state.install_discount = 0;
+    g.runner_state.cancel_install();
     let cards: Vec<_> = g
         .runner_state
         .reserved
@@ -207,7 +207,7 @@ fn hold(g: &mut Game, source: Uid, mut count: u8, kind: Kind) -> Result<()> {
         g.runner_state.held_install.push(p.uid);
         g.runner.resolving.push(p);
     }
-    g.runner_state.free_install = true;
+    g.runner_state.offer_free_install();
     if eligible(g, kind).next().is_none() {
         shuffle(g)?;
         return finish(g);
@@ -216,7 +216,7 @@ fn hold(g: &mut Game, source: Uid, mut count: u8, kind: Kind) -> Result<()> {
 }
 
 pub(super) fn shuffle(g: &mut Game) -> Result<()> {
-    g.runner_state.free_install = false;
+    g.runner_state.cancel_install();
     for uid in std::mem::take(&mut g.runner_state.held_install) {
         if let Some(i) = g.runner.resolving.iter().position(|p| p.uid == uid) {
             let p = g.runner.resolving.remove(i);

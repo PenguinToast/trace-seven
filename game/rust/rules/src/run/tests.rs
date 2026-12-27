@@ -2372,7 +2372,7 @@ fn free_install_commits_only_one_set_aside_card_and_returns_the_rest() {
     assert!(g.rig.iter().any(|p| p.uid == chosen));
     assert_eq!(g.runner.deck.len(), n - 1);
     assert!(g.runner.resolving.is_empty());
-    assert!(!g.runner_state.free_install);
+    assert!(!g.runner_state.free_install());
     assert_eq!(g.runner.credits, 0);
     assert_eq!(crate::runner::printed_cost(&g, id("cleaver").unwrap()), 3);
 }

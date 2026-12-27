@@ -285,7 +285,8 @@ shortcut has gone stale before announcement, use the ordinary target
 choice. Check the remaining group again before the next debit.
 A [reaction](cards/src/reactions.rs) may opt an inert decline into this
 one plan. Smart asks the responding seat for consent and reuses that No
-only for the same physical source and event. Hold, manual timing and an
+only for the same physical source and event. A nested encounter with the
+same ice has its own plan and its own answers. Hold, manual timing and an
 explicit encounter stop keep each question separate. The other seat's
 preferences never authorize a decline. These shortcuts consume ordinary
 answers and leave the legal actions unchanged.
@@ -295,6 +296,11 @@ covering the elected command, physical copies, cost and applicable effects.
 before accepting an allocation. Keep unrelated offers, preferences and
 display order out of that commitment. Playback reads the recorded state
 without validating a new payment.
+Use the [account allocation](rules/src/pay.rs) for a named split, scripted
+reply or one answer at a time. Check the first answer against the signed
+choice. Resolve names once and walk the offered account order, retaining
+zeroes. Only a genuine decision advances the choice count. Replays can
+explain the paid sources without repeating any game action.
 A payment split across accounts retains a single receipt and an explicit
 link from each additional debit to the first. Card-defined choices own the
 purpose of a compound price, so a damage buyout can explain both clicks

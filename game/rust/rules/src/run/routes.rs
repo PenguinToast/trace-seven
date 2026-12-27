@@ -590,7 +590,7 @@ fn finish_bypass_cost(
     g: &mut Game,
     checkpoint: crate::pay::Checkpoint,
     ice: Uid,
-    encounter: u16,
+    encounter: EncounterOwner,
     payment: Option<super::BypassCharge>,
 ) -> Result<()> {
     checkpoint.finish(
@@ -611,12 +611,14 @@ fn finish_bypass_cost(
 pub(crate) fn resolve_paid_bypass(
     g: &mut Game,
     ice: Uid,
-    encounter: u16,
+    encounter: EncounterOwner,
     payment: Option<super::BypassCharge>,
 ) -> Result<()> {
-    if !g.run.as_ref().is_some_and(|r| {
-        r.phase == Window::Bypass && r.ice == Some(ice) && r.active_encounter() == encounter
-    }) {
+    if !g
+        .run
+        .as_ref()
+        .is_some_and(|r| r.phase == Window::Bypass && r.ice == Some(ice) && encounter.is_current(g))
+    {
         return Ok(());
     }
     if !g.piece(ice).is_some_and(|p| p.rezzed) {
@@ -755,7 +757,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             let uid = r.ice.ok_or("Missing encountered ice")?;
             let source = r.focus.ok_or("Missing bypass source")?;
             let payment = r.bypass_payment(g, mode).ok_or("Bypass cost unavailable")?;
-            let encounter = r.active_encounter();
+            let encounter = r.encounter_owner();
             let checkpoint = g.before_cost();
             if payment.power > 0 {
                 g.spend_power(source, payment.power)?;
@@ -788,7 +790,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 let rule = r.bypass(g).ok_or("Invalid bypass")?;
                 let mut payment = None;
                 let checkpoint = g.before_cost();
-                let encounter = r.active_encounter();
+                let encounter = r.encounter_owner();
                 match rule.cost {
                     BypassCost::PerSubroutine(unit) => {
                         let price = r.per_row(unit).ok_or("Too many subroutines")?;

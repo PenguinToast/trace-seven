@@ -508,7 +508,7 @@ fn unaffordable_install_consumes_only_the_reward_and_clears_its_discount() {
             .is_none()
     );
     assert_eq!(prompt["actions"][1]["mode"], "remove-1-tag");
-    assert_eq!(g.runner_state.install_discount, 0);
+    assert_eq!(g.runner_state.install_discount(), 0);
     assert_eq!(
         g.actions(),
         [Mode::Draw, Mode::RemoveTags, Mode::TrashBudget]
@@ -542,7 +542,7 @@ fn a_single_reward_install_skips_only_a_free_pick_with_smart_timing() {
             manual.apply(pick).unwrap();
             assert_eq!(smart.actions(), manual.actions());
             assert!(smart.rig.iter().any(|card| card.uid == target));
-            assert_eq!(smart.runner_state.install_discount, 0);
+            assert_eq!(smart.runner_state.install_discount(), 0);
         } else {
             assert_eq!(smart.actions(), [pick]);
             assert!(!smart.rig.iter().any(|card| card.uid == target));
@@ -612,7 +612,7 @@ fn reward_install_filters_costs_and_resumes_a_manual_split_before_installing() {
     g.apply(Action::Funding(2)).unwrap();
     assert_eq!(g.runner.credits, 1);
     for end in [g, from_pool] {
-        assert_eq!(end.runner_state.install_discount, 0);
+        assert_eq!(end.runner_state.install_discount(), 0);
         assert_eq!(end.rig.len(), 1);
         assert_eq!(end.rig[0].uid, target);
         assert_eq!(end.rig[0].power, 1);

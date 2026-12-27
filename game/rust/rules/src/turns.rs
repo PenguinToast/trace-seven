@@ -14,6 +14,7 @@ pub(crate) enum Batch {
     Install(Vec<Uid>),
     DeclineArchives(run::Declines),
     Break(run::Batch),
+    Funding(Vec<(String, i16)>),
     Order(triggers::Schedule),
 }
 
@@ -307,6 +308,16 @@ impl Game {
         self.perform(action, Batch::Break(batch))
     }
 
+    /// A complete allocation answers one bill, even if paying it opens
+    /// another question for the same player and the same credit source.
+    pub fn apply_funding(
+        &mut self,
+        action: Action,
+        parts: Vec<(String, i16)>,
+    ) -> Result<Vec<Action>> {
+        self.perform(action, Batch::Funding(parts))
+    }
+
     pub(crate) fn perform(&mut self, action: Action, batch: Batch) -> Result<Vec<Action>> {
         let mut next = self.candidate(&action, &batch)?;
         let offer = next.resolve_offered(action, batch)?;
@@ -414,6 +425,12 @@ impl Game {
                     self.advance(Action::Name(id))?;
                 }
             }
+            Batch::Funding(parts) => {
+                let Action::Funding(amount) = action else {
+                    return Err("Invalid payment");
+                };
+                pay::resume(self, amount, Some(&parts))?;
+            }
             Batch::Break(breaks) => {
                 self.advance(action)?;
                 breaks.finish(self)?;
@@ -492,7 +509,7 @@ impl Game {
 
     pub(crate) fn advance(&mut self, action: Action) -> Result<()> {
         if let Action::Funding(amount) = action {
-            return pay::resume(self, amount);
+            return pay::resume(self, amount, None);
         }
         // An answer, allocation or interrupt resumes its saved scope. Start a
         // new invocation only for a new action, before paying any of its costs.

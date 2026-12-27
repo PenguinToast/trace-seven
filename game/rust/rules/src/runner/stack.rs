@@ -221,7 +221,7 @@ pub(super) fn start(g: &mut Game, source: Uid, search: Search) -> Result<()> {
 
 pub(super) fn select(g: &mut Game, source: Uid, search: Search) -> Result<()> {
     if search == Search::RunProgram {
-        g.runner_state.free_install = true;
+        g.runner_state.offer_free_install();
     }
     if let Search::InstallFromTop { discount, .. }
     | Search::InstallMatching { discount, .. }
@@ -230,7 +230,7 @@ pub(super) fn select(g: &mut Game, source: Uid, search: Search) -> Result<()> {
     | Search::AnyProgram(discount)
     | Search::Program { discount, .. } = search
     {
-        g.runner_state.install_discount = discount;
+        g.runner_state.offer_install_discount(discount);
     }
     if matches!(
         search,
@@ -242,11 +242,11 @@ pub(super) fn select(g: &mut Game, source: Uid, search: Search) -> Result<()> {
     ) && targets(g, source, search).next().is_none()
     {
         if inspection_count(search).is_some() {
-            g.runner_state.install_discount = 0;
+            g.runner_state.cancel_install();
             return Ok(());
         }
         if matches!(search, Search::InstallMatching { .. }) {
-            g.runner_state.install_discount = 0;
+            g.runner_state.cancel_install();
         }
         g.shuffle(Runner);
         return Ok(());
@@ -391,7 +391,7 @@ pub(super) fn apply(
                 super::returns::offer_install(
                     g,
                     source,
-                    0,
+                    super::install::Grant::Discount(0),
                     super::AfterInstall::Done,
                     Some(trace7_cards::selection::GripInstall::JustFound(uid)),
                     false,
@@ -401,11 +401,11 @@ pub(super) fn apply(
         }
         Choice::Pass | Choice::Decline if !offer && search != Search::Take => {
             if inspection_count(search).is_some() {
-                g.runner_state.install_discount = 0;
+                g.runner_state.cancel_install();
                 return finish(g);
             }
             if search == Search::RunProgram {
-                g.runner_state.free_install = false;
+                g.runner_state.cancel_install();
             }
             if matches!(
                 search,
@@ -415,7 +415,7 @@ pub(super) fn apply(
                     | Search::AnyProgram(_)
                     | Search::Program { .. }
             ) {
-                g.runner_state.install_discount = 0;
+                g.runner_state.cancel_install();
             }
             g.shuffle(Runner);
             finish(g)

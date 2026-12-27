@@ -260,9 +260,9 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
             actor = Corp;
         }
         HeapProgram => {
-            g.runner_state.free_install = true;
+            g.runner_state.offer_free_install();
             if runner::heap_programs(g).next().is_none() {
-                g.runner_state.free_install = false;
+                g.runner_state.cancel_install();
                 return Ok(false);
             }
         }
@@ -465,7 +465,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
     if !active(g)?.replaced {
         if a == Action::Answer(false) {
             if rule == HeapProgram {
-                g.runner_state.free_install = false;
+                g.runner_state.cancel_install();
             }
             return installed::next(g);
         }

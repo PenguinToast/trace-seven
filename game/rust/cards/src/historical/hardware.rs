@@ -322,16 +322,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 })
                 .mode("retrieve", 1)
                 .identified(1),
-                action(
-                    Cost::Pay(0),
-                    &[Effect::RetrieveStored, Effect::TrashSourceAsCost],
-                    |_| Offer {
-                        cost: Some(Key("Trash this card")),
-                        badge: Badge::Hidden,
-                        quote_credits: false,
-                        ..Offer::new(Key("Return hosted cards to your grip"))
-                    },
-                )
+                action(Cost::TrashAndPay(0), &[Effect::RetrieveStored], |_| Offer {
+                    cost: Some(Key("Trash this card")),
+                    badge: Badge::Hidden,
+                    quote_credits: false,
+                    ..Offer::new(Key("Return hosted cards to your grip"))
+                })
                 .mode("trash-retrieve", 2)
                 .identified(2),
             ],

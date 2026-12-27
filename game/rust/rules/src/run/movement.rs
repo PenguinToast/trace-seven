@@ -1,6 +1,6 @@
 //! A Smart movement choice combines the Runner's pass and their decision
 //! after the paid window. It is private and conditional until both pass.
-use super::{Action, Choice, Game, Result, Side, Window, combined_movement, current};
+use super::{Action, Choice, Game, Result, Run, Side, Window, combined_movement, current};
 use crate::PrintId;
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +32,19 @@ pub enum MovementChoice {
         #[serde(skip_serializing_if = "Option::is_none")]
         id: Option<PrintId>,
     },
+}
+
+impl Run {
+    /// A child borrows the window, not the Runner's answer. Keep the
+    /// interrupted offer on the run so a redirect can cancel it once.
+    /// A queued answer is never carried through a new interruption.
+    pub(super) fn borrowing_movement(&self) -> bool {
+        matches!(
+            self.moving,
+            Some(MovementChoice::Open | MovementChoice::Interrupted { .. })
+        ) && self.redirecting.is_none()
+            && self.borrowed_window() == Some(Window::Movement)
+    }
 }
 
 impl Game {

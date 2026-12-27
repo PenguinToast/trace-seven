@@ -135,8 +135,31 @@ pub(super) enum PlayTail {
 
 impl Body {
     pub fn effects(&self, g: &Game, uid: Uid, subject: Option<Uid>) -> Vec<Effect> {
+        use cards::{
+            RunnerEffect::{RunBoost, StrengthenByGrip},
+            selection::RunBoost::Bind,
+        };
         let id = g.piece(uid).expect("instruction source").id;
         let def = definition(id).expect("printed rule");
+        // The archived breaker choice still owed [trash]. Once selected,
+        // its old Activated trigger contained both the cost and the boost.
+        // The recorded completion count skips the already paid cost.
+        if let [ability] = def.abilities
+            && let Some((_, steps)) = ability.prior_trash_sequence()
+            && let [Effect::Runner(RunBoost(Bind(Event::Activated)))] = steps
+        {
+            match self {
+                Self::Ability(0) => return steps.to_vec(),
+                Self::Trigger(Event::Activated) => {
+                    let target = subject.expect("selected icebreaker");
+                    return vec![
+                        Effect::TrashSourceAsCost,
+                        Effect::Runner(StrengthenByGrip(target)),
+                    ];
+                }
+                _ => {}
+            }
+        }
         match self {
             Self::Install(_) => unreachable!(),
             Self::Play => def.play.to_vec(),
@@ -865,7 +888,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             assert!(g.runner.resolving.iter().any(|p| p.uid == uid && p.faceup));
             g.runner_state.reserved.push((source, uid));
         }
-        g.runner_state.install_discount = *discount;
+        g.runner_state.offer_install_discount(*discount);
     }
     if let Body::BreakFee(total) = stage.instruction {
         let frame = &archive.runtime.resolution.active[0];

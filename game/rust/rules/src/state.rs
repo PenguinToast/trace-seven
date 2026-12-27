@@ -672,6 +672,7 @@ impl Game {
             advance_blocked: false,
             skip_discard: false,
             ran: Default::default(),
+            run_clock: Some(Default::default()),
             breached: Vec::new(),
             successful: Default::default(),
             successful_last_turn: false,
@@ -750,6 +751,8 @@ impl Game {
     /// view needs the original handle key but never generates legal moves.
     pub fn bind(&mut self, seed: &str, formats: [&str; 2]) -> Result<()> {
         self.bind_recording(seed, formats)?;
+        self.bind_run_owners()?;
+        self.bind_source_costs();
         crate::pay::validate_pending(self)?;
         self.refresh_prevention()?;
         self.validate_pending_instructions()?;
@@ -2390,13 +2393,6 @@ impl Game {
             ..
         } = self;
         self.runner_state.check_grip |= runner.hand.len() == 1 && runner.hand[0].uid == uid;
-        if runner
-            .hand
-            .iter()
-            .any(|p| p.uid == uid && matches!(p.id.card().kind, Kind::Program | Kind::Hardware))
-        {
-            self.runner_state.from_grip = Some(uid);
-        }
         // Resolve the original zone together with the physical copy. Only
         // leaving play turns a double-sided card back to its deck face.
         use crate::Location::{Deck, Discard, Hand, Hosted, Installed, Resolving};

@@ -122,6 +122,68 @@ fn scavenge_leaves_the_selected_program_in_its_pile_until_patchwork_resolves() {
 }
 
 #[test]
+fn an_install_grant_waits_with_its_copy_through_a_grip_cost_and_its_reward() {
+    use trace7_cards::selection::GripInstall;
+    for heap in [false, true] {
+        let mut g = table();
+        install(&mut g, "patchwork");
+        let mut event = g.runner.deck.pop().unwrap();
+        event.id = id("scavenge").unwrap();
+        let source = event.uid;
+        g.runner.resolving.push(event);
+        g.runner.hand[0].id = id("strike_fund").unwrap();
+        let sacrifice = g.runner.hand[0].uid;
+        g.runner.hand[1].id = id("gordian_blade").unwrap();
+        let program = g.runner.hand[1].uid;
+        if heap {
+            let mut p = g.runner.hand.remove(1);
+            p.faceup = true;
+            g.runner.discard.push(p);
+        }
+        let pool = g.runner.credits;
+        let caller = (g.phase, g.side);
+        effect(
+            &mut g,
+            source,
+            RunnerEffect::DiscountInstall {
+                cards: GripInstall::ReinstallProgram,
+                amount: 1,
+                review_target: false,
+            },
+        )
+        .unwrap();
+        g.apply(Action::Runner(Choice::Pick(program))).unwrap();
+        g.apply(Action::Runner(Choice::Pick(sacrifice))).unwrap();
+        assert!(
+            g.actions()
+                .contains(&Action::Runner(Choice::Confirm(false)))
+        );
+        for accept in [false, true] {
+            let mut next = restore(&g);
+            if WRITE_PAID_INSTRUCTIONS {
+                // A different copy quoted during this window gets no part
+                // of the grant or the accepted Patchwork reduction.
+                assert_eq!(next.runner_state.install_discount(), 0);
+                assert_eq!(next.runner_hand_cost(id("gordian_blade").unwrap()), 4);
+            }
+            next.apply(Action::Runner(Choice::Confirm(accept))).unwrap();
+            assert_eq!((next.phase, next.side), caller);
+            assert_eq!(next.runner.credits, pool - 1 + if accept { 2 } else { 0 });
+            assert_eq!(next.runner_state.install_discount(), 0);
+            assert_eq!(next.rig.iter().filter(|p| p.uid == program).count(), 1);
+            assert_eq!(
+                next.runner
+                    .discard
+                    .iter()
+                    .filter(|p| p.uid == sacrifice)
+                    .count(),
+                1
+            );
+        }
+    }
+}
+
+#[test]
 fn a_program_and_the_play_grant_share_one_install_price_after_a_successful_run() {
     use crate::{ModifierChange, Occurrence};
 
@@ -164,7 +226,7 @@ fn variable_install_prices_retain_discounts_and_survive_restoration() {
     for (name, rate) in [("angel_arena", 1), ("reboot_angel_arena", 2)] {
         let mut g = table();
         g.runner.credits = 2;
-        g.runner_state.install_discount = 2;
+        g.runner_state.offer_install_discount(2);
         let uid = play(&mut g, name);
         let choice = |n| Action::Runner(Choice::Amount(n));
         assert!(g.actions().contains(&choice(4)));
@@ -1735,7 +1797,39 @@ fn trading_a_program_can_reinstall_the_same_copy_after_the_self_trash_draw() {
     assert_eq!(g.runner.clicks, 4);
     assert_eq!(g.runner.credits, 0);
     assert!(g.rig.iter().any(|p| p.uid == program));
-    assert_eq!(g.runner_state.install_discount, 0);
+    assert_eq!(g.runner_state.install_discount(), 0);
+}
+
+#[test]
+fn signed_trash_activations_keep_the_original_request_across_the_timing_change() {
+    let mut g = table();
+    for (name, index, mode, cost, steps) in [
+        (
+            "bookmark",
+            2,
+            Some("trash-retrieve"),
+            Cost::Pay(0),
+            vec![Effect::RetrieveStored, Effect::TrashSourceAsCost],
+        ),
+        (
+            "dean_lister",
+            0,
+            None,
+            Cost::TrashAndPay(0),
+            vec![Effect::Runner(RunnerEffect::RunBoost(
+                trace7_cards::selection::RunBoost::Bind(Event::Activated),
+            ))],
+        ),
+    ] {
+        let source = install(&mut g, name);
+        let card = g.piece(source).unwrap();
+        let ability = definition(card.id).unwrap().ability(index).unwrap();
+        assert_eq!(ability.cost, Cost::TrashAndPay(0));
+        assert_eq!(
+            serde_json::to_value(ability.contract(g.ability_counters(card))).unwrap(),
+            serde_json::json!([index, mode, false, cost, { "Resolve": steps }, null, null])
+        );
+    }
 }
 
 #[test]
@@ -2129,6 +2223,35 @@ fn optional_self_trash_checks_the_paid_cost_separately_from_installed_trash() {
         assert_eq!(branch.runner.hand.len(), grip);
         assert_eq!(branch.runner.discard.iter().any(|p| p.uid == router), yes);
     }
+}
+
+#[test]
+fn councilman_cannot_derez_or_lock_a_reinstalled_copy_after_a_trash_reaction() {
+    let mut g = table();
+    let source = install(&mut g, "councilman");
+    let root = install(&mut g, "oaktown_grid");
+    install(&mut g, "reaver");
+    install(&mut g, "the_class_act");
+    let price = g.derez_lock_price(root).unwrap();
+    let credits = g.runner.credits;
+    g.effects(Runner, source, &[Effect::OfferDerezLock(root)])
+        .unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.prompt.unwrap().effect, Effect::BottomBeforeDraw(1));
+    assert_eq!(g.runner.credits, credits - price);
+    let original = crate::Source::from(g.piece(root).unwrap());
+    let mut g = restore(&g);
+    g.return_to_hand(root).unwrap();
+    let mut replacement = g.take(root).unwrap();
+    replacement.rezzed = true;
+    g.server_mut("hq").unwrap().root.push(replacement);
+    assert_ne!(crate::Source::from(g.piece(root).unwrap()), original);
+    let mut g = restore(&g);
+    g.apply(Action::Select(g.runner.deck[0].uid)).unwrap();
+    assert!(g.piece(root).unwrap().rezzed);
+    assert!(!g.runner_state.no_rez.contains(&root));
+    assert_eq!(g.runner.credits, credits - price);
 }
 
 #[test]

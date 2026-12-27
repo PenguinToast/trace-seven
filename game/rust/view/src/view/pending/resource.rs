@@ -59,7 +59,7 @@ pub(super) fn question<'a>(
             );
             msg("Trash one of these cards")
         }
-        Install => return (install_prompt(v, g.runner_state.install_discount), None),
+        Install => return (install_prompt(v, g.runner_state.install_discount()), None),
     };
     (msg, source)
 }

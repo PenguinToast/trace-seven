@@ -707,15 +707,28 @@ pub(super) fn full_break(g: &mut Game, source: Option<Uid>, first_host: Option<U
     queue(g, pending)
 }
 
-pub(super) fn installed(
-    g: &mut Game,
-    uid: Uid,
-    first_of_kind: bool,
-    first_install: bool,
-    fee: i16,
-    receipt: Option<EventRef>,
-    conflicts: &[Uid],
-) -> Result<()> {
+/// Facts fixed when a new installation enters play. The receipt is
+/// optional even when every rule consequence still applies.
+pub(super) struct Installation {
+    pub uid: Uid,
+    pub from: crate::Location,
+    pub sponsor: Option<Uid>,
+    pub first_of_kind: bool,
+    pub first_install: bool,
+    pub fee: i16,
+    pub receipt: Option<EventRef>,
+}
+
+pub(super) fn installed(g: &mut Game, facts: Installation, conflicts: &[Uid]) -> Result<()> {
+    let Installation {
+        uid,
+        from,
+        sponsor,
+        first_of_kind,
+        first_install,
+        fee,
+        receipt,
+    } = facts;
     let p = g.rig.last().filter(|p| p.uid == uid).ok_or(INVALID)?;
     let virus = p.id.card().kind == crate::Kind::Program && p.id.card().has_subtype("virus");
     let first_virus = virus && !std::mem::replace(&mut g.runner_state.installed_virus, true);
@@ -723,15 +736,10 @@ pub(super) fn installed(
         p.id.card().kind,
         crate::Kind::Program | crate::Kind::Hardware
     );
-    let from_heap = g.runner_state.heap_install.take() == Some(uid);
+    let from_heap = from == crate::Location::Discard;
     let companion = p.id.card().has_subtype("companion")
         && g.runner_state.companion.replace(g.serial) != Some(g.serial);
-    let sponsor = g
-        .runner_state
-        .sponsored_install
-        .take()
-        .filter(|&(_, target)| target == uid);
-    let from_grip = g.runner_state.from_grip.take() == Some(uid);
+    let from_grip = from == crate::Location::Hand;
     let first_grip_program = p.id.card().kind == crate::Kind::Program
         && from_grip
         && g.active == Runner
@@ -781,7 +789,7 @@ pub(super) fn installed(
     if from_heap {
         pending.extend(own(Event::InstalledSelfFromHeap));
     }
-    if let Some(sponsor) = sponsor.and_then(|(source, _)| g.piece(source)) {
+    if let Some(sponsor) = sponsor.and_then(|source| g.piece(source)) {
         pending.extend(Trigger::new(g, sponsor, Event::SponsoredInstall, Some(uid)));
     }
     let mobile =

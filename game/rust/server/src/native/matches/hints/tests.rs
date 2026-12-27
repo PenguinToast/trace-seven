@@ -61,7 +61,7 @@ fn combined_window_uses_the_seats_own_responses_and_shows_affordability() {
 #[test]
 fn a_pending_discount_cannot_change_other_hand_prices() {
     let mut game = runner();
-    game.runner_state.install_discount = 3;
+    game.runner_state.offer_install_discount(3);
     let view = json!({
         "turn":game.turn, "side":"runner","active":"runner","decision":"runner",
         "phase":"choice","runner":{"hand":[{"uid":"program","id":"cleaver"}]}

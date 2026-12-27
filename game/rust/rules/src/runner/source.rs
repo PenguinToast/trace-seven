@@ -58,7 +58,7 @@ impl Pending {
             ScoreToll { owner, .. } => Unfocused(*owner),
 
             MarkIce { source }
-            | BoardTarget { source }
+            | BoardTarget { source, .. }
             | TradeRig { source }
             | Discount { source, .. }
             | RunBoost { source, .. }

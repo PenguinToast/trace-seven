@@ -60,6 +60,26 @@ pub(super) enum Plan {
     },
 }
 
+/// Wire quantities and unique account names are common to live commands
+/// and puzzle recording. The rules own the price and source order.
+pub(super) fn funding_parts(entries: Vec<(&str, i64)>) -> Result<Vec<(String, i16)>> {
+    if entries.len() < 2 {
+        return Err(INVALID.into());
+    }
+    let mut parts = Vec::with_capacity(entries.len());
+    let mut seen = std::collections::HashSet::with_capacity(entries.len());
+    for (source, amount) in entries {
+        if amount < 0 || !seen.insert(source) {
+            return Err(INVALID.into());
+        }
+        parts.push((
+            source.to_owned(),
+            i16::try_from(amount).map_err(|_| INVALID)?,
+        ));
+    }
+    Ok(parts)
+}
+
 impl<'a> Request<'a> {
     pub fn parse(side: Side, frame: &'a Value) -> Result<Self> {
         use board_move::Plan as Wire;
@@ -102,23 +122,7 @@ impl<'a> Request<'a> {
                 strings(cards),
                 strings(subs),
             )),
-            Wire::Funding(entries) => {
-                if entries.len() < 2 {
-                    return Err(INVALID.into());
-                }
-                let mut parts = Vec::with_capacity(entries.len());
-                let mut seen = std::collections::HashSet::with_capacity(entries.len());
-                for (source, amount) in entries {
-                    if amount < 0 || !seen.insert(source) {
-                        return Err(INVALID.into());
-                    }
-                    parts.push((
-                        source.to_owned(),
-                        i16::try_from(amount).map_err(|_| INVALID)?,
-                    ));
-                }
-                Submission::Direct(Plan::Funding(parts))
-            }
+            Wire::Funding(entries) => Submission::Direct(Plan::Funding(funding_parts(entries)?)),
         };
         Ok(Self { key, submission })
     }
@@ -388,20 +392,7 @@ impl Choice {
                 return Ok(game.apply_break(side, generation, index, &ice, &subs)?);
             }
             Plan::Discards(ids) => return Ok(game.apply_discards(side, generation, index, &ids)?),
-            Plan::Funding(parts) => {
-                let decisions = Self::funding_decisions(game, side, index, &parts)?;
-                let mut next = game.clone();
-                for amount in decisions {
-                    let index = next
-                        .menu(side)
-                        .iter()
-                        .position(|a| *a == Action::Funding(amount))
-                        .ok_or(INVALID)?;
-                    next.apply(side, next.revision(), index)?;
-                }
-                *game = next;
-                return Ok(());
-            }
+            Plan::Funding(parts) => return Ok(game.apply_funding(side, generation, index, parts)?),
         }
         Ok(game.apply(side, generation, index)?)
     }
@@ -414,9 +405,7 @@ impl Choice {
                 let action = game.menu(side).get(self.index).ok_or(INVALID)?;
                 game.trusted_game().check_discards(action, ids)?;
             }
-            Plan::Funding(parts) => {
-                Self::funding_decisions(game, side, self.index, parts)?;
-            }
+            Plan::Funding(parts) => game.check_funding(side, self.index, parts)?,
             Plan::Review(target) => {
                 game.review_target(side, self.index, target.as_deref())?;
             }
@@ -434,24 +423,6 @@ impl Choice {
             }
         }
         Ok(())
-    }
-
-    fn funding_decisions(
-        game: &ManualMatch,
-        side: Side,
-        index: usize,
-        parts: &[(String, i16)],
-    ) -> Result<Vec<i16>> {
-        let Some(Action::Funding(chosen)) = game.menu(side).get(index) else {
-            return Err(INVALID.into());
-        };
-        let state = game.trusted_game();
-        Ok(state
-            .funding
-            .as_ref()
-            .ok_or(INVALID)?
-            .plan(state, *chosen, parts)?
-            .decisions)
     }
 }
 

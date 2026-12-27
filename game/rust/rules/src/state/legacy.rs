@@ -40,7 +40,47 @@ pub enum RecoveryStop {
     },
 }
 
+fn pending_derez(task: &crate::effects::Task) -> Option<crate::Uid> {
+    match task {
+        crate::effects::Task::Apply {
+            owner: crate::Side::Runner,
+            source,
+            effect: crate::Effect::DerezAndLock(_),
+            ..
+        } => Some(*source),
+        _ => None,
+    }
+}
+
 impl Game {
+    /// Earlier Councilman saves could pause after the credit debit
+    /// with only the sacrifice and its benefit left on the stack. Decode
+    /// the pair once, preserving each task's own payment and event scope.
+    pub(super) fn bind_source_costs(&mut self) {
+        if !crate::runner::WRITE_PAID_INSTRUCTIONS {
+            return;
+        }
+        let mut payer = None;
+        for task in self.queue.iter_mut() {
+            if let crate::effects::Task::Apply {
+                owner: crate::Side::Runner,
+                source,
+                effect,
+                ..
+            } = task
+                && *effect == crate::Effect::TrashSourceAsCost
+                && Some(*source) == payer
+            {
+                *effect = crate::Effect::SacrificeSource;
+            }
+            payer = pending_derez(task);
+        }
+    }
+
+    pub(crate) fn prior_sacrifice(&self, source: crate::Uid) -> bool {
+        self.queue.last().and_then(pending_derez) == Some(source)
+    }
+
     pub fn set_recovery_stop(&mut self, stop: Option<RecoveryStop>) {
         self.recovery_stop = stop;
     }

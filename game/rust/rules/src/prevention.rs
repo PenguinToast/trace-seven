@@ -796,10 +796,18 @@ impl Game {
                     && let Some(r) = &self.run
                 {
                     let ice = pending.source.ok_or("Missing ice")?;
+                    let owner = r.owner;
                     let run = r.started.map(|e| e.id);
                     self.during_event(hit, |g| {
-                        g.queue
-                            .insert(before, Task::AfterIceDamage { run, ice, next });
+                        g.queue.insert(
+                            before,
+                            Task::AfterIceDamage {
+                                owner,
+                                ice,
+                                next,
+                                run,
+                            },
+                        );
                     });
                 }
             }

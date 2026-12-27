@@ -4,11 +4,90 @@ use super::{
     Action, Choice, Effect, Game, INVALID, Pending, Result, Runner, Uid, definition, finish,
     interrupt,
 };
-use crate::{Kind, Piece, Side, pay, run};
+use crate::{Kind, Piece, Side, Source, effects::Task, pay, run};
+use serde::{Deserialize, Serialize};
 use trace7_cards::selection::{BoardAction as Mode, BoardCard, BoardTarget, BoardTiming};
 
 pub fn rule(g: &Game, source: Uid) -> Option<&'static BoardTarget> {
     definition(g.piece(source)?.id)?.board_target
+}
+
+/// The effect survives its source. The print supplies the instruction
+/// and its live filter. The paid amount fixes X, never a new debit.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Paid {
+    print: crate::PrintId,
+    amount: i16,
+}
+
+impl Paid {
+    fn rule(self) -> Option<&'static BoardTarget> {
+        definition(self.print)?.board_target
+    }
+
+    fn resolve(self, g: &mut Game, uid: Uid) -> Result<()> {
+        match self.rule().ok_or(INVALID)?.action {
+            Mode::BuyTrash => g.trash_by(Runner, uid),
+            Mode::PayToDerezRecentIce | Mode::TrashToDerez => g.derez_by(Runner, uid),
+            _ => Err(INVALID),
+        }
+    }
+
+    /// CR 9.5.7. The early pick supplied the amount and a shortcut.
+    /// Announce that copy only if its installation still qualifies.
+    pub(crate) fn announce(
+        self,
+        g: &mut Game,
+        source: Uid,
+        intended: Option<Source>,
+    ) -> Result<()> {
+        if let Some(target) = intended
+            && selected(g, source, target.uid, Some(self))
+                .is_some_and(|t| Source::from(t.card) == target)
+        {
+            return self.resolve(g, target.uid);
+        }
+        if cards(g, source, Some(self)).next().is_some() {
+            interrupt(
+                g,
+                Pending::BoardTarget {
+                    source,
+                    paid: Some(self),
+                },
+            )?;
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn pay(g: &mut Game, source: Uid, amount: i16, intended: Option<Source>) -> Result<()> {
+    let paid = Paid {
+        print: g.ability_print(g.piece(source).ok_or(INVALID)?),
+        amount,
+    };
+    let action = paid.rule().ok_or(INVALID)?.action;
+    g.queue.push(Task::AnnounceBoardTarget {
+        source,
+        paid,
+        intended,
+    });
+    if matches!(action, Mode::BuyTrash) {
+        let _ = g.begin_cost_group();
+    }
+    if amount > 0 {
+        pay::ability_pay(g, source, amount)?;
+    }
+    if matches!(action, Mode::BuyTrash | Mode::TrashToDerez) {
+        g.trash_for_ability(source)?;
+    }
+    Ok(())
+}
+
+pub fn pending_rule(g: &Game, source: Uid, paid: Option<Paid>) -> Option<&'static BoardTarget> {
+    match paid {
+        Some(paid) => paid.rule(),
+        None => rule(g, source),
+    }
 }
 
 /// Only installed, active sources can respond to the run that just ended.
@@ -28,16 +107,23 @@ struct Target<'g> {
     credits: i16,
 }
 
-fn quote<'g>(g: &Game, source: Uid, rule: &BoardTarget, p: &'g Piece) -> Option<Target<'g>> {
-    let timely = match rule.timing {
-        BoardTiming::Any => true,
-        BoardTiming::ThisTurn(server) => {
-            g.run.is_none() && g.successful.servers().iter().any(|s| s == server)
-        }
-        BoardTiming::Response(_) => {
-            g.run.is_none() && g.runner_state.run_responses.contains(&source)
-        }
-    };
+fn quote<'g>(
+    g: &Game,
+    source: Uid,
+    rule: &BoardTarget,
+    p: &'g Piece,
+    paid: Option<Paid>,
+) -> Option<Target<'g>> {
+    let timely = paid.is_some()
+        || match rule.timing {
+            BoardTiming::Any => true,
+            BoardTiming::ThisTurn(server) => {
+                g.run.is_none() && g.successful.servers().iter().any(|s| s == server)
+            }
+            BoardTiming::Response(_) => {
+                g.run.is_none() && g.runner_state.run_responses.contains(&source)
+            }
+        };
     if p.id.card().side != rule.side || !timely {
         return None;
     }
@@ -70,8 +156,10 @@ fn quote<'g>(g: &Game, source: Uid, rule: &BoardTarget, p: &'g Piece) -> Option<
         }
         _ => 0,
     };
-    if credits > 0 && credits > pay::ability(g, source) {
-        return None;
+    match paid {
+        Some(paid) if paid.amount != credits => return None,
+        None if credits > 0 && credits > pay::ability(g, source) => return None,
+        _ => {}
     }
     Some(Target {
         card: p,
@@ -80,21 +168,21 @@ fn quote<'g>(g: &Game, source: Uid, rule: &BoardTarget, p: &'g Piece) -> Option<
     })
 }
 
-fn cards(g: &Game, source: Uid) -> impl Iterator<Item = Target<'_>> {
-    let rule = rule(g, source);
+fn cards(g: &Game, source: Uid, paid: Option<Paid>) -> impl Iterator<Item = Target<'_>> {
+    let rule = pending_rule(g, source, paid);
     g.rig
         .iter()
         .chain(g.corp_targets())
-        .filter_map(move |p| quote(g, source, rule?, p))
+        .filter_map(move |p| quote(g, source, rule?, p, paid))
 }
 
-fn selected(g: &Game, source: Uid, uid: Uid) -> Option<Target<'_>> {
+fn selected(g: &Game, source: Uid, uid: Uid, paid: Option<Paid>) -> Option<Target<'_>> {
     let card = g.installed().find(|p| p.uid == uid)?;
-    quote(g, source, rule(g, source)?, card)
+    quote(g, source, pending_rule(g, source, paid)?, card, paid)
 }
 
 pub(super) fn payment(g: &Game, source: Uid, uid: Uid) -> Option<(Uid, i16)> {
-    let credits = selected(g, source, uid)?.credits;
+    let credits = selected(g, source, uid, None)?.credits;
     (credits > 0).then_some((source, credits))
 }
 
@@ -111,31 +199,34 @@ pub(crate) fn can_attach(g: &Game, source: &Piece, host: &Piece) -> bool {
                 .and_then(|d| d.board_target)
                 .is_some_and(|r| {
                     matches!(r.action, Mode::RehostNonAi { .. })
-                        && quote(g, source.uid, r, host).is_some()
+                        && quote(g, source.uid, r, host, None).is_some()
                 }))
 }
 
 pub(crate) fn available(g: &Game, source: Uid) -> bool {
-    cards(g, source).next().is_some()
+    cards(g, source, None).next().is_some()
 }
 
 pub(super) fn start(g: &mut Game, source: Uid) -> Result<()> {
     if available(g, source) {
-        interrupt(g, Pending::BoardTarget { source })
+        interrupt(g, Pending::BoardTarget { source, paid: None })
     } else {
         Ok(())
     }
 }
 
-pub(super) fn options(g: &Game, source: Uid, out: &mut Vec<Action>) {
-    out.extend(cards(g, source).map(|target| Action::Runner(Choice::Pick(target.card.uid))));
-    if rule(g, source).is_some_and(|r| matches!(r.action, Mode::RehostNonAi { optional: true })) {
+pub(super) fn options(g: &Game, source: Uid, paid: Option<Paid>, out: &mut Vec<Action>) {
+    out.extend(cards(g, source, paid).map(|target| Action::Runner(Choice::Pick(target.card.uid))));
+    if paid.is_none()
+        && rule(g, source).is_some_and(|r| matches!(r.action, Mode::RehostNonAi { optional: true }))
+    {
         out.push(Action::Runner(Choice::Pass));
     }
 }
 
-pub(super) fn apply(g: &mut Game, source: Uid, choice: &Choice) -> Result<()> {
-    if matches!(choice, Choice::Pass)
+pub(super) fn apply(g: &mut Game, source: Uid, paid: Option<Paid>, choice: &Choice) -> Result<()> {
+    if paid.is_none()
+        && matches!(choice, Choice::Pass)
         && rule(g, source).is_some_and(|r| matches!(r.action, Mode::RehostNonAi { optional: true }))
     {
         return finish(g);
@@ -147,9 +238,23 @@ pub(super) fn apply(g: &mut Game, source: Uid, choice: &Choice) -> Result<()> {
         card,
         action,
         credits,
-    } = selected(g, source, uid).ok_or(INVALID)?;
+    } = selected(g, source, uid, paid).ok_or(INVALID)?;
+    let intended = Source::from(card);
     let printed = card.id.card();
     finish(g)?;
+    if let Some(paid) = paid {
+        return paid.resolve(g, uid);
+    }
+    if super::WRITE_PAID_INSTRUCTIONS
+        && matches!(
+            action,
+            Mode::BuyTrash | Mode::PayToDerezRecentIce | Mode::TrashToDerez
+        )
+    {
+        // Older unresolved Maxwell prompts have no paid marker. The pick
+        // still owes the original [trash] and can express intent once.
+        return pay(g, source, credits, Some(intended));
+    }
     match action {
         Mode::RehostNonAi { .. } => {
             let old = g.piece(source).and_then(|p| p.host);

@@ -273,7 +273,7 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
             "Choose a card to install",
             number(
                 "Costs shown include the {0}₡ discount.",
-                g.runner_state.install_discount,
+                g.runner_state.install_discount(),
             ),
         ),
         ReserveInstall { host, keep } => {

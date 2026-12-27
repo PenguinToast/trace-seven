@@ -58,8 +58,8 @@ fn a_current_owns_its_run_only_reserve_and_refills_on_later_runner_turns() {
         let bank = loaded(&mut manual, "ghost_runner", 1);
         mandatory(&mut manual, 1).unwrap();
         let mut manual = restore(&manual);
-        resume(&mut manual, 0).unwrap();
-        resume(&mut manual, 1).unwrap();
+        resume(&mut manual, 0, None).unwrap();
+        resume(&mut manual, 1, None).unwrap();
         assert_eq!(manual.current(Runner).unwrap().credits, 0);
         assert_eq!(manual.piece(bank).unwrap().credits, 1);
         assert_eq!(manual.runner.credits, pool);
@@ -108,7 +108,7 @@ fn choosing_between_program_and_run_credits_waits_for_the_runner() {
         assert!(g.funding.is_some(), "{print}");
         for from_program in [0, 1] {
             let mut split = restore(&g);
-            resume(&mut split, from_program).unwrap();
+            resume(&mut split, from_program, None).unwrap();
             let remaining = split.piece(multithreader).unwrap().credits;
             assert_eq!(remaining, 2 - from_program);
             assert_eq!(split.current(Runner).unwrap().credits, from_program);

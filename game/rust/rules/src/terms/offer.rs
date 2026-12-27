@@ -127,7 +127,17 @@ impl Game {
         let pending = self
             .runner_pending
             .as_ref()
-            .filter(|p| !matches!(p, runner::Pending::Order { .. }));
+            .filter(|p| !matches!(p, runner::Pending::Order { .. }))
+            .map(|p| match p {
+                // The suspended interaction carries its own run owner on
+                // disk. Existing signed counter choices predate that field.
+                runner::Pending::SpendVirus(payment) => {
+                    let mut signed = payment.clone();
+                    signed.bind_run_owner(Default::default());
+                    std::borrow::Cow::Owned(runner::Pending::SpendVirus(signed))
+                }
+                other => std::borrow::Cow::Borrowed(other),
+            });
         (
             self.side,
             self.active,

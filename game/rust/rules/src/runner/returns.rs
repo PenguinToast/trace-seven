@@ -91,12 +91,13 @@ fn candidates(g: &Game, cards: Option<GripInstall>) -> impl Iterator<Item = &Pie
 pub(super) fn offer_install(
     g: &mut Game,
     source: Uid,
-    amount: i16,
+    grant: install::Grant,
     after_install: AfterInstall,
     cards: Option<GripInstall>,
     review_target: bool,
 ) -> Result<()> {
-    g.runner_state.install_discount = amount;
+    g.runner_state.offer_grant(grant);
+    let amount = g.runner_state.install_discount();
     if candidates(g, cards).next().is_some() {
         interrupt(
             g,
@@ -115,8 +116,7 @@ pub(super) fn offer_install(
 }
 
 fn skip_install(g: &mut Game, cards: Option<GripInstall>) -> Result<()> {
-    g.runner_state.install_discount = 0;
-    g.runner_state.free_install = false;
+    g.runner_state.cancel_install();
     if let Some(uid) = cards.and_then(GripInstall::trash_on_skip) {
         if g.runner.deck.first().map(|p| p.uid) != Some(uid) {
             return Err(INVALID);
@@ -240,18 +240,11 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                     target: *uid,
                 }));
             }
-            if g.piece(source)
+            let sponsor = g
+                .piece(source)
                 .is_some_and(|p| g.matches_trigger(p, trace7_cards::Event::SponsoredInstall))
-            {
-                g.runner_state.sponsored_install = Some((source, *uid));
-            }
-            let from = g.location_before_move(*uid);
-            if matches!(from, crate::Location::Hand | crate::Location::Discard) {
-                return install::from_pile(g, *uid, from);
-            }
-            let mut incoming = g.take(*uid)?;
-            incoming.faceup = true;
-            install::begin(g, incoming, from)
+                .then_some(source);
+            install::granted(g, *uid, sponsor)
         }
         _ => Err(INVALID),
     }

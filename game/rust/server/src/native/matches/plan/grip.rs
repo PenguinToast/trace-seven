@@ -297,7 +297,10 @@ mod tests {
         // Same turn, server, cards and row IDs, but a new visit. A game
         // running without the journal must also drop the old shortcut.
         let mut later = g.clone();
-        later.ran.push("remote1".into());
+        let run = later.run.as_mut().unwrap();
+        let mut saved = serde_json::to_value(&*run).unwrap();
+        saved["owner"]["visit"] = json!(2);
+        *run = serde_json::from_value(saved).unwrap();
         assert_eq!(intent.indices(&later, &first), None);
         assert_eq!(intent.indices(&repeat_encounter(g), &first), None);
         // Inserting another row can move the original targets. A replacement

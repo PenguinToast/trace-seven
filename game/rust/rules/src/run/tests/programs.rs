@@ -257,7 +257,7 @@ fn optional_virus_growth_at_threshold_preserves_unrezzed_ice_privacy() {
 fn event_and_ice_discounts_combine_independently_of_install_discounts() {
     let mut g = table();
     let id = crate::id("tailgate").unwrap();
-    g.runner_state.install_discount = 2;
+    g.runner_state.offer_install_discount(2);
     assert_eq!(runner::printed_cost(&g, id), 3);
     install(&mut g, "ice_wall");
     assert_eq!(runner::printed_cost(&g, id), 2);

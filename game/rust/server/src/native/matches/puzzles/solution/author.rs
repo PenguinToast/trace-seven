@@ -777,6 +777,11 @@ mod tests {
         let mut repeated = choices.clone();
         repeated["fundingPlan"][1]["source"] = repeated["fundingPlan"][0]["source"].clone();
         assert!(typed::capture(&def, view, zero, &repeated).is_none());
+        for amount in [2, 4] {
+            let mut wrong_total = choices.clone();
+            wrong_total["fundingPlan"][1]["amount"] = amount.into();
+            assert!(typed::capture(&def, view, zero, &wrong_total).is_none());
+        }
         def["decisions"]
             .as_array_mut()
             .unwrap()

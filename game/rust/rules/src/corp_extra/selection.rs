@@ -1706,6 +1706,7 @@ pub(crate) fn apply(
         ) => {
             let run = g.run.as_ref().ok_or("Missing encounter")?;
             g.queue.push(crate::effects::Task::FireCaptured {
+                owner: run.owner,
                 run: run.started.map(|e| e.id),
                 ice,
                 row,

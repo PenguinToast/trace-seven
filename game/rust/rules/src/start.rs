@@ -87,7 +87,7 @@ impl Question {
             return None;
         };
         Some(match effect {
-            RunnerEffect::BoardTarget => Pending::BoardTarget { source },
+            RunnerEffect::BoardTarget => Pending::BoardTarget { source, paid: None },
             RunnerEffect::TradeRig => Pending::TradeRig { source },
             RunnerEffect::Reward => Pending::Reward { source },
             RunnerEffect::TrashInstalled => Pending::TrashInstalled { source },
@@ -99,8 +99,11 @@ impl Question {
     fn matches_runner(self, g: &Game) -> bool {
         match (self.runner_pending(), &g.runner_pending) {
             (
-                Some(Pending::BoardTarget { source }),
-                Some(Pending::BoardTarget { source: actual }),
+                Some(Pending::BoardTarget { source, paid: None }),
+                Some(Pending::BoardTarget {
+                    source: actual,
+                    paid: None,
+                }),
             )
             | (Some(Pending::TradeRig { source }), Some(Pending::TradeRig { source: actual }))
             | (Some(Pending::Reward { source }), Some(Pending::Reward { source: actual }))

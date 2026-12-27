@@ -20,6 +20,8 @@ pub struct Payment {
     pub(crate) optional: bool,
     destination: Destination,
     resume: (Phase, Side),
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    suspended: Option<install::Suspended>,
 }
 
 /// Once the grip cost has been paid, its reduction belongs to this play.
@@ -69,7 +71,7 @@ impl Incoming {
 }
 
 fn source(g: &Game) -> Option<(Uid, i16)> {
-    if g.runner_state.free_install {
+    if g.runner_state.free_install() {
         return None;
     }
     g.rig
@@ -229,6 +231,7 @@ fn offer(g: &mut Game, incoming: Incoming, destination: Destination) -> Result<(
         amount,
         optional,
         resume: (g.phase, g.side),
+        suspended: None,
     };
     ask(g, Pending::DiscountCost(Box::new(payment)))
 }
@@ -236,7 +239,7 @@ fn offer(g: &mut Game, incoming: Incoming, destination: Destination) -> Result<(
 /// Only real counters are eligible. Shared counters contribute to an active
 /// program's abilities but must be removed from their physical holder.
 pub(super) fn virus(g: &Game, p: &Piece) -> Option<i16> {
-    if g.runner_state.virus_offer_resolved == Some(p.uid) || g.runner_state.free_install {
+    if g.runner_state.installation.virus_answered(p.uid) || g.runner_state.free_install() {
         return None;
     }
     definition(p.id)?.modifiers.iter().find_map(|m| match *m {
@@ -254,7 +257,7 @@ fn install_offer(g: &mut Game, incoming: Incoming, deferred: bool) -> Result<()>
     // Lock this copy's price before calculating whether the player can
     // decline. Its preview discount now only applies if they pay the cost.
     let source = piece.uid;
-    g.runner_state.virus_offer_resolved = Some(source);
+    g.runner_state.installation.answer_virus(source)?;
     let payment = Payment {
         source,
         amount,
@@ -262,6 +265,7 @@ fn install_offer(g: &mut Game, incoming: Incoming, deferred: bool) -> Result<()>
         incoming,
         destination: Destination::Virus,
         resume: (g.phase, g.side),
+        suspended: None,
     };
     ask(g, Pending::DiscountCost(Box::new(payment)))
 }
@@ -302,15 +306,14 @@ impl Payment {
         }
     }
 
-    pub(super) fn apply(self, g: &mut Game, choice: &Choice) -> Result<()> {
+    pub(super) fn apply(mut self, g: &mut Game, choice: &Choice) -> Result<()> {
         (g.phase, g.side) = self.resume;
         if self.is_virus() {
             match *choice {
                 Choice::Pass if self.optional => (),
                 Choice::Pick(uid) if g.installed().any(|p| p.uid == uid && p.virus > 0) => {
                     g.change_virus(uid, -1)?;
-                    g.runner_state.install_discount =
-                        g.runner_state.install_discount.saturating_add(self.amount);
+                    g.runner_state.installation.reduce(self.amount);
                 }
                 _ => return Err(INVALID),
             }
@@ -323,6 +326,11 @@ impl Payment {
                 if candidates(g, self.target(g).ok_or(INVALID)?).any(|(p, _)| p.uid == uid) =>
             {
                 g.piece_mut(self.source).ok_or(INVALID)?.used = Some(g.serial);
+                if super::WRITE_PAID_INSTRUCTIONS
+                    && matches!(self.destination, Destination::Install)
+                {
+                    self.suspended = Some(install::Suspended::take(&mut g.runner_state));
+                }
                 g.queue
                     .push(Task::RunnerAfter(After::DiscountCost(Box::new(self))));
                 // The install itself may be a reaction. Give trash triggers
@@ -339,6 +347,9 @@ impl Payment {
     }
 
     pub(super) fn resume(self, g: &mut Game) -> Result<()> {
+        if let Some(outer) = self.suspended {
+            outer.resume(&mut g.runner_state)?;
+        }
         let reduction = Reduction {
             source: self.source,
             amount: self.amount,
@@ -408,9 +419,6 @@ impl PlayTerms {
     pub(crate) fn begin(self, g: &mut Game, uid: Uid) -> Result<()> {
         match self {
             Self::Normal { basic, from } => {
-                if basic && from == crate::Location::Discard {
-                    g.runner_state.heap_install = Some(uid);
-                }
                 from_pile(g, uid, from.clone(), Destination::Event { basic, from })
             }
             Self::WaiveAdditional => {
@@ -501,12 +509,11 @@ fn complete(
 ) -> Result<()> {
     let amount = reduction.map_or(0, |r| r.amount);
     if matches!(destination, Destination::Install | Destination::Virus) {
-        g.runner_state.install_discount = g.runner_state.install_discount.saturating_add(amount);
+        g.runner_state.installation.reduce(amount);
         if amount == 0 || install::can_pay(g, incoming.piece(g).ok_or(INVALID)?, Funding::default())
         {
             return install_offer(g, incoming, true);
         }
-        g.runner_state.install_discount = 0;
     } else {
         let piece = incoming.piece(g).ok_or(INVALID)?;
         let cost = install::price(g, piece).discounted(amount);
@@ -541,7 +548,7 @@ fn complete(
     // A contingent income/draw may have been declined. The sacrifice
     // and clicks stand, but the unaffordable card remains in its pile.
     let uid = incoming.piece(g).ok_or(INVALID)?.uid;
-    let heap = g.runner_state.heap_install.take() == Some(uid)
+    let heap = g.runner_state.installation.from_heap(uid)
         || matches!(
             destination,
             Destination::Event {
@@ -558,7 +565,10 @@ fn complete(
         }
     }
     match destination {
-        Destination::Install | Destination::Virus => super::finish(g),
+        Destination::Install | Destination::Virus => {
+            g.runner_state.cancel_install();
+            super::finish(g)
+        }
         Destination::Event { basic: true, .. } => g.after_action(),
         Destination::Event { basic: false, .. } => Ok(()),
     }

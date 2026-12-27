@@ -19,7 +19,7 @@ pub struct BoundTarget<'a> {
     source: Uid,
     handle: u64,
     turn: u32,
-    runs: usize,
+    window: Option<crate::run::RunOwner>,
 }
 
 impl ClickTarget {
@@ -61,7 +61,7 @@ impl ClickTarget {
             source,
             handle: g.piece(source)?.handle,
             turn: g.serial,
-            runs: g.ran.len(),
+            window: g.run_clock,
             target: self,
         })
     }
@@ -75,7 +75,7 @@ impl BoundTarget<'_> {
             || g.run.is_some()
             || g.is_finished()
             || g.serial != self.turn
-            || g.ran.len() != self.runs
+            || g.run_clock != self.window
         {
             return None;
         }

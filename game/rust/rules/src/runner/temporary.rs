@@ -73,7 +73,7 @@ pub(super) fn offer(g: &mut Game, source: Uid, prompt: ProgramPrompt) -> Result<
         return Ok(());
     }
     if matches!(prompt, Grip | Heap | Stack) {
-        g.runner_state.free_install = true;
+        g.runner_state.offer_free_install();
     }
     interrupt(g, Pending::Temporary { source, prompt })
 }
@@ -116,7 +116,7 @@ pub(super) fn apply(
         (ChoosePile, Choice::Area(Area::Heap)) => offer(g, source, Heap),
         (ChoosePile, Choice::Decline) if g.install_for_run(source) => Ok(()),
         (Grip | Stack | Heap, Choice::Pass) if prompt != Heap || g.install_for_run(source) => {
-            g.runner_state.free_install = false;
+            g.runner_state.cancel_install();
             if prompt == Stack {
                 g.shuffle(Runner);
             }

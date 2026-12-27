@@ -1132,6 +1132,51 @@ fn derez_during_payment_keeps_the_charge_and_ends_without_a_bypass() {
 }
 
 #[test]
+fn a_paid_bypass_belongs_to_the_window_even_when_the_same_server_and_ice_return() {
+    for record in [false, true] {
+        let mut g = table();
+        let ice = install(&mut g, "tithe");
+        install(&mut g, "shackleton_grid");
+        install(&mut g, "afterimage");
+        let bank = install(&mut g, "penumbral_toolkit");
+        g.piece_mut(bank).unwrap().credits = 4;
+        if record {
+            g.begin_recording();
+        }
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::Bypass);
+        g.apply(Action::Answer(true)).unwrap();
+        let mut paused = restore(&g);
+        let owner = active(&paused).unwrap().encounter_owner();
+        // Isolate ownership. A later visit has exactly the same encounter
+        // number and physical target, and could accept the same answer.
+        for attack in [true, false] {
+            let mut stale = restore(&paused);
+            let later = if attack {
+                stale.open_attack()
+            } else {
+                stale.open_interruption()
+            }
+            .unwrap();
+            stale.run.as_mut().unwrap().owner = later;
+            let mut stale = restore(&stale);
+            assert!(!owner.is_current(&stale));
+            stale.apply(Action::Answer(false)).unwrap();
+            assert_eq!(active(&stale).unwrap().bypassed, None);
+            assert_eq!(stale.piece(bank).unwrap().credits, 2);
+        }
+        // Erasing the optional attribution and changing a counter of
+        // historical visits have no effect on an existing run reference.
+        paused.run.as_mut().unwrap().started = None;
+        paused.ran.push("archives".into());
+        let mut live = restore(&paused);
+        live.apply(Action::Answer(false)).unwrap();
+        assert_eq!(active(&live).unwrap().bypassed, Some(ice));
+        assert_eq!(live.piece(bank).unwrap().credits, 2);
+    }
+}
+
+#[test]
 fn a_bypass_waits_for_shackleton_even_without_a_journal() {
     for manual in [true, false] {
         for cards in [5, 3] {

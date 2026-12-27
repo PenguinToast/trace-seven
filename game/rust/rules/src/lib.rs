@@ -446,6 +446,8 @@ pub struct Game {
     #[serde(default, skip_serializing_if = "is_default")]
     pub skip_discard: bool,
     pub ran: run::Visits,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    run_clock: Option<run::RunOwner>,
     pub breached: Vec<String>,
     pub successful: run::Visits,
     #[serde(default, skip_serializing_if = "run::Visits::is_empty")]

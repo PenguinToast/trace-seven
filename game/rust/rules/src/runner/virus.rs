@@ -301,6 +301,12 @@ pub(super) fn pay_installed(g: &mut Game, source: Uid, count: u8, requested: u8)
 }
 
 impl Payment {
+    pub(crate) fn bind_run_owner(&mut self, id: run::RunOwner) {
+        if let Then::Ability(paid) = &mut self.then {
+            paid.bind_run_owner(id);
+        }
+    }
+
     pub(crate) fn shared_pool(&self) -> bool {
         self.pool == Pool::Shared
     }

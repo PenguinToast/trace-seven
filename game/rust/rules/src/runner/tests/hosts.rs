@@ -799,7 +799,7 @@ fn a_trashed_source_locks_in_the_maximum_printed_install_cost() {
     assert!(!g.actions().contains(&pick(g.runner.hand[1].uid)));
     g.apply(pick(child)).unwrap();
     assert!(g.rig.iter().any(|p| p.uid == child));
-    assert!(!g.runner_state.free_install);
+    assert!(!g.runner_state.free_install());
     assert_eq!(g.runner.credits, 0);
 }
 

@@ -505,7 +505,7 @@ fn heap_program_installs_free_before_returning_to_the_action_window() {
     let before = saved.runner.credits;
     saved.apply(Action::Select(uid)).unwrap();
     assert_eq!(saved.runner.credits, before);
-    assert!(!saved.runner_state.free_install);
+    assert!(!saved.runner_state.free_install());
     assert!(saved.rig.iter().any(|p| p.uid == uid));
     assert!(saved.run.is_none());
     assert!(saved.breached.is_empty());

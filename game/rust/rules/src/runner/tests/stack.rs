@@ -195,5 +195,5 @@ fn a_top_install_trashes_only_the_unselected_original_cards_and_does_not_shuffle
     assert!(g.rig.iter().any(|p| p.uid == program));
     assert_eq!(g.runner.discard.len(), count);
     assert_eq!(g.runner.discard.last().unwrap().uid, event);
-    assert_eq!(g.runner_state.install_discount, 0);
+    assert_eq!(g.runner_state.install_discount(), 0);
 }

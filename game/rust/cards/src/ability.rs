@@ -464,12 +464,17 @@ impl Ability {
             CashOut(Effect),
             Repetitions(i16),
         }
+        let (cost, activation) = self
+            .prior_trash_sequence()
+            .map_or((self.cost, self.activation), |(cost, effects)| {
+                (cost, Activation::Resolve(effects))
+            });
         (
             self.id,
             self.mode.and_then(|mode| mode.id),
             self.once,
-            self.cost,
-            self.activation,
+            cost,
+            activation,
             self.extra.map(|extra| extra.effects),
             self.cash_out_effect(counters)
                 .map(Bound::CashOut)
@@ -683,14 +688,38 @@ impl Ability {
         }
     }
 
-    pub fn run_boost_target(&self) -> bool {
-        use crate::selection::RunBoost;
+    pub fn returns_held(&self) -> bool {
         matches!(
-            self.effects(),
-            [Effect::Runner(crate::RunnerEffect::RunBoost(
-                RunBoost::Bind(_)
-            ))]
+            (self.cost, self.effects()),
+            (Cost::TrashAndPay(0), [Effect::RetrieveStored])
         )
+    }
+
+    /// Preserve the signed request for these same activations. Older
+    /// versions described part of the trigger cost as an instruction.
+    pub fn prior_trash_sequence(&self) -> Option<(Cost, &'static [Effect])> {
+        use crate::{RunnerEffect, selection::RunBoost};
+        if self.returns_held() {
+            return Some((
+                Cost::Pay(0),
+                &[Effect::RetrieveStored, Effect::TrashSourceAsCost],
+            ));
+        }
+        if matches!(
+            (self.cost, self.effects()),
+            (
+                Cost::TrashAndPay(0),
+                [Effect::Runner(RunnerEffect::RunBoost(RunBoost::Grip))]
+            )
+        ) {
+            return Some((
+                self.cost,
+                &[Effect::Runner(RunnerEffect::RunBoost(RunBoost::Bind(
+                    crate::Event::Activated,
+                )))],
+            ));
+        }
+        None
     }
 
     pub fn effects(&self) -> &'static [Effect] {

@@ -509,7 +509,7 @@ fn promotion_restores_the_spent_pawn_and_checks_both_sources_for_a_free_install(
         drive(&mut g, done, |g, m| target(g, m, selected));
         assert!(has(&g.rig, selected));
         assert_eq!(g.runner.credits, 0);
-        assert!(!g.runner_state.free_install);
+        assert!(!g.runner_state.free_install());
         assert_eq!(g.runner.discard.iter().filter(|p| p.uid == pawn).count(), 1);
     }
 }

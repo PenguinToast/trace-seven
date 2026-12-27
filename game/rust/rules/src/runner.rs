@@ -46,13 +46,15 @@ pub use returns::AfterInstall;
 mod routes;
 pub mod stack;
 pub mod targets;
+// Enable after all serving readers understand the post-payment instructions.
+pub(crate) const WRITE_PAID_INSTRUCTIONS: bool = false;
 pub(crate) use depths::heap_installable;
-pub use install::memory_cost;
 pub(crate) use install::{InstallStage, after_program_trash};
 pub use install::{
     PaidInstall, ProgramReview, conflicts, cost, enforce_memory, install_price, max_memory, memory,
     needs_memory, printed_cost, replacement_options,
 };
+pub use install::{Suspended as SuspendedInstall, memory_cost};
 pub(crate) use reactions::{agenda_accessed, bypassed};
 pub(crate) use returns::has_install;
 pub(crate) use routes::can_offer as can_offer_run;
@@ -250,8 +252,6 @@ pub struct State {
     pub(crate) held_install: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reserved: Vec<(Uid, Uid)>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) free_install: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub aside: Option<run::aside::Access>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -348,11 +348,6 @@ pub struct State {
     pub(crate) trashed_installed: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) trashed_program: bool,
-    /// A heap install may still need a host or replacement choices.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) heap_install: Option<Uid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) sponsored_install: Option<(Uid, Uid)>,
     pub first_trash: Option<(u32, Vec<Uid>)>,
     /// Explicit one-shot request, consumed only after selecting a host.
     pub review_programs: bool,
@@ -371,10 +366,8 @@ pub struct State {
     pub next_main_access: Vec<(Uid, u32, u8)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub played_run: Option<u32>,
-    /// Applies only while selecting the install, a host, or program replacements.
-    pub install_discount: i16,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) virus_offer_resolved: Option<Uid>,
+    #[serde(flatten)]
+    pub(crate) installation: install::Terms,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) expiring_installs: Vec<Uid>,
     /// A UI preselection is a hint, never authority to spend a program.
@@ -415,11 +408,6 @@ pub struct State {
     pub(crate) click_losses: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) empty_pool: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) from_grip: Option<Uid>,
-    /// The card is already outside its pile while host and memory are chosen.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    install_from: Option<crate::Location>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) grip_program: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -471,6 +459,8 @@ pub enum Pending {
     },
     BoardTarget {
         source: Uid,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        paid: Option<targets::Paid>,
     },
     ChooseBreachServer {
         source: Uid,
@@ -910,9 +900,9 @@ pub(crate) fn install_reverse(
     };
     let mut candidate = event.clone();
     candidate.id = reverse;
-    g.runner_state.free_install = true;
+    g.runner_state.offer_free_install();
     if !install::eligible(g, &candidate) {
-        g.runner_state.free_install = false;
+        g.runner_state.cancel_install();
         return Ok(());
     }
     let mut incoming = g.take(uid)?;
@@ -954,12 +944,13 @@ pub(crate) fn eligible_free(g: &Game, p: &Piece) -> bool {
 }
 
 pub(crate) fn install_on_source(g: &mut Game, source: Uid, uid: Uid) -> Result<()> {
-    g.runner_state.install_from = Some(g.location_before_move(uid));
+    let from = g.location_before_move(uid);
     let mut card = g.take(uid)?;
     card.faceup = true;
     card.host = Some(source);
     g.runner_state.return_to = Some((g.phase, g.side));
-    g.runner_state.free_install = true;
+    g.runner_state.offer_free_install();
+    g.runner_state.installation.choose(uid, from, None);
     install::install_on_source(g, card)
 }
 
@@ -982,7 +973,7 @@ fn install_free_from(g: &mut Game, uid: Uid, heap: bool) -> Result<()> {
     let mut p = g.take(uid)?;
     p.faceup = true;
     g.runner_state.return_to = Some((g.phase, g.side));
-    g.runner_state.free_install = true;
+    g.runner_state.offer_free_install();
     install::begin(
         g,
         p,
@@ -1338,7 +1329,7 @@ fn paint_targets(g: &Game) -> impl Iterator<Item = &Piece> {
 pub(crate) fn pending_options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
     match pending {
         Pending::Protection(offer) => offer.options(g, out),
-        Pending::BoardTarget { source } => targets::options(g, *source, out),
+        Pending::BoardTarget { source, paid } => targets::options(g, *source, *paid, out),
         Pending::Temporary { source, prompt } => temporary::options(g, *source, *prompt, out),
         Pending::RevealedStack(offer) => offer.options(g, out),
         Pending::Stack {
@@ -1608,14 +1599,15 @@ pub(crate) fn forced(g: &Game, action: &Action) -> bool {
             grant: holding::Grant::Storage { .. },
             ..
         }) => true,
-        Some(Pending::BoardTarget { source }) => targets::rule(g, *source).is_some_and(|rule| {
-            matches!(
-                rule.action,
-                trace7_cards::selection::BoardAction::RemoveForNonVirus
-                    | trace7_cards::selection::BoardAction::ReturnToHq
-                    | trace7_cards::selection::BoardAction::Derez
-            )
-        }),
+        Some(Pending::BoardTarget { source, paid }) => targets::pending_rule(g, *source, *paid)
+            .is_some_and(|rule| {
+                matches!(
+                    rule.action,
+                    trace7_cards::selection::BoardAction::RemoveForNonVirus
+                        | trace7_cards::selection::BoardAction::ReturnToHq
+                        | trace7_cards::selection::BoardAction::Derez
+                )
+            }),
         Some(
             Pending::TransferViruses { .. }
             | Pending::SpendVirus(_)
@@ -1774,7 +1766,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
         let pending = g.runner_pending.take().ok_or(INVALID)?;
         return match pending {
             Pending::Protection(offer) => offer.apply(g, choice),
-            Pending::BoardTarget { source } => targets::apply(g, source, choice),
+            Pending::BoardTarget { source, paid } => targets::apply(g, source, paid, choice),
             Pending::Temporary { source, prompt } => temporary::apply(g, source, prompt, choice),
             Pending::RevealedStack(offer) => offer.apply(g, choice),
             Pending::Stack {
@@ -1903,13 +1895,22 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                             run.breaks.strengthen(target, n)?;
                         }
                     }
-                    RunBoost::Bind(event) => {
-                        let id = g.piece(source).ok_or(INVALID)?.id;
-                        let print = g.piece(target).ok_or(INVALID)?.id;
-                        let steps = trace7_cards::effects_on(id, event, Some(target), Some(print))
-                            .collect::<Vec<_>>();
-                        g.effects(Runner, source, &steps)?;
+                    RunBoost::Grip => {
+                        if let Some(run) = g.run.as_mut() {
+                            run.breaks.strengthen_by_grip(target)?;
+                        }
                     }
+                    // Previous saves opened the breaker choice before
+                    // payment. Only that continuation still owes [trash].
+                    RunBoost::Bind(Event::Activated) => {
+                        g.effects(
+                            Runner,
+                            source,
+                            &[Effect::Runner(RunnerEffect::StrengthenByGrip(target))],
+                        )?;
+                        g.trash_for_ability(source)?;
+                    }
+                    RunBoost::Bind(_) => return Err(INVALID),
                 }
                 Ok(())
             }
@@ -2439,19 +2440,16 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             }
             Ok(())
         }
-        RunnerEffect::FreeGripInstall(limit) => {
-            g.runner_state.free_install = true;
-            returns::offer_install(
-                g,
-                uid,
-                0,
-                AfterInstall::Done,
-                Some(trace7_cards::selection::GripInstall::PrintedCostAtMost(
-                    limit,
-                )),
-                false,
-            )
-        }
+        RunnerEffect::FreeGripInstall(limit) => returns::offer_install(
+            g,
+            uid,
+            install::Grant::Waive,
+            AfterInstall::Done,
+            Some(trace7_cards::selection::GripInstall::PrintedCostAtMost(
+                limit,
+            )),
+            false,
+        ),
         RunnerEffect::DiscountInstall {
             cards,
             amount,
@@ -2459,11 +2457,13 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         } => returns::offer_install(
             g,
             uid,
-            if cards == trace7_cards::selection::GripInstall::ProgramsOnPower {
-                p.power
-            } else {
-                amount
-            },
+            install::Grant::Discount(
+                if cards == trace7_cards::selection::GripInstall::ProgramsOnPower {
+                    p.power
+                } else {
+                    amount
+                },
+            ),
             AfterInstall::Done,
             Some(cards),
             review_target,
@@ -2474,7 +2474,14 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             } else {
                 AfterInstall::Done
             };
-            returns::offer_install(g, uid, discount, after, None, false)
+            returns::offer_install(
+                g,
+                uid,
+                install::Grant::Discount(discount),
+                after,
+                None,
+                false,
+            )
         }
         RunnerEffect::ExtraAccessPerVirus => {
             if g.viruses(p) > 1 {

@@ -268,6 +268,7 @@ pub(crate) fn move_ice(g: &mut Game, source: Uid, server: &str, trash: bool) -> 
                 // This still consumes a step even if the moved ice trashes itself.
                 r.server = server.to_owned();
                 r.position = outside;
+                r.moving = None;
             }
         });
     }

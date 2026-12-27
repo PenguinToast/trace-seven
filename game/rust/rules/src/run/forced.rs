@@ -47,8 +47,10 @@ impl Game {
     }
 }
 
+/// Both a separately fired row and a forced encounter borrow priority.
+/// Keep the existing flat save fields for either kind of caller.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(super) struct Outer {
+struct SuspendedPriority {
     depth: usize,
     phase: Window,
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -57,11 +59,47 @@ pub(super) struct Outer {
     approach: Option<Box<crate::priority::IcePass>>,
     side: Side,
     passed: bool,
-    ice: Option<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     copied_rule: Option<(Uid, trace7_catalog::PrintId)>,
     focus: Option<Uid>,
     choices: Vec<Choice>,
+}
+
+impl SuspendedPriority {
+    fn take(g: &mut Game) -> Result<Self> {
+        let depth = g.queue.len();
+        let side = g.side;
+        let passed = g.passed;
+        let r = current(g)?;
+        Ok(Self {
+            depth,
+            side,
+            passed,
+            phase: r.phase,
+            in_priority: r.in_priority,
+            approach: r.approach_pass.take(),
+            copied_rule: r.copied_rule.take(),
+            focus: r.focus.take(),
+            choices: std::mem::take(&mut r.choices),
+        })
+    }
+
+    fn restore(self, run: &mut Run) -> (Side, bool) {
+        run.phase = self.phase;
+        run.in_priority = self.in_priority;
+        run.approach_pass = self.approach;
+        run.copied_rule = self.copied_rule;
+        run.focus = self.focus;
+        run.choices = self.choices;
+        (self.side, self.passed)
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Outer {
+    #[serde(flatten)]
+    priority: SuspendedPriority,
+    ice: Option<Uid>,
     pending: Vec<Trigger>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) trigger_parent: Option<crate::EventRef>,
@@ -121,14 +159,16 @@ impl Run {
     }
 
     /// A child can only run effects pushed above its caller's queue.
+    pub(super) fn caller_depth(&self) -> Option<usize> {
+        Some(match self.caller()? {
+            Caller::Firing(row) => row.priority.depth,
+            Caller::Encounter(outer) => outer.priority.depth,
+            Caller::Action(action) => action.pending,
+        })
+    }
+
     pub(crate) fn waiting_on_access(&self, pending: usize) -> bool {
-        let depth = match self.caller() {
-            Some(Caller::Firing(row)) => row.depth,
-            Some(Caller::Encounter(outer)) => outer.depth,
-            Some(Caller::Action(action)) => action.pending,
-            None => return false,
-        };
-        pending <= depth
+        self.caller_depth().is_some_and(|depth| pending <= depth)
     }
 
     /// CR 6.2.5d–e, 6.2.8c. A forced encounter or a separately fired
@@ -136,13 +176,7 @@ impl Run {
     /// Runner a new position during a breach or create a run of its own.
     pub(crate) fn can_move_to_position(&self) -> bool {
         use Window::*;
-        let phase = self
-            .external
-            .first()
-            .filter(|f| f.encounters == 0)
-            .map(|f| f.phase)
-            .or_else(|| self.forced.first().map(|f| f.phase))
-            .unwrap_or(self.phase);
+        let phase = self.borrowed_window().unwrap_or(self.phase);
         !self.off_run()
             && !self.single_access
             && !self.reached_server()
@@ -161,22 +195,33 @@ impl Run {
             )
     }
 
+    /// The outermost caller owns traversal, even if a separately fired
+    /// row itself forces one or more encounters.
+    pub(super) fn borrowed_window(&self) -> Option<Window> {
+        self.external
+            .first()
+            .filter(|row| row.encounters == 0)
+            .map(|row| row.priority.phase)
+            .or_else(|| self.forced.first().map(|outer| outer.priority.phase))
+    }
+
     /// Firing an arrow outside its encounter does not move the Runner.
     /// A real nested encounter gets its own window until it returns.
     pub(super) fn external_window(&self) -> Option<Window> {
         self.external
             .iter()
             .find(|frame| frame.encounters == self.forced.len())
-            .map(|frame| frame.phase)
+            .map(|frame| frame.priority.phase)
     }
 
     /// Nested encounters temporarily change the encountered ice but leave
     /// the traversal cursor at the interrupted movement window.
     pub(crate) fn traversal(&self) -> (Window, Option<Uid>) {
-        self.forced.first().map_or_else(
-            || (self.displayed_phase(), self.ice),
-            |outer| (outer.phase, outer.ice),
-        )
+        let phase = self
+            .borrowed_window()
+            .unwrap_or_else(|| self.displayed_phase());
+        let ice = self.forced.first().map_or(self.ice, |outer| outer.ice);
+        (phase, ice)
     }
 
     pub(super) fn traversing_past_ice(&self) -> bool {
@@ -241,9 +286,7 @@ fn standalone(
 }
 
 fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<EncounterCopy>>) -> Result<()> {
-    let depth = g.queue.len();
-    let side = g.side;
-    let passed = g.passed;
+    let priority = SuspendedPriority::take(g)?;
     let mut short = Vec::new();
     let mut long = Vec::new();
     for boost in std::mem::take(&mut current(g)?.boosts) {
@@ -257,18 +300,10 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<EncounterCopy>>) -> Resul
     r.boosts = long;
     let index = r.active_encounter();
     r.forced.push(Outer {
-        depth,
-        side,
-        passed,
+        priority,
         temporary,
-        phase: r.phase,
-        in_priority: r.in_priority,
-        approach: r.approach_pass.take(),
         ice: r.ice.replace(uid),
-        copied_rule: r.copied_rule.take(),
         index,
-        focus: r.focus.take(),
-        choices: std::mem::take(&mut r.choices),
         pending: std::mem::take(&mut r.pending),
         trigger_parent: r.trigger_parent.take(),
         schedule: r.schedule.take(),
@@ -302,16 +337,11 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<EncounterCopy>>) -> Resul
 pub(super) fn resume(g: &mut Game) -> Result<()> {
     let r = g.run.as_mut().ok_or("Missing run")?;
     let outer = r.forced.pop().ok_or("Missing outer encounter")?;
+    let seat = outer.priority.restore(r);
     r.ice = outer.ice;
-    r.copied_rule = outer.copied_rule;
-    r.phase = outer.phase;
-    r.in_priority = outer.in_priority;
-    r.approach_pass = outer.approach;
-    r.focus = outer.focus;
     r.pending = outer.pending;
     r.trigger_parent = outer.trigger_parent;
     r.schedule = outer.schedule;
-    r.choices = outer.choices;
     r.broke_subroutine |= r.subs.iter().any(|s| s.broken);
     r.subs = outer.subs;
     r.assigned = outer.assigned;
@@ -341,10 +371,10 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     if let Some(copy) = outer.temporary {
         g.forget_installation(copy.face.uid);
     }
-    return_priority(g, outer.side, outer.passed)
+    return_priority(g, seat)
 }
 
-fn return_priority(g: &mut Game, side: Side, passed: bool) -> Result<()> {
+fn return_priority(g: &mut Game, (side, passed): (Side, bool)) -> Result<()> {
     let run = active(g)?;
     if run.phase == Window::Initiation && matches!(run.caller(), Some(Caller::Action(_))) {
         return finish(g);
@@ -487,7 +517,10 @@ impl Run {
                 && assigned.contains(&source)
         };
         active(self.phase, &self.assigned)
-            || self.forced.iter().any(|r| active(r.phase, &r.assigned))
+            || self
+                .forced
+                .iter()
+                .any(|r| active(r.priority.phase, &r.assigned))
     }
 
     pub fn temporary_ice(&self) -> Option<&Piece> {
@@ -519,11 +552,11 @@ impl Run {
             .forced
             .iter_mut()
             .rev()
-            .find(|outer| outer.phase == Window::Access)
+            .find(|outer| outer.priority.phase == Window::Access)
         {
-            outer.phase = Window::Breach;
-            outer.focus = None;
-            outer.choices.clear();
+            outer.priority.phase = Window::Breach;
+            outer.priority.focus = None;
+            outer.priority.choices.clear();
         } else {
             self.open(Window::Breach);
         }
@@ -543,18 +576,9 @@ impl Run {
 /// A row may still suspend on a bid, disclosure or another encounter.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Firing {
-    depth: usize,
+    #[serde(flatten)]
+    priority: SuspendedPriority,
     encounters: usize,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    in_priority: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    copied_rule: Option<(Uid, trace7_catalog::PrintId)>,
-    phase: Window,
-    focus: Option<Uid>,
-    choices: Vec<Choice>,
-    approach: Option<Box<crate::priority::IcePass>>,
-    side: Side,
-    passed: bool,
 }
 
 pub(crate) fn fire_external(g: &mut Game, uid: Uid, index: u16) -> Result<()> {
@@ -581,21 +605,11 @@ pub(crate) fn fire_captured(
             .map_or_else(|| "archives".to_owned(), |s| s.id.clone());
         interrupt(g, &server, false, false)?;
     }
-    let depth = g.queue.len();
-    let side = g.side;
-    let passed = g.passed;
+    let priority = SuspendedPriority::take(g)?;
     let run = current(g)?;
     run.external.push(Firing {
-        depth,
-        side,
-        passed,
+        priority,
         encounters: run.forced.len(),
-        in_priority: run.in_priority,
-        copied_rule: run.copied_rule.take(),
-        phase: run.phase,
-        focus: run.focus.take(),
-        choices: std::mem::take(&mut run.choices),
-        approach: run.approach_pass.take(),
     });
     encounter::continue_firing(g)?;
     encounter::resolve_row(g, uid, index.into(), true, row)
@@ -607,12 +621,7 @@ pub(super) fn resume_external(g: &mut Game) -> Result<bool> {
         return Ok(false);
     }
     let frame = run.external.pop().ok_or("Missing interrupted firing")?;
-    run.copied_rule = frame.copied_rule;
-    run.phase = frame.phase;
-    run.in_priority = frame.in_priority;
-    run.focus = frame.focus;
-    run.choices = frame.choices;
-    run.approach_pass = frame.approach;
-    return_priority(g, frame.side, frame.passed)?;
+    let seat = frame.priority.restore(run);
+    return_priority(g, seat)?;
     Ok(true)
 }

@@ -2500,5 +2500,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot is less likely to repeat a run if it can’t afford to trash the upgrade that lets the Corp move an agenda out of reach."
     ]
+  },
+  {
+    "id": "smart-movement-interruptions",
+    "title": "Movement during a run",
+    "changes": [
+      "With Smart timing, if a subroutine interrupts the Runner’s choice to continue the run or jack out, the game asks again once the subroutine resolves."
+    ]
   }
 ]

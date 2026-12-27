@@ -356,21 +356,24 @@ impl Intent {
             }
             Action::Funding(n) => {
                 let funding = g.funding.as_ref()?;
-                let active = funding.assigned.len();
-                let first = audience.payment(funding.sources.get(active)?.source, *n);
-                let remaining = if let Some(parts) = selected.funding() {
-                    funding
+                if let Some(parts) = selected.funding() {
+                    let mut paid = funding
                         .plan(g, *n, parts)
                         .ok()?
                         .contributions
                         .into_iter()
-                        .skip(1)
-                        .map(|(source, amount)| audience.payment(source, amount))
-                        .collect()
+                        .map(|(source, amount)| audience.payment(source, amount));
+                    Self::Pay {
+                        first: paid.next()?,
+                        remaining: paid.collect(),
+                    }
                 } else {
-                    Vec::new()
-                };
-                Self::Pay { first, remaining }
+                    let account = funding.sources.get(funding.assigned.len())?;
+                    Self::Pay {
+                        first: audience.payment(account.source, *n),
+                        remaining: Vec::new(),
+                    }
+                }
             }
             Action::Encounter(choice) => match choice {
                 Encounter::InstallIce(uid) => pick(card(*uid), Some("install")),

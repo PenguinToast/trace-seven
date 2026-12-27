@@ -182,6 +182,16 @@ fn a_signed_split_keeps_each_identical_card_and_a_zero_reservation_across_checkp
         } else {
             (first, vec![skipped, used, pool], parent)
         };
+        // Compare the signed individual answers from this same checkpoint.
+        // The pool contribution is forced and must consume no extra key.
+        let mut individual = game.clone();
+        if !partial {
+            let skip = offer(&m, &individual, 0);
+            submit(&m, &mut individual, Runner, &json!({"key":skip})).unwrap();
+        }
+        let spend = offer(&m, &individual, 1);
+        submit(&m, &mut individual, Runner, &json!({"key":spend})).unwrap();
+
         let mut reversed = game.clone();
         let split = |parts: &[Value]| json!({"key":format!("fund/{key}"),"fundingPlan":parts});
         let recorded = |game: &ManualMatch, parts: &[Value]| {
@@ -219,7 +229,11 @@ fn a_signed_split_keeps_each_identical_card_and_a_zero_reservation_across_checkp
         parts.reverse();
         assert_eq!(recorded(&reversed, &parts), movement);
         submit(&m, &mut reversed, Runner, &split(&parts)).unwrap();
-        assert_eq!(game.view(Runner), reversed.view(Runner));
+        assert_eq!(game.revision(), individual.revision());
+        for seat in [Runner, Corp] {
+            assert_eq!(game.view(seat), individual.view(seat));
+            assert_eq!(game.view(seat), reversed.view(seat));
+        }
         let (search, _) = resume(&game, Some(&base));
         let g = search.trusted_game();
         assert_eq!(g.rig.len(), 2);

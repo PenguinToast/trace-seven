@@ -107,9 +107,17 @@ fn has_reactions(g: &Game) -> bool {
 }
 
 impl Game {
+    // A forced encounter can use the very same ice and trigger the
+    // same cards. Its choices cannot read or change its caller's answers.
+    fn break_scope(&self) -> Option<(Uid, usize)> {
+        let run = self.run.as_ref()?;
+        let depth = run.caller_depth().unwrap_or(0);
+        Some((run.ice?, self.queue.len().checked_sub(depth)?))
+    }
+
     fn planned_break(&self) -> Option<&[BreakDecline]> {
-        let ice = self.run.as_ref()?.ice?;
-        self.queue.iter().rev().find_map(|task| {
+        let (ice, active) = self.break_scope()?;
+        self.queue.iter().rev().take(active).find_map(|task| {
             let plan = match task {
                 crate::effects::Task::ResumeBreak(plan) => &plan.0,
                 crate::effects::Task::PaidActivation(paid) => paid.plan.as_ref()?,
@@ -164,8 +172,10 @@ impl Game {
         let Some(answer) = self.break_decline() else {
             return;
         };
-        let ice = self.run.as_ref().and_then(|r| r.ice);
-        for task in self.queue.iter_mut().rev() {
+        let Some((ice, active)) = self.break_scope() else {
+            return;
+        };
+        for task in self.queue.iter_mut().rev().take(active) {
             let plan = match task {
                 crate::effects::Task::ResumeBreak(plan) => &mut plan.0,
                 crate::effects::Task::PaidActivation(paid) => {
@@ -176,7 +186,7 @@ impl Game {
                 }
                 _ => continue,
             };
-            if Some(plan.ice) == ice
+            if plan.ice == ice
                 && let Some(group) = &mut plan.declined
             {
                 if !group.contains(&answer) {

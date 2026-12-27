@@ -64,7 +64,7 @@ fn strike_fund_pays_for_a_trash_before_a_discounted_install_and_not_for_a_discar
     b.game.trash_by(Runner, fund).unwrap();
     settle(&mut b);
     complete(&mut b, &[Answer(true)]);
-    b.game.runner_state.install_discount = 2;
+    b.game.runner_state.offer_install_discount(2);
     let install = b
         .game
         .actions()

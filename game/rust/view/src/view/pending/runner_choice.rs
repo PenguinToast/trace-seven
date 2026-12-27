@@ -153,10 +153,10 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             row
         }
         Choice::Pick(uid) if matches!(g.runner_pending, Some(Pending::BoardTarget { .. })) => {
-            let Some(Pending::BoardTarget { source }) = g.runner_pending else {
+            let Some(Pending::BoardTarget { source, paid }) = g.runner_pending else {
                 return Value::Null;
             };
-            let Some(rule) = runner::targets::rule(g, source) else {
+            let Some(rule) = runner::targets::pending_rule(g, source, paid) else {
                 return Value::Null;
             };
             let Some(p) = g.piece(*uid) else {
@@ -814,7 +814,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             row
         }
         Choice::Pass => {
-            if let Some(Pending::BoardTarget { source }) = g.runner_pending
+            if let Some(Pending::BoardTarget { source, .. }) = g.runner_pending
                 && let Some(host) = g
                     .piece(source)
                     .and_then(|p| p.host)
@@ -1269,7 +1269,7 @@ impl Board<'_> {
             Pending::HeapBatch {
                 kind: Some(kind), ..
             } => {
-                let discount = g.runner_state.install_discount;
+                let discount = g.runner_state.install_discount();
                 if discount > 0 {
                     let hint = number("Costs shown include the {0}₡ discount.", discount);
                     v.selection.hint = Some(hint);
@@ -1286,7 +1286,7 @@ impl Board<'_> {
             Pending::HeapBatch { source, .. } => {
                 let hint = number(
                     "Costs shown include the {0}₡ discount.",
-                    g.runner_state.install_discount,
+                    g.runner_state.install_discount(),
                 );
                 v.selection.hint = Some(hint);
                 (
@@ -1375,8 +1375,8 @@ impl Board<'_> {
                 };
                 (question, Some(p))
             }
-            Pending::BoardTarget { source } => {
-                let Some(rule) = runner::targets::rule(g, *source) else {
+            Pending::BoardTarget { source, paid } => {
+                let Some(rule) = runner::targets::pending_rule(g, *source, *paid) else {
                     return;
                 };
                 (msg(rule.prompt), g.piece(*source))

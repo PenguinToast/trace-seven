@@ -1418,7 +1418,7 @@ impl Game {
                 } if !self.runner_state.equipped.contains(source) => {
                     Some(ForcedPrompt::RunnerInstall)
                 }
-                Pending::BoardTarget { source } => {
+                Pending::BoardTarget { source, .. } => {
                     Some(ForcedPrompt::BoardTarget(self.piece(*source)?.id))
                 }
                 Pending::HostFromPile {

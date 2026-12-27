@@ -186,7 +186,9 @@ pub(super) fn select_bypass(g: &mut Game, choice: Choice) -> Result<()> {
     ) {
         let ice = r.ice.ok_or("Missing encountered ice")?;
         let parent = r.trigger_parent;
+        let encounter = r.encounter_owner();
         g.queue.push(crate::effects::Task::ResumeBypasses {
+            encounter: Some(encounter),
             ice,
             latent: Vec::new(),
         });

@@ -42,6 +42,27 @@ Keep multi-part costs together. A Runner ability can capture a hosted
 amount before sacrificing the source, and a steal can owe both clicks
 and credits. Their queued effects have different rules for ordering.
 
+### Which action can resume
+
+An address identifies the action that must still exist. An activity entry
+can explain it to a viewer. Simulations without recording and live play
+must agree. The [run clock](rules/src/run/owner.rs) allocates a visit for
+each attack and a window for an interruption such as a separate access.
+The caller keeps its address while suspended. A bypass also needs its
+encounter and ice. A second run on the same server cannot collect it.
+Older saves predate this clock. Import their existing visit numbering
+once, binding queued work to the enclosing stack frame. Preserve earlier
+signed questions byte for byte. Never consult the journal to resume play.
+
+An [installation](rules/src/runner/install/terms.rs) starts with either a
+discount or a waiver. Even a discount of zero still charges the printed
+cost. On selection bind the incoming copy, origin, sponsor and any answer
+about virus counters. Park these terms and the return point with the
+prerequisite while a sacrifice or replacement opens another decision.
+Refusal ends the offer. After payment the incoming copy owns placement
+and the facts needed by install reactions. For example, trashing a grip
+card to install a heap program cannot make it a grip install.
+
 ### Trashing as a cost
 
 [Comprehensive Rules](https://rules.nullsignal.games/) v26.03 §§1.16.1,

@@ -46,6 +46,59 @@ fn breaks(g: &Game) -> Vec<Vec<usize>> {
         .collect()
 }
 
+// Old positions kept the event link, ice, encounter and instruction.
+// The checkpoint now stores ownership too, but neither pending question
+// may change its signed representation when that ownership is restored.
+fn legacy_payment(g: &Game, stored: &str, signed: &str) -> Game {
+    let mut save = serde_json::to_value(g).unwrap();
+    let clock = save.as_object_mut().unwrap().remove("run_clock").unwrap();
+    assert_eq!(
+        save["run"].as_object_mut().unwrap().remove("owner"),
+        Some(clock.clone())
+    );
+    let interaction = save.pointer_mut(stored).unwrap();
+    assert_eq!(
+        interaction.as_object_mut().unwrap().remove("owner"),
+        Some(clock)
+    );
+    assert_eq!(interaction.as_object().unwrap().len(), 4);
+    assert_eq!(
+        interaction.get("run"),
+        Some(&serde_json::json!(active(g).unwrap().started))
+    );
+    let scope = serde_json::to_value(g.decision_scope()).unwrap();
+    assert_eq!(scope.pointer(signed), Some(&*interaction));
+    let prior = restore(&serde_json::from_value(save).unwrap());
+    assert_eq!(serde_json::to_value(prior.decision_scope()).unwrap(), scope);
+    assert_eq!(RunOwner::current(&prior), RunOwner::current(g));
+    prior
+}
+
+#[test]
+fn a_shared_virus_choice_keeps_its_signed_effect_and_encounter_after_an_upgrade() {
+    let mut g = table();
+    let ice = install(&mut g, "enigma");
+    let uid = install(&mut g, "datasucker");
+    let shared = install(&mut g, "hivemind");
+    g.piece_mut(uid).unwrap().virus = 1;
+    g.piece_mut(shared).unwrap().virus = 1;
+    g.begin_recording();
+    encounter(&mut g, "hq");
+    let before = strength(&g, ice).unwrap();
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    let mut old = legacy_payment(
+        &g,
+        "/runner_pending/SpendVirus/then/Ability",
+        "/8/SpendVirus/then/Ability",
+    );
+    for paid in [&mut g, &mut old] {
+        paid.apply(Action::Runner(Pick(shared))).unwrap();
+        assert_eq!(paid.piece(shared).unwrap().virus, 0);
+        assert_eq!(paid.piece(uid).unwrap().virus, 1);
+        assert_eq!(strength(paid, ice), Some(before - 1));
+    }
+}
+
 #[test]
 fn a_copied_break_funds_its_ability_then_its_fee_and_keeps_the_selected_row() {
     use crate::{Cause, PaymentReason, Source};
@@ -115,6 +168,11 @@ fn a_copied_break_funds_its_ability_then_its_fee_and_keeps_the_selected_row() {
         })
         .unwrap();
     assert_eq!(origin.cause, Cause::Card(recipient));
+    let mut old = legacy_payment(&g, "/funding/resume/BreakFee/after", "/12/0/BreakFee/after");
+    old.begin_recording();
+    old.apply(Action::Funding(1)).unwrap();
+    assert_eq!(breaks(&old), [vec![1]]);
+    assert_eq!(old.runner.credits, 1);
     let mut changed = g.clone();
     changed.piece_mut(from).unwrap().host = None;
     assert!(changed.apply(Action::Funding(1)).is_err());

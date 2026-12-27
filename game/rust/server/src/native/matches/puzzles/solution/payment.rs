@@ -41,20 +41,12 @@ pub(super) fn selected(
     let Action::Funding(amount) = menu.game.menu(side).get(index)? else {
         return None;
     };
-    let mut amounts = parts
-        .iter()
-        .copied()
-        .collect::<std::collections::HashMap<_, _>>();
-    let mut accounts = menu.accounts();
-    let first = account_handle(menu, accounts.next()?);
-    if amounts.len() != parts.len() || amounts.remove(first.as_str())? != i64::from(*amount) {
-        return None;
-    }
-
+    let parts = crate::native::matches::plan::funding_parts(parts).ok()?;
+    let game = menu.game.trusted_game();
+    let split = game.funding.as_ref()?.plan(game, *amount, &parts).ok()?;
     let mut rest = Vec::new();
-    for source in accounts {
+    for (source, credits) in split.contributions.into_iter().skip(1) {
         let handle = account_handle(menu, source);
-        let credits = i16::try_from(amounts.remove(handle.as_str())?).ok()?;
         let (account, source) = match source {
             FundingSource::Card(_) => ("card".to_owned(), Some(menu.visible_print(&handle)?)),
             FundingSource::Run | FundingSource::Pool => (handle, None),
@@ -65,7 +57,7 @@ pub(super) fn selected(
             source,
         });
     }
-    (amounts.is_empty() && !rest.is_empty()).then_some(rest)
+    Some(rest)
 }
 
 #[cfg(test)]

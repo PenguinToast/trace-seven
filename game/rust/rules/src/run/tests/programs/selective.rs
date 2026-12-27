@@ -177,6 +177,16 @@ fn combined_boost_pays_one_surcharge_before_the_interruption() {
     spend_overclock(&mut g, 5, 2);
     g = restore(&g);
     assert_eq!(g.side, Corp);
+    // Even the same ice can be encountered again. Neither the boost nor
+    // the optional break transfers to that later encounter.
+    let mut later = g.clone();
+    let before = strength(&later, source);
+    current(&mut later).unwrap().encounter_index = active(&g).unwrap().active_encounter() + 1;
+    decline_damage(&mut later);
+    assert_eq!(later.runner.credits, start - 3);
+    assert_eq!(strength(&later, source), before);
+    assert_eq!(active(&later).unwrap().phase, Window::EncounterIce);
+    assert!(!later.actions().contains(&Encounter(Choice::Sub(1))));
     decline_damage(&mut g);
     assert_eq!(g.runner.credits, start - 3);
     g.apply(Encounter(Choice::Sub(1))).unwrap();
@@ -358,6 +368,13 @@ fn a_trash_target_remains_installed_through_its_own_payment() {
             }
         }
         assert!(forged.bind("production-rules", ["starter"; 2]).is_err());
+        let mut later = restore(&g);
+        current(&mut later).unwrap().encounter_index = active(&g).unwrap().active_encounter() + 1;
+        later.apply(Action::Funding(3)).unwrap();
+        assert_eq!(later.runner.credits, 1);
+        assert!(later.runner.discard.iter().any(|p| p.uid == bank));
+        assert_eq!(active(&later).unwrap().phase, Window::EncounterIce);
+        assert!(!later.actions().contains(&Encounter(Choice::Sub(1))));
         let mut g = restore(&g);
         g.apply(Action::Funding(3)).unwrap();
         assert_eq!(g.runner.credits, 1);
@@ -640,6 +657,84 @@ fn each_pump_waits_for_the_previous_reaction_before_spending_again() {
     assert_eq!(history(&g), [("cleaver", vec![1, 2], 1, false)]);
     pass(&mut g, Window::Movement);
     assert_eq!(g.runner.tags, 1);
+}
+
+#[test]
+fn a_paid_pump_cannot_transfer_strength_or_buy_another_break_in_a_new_window() {
+    let (mut g, ice, rig) = position("pharos", &["cleaver"], 1);
+    let uid = rig[0];
+    begin(&mut g, false, true);
+    g.apply_break(quote(&g, uid), &g.uid(ice), vec![1, 2])
+        .unwrap();
+    assert_eq!(g.side, Corp);
+    assert_eq!(strength(&g, uid), Some(3));
+    for mut stale in [g.clone(), restore(&g)] {
+        // The response is still the Corp's. A different encounter cannot
+        // inherit this paid increase or the unpaid second pump.
+        let next = active(&stale).unwrap().active_encounter() + 1;
+        current(&mut stale).unwrap().encounter_index = next;
+        stale.begin_recording();
+        decline_damage(&mut stale);
+        assert_eq!(strength(&stale, uid), Some(3));
+        assert_eq!(crate::view::recorded(&stale, Runner)["run"]["credits"], 3);
+        assert!(stale.funding.is_none());
+        assert!(broken(&stale).is_empty());
+        assert!(
+            !stale
+                .activity()
+                .events
+                .iter()
+                .any(|e| matches!(e.fact, Occurrence::Boost { .. }))
+        );
+    }
+}
+
+#[test]
+fn turn_long_strength_survives_the_window_but_the_requested_break_does_not() {
+    let (mut g, ice, rig) = position("pharos", &["cleaver", "gebrselassie"], 1);
+    let uid = rig[0];
+    g.piece_mut(rig[1]).unwrap().host = Some(uid);
+    begin(&mut g, false, true);
+    g.apply_break(quote(&g, uid), &g.uid(ice), vec![1, 2])
+        .unwrap();
+    let mut later = restore(&g);
+    let owner = later.open_attack().unwrap();
+    current(&mut later).unwrap().owner = owner;
+    decline_damage(&mut later);
+    assert_eq!(strength(&later, uid), Some(4));
+    assert_eq!(crate::view::recorded(&later, Runner)["run"]["credits"], 3);
+    assert!(broken(&later).is_empty());
+}
+
+#[test]
+fn a_retained_granted_pump_follows_one_installation_through_one_run() {
+    let (mut g, _, rig) = position("enigma", &["baba_yaga", "gordian_blade"], 10);
+    let (host, from) = (rig[0], rig[1]);
+    g.piece_mut(from).unwrap().host = Some(host);
+    begin(&mut g, false, true);
+    g.apply(Encounter(Choice::Granted {
+        uid: host,
+        from,
+        grant: Grant::Boost { cost: 1, amount: 1 },
+    }))
+    .unwrap();
+    spend_overclock(&mut g, 1, 1);
+    assert_eq!(strength(&g, host), Some(0));
+    let mut same_run = restore(&g);
+    current(&mut same_run).unwrap().encounter_index = active(&g).unwrap().active_encounter() + 1;
+    decline_damage(&mut same_run);
+    assert_eq!(strength(&same_run, host), Some(1));
+    let mut different_run = restore(&g);
+    let owner = different_run.open_attack().unwrap();
+    current(&mut different_run).unwrap().owner = owner;
+    let mut reinstalled = restore(&g);
+    reinstalled.piece_mut(host).unwrap().handle += 1000;
+    for mut expired in [different_run, reinstalled] {
+        decline_damage(&mut expired);
+        assert_eq!(strength(&expired, host), Some(0));
+        assert_eq!(expired.runner.credits, 9);
+        assert_eq!(crate::view::recorded(&expired, Runner)["run"]["credits"], 4);
+    }
 }
 
 /// :408 · Gold Farmer can remove the credits for the next row.

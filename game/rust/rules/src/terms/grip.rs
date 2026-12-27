@@ -3,7 +3,7 @@
 use super::encounter::BreakTerms;
 use crate::{
     Action, Game, Piece, PrintId, Uid,
-    run::{self, Choice, RunOwner, Window},
+    run::{self, Choice, EncounterOwner, Window},
     runner,
 };
 use serde::Serialize;
@@ -17,7 +17,7 @@ pub struct GripPump {
     // Private identity of the offered activation, including when the same
     // ice and its printed rows are encountered twice in one run.
     #[serde(skip)]
-    owner: Option<(RunOwner, u16)>,
+    owner: Option<EncounterOwner>,
     #[serde(skip)]
     handle: u64,
     #[serde(skip)]
@@ -76,8 +76,8 @@ impl Combo {
 }
 
 impl GripPump {
-    fn owner(g: &Game) -> Option<(RunOwner, u16)> {
-        Some((RunOwner::current(g)?, g.run.as_ref()?.active_encounter()))
+    fn owner(g: &Game) -> Option<EncounterOwner> {
+        EncounterOwner::current(g)
     }
 
     pub(super) fn new(g: &Game, p: &Piece, amount: i16) -> Box<Self> {

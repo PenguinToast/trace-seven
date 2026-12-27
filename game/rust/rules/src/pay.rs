@@ -618,7 +618,8 @@ pub struct Advice {
 /// appear in playback but require no further decision from the player.
 pub struct Split {
     pub contributions: Vec<(Source, i16)>,
-    pub decisions: Vec<i16>,
+    // Preserve the revision count of answering each non-forced question.
+    questions: u64,
 }
 
 impl Pending {
@@ -684,6 +685,12 @@ impl Pending {
         }
     }
 
+    pub(crate) fn bind_run_owner(&mut self, id: crate::run::RunOwner) {
+        if let Resume::BreakFee(fee) = &mut self.resume {
+            fee.bind_run_owner(id);
+        }
+    }
+
     pub(crate) fn detached_install(&self) -> Option<&crate::Piece> {
         match &self.resume {
             Resume::Install(incoming, _) | Resume::ReviewedInstall(incoming, _) => Some(incoming),
@@ -729,8 +736,18 @@ impl Pending {
             Source::Card(uid) => (1, uid),
             Source::Pool => (2, 0),
         });
+        // The enclosing checkpoint authenticates run ownership. Preserve
+        // the original surcharge key across a rolling upgrade.
+        let resume = match &self.resume {
+            Resume::BreakFee(fee) => {
+                let mut signed = fee.clone();
+                signed.bind_run_owner(Default::default());
+                std::borrow::Cow::Owned(Resume::BreakFee(signed))
+            }
+            other => std::borrow::Cow::Borrowed(other),
+        };
         (
-            &self.resume,
+            resume,
             self.committed_action().map(|action| g.offer_terms(action)),
             self.purpose,
             self.cost,
@@ -899,51 +916,80 @@ impl Pending {
     }
 
     fn bounds(&self) -> std::ops::RangeInclusive<i16> {
-        let row = &self.sources[self.assigned.len()..];
-        let Some((a, rest)) = row.split_first() else {
+        let remaining = &self.sources[self.assigned.len()..];
+        let Some(account) = remaining.first() else {
             return 0..=0;
         };
-        let min = rest.iter().fold(self.owed(), |n, b| (n - b.total).max(0));
-        min..=self.owed().min(a.total)
+        account.bounds(self.owed(), capacity(remaining))
     }
+
     pub(crate) fn actions(&self) -> Vec<Action> {
         self.bounds().rev().map(Action::Funding).collect()
+    }
+
+    /// Walk only this bill's unassigned accounts. A single answer stops
+    /// at the next real choice. A full split must also agree with forced
+    /// amounts, including every zero after the price has been covered.
+    fn allocate(
+        &self,
+        mut requested: impl FnMut(&Account) -> Result<Option<i16>>,
+    ) -> Result<Split> {
+        let remaining = self.sources.get(self.assigned.len()..).ok_or(INVALID)?;
+        let mut available = capacity(remaining);
+        let mut owed = self.owed();
+        let mut questions = 0;
+        let mut contributions = Vec::new();
+        for account in remaining {
+            let bounds = account.bounds(owed, available);
+            let forced = bounds.start() == bounds.end();
+            let used = match requested(account)? {
+                Some(n) if bounds.contains(&n) => n,
+                Some(_) => return Err(INVALID),
+                None if forced => *bounds.start(),
+                None => break,
+            };
+            questions += u64::from(!forced);
+            contributions.push((account.source, used));
+            available -= i32::from(account.total);
+            owed -= used;
+        }
+        if questions == 0 || (contributions.len() == remaining.len() && owed != 0) {
+            return Err(INVALID);
+        }
+        Ok(Split {
+            contributions,
+            questions,
+        })
     }
 
     /// Stable source identities, including zero commitments, remain bound to
     /// the quoted prompt. The first unresolved amount must match its MAC.
     pub fn plan(&self, g: &Game, chosen: i16, parts: &[(String, i16)]) -> Result<Split> {
-        let remaining = self.sources.get(self.assigned.len()..).ok_or(INVALID)?;
-        if parts.len() != remaining.len() {
+        if self.sources.len().checked_sub(self.assigned.len()) != Some(parts.len()) {
             return Err(INVALID);
         }
         let mut entries = parts
             .iter()
             .map(|(k, n)| (k.as_str(), *n))
             .collect::<HashMap<_, _>>();
-        let mut owed = self.owed();
-        let mut decisions = Vec::new();
-        let mut contributions = Vec::with_capacity(remaining.len());
-        let mut available = remaining.iter().map(|a| i32::from(a.total)).sum::<i32>();
-        for (i, a) in remaining.iter().enumerate() {
-            let used = entries.remove(a.name(g).as_str()).ok_or(INVALID)?;
-            if !(0..=a.total.min(owed)).contains(&used) {
-                return Err(INVALID);
-            }
-            if owed > 0 && available > i32::from(owed) && i + 1 < remaining.len() {
-                decisions.push(used);
-            }
-            contributions.push((a.source, used));
-            available -= i32::from(a.total);
-            owed -= used;
-        }
-        if owed != 0 || decisions.first() != Some(&chosen) {
+        let split =
+            self.allocate(|a| entries.remove(a.name(g).as_str()).map(Some).ok_or(INVALID))?;
+        if split.contributions.first().map(|&(_, n)| n) != Some(chosen) {
             return Err(INVALID);
         }
-        Ok(Split {
-            contributions,
-            decisions,
-        })
+        Ok(split)
+    }
+}
+
+fn capacity(accounts: &[Account]) -> i32 {
+    accounts.iter().map(|a| i32::from(a.total)).sum()
+}
+
+impl Account {
+    fn bounds(&self, owed: i16, available: i32) -> std::ops::RangeInclusive<i16> {
+        let other = available - i32::from(self.total);
+        let min = (i32::from(owed) - other).max(0) as i16;
+        min..=owed.min(self.total)
     }
 }
 
@@ -1027,7 +1073,7 @@ fn split_sources(
     let mut offered = surviving_accounts(g, purpose, action);
     let (a, b) = (offered.next()?, offered.next()?);
     let sources = [a, b].into_iter().chain(offered).collect::<Vec<_>>();
-    (sources.iter().map(|a| i32::from(a.total)).sum::<i32>() > i32::from(cost)).then_some(sources)
+    (capacity(&sources) > i32::from(cost)).then_some(sources)
 }
 
 /// Sacrifices and replacement trash can change the available accounts.
@@ -1106,7 +1152,7 @@ fn review(g: &mut Game, purpose: Purpose, cost: i16, action: Option<&Action>) ->
 /// Check untrusted lengths and assignments before any menu indexes or sums
 /// them. The current source is the next entry in the *saved* quote. Live
 /// cards can change traversal order without moving a single commitment.
-fn validate_accounts(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclusive<i16>> {
+fn validate_accounts(g: &Game, pending: &Pending) -> Result<()> {
     if pending.cost <= 0 || pending.assigned.len() >= pending.sources.len() {
         return Err(INVALID);
     }
@@ -1127,7 +1173,7 @@ fn validate_accounts(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclu
     if bounds.start() >= bounds.end() {
         return Err(INVALID);
     }
-    Ok(bounds)
+    Ok(())
 }
 
 impl Pending {
@@ -1234,13 +1280,14 @@ fn validate_install_split(g: &Game) -> Result<()> {
         crate::effects::Task::AfterProgramTrash {
             incoming,
             funding: Some(p),
-        } => Some((incoming, p)),
+            install,
+        } => Some((incoming, p, install)),
         _ => None,
     });
-    let Some((incoming, p)) = reserved.next() else {
+    let Some((incoming, p, install)) = reserved.next() else {
         return Ok(());
     };
-    if reserved.next().is_some()
+    if install.is_some() || reserved.next().is_some()
         || g.funding.is_some()
         || !matches!(p.resume, Resume::Debit)
         || p.batch.is_some()
@@ -1271,8 +1318,8 @@ pub fn validate_commitment(g: &Game) -> Result<()> {
     validate_install_split(g)
 }
 
-fn validate_open(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclusive<i16>> {
-    let bounds = validate_accounts(g, pending)?;
+fn validate_open(g: &Game, pending: &Pending) -> Result<()> {
+    validate_accounts(g, pending)?;
     if let Resume::Action(action) = &pending.resume {
         if !g.actions().contains(action) {
             return Err(INVALID);
@@ -1281,7 +1328,7 @@ fn validate_open(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclusive
             batch.validate(g, action)?;
         }
     }
-    Ok(bounds)
+    Ok(())
 }
 
 /// Price and menu checks require the underlying offer rather than the
@@ -1293,29 +1340,40 @@ pub(crate) fn validate_pending(g: &mut Game) -> Result<()> {
     };
     let valid = validate_open(g, &pending);
     g.funding = Some(pending);
-    valid.map(|_| ())
+    valid
 }
 
-pub(crate) fn resume(g: &mut Game, amount: i16) -> Result<()> {
+pub(crate) fn resume(g: &mut Game, amount: i16, parts: Option<&[(String, i16)]>) -> Result<()> {
     let mut pending = g.funding.take().ok_or(INVALID)?;
-    if !validate_open(g, &pending).is_ok_and(|bounds| bounds.contains(&amount)) {
-        g.funding = Some(pending);
-        return Err(INVALID);
-    }
-    pending.assigned.push(amount);
-    while pending.owed() > 0 {
-        let bounds = pending.bounds();
-        if bounds.start() != bounds.end() {
+    let allocation = validate_open(g, &pending).and_then(|_| match parts {
+        Some(parts) => pending.plan(g, amount, parts),
+        None => {
+            let mut answer = Some(amount);
+            pending.allocate(|_| Ok(answer.take()))
+        }
+    });
+    let split = match allocation {
+        Ok(split) => split,
+        Err(e) => {
             g.funding = Some(pending);
-            return Ok(());
+            return Err(e);
         }
-        if pending.assigned.len() == pending.sources.len() {
-            return Err(INVALID);
-        }
-        pending.assigned.push(*bounds.end());
+    };
+    // No account answer can cross commit into the next payment. The
+    // ordinary decision machinery counts the final question on return.
+    g.generation = g
+        .generation
+        .checked_add(split.questions - 1)
+        .ok_or("Decision limit")?;
+    pending
+        .assigned
+        .extend(split.contributions.into_iter().map(|(_, n)| n));
+    if pending.assigned.len() == pending.sources.len() {
+        commit(g, pending)
+    } else {
+        g.funding = Some(pending);
+        Ok(())
     }
-    pending.assigned.resize(pending.sources.len(), 0);
-    commit(g, pending)
 }
 
 fn validate_split(sources: &[Account], used: &[i16], cost: i16) -> Result<()> {

@@ -17,7 +17,7 @@ mod batch;
 pub use batch::ResumeBreak;
 pub(crate) use batch::{click_break_count, granted_break_terms};
 pub(crate) use breakers::BreakFee;
-pub use breakers::PaidActivation;
+pub use breakers::{BoostOwner, PaidActivation};
 mod delayed;
 mod forced;
 pub(crate) use forced::{encounter_copy, encounter_ice, fire_captured, fire_external};
@@ -87,16 +87,18 @@ fn notify_bypass(g: &mut Game, ice: Uid, payment: Option<BypassCharge>) -> Resul
     g.during_event(bypass, |g| {
         g.queue.push(crate::effects::Task::FinishBypass {
             ice,
-            encounter: active(g)?.active_encounter(),
+            encounter: active(g)?.encounter_owner(),
         });
         crate::runner::bypassed(g)
     })
 }
 
-pub(crate) fn finish_bypass(g: &mut Game, ice: Uid, encounter: u16) -> Result<()> {
-    let Some(r) = g.run.as_ref().filter(|r| {
-        r.ice == Some(ice) && r.bypassed == Some(ice) && r.active_encounter() == encounter
-    }) else {
+pub(crate) fn finish_bypass(g: &mut Game, ice: Uid, encounter: EncounterOwner) -> Result<()> {
+    let Some(r) = g
+        .run
+        .as_ref()
+        .filter(|r| r.ice == Some(ice) && r.bypassed == Some(ice) && encounter.is_current(g))
+    else {
         return Ok(());
     };
     match r.phase {
@@ -483,6 +485,8 @@ enum RunEvent {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Run {
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) owner: RunOwner,
     /// Keep the initiating occurrence distinct from subsequent click actions,
     /// even if a nested breach temporarily suspends the run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -998,7 +1002,7 @@ impl Run {
     }
 
     fn open(&mut self, phase: Window) {
-        if phase != Window::Movement {
+        if phase != Window::Movement && !self.borrowing_movement() {
             self.moving = None;
         }
         // Selecting rows suspends the current paid window. A reaction to
@@ -1028,28 +1032,9 @@ impl Run {
     }
 }
 
-/// Bind a suspended instruction to the run that issued it. Visit and turn
-/// distinguish repeated attacks even in headless games without a journal.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct RunOwner {
-    turn: u32,
-    visit: usize,
-    started: Option<crate::EventId>,
-}
-
-impl RunOwner {
-    pub fn current(g: &Game) -> Option<Self> {
-        Some(Self {
-            turn: g.serial,
-            visit: g.ran.len(),
-            started: g.run.as_ref()?.started.map(|event| event.id),
-        })
-    }
-
-    fn live(g: &Game) -> Option<Self> {
-        Self::current(g).filter(|_| g.run.as_ref().is_some_and(|r| r.phase != Window::RunEnd))
-    }
-}
+mod owner;
+pub use owner::EncounterOwner;
+pub use owner::{RunOwner, SavedOwner};
 
 fn active(g: &Game) -> Result<&Run> {
     g.run.as_ref().ok_or("Missing run")
@@ -1475,13 +1460,15 @@ fn interrupt(g: &mut Game, server: &str, skip_root: bool, during_run: bool) -> R
         during_run,
         skip_root,
     };
-    open_window(g, server, 0, None, trace7_cards::Run::ANY, 0);
+    let owner = g.open_interruption()?;
+    open_window(g, owner, server, 0, None, trace7_cards::Run::ANY, 0);
     current(g)?.interrupted = Some(interrupted);
     Ok(())
 }
 
 fn open_window(
     g: &mut Game,
+    owner: RunOwner,
     server: &str,
     position: usize,
     source: Option<Uid>,
@@ -1493,6 +1480,7 @@ fn open_window(
     g.passed = false;
     let suspended = g.run.take().map(Box::new);
     g.run = Some(Run {
+        owner,
         started: None,
         breach_owner: None,
         trigger_parent: None,
@@ -1712,8 +1700,9 @@ pub(crate) fn begin(
             .filter(|next| next.bypass_last)?;
         prior.last_encountered
     });
+    let owner = g.open_attack()?;
     g.ran.push(server.to_owned());
-    open_window(g, server, position, source, spec, credits);
+    open_window(g, owner, server, position, source, spec, credits);
     current(g)?.retry_ice = retry;
     if let Some((uid, n)) = g.runner_state.next_ice_tax.take()
         && source == Some(uid)

@@ -20,6 +20,10 @@ pub struct Payment {
     pub picked: Vec<Uid>,
     pump: bool,
     ice: Option<Uid>,
+    // Only the committed task carries a window. The signed, pre-debit
+    // question still has its original representation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    window: Option<breakers::PaidWindow>,
     pub(crate) batch: Option<Batch>,
 }
 
@@ -112,9 +116,11 @@ pub(super) fn activate_with(g: &mut Game, source: Uid, pump: bool, terms: Interf
         pump,
         picked: Vec::new(),
         ice: g.run.as_ref().and_then(|r| r.ice),
+        window: None,
         batch: None,
     });
     if matches!(terms.cost, InterfaceCost::Credits(_)) {
+        payment.window = Some(breakers::PaidWindow::capture(g)?);
         let checkpoint = g.before_cost();
         let amount = g.interface_fee(terms, pump);
         if pay::pay_and_check_stealth(g, source, amount)?
@@ -160,6 +166,7 @@ impl Payment {
         if self.batch.as_ref().is_some_and(|batch| !batch.available(g)) {
             return Err("Invalid subroutine selection");
         }
+        self.window = Some(breakers::PaidWindow::capture(g)?);
         if installed && fee > 0 {
             // A trashed card can pay the same ability's surcharge. Keep the
             // physical target while the payment and its interrupts resolve.
@@ -201,15 +208,22 @@ impl Payment {
         if self.pump {
             // A memory check can trash the breaker during its own payment.
             // The cost stands, but no boost follows a new installation.
-            if g.rig
-                .iter()
-                .any(|p| p.uid == self.source && p.handle == self.installation && p.faceup)
-            {
-                breakers::apply_boost(g, self.source, i16::from(self.terms.amount));
-            }
+            let window = match self.window {
+                Some(window) => window,
+                None => breakers::PaidWindow::capture(g)?,
+            };
+            let owner = breakers::BoostOwner::new(self.installation, window);
+            g.paid_boost(
+                self.source,
+                i16::from(self.terms.amount),
+                None,
+                Some(owner),
+                false,
+            )?;
             return Ok(());
         }
-        if self.ice.and_then(|ice| g.interaction_target(ice)).is_none()
+        if self.window.is_some_and(|window| !window.current(g))
+            || self.ice.and_then(|ice| g.interaction_target(ice)).is_none()
             || g.interface_rows(self.source, self.terms.end_run_only)
                 .next()
                 .is_none()

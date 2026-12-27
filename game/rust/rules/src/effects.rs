@@ -62,6 +62,12 @@ pub enum Task {
         uid: Uid,
         choice: Option<run::Choice>,
     },
+    ReturnHeld(Vec<Piece>),
+    AnnounceBoardTarget {
+        source: Uid,
+        paid: runner::targets::Paid,
+        intended: Option<crate::Source>,
+    },
     ShuffleHeld(Vec<Piece>),
     ChooseHeldInstall {
         source: Uid,
@@ -73,16 +79,20 @@ pub enum Task {
     EncounterAbility(Uid),
     ResolveBypass {
         ice: Uid,
-        encounter: u16,
+        #[serde(flatten)]
+        encounter: run::EncounterOwner,
         // Positive recorded charges keep their existing representation.
         // A sacrifice or an unrecorded simulation has no receipt to link.
         payment: Option<run::BypassCharge>,
     },
     FinishBypass {
         ice: Uid,
-        encounter: u16,
+        #[serde(flatten)]
+        encounter: run::EncounterOwner,
     },
     ResumeBypasses {
+        #[serde(default)]
+        encounter: Option<run::EncounterOwner>,
         ice: Uid,
         latent: Vec<Uid>,
     },
@@ -190,10 +200,14 @@ pub enum Task {
     },
     BoostAfterPayment {
         source: Uid,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        owner: Option<run::BoostOwner>,
         amount: i16,
     },
     BoostAndBreak {
         source: Uid,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        owner: Option<run::BoostOwner>,
         from: Uid,
         ice: Option<Uid>,
         amount: i16,
@@ -310,6 +324,8 @@ pub enum Task {
     },
     CorpInstallReactions(crate::corp::install::Placement),
     AfterProgramTrash {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        install: Option<Box<runner::SuspendedInstall>>,
         incoming: Box<Piece>,
         funding: Option<Box<crate::pay::Pending>>,
     },
@@ -324,12 +340,15 @@ pub enum Task {
     /// Keep the firing's causal scope until the instruction and its
     /// interruptions, including a pending attempt to end the run, finish.
     SubroutineResolved {
-        run: run::RunOwner,
+        run: run::SavedOwner,
         ice: Uid,
         #[serde(default, skip_serializing_if = "crate::is_default")]
         blocks_spending: bool,
     },
     AfterIceDamage {
+        #[serde(default)]
+        owner: run::RunOwner,
+        // For the previous reader during rollout only.
         run: Option<crate::EventId>,
         ice: Uid,
         next: run::AfterHit,
@@ -363,6 +382,9 @@ pub enum Task {
     /// The selected instruction survives its source leaving play. Its cost
     /// and all reactions to that cost resolve before the firing begins.
     FireCaptured {
+        #[serde(default)]
+        owner: run::RunOwner,
+        // For the previous reader during rollout only.
         run: Option<crate::EventId>,
         ice: Uid,
         row: u16,
@@ -373,6 +395,9 @@ pub enum Task {
     InstalledEffect {
         source: Source,
         target: Source,
+        #[serde(default)]
+        owner: run::RunOwner,
+        // For the previous reader during rollout only.
         run: Option<crate::EventId>,
         effect: Effect,
     },
@@ -847,6 +872,7 @@ impl Game {
         self.queue.push(Task::InstalledEffect {
             source,
             target,
+            owner: run::RunOwner::current(self).unwrap_or_default(),
             run: self.run.as_ref().and_then(|r| r.started).map(|e| e.id),
             effect: effect(target.uid),
         });
@@ -1240,11 +1266,6 @@ impl Game {
         }
         Ok(())
     }
-    fn continuing_run(&self, id: Option<crate::EventId>) -> bool {
-        self.run
-            .as_ref()
-            .is_some_and(|r| r.started.map(|e| e.id) == id && r.phase != run::Window::RunEnd)
-    }
 
     pub(crate) fn settle(&mut self) -> Result<()> {
         // Earlier choices can leave an arbitrarily deep stack of callers.
@@ -1380,20 +1401,22 @@ impl Game {
                             run.strengthen(source, amount);
                         }
                     }
-                    Task::AfterIceDamage { run, ice, next } => {
-                        if self.continuing_run(run) {
+                    Task::AfterIceDamage {
+                        owner, ice, next, ..
+                    } => {
+                        if owner.is_live(self) {
                             run::after_damage(self, ice, next)?;
                         }
                     }
                     Task::InstalledEffect {
                         source,
                         target,
-                        run,
+                        owner,
                         effect,
+                        ..
                     } => {
                         if self.installed().any(|p| Source::from(p) == target)
-                            && (!matches!(effect, Effect::OnPass { .. })
-                                || self.continuing_run(run))
+                            && (!matches!(effect, Effect::OnPass { .. }) || owner.is_live(self))
                         {
                             self.instruction(source.print.card().side, source.uid, effect, None)?;
                         }
@@ -1410,18 +1433,19 @@ impl Game {
                         }
                     }
                     Task::FireCaptured {
-                        run,
+                        owner,
                         ice,
                         row,
                         instruction,
+                        ..
                     } => {
-                        if self.continuing_run(run) {
+                        if owner.is_live(self) {
                             let sub = instruction.borrowed().ok_or("Missing subroutine")?;
                             run::fire_captured(self, ice, row, sub)?;
                         }
                     }
                     Task::SubroutineResolved { run, ice, .. } => {
-                        if run::RunOwner::current(self) == Some(run)
+                        if run::RunOwner::current(self) == Some(run.owner)
                             && let Some(r) = self.run.as_mut()
                         {
                             r.resolved_subroutine = true;
@@ -1660,8 +1684,14 @@ impl Game {
                             }
                         }
                     }
-                    Task::ResumeBypasses { ice, latent } => {
-                        run::resume_bypasses(self, ice, &latent)?;
+                    Task::ResumeBypasses {
+                        encounter,
+                        ice,
+                        latent,
+                    } => {
+                        if encounter.is_none_or(|e| e.is_current(self)) {
+                            run::resume_bypasses(self, ice, &latent)?;
+                        }
                     }
                     Task::ResolveBypass {
                         ice,
@@ -1751,9 +1781,14 @@ impl Game {
                         from,
                         ice,
                         amount,
-                    } => self.combined_boost(source, from, ice, amount)?,
-                    Task::BoostAfterPayment { source, amount } => {
-                        crate::run::boost(self, source, amount)
+                        owner,
+                    } => self.combined_boost(source, from, ice, amount, owner)?,
+                    Task::BoostAfterPayment {
+                        source,
+                        amount,
+                        owner,
+                    } => {
+                        self.paid_boost(source, amount, None, owner, false)?;
                     }
                     Task::RunnerAfter(next) => runner::after(self, next)?,
                     Task::RunnerTriggers(pending) => runner::triggers(self, pending)?,
@@ -1857,7 +1892,14 @@ impl Game {
                     Task::CompleteJackOut => run::finish_jack(self)?,
                     Task::FundCorpInstall(plan) => plan.fund(self)?,
                     Task::CorpInstallReactions(placement) => placement.react(self)?,
-                    Task::AfterProgramTrash { incoming, funding } => {
+                    Task::AfterProgramTrash {
+                        incoming,
+                        funding,
+                        install,
+                    } => {
+                        if let Some(terms) = install {
+                            terms.resume(&mut self.runner_state)?;
+                        }
                         let allocated = funding.is_some();
                         self.funding = funding;
                         runner::after_program_trash(self, *incoming)?;
@@ -1912,6 +1954,17 @@ impl Game {
                             if self.hosted.iter().any(|p| p.uid == uid && p.host.is_none()) {
                                 self.trash(uid)?;
                             }
+                        }
+                    }
+                    Task::AnnounceBoardTarget {
+                        source,
+                        paid,
+                        intended,
+                    } => paid.announce(self, source, intended)?,
+                    Task::ReturnHeld(cards) => {
+                        for card in cards {
+                            let source = crate::Source::from(&card);
+                            self.returned_card(card, source, Location::Hosted, false, true);
                         }
                     }
                     Task::ShuffleHeld(cards) => {
@@ -2735,6 +2788,8 @@ impl Game {
                     .collect();
                 pile::derez(self, group)?;
             }
+            // Previous saves already chose the copy and retained no X.
+            // This is never a request to pay or select a second time.
             Effect::TrashChosen(uid) => {
                 if self.corp_targets().any(|p| p.uid == uid) {
                     self.trash_by(owner, uid)?;
@@ -3119,20 +3174,10 @@ impl Game {
                 // Older queued effects used the Runner identity for no callback.
                 self.resume_tags((source != self.runner.identity.uid).then_some(source))?;
             }
+            Effect::SacrificeSource => self.trash_as_cost(source)?,
             Effect::TrashSourceAsCost => match owner {
                 Corp => self.trash_corp_cost(source)?,
-                // Older saves can be inside a credit reaction with the
-                // sacrifice half of Councilman's nested cost still due.
-                Runner
-                    if matches!(
-                        self.queue.last(),
-                        Some(Task::Apply {
-                            source: payer,
-                            effect: Effect::DerezAndLock(_),
-                            ..
-                        }) if *payer == source
-                    ) =>
-                {
+                Runner if !runner::WRITE_PAID_INSTRUCTIONS && self.prior_sacrifice(source) => {
                     self.trash_as_cost(source)?
                 }
                 Runner => self.trash_for_ability(source)?,
@@ -3701,7 +3746,7 @@ impl Game {
                     let cost = self.derez_lock_price(uid).ok_or("No rezzed card")?;
                     // Credits and trash are one nested cost. Both are
                     // committed before any cost-paid reaction resolves.
-                    self.effects(Runner, source, &[Effect::DerezAndLock(uid)])?;
+                    self.queue_on_installation(source, uid, Effect::DerezAndLock)?;
                     let _ = self.begin_cost_group();
                     crate::pay::ability_pay(self, source, cost)?;
                     self.trash_as_cost(source)?;

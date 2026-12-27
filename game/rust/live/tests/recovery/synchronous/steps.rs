@@ -164,10 +164,13 @@ impl Step {
             }
             Self::PaidSwap => {
                 let r = g.run.as_ref().unwrap();
-                let paid=serde_json::from_value(json!({
-                  "source":source,"plan":null,
-                  "effect":{"Encounter":{"run":null,"ice":r.ice.unwrap(),"encounter":r.encounters,"instruction":"SwapAdjacent"}}
-                })).unwrap();
+                let owner = trace7_rules::run::RunOwner::current(g).unwrap();
+                let paid = serde_json::from_value(json!({
+                    "source":source,"plan":null,
+                    "effect":{"Encounter":{"run":null,"owner":owner,"ice":r.ice.unwrap(),
+                        "encounter":r.encounters,"instruction":"SwapAdjacent"}}
+                }))
+                .unwrap();
                 return vec![Task::PaidActivation(Box::new(paid))];
             }
             Self::TrashAtRunEnd => {

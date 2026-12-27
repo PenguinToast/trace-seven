@@ -240,7 +240,7 @@ pub enum BoardAction {
 
 impl BoardAction {
     pub fn preselect(self) -> bool {
-        matches!(self, Self::BuyTrash | Self::TrashToDerez)
+        matches!(self, Self::BuyTrash)
     }
 
     pub fn purpose(self) -> &'static str {
@@ -475,8 +475,10 @@ pub enum RunBoost {
     Link(i16),
     NextRun(i16),
     Strength(i16),
-    /// The ability binds its target before paying its own ordered cost.
+    /// Prior saves selected the icebreaker before paying the source.
     Bind(crate::Event),
+    /// The trigger cost is paid. Choose a current icebreaker.
+    Grip,
     TurnStrength(i16),
 }
 

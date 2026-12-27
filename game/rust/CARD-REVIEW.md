@@ -103,8 +103,8 @@ quote, a mistaken automatic choice or a repeated cost fails the test.
   under the firing cause. Suppressing non-subroutine text cannot cancel
   a selected row or grant a separate printed permission. Test both
   sides of this distinction with Hush, Mausolus and Syailendra.
-* [Run ownership](rules/src/run.rs) records the turn, visit and opening
-  event when a breach or firing suspends. Repeating the same run on the
+* [Run ownership](rules/src/run/owner.rs) allocates a turn, attack and
+  window at entry. Resuming restores the caller’s address. Repeating a run on the
   same server cannot inherit unfinished work. A temporary firing outside
   a run grants no run-only prevention. A nested access during a run uses
   the active attack's credit pool for both the quote and the debit.

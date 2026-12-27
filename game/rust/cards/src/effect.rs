@@ -191,6 +191,9 @@ pub enum Effect {
     AvoidTags(u16),
     FinishTags,
     TrashSourceAsCost,
+    /// A nested payment still due in an older suspended instruction.
+    /// Unlike a printed [trash], this does not use a trash ability.
+    SacrificeSource,
     DelayUntilTurnEnd,
     BadPublicity(u8),
     PreventBadPublicity,

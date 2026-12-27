@@ -329,10 +329,15 @@ impl Commitment {
                 // These snapshots all suspend at one outer encounter.
                 assert_eq!(run.encounters, u16::from(!run.subs.is_empty()));
                 assert!(!run.forced_encounter());
+                // The archived frame is inserted after binding this game.
+                // Name its live run just as a newly paid interaction does.
+                let owner = trace7_rules::run::RunOwner::current(game).unwrap();
                 let paid = serde_json::from_value(serde_json::json!({
                     "source": source, "plan": null,
-                    "effect":{"Encounter":{"run":null, "ice":run.ice.unwrap(), "encounter":run.encounters, "instruction":instruction}}
-                })).unwrap();
+                    "effect":{"Encounter":{"run":null, "owner":owner, "ice":run.ice.unwrap(),
+                        "encounter":run.encounters, "instruction":instruction}}
+                }))
+                .unwrap();
                 return vec![Task::PaidActivation(Box::new(paid))];
             }
             Self::PaidPump => {
@@ -340,6 +345,7 @@ impl Commitment {
                 return vec![if let Some(fee) = progress["fee"].as_i64() {
                     assert_eq!(fee, i64::from(amount));
                     Task::BoostAndBreak {
+                        owner: None,
                         source,
                         from: source,
                         ice: game.run.as_ref().unwrap().ice,
@@ -349,7 +355,11 @@ impl Commitment {
                     let n = n.unwrap();
                     assert!(n > 1 && progress.get("rest").is_none());
                     return vec![
-                        Task::BoostAfterPayment { source, amount },
+                        Task::BoostAfterPayment {
+                            source,
+                            amount,
+                            owner: None,
+                        },
                         Task::AbilityBalance {
                             source,
                             cost: n - 1,

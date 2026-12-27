@@ -152,7 +152,7 @@ pub(super) fn offer_program(g: &mut Game, source: Uid, filter: Program) -> Resul
     if programs(g, source, filter).next().is_none() {
         return Ok(());
     }
-    g.runner_state.free_install = true;
+    g.runner_state.offer_free_install();
     interrupt(g, Pending::InstallOtherProgram { source, filter })
 }
 
