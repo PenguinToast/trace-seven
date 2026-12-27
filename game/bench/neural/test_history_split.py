@@ -14,36 +14,48 @@ sys.path.insert(0, str(HERE))
 import history_split as trial
 
 
-# Use successive decisions of a real manual game. Keep separate actual
-# previous selections, including after skipped Continue prompts.
+# Feed the two encoders the same public Runner projections. Keep each
+# encoder's own previous selection across a forced Continue and a turn.
 TRACE = """
-import { Match } from '../../engine.ts'
-import { matchups } from './decks.ts'
 import { observation, words, RunHistory } from '../rust/tensor.ts'
 
-const [c,r]=matchups('dev')[0]
-const g = new Match('split-test/2', c, r, undefined, undefined, false, c.format,
-  {corp:{manualWindows:true},runner:{manualWindows:true}},'headless')
-const history = new RunHistory()
-let prev5,prev6, bypass=0
-const packed = row => Buffer.from(words(row).buffer).toString('base64')
-for (let i=0; i<260 && !g.winner; i++) {
-  const side=g.actingSeat, v=g.project(side), a=v.actions
-  const pick=(...list)=>list.map(f=>a.findIndex(f)).find(j=>j>=0)??0
-  const j=pick(x=>x.kind==='keep', x=>x.kind==='play' && x.server==='new',
-    x=>x.kind==='run' && x.server==='hq', x=>x.kind==='credit', x=>x.kind==='continue')
-  if(side==='runner') {
-    if (a.length === 1 && a[0].kind === 'continue') bypass++
-    else {
-      const small=observation(v,c.cards,prev5,true,true,true)
-      const rich=observation(v,c.cards,prev6,true,true,true,history)
-      console.log(JSON.stringify([packed(small),packed(rich),bypass]))
-      prev5=small.actions[j]; prev6=rich.actions[j]
-      if (bypass && rich.board.some(b=>b[1]===16 && b[17]>0) &&
-          rich.board.some(b=>b[1]===14 && b[17]>0)) break
-    }
+const player = (uid, id) => ({
+  identity: { uid, id }, credits: 5, clicks: 0, points: 0, goal: 7, deck: 20,
+  handSize: 5, hand: [], discard: [], scored: [], other: [],
+})
+const corp = player('corp', 'the_syndicate_profit_over_principle')
+const runner = player('runner', 'the_catalyst_convention_breaker')
+const opponent = { nico_campaign: 2 }
+function view(turn, phase, root = 'initial') {
+  const access = phase === 'access'
+  const running = phase !== 'action'
+  return {
+    turn, phase, side: 'runner', active: 'runner', decision: 'runner',
+    corp, runner: { ...runner, clicks: running ? 3 : 4 }, rig: [], decklist: { sure_gamble: 2 },
+    servers: ['hq', 'rd', 'archives', 'remote1'].map(id => ({
+      id, ice: [], root: id === 'remote1' ? [{ uid: root }] : [],
+    })),
+    run: running ? { server: 'hq', phase, position: 0 } : undefined,
+    accessing: access ? { from: 'hq', id: 'nico_campaign' } : undefined,
+    successfulRun: access, centralRuns: access ? ['hq'] : [],
+    actions: access ? [{ kind: 'choice', access: 'trash', creditCost: 2 }, { kind: 'choice', access: 'leave' }]
+      : running ? [{ kind: 'continue' }] : [{ kind: 'credit' }, { kind: 'run', server: 'hq' }],
   }
-  g.apply(side,a[j].key)
+}
+const history = new RunHistory()
+let prev5, prev6, bypass = 0
+const packed = row => Buffer.from(words(row).buffer).toString('base64')
+for (const v of [view(1, 'action'), view(1, 'approach-server'), view(1, 'access'),
+                 view(2, 'action'), view(2, 'access'), view(3, 'action', 'replacement')]) {
+  if (v.actions.length === 1 && v.actions[0].kind === 'continue') {
+    bypass++
+    continue
+  }
+  const small = observation(v, opponent, prev5, true, true, true)
+  const rich = observation(v, opponent, prev6, true, true, true, history)
+  console.log(JSON.stringify([packed(small), packed(rich), bypass]))
+  prev5 = small.actions[1]
+  prev6 = rich.actions[1]
 }
 """
 
@@ -52,7 +64,7 @@ class HistoryTest(unittest.TestCase):
     def test_projection_equivalence_and_selected_history(self):
         frames = subprocess.check_output(['node', '--experimental-strip-types', '--input-type=module', '-'],
                                          cwd=HERE, input=TRACE.encode())
-        age = runs = previous = bypass = 0
+        history = []
         for line in frames.splitlines():
             old, new, bypass = json.loads(line)
             small, rich = [np.frombuffer(base64.b64decode(x), dtype='<i2') for x in (old, new)]
@@ -62,10 +74,18 @@ class HistoryTest(unittest.TestCase):
             self.assertFalse(np.any((a != small) & (r != small)))
             np.testing.assert_array_equal(a - small + r, rich)
             board = rich[52:52+32*int(rich[0])].reshape(-1, 32)
-            age += int((board[board[:,1] == 16, 17] > 0).any())
-            runs += int((board[board[:,1] == 14, 17] > 0).any() and rich[32])
-            previous += int((board[:,1] == 22).any())
-        self.assertTrue(age and runs and previous and bypass)
+            age, = board[board[:, 1] == 16, 17]
+            hq, = board[(board[:, 1] == 14) & (board[:, 2] == 1)]
+            history.append((age, *hq[16:18], *rich[32:34], board[board[:, 1] == 22, 3].tolist(), bypass))
+        # Previous actions use the published Run (3) and Leave (114) codes.
+        # Server counters reset each turn. Root age resets only on replacement.
+        self.assertEqual(history, [
+            (0, 0, 0, 0, 0, [], 0),
+            (0, 1, 1, 1, 1, [3], 1),
+            (1, 0, 0, 0, 0, [114], 1),
+            (1, 1, 1, 1, 1, [3], 1),
+            (0, 0, 0, 0, 0, [114], 1),
+        ])
 
     def test_separate_controls_and_capped_nonwins(self):
         jobs, controls = trial.schedule(1), trial.schedule(1, control=True)

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { resourceBank } from '../../engine/recordedLinks.ts'
-import { registry } from '../../engine/api.ts'
 import { heistCards } from '../../heist/physical.ts'
 import { cards } from '../../catalog.ts'
 import { card, credits, msg, namedCard, type StructuredLog } from '../../engine/logMessages.ts'
@@ -75,7 +74,9 @@ function checkBanks(previous: View, view: View, parent: (at: number) => Structur
     if (d.amount > 0) {
       assert.equal(d.sourceId, id, 'Wrong load source for ' + d.bank)
       if (id) assert.equal(d.source, d.bank, 'Wrong load source for ' + d.bank)
-      const onRun = id && registry[id]?.on?.runStart
+      // Only Side Hustle receives funds on a run started elsewhere.
+      // Stim Graft receives them only on the run it starts itself.
+      const onRun = id === 'side_hustle'
       const action = typeof d.owner === 'number' && actions.get(d.owner)
       if (action) {
         // A run can also load a card other than the one initiating it.

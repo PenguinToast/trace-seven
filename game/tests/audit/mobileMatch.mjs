@@ -3,7 +3,6 @@
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
-import { decide } from '../../ai.ts'
 import { library } from '../../lists.ts'
 import { openings, prepareOpenings } from '../../rust/seeded.mjs'
 import { digest } from '../../server/accounts/credentials.ts'
@@ -71,7 +70,6 @@ async function play(page, server, peer) {
   }])
   const game = session(id)
   const decisions = createHash('sha256')
-  const memory = {}
   const queue = []
   let revision = 0, taps = 0, commands = 0
   const errors = []
@@ -113,7 +111,14 @@ async function play(page, server, peer) {
         digest: decisions.digest('hex').slice(0, 16), ...await finish() }
     }
     if (view.decision !== 'runner') continue
-    const { action } = decide({ ...view, decklist: snapshot.decklist }, 'hard', memory, undefined, true, 0.5)
+    // Benchmark the browser against the native opponent with a repeatable
+    // workload. Consume only offers visible to the Runner at this revision.
+    const action = view.actions.find(a => a.kind === 'keep' || a.access === 'steal' ||
+      a.dynamic === 'auto-pump-and-break') ??
+      view.actions.find(a => a.kind === 'continue' || a.kind === 'end-turn') ??
+      view.actions.find(a => a.kind === 'play' && (!a.creditCost || a.creditCost < view.runner.credits)) ??
+      view.actions.find(a => a.kind === 'run' && a.server === 'rd' && view.runner.clicks === 1) ??
+      view.actions.find(a => a.kind === 'credit') ?? view.actions[0]
     const { key } = action
     decisions.update(decision(action))
     await wait(Math.max(0, at + delay - Date.now()))

@@ -17,8 +17,6 @@ pub use history::{MatchHistory, Position, Viewer, verify_forest};
 #[cfg(any(test, feature = "repack"))]
 pub use native::native_frame;
 pub use project::Recovery;
-#[cfg(feature = "replay-audit")]
-pub use project::verify_replay_expansion;
 pub use reader::{Error, digest};
 pub use runtime::Runtime;
 pub use seat::{CentralAliases, mask_central_access};

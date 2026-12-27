@@ -552,6 +552,10 @@ fn losing_the_last_root_cancels_either_choice_but_not_the_paid_window() {
 
 #[test]
 fn vanished_remote_allows_spending_run_credits_and_is_not_an_unsuccessful_run() {
+    ruling!(
+        [872, 1096],
+        "Spin Doctor leaves time for SMC and a vanished server costs Hannah no tag"
+    );
     for event in [true, false] {
         let mut g = table();
         let (source, target) = doctor(&mut g, "remote1");

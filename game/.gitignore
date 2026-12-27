@@ -1,4 +1,5 @@
-.postgres/
+# A worktree may link its private socket directory to a local Linux filesystem.
+.postgres
 *.sqlite*
 *.dump
 .env*

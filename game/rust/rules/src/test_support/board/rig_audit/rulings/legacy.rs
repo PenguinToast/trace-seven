@@ -58,6 +58,10 @@ fn revealed(b: &Board, uid: Uid) -> bool {
 // Legacy:40
 #[test]
 fn activation_orders_cannot_rez_a_discount_source_before_paying_for_the_ice() {
+    ruling!(
+        [1, 564],
+        "Forged Activation Orders pays full cost without a rez window for Akitaro Watanabe"
+    );
     let mut b = runner_board();
     let ice = install(&mut b, "wall_of_static", "rd");
     let grid = install(&mut b, "akitaro_watanabe", "rd");
@@ -78,6 +82,10 @@ fn activation_orders_cannot_rez_a_discount_source_before_paying_for_the_ice() {
 // Legacy:52
 #[test]
 fn a_single_pawnshop_trigger_sells_exactly_one_hardware_copy() {
+    ruling!(
+        [5],
+        "Aesop’s single start trigger sells only one of two hardware cards"
+    );
     let mut b = runner_board();
     put(&mut b, "aesops_pawnshop");
     let sold = put(&mut b, "akamatsu_mem_chip");
@@ -94,6 +102,10 @@ fn a_single_pawnshop_trigger_sells_exactly_one_hardware_copy() {
 // Legacy:63
 #[test]
 fn security_testing_must_survive_the_run_and_does_not_consume_the_first_hq_breach() {
+    ruling!(
+        [10, 471],
+        "Security Testing must survive to replace the breach, and leaves Docklands Pass available"
+    );
     for trash in [false, true] {
         let mut b = runner_board();
         let p = put(&mut b, "security_testing");
@@ -123,6 +135,10 @@ fn security_testing_must_survive_the_run_and_does_not_consume_the_first_hq_breac
 // Legacy:84
 #[test]
 fn lethal_meat_damage_precedes_all_three_draw_triggers() {
+    ruling!(
+        [28],
+        "Four meat damage flatlines three copies of I’ve Had Worse before drawing"
+    );
     let mut b = runner_board();
     grip(&mut b, "ive_had_worse", 3);
     let count = b.game.runner.deck.len();
@@ -134,6 +150,10 @@ fn lethal_meat_damage_precedes_all_three_draw_triggers() {
 // Legacy:93
 #[test]
 fn a_negative_hq_limit_discards_the_whole_hand_without_a_flatline() {
+    ruling!(
+        [29],
+        "At six bad publicity the Corp discards the entire HQ and stays alive"
+    );
     let mut b = runner_board();
     cast(&mut b, "itinerant_protesters", &[]);
     b.game.bad_pub = 6;
@@ -156,6 +176,10 @@ fn a_negative_hq_limit_discards_the_whole_hand_without_a_flatline() {
 // Legacy:111
 #[test]
 fn enhanced_vision_reveals_a_copy_but_does_not_leave_hq_visible_during_access() {
+    ruling!(
+        [31],
+        "Enhanced Vision reveals a random HQ card but does not keep it visible during the breach"
+    );
     let mut b = runner_board();
     put(&mut b, "enhanced_vision");
     let a = hand(&mut b, "hedge_fund");
@@ -186,6 +210,10 @@ fn enhanced_vision_reveals_a_copy_but_does_not_leave_hq_visible_during_access() 
 // Legacy:129
 #[test]
 fn breaker_boosts_capture_eligible_copies_and_conditions_at_run_start() {
+    ruling!(
+        [35, 252],
+        "Only the icebreakers installed at run start get +2 despite later grip or rig changes"
+    );
     for print in ["pushing_the_envelope", "lean_and_mean"] {
         for qualifies in [true, false] {
             let mut b = runner_board();
@@ -221,6 +249,10 @@ fn breaker_boosts_capture_eligible_copies_and_conditions_at_run_start() {
 // Legacy:160
 #[test]
 fn bio_modeled_network_leaves_exactly_one_point_for_net_shield() {
+    ruling!(
+        [37],
+        "Bio-Modeled Network leaves one net damage which Net Shield prevents"
+    );
     let mut b = runner_board();
     let bio = put(&mut b, "bio_modeled_network");
     let shield = put(&mut b, "net_shield");
@@ -238,6 +270,10 @@ fn bio_modeled_network_leaves_exactly_one_point_for_net_shield() {
 // Legacy:171
 #[test]
 fn counter_surveillance_still_charges_after_eater_but_cannot_grant_access() {
+    ruling!(
+        [44],
+        "Counter Surveillance accesses nothing if unable to pay or after Eater; Eater still requires payment"
+    );
     for eater in [false, true] {
         let mut b = runner_board();
         let resource = put(&mut b, "counter_surveillance");
@@ -262,6 +298,10 @@ fn counter_surveillance_still_charges_after_eater_but_cannot_grant_access() {
 // Legacy:192
 #[test]
 fn mobius_pays_at_the_second_success_before_the_second_access() {
+    ruling!(
+        [45],
+        "Möbius pays immediately on the second success before the second access"
+    );
     let mut b = runner_board();
     let event = launch(&mut b, "mobius");
     let post = 30 - cost(&b, event);

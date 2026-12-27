@@ -115,14 +115,9 @@ fn choice_question(
         }
         Prompt::PayToTrigger => {
             let credits = prompt.yes.price.credits;
-            let unit = if credits == 1 {
-                "{n} credit"
-            } else {
-                "{n} credits"
-            };
             let card = title();
             Message {
-                fields: json!({"key":"Pay {0} to trigger {1}?","args":{"0":{"key":unit,"args":{"n":credits}},"1":card.fields}}),
+                fields: json!({"key":"Pay {0} to trigger {1}?","args":{"0":credit_count(credits).fields,"1":card.fields}}),
             }
         }
     }

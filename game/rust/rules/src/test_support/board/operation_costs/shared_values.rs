@@ -244,6 +244,10 @@ fn hush_suppresses_only_the_extra_winchester_row_in_hq_until_trashed() {
 
 #[test]
 fn prevention_priority_can_return_to_the_runner_after_the_corp_prevents_one() {
+    ruling!(
+        [432, 836],
+        "CR 9.2.9 interrupt priority returns to a seat that declined when the opponent prevents part of a damage packet"
+    );
     use trace7_cards::behavior::Damage;
     let mut b = fixture();
     let shield = put(&mut b, "airbladex_jsrf_ed");

@@ -16,6 +16,12 @@ import { checkStoredBoard } from '../engine/replayBoard.ts'
 import { language } from '../ui/i18n/translator.ts'
 import { decodeLiveFrame } from '../ui/liveMessages.ts'
 import type { View } from '../types.ts'
+import { checkLedger } from './audit/nativeLedger.ts'
+import { gameplayTranslations } from './audit/gameplayKeys.ts'
+import { panelAbilitySources } from '../ui/table/abilitySources.ts'
+import { preventionMenu } from '../ui/table/encounterOffers.ts'
+import { playedMove, validPlaybackMove, moveMessage } from '../engine/playbackMove.ts'
+import type { Message } from '../engine/messageFormat.ts'
 import { renderDecision } from './audit/decisionPanel.ts'
 
 const { ChoiceNotice } = await import('../ui/table/PriorityChoice.tsx')
@@ -24,8 +30,21 @@ const coverage = new Set<string>()
 const scenarios = new Set<string>()
 let boards = 0, panels = 0
 
+const builtIn = language('en')
+const translated = gameplayTranslations()
+const keys = new Set<string>()
+function checkKey({ key, args }: Message) {
+  assert.notEqual(key, '@legacy', 'Native view supplied a legacy caption')
+  if (!keys.has(key) && key !== '@card' && key !== '@join' && /[a-z]/i.test(key.replace(/\{\w+\}/g, '')) && !builtIn.hasKey(key)) {
+    translated(key)
+    keys.add(key)
+  }
+  for (const part of Object.values(args ?? {})) if (typeof part === 'object') checkKey(part)
+}
+
 function message(value: unknown, field = 'message') {
   assert(validMessageData(value) && value.key.trim(), `Missing or malformed message (${field})`)
+  checkKey(value)
   assert(translate(value).trim(), `Empty translated message (${field})`)
 }
 
@@ -91,6 +110,25 @@ function check(group: string, role: string, view: View) {
       !view.prepare && !view.nextActions?.length && !view.nextAction, 'Private controls in observer view')
   } else assert.equal(view.side, role)
   checkDecision(view)
+  checkLedger(group, role, view)
+  for (const line of view.logMessages) checkKey(line.message)
+  if (view.actions.some(a => a.terms?.prevention || a.pickPurpose === 'preventDamage')) {
+    const menu = preventionMenu(view.actions, view.incomingDamage)
+    assert.ok(menu && view.focus?.id, 'Incomplete prevention choice')
+    for (const { terms } of menu.offers) assert.ok(terms.prevention, 'Missing prevention terms')
+  }
+  const sources = panelAbilitySources(view, view.actions)
+  for (const a of view.actions) {
+    const move = playedMove(view, a.key)
+    assert.ok(validPlaybackMove(move) && move.kind !== 'legacy', 'Invalid replay move')
+    checkKey(moveMessage(move))
+    const tool = a.accessSource && a.mode !== 'skip-faceup'
+    if (!tool && !a.kind.endsWith('ability') && a.kind !== 'expend' && !a.trigger) continue
+    const id = tool ? a.accessSource : a.id ?? view[view.side].hand.find(f => f.uid === a.card)?.id
+    const uid = tool ? a.accessUid : a.card
+    const source = sources.get(a)
+    assert.ok(id && source?.id === id && (!uid || source.uid === uid), 'Missing ability source: ' + a.label)
+  }
   // The recording reader independently checks events, payments and links,
   // accounting for references that predate the visible window.
   checkStoredBoard({ ...packBoard(view), actions: [] })
@@ -135,4 +173,4 @@ for (const group of ['menu/live', 'menu/restored', 'menu/decision', 'menu/resume
 for (const key of ['corp/open', 'corp/queued', 'corp/interrupted', 'runner/open', 'runner/queued', 'runner/interrupted',
   'movement/open', 'movement/queued', 'movement/interrupted', 'observer/public', 'observer/omni'])
   assert(coverage.has(key), `Missing ${key}`)
-console.log(`Checked ${boards} native boards and rendered ${panels} panels from ${scenarios.size} Rust tests`)
+console.log(`Checked ${boards} native boards and rendered ${panels} panels and verified ${keys.size} gameplay keys from ${scenarios.size} Rust tests`)

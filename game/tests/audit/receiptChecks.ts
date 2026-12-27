@@ -4,9 +4,8 @@ import { resourceBank } from '../../engine/recordedLinks.ts'
 import { checkPool } from './creditAudit.ts'
 import { validEffectCause, validEventRef } from '../../engine/effectCause.ts'
 import { gain, type Message } from '../../engine/logMessages.ts'
-import type { Viewer } from '../../engine/projection.ts'
 import { boardEvents, newLogMessages } from '../../logEvents.ts'
-import type { EffectCause, EventRef, ResourceChange, View } from '../../types.ts'
+import type { EffectCause, EventRef, ResourceChange, Side, View } from '../../types.ts'
 import type { ChangeRow } from '../../ui/table/changeSummary.ts'
 
 // Group like debits only. Equal prices on different actions, two copies
@@ -91,6 +90,13 @@ export function checkCauses(view: View, previous?: View) {
   const added = newLogMessages(previous, view)
   for (const [i, line] of added.entries()) {
     const cause = line.cause
+    // Supplemental location hints and result notices need no source.
+    // An actual event or invocation must still carry its cause.
+    if (!cause && !line.action && (line.kind === 'other' || line.kind === 'result')) {
+      assert.ok(!view.events?.some(e => !e.offset && e.at === count - added.length + i + 1),
+        'Unattributed event on ' + line.raw)
+      continue
+    }
     assert.ok(validEffectCause(cause), 'Invalid display cause on ' + line.raw)
     if (cause.kind === 'event') {
       assert.equal(typeof cause.event, 'string')
@@ -104,7 +110,19 @@ export function checkCauses(view: View, previous?: View) {
     const line = !event.offset && view.logMessages![event.at - count + view.log.length - 1]
     const cause = check(event.cause, eventNumber(view, event)! - 1, event.kind)
     if (line) {
-      checkDisplayCause(view, cause, line.cause)
+      if (event.kind === 'remove' && cause.kind === 'event' && line.cause?.kind === 'card') {
+        // A trash replacement points to the original movement. The
+        // caption names the action that removed that copy.
+        const trash = eventByRef(view, cause.event)
+        if (trash) {
+          assert.equal(trash.kind, 'trash')
+          if (trash.kind === 'trash' && trash.uid) assert.equal(trash.uid, event.uid)
+        }
+        if (line.action) {
+          assert.equal(line.cause.id, line.action.id)
+          assert.equal(line.cause.uid, line.action.uid)
+        }
+      } else checkDisplayCause(view, cause, line.cause)
       assert.deepEqual(event.action, line.action)
     }
     if ('role' in event) {
@@ -163,9 +181,9 @@ function checkCounters(previous: View, view: View) {
   assert.deepEqual(recorded.map(d => [d.owner, d.side, d.kind, d.amount]), expected, 'Misplaced tag, bad publicity or run credit')
 }
 
-// Run for every live projection seen by the rules suite, even if the fixture
+// Run for every projection in the receipt audit, even if the fixture
 // edits the board directly, skips decisions or projects the same state twice.
-export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previous?: View) {
+export function checkOwners(viewer: Side | 'omni' | 'spectator', view: View, rows: ChangeRow[], previous?: View) {
   assert.equal(view.receipts, true, 'A live game used legacy placement')
   const { logCount: count, logMessages: lines } = view
   assert.ok(lines && lines.length === view.log.length, 'Missing structured log')

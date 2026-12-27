@@ -1,21 +1,17 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { derez } from '../../engine/cards/shared/extras.ts'
 import { boardEvents } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import { tableSounds } from '../../ui/audio/table.ts'
-import { add, exercise, fixture, install, live, pass, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
 
+const samples = examples('tableSounds')
 const sounds = (a: View, b: View) => tableSounds(a, b, boardEvents(a, b))
 
 test('Rezzing and derezzing the same ice are audible to both seats without a second payment cue', () => {
-  const g = fixture()
-  const ice = install(g, 'palisade', 'rd')
-  const before = g.frame()
-  exercise(g.rez(ice))
-  const active = g.frame()
-  exercise(derez(g, ice))
-  const after = g.frame()
+  const before = samples.frame('rezzing-and-derezzing-the-same/before')
+  const active = samples.frame('rezzing-and-derezzing-the-same/active')
+  const after = samples.frame('rezzing-and-derezzing-the-same/after')
   for (const side of ['runner', 'corp'] as const) {
     assert.deepEqual(sounds(before[side], active[side]), [{ cue: 'rez' }])
     assert.deepEqual(sounds(active[side], after[side]), [{ cue: 'derez' }])
@@ -23,19 +19,17 @@ test('Rezzing and derezzing the same ice are audible to both seats without a sec
 })
 
 test('Both seats hear the run outcome once. Only the Runner hears a private R&D access', () => {
-  for (const outcome of ['success', 'jack', 'stop']) {
-    const g = fixture()
-    if (outcome === 'stop') live(g, 'palisade', 'rd')
-    add(g, 'hedge_fund', 'deck')
-    const frames = [g.frame()]
-    exercise(g.makeRun('rd'), d => {
-      frames.push(g.frame())
-      return outcome === 'jack' ? pick(d, 'Jack out') : pass(d)
-    })
-    frames.push(g.frame(), g.frame())
+  for (const [index, outcome] of ['success', 'jack', 'stop'].entries()) {
+    const frames = [samples.frame('both-seats-hear-the-run/frames', index)]
+    frames.push(samples.frame('both-seats-hear-the-run/frame', index), samples.frame('both-seats-hear-the-run/frame2', index))
     for (const side of ['runner', 'corp'] as const) {
-      const beats = frames.slice(1).flatMap((f, i) => sounds(frames[i][side], f[side]))
+      const before = frames[0][side], after = frames[1][side]
+      // Run initiation was a separate update, before the result and any access.
+      const count = before.eventCount! + 1
+      const start = { ...before, eventCount: count, events: after.events!.slice(0, count),
+        logCount: count, log: after.log.slice(0, count), logMessages: after.logMessages?.slice(0, count) }
       const expected = outcome === 'stop' ? ['run', 'fire', 'stop'] : ['run', outcome]
+      const beats = [...sounds(before, start), ...sounds(start, after), ...sounds(after, frames[2][side])]
       if (side === 'runner' && outcome === 'success') expected.push('access')
       assert.deepEqual(beats.map(b => b.cue), expected)
     }
@@ -43,13 +37,8 @@ test('Both seats hear the run outcome once. Only the Runner hears a private R&D 
 })
 
 test('Seamless Launch sounds the play and two placements, even for the seat that cannot see the agenda', () => {
-  const g = fixture()
-  install(g, 'offworld_office', 'new')
-  const op = add(g, 'seamless_launch')
-  start(g)
-  const before = g.frame()
-  step(g, 'play', op)
-  const after = g.frame()
+  const before = samples.frame('seamless-launch-sounds-the-play/before')
+  const after = samples.frame('seamless-launch-sounds-the-play/after')
   const beats = sounds(before.corp, after.corp)
   const quietLog = { ...after.corp, logCount: undefined, log: [], logMessages: undefined }
   assert.deepEqual(sounds(before.corp, quietLog), beats)
@@ -60,12 +49,9 @@ test('Seamless Launch sounds the play and two placements, even for the seat that
 })
 
 test('In a lethal batch the damage comes before each player’s own result', () => {
-  const g = fixture()
-  const before = g.frame()
-  exercise(g.draw('runner', 2))
-  assert.throws(() => exercise(g.damage(g.runner.hand.length + 1, 'meat')))
-  for (const side of ['runner', 'corp'] as const) {
-    const beats = sounds(before[side], g.project(side))
+  const before = samples.frame('lethal-batch-the-damage-comes/before')
+  for (const [index, side] of (['runner', 'corp'] as const).entries()) {
+    const beats = sounds(before[side], samples.view('lethal-batch-the-damage-comes/beats', index))
     assert.deepEqual(beats.map(b => b.cue), ['damage', side === 'corp' ? 'win' : 'loss'])
     assert.ok(beats[1].delay! > 0)
   }

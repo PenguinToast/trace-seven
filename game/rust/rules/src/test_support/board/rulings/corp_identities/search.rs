@@ -148,6 +148,10 @@ fn a_click_trash_cost_opens_ob_before_the_gain_draw_and_install() {
 
 #[test]
 fn anemone_completes_its_rez_before_the_run_can_end_without_install_or_rez_taxes() {
+    ruling!(
+        [699, 705, 706],
+        "Ob resolves an Anemone rez before ending the run and skips all install and rez taxes (fixture)"
+    );
     let mut b = setup(Runner);
     identity(&mut b, OB);
     let source = live(&mut b, "f2p", "rd");
@@ -184,6 +188,10 @@ fn anemone_completes_its_rez_before_the_run_can_end_without_install_or_rez_taxes
 
 #[test]
 fn the_search_uses_printed_costs_and_always_shuffles_even_when_there_is_no_cheaper_card() {
+    ruling!(
+        [700, 708, 1245],
+        "Ob uses printed non-agenda costs even for discounted Biawak; a zero still shuffles"
+    );
     for (source, server) in [("envelopment", "hq"), ("nanoetching_matrix", "new")] {
         let mut b = setup(Corp);
         let identity = identity(&mut b, OB);
@@ -209,6 +217,10 @@ fn the_search_uses_printed_costs_and_always_shuffles_even_when_there_is_no_cheap
 
 #[test]
 fn spin_doctor_draws_from_the_new_order_before_the_rest_of_the_paid_ability() {
+    ruling!(
+        [701, 702, 712],
+        "Ob finishes search and shuffle before Spin Doctor or the ability that paid the trash cost (fixture)"
+    );
     let mut b = setup(Corp);
     identity(&mut b, OB);
     let source = live(&mut b, "tithe", "rd");
@@ -238,6 +250,10 @@ fn spin_doctor_draws_from_the_new_order_before_the_rest_of_the_paid_ability() {
 
 #[test]
 fn the_identity_exposes_the_copy_when_an_additional_rez_is_declined_or_unavailable() {
+    ruling!(
+        [703, 710],
+        "Ob reveals a Daily Quest or declined non-credit rez"
+    );
     for (source, server, target) in [
         ("nico_campaign", "new", "daily_quest"),
         ("ansel_1_0", "hq", "piranhas"),
@@ -273,6 +289,7 @@ fn the_identity_exposes_the_copy_when_an_additional_rez_is_declined_or_unavailab
 
 #[test]
 fn game_trashes_for_uniqueness_and_overinstallation_never_trigger_the_search() {
+    ruling!([707, 709], "installation and uniqueness never trigger Ob");
     let mut b = setup(Corp);
     let source = identity(&mut b, OB);
     let old = live(&mut b, "nico_campaign", "new");
@@ -287,6 +304,10 @@ fn game_trashes_for_uniqueness_and_overinstallation_never_trigger_the_search() {
 
 #[test]
 fn the_replacement_for_an_encountered_copy_is_outside_the_runner() {
+    ruling!(
+        [711],
+        "ice replaced mid-encounter is outside the Runner (fixture)"
+    );
     let mut b = setup(Runner);
     identity(&mut b, OB);
     let old = live(&mut b, "envelopment", "rd");
@@ -300,6 +321,10 @@ fn the_replacement_for_an_encountered_copy_is_outside_the_runner() {
 
 #[test]
 fn resolving_a_trash_cost_places_the_new_install_into_each_post_cost_target_set() {
+    ruling!(
+        [713, 715, 716],
+        "targets of an ability paid for by trashing can include the Ob install (fixtures)"
+    );
     for continuation in ["swap", "advance", "same root"] {
         let mut b = setup(Corp);
         identity(&mut b, OB);
@@ -339,6 +364,10 @@ fn resolving_a_trash_cost_places_the_new_install_into_each_post_cost_target_set(
 
 #[test]
 fn the_identity_cannot_recreate_an_empty_attacked_server_by_installing_into_it() {
+    ruling!(
+        [717, 1232],
+        "Ob cannot install in the vanished remote after its last card leaves (fixture)"
+    );
     for lamp in [true, false] {
         let mut b = setup(Runner);
         identity(&mut b, OB);

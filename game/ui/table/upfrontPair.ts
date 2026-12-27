@@ -1,4 +1,4 @@
-import { upfrontModes } from '../../engine/cards/modeLabels.ts'
+import { upfrontModes } from '../../engine/modeLabels.ts'
 import type { Message } from '../../engine/messages.ts'
 import type { Action } from '../../types.ts'
 

@@ -1,4 +1,4 @@
-//! Share the TypeScript pilot's published weights without a JSON parser,
+//! Embed the published belief model weights without a JSON parser,
 //! allocator, or dynamic dimensions in the per-decision calculation.
 use serde::Deserialize;
 use std::{env, fs, path::PathBuf};

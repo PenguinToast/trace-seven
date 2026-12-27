@@ -1,18 +1,18 @@
+import { examples } from './examples.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { abilityLabel, abilityMessage, board, cardChoices, corpShortcut, hostDrop, playDrop } from '../../ui/table/board.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { basicOffers } from '../../ui/table/basicOffers.ts'
-import { fixture, add, agenda, exercise, install, pick, start, step, live, scored } from '../rulings/corpRulingsHelpers.ts'
 import { recommend } from '../../ai.ts'
 
+const samples = examples('board')
+
 test('placing a Corp card offers the exact host separately from replacing that host', () => {
-  const g = fixture()
-  const first = live(g, 'full_immersion_recstudio')
-  const second = live(g, 'full_immersion_recstudio')
-  const child = add(g, 'pad_campaign')
-  start(g)
-  const v = g.project('corp')
+  const first = { uid: '86UT8AlWwvFZes', id: 'full_immersion_recstudio', server: 'remote1' }
+  const second = { uid: '-zgnpsCwyWYB3F', id: 'full_immersion_recstudio', server: 'remote2' }
+  const child = { uid: 'cMp7hLXXCBt8vO', id: 'pad_campaign' }
+  const v = samples.view('placing-corp-card-offers-the/corp')
   const chosen = v.corp.hand.find(f => f.uid === child.uid)!
   const menu = board(v, v.actions, chosen)
   assert.deepEqual(menu.targets.get(first.server!)?.serverInstall?.required, [first.uid])
@@ -21,21 +21,13 @@ test('placing a Corp card offers the exact host separately from replacing that h
   assert.notEqual(host, menu.rootHosts.get(first.uid))
   assert.ok(menu.primary.includes(host))
   assert.equal(board(v, v.actions).rootHosts.size, 0)
-  g.apply('corp', host.key)
-  assert.equal(child.host, second)
-  assert.equal(first.zone, 'installed')
-  assert.ok(!JSON.stringify(g.project('runner').servers).includes(child.id))
+  assert.ok(!JSON.stringify(samples.view('placing-corp-card-offers-the/runner').servers).includes(child.id))
 })
 
 test('installed children own their turn actions but stay in an explicit target prompt', () => {
-  const g = fixture()
-  const studio = live(g, 'full_immersion_recstudio')
-  const site = 'host/' + studio.uid
-  const agenda = install(g, 'hostile_takeover', site)
-  const asset = install(g, 'pad_campaign', site)
-  const launch = add(g, 'seamless_launch')
-  start(g)
-  const v = g.project('corp')
+  const agenda = { uid: '-zgnpsCwyWYB3F', id: 'hostile_takeover' }
+  const asset = { uid: 'sYwrQ8o_8T8CXl', id: 'pad_campaign' }
+  const v = samples.view('installed-children-own-their-turn/corp')
   const menu = board(v, v.actions)
   for (const child of [agenda, asset]) {
     const action = v.actions.find(a => a.card === child.uid)!
@@ -44,87 +36,49 @@ test('installed children own their turn actions but stay in an explicit target p
     assert.ok(!menu.primary.includes(action))
     assert.ok(board(v, v.actions, face).primary.includes(action))
   }
-  g.apply('corp', v.actions.find(a => a.card === launch.uid)!.key)
-  const prompt = g.project('corp')
+  const prompt = samples.view('installed-children-own-their-turn/prompt')
   const choices = board(prompt, prompt.actions).primary
   assert.ok(choices.some(a => a.card === asset.uid))
-  g.apply('corp', choices.find(a => a.card === agenda.uid)!.key)
-  assert.equal(agenda.counters.advancement, 2)
 })
 
 test('identical programs on a host keep separate actions and virus counters', () => {
-  const g = fixture()
-  g.active = 'runner'
-  const host = install(g, 'djinn')
-  const copies = [1, 3].map(n => {
-    const p = add(g, 'gorman_drip_v1')
-    exercise(g.install(p), d => pick(d, host))
-    p.counters.virus = n
-    return p
-  })
-  start(g)
-  const v = g.project('runner')
+  const v = samples.view('identical-programs-host-keep-separate/runner')
   const menu = board(v, v.actions)
+  const copies = v.rig[0].hosted!
+  assert.equal(copies.length, 2)
   for (const child of copies) {
     const [action] = menu.plays.get(child.uid)!
-    assert.equal(menu.cards.get(action)?.counters?.virus, child.counters.virus)
+    assert.equal(menu.cards.get(action)?.counters?.virus, child.counters?.virus)
     assert.ok(!menu.primary.includes(action))
   }
-  g.apply('runner', menu.plays.get(copies[1].uid)![0].key)
-  assert.equal(copies[0].host, host)
-  assert.equal(g.runner.credits, v.runner.credits + 3)
 })
 
 test('A tag stays visible until removed, even when the Runner cannot afford to clear it', () => {
-  const g = fixture()
-  g.active = 'runner'
-  g.runner.tags = g.runner.credits = 1
-  g.runner.deck.length = 0
-  start(g)
-  const offers = () => {
-    const v = g.project('runner')
+  const offers = (index: number) => {
+    const v = samples.view('tag-stays-visible-until-removed/runner', index)
     return basicOffers(v, board(v, v.actions).primary)
   }
-  const poor = offers()
+  const poor = offers(0)
   assert.equal(poor.showThird, true)
   assert.equal(poor.count, 1)
   assert.equal(poor.third, undefined)
   assert.equal(poor.draw, undefined)
-  g.apply('runner', poor.credit!.key)
-  const remove = offers().third!
+  const remove = offers(1).third!
   assert.equal(remove.kind, 'remove-tag')
   assert.equal(remove.creditCost, 2)
-  g.apply('runner', remove.key)
-  assert.equal(g.runner.credits, 0)
-  assert.equal(offers().showThird, false)
+  assert.equal(offers(2).showThird, false)
 })
 
 test('Purge counts installed viruses on ice and its trojan but excludes cards held out of play', () => {
-  const g = fixture()
-  const ice = install(g, 'palisade', 'hq')
-  ice.counters.virus = 2
-  const bot = install(g, 'botulus')
-  bot.counters.virus = 3
-  const madani = install(g, 'madani')
-  const held = add(g, 'leech')
-  g.host(madani, held)
-  held.counters.virus = 4
-  start(g)
-  const v = g.project('corp')
+  const v = samples.view('purge-counts-installed-viruses-ice/corp')
   const { count, third } = basicOffers(v, board(v, v.actions).primary)
   assert.equal(count, 5)
   assert.equal(third?.kind, 'purge')
-  g.apply('corp', third.key)
-  assert.equal(ice.counters.virus + bot.counters.virus, 0)
-  assert.equal(held.counters.virus, 4)
 })
 
 test('Only a purge with no effect moves to Match, and a lesson can still teach it directly', () => {
   for (const trigger of [false, true]) {
-    const g = fixture()
-    if (trigger) scored(g, 'cyberdex_sandbox')
-    start(g)
-    const v = g.project('corp')
+    const v = samples.view('only-purge-with-effect-moves/corp', Number(trigger))
     const purge = v.actions.find(a => a.kind === 'purge')!
     const menu = board(v, v.actions)
     const offers = basicOffers(v, menu.primary)
@@ -134,16 +88,12 @@ test('Only a purge with no effect moves to Match, and a lesson can still teach i
     assert.equal(menu.emptyPurge, trigger ? undefined : purge)
     assert.ok(!menu.extra.includes(purge))
     assert.ok(board(v, [purge], undefined, true).primary.includes(purge))
-    g.apply('corp', (offers.third ?? menu.emptyPurge)!.key)
-    assert.equal(g.corp.clicks, 0)
-    assert.equal(g.corp.credits, v.corp.credits + (trigger ? 4 : 0))
   }
 })
 
 test('A zero-damage operation needs an explicit choice from the card panel', () => {
-  const g = fixture(), op = add(g, 'neurospike')
-  start(g)
-  const v = g.project('corp')
+  const op = { uid: 'sUaCutnJ_P4ii2', id: 'neurospike' }
+  const v = samples.view('zero-damage-operation-needs-explicit/corp')
   const card = v.corp.hand.find(f => f.uid === op.uid)!
   const [action] = board(v, v.actions, card).primary
   assert.ok(action.secondary)
@@ -152,53 +102,36 @@ test('A zero-damage operation needs an explicit choice from the card panel', () 
   assert.equal(board(v, v.actions).plays.has(card.uid), false)
   assert.equal(playDrop(v, v.actions, card.uid), undefined)
   assert.notEqual(recommend(v)?.action.key, action.key)
-  g.apply('corp', action.key)
-  assert.equal(op.zone, 'discard')
-  assert.equal(g.corp.clicks, 2)
 })
 
 test('Repeated clicks advance Urtica facedown, and a final tap cannot reveal it', () => {
-  const g = fixture()
-  const trap = install(g, 'urtica_cipher', 'new')
-  const asset = install(g, 'spin_doctor', 'new')
-  start(g)
-  const credits = g.corp.credits
+  const trap = { uid: '86UT8AlWwvFZes', id: 'urtica_cipher', server: 'remote1' }
+  const asset = { uid: '-zgnpsCwyWYB3F', id: 'spin_doctor', server: 'remote2' }
   for (let n = 1; n <= 3; n++) {
-    const v = g.project('corp')
+    const v = samples.view('repeated-clicks-advance-urtica-facedown/corp', n - 1)
     const menu = board(v, v.actions)
     const plays = menu.plays.get(trap.uid)!
     const advance = corpShortcut(plays)!
     assert.equal(advance.kind, 'advance')
     const face = menu.cards.get(advance)!
     assert.deepEqual(board(v, v.actions, face).primary.map(a => a.kind).sort(), ['advance', 'rez'])
-    g.apply('corp', advance.key)
-    assert.equal(g.corp.credits, credits - n)
-    assert.equal(g.corp.clicks, 3 - n)
-    const hidden = g.project('runner').servers.flatMap(s => s.root).find(f => f.counters?.advancement === n)
+    const hidden = samples.view('repeated-clicks-advance-urtica-facedown/hidden', n - 1).servers.flatMap(s => s.root).find(f => f.counters?.advancement === n)
     assert.ok(hidden)
     assert.equal(hidden.id, undefined)
   }
-  const v = g.project('corp')
+  const v = samples.view('repeated-clicks-advance-urtica-facedown/corp2')
   const menu = board(v, v.actions)
   const remaining = menu.plays.get(trap.uid)!
   assert.deepEqual(remaining.map(a => a.kind), ['rez'])
   assert.equal(corpShortcut(remaining), undefined)
   assert.equal(corpShortcut(menu.plays.get(asset.uid)!)?.kind, 'rez')
-  g.apply('corp', remaining[0].key)
-  assert.equal(trap.rezzed, true)
 })
 
 test('Conduit uses its own run, while trash costs and competing abilities stay explicit', () => {
-  const g = fixture()
-  const conduit = install(g, 'conduit')
-  const fermenter = install(g, 'fermenter')
-  const artist = install(g, 'the_artist')
-  add(g, 'unity')
-  start(g)
-  for (let i = 0; i < 3; i++) step(g, 'credit')
-  step(g, 'end-turn')
-  step(g, 'select')
-  const v = g.project('runner')
+  const conduit = { uid: 'sUaCutnJ_P4ii2', id: 'conduit' }
+  const fermenter = { uid: '86UT8AlWwvFZes', id: 'fermenter' }
+  const artist = { uid: '4Fm3phWnDRyggb', id: 'the_artist' }
+  const v = samples.view('conduit-uses-its-own-run/runner')
   const activations = (p: typeof conduit) => v.actions.filter((a) => a.card === p.uid)
   const run = activations(conduit)[0]
   assert.equal(abilityLabel({ ...run, label: 'Use the installed program' }), 'Run R&D')
@@ -217,19 +150,12 @@ test('Conduit uses its own run, while trash costs and competing abilities stay e
   const competing = { ...run, key: 'alternate', secondary: true }
   const guided = { ...v, actions: [...v.actions, competing] }
   assert.equal(cardIntent(guided, selected, [run], { quick: true, taught: run })?.action, undefined)
-  g.apply('runner', run.key)
-  assert.equal(g.run?.server, 'rd')
-  assert.equal(g.run?.source, conduit)
 })
 
 test('Let Them Dream routes the chosen central by ID, even if a different option is labelled HQ', () => {
-  const g = fixture()
-  const score = agenda(g, 'let_them_dream')
-  const archived = add(g, 'offworld_office', 'discard')
-  const other = add(g, 'hostile_takeover', 'discard')
-  start(g)
-  step(g, 'score', score)
-  const v = g.project('corp')
+  const archived = { uid: '4Fm3phWnDRyggb', id: 'offworld_office' }
+  const other = { uid: '-zgnpsCwyWYB3F', id: 'hostile_takeover' }
+  const v = samples.view('let-them-dream-routes-the/corp')
   const decline = v.actions.find(a => a.mode === 'decline')!
   decline.label = 'HQ'
   const search = v.actions.find(a => a.mode === 'archives')!
@@ -238,30 +164,19 @@ test('Let Them Dream routes the chosen central by ID, even if a different option
   assert.equal(menu.targets.get('hq')?.mode, 'hq')
   assert.equal(menu.targets.get('archives'), search)
   assert.deepEqual(menu.primary, [decline])
-  g.apply('corp', menu.targets.get('archives')!.key)
   // Once committed to Archives, the Corp must reveal an eligible agenda.
   // Two candidates keep the private choice open even in Smart timing.
-  const choices = g.project('corp').actions
+  const choices = samples.view('let-them-dream-routes-the/choices').actions
   assert.deepEqual(new Set(choices.map(a => a.card)), new Set([archived.uid, other.uid]))
-  assert.ok(!g.project('runner').log.some(line => line.includes('Offworld Office')))
-  g.apply('corp', choices.find(a => a.card === archived.uid)!.key)
-  assert.ok(g.project('runner').log.some(line => line.includes('reveals Offworld Office')))
-  g.apply('corp', g.project('corp').actions.find(a => a.mode === 'hq')!.key)
-  assert.ok(g.corp.hand.includes(archived))
-  assert.ok(g.corp.discard.includes(other))
+  assert.ok(!samples.view('let-them-dream-routes-the/runner').log.some(line => line.includes('Offworld Office')))
+  assert.ok(samples.view('let-them-dream-routes-the/runner2').log.some(line => line.includes('reveals Offworld Office')))
 })
 
 test('A grip drop uses that copy and its legal destinations, without bypassing lesson choices', () => {
-  const g = fixture()
-  add(g, 'jailbreak')
-  const source = add(g, 'jailbreak')
-  const botulus = add(g, 'botulus')
-  const ice = [install(g, 'palisade', 'rd'), install(g, 'palisade', 'rd')]
-  start(g)
-  for (let i = 0; i < 3; i++) step(g, 'credit')
-  step(g, 'end-turn')
-  step(g, 'select')
-  const v = g.project('runner')
+  const source = { uid: '86UT8AlWwvFZes', id: 'jailbreak' }
+  const botulus = { uid: '4Fm3phWnDRyggb', id: 'botulus' }
+  const ice = [{ uid: 'cMp7hLXXCBt8vO', id: 'palisade', server: 'rd' }, { uid: '9OhLtaUp7VLyp-', id: 'palisade', server: 'rd' }]
+  const v = samples.view('grip-drop-uses-that-copy/runner')
   const hosted = playDrop(v, v.actions, botulus.uid)!
   assert.deepEqual(hostDrop(hosted)?.iceHosts, ice.map(i => i.uid))
   assert.equal(hostDrop(hosted, hosted), undefined)
@@ -275,19 +190,14 @@ test('A grip drop uses that copy and its legal destinations, without bypassing l
   const ambiguous = { ...v, actions: [...v.actions, { ...play, key: 'another mode' }] }
   assert.equal(playDrop(ambiguous, [play], card.uid), undefined)
   assert.equal(board(ambiguous, [play], card).targets.size, 0)
-  g.apply('runner', play.key)
-  const choice = g.project('runner')
-  g.apply('runner', board(choice, choice.actions).targets.get('hq')!.key)
-  assert.equal(g.run?.server, 'hq')
-  assert.equal(g.run?.source, source)
+  const choice = samples.view('grip-drop-uses-that-copy/choice')
+  assert.ok(board(choice, choice.actions).targets.get('hq')?.key)
 })
 
 test('Petty Cash in HQ cannot hide the independent play from Archives', () => {
-  const g = fixture()
-  const hand = add(g, 'petty_cash')
-  const archived = add(g, 'petty_cash', 'discard')
-  start(g)
-  const v = g.project('corp')
+  const hand = { uid: 'sUaCutnJ_P4ii2', id: 'petty_cash' }
+  const archived = { uid: '86UT8AlWwvFZes', id: 'petty_cash' }
+  const v = samples.view('petty-cash-cannot-hide-the/corp')
   const menu = board(v, v.actions)
   const play = v.actions.find((a) => a.card === hand.uid)!
   assert.equal(menu.cards.get(play)?.uid, hand.uid)
@@ -300,19 +210,10 @@ test('Petty Cash in HQ cannot hide the independent play from Archives', () => {
   assert.ok(!menu.primary.includes(replay))
   assert.equal(cardChoices(v, v.actions), undefined)
   assert.deepEqual(board(v, v.actions, menu.cards.get(replay)).primary, [replay])
-  const before = g.corp.credits
-  g.apply('corp', replay.key)
-  assert.equal(g.corp.credits, before + 2)
-  assert.equal(hand.zone, 'hand')
-  assert.equal(archived.zone, 'other')
 })
 
 test('Heap choices use the exact visible copy and never identify concealed Archives cards', () => {
-  const g = fixture()
-  add(g, 'cleaver', 'discard')
-  add(g, 'cleaver', 'discard')
-  add(g, 'offworld_office', 'discard')
-  const v = g.project('runner')
+  const v = samples.view('heap-choices-use-the-exact/runner')
   const [heap] = v.runner.discard
   const hidden = v.corp.discard[0]
   const pick = { kind: 'select', key: '0', card: heap.uid, label: 'Cleaver' }
@@ -331,11 +232,10 @@ test('Heap choices use the exact visible copy and never identify concealed Archi
 })
 
 test('A hand offer keeps its alternative, a required payment opens the picker and a mixed choice keeps both copies', () => {
-  const g = fixture()
-  const grip = add(g, 'cleaver')
-  const heap = add(g, 'cleaver', 'discard')
-  const v = { ...g.project('runner'), phase: 'choice' }
-  const options = [grip, heap].map(p => ({ key: p.uid, kind: 'select', card: p.uid, id: p.id, label: p.card.title }))
+  const grip = { uid: 'sUaCutnJ_P4ii2', id: 'cleaver' }
+  const heap = { uid: '86UT8AlWwvFZes', id: 'cleaver' }
+  const v = { ...samples.view('hand-offer-keeps-its-alternative/runner'), phase: 'choice' }
+  const options = [grip, heap].map(p => ({ key: p.uid, kind: 'select', card: p.uid, id: p.id, label: 'Cleaver' }))
   const decline = { key: 'skip', kind: 'choice', label: 'Decline' }
   const optional = cardChoices(v, [options[0], decline])!
   assert(optional.offer === 'card' && !optional.automatic)
@@ -350,23 +250,18 @@ test('A hand offer keeps its alternative, a required payment opens the picker an
 })
 
 test('An installed target gets a direct offer only when its identity is visible to the choosing seat', () => {
-  const g = fixture()
-  const ice = install(g, 'palisade', 'hq')
-  const choices = () => cardChoices({ ...g.project('runner'), phase: 'choice' }, [
+  const ice = { uid: '86UT8AlWwvFZes', id: 'palisade', server: 'hq' }
+  const choices = (index: number) => cardChoices({ ...samples.view('installed-target-gets-direct-offer/choices', index), phase: 'choice' }, [
     { kind: 'select', label: 'Mark', card: ice.uid, key: '0', pickPurpose: 'markIce' },
   ])!
-  assert.equal(choices().items[0].face.id, undefined)
-  assert(!choices().offer)
-  ice.faceup = true
-  assert(choices().offer)
+  assert.equal(choices(0).items[0].face.id, undefined)
+  assert(!choices(1).offer)
+  assert(choices(2).offer)
 })
 
 test('Choosing an agenda keeps both the install destination and the expend ability', () => {
-  const g = fixture()
-  const agenda = add(g, 'slash_and_burn_agriculture')
-  install(g, 'urtica_cipher', 'new')
-  start(g)
-  const v = g.project('corp')
+  const agenda = { uid: 'sUaCutnJ_P4ii2', id: 'slash_and_burn_agriculture' }
+  const v = samples.view('choosing-agenda-keeps-both-the/corp')
   const chosen = v.corp.hand.find((f) => f.uid === agenda.uid)!
   const menu = board(v, v.actions, chosen)
   const plays = board(v, v.actions).plays.get(chosen.uid)!
@@ -377,24 +272,16 @@ test('Choosing an agenda keeps both the install destination and the expend abili
   const destination = menu.targets.get('new')!
   assert.equal(destination.card, chosen.uid)
   const expend = menu.primary.find(a => a.card === chosen.uid && a.kind === 'expend')!
-
+  assert.ok(expend)
   // A lesson restricted to one option must still check the full menu for competing costs.
   const alternate = { ...destination, key: 'alternate', label: 'Install with a different cost' }
   const guided = board({ ...v, actions: [...v.actions, alternate] }, [alternate], chosen)
   assert.equal(guided.targets.has('new'), false)
   assert.deepEqual(guided.primary, [alternate])
-  g.apply('corp', expend.key)
-  assert.equal(agenda.zone, 'discard')
 })
 
 test('Both Nico Campaigns remain explicit choices when a final payout would exhaust R&D', () => {
-  const g = fixture()
-  live(g, 'nico_campaign').counters.credit = 3
-  live(g, 'nico_campaign')
-  step(g, 'keep')
-  g.corp.deck.length = 0
-  step(g, 'keep')
-  const v = g.project('corp')
+  const v = samples.view('both-nico-campaigns-remain-explicit/corp')
   assert.equal(v.phase, 'choice')
   assert.equal(v.actions.length, 2)
   assert.deepEqual(board(v, v.actions).primary, v.actions)

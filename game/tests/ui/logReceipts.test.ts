@@ -1,7 +1,9 @@
+import { examples } from './examples.ts'
+import { cards } from '../../catalog.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkOwners } from '../audit/receiptChecks.ts'
-import { reopen } from '../engine/restore.ts'
+import { checkLedger } from '../audit/nativeLedger.ts'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
 import { cardAlias, msg } from '../../engine/messages.ts'
 import { card, corp, gain, line } from '../../engine/logMessages.ts'
@@ -12,7 +14,8 @@ import { breakCaptions, groupBreakLog, logRows } from '../../ui/table/breakLog.t
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { clickCaptions, logReceipts, playCaptions, playWithGain } from '../../ui/table/logReceipts.ts'
 import { pricedReceipt, quotedPayments } from '../../ui/table/logPrice.ts'
-import { add, exercise, fixture, identity, idx, install, live, pass, pick, run, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+const samples = examples('logReceipts')
 
 function receipts(view: View, previous?: View, mode: ChangeStep['mode'] = 'live', lines = logWindow(view)) {
   const { batch } = projectStep(previous, view, 1, mode)
@@ -30,82 +33,51 @@ function clickLines(previous: View, view: View) {
 }
 
 test('A public install keeps its click through a replacement choice without revealing the card', () => {
-  const g = fixture(true)
-  install(g, 'whitespace', 'hq')
-  const ice = add(g, 'ping')
-  const opening = g.frame()
-  start(g)
-  const before = g.frame()
-  g.apply('corp', before.corp.actions.find(a => a.card === ice.uid && a.server === 'hq')!.key)
-  const paying = g.frame()
-  g.apply('corp', paying.corp.actions.find(a => a.mode === 'decline')!.key)
-  const after = g.frame()
-  step(g, 'draw')
-  for (const seat of ['corp', 'runner', 'spectator'] as const) {
+  const opening = samples.frame('public-install-keeps-its-click/opening')
+  const before = samples.frame('public-install-keeps-its-click/before')
+  const paying = samples.frame('public-install-keeps-its-click/paying')
+  const after = samples.frame('public-install-keeps-its-click/after')
+  for (const [index, seat] of (['corp', 'runner', 'spectator'] as const).entries()) {
     assert.deepEqual(clickLines(opening[seat]!, before[seat]!), []) // mandatory draw
     assert.deepEqual(clickLines(before[seat]!, paying[seat]!), [])
     assert.deepEqual(clickLines(paying[seat]!, after[seat]!), [[1, 'Corp installs ice protecting HQ']])
-    const draw = g.project(seat)
+    const draw = samples.view('public-install-keeps-its-click/draw', index)
     assert.deepEqual(clickLines(after[seat]!, draw), [[1, 'Corp draws 1 card']])
     assert.deepEqual(clickLines(after[seat]!, { ...draw, boardReceipts: undefined }), [])
   }
 })
 
 test('A refunded click and a run toll stay distinct from the original action', () => {
-  const g = fixture(true)
-  identity(g, 'nebula_talent_management_making_stars').marks.face = 1
-  const hedge = add(g, 'hedge_fund')
-  start(g)
-  const before = g.project('spectator')
-  step(g, 'play', hedge)
-  const after = g.project('spectator')
+  const before = samples.view('refunded-click-and-run-toll/before')
+  const after = samples.view('refunded-click-and-run-toll/after')
   assert.equal(after.corp.clicks, before.corp.clicks)
   const refund = clickLines(before, after)
   assert.equal(refund.length, 2)
   assert.deepEqual(refund[0], [1, 'Corp plays Hedge Fund'])
   assert.match(String(refund[1]), /gains 1 click/)
-
-  const run = fixture(true)
-  run.active = 'runner'
-  live(run, 'cold_site_server', 'hq').counters.power = 2
-  start(run)
-  const entrance = run.project('spectator')
-  run.apply('runner', run.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
-  assert.deepEqual(clickLines(entrance, run.project('spectator')),
+  const entrance = samples.view('refunded-click-and-run-toll/entrance')
+  assert.ok(samples.view('refunded-click-and-run-toll/runner').actions.some(a => a.kind === 'run' && a.server === 'hq'))
+  assert.deepEqual(clickLines(entrance, samples.view('refunded-click-and-run-toll/spectator')),
     ['Runner spends 2 clicks · Cold Site Server', [1, 'Runner runs HQ']])
 })
 
 test('A Double shows its whole cost and a variable-cost play waits for its public caption', () => {
-  const g = fixture(true)
-  add(g, 'nico_campaign', 'discard')
-  const op = add(g, 'retirement_plan')
-  start(g)
-  const before = g.project('spectator')
-  step(g, 'play', op)
-  assert.deepEqual(clickLines(before, g.project('spectator')), [[2, 'Corp plays Retirement Plan']])
-
-  const paying = fixture(true)
-  const variable = add(paying, 'ip_enforcement')
-  paying.runner.tags = 2
-  start(paying)
-  const hidden = paying.project('spectator')
-  step(paying, 'play', variable)
-  const choice = paying.project('spectator')
+  const before = samples.view('double-shows-its-whole-cost/before')
+  assert.deepEqual(clickLines(before, samples.view('double-shows-its-whole-cost/spectator')), [[2, 'Corp plays Retirement Plan']])
+  const variable = { uid: 'sUaCutnJ_P4ii2', id: 'ip_enforcement' }
+  const hidden = samples.view('double-shows-its-whole-cost/hidden')
+  const choice = samples.view('double-shows-its-whole-cost/choice')
   assert.deepEqual(clickLines(hidden, choice), [])
   assert.equal(JSON.stringify(choice).includes(variable.id), false)
-  paying.apply('corp', paying.project('corp').actions[0].key)
-  assert.deepEqual(clickLines(choice, paying.project('spectator')), [[1, 'Corp plays IP Enforcement']])
+  assert.deepEqual(clickLines(choice, samples.view('double-shows-its-whole-cost/spectator2')), [[1, 'Corp plays IP Enforcement']])
 })
 
 test('Nico Campaign payouts stay on their own copies across trash, private draws and the mandatory draw', () => {
-  const g = fixture(true)
-  const campaigns = [live(g, 'nico_campaign'), live(g, 'nico_campaign')]
-  campaigns[0].counters.credit = 3
-  step(g, 'keep')
-  const before = g.frame()
-  step(g, 'keep')
-  for (const seat of ['corp', 'runner', 'spectator'] as const) {
-    const view = g.project(seat)
+  const campaigns = [{ uid: '86UT8AlWwvFZes', id: 'nico_campaign', server: 'remote1' }, { uid: '-zgnpsCwyWYB3F', id: 'nico_campaign', server: 'remote2' }]
+  const before = samples.frame('nico-campaign-payouts-stay-their/before')
+  for (const [index, seat] of (['corp', 'runner', 'spectator'] as const).entries()) {
+    const view = samples.view('nico-campaign-payouts-stay-their/view', index)
+    checkLedger('campaign payouts', seat, view, before[seat])
     const lines = logWindow(view)
     const payouts = lines.flatMap((m, i) => m.raw === 'Corp gains 3 credits · Nico Campaign' ? [i + 1] : [])
     assert.equal(payouts.length, 2)
@@ -128,13 +100,8 @@ test('Nico Campaign payouts stay on their own copies across trash, private draws
 })
 
 test('The audit rejects swapped or combined ownership even for two identical campaign payouts', () => {
-  const g = fixture(true)
-  live(g, 'nico_campaign').counters.credit = 3
-  live(g, 'nico_campaign')
-  step(g, 'keep')
-  const before = g.project('corp')
-  step(g, 'keep')
-  const view = g.project('corp')
+  const before = samples.view('the-audit-rejects-swapped-combined/before')
+  const view = samples.view('the-audit-rejects-swapped-combined/view')
   const owners = view.resources!.filter(d => d.kind === 'credits' && d.amount === 3).map(d => d.owner)
   assert.equal(owners.length, 2)
   const [a, b] = owners
@@ -149,14 +116,9 @@ test('The audit rejects swapped or combined ownership even for two identical cam
 })
 
 test('Seeking preserves campaign payouts and private draw details only within their visible window', () => {
-  const g = fixture(true)
-  live(g, 'nico_campaign').counters.credit = 3
-  step(g, 'keep')
-  const before = g.frame()
-  step(g, 'keep')
-  const payout = g.frame()
-  step(g, 'credit')
-  const after = g.frame()
+  const before = samples.frame('seeking-preserves-campaign-payouts-and/before')
+  const payout = samples.frame('seeking-preserves-campaign-payouts-and/payout')
+  const after = samples.frame('seeking-preserves-campaign-payouts-and/after')
   for (const side of ['corp', 'runner', 'spectator'] as const) {
     const tape = [before[side]!, payout[side]!, after[side]!]
     const lines = logWindow(tape[2])
@@ -179,22 +141,21 @@ test('Seeking preserves campaign payouts and private draw details only within th
   }
 })
 
+test('The same total cannot hide a changed allocation or duplicate bank debit', () => {
+  const view = samples.view('split-payment-stays-the-payment/view')
+  const [run, bank, pool] = view.resources!
+  checkLedger('split payment', 'corp', view)
+  const partial = { ...bank, amount: -1 }
+  const verify = (resources: View['resources']) => checkLedger('split payment', 'corp', { ...view, resources })
+  assert.throws(() => verify([run, partial, { ...pool, amount: -2 }]), /Wrong accounts/)
+  assert.throws(() => verify([run, partial, partial, pool]), /Duplicated funding/)
+})
+
 test('A split payment stays on the payment line when a different effect follows', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  live(g, 'funhouse', 'rd')
-  install(g, 'cezve')
-  g.corp.badPub = 1
-  start(g)
-  const choose = (label: string) => g.apply('runner', g.project('runner').actions.find(a => a.label === label)!.key)
-  choose('Run R&D')
-  choose('Take 1 tag')
-  step(g, 'continue')
-  const before = g.frame()
-  choose('Pay 4 credits')
-  exercise(g.draw('runner', 1))
-  for (const seat of ['corp', 'runner', 'spectator'] as const) {
-    const view = g.project(seat)
+  const before = samples.frame('split-payment-stays-the-payment/before')
+  for (const [index, seat] of (['corp', 'runner', 'spectator'] as const).entries()) {
+    const view = samples.view('split-payment-stays-the-payment/view', index)
+    checkLedger('split payment', seat, view, before[seat])
     const paid = view.log.findIndex(line => line.includes('pays 4 credits to avoid')) + 1
     const all = receipts(view, before[seat])
     const row = all.get(paid)![0].rows[0]
@@ -206,19 +167,14 @@ test('A split payment stays on the payment line when a different effect follows'
 })
 
 test('A discounted play counts the pool payment once and still shows the card moving to the heap', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  const source = install(g, 'ghosttongue')
-  const event = add(g, 'sure_gamble')
-  start(g)
-  const before = g.project('runner')
-  step(g, 'play', event)
-  const view = g.project('runner')
+  const source = { uid: 'sUaCutnJ_P4ii2', id: 'ghosttongue' }
+  const before = samples.view('discounted-play-counts-the-pool/before')
+  const view = samples.view('discounted-play-counts-the-pool/view')
   const at = view.log.findIndex(l => l.includes('plays Sure Gamble')) + 1
   const receipt = receipts(view, before).get(at)![0]
   const price = receipt.rows.find(r => r.price)!.price!
   assert.equal(price.paid, 4)
-  assert.deepEqual(price.tables[0].shares[0].source, card(source))
+  assert.deepEqual(price.tables[0].shares[0].source, card(cards[source.id]))
   const visible = pricedReceipt(receipt, logWindow(view)[at - 1].message).rows
   assert(visible.some(r => r.destination === 'discard'))
   assert(!visible.some(r => r.deltas.some(d => d.reason === 'paid')))
@@ -226,16 +182,9 @@ test('A discounted play counts the pool payment once and still shows the card mo
 })
 
 test('Pool losses and emptied banks follow the matching source and the exact trashed copy', () => {
-  const g = fixture(true)
-  const campaign = live(g, 'nico_campaign')
-  start(g)
-  const before = g.frame()
-  g.resources.reset()
-  g.gain('runner', -1, campaign)
-  exercise(g.trash(campaign))
-  exercise(g.draw('corp', 1))
-  for (const seat of ['corp', 'runner', 'spectator'] as const) {
-    const view = g.project(seat)
+  const before = samples.frame('pool-losses-and-emptied-banks/before')
+  for (const [index, seat] of (['corp', 'runner', 'spectator'] as const).entries()) {
+    const view = samples.view('pool-losses-and-emptied-banks/view', index)
     const all = receipts(view, before[seat])
     const loss = view.log.findIndex(line => line === 'Runner loses 1 credit · Nico Campaign') + 1
     const trash = view.log.findIndex(line => line === 'Trashed Nico Campaign') + 1
@@ -246,13 +195,10 @@ test('Pool losses and emptied banks follow the matching source and the exact tra
 })
 
 test('Play costs and destinations stay with the play when the same card pays out', () => {
-  const g = fixture(true)
-  const card = add(g, 'hedge_fund')
-  start(g)
-  const before = g.frame()
-  step(g, 'play', card)
-  for (const seat of ['runner', 'corp', 'spectator'] as const) {
-    const view = g.project(seat)
+  const card = { uid: 'sUaCutnJ_P4ii2', id: 'hedge_fund' }
+  const before = samples.frame('play-costs-and-destinations-stay/before')
+  for (const [index, seat] of (['runner', 'corp', 'spectator'] as const).entries()) {
+    const view = samples.view('play-costs-and-destinations-stay/view', index)
     const all = receipts(view, before[seat])
     const play = all.get(view.log.length - 1)![0].rows
     const gain = all.get(view.log.length)![0].rows
@@ -276,17 +222,10 @@ test('Play costs and destinations stay with the play when the same card pays out
 })
 
 test('Fully Operational annotates each viewer’s play only after the first effect and keeps both payouts separate', () => {
-  const g = fixture(true)
-  install(g, 'palisade', install(g, 'nico_campaign', 'new').server)
-  const op = add(g, 'fully_operational')
-  start(g)
-  g.logSelection('corp', corp(card(op)))
-  const frames = [g.frame()]
-  step(g, 'play', op)
-  frames.push(g.frame())
+  const frames = [samples.frame('fully-operational-annotates-each-viewer/frames')]
+  frames.push(samples.frame('fully-operational-annotates-each-viewer/frame'))
   for (let i = 0; i < 2; i++) {
-    g.apply('corp', g.project('corp').actions.find(a => a.mode === 'gain-2-credits')!.key)
-    frames.push(g.frame())
+    frames.push(samples.frame('fully-operational-annotates-each-viewer/frame2', i))
   }
   assert.notEqual(frames[1].corp.logCount, frames[1].runner.logCount)
   for (const seat of ['corp', 'runner', 'spectator'] as const) {
@@ -311,15 +250,11 @@ test('Fully Operational annotates each viewer’s play only after the first effe
 })
 
 test('A granted play keeps its own repeat count alongside the granting operation', () => {
-  const g = fixture()
-  install(g, 'palisade', install(g, 'nico_campaign', 'new').server)
-  const op = add(g, 'fully_operational')
-  exercise(g.play(add(g, 'sudden_commandment')), d => pick(d, op, 'Decline'))
-  const view = g.project('runner')
+  const op = { uid: 'cMp7hLXXCBt8vO', id: 'fully_operational' }
+  const view = samples.view('granted-play-keeps-its-own/view')
   const captions = playCaptions(logWindow(view), view.logCount, receipts(view))
   const play = view.events!.findLast(e => e.kind === 'play' && e.id === op.id)!
   assert.equal(captions.get(play.at)?.raw, 'Corp plays Fully Operational · Sudden Commandment · 1 repeat')
-
   // Extra context on the play does not change the note's recorded owner.
   const lines = [...logWindow(view)]
   const index = lines.length - 1 + play.at - view.logCount!
@@ -329,15 +264,9 @@ test('A granted play keeps its own repeat count alongside the granting operation
 })
 
 test('Tag removal and a refund stay separate, as do repeated gains from the same source', () => {
-  const g = fixture(true)
-  const card = install(g, 'valentina_ferreira_carvalho')
-  g.runner.tags = 1
-  g.active = 'runner'
-  start(g)
-  const before = g.project('corp')
-  step(g, 'remove-tag')
-  g.gain('runner', 2, card)
-  const view = g.project('corp')
+  const before = samples.view('tag-removal-and-refund-stay/before')
+  const view = samples.view('tag-removal-and-refund-stay/view')
+  checkLedger('tag removal', 'corp', view, before)
   const all = receipts(view, before)
   assert.deepEqual([...all].sort(([a], [b]) => a - b).map(([, groups]) =>
     groups.flatMap(group => group.rows.flatMap(row => row.deltas.map(d => [d.kind, d.amount])))),
@@ -345,25 +274,13 @@ test('Tag removal and a refund stay separate, as do repeated gains from the same
 })
 
 test('Combined run taxes and private access payments match the caption received by each seat', () => {
-  const g = fixture(true)
-  identity(g, 'earth_station_sea_headquarters')
-  live(g, 'reduced_service', 'hq').counters.power = 1
-  g.active = 'runner'
-  start(g)
-  const before = g.project('runner')
-  g.apply('runner', before.actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
-  const after = g.project('runner')
+  const before = samples.view('combined-run-taxes-and-private/before')
+  const after = samples.view('combined-run-taxes-and-private/after')
   const tax = receipts(after, before).get(after.log.length - 1)![0]
   assert.deepEqual(tax.rows.map(r => [r.label, r.deltas[0].amount]), [['Earth Station: SEA Headquarters + Reduced Service', -3]])
-
-  const game = fixture(true)
-  const agenda = add(game, 'bellona', 'deck')
-  game.active = 'runner'
-  run(game).credits = 1
-  const initial = game.frame()
-  exercise(game.access(agenda), d => d.side === 'runner' ? idx(d, /^Steal/) : pass(d))
-  for (const seat of ['runner', 'corp', 'spectator'] as const) {
-    const view = game.project(seat)
+  const initial = samples.frame('combined-run-taxes-and-private/initial')
+  for (const [index, seat] of (['runner', 'corp', 'spectator'] as const).entries()) {
+    const view = samples.view('combined-run-taxes-and-private/view', index)
     const at = view.log.findIndex(line => line.includes('pays 5 credits')) + 1
     assert.equal(view.log[at - 1].includes('Bellona'), seat === 'runner')
     const payment = receipts(view, initial[seat]).get(at)![0]
@@ -373,14 +290,8 @@ test('Combined run taxes and private access payments match the caption received 
 })
 
 test('Secret installs and public rez costs stay on their own lines before later draws', () => {
-  const g = fixture(true)
-  install(g, 'whitespace', 'rd')
-  const ice = add(g, 'ping', 'discard')
-  ice.faceup = true
-  const before = g.frame()
-  exercise(g.install(ice, 'rd'), pass)
-  exercise(g.draw('corp', 1))
-  const installed = g.frame()
+  const before = samples.frame('secret-installs-and-public-rez/before')
+  const installed = samples.frame('secret-installs-and-public-rez/installed')
   for (const seat of ['runner', 'corp', 'spectator'] as const) {
     const view = installed[seat]!
     const all = receipts(view, before[seat])
@@ -389,10 +300,7 @@ test('Secret installs and public rez costs stay on their own lines before later 
     assert.equal(JSON.stringify(cost).includes('Ping'), seat === 'corp')
     assert.equal(all.get(view.log.length)?.length, seat === 'corp' ? 1 : undefined)
   }
-  g.resources.reset()
-  exercise(g.rez(ice))
-  exercise(g.draw('corp', 1))
-  const after = g.project('runner')
+  const after = samples.view('secret-installs-and-public-rez/after')
   const all = receipts(after, installed.runner)
   const at = after.log.findIndex(line => line.includes('rezzes Ping')) + 1
   assert.deepEqual(all.get(at)?.[0].rows.map(r => r.label), ['Ping'])
@@ -400,20 +308,13 @@ test('Secret installs and public rez costs stay on their own lines before later 
 })
 
 test('A cascade follows its last fired instruction, even when its final gain is the only line still visible', () => {
-  const g = fixture(true)
-  live(g, 'tithe', 'rd')
-  g.active = 'runner'
-  start(g)
-  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
-  const before = g.project('runner')
-  step(g, 'continue')
-  const view = g.project('runner')
+  const before = samples.view('cascade-follows-its-last-fired/before')
+  const view = samples.view('cascade-follows-its-last-fired/view')
   const all = receipts(view, before)
   assert.equal(all.get(view.log.length - 1)?.[0].cascades?.[0].ice.id, 'tithe')
   const tail = receipts(view, before, 'replay', logWindow(view).slice(-1))
   assert.deepEqual(tail.get(1), all.get(view.log.length))
   assert.equal(tail.get(1)?.[0].cascades, undefined)
-
   const verify = (v: View) => checkOwners('runner', v, summarizeChanges(before, v).rows)
   verify(view)
   assert.throws(() => verify({ ...view, logMessages: undefined }), /Missing structured log/)
@@ -423,15 +324,11 @@ test('A cascade follows its last fired instruction, even when its final gain is 
 })
 
 test('Identical instructions on different ice own distinct receipts after a private selection', () => {
-  const g = fixture(true)
-  const copies = [live(g, 'tithe', 'rd'), live(g, 'tithe', 'hq')]
-  run(g)
+  const copies = [{ uid: '86UT8AlWwvFZes', id: 'tithe', server: 'rd' }, { uid: '-zgnpsCwyWYB3F', id: 'tithe', server: 'hq' }]
   const seats = ['corp', 'runner', 'omni', 'spectator'] as const
-  const before = seats.map(seat => g.project(seat))
-  g.logSelection('corp', corp(card(g.corp.hand[0])))
-  for (const ice of copies) exercise(g.fireSub(ice, g.subs(ice)[1]))
+  const before = seats.map((_, i) => samples.view('identical-instructions-different-ice-own/before', i))
   for (const [i, seat] of seats.entries()) {
-    const view = g.project(seat)
+    const view = samples.view('identical-instructions-different-ice-own/view', i)
     const start = before[i].logCount! + (seat === 'corp' || seat === 'omni' ? 1 : 0)
     assert.deepEqual(view.cascades?.map(c => c.owner), [start + 1, start + 3])
     assert.deepEqual(view.logMessages!.slice(-4).map(line => line.cause), copies.flatMap((ice, j) => [
@@ -450,19 +347,9 @@ test('Identical instructions on different ice own distinct receipts after a priv
 })
 
 test('Manual boost and bank-only payments remain attached before choosing the subroutine', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  const card = add(g, 'overclock')
-  live(g, 'karuna', 'hq')
-  install(g, 'bukhgalter')
-  start(g)
-  step(g, 'play', card)
-  const choose = (label: string) => g.apply('runner', g.project('runner').actions.find(a => a.label.startsWith(label))!.key)
-  choose('HQ')
-  for (const label of ['+1 strength', '+1 strength', 'Break 1']) {
-    const before = g.project('runner')
-    choose(label)
-    const after = g.project('runner')
+  for (const index of [0, 1, 2]) {
+    const before = samples.view('manual-boost-and-bank-only/before', index)
+    const after = samples.view('manual-boost-and-bank-only/after', index)
     const all = receipts(after, before)
     const parts = all.get(after.log.length)!
     assert.deepEqual(parts.map(p => p.standalone), [false])
@@ -471,18 +358,11 @@ test('Manual boost and bank-only payments remain attached before choosing the su
 })
 
 test('Interleaved break payments keep equal totals with their own funding, even across reactions', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  live(g, 'ansel_1_0', 'hq')
-  for (const id of ['echelon', 'cleaver', 'marjanah', 'trickster_taka', 'keiko', 'the_twinning']) install(g, id)
-  start(g)
-  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
-  const before = g.project('runner')
-  g.apply('runner', before.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
-  const payment = g.project('runner')
+  const before = samples.view('interleaved-break-payments-keep-equal/before')
+  const payment = samples.view('interleaved-break-payments-keep-equal/payment')
   assert.ok(payment.funding)
-  g.apply('runner', payment.actions.find(a => a.mode === 1)!.key)
-  const view = g.project('runner')
+  const view = samples.view('interleaved-break-payments-keep-equal/view')
+  checkLedger('interleaved payments', 'runner', view, before)
   assert.deepEqual(groupBreakLog(before, view, newLogMessages(before, view), summarizeChanges(before, view).rows), [])
   const all = receipts(view, before)
   const boost = view.log.findIndex(s => s.includes('for +2 strength · Echelon')) + 1
@@ -495,24 +375,12 @@ test('Interleaved break payments keep equal totals with their own funding, even 
 })
 
 test('A silent break cannot reuse a prior boost on join. The final manual break leaves a separate refund', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  live(g, 'karuna', 'hq')
-  install(g, 'bukhgalter')
-  start(g)
-  const choose = (label: string) => g.apply('runner', g.project('runner').actions.find(a => a.label.startsWith(label))!.key)
-  choose('Run HQ')
-  choose('+1 strength')
-  choose('+1 strength')
-  const boost = g.project('runner')
-  choose('Break 1')
-  const choosing = g.project('runner')
+  const boost = samples.view('silent-break-cannot-reuse-prior/boost')
+  const choosing = samples.view('silent-break-cannot-reuse-prior/choosing')
   assert.equal(choosing.logCount, boost.logCount)
   assert.equal(receipts(choosing, undefined, 'history').get(choosing.log.length)?.[0].standalone, true)
-  choose('↳ ')
-  const before = g.project('runner')
-  choose('Break 1')
-  const view = g.project('runner')
+  const before = samples.view('silent-break-cannot-reuse-prior/before')
+  const view = samples.view('silent-break-cannot-reuse-prior/view')
   const all = receipts(view, before)
   assert.equal(view.log.at(-1), 'Runner gains 2 credits · Bukhgalter')
   assert.deepEqual(all.get(view.log.length - 1)?.[0].rows.flatMap(row => row.deltas.map(d => d.amount)), [-1])
@@ -524,31 +392,21 @@ test('A silent break cannot reuse a prior boost on join. The final manual break 
 })
 
 test('A hidden source keeps the amount in the receipt without disclosing its identity', () => {
-  const g = fixture(true)
-  const hidden = install(g, 'regolith_mining_license', 'new')
-  const at = g.effect('board', corp(msg('Card ability')))
-  g.gain('corp', 2, hidden, { at })
-  const view = g.project('runner')
+  const hidden = { uid: '86UT8AlWwvFZes', id: 'regolith_mining_license', server: 'remote1' }
+  const view = samples.view('hidden-source-keeps-the-amount/view')
   const receipt = receipts(view).get(view.log.length)
   assert.deepEqual(receipt?.[0].rows.flatMap(r => r.deltas.map(d => d.amount)), [2])
-  assert.ok(!JSON.stringify(receipt).includes(hidden.card.title))
+  assert.ok(!JSON.stringify(receipt).includes(cards[hidden.id].title))
   assert.equal(view.resources?.at(-1)?.sourceId, undefined)
 })
 
 test('An identical gain by the same breaker keeps its detail after the refund, even in a clipped window', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  live(g, 'karuna', 'hq')
-  const breaker = install(g, 'bukhgalter')
-  start(g)
-  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
-  const before = g.project('runner')
-  g.apply('runner', before.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
-  const restored = reopen(g).project('runner')
+  const breaker = { uid: '4Fm3phWnDRyggb', id: 'bukhgalter' }
+  const before = samples.view('identical-gain-the-same-breaker/before')
+  const restored = samples.view('identical-gain-the-same-breaker/restored')
   assert.equal(restored.resources?.at(-1)?.activation, 'refund')
   assert.equal(receipts(restored).get(restored.log.length), undefined)
-  g.gain('runner', 2, breaker)
-  const view = g.project('runner')
+  const view = samples.view('identical-gain-the-same-breaker/view')
   const end = view.logCount!
   const lines = logWindow(view).slice(-2)
   const { action, ...refund } = lines[0]
@@ -569,7 +427,6 @@ test('An identical gain by the same breaker keeps its detail after the refund, e
   assert.throws(() => checkOwners('runner', unlinked, summarizeChanges(before, unlinked).rows), /Unclassified resource change/)
   const hidden = rows.map(r => r.logAt === end ? { ...r, captioned: true } : r)
   assert.throws(() => checkOwners('runner', view, hidden), /without its full break/)
-
   for (const [amount, source] of [[1, 'Bukhgalter'], [2, 'Makler']] as const) {
     const wrong = line('runner', 'economy', gain('runner', amount), cardAlias(source))
     const changed = { ...view, logMessages: logWindow(view).with(-2, wrong), log: view.log.with(-2, wrong.raw) }
@@ -579,18 +436,8 @@ test('An identical gain by the same breaker keeps its detail after the refund, e
 })
 
 test('Run expiry and the exact event leaving play belong to jack out, without guessing from nearby gains', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  const event = add(g, 'overclock')
-  live(g, 'palisade', 'hq')
-  install(g, 'cleaver')
-  start(g)
-  step(g, 'play', event)
-  g.apply('runner', g.project('runner').actions.find(a => a.label === 'HQ')!.key)
-  g.apply('runner', g.project('runner').actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
-  const before = g.project('runner')
-  step(g, 'jack-out')
-  const view = g.project('runner')
+  const before = samples.view('run-expiry-and-the-exact/before')
+  const view = samples.view('run-expiry-and-the-exact/view')
   const all = receipts(view, before)
   const result = all.get(view.log.length)!
   assert.deepEqual(result.map(r => r.standalone), [false])
@@ -599,19 +446,11 @@ test('Run expiry and the exact event leaving play belong to jack out, without gu
 })
 
 test('A full break owns its gross costs and the first-break gain stays visible after it', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  live(g, 'karuna', 'hq')
-  install(g, 'bukhgalter')
-  install(g, 'cezve')
-  start(g)
-  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
-  const before = g.frame()
-  g.apply('runner', before.runner.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
-  const after = g.frame()
-  step(g, 'jack-out')
-  for (const seat of ['corp', 'runner', 'spectator'] as const) {
+  const before = samples.frame('full-break-owns-its-gross/before')
+  const after = samples.frame('full-break-owns-its-gross/after')
+  for (const [index, seat] of (['corp', 'runner', 'spectator'] as const).entries()) {
     const previous = before[seat]!, view = after[seat]!
+    checkLedger('full break', seat, view, previous)
     const lines = newLogMessages(previous, view)
     const rows = summarizeChanges(previous, view).rows
     assert.equal(view.runner.credits, previous.runner.credits)
@@ -634,7 +473,7 @@ test('A full break owns its gross costs and the first-break gain stays visible a
     assert.deepEqual([...tail.keys()], [1])
     assert.deepEqual(tail.get(1)?.[0].rows, group.details)
     assert.equal(receipts(view, previous, 'live', lines.slice(-1)).size, 0)
-    const tape = [previous, view, g.project(seat)]
+    const tape = [previous, view, samples.view('full-break-owns-its-gross/tape', index)]
     assert.equal(earlierReplaySteps(tape, 2, 12)[0]?.breaks?.[0].caption.raw, group.caption.raw)
     assert.ok(earlierReplaySteps(tape, 1, 12).every(b => !b.breaks?.length))
     const batch: ChangeStep = { step: 1, mode: 'live', turn: view.turn, logCount: view.logCount, newLines: lines.length, rows, breaks }
@@ -648,22 +487,12 @@ test('A full break owns its gross costs and the first-break gain stays visible a
 })
 
 test('Loading a bank and withdrawing from it in one decision keeps each side of the transfer together', () => {
-  for (const id of ['anthill_excavation_contract', 'pennyshaver']) {
-    const g = fixture(true)
+  for (const [variant, id] of ['anthill_excavation_contract', 'pennyshaver'].entries()) {
     const corp = id === 'anthill_excavation_contract'
-    g.active = corp ? 'corp' : 'runner'
-    const card = install(g, id, corp ? 'new' : undefined)
-    if (corp) {
-      step(g, 'keep')
-      step(g, 'keep')
-    } else {
-      start(g)
-      card.counters.credit = 2
-    }
-    const before = g.frame()
-    step(g, corp ? 'rez' : 'ability', card)
-    for (const seat of ['corp', 'runner', 'spectator'] as const) {
-      const view = g.project(seat)
+    const before = samples.frame('loading-bank-and-withdrawing-from/before', variant)
+    for (const [index, seat] of (['corp', 'runner', 'spectator'] as const).entries()) {
+      const view = samples.view('loading-bank-and-withdrawing-from/view', variant * 3 + index)
+      checkLedger('bank transfer', seat, view, before[seat])
       const all = receipts(view, before[seat])
       const first = before[seat]!.log.length + 1
       const deltas = (at: number) => all.get(at)?.flatMap(group => group.rows.flatMap(r => r.deltas.map(d => d.amount)))
@@ -675,13 +504,8 @@ test('Loading a bank and withdrawing from it in one decision keeps each side of 
 })
 
 test('A paused operation can finish on a named effect without moving the destination to a later draw', () => {
-  const g = fixture(true)
-  const card = add(g, 'predictive_planogram')
-  start(g)
-  step(g, 'play', card)
-  const before = g.frame()
-  step(g, 'choice')
-  const view = g.project('runner')
+  const before = samples.frame('paused-operation-can-finish-named/before')
+  const view = samples.view('paused-operation-can-finish-named/view')
   const parts = receipts(view, before.runner).get(view.log.length)!
   assert.equal(view.log.at(-1), 'Corp gains 3 credits · Predictive Planogram')
   assert.deepEqual(parts.map(p => p.standalone), [false])

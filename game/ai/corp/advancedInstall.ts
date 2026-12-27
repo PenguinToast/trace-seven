@@ -1,4 +1,4 @@
-import type { CardHints } from '../../engine/api.ts'
+import type { CardHints } from '../../engine/cardHints.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import { classes, encounterInstallCost } from '../encounters.ts'

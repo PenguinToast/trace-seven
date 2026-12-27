@@ -1,9 +1,4 @@
-"""Build the controller's reproducible Linux training source archive.
-
-From game/: python -B bench/neural/cloud_bundle.py .neural/cloud-a/source.tar.gz
-The receiver still needs Bun, Rust/Cargo, Python, NumPy and PyTorch. Transfer
-the workload and initial or resumable checkpoint separately.
-"""
+"""Check archived training sources. Rebuild historical bundles from fc21b43f7."""
 import argparse
 import ast
 import gzip
@@ -18,6 +13,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+
+from collect import require_script
 
 
 GAME = Path(__file__).resolve().parents[2]
@@ -106,7 +103,17 @@ def rust_deps(name, source):
         yield relative(name, asset)
 
 
+def check_referee(path):
+    """A resumed worker must carry its own full referee before renting compute."""
+    with tarfile.open(path, 'r:gz') as archive:
+        files = {item.name for item in archive if item.isreg() and item.size}
+    if not files.issuperset(TS_ROOTS):
+        raise ValueError('Incomplete archived referee. Supply the original source.tar.gz for this experiment.')
+
+
 def sources(bun):
+    for name in TS_ROOTS:
+        require_script(GAME / name)
     pending = [*CARGO, *CHANCE, 'bench/rust/src/lib.rs', 'bench/rust/src/main.rs', 'bench/neural/native.py', *TS_ROOTS]
     files = {}
     command = [bun, '--no-env-file', '--no-install', '-e', SCAN]

@@ -23,6 +23,7 @@ from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wire import read_reply
+from collect import require_script
 
 SIM = str(Path(__file__).with_name('sim.ts'))
 SIDES = ('corp', 'runner')
@@ -190,6 +191,7 @@ def compare_prefix(commands, args, dims, source):
 
 
 def main(args):
+    require_script(SIM)
     commands = {'node': [args.node, '--experimental-strip-types', SIM],
                 'bun': [args.bun, '--no-env-file', '--no-install', SIM]}
     if args.only:

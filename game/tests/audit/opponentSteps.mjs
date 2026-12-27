@@ -3,15 +3,17 @@
 import assert from 'node:assert/strict'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { puzzleListing } from '../../puzzles/listing.ts'
-import { privateBoard } from '../../server/model.ts'
-import { deal, ready, run, until } from '../matches/resourceBoard.ts'
+import { hidden, position, puzzleTable, run } from './nativeTable.mjs'
 import { walkTableSeats } from './browserTable.mjs'
 
-const game = deal(['cleaver'], ['sure_gamble', 'cache'], {
-  servers: [{ id: 'rd', ice: ['palisade'] }],
+const stops = { 'approach-ice': 'always' }
+const game = puzzleTable(position({
+  active: 'corp', clicks: 2,
+  servers: [{ id: 'rd', ice: [hidden('palisade')] }],
   corp: { credits: 20, hand: ['hedge_fund'] },
-})
-const project = side => structuredClone(privateBoard(game.project(side), side))
+  rig: ['cleaver'], runner: { hand: ['sure_gamble', 'cache'] },
+}), { timing: { corp: { stops }, runner: { stops } } })
+const project = side => structuredClone(game.project(side))
 function move(kind, id) {
   const side = game.actingSeat
   const action = game.project(side).actions.find(a => a.kind === kind && (!id || a.id === id))
@@ -22,8 +24,7 @@ const seats = {}
 // Follow the player watching each paid event or operation and the next
 // basic action. Then approach ice with a genuine paid option on either seat.
 for (const side of ['runner', 'corp']) {
-  game.apply(side, 'stop/approach-ice/always')
-  if (side === 'corp') ready(game)
+  if (side === 'corp') move('end-turn')
   const before = project(side)
   const card = side === 'runner' ? 'hedge_fund' : 'sure_gamble'
   move('play', card)
@@ -33,8 +34,8 @@ for (const side of ['runner', 'corp']) {
   seats[side] = { before, card, play, credit: project(side), position }
 }
 move('play', 'cache')
-run(game, 'rd')
-until(game, () => game.run?.phase === 'approach-ice')
+game.pick(run('rd'))
+game.until(v => v.run?.phase === 'approach-ice')
 for (const side of ['corp', 'runner']) {
   const approach = project(side)
   if (side === 'corp') move('ability', 'cleaver')

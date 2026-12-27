@@ -1,8 +1,7 @@
 import { actionType } from './corp/mirrormorph.ts'
-import { currentIntent } from './intent.ts'
 import { projectedPayout } from './runner/payout.ts'
 import { cards } from '../catalog.ts'
-import type { CardHints } from '../engine/api.ts'
+import type { CardHints } from '../engine/cardHints.ts'
 import { cardHints } from '../registry.ts'
 import type { Action, Face } from '../types.ts'
 import type { Context } from './context.ts'
@@ -31,17 +30,6 @@ export function matches(id: string, filter: Tutor) {
   const card = cards[id]
   return card && (!filter.type || card.type === filter.type) &&
     (!filter.subtype || card.subtypes.includes(filter.subtype))
-}
-
-// Use the desired print only for this physical card's immediate search.
-// If the target disappeared, let the ordinary picker rank today's menu.
-export function tutorAnswer(x: Context): Pick | undefined {
-  const { v } = x, title = currentIntent(x)?.title
-  if (!title || !x.hard || !x.skirmish || !v.focus) return
-  const tutor = cardHints[v.focus.id!]?.searchToHand
-  if (!tutor || !matches(title, tutor)) return
-  const action = v.actions.find(a => a.kind === 'select' && a.pickByTitle && a.id === title)
-  if (action) return { ...plan(20, fetch), action }
 }
 
 // A provider changes both the chance of a hit and which lines remain

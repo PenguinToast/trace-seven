@@ -1,26 +1,16 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compactView, restoreView } from '../../engine/recordedMessages.ts'
-import { findPuzzle } from '../../puzzles/index.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { activationCaptions, logReceipts } from '../../ui/table/logReceipts.ts'
-import { decline, move, start, yes } from '../puzzles/play.ts'
+
+const samples = examples('activationLog')
 
 function activation() {
-  const g = start(findPuzzle('replacement-cost')!, true)
-  move(g, 'advance', 'azef_protocol')
-  move(g, 'advance', 'azef_protocol')
-  move(g, 'score', 'azef_protocol')
-  move(g, 'select', 'palisade')
-  move(g, yes)
-  move(g, 'select', 'the_holo_man')
-  move(g, /Server 2/)
-  move(g, decline)
-  const before = g.frame()
-  move(g, 'ability', 'the_holo_man')
-  const pending = g.frame()
-  move(g, 'select', 'off_the_books')
-  const after = g.frame()
+  const before = samples.frame('activation/before')
+  const pending = samples.frame('activation/pending')
+  const after = samples.frame('activation/after')
   return (seat: 'corp' | 'runner' | 'spectator' | 'omni') => {
     const views = [before, pending, after].map(frame =>
       restoreView(JSON.parse(JSON.stringify(compactView(frame[seat]!)))))

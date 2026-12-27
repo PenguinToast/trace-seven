@@ -14,15 +14,10 @@ pub(super) fn prompt(board: &Board<'_>, pending: &Pending, view: &mut DecisionVi
     let index = pending.assigned.len();
     let total = pending.sources[index].total;
     let cost = pending.owed();
-    let credits = if cost == 1 {
-        "{n} credit"
-    } else {
-        "{n} credits"
-    };
     let source = label(g, pending);
     let fields = json!({
         "key":"Pay {0} · How many from {1} ({2} available)?",
-        "args":{"0":{"key":credits,"args":{"n":cost}},"1":source.fields,"2":total}
+        "args":{"0":credit_count(cost).fields,"1":source.fields,"2":total}
     });
     view.prompt = Some(Message { fields });
     let advice = pending.advice(g);

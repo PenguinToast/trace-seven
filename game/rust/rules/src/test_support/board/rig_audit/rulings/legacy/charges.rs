@@ -3,6 +3,10 @@ use super::*;
 // Legacy:485
 #[test]
 fn only_ashes_already_in_the_heap_trigger_and_neither_spends_the_first_action() {
+    ruling!(
+        [117, 127],
+        "Only Ashes already in the heap trigger. Neither run spends the first action"
+    );
     let mut b = runner_board();
     let a = discard(&mut b, "out_of_the_ashes");
     let other = discard(&mut b, "out_of_the_ashes");
@@ -24,6 +28,10 @@ fn only_ashes_already_in_the_heap_trigger_and_neither_spends_the_first_action() 
 // Legacy:516
 #[test]
 fn fear_the_masses_reveals_a_retained_copy_only_after_success() {
+    ruling!(
+        [1079],
+        "Fear the Masses reveals copies only after success and mills one plus the number shown"
+    );
     let mut b = runner_board();
     let event = hand(&mut b, "fear_the_masses");
     let other = hand(&mut b, "fear_the_masses");
@@ -41,6 +49,10 @@ fn fear_the_masses_reveals_a_retained_copy_only_after_success() {
 // Legacy:529
 #[test]
 fn find_the_truth_inspection_can_precede_cambridges_choice_of_heap_cards() {
+    ruling!(
+        [586],
+        "The Runner can inspect R&D before choosing cards for Steve Cambridge"
+    );
     let mut b = runner_board();
     let steve = identity(&mut b, "steve_cambridge_master_grifter");
     let directive = put(&mut b, "find_the_truth");
@@ -61,6 +73,10 @@ fn find_the_truth_inspection_can_precede_cambridges_choice_of_heap_cards() {
 // Legacy:548
 #[test]
 fn run_amok_remembers_an_ice_rezzed_and_derezzed_on_the_same_run() {
+    ruling!(
+        [140],
+        "Run Amok can trash ice rezzed then derezzed on that run"
+    );
     let mut b = runner_board();
     let wall = install(&mut b, "ice_wall", "hq");
     launch(&mut b, "run_amok");
@@ -80,6 +96,10 @@ fn run_amok_remembers_an_ice_rezzed_and_derezzed_on_the_same_run() {
 // Legacy:566
 #[test]
 fn street_magic_collects_the_complete_order_before_the_first_fired_instruction() {
+    ruling!(
+        [141],
+        "Street Magic sets the whole order before any subroutine resolves"
+    );
     let mut b = runner_board();
     put(&mut b, "street_magic");
     live(&mut b, "ichi_1_0", "hq");
@@ -108,6 +128,10 @@ fn street_magic_collects_the_complete_order_before_the_first_fired_instruction()
 // Legacy:584
 #[test]
 fn high_stakes_job_pays_after_the_last_access() {
+    ruling!(
+        [142],
+        "High-Stakes Job waits until the successful run ends to pay"
+    );
     let mut b = runner_board();
     install(&mut b, "ice_wall", "rd");
     let event = launch(&mut b, "high_stakes_job");
@@ -123,6 +147,10 @@ fn high_stakes_job_pays_after_the_last_access() {
 // Legacy:600
 #[test]
 fn artist_colony_skips_events_and_chatterjee_works_with_or_without_power() {
+    ruling!(
+        [146, 147],
+        "Artist Colony excludes events and Chatterjee installs even without counters"
+    );
     let mut b = runner_board();
     let colony = put(&mut b, "artist_colony");
     let agenda = scored(&mut b, "hostile_takeover", Runner);
@@ -158,6 +186,10 @@ fn artist_colony_skips_events_and_chatterjee_works_with_or_without_power() {
 // Legacy:621
 #[test]
 fn virtual_bad_publicity_can_enable_blackmail_but_not_pay_a_removal() {
+    ruling!(
+        [151],
+        "Exposé cannot remove virtual bad publicity to protect resources from The All-Seeing I"
+    );
     let mut b = runner_board();
     let current = cast(&mut b, "corporate_scandal", &[]);
     b.game.bad_pub = 2;
@@ -187,6 +219,10 @@ fn virtual_bad_publicity_can_enable_blackmail_but_not_pay_a_removal() {
 // Legacy:640
 #[test]
 fn political_graffiti_replaces_archives_with_or_without_a_scored_agenda() {
+    ruling!(
+        [162],
+        "Graffiti reduces the modified value by one and always replaces the Archives breach"
+    );
     for (print, total) in [
         (Some("project_beale"), 2),
         (Some("astroscript_pilot_program"), 1),
@@ -213,6 +249,10 @@ fn political_graffiti_replaces_archives_with_or_without_a_scored_agenda() {
 // Legacy:661
 #[test]
 fn political_operative_pays_the_modified_trash_price_without_scrubber() {
+    ruling!(
+        [163],
+        "Political Operative uses a modified trash cost but cannot spend Scrubber credits"
+    );
     let mut b = runner_board();
     let scrubber = put(&mut b, "scrubber");
     b.game.successful = ["hq".into()].into();
@@ -231,6 +271,10 @@ fn political_operative_pays_the_modified_trash_price_without_scrubber() {
 // Legacy:677
 #[test]
 fn a_scored_current_survives_the_next_current_entering_play() {
+    ruling!(
+        [167],
+        "Freedom Through Equality stays in the score area when another current enters play"
+    );
     let mut b = runner_board();
     let current = cast(&mut b, "freedom_through_equality", &[]);
     hand(&mut b, "hostile_takeover");
@@ -243,6 +287,10 @@ fn a_scored_current_survives_the_next_current_entering_play() {
 // Legacy:687
 #[test]
 fn councilman_pays_the_discounted_rez_cost_in_active_player_order() {
+    ruling!(
+        [168],
+        "Councilman pays the modified cost and trashes as a cost, with active player priority"
+    );
     for side in [Corp, Runner] {
         let mut b = runner_board();
         let grid = live(&mut b, "breaker_bay_grid", "new");
@@ -265,6 +313,10 @@ fn councilman_pays_the_discounted_rez_cost_in_active_player_order() {
 // Legacy:705
 #[test]
 fn two_slums_can_replace_two_trashes_after_a_paid_trash_but_not_a_third() {
+    ruling!(
+        [172],
+        "Each Slums can remove a later access without triggering Hostile Infrastructure"
+    );
     let mut b = runner_board();
     put(&mut b, "salsette_slums");
     put(&mut b, "salsette_slums");
@@ -291,6 +343,10 @@ fn two_slums_can_replace_two_trashes_after_a_paid_trash_but_not_a_third() {
 // Legacy:725
 #[test]
 fn patron_can_replace_the_first_breach_even_with_an_empty_stack() {
+    ruling!(
+        [174],
+        "Patron still replaces the breach if the stack is empty"
+    );
     let mut b = runner_board();
     put(&mut b, "patron");
     start(&mut b);
@@ -306,6 +362,10 @@ fn patron_can_replace_the_first_breach_even_with_an_empty_stack() {
 // Legacy:738
 #[test]
 fn replicator_keeps_bazaar_supplied_until_three_copies_are_installed() {
+    ruling!(
+        [176],
+        "Replicator supplies both copies for Bazaar after the original install"
+    );
     let mut b = runner_board();
     put(&mut b, "bazaar");
     let rep = put(&mut b, "replicator");

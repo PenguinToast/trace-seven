@@ -10,10 +10,12 @@ import { movementOwner } from '../../engine/recordedLinks.ts'
 import { checkStoredBoard, positionBudget, view } from '../../engine/replayBoard.ts'
 import { playbackVersion } from '../../protocol.ts'
 import { decodeLiveView } from '../../ui/liveMessages.ts'
-import { fixture, live } from '../rulings/corpRulingsHelpers.ts'
+import { examples } from '../ui/examples.ts'
+
+const samples = examples('transcript')
 
 test('Stable event links survive recording and reject forged targets in a complete window', () => {
-  const baseline = fixture(true).frame().runner
+  const baseline = samples.frame('opening').runner
   const reveal = { kind: 'reveal', side: 'runner', at: 1, ids: ['mayfly'], from: 'deck', eventId: 'zzzzzzzzzzzzzz' } as const
   const transfer = {
     kind: 'transfer', side: 'runner', at: 2, from: 'deck', destination: 'hand', revealed: true,
@@ -50,7 +52,7 @@ test('Structured caption and receipt causes use the exact prior play, even if an
   const charge = { kind: 'effect', type: 'payment', at: 0, eventId: 'bbbbbbbbbbbbbb', cause } as const
   const line = { ...event(msg('Cost')), cause: { kind: 'event', event: charge.eventId } } as const
   const board = {
-    ...fixture().frame().runner, log: [line.raw], logCount: 1, logMessages: [line],
+    ...samples.frame('opening').runner, log: [line.raw], logCount: 1, logMessages: [line],
     events: [play, other, charge], eventCount: 3,
   }
   const stored = { ...packBoard(board), actions: [] }
@@ -66,9 +68,7 @@ test('Structured caption and receipt causes use the exact prior play, even if an
 })
 
 test('stored positions drop captions without changing live views or exposing another seat’s log', () => {
-  const g = fixture(true)
-  live(g, 'karuna', 'hq')
-  const frame = g.frame()
+  const frame = samples.frame('karuna')
   const corp = frame.corp
   corp.focus = corp.servers[0].ice[0]
   corp.promptMessage = msg('Access {0}', cardAlias('Karunā'))
@@ -99,7 +99,7 @@ test('stored positions drop captions without changing live views or exposing ano
 })
 
 test('native and browser readers agree on canonical captions and rejected rows', () => {
-  const board = fixture().frame().runner
+  const board = samples.frame('opening').runner
   const liveRow = (row: unknown) => decodeLiveView({ ...board, log: undefined, logMessages: [row] })
   for (const { row, english } of rows.valid) {
     const { variant, ...canonical } = row
@@ -118,7 +118,7 @@ test('native and browser readers agree on canonical captions and rejected rows',
 test('an expanded live caption from an earlier server still checks its own disclosures', () => {
   const raw = 'Runner removes 2 tags'
   const line = { ...event(msg('Runner loses {0} tags', 2)), raw }
-  const board = { ...fixture().frame().runner, log: [raw], logMessages: [line] }
+  const board = { ...samples.frame('opening').runner, log: [raw], logMessages: [line] }
   assert.deepEqual(decodeLiveView({ ...board }).logMessages, [line])
   assert.throws(() => decodeLiveView({ ...board, log: ['Keep hand'] }))
   assert.throws(() => decodeLiveView({ ...board, logMessages: [{ ...line, cause: { kind: 'hidden', id: 'jailbreak' } }] }))
@@ -156,7 +156,7 @@ test('recorded causes can precede the log window but cannot disclose hidden prin
     at: 40, offset: 1, cause: entry(40) } as const
   const limit = { stat: 'handSize', side: 'corp', from: 5, to: 7, cause: entry(40) } as const
   const board = { ...packBoard({
-    ...fixture().frame().corp, logCount: 40, log: [caption.raw], logMessages: [caption], eventCount: undefined, events: [movement],
+    ...samples.frame('opening').corp, logCount: 40, log: [caption.raw], logMessages: [caption], eventCount: undefined, events: [movement],
     statChanges: [limit],
     resources: [{ side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit', sourceMessage: msg('Gain credit'),
       owner: 'unannounced', cause: { kind: 'rule', rule: 'credit' } }],
@@ -194,7 +194,7 @@ test('public actions survive compact playback and expired captions without namin
   const line = { ...event(msg('Card ability')), cause: { kind: 'hidden' } as const, action }
   const cause = { kind: 'card', id, uid, playAt: 1 } as const
   const original = {
-    ...fixture().frame().runner, logCount: 1, log: [line.raw], logMessages: [line], eventCount: 2,
+    ...samples.frame('opening').runner, logCount: 1, log: [line.raw], logMessages: [line], eventCount: 2,
     events: [
       { kind: 'play', at: 1, side: 'runner', id, uid, cause: line.cause, action },
       { kind: 'aside', at: 1, offset: 1, side: 'corp', from: 'deck', ids: ['offworld_office'], cause, action },
@@ -239,7 +239,7 @@ test('a saved effect borrows only its own disclosed print or copy and keeps inde
   const parent = { kind: 'entry', at: 1 } as const
   const line = event(msg('Card ability'))
   const original = {
-    ...fixture().frame().runner, logCount: 2, log: [line.raw, line.raw], eventCount: undefined,
+    ...samples.frame('opening').runner, logCount: 2, log: [line.raw, line.raw], eventCount: undefined,
     logMessages: [{ ...line, cause }, { ...line, cause: parent }],
     events: [
       { kind: 'draw', side: 'runner', count: 1, source: cause.id, at: 1 },
@@ -270,7 +270,7 @@ test('a breach replacement can borrow its caption without changing the ongoing r
   const replacement = { server: 'hq', source }
   const line = event(msg('Card ability'))
   const original = {
-    ...fixture().frame().runner, logCount: 1, log: [line.raw], eventCount: undefined,
+    ...samples.frame('opening').runner, logCount: 1, log: [line.raw], eventCount: undefined,
     logMessages: [{ ...line, cause: { kind: 'card', ...source } }],
     run: { server: 'hq', phase: 'breach', position: 0, replacement },
     events: [{ kind: 'run', side: 'runner', at: 1, replacement }],
@@ -287,7 +287,7 @@ test('a breach replacement can borrow its caption without changing the ongoing r
 test('counted events keep their own disclosures when either captions or earlier events disappear', () => {
   const cause = { kind: 'card', id: 'jailbreak', uid: 'event1', playAt: 1 } as const
   const original = {
-    ...fixture().frame().runner, logCount: 81, log: [], logMessages: [], eventCount: 3,
+    ...samples.frame('opening').runner, logCount: 81, log: [], logMessages: [], eventCount: 3,
     events: [
       { kind: 'play', side: 'runner', id: cause.id, uid: cause.uid, at: 1 },
       { kind: 'draw', side: 'runner', count: 1, source: cause.id, at: 2, cause },
@@ -321,7 +321,7 @@ test('replay links identify the exact play and winning award even with no captio
   const play = { kind: 'play', side: 'runner', at: 0, id: 'deep_dive' } as const
   const cause = { kind: 'card', id: play.id, uid: 'copy2', playEvent: 12 } as const
   const original = {
-    ...fixture().frame().runner, logCount: 0, log: [], logMessages: [], eventCount: 14,
+    ...samples.frame('opening').runner, logCount: 0, log: [], logMessages: [], eventCount: 14,
     events: [
       { ...play, uid: 'copy1' }, { ...play, uid: 'copy2' },
       { kind: 'effect', at: 0, type: 'payment', cause },
@@ -361,7 +361,7 @@ test('event-owned payments cannot borrow a visible caption when their real sourc
   const cause = { kind: 'card', id: 'cezve', uid: 'rig1' } as const
   const caption = { ...event(msg('Cost')), cause }
   const original = {
-    ...fixture().frame().runner, log: [caption.raw], logMessages: [caption], logCount: 1, eventCount: 4,
+    ...samples.frame('opening').runner, log: [caption.raw], logMessages: [caption], logCount: 1, eventCount: 4,
     events: [{ kind: 'effect', type: 'payment', at: 1, cause }],
     resources: [{
       kind: 'credits', side: 'runner', amount: -1, owner: 1, cause: { kind: 'event', event: 4 }, fundingEvent: 3,
@@ -411,7 +411,7 @@ test('a joint cost discloses individual public copies but at most one anonymous 
 })
 
 test('queued choices keep their identity and price while regenerating display text on read', () => {
-  const action = fixture().frame().corp.actions[0]
+  const action = samples.frame('opening').corp.actions[0]
   action.breakQuote = {
     ice: 'ice', eligible: [1], max: 1, boost: 0, price: 1, per: 1,
     otherCost: 'Trash a card', otherCostMessage: msg('Trash a card'),
@@ -430,7 +430,7 @@ test('Native debits require distinct identities and cannot acquire a private cop
     sourceId: 'sure_gamble', source: 'Sure Gamble', sourceMessage: cardAlias('Sure Gamble'), owner: 1 } as const
   const first = { ...change, transactionId: 'PAYMENT_DEBIT_A' }
   const next = { ...change, transactionId: 'PAYMENT_DEBIT_B' }
-  const board = { ...fixture().frame().runner, logCount: 1, log: [caption.raw], logMessages: [caption],
+  const board = { ...samples.frame('opening').runner, logCount: 1, log: [caption.raw], logMessages: [caption],
     eventCount: 0, events: [], resources: [first, next] }
   const valid = (resources: unknown[]) => view({ ...board, resources }, positionBudget())
   assert.ok(valid([first, next]))

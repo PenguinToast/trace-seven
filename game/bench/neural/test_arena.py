@@ -1,11 +1,12 @@
-"""Exercise the headless arena against the actual simulator with a tiny CPU pilot."""
+"""Exercise the Python arena on scripted observations with a tiny CPU pilot."""
 import io
 from collections import Counter as Counts
 import json
 import sys
 import unittest
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import torch
@@ -14,7 +15,38 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import _decide, _refine, _resolve, pilot_profiles, play
 from test_learning import observation
 from model import schema
-from workers import WorkerPool
+from ready import ReadySchedule, fingerprint
+
+
+def scripted(command, config, jobs, pool):
+    """Give each seat two decisions, then supply labels only at the end."""
+    workers = min(config.get('workers', 1), len(jobs))
+    steps = min(config['maxSteps'], 4)
+    remaining = [1] * workers
+    turns = [0] * workers
+
+    def receive(w):
+        indices = range(w, len(jobs), workers)
+        turn = turns[w]
+        if turn < steps:
+            turns[w] += 1
+            side = ('corp', 'runner')[turn % 2]
+            row = observation(2, side=turn % 2)
+            row[-1] = -1
+            batch = [dict(i=i, side=side, pilot=jobs[i][side], row=row.tobytes())
+                     for i in indices if jobs[i][side] in ('net', 'past')]
+            return dict(batch=batch, results=[])
+        remaining[w] = 0
+        results = [dict(i=i, steps=steps) for i in indices]
+        if steps == 4:
+            for result in results:
+                result['winner'] = ('corp', 'runner')[result['i'] % 2]
+                if config['supervise']:
+                    result['targets'] = dict(corp=np.array([1, 2], dtype='<i2').tobytes(),
+                                             runner=np.array([3, 4], dtype='<i2').tobytes())
+        return dict(batch=[], results=results)
+
+    return nullcontext(SimpleNamespace(remaining=remaining, receive=receive, send=lambda w, answers: None))
 
 
 class Counter(torch.nn.Module):
@@ -56,24 +88,23 @@ class ArenaTest(unittest.TestCase):
         self.assertEqual(config, dict(manual=True, profiles=profiles))
 
     def test_deal_streams_memory_and_rewards_survive_worker_changes(self):
-        # Each worker starts at local index zero. A repeated deal uses a
-        # different opponent. Separate the job, seat and deal identifiers.
+        # A repeated deal uses a different opponent. Keep job, seat and deal separate.
         jobs = [dict(index=12, corp='net', runner='net'),
                 dict(index=8, corp='net', runner='past'),
                 dict(index=44, corp='past', runner='net'),
                 dict(index=12, corp='net', runner='medium'),
                 dict(index=36, corp='net', runner='net'),
                 dict(index=21, corp='medium', runner='medium')]
-        single, history = play(self.config, jobs, self.pilots, sample=True, record=True)
+        single, history = play(self.config, jobs, self.pilots, sample=True, record=True, simulator=scripted)
         output = io.StringIO()
         with redirect_stdout(output):
             multi, traces = play(dict(self.config, workers=2, profile=True), jobs, self.pilots,
-                                 sample=True, record=True)
+                                 sample=True, record=True, simulator=scripted)
         self.assertEqual(single, multi)
         self.assertEqual([game['i'] for game in multi], list(range(len(jobs))))
         self.assertGreater(json.loads(output.getvalue())['arena']['max_batch'], 2)
         pipelined, groups = play(dict(self.config, workers=3, groups=2, binary=True), jobs, self.pilots,
-                                 sample=True, record=True)
+                                 sample=True, record=True, simulator=scripted)
         self.assertEqual(pipelined, single)
         for a, b in zip(history, groups, strict=True):
             for (row, *old), (new, *info) in zip(a, b, strict=True):
@@ -99,41 +130,36 @@ class ArenaTest(unittest.TestCase):
     def test_stalled_games_do_not_supply_training_targets(self):
         jobs = [dict(index=i, corp='net', runner='net') for i in range(3)]
         results, traces = play(dict(self.config, maxSteps=1, workers=2), jobs, self.pilots,
-                               sample=False, record=True)
+                               sample=False, record=True, simulator=scripted)
         self.assertEqual([game['steps'] for game in results], [1, 1, 1])
         self.assertTrue(all('winner' not in game for game in results))
         self.assertEqual(traces, [])
 
-    def test_persistent_pool_resets_ids_memory_and_eof_between_rollouts(self):
-        jobs = [dict(index=i, corp='net', runner='net') for i in (44, 12, 36)]
-        single, history = play(self.config, jobs, self.pilots, sample=True, record=True)
-        with WorkerPool() as pool:
-            config = dict(self.config, binary=True, workers=2, groups=2, headless=True)
-            first, _ = play(dict(config, maxSteps=3), jobs, self.pilots, sample=True, record=True, pool=pool)
-            self.assertTrue(all(game['steps'] == 3 for game in first))
-            # Drain all-scripted batches without sending spurious answers.
-            script = [dict(j, corp='medium', runner='medium') for j in jobs]
-            results, _ = play(dict(config, parallel=1, binary=False), script, {}, False, pool=pool)
-            self.assertEqual(len(results), len(jobs))
-            again, traces = play(config, jobs, self.pilots, True, record=True, pool=pool)
-            self.assertEqual(single, again)
-            for expected, actual in zip(history, traces, strict=True):
-                self.assertEqual(expected.job, actual.job)
-                for a, b in zip(expected, actual, strict=True):
-                    np.testing.assert_array_equal(a[0], b[0])
-                    np.testing.assert_array_equal(a[-1], b[-1])
+    def test_replay_private_state_and_sampled_choices(self):
+        config = dict(self.config, workers=3)
+        jobs = [dict(index=i, corp='net', runner='past' if i % 2 else 'net') for i in range(7)]
+        with self.assertRaisesRegex(ValueError, 'training'):
+            play(config, jobs, self.pilots, sample=True, schedule=ReadySchedule(3, 0), simulator=scripted)
 
-    def test_targets_are_withheld_until_the_result(self):
+        def trial(plan):
+            results, sequences = play(config, jobs, self.pilots, sample=True, record=True,
+                                      schedule=plan, simulator=scripted)
+            return fingerprint(results, sequences)
+
+        self.assertEqual(trial(ReadySchedule(3, 0, [[1], [0, 2]] * 5)), trial(None))
+
+    def test_only_finished_trajectories_receive_labels(self):
         jobs = [dict(index=2, corp='net', runner='net')]
-        normal, plain = play(self.config, jobs, self.pilots, sample=True, record=True)
-        labeled, learned = play(dict(self.config, supervise=True), jobs, self.pilots, sample=True, record=True)
+        normal, plain = play(self.config, jobs, self.pilots, sample=True, record=True, simulator=scripted)
+        labeled, learned = play(dict(self.config, supervise=True), jobs, self.pilots,
+                                sample=True, record=True, simulator=scripted)
         self.assertEqual(normal, labeled)
         self.assertNotIn('targets', labeled[0])
-        for first, second in zip(plain, learned, strict=True):
+        for first, second, expected in zip(plain, learned, ([1, 2], [3, 4]), strict=True):
+            self.assertEqual([step[0][-1] for step in second], expected)
             for (row, *_), (truth, *_) in zip(first, second, strict=True):
                 np.testing.assert_array_equal(row[:-row[0]], truth[:-row[0]])
                 self.assertTrue(np.all(row[-row[0]:] == -1))
-                self.assertTrue(np.any(truth[-row[0]:] >= 0))
 
     def test_next_seat_leaves_do_not_borrow_or_advance_live_memory(self):
         class Value(Counter):

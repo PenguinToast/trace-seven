@@ -1,15 +1,15 @@
+import { examples } from './examples.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cardStats, readingFace } from '../../ui/cards/cardStats.ts'
 import { choiceLabels } from '../../ui/table/choiceLabels.ts'
-import { add, exercise, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
+
+const samples = examples('cardStats')
 
 test('Both seats can see placed advancement without revealing the agenda or its requirement', () => {
-  const g = fixture()
-  const agenda = install(g, 'offworld_office', 'new')
-  agenda.counters.advancement = 2
+  const agenda = { uid: '86UT8AlWwvFZes', id: 'offworld_office', server: 'remote1' }
   const root = (side: 'corp' | 'runner') =>
-    g.project(side).servers.find((s) => s.id === agenda.server)!.root[0]
+    samples.view('both-seats-can-see-placed/root', Number(side === 'runner')).servers.find((s) => s.id === agenda.server)!.root[0]
   assert.equal(root('corp').advancement, 4)
   assert.equal(root('runner').id, undefined)
   assert.deepEqual(cardStats(root('corp')), [
@@ -22,46 +22,38 @@ test('Both seats can see placed advancement without revealing the agenda or its 
 })
 
 test('An installed faceup agenda is public without being rezzed', () => {
-  const g = fixture()
-  const agenda = install(g, 'sacrifice_zone_expansion', 'new')
+  const agenda = { uid: '86UT8AlWwvFZes', id: 'sacrifice_zone_expansion', server: 'remote1' }
   for (const side of ['runner', 'corp'] as const) {
-    const root = g.project(side).servers.find((s) => s.id === agenda.server)!.root[0]
-    assert.equal(root.id, 'sacrifice_zone_expansion')
+    const root = samples.view('installed-faceup-agenda-public-without/root', Number(side === 'corp')).servers.find((s) => s.id === agenda.server)!.root[0]
     assert.ok(!root.rezzed && !root.facedown)
+    assert.equal(root.id, 'sacrifice_zone_expansion')
   }
 })
 
 test('The Corp can distinguish two copies in Archives without identifying the facedown one to the Runner', () => {
-  const g = fixture()
-  const hidden = add(g, 'hedge_fund', 'discard')
-  add(g, 'hedge_fund', 'discard').faceup = true
-  const pile = (side: 'corp' | 'runner') => g.project(side).corp.discard
-  assert.deepEqual(pile('corp').map(f => [f.id, !!f.facedown]), [['hedge_fund', false], ['hedge_fund', true]])
-  assert.deepEqual(pile('runner')[1], { uid: hidden.uid })
-  exercise(g.breach('archives'))
-  assert.deepEqual(pile('runner'), pile('corp'))
-  assert.ok(pile('corp').every(f => f.id === 'hedge_fund' && !f.facedown))
+  const hidden = { uid: 'sUaCutnJ_P4ii2', id: 'hedge_fund' }
+  const pile = (index: number) => samples.view('the-corp-can-distinguish-two/pile', index).corp.discard
+  assert.deepEqual(pile(0).map(f => [f.id, !!f.facedown]), [['hedge_fund', false], ['hedge_fund', true]])
+  assert.deepEqual(pile(1)[1], { uid: hidden.uid })
+  assert.deepEqual(pile(2), pile(3))
+  assert.ok(pile(4).every(f => f.id === 'hedge_fund' && !f.facedown))
 })
 
 test('Derezzing Echo hides its strength and leaves its counters and hosted card visible', () => {
-  const g = fixture()
-  const ice = live(g, 'echo', 'rd')
-  ice.counters.advancement = 4
-  install(g, 'physarum_entangler')
-  const stats = () => {
-    const face = g.project('runner').servers.find((s) => s.id === 'rd')!.ice[0]
+  const ice = { uid: '86UT8AlWwvFZes', id: 'echo', server: 'rd' }
+  const stats = (index: number) => {
+    const face = samples.view('derezzing-echo-hides-its-strength/face', index).servers.find((s) => s.id === 'rd')!.ice[0]
     return cardStats(face, { strength: true, unrezzed: true, hosted: true }).map((s) => s.description)
   }
   const visible = ['4 advancement counters', '1 power counter', '1 hosted card']
-  const owner = () => g.project('corp').servers.find((s) => s.id === 'rd')!.ice[0]
-  assert.deepEqual(stats(), ['Strength 0', ...visible])
-  assert.ok(!owner().facedown)
-  ice.rezzed = false
-  assert.equal(cardStats(owner(), { unrezzed: true })[0].description, 'Facedown · Unrezzed')
-  const hidden = g.project('runner').servers.find(s => s.id === 'rd')!.ice[0]
+  const owner = (index: number) => samples.view('derezzing-echo-hides-its-strength/owner', index).servers.find((s) => s.id === 'rd')!.ice[0]
+  assert.deepEqual(stats(0), ['Strength 0', ...visible])
+  assert.ok(!owner(0).facedown)
+  assert.equal(cardStats(owner(1), { unrezzed: true })[0].description, 'Facedown · Unrezzed')
+  const hidden = samples.view('derezzing-echo-hides-its-strength/hidden').servers.find(s => s.id === 'rd')!.ice[0]
   assert.deepEqual(readingFace(hidden), { uid: ice.uid, id: 'echo' })
   assert.equal(hidden.id, undefined)
-  assert.deepEqual(stats(), ['Previously seen · Unrezzed', ...visible])
+  assert.deepEqual(stats(1), ['Previously seen · Unrezzed', ...visible])
 })
 
 test('Scored and hosted counters retain their meanings and empty counters disappear', () => {
@@ -74,12 +66,8 @@ test('Scored and hosted counters retain their meanings and empty counters disapp
 })
 
 test('Duplicate rig choices use remaining counters to identify the right copy', () => {
-  const g = fixture()
-  const actions = [1, 2].map((n) => {
-    const p = install(g, 'audrey_v2')
-    p.counters.virus = n
-    return { key: String(n), card: p.uid, kind: 'select', label: p.card.title }
-  })
-  const labels = choiceLabels(g.project('runner'), actions)
+  const view = samples.view('duplicate-rig-choices-use-remaining/labels')
+  const actions = view.rig.map((p, i) => ({ key: String(i), card: p.uid, kind: 'select', label: 'Audrey v2' }))
+  const labels = choiceLabels(view, actions)
   assert.deepEqual([...labels.values()], ['Rig · #1 · 1 virus counter', 'Rig · #2 · 2 virus counters'])
 })

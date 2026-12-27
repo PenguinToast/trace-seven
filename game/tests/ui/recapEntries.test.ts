@@ -1,25 +1,22 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { english } from '../../engine/messages.ts'
 import { projectStep } from '../../ui/table/logHistory.ts'
 import { appendRecap, type RecapEntry } from '../../ui/table/recapEntries.ts'
-import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+const samples = examples('recapEntries')
 
 test('A linked payout keeps two prior actions and nets only a verified pool payment', () => {
-  const g = fixture(true)
-  const hedge = add(g, 'hedge_fund')
-  start(g)
-  let before = g.project('runner')
+  let before = samples.view('linked-payout-keeps-two-prior/before')
   let history: RecapEntry[] = []
-  for (const action of ['credit', 'draw']) {
-    step(g, action)
-    const view = g.project('runner')
-    const { batch, incoming } = projectStep(before, view, 1, 'live')
+  for (const i of [0, 1]) {
+    const view = samples.view('linked-payout-keeps-two-prior/prior', i)
+    const { batch, incoming } = projectStep(before, view, i + 1, 'live')
     history = appendRecap(history, incoming!, batch)
     before = view
   }
-  step(g, 'play', hedge)
-  const { incoming, batch } = projectStep(before, g.project('runner'), 3, 'live')
+  const { incoming, batch } = projectStep(before, samples.view('linked-payout-keeps-two-prior/runner'), 3, 'live')
   const result = appendRecap(history, incoming!, batch)
   assert.deepEqual(result.map(r => r.entry.raw), ['Corp gains 1 credit', 'Corp draws 1 card', 'Corp plays Hedge Fund'])
   const [credit, draw, play] = result
@@ -45,31 +42,21 @@ test('A linked payout keeps two prior actions and nets only a verified pool paym
 })
 
 test('An install through a payment choice exposes its server and fee but no private card', () => {
-  const g = fixture(true)
-  install(g, 'whitespace', 'rd')
-  const card = add(g, 'ping')
-  start(g)
-  const before = g.frame()
-  g.apply('corp', before.corp.actions.find(a => a.card === card.uid && a.server === 'rd')!.key)
-  const pending = g.frame()
+  const before = samples.frame('install-through-payment-choice-exposes/before')
+  const pending = samples.frame('install-through-payment-choice-exposes/pending')
   assert.equal(projectStep(before.runner, pending.runner, 1, 'live').incoming, undefined)
-  g.apply('corp', pending.corp.actions.find(a => a.mode === 'decline')!.key)
-  const { incoming, batch } = projectStep(pending.runner, g.project('runner'), 2, 'live')
+  const { incoming, batch } = projectStep(pending.runner, samples.view('install-through-payment-choice-exposes/runner'), 2, 'live')
   const [item] = appendRecap([], incoming!, batch)
   assert.deepEqual([english(item.server!), item.paid, item.entry.clickCost], ['R&D', 1, 1])
   assert.doesNotMatch(JSON.stringify(item), /ping/i)
 })
 
 test('Repeated basic draws need consecutive matching click receipts in the same turn', () => {
-  const g = fixture()
-  start(g)
-  const startView = g.project('runner')
-  step(g, 'draw')
-  const before = g.project('runner')
+  const startView = samples.view('repeated-basic-draws-need-consecutive/startView')
+  const before = samples.view('repeated-basic-draws-need-consecutive/before')
   const one = projectStep(startView, before, 1, 'live')
   const first = appendRecap([], one.incoming!, one.batch)
-  step(g, 'draw')
-  const { incoming, batch } = projectStep(before, g.project('runner'), 2, 'live')
+  const { incoming, batch } = projectStep(before, samples.view('repeated-basic-draws-need-consecutive/runner'), 2, 'live')
   const both = appendRecap(first, incoming!, batch)
   assert.deepEqual(both.map(r => [r.drawn, r.count, r.entry.clickCost]), [[1, 2, 1]])
   assert.equal(first[0].count, 1)
@@ -81,13 +68,8 @@ test('Repeated basic draws need consecutive matching click receipts in the same 
 })
 
 test('Identical payouts from two installed copies remain distinct before the free draw', () => {
-  const g = fixture(true)
-  live(g, 'nico_campaign')
-  live(g, 'nico_campaign')
-  step(g, 'keep')
-  const before = g.project('runner')
-  step(g, 'keep')
-  const { batch, incoming } = projectStep(before, g.project('runner'), 2, 'live')
+  const before = samples.view('identical-payouts-from-two-installed/before')
+  const { batch, incoming } = projectStep(before, samples.view('identical-payouts-from-two-installed/runner'), 2, 'live')
   const [first, second, draw] = appendRecap([], incoming!, batch)
   assert.equal(first.entry.raw, second.entry.raw)
   assert.notEqual(first.entry.action?.key, second.entry.action?.key)
@@ -95,20 +77,12 @@ test('Identical payouts from two installed copies remain distinct before the fre
 })
 
 test('A split full break keeps its whole cost separate from the later refund', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  live(g, 'karuna', 'hq')
-  install(g, 'bukhgalter')
-  install(g, 'cezve')
-  start(g)
-  const startView = g.project('corp')
-  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
-  const before = g.frame()
+  const startView = samples.view('split-full-break-keeps-its/startView')
+  const before = samples.frame('split-full-break-keeps-its/before')
   const run = projectStep(startView, before.corp, 1, 'live')
   const first = appendRecap([], run.incoming!, run.batch)
   assert.equal(english(first[0].server!), 'HQ')
-  g.apply('runner', before.runner.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
-  const after = g.project('corp')
+  const after = samples.view('split-full-break-keeps-its/after')
   const { incoming, batch } = projectStep(before.corp, after, 2, 'live')
   const result = appendRecap(first, incoming!, batch)
   assert.deepEqual(result.map(r => r.entry.raw), [

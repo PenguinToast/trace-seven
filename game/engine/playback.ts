@@ -5,7 +5,7 @@ import { winLabels } from '../outcomes.ts'
 import { english, joinMessages, msg, type Message } from './messages.ts'
 import { moveMessage, readPlaybackMove, validPlaybackMove, type PlaybackMove } from './playbackMove.ts'
 import { applyBoard, boardDelta, type Board } from './playbackDelta.ts'
-import { archiveBoards, playbackBoard } from './playbackBoard.ts'
+import { playbackBoard } from './playbackBoard.ts'
 import { object, checkStoredBoard } from './replayBoard.ts'
 import { collectReplayPrintings } from './replayPrintings.ts'
 import { compactView, restoreView } from './recordedMessages.ts'
@@ -48,17 +48,9 @@ function importedMove(tape: Tape, i: number): PlaybackMove {
 
 type Header = Pick<PlaybackTape, 'version' | 'perspective' | 'branch' | 'deckFormats' | 'cardBacks' | 'cardAnimations' | 'printings'>
 
-export function playbackWriter(header: Header, tooLarge = () => new Error('Replay exceeds 32 MiB.')) {
-  return writer(header, tooLarge, board => utf8.encode(boardJSON(board)).byteLength)
-}
-
-export function archivePlaybackWriter(header: Header, tooLarge: () => Error) {
-  const { project, size } = archiveBoards()
-  return { ...writer(header, tooLarge, size), project }
-}
-
 // Request boards lazily so timing-only revisions cost no projection work.
-function writer({ version, perspective, branch, deckFormats, cardBacks, cardAnimations, printings }: Header, tooLarge: () => Error, size: (board: Board) => number) {
+export function playbackWriter({ version, perspective, branch, deckFormats, cardBacks, cardAnimations, printings }: Header,
+  tooLarge = () => new Error('Replay exceeds 32 MiB.')) {
   const tape: PlaybackTape = { formatVersion: playbackVersion, version, perspective, branch, cardBacks,
     deckFormats, cardAnimations: tableAnimations(cardAnimations), steps: [] }
   const recordPrints = collectReplayPrintings(printings, tape)
@@ -77,7 +69,7 @@ function writer({ version, perspective, branch, deckFormats, cardBacks, cardAnim
         recordedAt: visible.kind === 'private' && !Object.keys(change).length ? undefined : recordedAt }
       bytes += utf8.encode(JSON.stringify(entry)).byteLength + 1
       if (recordPrints) bytes += recordPrints(board)
-      expanded += size(board)
+      expanded += utf8.encode(boardJSON(board)).byteLength
       if (bytes > maxReplayBytes || expanded > maxReplayBytes) throw tooLarge()
       tape.steps.push(entry)
       previous = board

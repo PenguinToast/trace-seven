@@ -495,6 +495,10 @@ fn personal_workshop_releases_onto_dinosaurus_and_helpful_ai_strength_expires() 
 
 #[test]
 fn test_run_returns_only_the_original_install_and_retrieval_keeps_the_new_one() {
+    ruling!(
+        [569],
+        "Test Run returns only the original install, while Retrieval Run recovers a program permanently"
+    );
     for reinstall in [false, true] {
         let mut g = setup();
         let p = discard(&mut g, "magnum_opus");

@@ -1,20 +1,16 @@
 import assert from 'node:assert/strict'
 import { renderDecision } from './audit/decisionPanel.ts'
 import { cards } from '../catalog.ts'
-import { privateBoard } from '../server/model.ts'
 import { splitOffers } from '../ui/table/splitOffers.ts'
-import type { Match } from '../engine.ts'
-import type { Action } from '../types.ts'
-import { add, agenda, fixture, identity, install, live, scored, start, step } from './rulings/corpRulingsHelpers.ts'
+import type { Action, Face, Player, Side, View } from '../types.ts'
 
 type Role = 'ability' | 'primary' | 'plain' | 'warn'
 
 // The engine can also offer cards on the board or in More options. Specify
 // which keys belong in the panel independently of the UI's routing helpers.
-function check(g: Match, name: string, role: (a: Action) => Role | undefined,
+function check(view: View, name: string, role: (a: Action) => Role | undefined,
   { shortcut, select }: { shortcut?: 'approach' | 'keep' | 'plan'; select?: number | string } = {}) {
-  const side = g.actingSeat
-  const view = privateBoard(g.project(side), side)
+  const { side } = view
   const html = renderDecision(view, name, select)
   // React escapes attribute values and buttons don't nest.
   const buttons: Record<string, string>[] = [...html.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)].map(([, tag, body]) => ({
@@ -82,23 +78,67 @@ function check(g: Match, name: string, role: (a: Action) => Role | undefined,
   return buttons
 }
 
-const keep = (g: Match) => { step(g, 'keep'); step(g, 'keep') }
-const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+// Synthetic decisions stop at the public View boundary. Keep distractors
+// such as secondary modes and duplicate copies so a routing error is visible.
+function player(id: string): Player {
+  return { identity: { id, uid: id }, hand: [], scored: [], discard: [], other: [],
+    credits: 5, clicks: 3, deck: 20, points: 0, goal: 7, handSize: 5 }
+}
+function board(side: Side, actions: Action[], fields: Partial<View> = {}): View {
+  return { side, active: side, decision: side, phase: 'choice', turn: 1, log: [], rig: [],
+    corp: player('the_syndicate_profit_over_principle'), runner: player('the_catalyst_convention_breaker'),
+    servers: [{ id: 'rd', label: 'R&D', ice: [], root: [] }], actions, ...fields }
+}
+
+const face = (id: string, uid = id) => ({ id, uid })
+const move = (key: string, kind: string, label: string, fields: Partial<Action> = {}): Action =>
+  ({ key, kind, label, ...fields })
+const choice = (key: string, label: string, fields: Partial<Action> = {}) => move(key, 'choice', label, fields)
+const fire = move('fire', 'continue', 'Resolve remaining subroutines')
+const credit = (amount: number) => ({ key: '{0}₡', args: { 0: amount } })
+const sub = (label: string) => ({ label, fired: false, broken: false })
+const endRun = { ...sub('End the run.'), subEffect: { end: 'run' as const } }
+
+function encounter(ice: Face, rig: Face[], actions: Action[]) {
+  return board('runner', [...actions, fire], {
+    phase: 'encounter-ice', window: 'encounter-ice', pause: { reason: 'board' }, rig,
+    run: { phase: 'encounter-ice', server: 'rd', position: 1, ice: ice.uid },
+    servers: [{ id: 'rd', label: 'R&D', ice: [{ ...ice, rezzed: true }], root: [] }],
+  })
+}
+
+const breakTerms = { effect: { key: 'Break {0}', args: { 0: 1 } }, cost: credit(1) }
+function breaks({ id, uid: card }: ReturnType<typeof face>, eligible: number[], full: number, per = 1) {
+  return [
+    move(card + '-full', 'dynamic-ability', 'Fully break', { id, card, dynamic: 'auto-pump-and-break', creditCost: full }),
+    move(card + '-row', 'ability', 'Break', { id, card, creditCost: 1, fullBreakActivation: true,
+      breakCount: per, secondary: per > 1, terms: { ...breakTerms, effect: { key: 'Break {0}', args: { 0: per } } },
+      breakQuote: { ice: 'ice', eligible, boost: 0, price: 1, per, max: eligible.length } }),
+  ]
+}
+function pump({ id, uid: card }: ReturnType<typeof face>, amount: number, cost: number) {
+  return move(card + '-pump', 'ability', '+' + amount + ' strength', { id, card, dynamic: 'pump',
+    creditCost: cost, secondary: true, terms: { effect: { key: '+{0} strength', args: { 0: amount } }, cost: credit(cost) } })
+}
 
 // One counter enables a break. The next counter exhausts the tool.
 // Neither change should replace the tool with a different command.
 {
-  const g = fixture()
-  g.active = 'runner'
-  live(g, 'palisade', 'rd')
-  const tool = install(g, 'leech')
-  const breaker = install(g, 'rising_tide')
-  tool.counters.virus = 2
-  start(g)
-  g.runner.credits = 1
-  rd(g)
+  const tool = face('leech'), breaker = face('rising_tide')
+  const terms: NonNullable<Action['terms']> = { effect: { key: 'This ice gets −{0} strength this encounter', args: { 0: 1 } },
+    cue: 'weaken', cost: { key: '{n} virus counter', args: { n: 1 } } }
+  const weaken = move('weaken', 'ability', 'Weaken', { id: tool.id, card: tool.uid, terms,
+    pickVerb: 'Weaken', quickAbility: { repeat: true, spend: { type: 'virus', count: 1 } } })
   for (const counters of [2, 1, 0]) {
-    const buttons = check(g, 'Lower ice strength', a => a.kind === 'continue' ? 'warn'
+    const v = encounter({ ...face('palisade', 'ice'), strength: counters, subs: [endRun], iceTypes: ['barrier'] },
+      [{ ...tool, counters: { virus: counters } }, { ...breaker, strength: 1 }],
+      [...(counters ? [weaken] : []), ...(counters < 2 ? breaks(breaker, [0], 1) : []), pump(breaker, 1, 1)])
+    v.runner.credits = 1
+    if (counters === 2) v.unavailable = { [breaker.uid]: [{ kind: 'break', encounterBreak: 'ice',
+      terms: breakTerms, reason: { key: 'Requires strength {0}.', args: { 0: 2 } } }] }
+    if (!counters) v.unavailable = { [tool.uid]: [{ encounterAbility: 'ice', terms,
+      reason: { key: 'Requires {0} on this card.', args: { 0: terms.cost! } } }] }
+    const buttons = check(v, 'Lower ice strength', a => a.kind === 'continue' ? 'warn'
       : a.card === tool.uid || a.dynamic === 'auto-pump-and-break' ? 'ability' : undefined)
     const uses = buttons.filter(b => b.class?.split(' ').includes('abilityUse'))
     assert.equal(uses.length, 2)
@@ -111,40 +151,48 @@ const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a =>
       } else assert.ok(button['data-action'])
     }
     assert.equal(buttons.filter(b => b.class?.includes('subExplain')).length, 1)
-    if (counters) g.apply('runner', uses[1]['data-action'])
+    if (counters) assert.equal(uses[1]['data-action'], weaken.key)
   }
 }
 
 // A card with two legal modes no longer has a direct board tap.
 // Both labelled buttons must still be playable in the panel.
 {
-  const g = fixture()
-  g.active = 'runner'
-  live(g, 'whitespace', 'rd')
-  const cash = install(g, 'coalescence'), tool = install(g, 'hyperbaric')
-  start(g)
-  cash.counters.power = 1
-  g.runner.credits = 0
-  rd(g)
-  const modes = () => check(g, 'Fund two abilities', a => a.kind === 'continue' ? 'warn'
-    : a.card === cash.uid || a.card === tool.uid && (a.dynamic === 'auto-pump-and-break' || a.dynamic === 'pump')
-      ? 'ability' : undefined).filter(b => b.class?.split(' ').includes('abilityUse'))
-  const before = modes()
-  step(g, 'ability', cash)
-  const after = modes()
+  const cash = face('coalescence'), tool = face('hyperbaric')
+  const gain = move('gain', 'ability', 'Gain 2₡', { id: cash.id, card: cash.uid,
+    quickAbility: { repeat: true, spend: { type: 'power', count: 1 } },
+    terms: { effect: { key: 'Gain {0}₡', args: { 0: 2 } }, creditGain: true, cost: { key: '{n} power counter', args: { n: 1 } } } })
+  const charge = move('charge', 'ability', '+1 power', { id: tool.id, card: tool.uid, creditCost: 2, dynamic: 'pump',
+    quickAbility: { repeat: true }, secondary: true, terms: { effect: { key: 'Add 1 power counter' }, cost: credit(2),
+      cue: 'charge', stores: 'power', boardPrice: { credits: 2 } } })
+  const modes = (funded: boolean) => {
+    const v = encounter({ ...face('whitespace', 'ice'), strength: 0, iceTypes: ['code gate'],
+      subs: [sub('The Runner loses 3[credit].'), sub('If the Runner has 6[credit] or less, end the run.')] },
+    [{ ...cash, counters: { power: funded ? 0 : 1 } }, { ...tool, strength: 1, counters: { power: 1 } }],
+    funded ? [charge, ...breaks(tool, [0, 1], 2)] : [gain])
+    v.runner.credits = funded ? 2 : 0
+    const short = (price: number) => ({ key: 'Requires {0}. You have {1} available.', args: { 0: credit(price), 1: credit(0) } })
+    v.unavailable = funded
+      ? { [cash.uid]: [{ encounterAbility: 'ice', terms: gain.terms!, reason: { key: 'Requires 1 power counter.' } }] }
+      : { [tool.uid]: [{ kind: 'pump', encounterAbility: 'ice', terms: charge.terms!, reason: short(2) },
+        { kind: 'break', encounterBreak: 'ice', terms: breakTerms, reason: short(1) }] }
+    return check(v, 'Fund two abilities', a => a.kind === 'continue' ? 'warn'
+      : a.card === cash.uid || a.card === tool.uid && (a.dynamic === 'auto-pump-and-break' || a.dynamic === 'pump')
+        ? 'ability' : undefined).filter(b => b.class?.split(' ').includes('abilityUse'))
+  }
+  const before = modes(false), after = modes(true)
   assert.equal(before.length, 3)
   assert.deepEqual(after.map(b => b['aria-disabled'] === 'true'), before.map(b => !!b['data-action']))
   assert.equal(after.filter(b => b['data-action']).length, 2)
 }
 
 {
-  const g = fixture()
-  start(g)
-  const pulse = agenda(g, 'reboot_psychomagnetic_pulse')
-  step(g, 'credit')
-  step(g, 'score', pulse)
-  const v = privateBoard(g.project('corp'), 'corp')
-  const buttons = check(g, 'Split effects', a => a.splitMask === 3 ? 'primary' : undefined)
+  const pulse = face('reboot_psychomagnetic_pulse')
+  const splitEffects = ['Nothing to trash', '1 core damage', '2 net damage', '−2[click] next turn'].map(key => ({ key }))
+  const source = { focus: pulse, reaction: { source: pulse.id }, splitEffects }
+  const split = (splitMask: number) => choice('split-' + splitMask, 'Split effects', { splitMask })
+  const v = board('corp', [1, 3, 5, 7, 9, 11, 13].map(split), source)
+  const buttons = check(v, 'Split effects', a => a.splitMask === 3 ? 'primary' : undefined)
   assert.equal(buttons.filter(b => b['data-effect'] && !b['data-action']).length, 4)
   assert.ok(buttons.some(b => b['aria-haspopup'] === 'dialog' && !b['data-action'] &&
     b['data-preview'] === cards[pulse.id].art))
@@ -161,13 +209,14 @@ const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a =>
   assert.equal(splitOffers({ ...v, splitEffects: undefined }, v.actions), undefined)
 
   const reversed = menu.choice(4)!
-  g.apply('corp', reversed.action.key, { reverseGroups: true })
-  const runner = privateBoard(g.project('runner'), 'runner')
+  assert.equal(reversed.action.splitMask, 11)
+  assert.equal(reversed.reversed, true)
+  const runner = board('runner', [split(4), split(11)], { ...source, active: 'corp', splitGroupA: 4 })
   const groups = splitOffers(runner, runner.actions.slice().reverse())?.groups
   assert.ok(groups)
   assert.equal(groups.A.splitMask, 4)
   assert.equal(groups.B.splitMask, 11)
-  const answers = check(g, 'Choose effect group', () => 'plain')
+  const answers = check(runner, 'Choose effect group', () => 'plain')
   for (const [group, action] of Object.entries(groups)) {
     const button = answers.find(b => b['data-action'] === action.key)!
     assert.equal(button['data-group'], group)
@@ -181,35 +230,37 @@ const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a =>
 }
 
 {
-  const g = fixture()
-  install(g, 'nico_campaign', 'new')
-  g.apply('corp', 'stop/response/always')
-  keep(g)
+  const rez = move('rez', 'rez', 'Rez Nico Campaign', { id: 'nico_campaign', card: 'nico', creditCost: 2 })
+  const priority = move('pass', 'continue', 'Pass priority')
+  const v = board('corp', [rez, { ...priority, keepTurnPass: true }], { phase: 'start-window', window: 'start-window',
+    stops: { response: 'always' }, servers: [{ id: 'remote1', label: 'Server 1', ice: [], root: [face('nico_campaign', 'nico')] }] })
   const pass = (a: Action) => a.kind === 'continue' ? 'plain' as const : undefined
-  check(g, 'Start turn', pass, { shortcut: 'keep' })
-  step(g, 'continue')
-  check(g, 'Pass priority', pass, { shortcut: 'plan' })
+  check(v, 'Start turn', pass, { shortcut: 'keep' })
+  check({ ...v, actions: [rez, priority], phase: 'response', window: 'response',
+    nextActions: [move('next/credit', 'credit', 'Gain 1 credit'), move('next/draw', 'draw', 'Draw 1 card')] },
+  'Pass priority', pass, { shortcut: 'plan' })
 }
 
 {
-  const g = fixture()
-  g.active = 'runner'
-  start(g)
-  g.corp.credits = g.runner.credits = 20
-  const arissana = identity(g, 'arissana_rocha_nahu_street_artist')
-  add(g, 'rising_tide')
-  install(g, 'cleaver')
-  install(g, 'palisade', 'rd')
-  live(g, 'palisade', 'rd')
-  scored(g, 'project_yagi_uda', 1)
-  add(g, 'diviner')
-  step(g, 'credit')
-  rd(g)
-  check(g, 'Approach outer ice', a => a.kind === 'continue' ? 'plain' : a.card === arissana.uid ? 'ability' : undefined)
-  step(g, 'continue')
-  step(g, 'continue')
+  const arissana = face('arissana_rocha_nahu_street_artist'), breaker = face('cleaver')
+  const inner = face('palisade', 'inner')
+  const outer = { ...face('palisade', 'ice'), rezzed: true, strength: 2, subs: [endRun], iceTypes: ['barrier'] }
+  const use = move('install', 'ability', 'Install a program during the run', { id: arissana.id, card: arissana.uid,
+    terms: { effect: { key: 'Install a program from your grip' }, cost: { key: 'Install cost' }, cue: 'install' } })
+  const boost = pump(breaker, 1, 2)
+  const v = encounter(outer, [{ ...breaker, strength: 3 }], [use, ...breaks(breaker, [0], 1, 2), boost])
+  v.runner.identity = arissana
+  v.runner.identityAbility = { caption: 'Install a program', clickCost: 0 }
+  v.runner.hand = [face('rising_tide')]
+  v.runner.credits = 21
+  v.servers[0].ice.unshift({ uid: inner.uid })
+  const rd = { server: 'rd', position: 2, ice: outer.uid }
+  v.run = { ...rd, phase: 'encounter-ice' }
+  const approach: View = { ...v, phase: 'approach-ice', window: 'approach-ice', run: { ...rd, phase: 'approach-ice' },
+    actions: [use, boost, move('pass', 'continue', 'Pass priority')] }
+  check(approach, 'Approach outer ice', a => a.kind === 'continue' ? 'plain' : a.card === arissana.uid ? 'ability' : undefined)
   for (const select of [undefined, 0]) {
-    const buttons = check(g, 'Encounter outer ice', a => a.kind === 'continue' ? 'warn'
+    const buttons = check(v, 'Encounter outer ice', a => a.kind === 'continue' ? 'warn'
       : (select == null ? a.card === arissana.uid || a.dynamic === 'auto-pump-and-break' : a.breakQuote) ? 'ability' : undefined, { select })
     if (select != null) {
       // A pending selection forbids other abilities. Explain why without
@@ -224,36 +275,44 @@ const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a =>
     assert.equal(row.disabled, undefined)
     assert.match(buttons.find(b => b.class?.includes('breakConfirm'))!.body, /1₡/)
   }
-  step(g, 'dynamic-ability')
-  check(g, 'Approach & pass', a => a.kind === 'continue' ? 'plain' : a.kind === 'jack-out' ? 'warn' : undefined, { shortcut: 'approach' })
-  g.apply('runner', g.project('runner').actions.find(a => a.passOnApproach)!.key, { passOnApproach: true })
-  check(g, 'Rez & pass', a => a.kind === 'ability' ? 'ability' : 'plain', { shortcut: 'approach' })
+  const movement: View = { ...v, phase: 'movement', window: undefined, pause: undefined, movementChoice: { state: 'open' },
+    servers: [{ ...v.servers[0], ice: [{ uid: inner.uid }, { ...outer, subs: [{ ...endRun, broken: true }] }] }],
+    run: { ...rd, phase: 'movement', traversal: { iceAhead: 1, reached: false } },
+    actions: [move('pass', 'continue', 'Approach next ice', { passOnApproach: true }),
+      move('exit', 'jack-out', 'Jack out'), use, { ...boost, secondary: false }] }
+  check(movement, 'Approach & pass', a => a.kind === 'continue' ? 'plain' : a.kind === 'jack-out' ? 'warn' : undefined, { shortcut: 'approach' })
+  const yagi = { ...face('project_yagi_uda'), counters: { agenda: 1 } }
+  const rez = board('corp', [
+    move('rez', 'rez', 'Rez Palisade', { id: inner.id, card: inner.uid, passOnApproach: true, creditCost: 3 }),
+    move('swap', 'ability', 'Swap', { id: yagi.id, card: yagi.uid, pickVerb: 'Swap' }),
+    move('pass', 'continue', 'Leave unrezzed'),
+  ], { active: 'runner', phase: 'approach-ice', window: 'approach-ice', pause: { reason: 'board' },
+    run: { ...rd, position: 1, ice: inner.uid, phase: 'approach-ice' },
+    servers: [{ id: 'rd', label: 'R&D', ice: [inner, outer], root: [] }] })
+  rez.corp.scored = [yagi]
+  rez.corp.hand = [face('diviner')]
+  check(rez, 'Rez & pass', a => a.kind === 'ability' ? 'ability' : 'plain', { shortcut: 'approach' })
 }
 
 {
-  const g = fixture()
-  g.active = 'runner'
-  live(g, 'lionsmane', 'rd')
-  start(g)
-  rd(g)
-  step(g, 'continue')
-  g.apply('runner', g.project('runner').actions.find(a => a.mode === 'pay')!.key)
+  const focus = { ...face('lionsmane'), rezzed: true }
+  const v = board('runner', [choice('exit', 'Yes', { answer: true, pickPurpose: 'jackOut' }),
+    choice('stay', 'No', { answer: false, pickPurpose: 'jackOut' })], { focus, prompt: 'Jack out to avoid 2 net damage?',
+    run: { server: 'rd', position: 1, ice: focus.uid, phase: 'encounter-ice' } })
   // Accepting damage is labelled Continue run. Neither W nor the
   // ordinary pass target may answer this card's question.
-  check(g, 'Lionsmane jack-out choice', a => a.pickPurpose === 'jackOut' ? 'plain' : undefined)
+  check(v, 'Lionsmane jack-out choice', a => a.pickPurpose === 'jackOut' ? 'plain' : undefined)
 }
 
 {
-  const g = fixture()
-  g.active = 'runner'
-  live(g, 'tithe', 'rd')
-  for (let i = 0; i < 3; i++) install(g, 'carmen')
-  start(g)
-  rd(g)
+  const copies = ['one', 'two', 'three'].map(uid => ({ ...face('carmen', uid), strength: 2 }))
+  const v = encounter({ ...face('tithe', 'ice'), strength: 1, iceTypes: ['sentry'],
+    subs: [sub('Do 1 net damage.'), sub('Gain 1[credit].')] }, copies,
+  copies.flatMap(copy => [...breaks(copy, [0, 1], 2), pump(copy, 3, 2)]))
   // A shared verb must leave each copy's price on the actual button.
   for (const select of [undefined, 0]) {
     const full = select === undefined
-    const buttons = check(g, 'Select a Tithe subroutine', a => a.kind === 'continue' ? 'warn'
+    const buttons = check(v, 'Select a Tithe subroutine', a => a.kind === 'continue' ? 'warn'
       : (full ? a.dynamic === 'auto-pump-and-break' : a.breakQuote) ? 'ability' : undefined, { select })
     const rows = buttons.filter(b => 'data-sub' in b)
     assert.deepEqual(rows.map(b => b['aria-pressed']), [String(!full), 'false'])
@@ -267,98 +326,114 @@ const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a =>
   }
 }
 
-{
-  const g = fixture()
-  g.active = 'runner'
-  install(g, 'conduit')
-  install(g, 'carnivore')
-  add(g, 'hedge_fund', 'deck')
-  start(g)
-  rd(g)
-  step(g, 'continue')
-  check(g, 'Trash with Carnivore or leave', a => a.accessSource ? 'ability' : 'plain')
-  g.apply('runner', g.project('runner').actions.find(a => a.access === 'leave')!.key)
-  check(g, 'Conduit confirmation', () => 'ability')
+function accessing(id: string, actions: Action[]) {
+  return board('runner', [choice('leave', 'Leave card', { access: 'leave' }), ...actions], {
+    phase: 'access', prompt: 'Access · ' + cards[id].title, focus: face(id, 'access'),
+    accessing: { id, from: 'rd', index: 1, total: 1 }, run: { server: 'rd', position: 0, phase: 'breach' },
+  })
 }
 
 {
-  const g = fixture()
-  g.active = 'runner'
-  start(g)
-  add(g, 'bellona', 'deck')
-  g.runner.credits = 4
-  rd(g)
-  step(g, 'continue')
-  const buttons = check(g, 'Blocked R&D steal', a => a.access === 'leave' ? 'primary' : undefined)
+  const conduit = face('conduit'), carnivore = face('carnivore')
+  const v = accessing('hedge_fund', [choice('trash', 'Trash this + 2 from grip', {
+    access: 'trash', accessSource: carnivore.id, accessUid: carnivore.uid, pickVerb: 'Trash this + 2 from grip' })])
+  v.rig = [conduit, carnivore]
+  v.runner.hand = [face('cleaver'), face('carmen')]
+  check(v, 'Trash with Carnivore or leave', a => a.accessSource ? 'ability' : 'plain')
+  check(board('runner', [choice('add', 'Yes', { answer: true }), choice('decline', 'No', { answer: false })], {
+    rig: v.rig, focus: conduit, reaction: { source: conduit.id }, run: { server: 'rd', position: 0, phase: 'run-end' },
+    prompt: 'Add a virus counter?' }), 'Conduit confirmation', () => 'ability')
+}
+
+{
+  const v = accessing('bellona', [])
+  v.runner.credits = 4
+  v.unavailable = { access: [{ access: 'steal', terms: { effect: { key: 'Steal' }, cost: credit(5) },
+    reason: { key: 'Can’t steal · need {0}₡ · {1}₡ available.', args: { 0: 5, 1: 4 } } }] }
+  const buttons = check(v, 'Blocked R&D steal', a => a.access === 'leave' ? 'primary' : undefined)
   const steal = buttons.find(b => b['aria-disabled'] === 'true' && b['aria-label']?.startsWith('Steal'))
   assert.ok(steal?.class.includes('unavailableAction') && steal['aria-describedby'] && !steal['data-action'])
 }
 
 {
-  const g = fixture()
-  g.active = 'runner'
-  install(g, 'malandragem')
-  install(g, 'malandragem')
-  live(g, 'palisade', 'rd')
-  start(g)
-  rd(g)
-  check(g, 'Bypass or skip both copies', () => 'ability')
+  const copies = ['one', 'two'].map(uid => ({ ...face('malandragem', uid), counters: { power: 2 } }))
+  const v = board('runner', [choice('bypass', 'Spend 1 power counter', { mode: 'spend', pickPurpose: 'mode' }),
+    choice('skip', 'Skip Malandragem this encounter', { mode: 'skip-encounter', id: 'malandragem' })], {
+    rig: copies, focus: copies[0], prompt: 'Bypass Palisade?', reaction: { source: 'malandragem', pending: ['malandragem'] },
+    run: { server: 'rd', phase: 'encounter-ice', ice: 'ice', position: 1 } })
+  v.servers[0].ice = [{ ...face('palisade', 'ice'), rezzed: true, subs: [endRun] }]
+  check(v, 'Bypass or skip both copies', () => 'ability')
 }
 
 {
-  const g = fixture()
-  g.runner.tags = 1
-  const card = add(g, 'predictive_planogram')
-  start(g)
-  step(g, 'play', card)
-  check(g, 'Both effects', a => a.mode === 'draw-gain' || a.mode === 'gain-draw' ? 'ability' : undefined)
+  const modes = { gain: 'Gain 3₡', draw: 'Draw 3 cards', 'gain-draw': 'Gain 3₡, then draw 3 cards', 'draw-gain': 'Draw 3 cards, then gain 3₡' }
+  const v = board('corp', Object.entries(modes).map(([mode, label]) => choice(mode, label, { mode, pickPurpose: 'mode' })),
+    { focus: { ...face('predictive_planogram'), otherZone: 'resolving' }, prompt: 'Runner tagged. Choose one effect or both.' })
+  v.runner.tags = 1
+  check(v, 'Both effects', a => a.mode === 'draw-gain' || a.mode === 'gain-draw' ? 'ability' : undefined)
+}
+
+function ordering(trigger: string, sources: [string, string, number?][]) {
+  const actions = sources.map(([id, triggerText, triggerIncome], i) =>
+    choice('resolve-' + i, cards[id].title, { id, card: 'card-' + i, pickPurpose: 'order', trigger, triggerText, triggerIncome }))
+  const cardsInOrder = actions.map(a => a.card!)
+  const v = board('corp', actions, { prompt: 'Resolve which ability first?', reaction: {
+    ordering: true, order: { cards: cardsInOrder, previous: false, added: [], changed: [], missing: 0 } } })
+  for (const { id, card } of actions) {
+    const copy = face(id!, card)
+    if (id === 'offworld_office') v.corp.scored.push(copy)
+    else v.servers.push({ id: 'remote' + v.servers.length, label: 'Server ' + v.servers.length,
+      ice: [], root: [{ ...copy, rezzed: true }] })
+  }
+  return v
 }
 
 {
-  const g = fixture()
-  live(g, 'nico_campaign')
-  live(g, 'nico_campaign').counters.credit = 3
-  live(g, 'nico_campaign')
-  live(g, 'clearinghouse').counters.advancement = 1
-  keep(g)
-  check(g, 'Mixed payouts', () => 'ability')
+  const v = ordering('turnStart', [
+    ['nico_campaign', 'Gain 3₡.', 3], ['nico_campaign', '+3₡ · Trash this card · Draw 1 card'],
+    ['nico_campaign', 'Gain 3₡.', 3], ['clearinghouse', 'You may trash this to do 1 meat damage.'],
+  ])
+  check(v, 'Mixed payouts', () => 'ability')
 }
 
 {
-  const g = fixture()
-  live(g, 'vera_ivanovna_shuyskaya')
-  const office = agenda(g, 'offworld_office')
-  start(g)
-  step(g, 'score', office)
-  const buttons = check(g, 'Agenda scored', a => a.trigger === 'score' ? 'ability' : undefined)
+  const v = ordering('score', [['offworld_office', 'Gain 7₡.'], ['vera_ivanovna_shuyskaya', 'You may reveal the grip and trash 1 card.']])
+  const buttons = check(v, 'Agenda scored', a => a.trigger === 'score' ? 'ability' : undefined)
   assert.equal(buttons.filter(b => b['data-action']).length, 2)
 }
 
 {
-  const g = fixture()
-  g.active = 'runner'
-  install(g, 'airbladex_jsrf_ed')
-  live(g, 'prana_condenser')
-  live(g, 'diviner', 'rd')
-  start(g)
-  rd(g)
-  step(g, 'continue')
-  check(g, 'Prevent or take damage', a => a.mode === 0 ? 'plain' : 'ability')
-  g.apply('runner', g.project('runner').actions.find(a => a.mode === 0)!.key)
-  check(g, 'Prevent for a gain or leave damage', a => a.answer ? 'ability' : 'plain')
+  const hit: Partial<View> = { active: 'runner', incomingDamage: { type: 'net', amount: 1, prevented: 0, source: 'diviner' },
+    run: { server: 'rd', phase: 'encounter-ice', position: 1, ice: 'diviner' } }
+  const effect = { key: 'Prevent {0}', args: { 0: 1 } }
+  const runner = board('runner', [choice('none', 'Spend none', { mode: 0, pickPurpose: 'preventDamage' }),
+    choice('prevent', 'Prevent 1', { mode: 1, pickPurpose: 'preventDamage',
+      terms: { effect, cost: { key: '{0} power', args: { 0: 1 } }, prevention: { amount: 1 } } })],
+    { ...hit, focus: { ...face('airbladex_jsrf_ed'), counters: { power: 3 } }, prompt: '1 power per damage.' })
+  check(runner, 'Prevent or take damage', a => a.mode === 0 ? 'plain' : 'ability')
+  const corp = board('corp', [choice('prevent', 'Prevent 1', { answer: true,
+    terms: { effect, prevention: { amount: 1, gain: { key: 'Gain 3₡ and add 1 power counter' } } } }),
+    choice('decline', 'Decline', { answer: false })],
+    { ...hit, focus: { ...face('prana_condenser'), rezzed: true }, prompt: 'Prevent 1 to gain 3₡ and add 1 power counter?' })
+  check(corp, 'Prevent for a gain or leave damage', a => a.answer ? 'ability' : 'plain')
 }
 
 {
-  const g = fixture()
-  install(g, 'urtica_cipher', 'new')
-  const selected = add(g, 'slash_and_burn_agriculture')
-  const other = add(g, selected.id)
-  start(g)
-  const buttons = check(g, 'Expend agenda from HQ',
+  const selected = face('slash_and_burn_agriculture', 'selected'), other = face(selected.id, 'other')
+  const copies = [other, selected]
+  const v = board('corp', copies.flatMap(({ id, uid: card }) => [
+    move('expend-' + card, 'expend', 'Reveal and trash Slash and Burn Agriculture', { card }),
+    move('replace-' + card, 'play', 'Install over Urtica Cipher', { id, card, server: 'remote1', replaces: ['Urtica Cipher'] }),
+    move('new-' + card, 'play', 'Install in new remote', { id, card, server: 'new' }),
+  ]), { phase: 'action', window: 'response' })
+  v.corp.hand = copies
+  v.servers.push({ id: 'remote1', label: 'Server 1', ice: [], root: [face('urtica_cipher')] })
+  const buttons = check(v, 'Expend agenda from HQ',
     a => a.card === selected.uid && a.kind === 'expend' ? 'ability' : undefined, { select: selected.uid })
-  g.apply('corp', buttons.find(b => b['data-kind'] === 'expend')!['data-action'])
-  assert.equal(selected.zone, 'discard')
-  assert.equal(other.zone, 'hand')
+  const key = buttons.find(b => b['data-kind'] === 'expend')!['data-action']
+  assert.equal(key, 'expend-selected')
+  assert.equal(v.actions.find(a => a.key === key)?.card, selected.uid)
+  assert.ok(!buttons.some(b => b['data-action'] === 'expend-other'))
 }
 
 console.log('Checked rendered decision keys, inspection, warnings and pass shortcuts.')

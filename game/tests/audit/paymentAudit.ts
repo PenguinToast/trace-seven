@@ -1,20 +1,11 @@
-import { cardMention } from '../../engine/messages.ts'
 import assert from 'node:assert/strict'
 import { cards, cardReference } from '../../catalog.ts'
 import { trashResourcePayment } from '../../engine/actionTerms.ts'
+import { cardMention, creditMessage } from '../../engine/messages.ts'
 import { paidActionTerms } from '../../ui/table/paidActionLog.ts'
-import { namedCard, type StructuredLog, type Message } from '../../engine/logMessages.ts'
-import { boardEvents, newLogMessages } from '../../logEvents.ts'
-import type { Match } from '../../engine/match.ts'
-import type { Action, ResourceChange, Side, BoardEvent, View } from '../../types.ts'
-
-// Catch a rule that pays and finishes without identifying the result,
-// even if its new wording is unknown to the transcript checks below.
-export function checkPaymentClaims(game: Match) {
-  if (game.winner) return
-  for (const action of game.resources.pendingPaymentResults)
-    assert.ok(game.decisionState().active.includes(action), 'Completed rule left an unclaimed payment')
-}
+import { namedCard, type Message } from '../../engine/logMessages.ts'
+import { logWindow } from '../../logEvents.ts'
+import type { ResourceChange, Side, View } from '../../types.ts'
 
 function parts(message: Message) {
   return message.key === '@join'
@@ -22,35 +13,41 @@ function parts(message: Message) {
     : [message]
 }
 
-// Any action presented as one result and its declared costs must own
-// exactly those events, across decisions, in each viewer's transcript.
-export function checkActionLinks(lines: StructuredLog[], events: BoardEvent[]) {
-  const links = new Map<number, Extract<BoardEvent, { role?: string }>[]>()
-  for (const e of events) if ('role' in e && e.role) {
+// A sample can end mid-payment, or start after the first cost. Check
+// the children against their own visible owner, even across decisions.
+function checkActionLinks(view: View) {
+  const lines = logWindow(view)
+  const offset = view.logCount! - lines.length
+  const results = new Set<number>()
+  const costs = new Map<number, number>()
+  for (const e of view.events ?? []) {
+    if (e.kind !== 'trash' || !e.role) continue
     assert.ok(e.owner && e.owner < e.at, 'Invalid action owner')
-    const moves = links.get(e.owner) ?? []
-    moves.push(e)
-    links.set(e.owner, moves)
-  }
-  for (const [index, line] of lines.entries()) {
+    if (e.owner <= offset) continue
+    const line = lines[e.owner - offset - 1]
     const plan = paidActionTerms(line)
-    if (!plan) continue
-    const moves = links.get(index + 1) ?? []
-    links.delete(index + 1)
-    const result = moves.at(-1)
-    const costs = moves.slice(0, -1)
-    assert.ok(moves.length === plan.count + 1 && result?.role === 'result' &&
-      costs.every(e => e.role === 'cost'), 'Missing or duplicate action link on ' + line.raw)
-    assert.ok(costs.every(e => e.side === plan.side && e.zone === plan.costZone), 'Wrong cost on ' + line.raw)
-    assert.ok(result.side === plan.targetSide && result.id && cardMention(plan.target, cards[result.id]),
-      'Wrong result on ' + line.raw)
+    assert.ok(plan, 'Unclaimed trash on ' + line.raw)
+    assert.ok(!results.has(e.owner), 'Another trash after the action result')
+    const count = costs.get(e.owner) ?? 0
+    if (e.role === 'cost') {
+      assert.ok(e.side === plan.side && e.zone === plan.costZone && count < plan.count, 'Wrong cost on ' + line.raw)
+      costs.set(e.owner, count + 1)
+    } else {
+      assert.ok(e.side === plan.targetSide && e.id && cardMention(plan.target, cards[e.id]), 'Wrong result on ' + line.raw)
+      if (view.events![0].at <= e.owner) assert.equal(count, plan.count, 'Missing cost on ' + line.raw)
+      results.add(e.owner)
+    }
   }
-  assert.equal(links.size, 0, 'Unclaimed action links')
 }
 
 function price(message?: Message) {
-  const credits = message?.args?.credits
-  if (typeof credits === 'object' && typeof credits.args?.n === 'number') return credits.args.n
+  // A bypass appends the cost directly. A payment embeds the same
+  // credit message in its credits argument.
+  const nested = message?.args?.credits
+  const credits = typeof nested === 'object' ? nested : message
+  const n = credits?.args?.n
+  if (typeof n === 'number' && (credits?.key === creditMessage(n).key || credits?.key === creditMessage(n, 'stealth').key))
+    return n
 }
 
 function bankName(d: ResourceChange) {
@@ -64,17 +61,21 @@ function account(d: ResourceChange) {
     : { key: '{n} from {card}', args: { n: -d.amount, card: bankName(d) } }
 }
 
-// Walk the viewer's actual announcements independently of projected rows.
-// A deferred cost can precede its result by several decisions. Only the
-// atomic payment and bank announcements always carry the debit in this step.
-export function checkPayments(previous: View, view: View, selected?: Action) {
+// A single native frame carries a rolling transcript but deltas only
+// for its own decision. Inspect the declared owners, never replay old
+// payment captions as if those activations had been charged again.
+export function checkPayments(view: View) {
+  checkActionLinks(view)
   const paid = view.resources?.filter(d => d.reason === 'paid') ?? []
-  const events = boardEvents(previous, view)
+  const lines = logWindow(view)
+  const offset = view.logCount! - lines.length
+  const events = view.events ?? []
   const claimed = new Set<ResourceChange>()
   const withdrawals = new Set<ResourceChange>()
   let last = 0
-  for (const [index, line] of newLogMessages(previous, view).entries()) {
-    const at = previous.logCount! + index + 1
+  for (const [index, line] of lines.entries()) {
+    const at = offset + index + 1
+    if (!paid.some(d => d.owner === at || d.fundingAt === at)) continue
     const clauses = parts(line.message)
     const [head] = clauses
     const event = events.find(e => !e.offset && e.at === at)
@@ -110,36 +111,22 @@ export function checkPayments(previous: View, view: View, selected?: Action) {
       withdrawals.add(d)
       if (d.owner === at) claimed.add(d)
     } else if (event?.kind === 'play' || event?.kind === 'install') {
-      // An effect can install another card at a discount. Its ordinary
-      // menu price is irrelevant unless that was the selected action.
-      const uid = event.kind === 'play' ? event.uid : event.handUid
-      const cost = uid && selected?.card === uid && selected.kind === 'play' ? selected.creditCost : undefined
-      check(event.side, typeof cost === 'number' ? cost : undefined, event.id)
+      check(event.side, undefined, event.id)
     } else if (event?.kind === 'psi' || event?.kind === 'trace') {
-      // Psi charges both players when bids are revealed. A trace charges
-      // the Corp before asking the Runner. A reaction can pause either.
-      for (const side of ['corp', 'runner'] as const) {
-        const bidding = event.kind === 'psi' ? previous.psiBid?.uid === event.uid
-          : previous.traceBid?.uid === event.uid && (side === 'runner' || previous.traceBid.corp === undefined)
-        if (bidding || debits.some(d => d.side === side)) check(side, event[side])
-      }
+      for (const side of ['corp', 'runner'] as const)
+        if (debits.some(d => d.side === side)) check(side, event[side])
     } else if (event?.kind === 'run' && (event.break || event.bypass)) {
       const cost = clauses.map(price).find(n => n !== undefined)
-      // A selected activation resolving here must own its cost. Answering
-      // a later subroutine choice can finish a break that was already paid.
-      const activated = event.break && selected?.card === event.break.source.uid &&
-        (selected.breakCount || selected.breakQuote || selected.dynamic === 'auto-pump-and-break')
-      if (debits.length || activated)
-        check('runner', cost ?? 0, event.break?.source.id)
+      check('runner', cost ?? 0, event.break?.source.id)
       checkOrder()
     } else if (debits.length && event?.kind === 'prevent' && event.effectMessage && price(event.effectMessage) !== undefined) {
       check(event.side, price(event.effectMessage), event.id)
-    } else if (head.key === 'Corp rezzes {card} for {credits}' && (debits.length || selected?.kind === 'rez')) {
+    } else if (head.key === 'Corp rezzes {card} for {credits}') {
       check('corp', price(head))
       for (const d of debits) assert.deepEqual(head.args?.card, d.sourceMessage)
-    } else if (head.key.startsWith('Corp advances ') && (debits.length || selected?.kind === 'advance')) {
+    } else if (head.key.startsWith('Corp advances ')) {
       check('corp', 1)
-    } else if (head.key === 'Runner removes {tags}' && (debits.length || selected?.kind === 'remove-tag')) {
+    } else if (head.key === 'Runner removes {tags}') {
       check('runner', price(clauses[1]) ?? 0)
     } else if (/^(Runner|Corp) (pays|spends) (?:\{\w+\} and )?\{credits\}/.test(head.key)) {
       // Some outcomes include a price after a payment trigger has
@@ -161,7 +148,7 @@ export function checkPayments(previous: View, view: View, selected?: Action) {
   }
   for (const d of paid) {
     assert.ok(d.amount < 0 && (d.kind === 'credits' || d.kind === 'runCredits' || d.kind === 'storedCredits'))
-    if (d.fundingAt !== undefined) assert.ok(withdrawals.has(d), 'Bank debit without withdrawal')
-    assert.ok(d.owner === 'payment' || claimed.has(d), 'Payment on unrelated line ' + d.owner + ' for ' + d.source)
+    if (d.fundingAt !== undefined && d.fundingAt > offset) assert.ok(withdrawals.has(d), 'Bank debit without withdrawal')
+    assert.ok(d.owner === 'payment' || (typeof d.owner === 'number' && d.owner <= offset) || claimed.has(d), 'Payment on unrelated line ' + d.owner + ' for ' + d.source)
   }
 }

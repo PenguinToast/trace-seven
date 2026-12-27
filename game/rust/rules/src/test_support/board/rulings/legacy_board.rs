@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn iain_collects_with_negative_runner_points_and_zero_corp_points() {
+    ruling!([9], "Negative points qualify Iain even at zero Corp points");
     let mut b = board(Runner);
     roots::archived(&mut b, "shi_kyu");
     b.run("archives");
@@ -19,6 +20,10 @@ fn iain_collects_with_negative_runner_points_and_zero_corp_points() {
 
 #[test]
 fn trashing_crisium_during_breach_does_not_retroactively_enable_shutdown() {
+    ruling!(
+        [17, 575, 576],
+        "Trashing Crisium during a normal breach does not enable Emergency Shutdown"
+    );
     let mut b = board(Runner);
     live(&mut b, "ice_wall", "rd");
     let grid = live(&mut b, "crisium_grid", "hq");
@@ -37,6 +42,7 @@ fn trashing_crisium_during_breach_does_not_retroactively_enable_shutdown() {
 
 #[test]
 fn crisium_suppresses_jailbreak_bonus_but_not_the_regular_breach() {
+    ruling!([495], "Crisium stops the Jailbreak access bonus");
     let mut b = board(Runner);
     let grid = live(&mut b, "crisium_grid", "rd");
     let prize = top(&mut b, "hostile_takeover");
@@ -54,6 +60,10 @@ fn crisium_suppresses_jailbreak_bonus_but_not_the_regular_breach() {
 
 #[test]
 fn sneakdoor_checks_crisium_before_and_after_redirection() {
+    ruling!(
+        [578, 579],
+        "Sneakdoor checks Crisium both before redirection and at the destination"
+    );
     for site in ["hq", "archives"] {
         let mut b = board(Runner);
         let hq = hand(&mut b, "hostile_takeover");
@@ -77,6 +87,7 @@ fn sneakdoor_checks_crisium_before_and_after_redirection() {
 
 #[test]
 fn dzmz_increases_the_memory_base_set_by_ekomind() {
+    ruling!([20], "DZMZ adds memory to the value set by Ekomind");
     let mut b = board(Runner);
     install(&mut b, "ekomind", "");
     install(&mut b, "dzmz_optimizer", "");
@@ -86,6 +97,10 @@ fn dzmz_increases_the_memory_base_set_by_ekomind() {
 
 #[test]
 fn glenn_requires_a_click_to_host_and_forfeiting_drops_the_cargo() {
+    ruling!(
+        [22],
+        "Glenn Station hosts only for a click and drops its cargo on forfeit"
+    );
     let mut b = board(Corp);
     let cargo = hand(&mut b, "hedge_fund");
     let station = score(&mut b, "glenn_station");
@@ -102,6 +117,10 @@ fn glenn_requires_a_click_to_host_and_forfeiting_drops_the_cargo() {
 
 #[test]
 fn twins_reencounters_archer_before_jack_out_and_consumes_the_copy() {
+    ruling!(
+        [26],
+        "The Twins force Archer before any opportunity to jack out"
+    );
     let mut b = board(Runner);
     live(&mut b, "the_twins", "rd");
     scored(&mut b, Corp, "hostile_takeover");
@@ -125,6 +144,7 @@ fn twins_reencounters_archer_before_jack_out_and_consumes_the_copy() {
 
 #[test]
 fn edward_kim_consumes_his_first_operation_in_archives() {
+    ruling!([27], "Edward Kim uses his first operation in Archives");
     let mut b = board(Runner);
     identity(&mut b, "edward_kim_humanitys_hammer");
     roots::archived(&mut b, "hedge_fund");
@@ -138,6 +158,10 @@ fn edward_kim_consumes_his_first_operation_in_archives() {
 
 #[test]
 fn exchanged_agenda_keeps_counters_and_hosted_cards_without_activating() {
+    ruling!(
+        [32],
+        "Turntable leaves counters and hosted cards on an inactive exchanged agenda"
+    );
     let mut b = board(Runner);
     install(&mut b, "turntable", "");
     let spire = scored(&mut b, Corp, "the_basalt_spire");
@@ -160,6 +184,10 @@ fn exchanged_agenda_keeps_counters_and_hosted_cards_without_activating() {
 
 #[test]
 fn slums_removes_instead_of_trashing_and_maw_still_trashes_hq() {
+    ruling!(
+        [36],
+        "Salsette Slums removes the access, leaving Maw eligible"
+    );
     let mut b = board(Runner);
     install(&mut b, "salsette_slums", "");
     install(&mut b, "maw", "");
@@ -175,6 +203,7 @@ fn slums_removes_instead_of_trashing_and_maw_still_trashes_hq() {
 
 #[test]
 fn bifrost_and_news_cycle_each_repeat_next_wave_damage() {
+    ruling!([38], "Both Bifrost and 24/7 repeat NEXT Wave damage");
     let mut b = board(Corp);
     let wave = scored(&mut b, Corp, "next_wave_2");
     live(&mut b, "next_bronze", "rd");
@@ -196,6 +225,7 @@ fn bifrost_and_news_cycle_each_repeat_next_wave_damage() {
 
 #[test]
 fn preventing_the_expose_still_allows_gpi_to_jack_out() {
+    ruling!([56], "Preventing the expose still allows the GPI jack out");
     let mut b = board(Runner);
     let tap = install(&mut b, "gpi_net_tap", "");
     let ice = install(&mut b, "ice_wall", "rd");
@@ -220,6 +250,10 @@ fn preventing_the_expose_still_allows_gpi_to_jack_out() {
 
 #[test]
 fn mirror_restores_only_spent_credits_within_the_current_capacity() {
+    ruling!(
+        [58, 978],
+        "Mirror respects both actual spending and the current capacity of Pheromones"
+    );
     let mut b = board(Runner);
     let whizzard = identity(&mut b, "whizzard_master_gamer");
     let temple = live(&mut b, "mumba_temple", "new");
@@ -252,6 +286,7 @@ fn mirror_restores_only_spent_credits_within_the_current_capacity() {
 
 #[test]
 fn georgia_may_only_relocate_to_an_existing_server() {
+    ruling!([62], "Georgia moves only to existing servers");
     let mut b = opening();
     b.game.active = Corp;
     b.game.side = Corp;
@@ -272,6 +307,10 @@ fn georgia_may_only_relocate_to_an_existing_server() {
 
 #[test]
 fn obelus_counts_repeated_hq_and_other_server_accesses_during_one_run() {
+    ruling!(
+        [89],
+        "Obelus counts repeated accesses and accesses outside the attacked server"
+    );
     let mut b = board(Runner);
     hand(&mut b, "hedge_fund");
     discard(&mut b, "hedge_fund");
@@ -304,6 +343,10 @@ fn obelus_counts_repeated_hq_and_other_server_accesses_during_one_run() {
 
 #[test]
 fn kusanagi_may_spend_on_unrezzed_ice_without_granting_a_row() {
+    ruling!(
+        [96],
+        "Kusanagi can spend on unrezzed ice even without a rezzed alternative"
+    );
     let mut b = board(Runner);
     let project = scored(&mut b, Corp, "project_kusanagi");
     edit(&mut b, project).agenda = 1;
@@ -323,6 +366,10 @@ fn kusanagi_may_spend_on_unrezzed_ice_without_granting_a_row() {
 
 #[test]
 fn the_gauntlet_counts_derezzed_broken_ice_still_protecting_hq() {
+    ruling!(
+        [103],
+        "Gauntlet counts derezzed broken ice still protecting HQ"
+    );
     let mut b = board(Runner);
     let wall = live(&mut b, "ice_wall", "hq");
     install(&mut b, "the_gauntlet", "");
@@ -343,6 +390,10 @@ fn the_gauntlet_counts_derezzed_broken_ice_still_protecting_hq() {
 
 #[test]
 fn sifr_preserves_negative_and_immutable_strength_and_cannot_undercut_wraparound() {
+    ruling!(
+        [114],
+        "Şifr never raises strength or lowers Lotus Field. Losing Wraparound’s bonus leaves zero"
+    );
     for print in ["lotus_field", "architect", "wraparound"] {
         let mut b = board(Runner);
         let source = install(&mut b, "sifr", "");
@@ -372,6 +423,10 @@ fn sifr_preserves_negative_and_immutable_strength_and_cannot_undercut_wraparound
 
 #[test]
 fn sandburg_reapplies_after_sifr_sets_bulwark_strength() {
+    ruling!(
+        [971],
+        "Sandburg modifies Bulwark after Şifr sets its strength"
+    );
     let mut b = board(Runner);
     install(&mut b, "faust", "");
     install(&mut b, "sifr", "");

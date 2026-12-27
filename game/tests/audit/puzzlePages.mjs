@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { puzzleChoice } from '../../puzzles/moves.ts'
+import { boardMove } from '../../liveMove.ts'
+import { puzzleChoice } from '../../puzzles/choices.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { sample } from '../../puzzles/starters.ts'
-import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { puzzlePageSize as size } from '../../ui/puzzleLibrary.ts'
 import { session } from '../server/testServer.ts'
 import { responsive } from './responsive.mjs'
@@ -145,8 +145,8 @@ async function follow(player, game, moves) {
       await new Promise(resolve => setTimeout(resolve, 50))
       snap = await game.watch(player)
     }
-    const { action } = puzzleChoice(snap.view, step, 'Solver')
-    await player.send('move', { ...game.stamp(snap), key: action.key })
+    const { action, plan } = puzzleChoice(snap.view, step, 'Solver')
+    await player.send('move', { ...game.stamp(snap), ...boardMove(snap.view, action.key, plan) })
   }
 }
 
@@ -311,7 +311,6 @@ responsive('Optional puzzle hints', async ({ server, open, press, touch, viewpor
     puzzle.hints = ['', hint]
     puzzle.insight = ''
     if (!hint) puzzle.intel = ['Only one click left.']
-    const score = puzzleAuthorPlay({ mode: 'record', puzzle }).view.actions.find(a => a.kind === 'score')
     puzzle.moves = [{ actor: 'corp', kind: 'score', card: { id: puzzle.art } }]
     const { id, revision } = await author.send('savePuzzleDraft', { puzzle })
     const { publication } = await author.send('publishPuzzle', { draft: id, revision, visibility: 'link' })
@@ -335,7 +334,8 @@ responsive('Optional puzzle hints', async ({ server, open, press, touch, viewpor
     assert.equal(await notes.getByRole('button', { name: /Show hint/ }).count(), 0)
     await fits(page)
     await watch()
-    const offer = page.locator('[data-action="' + score.key + '"]:visible').first()
+    // The editor and the solver have distinct signed capabilities.
+    const offer = page.locator('[data-kind="score"][data-action]:visible').first()
     if (!(await offer.isVisible())) await press(page.locator('[data-site=remote1] .roots .face:visible').first())
     await press(offer)
     await desk.getByText('Puzzle solved').waitFor()

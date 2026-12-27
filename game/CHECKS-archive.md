@@ -1,5 +1,7 @@
 # Earlier test reports
 
+These reports preserve the commands and links used at the time. The [last checkout with the TypeScript engine](https://github.com/PenguinToast/trace-seven/tree/fc21b43f7dd4515520576bd8429675fe9530f58b/game) includes the retired engine and its test suites.
+
 [Current commands and responsive matrix](CHECKS.md) · [Later reports through build 268](CHECKS-268.md)
 
 These reports preserve the original measurements and limitations. They include retired features, older card pools, smaller viewport matrices and commands for earlier versions. Use the current guide when changing the game. Follow the dates and conditions of each experiment when comparing results.

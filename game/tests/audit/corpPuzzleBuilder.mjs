@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict'
-import { sample } from '../../puzzles/starters.ts'
-import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { responsive } from './responsive.mjs'
 
 responsive('Corp author', async ({ server, open, press, viewport, feature, touch, t }) => {
@@ -88,8 +86,9 @@ responsive('Corp author', async ({ server, open, press, viewport, feature, touch
   await press(page.getByRole('checkbox', { name: 'Stop at all windows' }))
   await page.locator('.timingGroup select:disabled').first().waitFor()
   await press(btn('Return to table'))
-  const puzzle = sample('corp', s => s)
-  let game = puzzleAuthorPlay({ puzzle, mode: 'record', action: { key: 'windows' } })
+  const { puzzle } = await peer.send('puzzleDraft', { draft: page.url().split('/').at(-1) })
+  const play = (moves, key) => peer.send('puzzleAuthorPlay', { puzzle, mode: 'record', moves, action: { key } })
+  let game = await play([], 'windows')
   for (const kind of ['continue', 'advance', 'score']) {
     await page.locator('.table[data-revision="' + game.validCount + '"]').waitFor()
     // BoardCard suppresses rapid repeat taps to prevent accidental scoring.
@@ -99,7 +98,8 @@ responsive('Corp author', async ({ server, open, press, viewport, feature, touch
     const offer = visible('[data-action="' + key + '"]')
     if (!(await offer.isVisible())) await press(visible('[data-site=remote1] .roots .face'))
     await press(offer)
-    game = puzzleAuthorPlay({ puzzle, mode: 'record', moves: game.moves, action: { key } })
+    game = await play(game.moves, key)
+    assert.ifError(game.error)
   }
   // Share directly from the win with all three text fields empty.
   await press(btn('Publish puzzle'))

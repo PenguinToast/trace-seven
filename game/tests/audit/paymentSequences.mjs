@@ -1,6 +1,6 @@
 // From game/ after building, using the same Chromium setup as browser.mjs.
 import assert from 'node:assert/strict'
-import { add, fixture, put, rez } from '../rulings/rigCases.ts'
+import { credit, hidden, payment, raid, start } from './nativeTable.mjs'
 import { browser, runTable } from './runTable.mjs'
 
 const pass = a => a.kind === 'continue'
@@ -13,25 +13,12 @@ async function assign(seat, i, amount) {
 }
 const pay = seat => seat.click('.fundingFooter .primary')
 
-async function start(g, width, flow) {
-  g.program = (function* () {
-    yield* flow
-    yield* g.actionPhase(g.active, g[g.active])
-  })()
-  g.next()
-  return runTable(g, width)
-}
-
 // Unity's shortcut pays for two individual breaks. Bad publicity
 // covers the first, Overclock covers the second and the pool stays put.
 async function overclock(width) {
-  const g = fixture()
-  const event = add(g, 'overclock')
-  put(g, 'unity')
-  rez(g, 'whitespace', 'rd')
-  g.corp.badPub = 1
-  g.program = g.actionPhase(g.active, g.runner)
-  g.next()
+  const g = start({
+    rig: ['unity'], runner: { hand: ['overclock'] }, servers: [{ id: 'rd', ice: ['whitespace'] }],
+  }, { badPub: 1 })
   const t = await runTable(g, width)
   const { runner, corp } = t
   try {
@@ -39,7 +26,7 @@ async function overclock(width) {
     await runner.pick(a => a.mode === 'rd')
     await runner.pick(a => a.dynamic === 'auto-pump-and-break')
     assert.equal(g.runner.credits, 29)
-    assert.equal(event.counters.credit, 4)
+    assert.equal(g.run.credits, 4)
     for (const s of [runner, corp]) {
       const log = await s.openLog()
       const action = log.locator('.eventLine').filter({ has: s.p.getByRole('button', { name: /Unity fully breaks Whitespace/i }) })
@@ -65,7 +52,7 @@ async function overclock(width) {
       await log.waitFor({ state: 'hidden' })
     }
     await runner.pick(a => a.kind === 'jack-out')
-    assert.equal(event.zone, 'discard')
+    assert(g.runner.discard.some(f => f.id === 'overclock'))
     const details = (await runner.receipts()).join('\n')
     assert.match(details, /4₡ expired/)
     assert.match(details, /Run 1₡ \+ Overclock 1₡/)
@@ -75,11 +62,10 @@ async function overclock(width) {
 // The full price and the subsequent reward are separate transactions.
 // Both seats should see them before opening the strength and break details.
 async function breakReward(width) {
-  const g = fixture()
-  put(g, 'bukhgalter')
-  rez(g, 'karuna', 'rd')
-  g.corp.badPub = 1
-  const t = await start(g, width, g.makeRun('rd'))
+  const g = raid('rd', {
+    rig: ['bukhgalter'], servers: [{ id: 'rd', ice: ['karuna'] }],
+  }, { badPub: 1 })
+  const t = await runTable(g, width)
   try {
     await t.runner.pick(a => a.dynamic === 'auto-pump-and-break')
     assert.equal(g.runner.credits, 29)
@@ -104,12 +90,10 @@ async function breakReward(width) {
 // A hidden R&D trash split across five sources. Duplicates keep their
 // names while the player assigns credits. No early debit or disclosure.
 async function trash(width) {
-  const g = fixture()
-  g.manualFunding.runner = true
-  g.corp.badPub = 1
-  const top = add(g, 'superdeep_borehole', 'deck')
-  const tools = [put(g, 'azimat'), put(g, 'cezve'), put(g, 'cezve')]
-  const t = await start(g, width, g.makeRun('rd'))
+  const g = raid('rd', {
+    rig: ['azimat', 'cezve', 'cezve'].map(id => credit(id, 2)), corp: { deck: ['superdeep_borehole'] },
+  }, { badPub: 1, timing: payment('runner') })
+  const t = await runTable(g, width)
   const { runner, corp } = t
   try {
     await runner.pick(pass)
@@ -117,16 +101,16 @@ async function trash(width) {
     for (const [i, n] of [1, 2, 1, 1].entries()) {
       assert.match(await panel(runner), /Trash · Superdeep Borehole/i)
       assert.equal(runner.view().funding.cost, 6)
-      assert(!JSON.stringify(runner.view().funding).includes(top.uid))
+      assert(!JSON.stringify(runner.view().funding.sources).includes('superdeep_borehole'))
       assert(!corp.view().funding)
-      assert.doesNotMatch(JSON.stringify(corp.view()), /superdeep.borehole/i)
-      assert.deepEqual(tools.map(p => p.counters.credit), [2, 2, 2])
+      assert.doesNotMatch(JSON.stringify({ ...corp.view(), decklist: undefined }), /superdeep.borehole/i)
+      assert.deepEqual(g.rig.map(p => p.counters.credit ?? 0), [2, 2, 2])
       assert.equal(g.run.credits, 1)
       if (i >= 2) {
         const row = sources(runner).nth(i)
         assert((await row.innerText()).includes('Cezve #' + (i - 1)))
         await assign(runner, i, 0)
-        const card = runner.p.locator('.rig [data-paying][data-uid="' + tools[i - 1].uid + '"]')
+        const card = runner.p.locator('.rig [data-paying][data-uid="' + g.rig[i - 1].uid + '"]')
         await runner.press(card)
         assert.equal(await row.locator('input').inputValue(), '1')
         assert.equal(await row.getAttribute('data-focused'), 'true')
@@ -136,20 +120,19 @@ async function trash(width) {
     assert.equal(await sources(runner).last().locator('input').inputValue(), '1')
     await pay(runner)
     assert.equal(g.runner.credits, 29)
-    assert.deepEqual(tools.map(p => p.counters.credit), [0, 1, 1])
-    assert.equal(top.zone, 'discard')
+    assert.deepEqual(g.rig.map(p => p.counters.credit ?? 0), [0, 1, 1])
+    assert(g.corp.discard.some(f => f.id === 'superdeep_borehole'))
     assert.equal(g.run, undefined)
   } finally { await t.close() }
 }
 
 async function grid(width) {
-  const g = fixture()
-  g.manualFunding.corp = true
-  g.corp.credits = 2
-  const local = rez(g, 'mahkota_langit_grid')
-  const distant = rez(g, 'mahkota_langit_grid', 'rd')
-  const ice = put(g, 'palisade', 'hq')
-  const t = await start(g, width, g.makeRun('hq'))
+  const grid = { ...credit('mahkota_langit_grid', 2), rezzed: true }
+  const g = raid('hq', {
+    corp: { credits: 2 }, servers: [{ id: 'hq', ice: [hidden('palisade')], root: [grid] }, { id: 'rd', root: [grid] }],
+  }, { timing: payment('corp') })
+  const ice = g.server('hq').ice[0], distant = g.server('rd').root[0]
+  const t = await runTable(g, width)
   const { runner, corp } = t
   try {
     if (t.acting() === runner) await runner.pick(pass)
@@ -171,21 +154,20 @@ async function grid(width) {
     await assign(corp, 1, 1)
     await pay(corp)
     assert.equal(g.corp.credits, 1)
-    assert.equal(local.counters.credit, 0)
-    assert.equal(distant.counters.credit, 2)
-    assert(ice.rezzed)
+    assert.equal(g.server('hq').root[0].counters.credit ?? 0, 0)
+    assert.equal(g.server('rd').root[0].counters.credit, 2)
+    assert(g.server('hq').ice[0].rezzed)
     await runner.pick(pass)
     assert.equal(g.run, undefined)
   } finally { await t.close() }
 }
 
 async function aircheck(width) {
-  const g = fixture()
-  g.manualFunding.runner = true
-  const top = add(g, 'superdeep_borehole', 'deck')
-  const kit = put(g, 'penumbral_toolkit')
-  const event = add(g, 'aircheck')
-  const t = await start(g, width, g.play(event))
+  const g = start({
+    rig: [credit('penumbral_toolkit', 4)], corp: { deck: ['superdeep_borehole'] }, runner: { hand: ['aircheck'] },
+  }, { timing: payment('runner') })
+  g.pick(a => a.kind === 'play')
+  const t = await runTable(g, width)
   const { runner } = t
   try {
     await runner.pick(a => a.mode === 'rd')
@@ -197,22 +179,18 @@ async function aircheck(width) {
     assert.match(await panel(runner), /Penumbral Toolkit.*Trashes this card/is)
     await pay(runner)
     assert.equal(g.runner.credits, before)
-    assert.equal(top.zone, 'discard')
-    assert.equal(kit.zone, 'discard')
+    assert(g.corp.discard.some(f => f.id === 'superdeep_borehole'))
+    assert(g.runner.discard.some(f => f.id === 'penumbral_toolkit'))
   } finally { await t.close() }
 }
 
 async function stealth(width) {
-  const g = fixture()
-  g.corp.badPub = 1
-  g.manualFunding.runner = true
-  rez(g, 'karuna')
-  const taka = put(g, 'trickster_taka')
-  taka.counters.credit = 2
-  const mantle = put(g, 'mantle')
-  put(g, 'afterimage')
-  const cezve = put(g, 'cezve')
-  const t = await start(g, width, g.makeRun('hq'))
+  const g = raid('hq', {
+    rig: [credit('trickster_taka', 2), credit('mantle', 1), 'afterimage', credit('cezve', 2)],
+    servers: [{ id: 'hq', ice: ['karuna'] }],
+  }, { timing: payment('runner'), badPub: 1 })
+  const [taka, mantle] = g.rig
+  const t = await runTable(g, width)
   const { runner } = t
   try {
     if (runner.view().window === 'approach-ice') await runner.pick(pass)
@@ -221,9 +199,7 @@ async function stealth(width) {
     assert.deepEqual(runner.view().funding.sources.map(s => s.uid), [taka.uid, mantle.uid])
     await assign(runner, 0, 1)
     await pay(runner)
-    assert.equal(taka.counters.credit, 1)
-    assert.equal(mantle.counters.credit, 0)
-    assert.equal(cezve.counters.credit, 2)
+    assert.deepEqual([0, 1, 3].map(i => g.rig[i].counters.credit ?? 0), [1, 0, 2])
     assert.equal(g.run.credits, 1)
     assert.equal(g.runner.credits, 30)
     // On phones Jack out can replace Pay under the finger. Movement

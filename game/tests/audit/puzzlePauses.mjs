@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { sample } from '../../puzzles/starters.ts'
-import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
-import { puzzleOptions } from '../../puzzles/moves.ts'
+import { puzzleOptions } from '../../puzzles/choices.ts'
 import { responsive } from './responsive.mjs'
 
 const button = (root, name) => root.getByRole('button', { name, exact: true })
@@ -78,12 +77,14 @@ responsive('Record puzzle pauses', async ({ server, open, press, touch, viewport
 
   // Manual timing opened a paid window before the click. Always adds one at run initiation.
   const saved = await author.send('puzzleDraft', { draft: id })
-  let state = puzzleAuthorPlay({ mode: 'record', puzzle: saved.puzzle })
+  const record = (moves, action) => author.send('puzzleAuthorPlay', { mode: 'record', puzzle: saved.puzzle, moves, action })
+  let state = await record()
   for (const kind of ['pass', 'run', 'pass', 'break', 'approach', 'steal']) {
     const { action } = puzzleOptions(state.view).find(({ move }) =>
       move.kind === kind && (kind !== 'run' || move.server === 'remote1'))
     await press(page.locator('[data-action="' + action.key + '"]:visible').first())
-    state = puzzleAuthorPlay({ mode: 'record', puzzle, moves: state.moves, action: { key: action.key } })
+    state = await record(state.moves, { key: action.key })
+    assert.ifError(state.error)
     if (kind === 'run') assert.equal(state.view.phase, 'initiation')
   }
   assert(state.verified)

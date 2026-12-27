@@ -8,7 +8,7 @@ from time import perf_counter
 import numpy as np
 import torch
 
-from collect import sim_command
+from collect import require_script, sim_command
 from model import COMPACT_PROFILES, CORP_PROFILE, HISTORY_PROFILE, TEXT_PROFILE, Policy, batch_rows
 from wire import words
 from workers import WorkerPool, rollout
@@ -365,6 +365,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
             or any(net.spec.get('profile') for net in networks.values())):
         raise ValueError('Registration prefix transport requires the full v2 simulator and policies')
     if unwrap(simulator) is unwrap(rollout):
+        require_script(command[-1])
         # Controls in the same evaluation process have no candidate. Omit
         # that pilot's settings so their inputs never depend on its profile.
         profiles = pilot_profiles(config, jobs, networks)

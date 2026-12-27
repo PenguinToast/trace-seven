@@ -13,8 +13,33 @@ import { sabotagedHQ, zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { rdLosses } from '../../ui/table/cardLoss.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { eventNumber } from '../../engine/eventWindow.ts'
-import { sabotage } from '../../engine/cards/shared/events.ts'
-import { add, agenda, exercise, fixture, identity, install, live, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+import type { BoardEvent, Player, Side, View } from '../../types.ts'
+
+// Browser tests begin with recorded facts. Keep identities, handles, event
+// order and per-seat omissions explicit so the assertions exercise the
+// importer and renderer even if live rules later change the same action.
+const face = (id: string, uid = id) => ({ id, uid })
+function player(id: string): Player {
+  return { identity: face(id), hand: [], discard: [], scored: [], other: [], deck: 0,
+    clicks: 3, credits: 5, handSize: 5, goal: 7, points: 0 }
+}
+function position(perspective: Tape['perspective'], events: BoardEvent[] = [], captions?: string[]): View {
+  const side = perspective === 'omni' ? 'corp' : perspective
+  const corp = player('the_syndicate_profit_over_principle'), runner = player('the_catalyst_convention_breaker')
+  if (perspective === 'omni') {
+    corp.deckOrder = []
+    runner.deckOrder = []
+  }
+  const log = captions ?? Array<string>(events.at(-1)?.at ?? 0).fill('Opening deal')
+  return {
+    side, turn: 1, active: side, decision: side, phase: 'action', actions: [],
+    corp, runner, rig: [], servers: [{ id: 'rd', label: 'R&D', root: [], ice: [] }],
+    log, logCount: log.length, events, eventCount: events.length,
+  }
+}
+function both(view: (seat: Side) => View) {
+  return { runner: view('runner'), corp: view('corp') }
+}
 
 function recording(perspective: Tape['perspective'], views: Tape['views'], decisions = ['Opening deal', 'Decision']): Tape {
   return {
@@ -24,12 +49,16 @@ function recording(perspective: Tape['perspective'], views: Tape['views'], decis
 }
 
 function flatline(perspective: Tape['perspective']) {
-  const g = fixture()
-  const ice = live(g, 'karuna', 'hq')
-  const before = g.project(perspective)
-  assert.throws(() => exercise(g.damage(8, 'net', ice)))
-  assert.equal(g.winner, 'corp')
-  return recording(perspective, [before, g.project(perspective)], ['Opening deal', 'corp · Fire subroutines'])
+  const before = position(perspective, [], ['Opening deal'])
+  const after = position(perspective, [
+    { kind: 'damage', at: 2, type: 'net', amount: 8, source: 'karuna', lethal: true, lost: [] },
+  ], ['Opening deal', 'Runner suffers 8 net damage · Karunā', 'Corp wins · Flatline'])
+  after.phase = 'finished'
+  after.winner = 'corp'
+  after.winCondition = 'flatline'
+  after.reason = 'Flatline'
+  after.flatline = { kind: 'damage', type: 'net', amount: 8, source: 'karuna', grip: 5, tags: 0 }
+  return recording(perspective, [before, after], ['Opening deal', 'corp · Fire subroutines'])
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
 
@@ -38,14 +67,12 @@ async function replayViews(perspective: Tape['perspective'], views: Tape['views'
 }
 
 test('Replays retain each of The Artist’s limits independently and accept older boards without them', async () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  start(g)
-  const artist = install(g, 'the_artist')
-  const before = g.frame()
-  use(g, artist)
   for (const seat of ['runner', 'corp'] as const) {
-    const file = recording(seat, [before[seat], g.project(seat)])
+    const file = recording(seat, [false, true].map(used => {
+      const v = position(seat)
+      v.rig = [{ ...face('the_artist'), turnLimits: [{ label: 'Gain a credit', used }, { label: 'Draw a card', used: false }] }]
+      return v
+    }))
     const { tape } = await importReplay(json(file))
     assert.deepEqual(tape.views.map(v => v.rig[0].turnLimits?.map(t => t.used)), [[false, false], [true, false]])
     for (const v of file.views) delete v.rig[0].turnLimits
@@ -55,24 +82,28 @@ test('Replays retain each of The Artist’s limits independently and accept olde
 })
 
 test('Direct Access disables both identities from server selection through the final shuffle choice in either replay', async () => {
-  const g = fixture(true)
-  const corp = identity(g, 'haas_bioroid_precision_design')
-  g.active = 'runner'
-  const event = add(g, 'direct_access')
-  live(g, 'palisade', 'hq')
-  start(g)
-  const before = g.frame()
-  step(g, 'play', event)
-  const choose = g.frame()
-  g.apply('runner', g.project('runner').actions.find(a => a.mode === 'hq')!.key)
-  const encounter = g.frame()
-  step(g, 'continue')
-  const shuffle = g.frame()
-  assert.equal(shuffle.runner.run, undefined)
-  g.apply('runner', g.project('runner').actions.find(a => a.answer)!.key)
+  const corp = face('haas_bioroid_precision_design')
+  const event = face('direct_access')
   for (const seat of ['runner', 'corp'] as const) {
-    const views = await replayViews(seat,
-      [before[seat], choose[seat], encounter[seat], shuffle[seat], g.project(seat)],
+    const ready = position(seat)
+    ready.corp.identity = corp
+    ready.corp.handSize = 6
+    ready.corp.handSizeSources = [{ ...corp, amount: 1 }]
+    const playing = structuredClone(ready)
+    playing.corp.handSize = 5
+    delete playing.corp.handSizeSources
+    for (const side of ['runner', 'corp'] as const)
+      playing[side].identity.suppressed = { source: event.id, until: 'event' }
+    const encounter = { ...playing, run: { server: 'hq', position: 1, phase: 'encounter-ice' } }
+    const change = (from: number, to: number): View['statChanges'] => [
+      { stat: 'handSize', side: 'corp', from, to, cause: { kind: 'card', ...corp } },
+      ...(['corp', 'runner'] as const).map(side => ({
+        stat: 'suppression' as const, side, uid: ready[side].identity.uid, from: 6 - from, to: 6 - to,
+        cause: { kind: 'card' as const, ...event },
+      })),
+    ]
+    const views = await replayViews(seat, [ready, { ...playing, statChanges: change(6, 5) },
+      encounter, playing, { ...ready, statChanges: change(5, 6) }],
       ['Ready', 'Play', 'Run HQ', 'Resolve ice', 'Shuffle'],
     )
     for (const side of ['runner', 'corp'] as const) {
@@ -89,16 +120,21 @@ test('Direct Access disables both identities from server selection through the f
 })
 
 test('Word on the Street offsets a score without becoming a second scored agenda in either replay', async () => {
-  const g = fixture(true)
-  start(g)
-  const word = install(g, 'word_on_the_street')
-  const office = agenda(g, 'offworld_office')
-  const before = g.frame()
-  exercise(g.score(office))
-  assert.equal(g.flags.score, 1)
-  assert.equal(g.flags.scoredPoints, 2)
+  const word = face('word_on_the_street'), office = face('offworld_office')
   for (const seat of ['runner', 'corp'] as const) {
-    const [a, b] = await replayViews(seat, [before[seat], g.project(seat)])
+    const before = position(seat)
+    before.rig = [word]
+    const after = position(seat, [
+      { kind: 'addToScore', side: 'corp', ...word, points: -1, at: 1 },
+      { kind: 'score', side: 'corp', ...office, points: 2, from: 'remote1', at: 2 },
+      { kind: 'effect', type: 'gain', at: 3 },
+    ])
+    after.corp.scored = [word, office]
+    after.corp.points = 1
+    after.corp.credits = 12
+    after.resources = [{ side: 'corp', kind: 'credits', amount: 7, source: 'Offworld Office',
+      sourceId: office.id, sourceUid: office.uid, owner: 3, cause: { kind: 'event', event: 3 } }]
+    const [a, b] = await replayViews(seat, [before, after])
     const { rows } = summarizeChanges(a, b)
     assert.equal(b.corp.points - a.corp.points, 1)
     const visible = rows.filter(row => row.award)
@@ -110,32 +146,35 @@ test('Word on the Street offsets a score without becoming a second scored agenda
 })
 
 test('A negative score from R&D publishes the chosen card without counting it as a steal', async () => {
-  const g = fixture(true)
-  start(g)
-  const trap = add(g, 'nightmare_archive', 'deck')
-  const before = g.project('runner')
+  const trap = face('nightmare_archive')
+  const before = position('runner')
   assert.ok(!JSON.stringify(before).includes(trap.id))
-  exercise(g.access(trap), () => 0)
-  g.check()
-  const [a, b] = await replayViews('runner', [before, g.project('runner')])
+  const after = position('runner', [
+    { kind: 'run', side: 'runner', access: { id: trap.id, from: 'rd', index: 1 }, at: 1 },
+    { kind: 'addToScore', side: 'runner', ...trap, from: 'rd', points: -1, at: 2 },
+  ])
+  after.runner.scored = [trap]
+  after.runner.points = -1
+  const [a, b] = await replayViews('runner', [before, after])
   const awards = summarizeChanges(a, b).rows.flatMap(row => row.award ?? [])
   assert.deepEqual(awards.map(e => [e.kind, e.side, e.from, e.id, e.uid, e.points]), [
     ['addToScore', 'runner', 'rd', trap.id, b.runner.scored[0].uid, -1],
   ])
   assert.equal(b.runner.points, -1)
-  assert.ok(!g.flags.steal)
+  assert.ok(!boardEvents(a, b).some(e => e.kind === 'steal'))
 })
 
 test('Nihilo Agent gives and clears both statuses with one public source, including in replay', async () => {
   for (const clear of [false, true]) {
-    const g = fixture(true)
-    start(g)
-    const agent = live(g, 'nihilo_agent')
-    if (clear) g.corp.badPub = g.runner.tags = 1
-    const before = g.frame()
-    exercise(g.emit(clear ? 'turnStart' : 'turnEnd'))
+    const agent = face('nihilo_agent')
     for (const seat of ['runner', 'corp'] as const) {
-      const [a, b] = await replayViews(seat, [before[seat], g.project(seat)])
+      const before = position(seat), after = position(seat)
+      before.corp.badPub = before.runner.tags = clear ? 1 : 0
+      after.corp.badPub = after.runner.tags = clear ? 0 : 1
+      for (const v of [before, after]) v.servers[0].root = [{ ...agent, rezzed: true }]
+      const source = { source: 'Nihilo Agent', sourceId: agent.id, sourceUid: agent.uid, amount: clear ? -1 : 1 }
+      after.resources = [{ side: 'runner', kind: 'tags', ...source }, { side: 'corp', kind: 'badPub', ...source }]
+      const [a, b] = await replayViews(seat, [before, after])
       for (const kind of ['tags', 'badPub'] as const) {
         const change = statusChange(a, b, kind)
         assert.equal(change?.amount, clear ? -1 : 1)
@@ -148,14 +187,17 @@ test('Nihilo Agent gives and clears both statuses with one public source, includ
 })
 
 test('A Running Hot replay separates the action cost from three new clicks, even for the Corp', async () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  const event = add(g, 'running_hot')
-  start(g)
-  const before = g.frame()
-  step(g, 'play', event)
+  const event = face('running_hot')
   for (const seat of ['runner', 'corp'] as const) {
-    const [a, b] = await replayViews(seat, [before[seat], g.project(seat)])
+    const before = position(seat), after = position(seat)
+    before.runner.clicks = 4
+    after.runner.clicks = 6
+    after.runner.discard = [event]
+    after.clickChanges = [
+      { side: 'runner', before: 4, amount: -1 },
+      { side: 'runner', before: 3, amount: 3, source: event },
+    ]
+    const [a, b] = await replayViews(seat, [before, after])
     const clicks = summarizeChanges(a, b).targets.find(t => t.clicks)
     assert.deepEqual(clicks?.clicks, {
       from: 4, to: 6, effects: [
@@ -175,17 +217,18 @@ test('A Running Hot replay separates the action cost from three new clicks, even
 })
 
 test('Both replay seats keep the right copy’s temporary strength after Fully break passes the ice', async () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  const ice = live(g, 'palisade')
-  install(g, 'marjanah')
-  const tool = install(g, 'marjanah')
-  start(g)
-  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === ice.server)!.key)
-  const before = g.frame()
-  g.apply('runner', before.runner.actions.find(a => a.card === tool.uid && a.dynamic === 'auto-pump-and-break')!.key)
+  const ice = face('palisade'), tool = face('marjanah', 'second')
   for (const seat of ['runner', 'corp'] as const) {
-    const [a, b] = await replayViews(seat, [before[seat], g.project(seat)])
+    const before = position(seat)
+    before.rig = [face('marjanah', 'first'), tool].map(f => ({ ...f, strength: 1 }))
+    before.servers[0].ice = [{ ...ice, rezzed: true, strength: 4 }]
+    const pumps: BoardEvent[] = [1, 2, 3].map(from => ({ kind: 'run', side: 'runner', at: from,
+      boost: { source: tool.uid, ice: ice.uid, from, to: from + 1, ...(from === 3 && { matched: 4 }) } }))
+    const after = position(seat, [...pumps, { kind: 'run', side: 'runner', at: 4,
+      break: { source: tool, ice, indices: [0], live: 0, full: true } }])
+    after.rig = before.rig
+    after.servers = before.servers
+    const [a, b] = await replayViews(seat, [before, after])
     assert.equal(b.rig.find(f => f.uid === tool.uid)!.strength, 1)
     const boosts = boardEvents(a, b).flatMap(e => e.kind === 'run' && e.boost ? [e.boost] : [])
     assert.deepEqual(boosts, [1, 2, 3].map(from => ({
@@ -198,13 +241,13 @@ test('Both replay seats keep the right copy’s temporary strength after Fully b
 })
 
 test('HQ discards depart anonymously even when replaying with open hands on the Runner side', () => {
-  const g = fixture(true)
-  start(g)
-  for (let i = 0; i < 3; i++) step(g, 'credit')
-  step(g, 'end-turn')
-  const before = g.frame().omni!
-  step(g, 'select')
-  const after = g.frame().omni!
+  const before = position('omni')
+  before.corp.hand = [face('hedge_fund')]
+  const after = position('omni', [
+    { kind: 'transfer', side: 'corp', from: 'hand', destination: 'discard', handUid: 'hedge_fund', at: 1 },
+    { kind: 'discard', side: 'corp', count: 1, at: 2 },
+  ])
+  after.corp.discard = [face('hedge_fund')]
   function discards(side: 'corp' | 'runner') {
     const from = { ...before, side }, to = { ...after, side }
     return zoneMoves(boardEvents(from, to), from, to, true).discards
@@ -214,22 +257,29 @@ test('HQ discards depart anonymously even when replaying with open hands on the 
 })
 
 test('Magdalene’s discard resolves in pick order before the install, once per replay perspective', async () => {
-  const g = fixture()
-  identity(g, 'magdalene_keino_chemutai_cryptarchitect')
-  start(g)
-  for (let i = 0; i < 3; i++) step(g, 'credit')
-  step(g, 'end-turn')
-  step(g, 'select')
-  const a = add(g, 'cezve'), b = add(g, 'cezve')
+  const a = face('cezve', 'first'), b = face('cezve', 'second')
   const chosen = [a.uid, b.uid]
-  for (let i = 0; i < 4; i++) step(g, 'credit')
-  step(g, 'end-turn')
-  const before = g.frame()
-  step(g, 'select', a)
-  step(g, 'select', b)
-  const offered = g.frame()
-  step(g, 'select', b)
-  const installed = g.frame()
+  const before = both(seat => {
+    const v = position(seat)
+    v.runner.hand = seat === 'runner' ? [b, a] : [{ uid: 'hidden-0' }, { uid: 'hidden-1' }]
+    return v
+  })
+  const offered = both(seat => {
+    const v = position(seat, [a, b].map(({ id, uid }, i) => ({
+      kind: 'transfer', side: 'runner', from: 'hand', destination: 'discard', id,
+      ...(seat === 'runner' && { handUid: uid }), at: 1, offset: i + 1,
+    })))
+    v.runner.discard = [a, b]
+    return v
+  })
+  const installed = both(seat => {
+    const v = position(seat, [...offered[seat].events!,
+      { kind: 'install', side: 'runner', ...b, zone: 'discard', source: 'magdalene_keino_chemutai_cryptarchitect', at: 2 },
+      { kind: 'discard', side: 'runner', count: 2, at: 3 }])
+    v.runner.discard = [a]
+    v.rig = [b]
+    return v
+  })
   for (const seat of ['runner', 'corp'] as const) {
     const file = recording(seat,
       [before[seat], offered[seat], installed[seat]],
@@ -259,13 +309,17 @@ test('Magdalene’s discard resolves in pick order before the install, once per 
 })
 
 test('Sabotage records the actual split once and keeps the trashed cards private even after replay export', async () => {
-  const g = fixture(true)
-  g.corp.hand.length = g.corp.deck.length = 0
-  const a = add(g, 'nico_campaign'), b = add(g, 'nico_campaign', 'deck'), c = add(g, 'palisade', 'deck')
-  const before = g.frame()
-  exercise(sabotage(g, 4))
-  const after = g.frame()
-  const ids = [a.id, c.id, b.id]
+  const ids = ['nico_campaign', 'palisade', 'nico_campaign']
+  const before = both(seat => {
+    const v = position(seat)
+    v.corp.hand = [seat === 'corp' ? face(ids[0]) : { uid: 'hidden-0' }]
+    v.corp.deck = 2
+    return v
+  })
+  const after = both(seat => position(seat, [{
+    kind: 'sabotage', side: 'corp', hq: 1, rd: 2, at: 1, cause: { kind: 'rule', rule: 'setup' },
+    ...(seat === 'corp' && { ids }),
+  }], ['Sabotage 3 · 1 from HQ · 2 from R&D']))
   for (const seat of ['runner', 'corp'] as const) {
     const [from, to] = await replayViews(seat, [before[seat], after[seat]])
     const [event] = boardEvents(from, to)
@@ -283,20 +337,22 @@ test('Sabotage records the actual split once and keeps the trashed cards private
     assert.deepEqual(rows[0].faces?.map(f => f.id), seat === 'corp' ? ids : undefined)
     assert.equal(rows[0].revealed, undefined)
   }
-  assert.deepEqual(boardEvents(before.spectator!, after.spectator!), boardEvents(before.runner, after.runner))
-  assert.deepEqual(boardEvents(before.omni!, after.omni!), boardEvents(before.corp, after.corp))
+  assert.equal(after.runner.events?.[0].kind, 'sabotage')
+  assert.ok(!JSON.stringify(after.runner).includes(ids[0]))
 })
 
 test('R&D trash receipts retain the original Archives visibility without exposing a private printing or deck handle', async () => {
-  const g = fixture(true)
-  const hidden = add(g, 'nico_campaign', 'deck')
-  const visible = add(g, 'palisade', 'deck')
-  const duplicate = add(g, 'palisade', 'deck')
-  const before = g.frame()
-  exercise(g.trash(hidden))
-  exercise(g.trashMany([visible, duplicate], 'runner', 'faceup'))
-  hidden.faceup = true // Archives can be breached before the next snapshot.
-  const after = g.frame()
+  const hidden = face('nico_campaign'), visible = face('palisade', 'first'), duplicate = face('palisade', 'second')
+  const before = both(seat => position(seat))
+  const after = both(seat => {
+    const v = position(seat, [hidden, visible, duplicate].map(({ id }, i) => ({
+      kind: 'trash', side: 'corp', zone: 'deck', from: 'rd', at: i + 1,
+      ...(seat === 'corp' ? { id, facedown: !i } : i ? { id } : {}),
+    })))
+    // Archives can be breached before the next snapshot.
+    v.corp.discard = [hidden, visible, duplicate]
+    return v
+  })
   for (const seat of ['corp', 'runner'] as const) {
     const [from, to] = await replayViews(seat, [before[seat], after[seat]])
     const losses = boardEvents(from, to).filter(e => e.kind === 'trash')
@@ -312,8 +368,8 @@ test('R&D trash receipts retain the original Archives visibility without exposin
     // Older files omit the orientation. Never infer it from the new pile.
     assert.deepEqual(rdLosses({ ...losses[0], facedown: undefined }, seat), [])
   }
-  assert.deepEqual(boardEvents(before.spectator!, after.spectator!), boardEvents(before.runner, after.runner))
-  assert.deepEqual(boardEvents(before.omni!, after.omni!), boardEvents(before.corp, after.corp))
+  assert.equal(after.runner.events?.[0].kind, 'trash')
+  assert.ok(!JSON.stringify(after.runner.events).includes(hidden.id))
 })
 
 test('Sabotage follows the chosen duplicate, never a same-title loss from R&D or another trash', () => {
@@ -326,15 +382,15 @@ test('Sabotage follows the chosen duplicate, never a same-title loss from R&D or
 })
 
 test('Runner replays preserve Sprint’s HQ shuffle without linking either card to R&D', async () => {
-  const g = fixture()
-  const sprint = add(g, 'sprint')
-  const a = add(g, 'bellona'), b = add(g, 'offworld_office')
-  start(g)
-  step(g, 'play', sprint)
-  const before = g.project('runner')
-  step(g, 'select', a)
-  step(g, 'select', b)
-  const after = g.project('runner')
+  const sprint = face('sprint')
+  const action = { kind: 'play', key: 'play-sprint-01', ...sprint } as const
+  const before = position('runner', [{ kind: 'play', ...sprint, action, side: 'corp', zone: 'hand', at: 1 }])
+  before.corp.hand = [{ uid: 'hidden-0' }, { uid: 'hidden-1' }]
+  const after = position('runner', [...before.events!, {
+    kind: 'shuffle', side: 'corp', source: sprint.id, from: 'hand', count: 2, at: 2, action,
+    cause: { kind: 'card', ...sprint, playEvent: 1 },
+  }])
+  after.corp.deck = 2
   const replay = async () => {
     const [, view] = await replayViews('runner', [before, after])
     return view.events!.find(e => e.kind === 'shuffle')!
@@ -349,32 +405,36 @@ test('Runner replays preserve Sprint’s HQ shuffle without linking either card 
 })
 
 test('F2P replays follow the bounced program to its new grip slot even with an identical copy in hand', async () => {
-  const g = fixture()
-  const ice = live(g, 'f2p', 'hq')
-  const program = install(g, 'conduit')
-  const twin = add(g, 'conduit')
-  const uid = program.uid
-  const before = g.project('runner')
-  exercise(g.fireSub(ice, g.subs(ice)[0]), d => pick(d, program))
-  const [, view] = await replayViews('runner', [before, g.project('runner')])
+  const uid = 'installed', program = face('conduit', 'returned'), twin = face('conduit', 'in-grip')
+  const before = position('runner')
+  before.rig = [face('conduit', uid)]
+  before.runner.hand = [twin]
+  const bounced = { kind: 'return', side: 'runner', uid, destination: 'hand', source: 'f2p', id: 'conduit', at: 1 } as const
+  const after = position('runner', [{ ...bounced, handUid: program.uid }])
+  after.runner.hand = [twin, program]
+  const [, view] = await replayViews('runner', [before, after])
   const event = view.events!.find(e => e.kind === 'return')
   assert.equal(event?.source, 'f2p')
   assert.equal(event?.uid, uid)
   assert.equal(event?.handUid, program.uid)
   assert.notEqual(event?.handUid, twin.uid)
-  assert.equal(g.project('corp').events!.find(e => e.kind === 'return')?.handUid, undefined)
+  const [, other] = await replayViews('corp', [position('corp'), position('corp', [bounced])])
+  assert.equal(other.events!.find(e => e.kind === 'return')?.handUid, undefined)
 })
 
 test('Mutual Favor replays separate the search shuffle from the card added to the grip', async () => {
-  const g = fixture()
-  g.active = 'runner'
-  const event = add(g, 'mutual_favor')
-  const found = add(g, 'cleaver', 'deck')
-  add(g, 'cleaver')
-  const before = g.frame()
-  exercise(g.operation(event, 0), d => pick(d, found))
+  const found = face('cleaver', 'drawn')
   for (const side of ['runner', 'corp'] as const) {
-    const [a, b] = await replayViews(side, [before[side], g.project(side)])
+    const before = position(side)
+    before.runner.hand = [side === 'runner' ? face('cleaver', 'in-grip') : { uid: 'hidden-0' }]
+    const after = position(side, [
+      { kind: 'shuffle', side: 'runner', source: 'mutual_favor', at: 1 },
+      { kind: 'reveal', side: 'runner', ids: ['cleaver'], source: 'mutual_favor', from: 'deck', at: 2 },
+      { kind: 'transfer', side: 'runner', from: 'deck', destination: 'hand', source: 'mutual_favor',
+        ...(side === 'runner' && { handUid: found.uid }), revealed: true, revealAt: 2, revealEvent: 2, at: 2, offset: 1 },
+    ])
+    after.runner.hand = [...before.runner.hand, side === 'runner' ? found : { uid: 'hidden-1' }]
+    const [a, b] = await replayViews(side, [before, after])
     const events = boardEvents(a, b)
     assert.equal(events.filter(e => e.kind === 'shuffle').length, 1)
     const { transfers: moves, reveals } = zoneMoves(events, a, b)
@@ -403,13 +463,16 @@ test('Earlier reveal logs remain readable without synthesizing public cards from
 })
 
 test('Ezam swaps two slots on the same server without revealing the other ice in a Runner replay', async () => {
-  const g = fixture()
-  const ezam = live(g, 'ezam', 'rd'), hidden = install(g, 'akhet', 'rd')
-  hidden.counters.advancement = 2
-  g.corp.clicks = 3
-  const before = g.project('runner')
-  use(g, ezam, d => pick(d, hidden))
-  const [a, b] = await replayViews('runner', [before, g.project('runner')])
+  const ezam = { ...face('ezam'), rezzed: true }, hidden = { uid: 'unknown-ice', counters: { advancement: 2 } }
+  const before = position('runner')
+  before.servers[0].ice = [ezam, hidden]
+  const after = position('runner', [
+    { kind: 'effect', type: 'board', at: 1, cause: { kind: 'card', id: ezam.id, uid: ezam.uid } },
+    { kind: 'iceSwap', side: 'corp', first: ezam.uid, second: hidden.uid, at: 2, cause: { kind: 'rule', rule: 'setup' } },
+  ])
+  after.corp.clicks = 2
+  after.servers[0].ice = [hidden, ezam]
+  const [a, b] = await replayViews('runner', [before, after])
   const ice = b.servers.find(s => s.id === 'rd')!.ice
   assert.equal(b.corp.clicks, 2)
   assert.deepEqual(ice.map(f => f.uid), [hidden.uid, ezam.uid])
@@ -422,21 +485,21 @@ test('Ezam swaps two slots on the same server without revealing the other ice in
 })
 
 test('AirbladeX replays distinguish an interrupted encounter from later damage prevention on the same ice', async () => {
-  const g = fixture()
-  g.active = 'runner'
-  live(g, 'saisentan', 'rd')
-  const shield = install(g, 'airbladex_jsrf_ed')
-  start(g)
-  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
-  const before = g.frame()
-  g.apply('runner', g.project('runner').actions.find(a => a.answer)!.key)
-  const encounter = g.frame()
-  step(g, 'continue')
-  for (let i = 0; i < 2; i++) g.apply('runner', g.project('runner').actions.find(a => a.mode === 1)!.key)
-  assert.equal(shield.zone, 'discard')
+  const shield = face('airbladex_jsrf_ed')
   for (const seat of ['runner', 'corp'] as const) {
-    const [a, b, c] = await replayViews(seat,
-      [before[seat], encounter[seat], g.project(seat)],
+    const interrupt: BoardEvent = { kind: 'prevent', side: 'runner', ...shield, effect: 'Prevented encounter ability on Saisentan',
+      intercept: 'encounter', at: 1 }
+    const damage: BoardEvent = { kind: 'prevent', side: 'runner', ...shield, effect: 'No hit · Prevented 1 net damage',
+      damage: { type: 'net', prevented: 1, remaining: 0 }, at: 2 }
+    const before = position(seat), encounter = position(seat, [interrupt])
+    before.rig = encounter.rig = [shield]
+    const after = position(seat, [interrupt, damage, { ...damage, at: 3 }, { kind: 'run', side: 'corp', at: 4 }])
+    after.runner.discard = [shield]
+    const row = { label: 'Do 1 net damage.', status: 'fired' } as const
+    const prevented = { ...row, prevented: [{ kind: 'damage' as const, type: 'net' as const, amount: 1, source: shield.id }] }
+    after.cascades = [{ seq: 1, ice: face('saisentan'), complete: true, owner: 4, event: 4,
+      rows: [prevented, prevented, { ...row, effects: [{ kind: 'damage', type: 'net', amount: 1 }] }] }]
+    const [a, b, c] = await replayViews(seat, [before, encounter, after],
       ['Approach', 'Prevent encounter', 'Resolve ice'],
     )
     assert.ok(boardEvents(a, b).some(e => e.kind === 'prevent' && e.intercept === 'encounter'))
@@ -446,7 +509,8 @@ test('AirbladeX replays distinguish an interrupted encounter from later damage p
       { type: 'net', prevented: 1, remaining: 0 }, { type: 'net', prevented: 1, remaining: 0 },
     ])
     const rows = c.cascades![0].rows
-    assert.equal(c.cascades![0].owner, g.project(seat).cascades![0].owner)
+    assert.equal(c.cascades![0].owner, 4)
+    assert.equal(c.runner.discard[0].uid, shield.uid)
     const blocked = [{ kind: 'damage', source: shield.id, type: 'net', amount: 1 }]
     assert.deepEqual(rows.map(r => r.prevented), [blocked, blocked, undefined])
     assert.deepEqual(rows.map(r => r.effects), [undefined, undefined, [{ kind: 'damage', type: 'net', amount: 1 }]])
@@ -454,14 +518,19 @@ test('AirbladeX replays distinguish an interrupted encounter from later damage p
 })
 
 test('Replay receipts retain event owners in that perspective without caption links', async () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  live(g, 'tithe', 'rd')
-  start(g)
-  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
-  const before = g.project('runner')
-  step(g, 'continue')
-  const after = g.project('runner')
+  const ice = face('tithe')
+  const action = { kind: 'subroutine', key: 'tithe-credit01', ...ice } as const
+  const before = position('runner')
+  const after = position('runner', [
+    { kind: 'run', side: 'corp', action, at: 1, cause: { kind: 'card', ...ice } },
+    { kind: 'effect', type: 'gain', at: 2, action, cause: { kind: 'event', event: 1 } },
+  ], ['Tithe · Gain 1[credit].', 'Corp gains 1 credit · Tithe'])
+  after.receipts = true
+  after.corp.credits = 6
+  after.cascades = [{ seq: 1, ice, complete: true, event: 1, owner: 1, action,
+    rows: [{ label: 'Gain 1[credit].', status: 'fired', effects: [{ kind: 'credits', side: 'corp', before: 5, after: 6 }] }] }]
+  after.resources = [{ side: 'corp', kind: 'credits', amount: 1, cause: { kind: 'event', event: 2 },
+    action, owner: 2, source: 'Tithe', sourceId: ice.id, sourceUid: ice.uid }]
   const file = recording('runner', [before, after])
   const cascade = after.cascades![0], gain = after.resources!.find(r => r.amount === 1)!
   const parsed = (await importReplay(json(file))).tape.views[1]
@@ -490,26 +559,26 @@ test('Replay receipts retain event owners in that perspective without caption li
 })
 
 test('Beatriz replays keep the HQ success and publish the R&D total only once WAKE resolves', async () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  install(g, 'wake_implant_v2a_jrj')
-  const beatriz = install(g, 'beatriz_friere_gonzalez')
-  start(g)
-  add(g, 'palisade', 'deck')
-  add(g, 'hedge_fund', 'deck')
-  step(g, 'ability', beatriz)
-  const before = g.frame()
-  step(g, 'continue')
-  const offer = g.frame()
-  g.apply('runner', offer.runner.actions.find(a => a.mode === 1)!.key)
-  const first = g.frame()
-  g.apply('runner', first.runner.actions.find(a => a.access === 'leave')!.key)
-  const second = g.frame()
-
-  const route = { server: 'hq', target: 'rd', source: { id: beatriz.id, uid: beatriz.uid } }
+  const route = { server: 'hq', target: 'rd', source: face('beatriz_friere_gonzalez') }
   for (const seat of ['runner', 'corp'] as const) {
-    const [approach, pending, one, two] = await replayViews(seat,
-      [before[seat], offer[seat], first[seat], second[seat]],
+    const before = position(seat)
+    before.run = { server: 'hq', phase: 'approach-server', position: 0 }
+    const successEvents: BoardEvent[] = [
+      { kind: 'successfulRun', remote: false, outcome: { kind: 'success', server: 'hq', iceAhead: 0 }, at: 1 },
+      { kind: 'run', side: 'runner', replacement: route, at: 2 },
+    ]
+    const offer = position(seat, successEvents)
+    offer.run = { ...before.run, phase: 'breach', replacement: route }
+    const cardsAccessed = ['hedge_fund', 'palisade'].map((id, i) => ({ id, from: 'rd', index: i + 1, total: 3 }))
+    const revealed = cardsAccessed.map((access, i) => {
+      const events: BoardEvent[] = seat === 'corp' ? [] : cardsAccessed.slice(0, i + 1).map((entry, index) =>
+        ({ kind: 'run', side: 'runner', at: index + 3, access: entry }))
+      const v = position(seat, [...successEvents, ...events])
+      v.run = { ...offer.run!, replacement: { ...route, total: 3 } }
+      if (seat === 'runner') v.accessing = access
+      return v
+    })
+    const [approach, pending, one, two] = await replayViews(seat, [before, offer, ...revealed],
       ['Approach HQ', 'Offer WAKE', 'Spend 1', 'Leave card'],
     )
     const success = boardEvents(approach, pending)
@@ -532,16 +601,12 @@ test('Beatriz replays keep the HQ success and publish the R&D total only once WA
 })
 
 test('Maintenance Access replays retain the redirect past ice even when the empty HQ breach ends immediately', async () => {
-  const g = fixture()
-  g.active = 'runner'
-  install(g, 'palisade', 'hq')
-  g.corp.hand = []
-  const views: Tape['views'] = []
-  exercise(g.operation(add(g, 'maintenance_access'), 0), () => {
-    views.push(g.project('runner'))
-    return 0
-  })
-  views.push(g.project('runner'))
+  const opening = position('runner')
+  opening.run = { server: 'archives', position: 0, phase: 'approach-server' }
+  const views = [opening, position('runner', [
+    { kind: 'run', side: 'runner', at: 1, redirect: { from: 'archives', fromIceAhead: 0, server: 'hq', iceAhead: 0 } },
+    { kind: 'successfulRun', remote: false, outcome: { kind: 'success', server: 'hq', iceAhead: 0 }, at: 2 },
+  ])]
   const [before, after] = await replayViews('runner', views)
   assert.equal(before.run?.server, 'archives')
   assert.equal(after.run, undefined)
@@ -552,17 +617,20 @@ test('Maintenance Access replays retain the redirect past ice even when the empt
 })
 
 test('S-Dobrado replays show the bypass even when the run starts and passes ice in one decision', async () => {
-  const g = fixture()
-  g.active = 'runner'
-  g.serial = 2
-  g.runner.points = g.runner.extraPoints = 4
-  const ice = live(g, 'palisade', 'hq')
-  const event = add(g, 's_dobrado')
-  const views: Tape['views'] = []
-  exercise(g.operation(event, 0), d => {
-    views.push(g.project('runner'))
-    return pick(d, 'HQ', 'Jack out')
-  })
+  const ice = face('palisade'), event = face('s_dobrado')
+  const action = { kind: 'play', key: 'bypass-play-01', ...event } as const
+  const opening = position('runner')
+  opening.servers = [{ id: 'hq', label: 'HQ', ice: [{ ...ice, rezzed: true }], root: [] }]
+  const passed = position('runner', [
+    { kind: 'run', side: 'runner', at: 1, action, start: { server: 'hq', sourceId: event.id, sourceUid: event.uid } },
+    { kind: 'run', side: 'runner', at: 2, action, bypass: true },
+  ], ['Runner runs HQ · S-Dobrado', 'Bypassed Palisade · S-Dobrado'])
+  passed.servers = opening.servers
+  passed.run = { server: 'hq', phase: 'movement', position: 1, ice: ice.uid,
+    traversal: { iceAhead: 0, reached: false, bypassed: ice.uid } }
+  passed.runner.other = [{ ...event, otherZone: 'resolving', runLimits: [
+    { label: 'First ice bypass', used: true }, { label: 'Second ice bypass', used: false }] }]
+  const views = [opening, passed]
   const [before, after] = await replayViews('runner', views)
   assert.equal(before.run, undefined)
   assert.equal(after.run?.traversal?.bypassed, ice.uid)
@@ -572,16 +640,15 @@ test('S-Dobrado replays show the bypass even when the run starts and passes ice 
 })
 
 test('Replays attribute purge losses separately to ice and its hosted program, even on a shared socket', async () => {
-  const g = fixture()
-  const ice = live(g, 'palisade', 'hq')
-  const bot = install(g, 'botulus')
-  const gun = install(g, 'revolver')
-  ice.counters.virus = 2
-  bot.counters.virus = 3
-  start(g)
-  const before = g.project('runner')
-  step(g, 'purge')
-  const after = g.project('runner')
+  const ice = face('palisade'), bot = face('botulus'), gun = { ...face('revolver'), counters: { power: 6 } }
+  const before = position('runner')
+  before.rig = [gun]
+  before.servers[0].ice = [{ ...ice, rezzed: true, counters: { virus: 2 },
+    hosted: [{ ...bot, hostedSide: 'runner', hostedState: 'installed', counters: { virus: 3 } }] }]
+  const after = position('runner', [{ kind: 'purge', side: 'corp', removed: [{ uid: ice.uid, amount: 2 },
+    { uid: bot.uid, amount: 3 }], clickCost: 3, at: 1 }])
+  after.rig = [gun]
+  after.servers[0].ice = [{ ...ice, rezzed: true, hosted: [{ ...bot, hostedSide: 'runner', hostedState: 'installed' }] }]
   const replay = async () => {
     const [a, b] = await replayViews('runner', [before, after])
     return summarizeChanges(a, b).targets
@@ -589,7 +656,7 @@ test('Replays attribute purge losses separately to ice and its hosted program, e
   const targets = await replay()
   assert.deepEqual(targets.find(t => t.purge)?.purge, [{ uid: ice.uid, amount: 2 }, { uid: bot.uid, amount: 3 }])
   assert.equal(targets.filter(t => t.swept).length, 2)
-  assert.equal(gun.counters.power, 6)
+  assert.equal(after.rig[0].counters?.power, 6)
   after.events = after.events!.map(e => e.kind === 'purge' ? { ...e, removed: undefined } : e)
   delete after.statChanges
   const legacy = await replay()
@@ -599,12 +666,20 @@ test('Replays attribute purge losses separately to ice and its hosted program, e
 })
 
 test('Replay receipts follow the played card across title changes without guessing a legacy payment source', async () => {
-  const g = fixture()
-  const hedge = add(g, 'hedge_fund')
-  start(g)
-  const before = g.project('runner')
-  step(g, 'play', hedge)
-  const after = g.project('runner')
+  const hedge = face('hedge_fund')
+  const action = { kind: 'play', key: 'play-hedge-001', ...hedge } as const
+  const cause = { kind: 'card', ...hedge, playEvent: 1 } as const
+  const before = position('runner')
+  const after = position('runner', [
+    { kind: 'play', action, side: 'corp', ...hedge, zone: 'hand', clickCost: 1, at: 1, cause: { kind: 'rule', rule: 'play' } },
+    { kind: 'effect', type: 'gain', at: 2, cause, action },
+    { kind: 'resolve', side: 'corp', ...hedge, destination: 'discard', ownerEvent: 1, cause, action, at: 2, offset: 1 },
+  ], ['Corp plays Hedge Fund', 'Corp gains 9 credits · Hedge Fund'])
+  after.corp.discard = [hedge]
+  after.corp.credits = 9
+  after.receipts = true
+  after.resources = [-5, 9].map((amount, i) => ({ side: 'corp', kind: 'credits', amount, cause: { kind: 'event', event: i + 1 },
+    action, owner: i + 1, source: 'Hedge Fund', sourceId: hedge.id, ...(i === 0 && { reason: 'paid' as const }) }))
   const rows = async () => {
     const [a, b] = await replayViews('runner', [before, after], ['Opening deal', 'corp decision'])
     return summarizeChanges(a, b).rows
@@ -627,7 +702,7 @@ test('Replay receipts follow the played card across title changes without guessi
     delete receipt.owner
     delete receipt.cause
     delete receipt.action
-    receipt.source = hedge.card.title
+    receipt.source = 'Hedge Fund'
   }
   const legacy = await rows()
   assert.deepEqual(legacy.flatMap(r => r.deltas.map(d => d.amount)), [-5, 9])
@@ -635,23 +710,25 @@ test('Replay receipts follow the played card across title changes without guessi
 })
 
 test('A replay preserves an identity return from Archives without linking the facedown card to its new HQ handle', async () => {
-  const g = fixture()
-  const id = identity(g, 'haas_bioroid_precision_design')
-  identity(g, 'virtual_intelligence_p_i_you_can_call_me_vic')
-  const office = agenda(g, 'project_ingatan')
-  const archive = add(g, 'hedge_fund', 'discard')
-  start(g)
-  step(g, 'score', office)
-  const pending = g.project('runner')
-  step(g, 'select', archive)
-  const tape = recording('runner', [pending, g.project('runner')], ['Score', 'Return'])
+  const id = face('haas_bioroid_precision_design')
+  const pending = position('runner')
+  pending.corp.discard = [{ uid: 'archive', facedown: true }]
+  const next = position('runner', [{ kind: 'recover', side: 'corp', source: id.id, at: 1 }],
+    ['Haas-Bioroid: Precision Design · Returned a facedown card from Archives to HQ'])
+  next.corp.hand = [{ uid: 'hidden-0' }]
+  for (const v of [pending, next]) {
+    v.corp.identity = id
+    v.runner.identity = face('virtual_intelligence_p_i_you_can_call_me_vic')
+    v.runner.identityAbility = { caption: 'Draw 1 · −1 tag', clickCost: 1, creditCost: 1 }
+  }
+  const tape = recording('runner', [pending, next], ['Score', 'Return'])
   const result = (await importReplay(json(tape))).tape
   const move = result.views[1].events!.find(e => e.kind === 'recover')!
   assert.equal(move.source, id.id)
   assert.equal('uid' in move || 'id' in move, false)
   const entry = result.views[1].logMessages!.at(-1)!
-  assert.equal(entry.raw, id.card.title + ' · Returned a facedown card from Archives to HQ')
-  assert.ok(!JSON.stringify(entry).includes(archive.card.title))
+  assert.equal(entry.raw, 'Haas-Bioroid: Precision Design · Returned a facedown card from Archives to HQ')
+  assert.ok(!JSON.stringify(entry).includes('Hedge Fund'))
   assert.ok(result.views[1].runner.identityAbility)
   assert.deepEqual(result.views[1].corp.identityAbility, undefined)
 })
@@ -687,21 +764,18 @@ test('JSON and gzip downloads preserve the recorded perspective, damage and both
 })
 
 test('Replay printings follow revealed cards across the branch without publishing either hidden hand', async () => {
-  const g = fixture(true)
-  start(g)
-  add(g, 'hedge_fund')
-  add(g, 'matryoshka')
-  const ice = install(g, 'ice_wall', 'hq')
-  const before = g.frame()
-  exercise(g.rez(ice, Infinity))
   const printings = { hedge_fund: '01110', matryoshka: '33094/5', ice_wall: '01103',
     diesel: '01034', sure_gamble: '01110', unknown: 'https://example.org/picture' }
   for (const perspective of ['corp', 'runner', 'omni'] as const) {
     const expected = { ice_wall: '01103', ...(perspective !== 'runner' && { hedge_fund: '01110' }),
       ...(perspective !== 'corp' && { matryoshka: '33094/5' }) }
-    const opening = before[perspective]
-    assert.ok(opening)
-    const source = recording(perspective, [opening, g.project(perspective)])
+    const opening = position(perspective)
+    opening.corp.hand = [perspective === 'runner' ? { uid: 'hidden-0' } : face('hedge_fund')]
+    opening.runner.hand = [perspective === 'corp' ? { uid: 'hidden-0' } : face('matryoshka')]
+    opening.servers[0].ice = [perspective === 'runner' ? { uid: 'ice' } : face('ice_wall', 'ice')]
+    const rezzed = structuredClone(opening)
+    rezzed.servers[0].ice = [{ ...face('ice_wall', 'ice'), rezzed: true }]
+    const source = recording(perspective, [opening, rezzed])
     const legacy = (await importReplay(json(source))).tape
     assert.equal(legacy.printings, undefined)
     const file = JSON.parse(await replayJSON({ ...legacy, printings }).text())
@@ -748,16 +822,14 @@ test('Legacy files upgrade without re-exporting extra data or the original compr
 })
 
 test('An install preview preserves the printed name of the card being replaced', async () => {
-  const g = fixture()
-  const old = install(g, 'prana_condenser', 'new')
-  add(g, 'nico_campaign', 'discard')
-  const plan = add(g, 'retirement_plan')
-  start(g)
-  step(g, 'play', plan)
+  const opening = position('corp')
+  opening.servers.push({ id: 'remote1', label: 'Server 1', ice: [], root: [face('prana_condenser')] })
+  opening.actions = [{ key: 'replace', kind: 'choice', label: 'Install Nico Campaign', server: 'remote1',
+    id: 'nico_campaign', replaces: ['Prana Condenser'] }]
   const { tape } = await importReplay(json({
-    version: 'earlier-rules', branch: 0, perspective: 'corp', views: [g.project('corp')], decisions: ['Install'],
+    version: 'earlier-rules', branch: 0, perspective: 'corp', views: [opening], decisions: ['Install'],
   }))
-  assert.deepEqual(tape.views[0].actions.find(a => a.server === old.server)?.replaces, [old.card.title])
+  assert.deepEqual(tape.views[0].actions.find(a => a.server === 'remote1')?.replaces, ['Prana Condenser'])
 })
 
 test('Reject unsupported versions, mislabeled perspectives and invalid board data before playback', async () => {
@@ -981,7 +1053,7 @@ test('a resumed recording counts identical events even if no caption changes', a
   const cause = { kind: 'card', id: 'jailbreak', uid: 'event1' } as const
   const line = { kind: 'other', raw: 'Card ability', message: msg('Card ability'), cause } as const
   const draw = { kind: 'draw', side: 'runner', count: 1, source: cause.id, at: 1 } as const
-  const old = { ...fixture().frame().runner, logCount: 1, log: [line.raw], logMessages: [line],
+  const old = { ...position('runner'), logCount: 1, log: [line.raw], logMessages: [line],
     eventCount: undefined, events: [draw] }
   const added = { ...draw, at: 2, cause }
   const resumed = { ...old, logCount: 2, log: [], logMessages: [], eventCount: 3, events: [draw, added, added] }
@@ -1008,7 +1080,7 @@ test('a resumed recording counts identical events even if no caption changes', a
 test('replay import rejects renaming an event or reusing its ID after it leaves the window', async () => {
   const draw = { kind: 'draw', side: 'runner', count: 1, eventId: 'draw_first_copy', at: 1 } as const
   const next = { ...draw, eventId: 'draw_second_copy', at: 2 }
-  const first = { ...fixture().frame().runner, logCount: 1, log: [], logMessages: [], eventCount: 1, events: [draw] }
+  const first = { ...position('runner'), logCount: 1, log: [], logMessages: [], eventCount: 1, events: [draw] }
   const second = { ...first, logCount: 2, eventCount: 2, events: [next] }
   const renamed = { ...second, events: [{ ...draw, eventId: 'draw_other_copy' }, next] }
   await assert.rejects(importReplay(json(recording('runner', [first, renamed]))), /move 1/)
@@ -1201,7 +1273,7 @@ test('a retained event keeps its facts and a clipped play still identifies the o
   const play = { kind: 'play', side: 'runner', eventId: 'first_play_copy', id: 'jailbreak', uid: 'copy1', at: 1 } as const
   const cause = { kind: 'card', id: play.id, uid: play.uid, playEvent: play.eventId } as const
   const draw = { kind: 'draw', side: 'runner', eventId: 'follow_up_draw', at: 2, count: 1, cause } as const
-  const first = { ...fixture().frame().runner, logCount: 1, log: [], logMessages: [], eventCount: 1, events: [play] }
+  const first = { ...position('runner'), logCount: 1, log: [], logMessages: [], eventCount: 1, events: [play] }
   const next = { ...first, logCount: 2, eventCount: 2, events: [draw] }
   type Board = Tape['views'][number]
   function formats(a: Board, b: Board) {

@@ -16,6 +16,10 @@ fn every_printed_event_operation_resource_and_upgrade_has_a_definition() {
 
 #[test]
 fn enforcement_reclaims_the_stolen_copy_and_uses_only_remaining_tags() {
+    ruling!(
+        [1135, 1138],
+        "IP Enforcement takes the agenda from the Runner, loses old counters, charges X and checks remaining tags"
+    );
     let mut b = fixture(Corp);
     let agenda = scored(&mut b, "offworld_office", Runner);
     assert_eq!(b.game.runner.points, 2);
@@ -37,6 +41,10 @@ fn enforcement_reclaims_the_stolen_copy_and_uses_only_remaining_tags() {
 
 #[test]
 fn maintenance_skips_archives_and_applies_the_toll_only_at_the_arrival_server() {
+    ruling!(
+        [1142],
+        "Maintenance Access passes Archives and faces HQ approach effects"
+    );
     for site in ["archives", "hq"] {
         let mut b = fixture(Runner);
         live(&mut b, "manegarm_skunkworks", site);
@@ -52,6 +60,10 @@ fn maintenance_skips_archives_and_applies_the_toll_only_at_the_arrival_server() 
 
 #[test]
 fn sabotage_three_cannot_select_a_shortfall_while_either_pile_has_cards() {
+    ruling!(
+        [1207, 1208, 1209],
+        "Sabotage cannot elect a shortage when the other pile still has cards"
+    );
     for (hq, rd) in [(1, 4), (4, 1), (0, 1)] {
         let mut b = fixture(Runner);
         grip(&mut b, "hedge_fund", hq);
@@ -76,6 +88,10 @@ fn sabotage_three_cannot_select_a_shortfall_while_either_pile_has_cards() {
 
 #[test]
 fn capture_ends_the_access_limit_but_trashing_keeps_remaining_totals_private() {
+    ruling!(
+        [1371, 1372, 1373, 1374],
+        "Flagship limits additional accesses after payment or trash but stops on capture"
+    );
     for capture in [false, true] {
         let mut b = fixture(Runner);
         let grid = live(&mut b, "flagship", "rd");
@@ -124,6 +140,10 @@ fn capture_ends_the_access_limit_but_trashing_keeps_remaining_totals_private() {
 
 #[test]
 fn temporary_payment_interrupts_the_trash_before_the_grid_leaves_play_only_once() {
+    ruling!(
+        [1379],
+        "Shackleton checks the source of a payment before it is trashed"
+    );
     for temporary in [false, true] {
         let mut b = fixture(Runner);
         let grid = live(&mut b, "shackleton_grid", "hq");
@@ -174,6 +194,10 @@ fn temporary_payment_interrupts_the_trash_before_the_grid_leaves_play_only_once(
 
 #[test]
 fn paying_the_on_encounter_unless_clause_preserves_the_next_ice_intervention() {
+    ruling!(
+        [1196],
+        "Paying Funhouse’s unless clause preserves Shred for the next ice"
+    );
     let mut b = fixture(Runner);
     let wall = live(&mut b, "palisade", "hq");
     live(&mut b, "funhouse", "hq");

@@ -14,7 +14,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from collect import positive, sim_command
+from collect import positive, require_script, runtime_command
 from controls import runtime_identity
 from workers import WorkerPool, rollout
 
@@ -97,7 +97,7 @@ for (let i=0;i<COUNT;i++) {
 }
 console.log(JSON.stringify(rows))
 """
-    cmd = sim_command(runtime)[:-1]
+    cmd = runtime_command(runtime)
     if Path(runtime).stem.lower() == 'node':
         cmd.append('--input-type=module')
     return json.loads(subprocess.check_output([*cmd, '-e', program.replace('COUNT', str(games))],
@@ -382,6 +382,7 @@ def main():
     reporter.add_argument('--json', action='store_true')
     args = parser.parse_args()
     if args.mode == 'run':
+        require_script(Path(__file__).with_name('sim.ts'))
         run(args)
     else:
         report = summarize(*load_results(args.directory))

@@ -259,39 +259,6 @@ impl Timing {
         Some((g, template, actions))
     }
 
-    /// Offline reachability only. Rebuild a single positively identified
-    /// activation without minting a key for a completed game. Settlement
-    /// rechecks both the window quote and this exact offer as in live play.
-    #[cfg(all(test, feature = "replay-audit"))]
-    pub(in super::super) fn recorded_preparation(
-        &self,
-        m: &Match,
-        game: &ManualMatch,
-        matches: impl Fn(&Game, &Action, &trace7_rules::ActionTerms) -> bool,
-    ) -> Option<Self> {
-        let (g, mut prepared, actions) = self.forecast(m, game, Side::Corp)?;
-        let expected = if game.trusted_game().continue_approaches() {
-            When::Continue
-        } else {
-            When::Pass
-        };
-        if prepared.when != expected || !game.menu(Side::Runner).contains(&Action::Continue) {
-            return None;
-        }
-        let mut offers = actions.iter().filter(|a| {
-            let terms = g.action_terms(a);
-            terms.preparable(&g) && matches(&g, a, &terms)
-        });
-        let action = offers.next()?;
-        if offers.next().is_some() {
-            return None;
-        }
-        prepared.play = Some(Play::Activate(Offer::new(&g, action)));
-        let mut timing = self.clone();
-        timing.0[Side::Corp as usize].prepared = Some(prepared);
-        Some(timing)
-    }
-
     fn menu(&self, m: &Match, game: &ManualMatch, side: Side) -> Option<Menu> {
         let (g, template, actions) = self.forecast(m, game, side)?;
         let pending = self.0[side as usize].prepared.as_ref();

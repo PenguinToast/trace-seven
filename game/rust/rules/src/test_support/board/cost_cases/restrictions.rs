@@ -165,6 +165,10 @@ fn expose_with_blackguard(ice: &str, credits: i16, agenda: &str) -> Board {
 
 #[test]
 fn blackguard_requires_tithoniums_full_price_without_forfeiture() {
+    ruling!(
+        [259],
+        "Blackguard requires Tithonium’s credit cost even when an agenda could be forfeited"
+    );
     for (credits, agenda) in [
         (16, "project_atlas"),
         (0, "project_atlas"),

@@ -1,12 +1,14 @@
 # Accounting for the 25 stops in the rollout replay check
 
-A stop means the offline checker could no longer reach a recorded revision
-using the current engine and the evidence that survived compaction.
+This report records the [offline audit](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/rust/README.md#auditing-retained-games)
+of recordings from before schema 29. A stop meant the checker could no
+longer reach a recorded revision using the rules and evidence available
+at the time.
 The archive viewer reads historical facts directly. It never executes
 the commands again. A game can have a correct public and private replay
 even when current rules would change the outcome.
 
-**Twenty of the original 25 now reach the recorded outcome.** The five
+**Twenty of the original 25 reached the recorded outcome.** The five
 exceptions are cases 8, 10 and 23 (which player trashed a card), 11
 (a delayed tag) and 22 (a suppressed advancement permission). Those
 outcomes require historical TypeScript mistakes. Keep the facts as
@@ -62,7 +64,7 @@ checker on the new export. The extra row is a new observation.
   In case 22 the subroutine still fires, but the permission to advance its
   host is a separate ability that Hush disables.
 * **Case 13** reached an encounter with Virtual Service Agent. The Runner
-  passed and the Corp had prepared Spin Doctor. The [preparation check](server/src/native/matches/replay_audit/recover/audit/implicit.rs)
+  passed and the Corp had prepared Spin Doctor. The [preparation check](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/rust/server/src/native/matches/replay_audit/recover/audit/implicit.rs)
   binds the removal to a fresh event, the source at its old site, the
   same encounter and the separate recycling question. The next command
   still has to select both physical copies of Nihilo Agent. Resolving the
@@ -75,16 +77,16 @@ checker on the new export. The extra row is a new observation.
   later condition. Losing the source does not end an already created
   run-duration effect. That is the reason for keeping Alarm Clock and
   Hannah Wheels active for the runs they started.
-* In the [TypeScript definition](../engine/cards/ashes/resource.ts),
-  Climactic Showdown used the default trash side in [Match](../engine/match.ts).
+* In the [TypeScript definition](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/engine/cards/ashes/resource.ts),
+  Climactic Showdown used the default trash side in [Match](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/engine/match.ts).
   A direct test with the Corp as the actor reproduces the difference in
   both the Epiphany reward and Kessleroid's restriction. The [Rust regression](rules/src/test_support/board/rig_audit/targets.rs)
   checks the target copy, credited side and visibility together.
-* [Implicit replies](server/src/native/matches/replay_audit/recover/audit/implicit.rs)
-  and [physical bindings](server/src/native/matches/replay_audit/recover/audit/bindings.rs)
+* [Implicit replies](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/rust/server/src/native/matches/replay_audit/recover/audit/implicit.rs)
+  and [physical bindings](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/rust/server/src/native/matches/replay_audit/recover/audit/bindings.rs)
   are evidence for a possible legal continuation. They cannot prove which
-  private preparation, ordering or seed a player used. The checker keeps
-  the original path, tests candidates against later positions and reports
+  private preparation, ordering or seed a player used. The checker kept
+  the original path, tested candidates against later positions and reported
   surviving ties. These inferences never authorize live moves.
 * [Structural changes](CARD-REVIEW.md#follow-up-review) cover the rest of
   the review, including consequences of payment, interrupted effects,

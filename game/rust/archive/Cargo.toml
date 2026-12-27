@@ -9,7 +9,6 @@ publish = false
 # Serving crates opt out and keep only the verified reader.
 default = ["repack"]
 repack = []
-replay-audit = ["repack"]
 
 [dependencies]
 trace7-visibility = { path = "../visibility" }

@@ -1,26 +1,25 @@
 // One genuine two-seat decision tree across the full locale × device matrix.
-// Fork at saved decisions, then submit the built Table's commands to Match.
+// Fork at saved decisions, then submit the built Table's commands to Rust.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { save } from '../engine/restore.ts'
-import { deal, run, until } from '../matches/resourceBoard.ts'
+import { raid } from './nativeTable.mjs'
 import { locales, setLocale, tablePage, walkTableGroups } from './browserTable.mjs'
 import { checkLayout } from './responsive.mjs'
 
-const game = deal(['bio_modeled_network'], ['cleaver'], {
+const game = raid('remote1', {
+  rig: ['bio_modeled_network'], runner: { hand: ['cleaver', ...Array(4).fill('sure_gamble')] },
   servers: [{ id: 'remote1', root: ['snare', 'anoetic_void'] }],
 })
-run(game, 'remote1')
-until(game, () => game.decisionState().choice.choose === 'access-order')
-const access = save(game)
+game.until(v => v.actions.some(a => a.pickPurpose === 'access'))
 
 async function play({ p, sent, touch, cdp }, g, seat, step, yes) {
   assert.equal(g.actingSeat, seat)
-  assert.equal(g.decisionState().choice.choose, step)
   const hidden = seat === 'corp' ? ['cleaver'] : step === 'access-order' ? ['snare', 'anoetic_void'] : ['anoetic_void']
   const v = g.project(seat)
   for (const id of hidden) assert(!JSON.stringify(v).includes('"' + id + '"'))
+  if (step === 'access-order') assert(v.actions.every(a => a.pickPurpose === 'access'))
+  else assert.equal(v.focus.id, step === 'spring-trap' ? 'snare' : 'bio_modeled_network')
   const chosen = v.actions.find(a => a.answer === yes)
   const [x, y] = await p.evaluate(
     ({ v, hidden, step, chosen, yes }) => {
@@ -89,27 +88,26 @@ async function play({ p, sent, touch, cdp }, g, seat, step, yes) {
 }
 
 async function walk(table) {
-  const g = access()
+  const g = game.reopen()
   const credits = g.corp.credits
   await play(table, g, 'runner', 'access-order')
-  const decline = save(g)()
+  const decline = g.reopen()
   await play(table, decline, 'corp', 'spring-trap', false)
   assert.equal(decline.corp.credits, credits)
   assert.equal(decline.runner.tags, 0)
   assert.equal(decline.runner.hand.length, 5)
-  assert.equal(decline.decisionState().choice.choose, 'access-card')
+  assert(decline.project('runner').actions.some(a => a.access === 'leave'))
 
   await play(table, g, 'corp', 'spring-trap', true)
   assert.equal(g.corp.credits, credits - 4)
   assert.equal(g.runner.tags, 1)
-  const pending = save(g)
   for (const prevent of [false, true]) {
-    const damage = pending()
+    const damage = g.reopen()
     await play(table, damage, 'runner', 'prevent-net', prevent)
     assert.equal(damage.rig.length, prevent ? 0 : 1)
     assert.equal(damage.runner.hand.length, prevent ? 4 : 2)
     assert.equal(damage.runner.discard.length, prevent ? 2 : 3)
-    assert.equal(damage.decisionState().choice.choose, 'access-card')
+    assert(damage.project('runner').actions.some(a => a.access === 'leave'))
   }
 }
 

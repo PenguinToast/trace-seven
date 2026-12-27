@@ -1,7 +1,8 @@
 /** CPU inference for the frozen, independent assignment model in generative.py. */
 import { readFileSync } from 'node:fs'
 import { cards } from '../../catalog.ts'
-import type { Description } from './hypotheses.ts'
+
+type Description = { state: number[]; board: number[][]; slots: number[][] }
 
 type Layer = 'piece' | 'context' | 'slot' | 'mix'
 type Params = {

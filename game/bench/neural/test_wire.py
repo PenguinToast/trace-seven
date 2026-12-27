@@ -1,4 +1,4 @@
-"""Exercise Windows-size pipe writes, short reads and worker remapping on CPU."""
+"""Exercise Windows-size pipe writes, short reads and registration frames on CPU."""
 import io
 import os
 from pathlib import Path
@@ -7,8 +7,6 @@ import struct
 import subprocess
 import sys
 import unittest
-
-import numpy as np
 
 HERE = Path(__file__).resolve().parent
 BUN = os.getenv('BUN') or shutil.which('bun')
@@ -87,40 +85,6 @@ class WireTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'full v2 simulator'):
             play(config, jobs, dict(net=full, past=full), sample=True, simulator=object())
 
-    def test_prefix_preserves_ppo_rows_across_workers_and_consecutive_rollouts(self):
-        import torch
-        from arena import play
-        from model import schema
-        from test_arena import Counter
-        from workers import WorkerPool
-        torch.manual_seed(31)
-        torch.set_num_threads(1)
-        spec = schema(2)
-        pilots = dict(net=Counter(spec), past=Counter(spec))
-        config = dict(pool='varied', seed='prefix-ppo', binary=True, supervise=True,
-                      headless=True, selective=True, workers=2, parallel=3, maxSteps=3000)
-        for runtime in ['node'] + ([BUN] if BUN else []):
-            with self.subTest(runtime=runtime), WorkerPool() as pool:
-                # Each command and each process starts with local job zero.
-                # A practice deal can replace the normally scheduled decks.
-                for start in (7, 54):
-                    jobs = [dict(index=start, corp='net', runner='net'),
-                            dict(index=start+1, corp='past', runner='net', practice=True),
-                            dict(index=start+2, corp='net', runner='past')]
-                    def rollout(prefix):
-                        return play(dict(config, runtime=runtime, registrationPrefix=prefix), jobs, pilots,
-                                    sample=True, record=True, pool=pool)
-                    result, reference = rollout(False)
-                    actual, traces = rollout(True)
-                    self.assertEqual(result, actual)
-                    self.assertEqual(len(traces), 4)
-                    for left, right in zip(reference, traces, strict=True):
-                        for (a, *old), (b, *new) in zip(left, right, strict=True):
-                            self.assertEqual(a.tobytes(), b.tobytes())
-                            self.assertEqual(old[:2], new[:2])
-                            np.testing.assert_array_equal(old[2], new[2])
-                            self.assertTrue(np.any(b[-b[0]:] >= 0))
-
     def test_raw_frames_preserve_signed_words_and_result_boundaries(self):
         node = ['node', '--experimental-strip-types', '--input-type=module']
         commands = [node]
@@ -148,29 +112,6 @@ class WireTest(unittest.TestCase):
                         read_reply(io.BytesIO(broken), True)
                 with self.assertRaises(ValueError):
                     read_reply(io.BytesIO(b'not JSON'), True)
-
-    def test_binary_workers_match_json_history_including_supervision(self):
-        import torch
-        from arena import play
-        from model import schema
-        from test_arena import Counter
-        torch.manual_seed(23)
-        torch.set_num_threads(1)
-        spec = schema(2)
-        pilots = dict(net=Counter(spec), past=Counter(spec))
-        config = dict(pool='starter', seed='wire-test', parallel=4, maxSteps=1200, supervise=True)
-        jobs = [dict(index=12, corp='net', runner='net'), dict(index=8, corp='net', runner='past'),
-                dict(index=12, corp='past', runner='net'), dict(index=21, corp='medium', runner='medium')]
-        reference, history = play(dict(config, binary=False), jobs, pilots, sample=True, record=True)
-        results, traces = play(dict(config, binary=True, workers=2, runtime=BUN or 'node'),
-                               jobs, pilots, sample=True, record=True)
-        self.assertEqual(reference, results)
-        self.assertEqual([r['i'] for r in results], list(range(len(jobs))))
-        self.assertEqual(len(history), 4)
-        for left, right in zip(history, traces, strict=True):
-            for (a, *_), (b, *_) in zip(left, right, strict=True):
-                self.assertEqual(a.tobytes(), b.tobytes())
-                self.assertTrue(np.any(b[-b[0]:] >= 0))
 
 
 if __name__ == '__main__':

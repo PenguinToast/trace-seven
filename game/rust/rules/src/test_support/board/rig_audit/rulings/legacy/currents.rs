@@ -3,6 +3,10 @@ use super::*;
 // Legacy:203
 #[test]
 fn system_seizure_retains_one_eligible_boost_without_shortening_the_install_bonus() {
+    ruling!(
+        [46],
+        "System Seizure retains pumps for one run and preserves longer LLDS boosts"
+    );
     let mut b = runner_board();
     let killer = put(&mut b, "corroder");
     cast(&mut b, "system_seizure", &[]);
@@ -47,6 +51,10 @@ fn system_seizure_retains_one_eligible_boost_without_shortening_the_install_bonu
 // Legacy:228
 #[test]
 fn hernando_taxes_printed_subroutines_only() {
+    ruling!(
+        [57],
+        "Hernando charges for printed subroutines, excluding dynamic and encounter subroutines"
+    );
     let mut b = runner_board();
     put(&mut b, "hernando_cortez");
     live(&mut b, "pad_campaign", "new");
@@ -74,6 +82,10 @@ fn hernando_taxes_printed_subroutines_only() {
 // Legacy:242
 #[test]
 fn deuces_wild_can_draw_then_run_without_an_expose_target_but_is_not_a_forced_run() {
+    ruling!(
+        [59],
+        "Deuces Wild chooses distinct modes sequentially and runs without a valid expose target"
+    );
     let mut restricted = runner_board();
     put(&mut restricted, "always_be_running");
     let card = hand(&mut restricted, "deuces_wild");
@@ -92,6 +104,10 @@ fn deuces_wild_can_draw_then_run_without_an_expose_target_but_is_not_a_forced_ru
 // Legacy:259
 #[test]
 fn credit_crash_reveals_then_permits_normal_trash_after_corp_protection() {
+    ruling!(
+        [72],
+        "Credit Crash reveals a non-agenda from R&D to the Corp, then offers normal trash if protected"
+    );
     let mut b = runner_board();
     let asset = top(&mut b, "pad_campaign");
     let event = launch(&mut b, "credit_crash");
@@ -116,6 +132,10 @@ fn credit_crash_reveals_then_permits_normal_trash_after_corp_protection() {
 // Legacy:272
 #[test]
 fn rumor_mill_suppresses_pre_rez_and_rd_abilities_without_evicting_hosted_assets() {
+    ruling!(
+        [73],
+        "Rumor Mill suppresses unique abilities in R&D and before rez without evicting hosted assets"
+    );
     let mut b = runner_board();
     action(&mut b, Corp);
     b.game.corp.clicks = 3;
@@ -141,6 +161,10 @@ fn rumor_mill_suppresses_pre_rez_and_rd_abilities_without_evicting_hosted_assets
 // Legacy:291
 #[test]
 fn a_contract_signed_on_a_deleted_remote_cannot_pay_out_on_a_new_remote() {
+    ruling!(
+        [77],
+        "A new remote cannot cash out a contract on a deleted remote"
+    );
     let mut b = runner_board();
     let pad = install(&mut b, "pad_campaign", "new");
     let remote = site(&b, pad);
@@ -160,6 +184,10 @@ fn a_contract_signed_on_a_deleted_remote_cannot_pay_out_on_a_new_remote() {
 // Legacy:304
 #[test]
 fn temple_clicks_are_usable_only_after_start_priority_and_never_during_discard() {
+    ruling!(
+        [54],
+        "Temple clicks are available for actions after the start window, never during discard"
+    );
     for early in [true, false] {
         let mut b = runner_board();
         let temple = put(&mut b, "temple_of_the_liberated_mind");

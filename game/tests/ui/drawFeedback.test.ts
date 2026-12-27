@@ -1,29 +1,18 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Match } from '../../engine.ts'
-import { pinSpare, runnerFor } from '../../heist/kits.ts'
-import { planHeist } from '../../heist/model.ts'
-import { heistDeal } from '../../heist/setup.ts'
-import { sparring } from '../../lists.ts'
 import { boardEvents } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import { drawBatches } from '../../ui/table/drawFeedback.ts'
 import { zoneMoves } from '../../ui/table/zoneMoves.ts'
-import { add, exercise, fixture, start } from '../rulings/corpRulingsHelpers.ts'
 
-function redraw(g: Match) {
-  const side = g.actingSeat
-  g.apply(side, g.project(side).actions.find(a => a.kind === 'mulligan')!.key)
-}
+const samples = examples('drawFeedback')
 
 const batches = (from: View, to: View) => drawBatches(boardEvents(from, to), from, to)
 
 test('Two redraws and the mandatory draw stay distinct even when both hands arrive in one update', () => {
-  const g = new Match('opening', sparring['spar-hb'], sparring['adv-shaper'], undefined, undefined, true)
-  const before = g.frame()
-  redraw(g)
-  redraw(g)
-  const after = g.frame()
+  const before = samples.frame('two-redraws-and-the-mandatory/before')
+  const after = samples.frame('two-redraws-and-the-mandatory/after')
   for (const side of ['corp', 'runner'] as const) {
     const { redraws, draws } = batches(before[side], after[side])
     const own = redraws.find(r => r.side === side)!
@@ -49,14 +38,8 @@ test('Two redraws and the mandatory draw stay distinct even when both hands arri
 })
 
 test('Heist keeps the lead and pin even when a returned title appears again in the new grip', () => {
-  const heist = planHeist('docklands_pass', 1, 1)
-  heist.sideboard = pinSpare(heist, runnerFor(heist).breakers[0])
-  const seed = 'heist-redraw9'
-  const { corp, runner, setup } = heistDeal(heist, seed)
-  const g = new Match(seed, corp, runner, { heist, setup })
-  const before = g.project('runner')
-  redraw(g)
-  const after = g.project('runner')
+  const before = samples.view('heist-keeps-the-lead-and/before')
+  const after = samples.view('heist-keeps-the-lead-and/after')
   const { redraws: [deal], draws } = batches(before, after)
   assert.deepEqual(draws, [])
   assert.deepEqual(deal.returned, before.runner.hand.slice(2))
@@ -65,11 +48,8 @@ test('Heist keeps the lead and pin even when a returned title appears again in t
 })
 
 test('Umbrella deals to both seats, only turning up the hand on the mat, even when switching full-info sides', () => {
-  const g = fixture(true)
-  start(g)
-  const before = g.frame()
-  exercise(g.drawTogether())
-  const after = g.frame()
+  const before = samples.frame('umbrella-deals-both-seats-only/before')
+  const after = samples.frame('umbrella-deals-both-seats-only/after')
   for (const side of ['corp', 'runner'] as const) {
     const { draws } = batches(before[side], after[side])
     assert.deepEqual(draws.map(d => [d.side, d.count]), [['corp', 1], ['runner', 1]])
@@ -81,18 +61,11 @@ test('Umbrella deals to both seats, only turning up the hand on the mat, even wh
 })
 
 test('A damage follow-up only deals surviving draws after the hit, never the same title recovered from the heap', () => {
-  const g = fixture(true)
-  start(g)
-  const copy = add(g, 'sure_gamble', 'discard')
-  add(g, 'sure_gamble', 'deck')
-  add(g, 'sure_gamble', 'deck')
-  const before = g.frame()
-  exercise(g.draw('runner', 1))
-  exercise(g.damage(1, 'net'))
-  exercise(g.draw('runner', 1))
-  const drawn = g.runner.hand.at(-1)!
-  g.move(copy, 'hand')
-  const after = g.frame()
+  const before = samples.frame('damage-follow-only-deals-surviving/before')
+  const after = samples.frame('damage-follow-only-deals-surviving/after')
+  const [drawn, copy] = after.runner.runner.hand.slice(-2)
+  assert.equal(drawn.id, copy.id)
+  assert.notEqual(drawn.uid, copy.uid)
   const far = { ...after.omni!, side: 'corp' as const }
   const prior = { ...before.omni!, side: 'corp' as const }
   const events = boardEvents(prior, far)

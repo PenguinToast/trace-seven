@@ -20,6 +20,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
+from collect import require_script
 from native_audit import POLICY_LIMIT, audit_games, replace_games, retire_disputes
 from inference import RolloutGraphs
 from learning import DEFAULT_MECHANICS_WEIGHT, Sequence, check_mechanics_weight, credit, epoch, pump_advantage
@@ -663,4 +664,9 @@ def arguments(argv=None):
 
 if __name__ == '__main__':
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
-    run(arguments())
+    args = arguments()
+    if args.reference:
+        require_script(SCRIPT)
+    if args.audit_workers:
+        require_script(SCRIPT.with_name('audit.ts'))
+    run(args)

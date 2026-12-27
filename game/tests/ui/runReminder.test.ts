@@ -1,27 +1,26 @@
+import { examples } from './examples.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fixture, next, put, use } from '../rulings/rigCases.ts'
 import { runReminder } from '../../ui/table/runReminder.ts'
 
+const samples = examples('runReminder')
+
 test('Both seats see only the running Conduit’s bonus, matching the actual breach', () => {
-  const g = fixture()
-  put(g, 'conduit').counters.virus = 4
-  const source = put(g, 'conduit')
-  source.counters.virus = 2
-  let accessed = 0
-  use(g, source, 'action', d => {
-    if (d.phase === 'access') {
-      accessed++
-      for (const side of ['corp', 'runner'] as const) {
-        const v = g.project(side)
-        assert.equal(v.runSource?.uid, source.uid)
-        assert.deepEqual(runReminder(v, v.runSource!), {
-          key: 'On R&D breach, access +{0} from virus counters', args: { 0: 2 },
-        })
-      }
+  const finished = samples.view('both-seats-see-only-the/runner')
+  const accesses = finished.events!.flatMap(e => e.kind === 'run' && e.access ? [e.access.index] : [])
+  assert.deepEqual(accesses, [1, 2, 3])
+  for (const [step] of accesses.entries()) {
+    for (const [index, side] of (['corp', 'runner'] as const).entries()) {
+      const v = samples.view('both-seats-see-only-the/access', step * 2 + index)
+      assert.equal(v.side, side)
+      const [other, source] = v.rig
+      assert.equal(other.counters?.virus, 4)
+      assert.equal(source.counters?.virus, 2)
+      assert.equal(v.runSource?.uid, source.uid)
+      assert.deepEqual(runReminder(v, v.runSource!), {
+        key: 'On R&D breach, access +{0} from virus counters', args: { 0: 2 },
+      })
     }
-    return next(d)
-  })
-  assert.equal(accessed, 3)
-  assert.equal(g.project('runner').runSource, undefined)
+  }
+  assert.equal(finished.runSource, undefined)
 })

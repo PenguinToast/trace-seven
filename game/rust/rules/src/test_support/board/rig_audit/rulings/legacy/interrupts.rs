@@ -3,6 +3,10 @@ use super::*;
 // Legacy:750
 #[test]
 fn noble_path_prevents_success_damage_but_not_the_post_run_response_team() {
+    ruling!(
+        [180, 1082],
+        "Noble Path protects against Checkpoint on success but not damage after the run"
+    );
     for response in [true, false] {
         let mut b = runner_board();
         live(&mut b, "checkpoint", "hq");
@@ -23,6 +27,10 @@ fn noble_path_prevents_success_damage_but_not_the_post_run_response_team() {
 // Legacy:765
 #[test]
 fn emptied_mind_checks_grip_after_the_earlier_start_of_turn_run() {
+    ruling!(
+        [181],
+        "Emptied Mind checks after the earlier Out of the Ashes run empties the grip"
+    );
     let mut b = runner_board();
     let ashes = discard(&mut b, "out_of_the_ashes");
     put(&mut b, "emptied_mind");
@@ -40,6 +48,10 @@ fn emptied_mind_checks_grip_after_the_earlier_start_of_turn_run() {
 // Legacy:778
 #[test]
 fn sifting_requires_nonempty_piles_and_never_adds_new_arrivals_to_a_chosen_pile() {
+    ruling!(
+        [182],
+        "Sifting needs two nonempty piles and excludes new arrivals in HQ"
+    );
     for single in [true, false] {
         let mut b = runner_board();
         let atlas = hand(&mut b, "project_atlas");
@@ -92,6 +104,10 @@ fn sifting_requires_nonempty_piles_and_never_adds_new_arrivals_to_a_chosen_pile(
 // Legacy:806
 #[test]
 fn corp_can_cancel_chela_before_the_runner_would_win() {
+    ruling!(
+        [183],
+        "The Corp can cancel Chela before a potential Runner victory"
+    );
     let mut b = runner_board();
     let chela = put(&mut b, "liberated_chela");
     let mut site = copy(&mut b, "fan_site");
@@ -116,6 +132,7 @@ fn corp_can_cancel_chela_before_the_runner_would_win() {
 // Legacy:823
 #[test]
 fn rebirth_excludes_draft_only_criminals_and_resolves_for_singleton_factions() {
+    ruling!([184], "Rebirth excludes draft-only Criminal identities");
     let mut b = runner_board();
     identity(&mut b, "andromeda_dispossessed_ristie");
     launch(&mut b, "rebirth");
@@ -147,6 +164,10 @@ fn rebirth_excludes_draft_only_criminals_and_resolves_for_singleton_factions() {
 // Legacy:841
 #[test]
 fn a_conditional_prevention_ability_can_interrupt_before_guru() {
+    ruling!(
+        [185],
+        "A simultaneous conditional interrupt can prevent damage before Guru Davinder"
+    );
     for (kind, print, cost) in [
         (Damage::Net, "net_shield", 1),
         (Damage::Meat, "muresh_bodysuit", 0),
@@ -176,6 +197,10 @@ fn activate_wheel(b: &mut Board, wheel: Uid, server: &str) {
 // Legacy:854
 #[test]
 fn each_wheel_activation_increases_only_the_chosen_central() {
+    ruling!(
+        [186, 321],
+        "Each use of The Turning Wheel boosts only the chosen central"
+    );
     let mut b = runner_board();
     let wheel = put(&mut b, "the_turning_wheel");
     edit(&mut b, wheel).power = 4;
@@ -191,6 +216,10 @@ fn each_wheel_activation_increases_only_the_chosen_central() {
 // Legacy:867
 #[test]
 fn the_wheel_cannot_change_an_in_progress_breach_during_an_archangel_encounter() {
+    ruling!(
+        [1083],
+        "A Turning Wheel activation during Archangel cannot enlarge a breach already underway"
+    );
     let mut b = runner_board();
     let wheel = put(&mut b, "the_turning_wheel");
     edit(&mut b, wheel).power = 2;
@@ -212,6 +241,7 @@ fn the_wheel_cannot_change_an_in_progress_breach_during_an_archangel_encounter()
 // Legacy:886
 #[test]
 fn black_file_blocks_the_corp_point_win_but_keeps_the_runner_win() {
+    ruling!([189], "Black File bars a simultaneous Corp point victory");
     let mut b = runner_board();
     put(&mut b, "the_black_file");
     b.game.goal = 7;
@@ -229,6 +259,10 @@ fn black_file_blocks_the_corp_point_win_but_keeps_the_runner_win() {
 // Legacy:896
 #[test]
 fn price_of_freedom_stops_advancing_but_not_placing_advancement_tokens() {
+    ruling!(
+        [190],
+        "Price of Freedom prevents advancing but allows counters from a card effect"
+    );
     let mut b = runner_board();
     let contact = put(&mut b, "tech_trader");
     cast(&mut b, "the_price_of_freedom", &[Card(contact)]);
@@ -244,6 +278,10 @@ fn price_of_freedom_stops_advancing_but_not_placing_advancement_tokens() {
 // Legacy:908
 #[test]
 fn spear_phishing_bypasses_the_repeated_inner_ice_encounter() {
+    ruling!(
+        [201],
+        "Spear Phishing bypasses the inner ice again when The Twins repeats the encounter"
+    );
     let mut b = runner_board();
     live(&mut b, "ice_wall", "hq");
     let copy = hand(&mut b, "ice_wall");
@@ -260,6 +298,10 @@ fn spear_phishing_bypasses_the_repeated_inner_ice_encounter() {
 // Legacy:919
 #[test]
 fn syn_attack_forces_a_draw_with_only_one_card_in_hq() {
+    ruling!(
+        [202],
+        "Syn Attack forces a draw with fewer than two cards in HQ"
+    );
     let mut b = runner_board();
     hand(&mut b, "hedge_fund");
     cast(&mut b, "syn_attack", &[]);
@@ -269,6 +311,10 @@ fn syn_attack_forces_a_draw_with_only_one_card_in_hq() {
 // Legacy:926
 #[test]
 fn charlatan_cannot_bypass_ice_rezzed_after_the_approach_trigger() {
+    ruling!(
+        [204],
+        "Charlatan cannot bypass ice rezzed after the approach trigger"
+    );
     let mut b = runner_board();
     let wall = install(&mut b, "ice_wall", "hq");
     let program = put(&mut b, "charlatan");
@@ -285,6 +331,10 @@ fn charlatan_cannot_bypass_ice_rezzed_after_the_approach_trigger() {
 // Legacy:937
 #[test]
 fn deep_data_mining_adds_four_accesses_to_the_base_access() {
+    ruling!(
+        [206],
+        "Four unused MU grant four extra R&D accesses on top of the normal access"
+    );
     let mut b = runner_board();
     cast(&mut b, "deep_data_mining", &[]);
     assert_eq!(b.accesses, ["rd"; 5]);
@@ -293,6 +343,10 @@ fn deep_data_mining_adds_four_accesses_to_the_base_access() {
 // Legacy:947
 #[test]
 fn the_lab_excludes_events_and_can_bottom_all_four_in_any_order() {
+    ruling!(
+        [209],
+        "Levy excludes non-programs and bottoms all four cards if declined"
+    );
     let mut b = runner_board();
     let lab = put(&mut b, "levy_advanced_research_lab");
     let mut picks = vec![top(&mut b, "corroder")];
@@ -316,6 +370,10 @@ fn the_lab_excludes_events_and_can_bottom_all_four_in_any_order() {
 // Legacy:962
 #[test]
 fn dean_lister_expires_outside_a_run_and_reacts_to_changes_in_grip_during_the_run() {
+    ruling!(
+        [210],
+        "Dean Lister expires immediately when activated outside a run"
+    );
     let mut b = runner_board();
     let breaker = put(&mut b, "corroder");
     let dean = put(&mut b, "dean_lister");
@@ -337,6 +395,10 @@ fn dean_lister_expires_outside_a_run_and_reacts_to_changes_in_grip_during_the_ru
 // Legacy:977
 #[test]
 fn biometric_spoofing_prevents_one_point_of_damage() {
+    ruling!(
+        [211],
+        "Biometric Spoofing can prevent a single damage point"
+    );
     let mut b = runner_board();
     let source = put(&mut b, "biometric_spoofing");
     damage(
@@ -352,6 +414,10 @@ fn biometric_spoofing_prevents_one_point_of_damage() {
 // Legacy:985
 #[test]
 fn shadow_net_cannot_play_a_priority_event_as_its_first_action() {
+    ruling!(
+        [212],
+        "The Shadow Net cannot play a priority event even as the first action"
+    );
     let mut b = runner_board();
     let source = put(&mut b, "the_shadow_net");
     let atlas = scored(&mut b, "project_atlas", Runner);

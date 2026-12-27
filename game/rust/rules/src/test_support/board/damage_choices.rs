@@ -32,6 +32,10 @@ fn settle(b: &mut Board) {
 // engine:679
 #[test]
 fn buffer_drive_can_preempt_either_grip_loss_reward_or_recover_the_card_after_payout() {
+    ruling!(
+        [611, 850],
+        "Buffer Drive can resolve before or after both grip-loss payouts"
+    );
     for print in ["strike_fund", "steelskin_scarring"] {
         for first in [true, false] {
             let mut b = action();
@@ -94,6 +98,10 @@ fn buffer_drive_can_preempt_either_grip_loss_reward_or_recover_the_card_after_pa
 // engine:713
 #[test]
 fn the_price_trashes_all_four_before_steelskin_draws_two_before_the_install() {
+    ruling!(
+        [853, 854],
+        "The Price trashes four cards before Steelskin draws the fifth and sixth"
+    );
     let mut b = action();
     let price = hand(&mut b, "the_price");
     let [sixth, fifth, install, third, second, first] = [
@@ -194,6 +202,10 @@ fn game_over_protects_the_breaker_and_the_paid_choice_then_trashes_the_rest_toge
 // engine:793
 #[test]
 fn aniccam_sees_event_cleanup_and_host_loss_but_no_extra_grip_reward() {
+    ruling!(
+        [416, 609, 848, 1318],
+        "Aniccam sees played or formerly hosted events as game trashes"
+    );
     for name in ["steelskin_scarring", "strike_fund"] {
         let mut b = action();
         install(&mut b, "aniccam", "");
@@ -247,6 +259,10 @@ fn au_co_counts_instructions_not_cards_and_excludes_install_damage_costs() {
 // engine:825
 #[test]
 fn ansel_still_permits_the_once_per_turn_carnivore_cost_but_prevents_the_trash() {
+    ruling!(
+        [457, 458],
+        "Under Ansel, Carnivore can pay its full cost once without trashing the accessed card"
+    );
     let mut b = action();
     install(&mut b, "carnivore", "");
     let card = top(&mut b, "palisade");

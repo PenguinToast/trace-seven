@@ -176,29 +176,9 @@ fn resolve(
 
 enum Boundary<'a> {
     Checkpoint(&'a PaymentEvidence<'a>),
-    #[cfg(any(test, feature = "replay-audit"))]
-    Recorded {
-        awaiting_payment: bool,
-    },
+    Recorded { awaiting_payment: bool },
 }
 
-/// For recordings with an obsolete install quote, require a settled bill
-/// and all its debits, including exact bank handles. A zero quote must have
-/// no charges on either side. Missing evidence cannot prove a nonzero fee.
-#[cfg(feature = "replay-audit")]
-pub fn proves_install_price(
-    g: &Game,
-    price: i16,
-    position: &Position,
-    account: impl Fn(&str) -> Option<String>,
-) -> bool {
-    let Ok(mut paid) = Debit::load(position) else {
-        return false;
-    };
-    paid.iter_mut().all(|d| d.bind(&account).is_ok()) && install_charge(g, price, &paid)
-}
-
-#[cfg(any(test, feature = "replay-audit"))]
 fn install_charge(g: &Game, price: i16, paid: &[Debit]) -> bool {
     g.funding.is_none()
         && paid.len() == payments(g).count()
@@ -208,38 +188,6 @@ fn install_charge(g: &Game, price: i16, paid: &[Debit]) -> bool {
         }) == Some(0)
 }
 
-/// A compacted game has no private funding question or original handle
-/// namespace. Translate the payer's recorded accounts against the prior
-/// board before trying the same legal action with explicit allocation.
-#[cfg(feature = "replay-audit")]
-pub(super) fn recorded_payments(
-    game: &ManualMatch,
-    played: &Value,
-    position: &Position,
-    awaiting_payment: bool,
-    account: impl Fn(&str) -> Option<String>,
-    apply: impl Fn(&ManualMatch) -> Vec<ManualMatch>,
-) -> Result<Vec<ManualMatch>, Error> {
-    let ordinary = apply(game);
-    if !ordinary.is_empty()
-        && played["kind"] != "break"
-        && ordinary
-            .iter()
-            .all(|m| m.game.funding.is_none() && payments(&m.game).next().is_none())
-    {
-        return Ok(ordinary);
-    }
-    let mut paid = Debit::load(position)?;
-    if paid.is_empty() {
-        return Ok(ordinary);
-    }
-    for debit in &mut paid {
-        debit.bind(&account)?;
-    }
-    recorded_paths(game, played, awaiting_payment, &paid, ordinary, apply)
-}
-
-#[cfg(any(test, feature = "replay-audit"))]
 fn recorded_paths(
     game: &ManualMatch,
     played: &Value,
@@ -288,7 +236,6 @@ fn resolve_bills(
     let mut remaining: usize = 512;
     let (checkpoint, retained) = match boundary {
         Boundary::Checkpoint(cp) => (Some(cp), cp.resolution.choice.choose == "funding-source"),
-        #[cfg(any(test, feature = "replay-audit"))]
         Boundary::Recorded { awaiting_payment } => (None, awaiting_payment),
     };
     while let Some(mut next) = work.pop() {

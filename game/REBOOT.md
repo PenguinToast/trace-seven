@@ -21,7 +21,7 @@ Reboot changes which designs you can play and what their abilities do. All forma
 
 ### In-game choices
 
-Reboot cards use the [shared board controls](engine/cards/README.md#shared-board-controls). Each offer describes the choice and its consequences. Keep the action keys stable across controls and languages. For example, the [effect split](ui/table/EffectSplit.tsx) renders the offered effects in both seats and submits the corresponding action.
+Reboot cards use the [shared board controls](README.md#shared-implementation-paths). Each offer describes the choice and its consequences. Keep the action keys stable across controls and languages. For example, the [effect split](ui/table/EffectSplit.tsx) renders the offered effects in both seats and submits the corresponding action.
 
 | Card | How the player answers |
 | --- | --- |
@@ -75,9 +75,9 @@ The four former Trace Seven presets are [offline benchmark fixtures](bench/reboo
 
 The card inspector, workshop and game use the same localized card catalog. The [translation sheets](data/rebootTranslations) cover new designs and changed abilities in all 12 additional languages. A patch inherits an original translation only when its English ability text still matches. Patched designs use the original local FFG frames and illustrations. All 120 new designs use the published booster prints.
 
-From `game/`, run `node --experimental-strip-types --test tests/rebootLegality.test.ts tests/engine/reboot*.test.ts tests/ui/deckGuides.test.ts` for eligibility, card behavior and linked guide text. Run `npm run check` for translation coverage. The [card audit](CARD_AUDIT.md) explains how `npm run check:cards` checks the required answers to Reboot decisions and routes choices through shared controls.
+From `game/`, run `node --experimental-strip-types --test tests/rebootLegality.test.ts tests/ui/deckGuides.test.ts` for eligibility and linked guide text. Run `npm run check` for translation coverage and `npm run check:cards` for [native card checks](rust/checkParity.mjs), including [Reboot choices](rust/rules/sweep.mjs). From `game/rust/`, run `cargo test --locked -p trace7-rules --lib reboot` for focused Reboot scenarios.
 
-For resumable choices, follow the [recovery guide](REPLAY.md#compatibility-fixtures). The [inventory](tests/recovery/coverage.json) distinguishes in-match coverage from isolated checks. Verify saved positions with the [fixture suite](tests/server/frozenPositions.test.ts).
+For resumable choices, follow the [recovery guide](REPLAY.md#compatibility-fixtures). The [inventory](tests/recovery/coverage.json) distinguishes in-match coverage from isolated checks. Verify saved positions with the [fixture suite](rust/live/tests/recovery.rs).
 
 ## Reboot print sources
 

@@ -1704,7 +1704,7 @@ fn instruction(
         },
         Reveal(n) => msg(&format!("Reveal for {n} credits?")),
         Look(n) => msg(&format!("Look at and arrange the top {n} of R&D?")),
-        Arrange(_) => msg("Arrange the top cards of R&D"),
+        Arrange(_) => msg("Reorder R&D"),
         DrawIfBare(known) => {
             let top = known.then(|| g.corp.deck.first()).flatten();
             nested(

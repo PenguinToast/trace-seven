@@ -53,6 +53,10 @@ fn warfare_has_a_threshold_market_forces_is_capped_and_high_profile_scales_with_
 // Kitara:722
 #[test]
 fn nyashia_spends_one_power_for_an_extra_access_and_upya_spends_three_for_two_clicks() {
+    ruling!(
+        [297],
+        "Nyashia spends a counter to extend a breach and Upya spends three successes for two clicks"
+    );
     let mut b = turn(Runner);
     b.game.runner.clicks = 6;
     let up = put(&mut b, "upya");
@@ -84,6 +88,10 @@ fn nyashia_spends_one_power_for_an_extra_access_and_upya_spends_three_for_two_cl
 // Kitara:739
 #[test]
 fn replacing_the_first_install_current_changes_later_install_and_trash_payments() {
+    ruling!(
+        [294],
+        "Corporate Grant applies to the first install. Replacing it with Death and Taxes pays on later installs and trashes"
+    );
     let mut b = turn(Runner);
     b.game.runner.credits = 15;
     b.game.corp.credits = 15;

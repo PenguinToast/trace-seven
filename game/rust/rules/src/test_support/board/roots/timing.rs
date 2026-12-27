@@ -94,6 +94,10 @@ fn tied_kuwinda_trace_adds_power_instead_of_damaging_the_grip() {
 
 #[test]
 fn janaina_may_reinstall_her_own_copy_after_collecting_the_payout() {
+    ruling!(
+        [1034],
+        "JK can reinstall herself with a fresh object and empty counters"
+    );
     let mut b = table();
     let root = live(&mut b, "janaina_jk_dumont_kindelan", "new");
     start(&mut b);

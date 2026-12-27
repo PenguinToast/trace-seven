@@ -12,8 +12,7 @@ const isMessage = (type: ts.Type) => type.getProperty('key')?.declarations?.some
 // New producers must say which text comes from a public printing, a catalog
 // lookup or literal data. This check never inspects player data at runtime.
 export function checkGameplay(path: string, file: ts.SourceFile, problems: string[], keys: Map<string, string>, checker: ts.TypeChecker) {
-  const archive = path === 'server/history.ts' || path === 'server/archiveLogs.ts'
-  const producer = archive || path === 'engine.ts' || /^(engine|ai|heist|server|story|puzzles)\//.test(path)
+  const producer = /^(engine|ai|heist|server|story|puzzles)\//.test(path)
   // These adapters read historical records and reconstruct their old shape.
   if (/^engine\/(legacyMessages|legacyLog|promoteReplay|messageFormat)\.ts$/.test(path)) return
   const adapter = /^engine\/(legacyCardCaptions|historicalActions|replayPhraseMap|replayLogPhrases)\.ts$/.test(path)
@@ -34,7 +33,7 @@ export function checkGameplay(path: string, file: ts.SourceFile, problems: strin
       }
       const key = variant.value
       if (key.startsWith('@')) {
-        if (key === '@legacy' && (!producer || archive) || key === '@card' && path === 'catalog.ts' ||
+        if (key === '@legacy' && !producer || key === '@card' && path === 'catalog.ts' ||
             key === '@join' && path === 'engine/messages.ts') continue
         issue(n, 'Use the message constructor for ' + key)
         continue
@@ -68,7 +67,7 @@ export function checkGameplay(path: string, file: ts.SourceFile, problems: strin
     if (internal.isStringLiteral() && internal.value.startsWith('@')) {
       // A UI fallback may relay text only when no structured counterpart
       // was recorded. Never put freshly assembled prose in @legacy.
-      if (internal.value === '@legacy' && !archive) {
+      if (internal.value === '@legacy') {
         const call = key.parent
         const expr = ts.isConditionalExpression(call.parent) ? call.parent : call
         const parent = ts.isParenthesizedExpression(expr.parent) ? expr.parent.parent : expr.parent
@@ -117,7 +116,7 @@ export function checkGameplay(path: string, file: ts.SourceFile, problems: strin
         // short verb passed to rig.paid is still a vocabulary string.
         if (declaration && ts.isFunctionDeclaration(declaration) && declaration.name?.text === 'paid' &&
             sourceOf(declaration).endsWith('/rig.ts') && rest[2]) checkKey(rest[2])
-        if (['legacyLog', 'legacyMessage', 'parseLog', 'recordedChoice'].includes(name) && !archive)
+        if (['legacyLog', 'legacyMessage', 'parseLog', 'recordedChoice'].includes(name))
           issue(n, 'Do not parse gameplay prose at emission time')
       }
       const table = path.startsWith('ui/table/') || path.startsWith('ui/cards/')
@@ -133,13 +132,12 @@ export function checkGameplay(path: string, file: ts.SourceFile, problems: strin
     }
     if (producer && ts.isPropertyAssignment(n)) {
       const name = n.name.getText()
-      if ((path === 'engine.ts' || /^(engine|heist)\//.test(path)) &&
+      if (/^(engine|heist)\//.test(path) &&
           ['prompt', 'pickHint'].includes(name) && (ts.isStringLiteralLike(n.initializer) || ts.isTemplateExpression(n.initializer)))
         issue(n, 'Supply a structured question or use promptFields/hintFields')
       if (['declineLabel', 'pickVerb', 'verb', 'stealLabel', 'trashDiscount', 'remainder'].includes(name) &&
           !(name === 'pickVerb' && ts.isObjectLiteralExpression(n.parent) && checker.getTypeAtLocation(n.parent).getProperty('pickVerbMessage'))) {
-        if (path.startsWith('engine/cards/') || path === 'engine/api.ts') checkKey(n.initializer)
-        else collectLiteral(n.initializer)
+        collectLiteral(n.initializer)
       }
     }
     if (!adapter && path !== 'engine/messages.ts' && ts.isObjectLiteralExpression(n) && n.properties.some(p =>

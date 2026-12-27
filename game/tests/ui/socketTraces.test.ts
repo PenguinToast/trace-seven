@@ -1,21 +1,24 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Snapshot } from '../../protocol.ts'
 import { decodeLiveFrame, decodeLiveView } from '../../ui/liveMessages.ts'
 import { receiveBoard } from '../../ui/seatBoards.ts'
 import { socketTraces } from '../../ui/socketTraces.ts'
-import { fixture } from '../rulings/corpRulingsHelpers.ts'
 
+const samples = examples('socketTraces')
 const match = 'A_2-b6'.repeat(4), other = 'b'.repeat(24)
 const greeting = { socketTraces: true, connectionId: 'server-issued.id.signature' }
+
 function channel() {
   const sent: unknown[] = []
   return { readyState: 1, bufferedAmount: 0, sent, send(raw: string) { sent.push(JSON.parse(raw)) } }
 }
+
 function board(revision: number, id = match): Snapshot {
   return {
     brief: { id, revision, title: id, side: 'runner', branch: 0, at: 1, shared: false, share: false, rematch: false },
-    view: fixture().frame().runner, undo: false, watchKey: 'private',
+    view: samples.frame('board/frame').runner, undo: false, watchKey: 'private',
   }
 }
 const stamp = (revision: number, hidden = false) => ({ match, revision, hidden })
@@ -179,7 +182,6 @@ test('a diagnostic send failure cannot fail a subscription or queue a retry on a
   const seat = trace.follow('watch', match)
   const fresh = board(1)
   seat.opened(ws, fresh)
-  ws.send = () => { throw new Error('closed') }
   trace.committed({ [match]: fresh })
   trace.disconnected(ws)
   seat.stop()

@@ -1,4 +1,4 @@
-import type { BreakDiscount } from '../engine/api.ts'
+import type { BreakDiscount } from '../engine/cardHints.ts'
 import { cardHints, hosting, icePreview } from '../registry.ts'
 import type { Face } from '../types.ts'
 import type { Context } from './context.ts'

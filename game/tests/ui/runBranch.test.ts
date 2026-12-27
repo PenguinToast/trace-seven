@@ -1,27 +1,25 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { encounterBranch } from '../../ui/table/runRoute.ts'
-import { fixture, next, play, rez, run } from '../rulings/rigCases.ts'
+
+const samples = examples('runBranch')
 
 test('Konjin leaves the marker at R&D and returns there only when the encounter resumes', () => {
-  const g = fixture()
-  const konjin = rez(g, 'konjin', 'rd'), whitespace = rez(g, 'whitespace', 'hq')
-  run(g, konjin)
-  const seats = ['corp', 'runner'] as const
-  const frames = seats.map(side => [g.project(side)])
-  const capture = () => seats.forEach((side, i) => frames[i].push(g.project(side)))
-  play(g.encounterIce(konjin), d => {
-    capture()
-    return d.options[0]?.pickPurpose === 'psiBid' ? Number(d.side === 'runner') : next(d)
-  })
-  capture()
-  for (const views of frames) {
+  // Captures alternate Corp and Runner for each successive decision.
+  for (const [i, side] of (['corp', 'runner'] as const).entries()) {
+    const approach = samples.view('konjin-leaves-the-marker-and/frames', i)
+    const whitespace = approach.servers.find(s => s.id === 'hq')!.ice[0]
+    const views = [approach, ...Array.from({ length: 5 }, (_, step) =>
+      samples.view('konjin-leaves-the-marker-and/capture', step * 2 + i))]
+    assert.ok(views.every(v => v.side === side))
     const branches = views.slice(1).map((v, i) => encounterBranch(views[i], v)).filter(Boolean)
     assert.deepEqual(branches, [
       { direction: 'out', ice: whitespace.uid }, { direction: 'back', ice: whitespace.uid },
     ])
     const forced = views.find(v => v.run?.ice === whitespace.uid)!
     const resumed = views.at(-1)!
+    assert.equal(resumed.run?.ice, approach.run?.ice)
     for (const update of [{ phase: 'run-end' }, { traversal: null }, { server: 'archives' }])
       assert.equal(encounterBranch(forced, { ...resumed, run: { ...resumed.run!, ...update } }), undefined)
   }
@@ -39,13 +37,9 @@ test('An encounter during a breach can show a temporary copy but never trace it 
 })
 
 test('Reencountering the ice just passed branches behind the marker without changing copies', () => {
-  const g = fixture(), ice = rez(g, 'whitespace')
-  const r = run(g, ice)
-  r.phase = 'movement'
-  r.pastIce = { uid: ice.uid, bypassed: false }
-  const past = g.project('runner')
-  r.phase = 'encounter-ice'
-  const forced = g.project('runner')
+  const past = samples.view('reencountering-the-ice-just-passed/past')
+  const forced = samples.view('reencountering-the-ice-just-passed/forced')
+  const ice = past.servers.find(s => s.id === 'hq')!.ice[0]
   assert.deepEqual(encounterBranch(past, forced), { direction: 'out', ice: ice.uid })
   assert.deepEqual(encounterBranch(forced, past), { direction: 'back', ice: ice.uid })
 })

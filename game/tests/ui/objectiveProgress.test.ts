@@ -1,12 +1,14 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Job } from '../../heist/model.ts'
 import type { View } from '../../types.ts'
 import { objectiveAdvance, raidRoute } from '../../ui/table/objectiveProgress.ts'
-import { fixture } from '../rulings/corpRulingsHelpers.ts'
+
+const samples = examples('objectiveProgress')
 
 function raid(job: Job) {
-  const base = fixture().project('runner')
+  const base = samples.view('raid/base')
   return (progress: number, ...targets: string[]): View => ({
     ...base, heist: { job, progress, targets, pushing: false, bonus: false, intel: [] },
   })

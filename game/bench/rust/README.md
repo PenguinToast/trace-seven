@@ -1,5 +1,14 @@
 # Native training simulator
 
+## Archived research workbench
+
+The native game and current policy checks live in [game/rust](../../rust/AI.md).
+This independent simulator and its existing evidence remain available
+for research. Commands below using the TypeScript arena, replay audit,
+oracle, or reference benchmarks require `fc21b43f7` and their original
+inputs. A historical audited result continues to depend on that exact
+referee. For new paired decisions, use the [native comparison](../../rust/AI.md#comparing-native-policies).
+
 This is an offline workbench. Use the [TypeScript arena](../neural/README.md) for full-pool learning and for all strength measurements. Native policy, vector and benchmark commands require exact registered decklists, including quantities. They accept matching starter or boosted pairs and System Gateway Built or Mirror against Conduit or Docklands. The [audited mixed-deck experiment](#audited-mixed-deck-rollouts) and reference trace command also support arbitrary valid paired lists, including the varied research pool. The native catalog loads all printed designs from `data/cards.json` without consulting a ban list. A catalog entry or a legal play quote alone says nothing about whether its effect has been implemented.
 
 ## How to add a reaction
@@ -28,14 +37,14 @@ omitted match or an incorrect condition on an otherwise valid card.
 Keep the independent TypeScript replay before training.
 
 For ordering regressions, add a legal opening to an existing probe family
-or register a new family in [the differential suite](reaction_suite.ts).
+or register a new family in the differential suite (`reaction_suite.ts`).
 Read its `orderCoverage` summary alongside failures. A pair appears in
 `both` when each print was chosen first in a verified menu containing
 both. Inspect `missing` for one-sided examples and `duplicates` for
 same-print cases that require tests of physical copy identity. A family
 absent from this summary has no observed same-event pair in the suite.
 
-Use the [shared dispatcher](src/reactions.rs) for effects that can overlap, including effects that are usually singletons. The [matching and ordering rules](#e78--shared-manual-reaction-windows) follow the TypeScript referee in [engine/reactions.ts](../../engine/reactions.ts). Regenerate the [listener index](reactions_registry.ts) after a declaration changes. The index identifies potential matches. The event collector checks the zone, visibility, active text and conditions. Record both owners before calling `start`. Give the handler the original physical source and check its targets when it resolves.
+Use the [shared dispatcher](src/reactions.rs) for effects that can overlap, including effects that are usually singletons. The [matching and ordering rules](#e78--shared-manual-reaction-windows) follow the TypeScript referee in engine/reactions.ts (`../../engine/reactions.ts`). Regenerate the listener index (`reactions_registry.ts`) after a declaration changes. The index identifies potential matches. The event collector checks the zone, visibility, active text and conditions. Record both owners before calling `start`. Give the handler the original physical source and check its targets when it resolves.
 
 | How control returns | Example |
 | --- | --- |
@@ -876,7 +885,7 @@ All 850 Rust tests, Clippy, the six original suites, 297 ordering scenarios and 
 
 ### E89 · Grouped rez, trash and interrupted movement
 
-The shared [reaction suite](reaction_suite.ts) runs 12 families from legal openings with manual timing. It checks 401 scenarios and 32,815 steps. For an individual case use `node --experimental-strip-types bench/rust/ob_window_probe.ts --case 5 --verify <exe>`. Omit `--verify` to emit a private oracle trace. The [common verifier](reaction_check.ts) checks exit status, terminal versus deliberately truncated results, complete menus and policy inputs. A matched prefix only certifies the decisions through its last recorded step.
+The shared reaction suite (`reaction_suite.ts`) runs 12 families from legal openings with manual timing. It checks 401 scenarios and 32,815 steps. For an individual case use `node --experimental-strip-types bench/rust/ob_window_probe.ts --case 5 --verify <exe>`. Omit `--verify` to emit a private oracle trace. The common verifier (`reaction_check.ts`) checks exit status, terminal versus deliberately truncated results, complete menus and policy inputs. A matched prefix only certifies the decisions through its last recorded step.
 
 * A printed rez, every matching listener and both owners enter one window. Laboratory can publish two targets, and the same listener can match both. Physical target identity survives derezzing, changes of index and loss of a public label. An internal ordinal distinguishes identical legal choices and stays out of the observation. The generated index now includes intrinsic rez text. Barry, Echo, Thunderbolt and Brasília use the same dispatch path.
 * A trash receipt owns the original cost or reward. A nested Ob installation owns its own rez window through additional payment, order and any Runner install. A listener trashed while waiting loses its pending match. A card already resolving completes its instruction even if trashed. All 90 Ob cases cover both trigger orders, interrupted turn-start income, decline, failed searches and optional installs. Testing only the isolated rez would have missed eight wrong credit totals.
@@ -908,7 +917,7 @@ Count `replayed` and `disputed` separately in each round's audit. Disputes are a
 * A forced encounter during a breach uses the live ice resolver, including when R&D replaces the original breach. Completing or removing that ice resumes the access once. A stop instead ends the run. An instruction chosen before trashing the ice can use the post-payment piles. A self-trash row cannot remove a second card.
 * Delayed effects retain their exact source or target where the rules require it. A run started by a program can retain the redirect after the program leaves play. A paid effect can place a fresh counter on a displaced card in Archives. The counter follows that copy through slot changes without disclosing a facedown print.
 
-The targeted suites are [Corp installation](corp_install_probe.ts), [damage receipts](damage_window_probe.ts), [prevention](prevention_probe.ts) and [access encounters](access_encounter_probe.ts). Each starts with legal Open registrations, covers both sides' choices through resumption and supports the same `--case` and `--verify` options. The full [reaction suite](reaction_suite.ts) includes them all. Keep the referee gate on for new rollouts. Replay of accepted actions measures regression coverage and cannot measure how often a newly sampled policy will need recovery.
+The targeted suites are Corp installation (`corp_install_probe.ts`), damage receipts (`damage_window_probe.ts`), prevention (`prevention_probe.ts`) and access encounters (`access_encounter_probe.ts`). Each starts with legal Open registrations, covers both sides' choices through resumption and supports the same `--case` and `--verify` options. The full reaction suite (`reaction_suite.ts`) includes them all. Keep the referee gate on for new rollouts. Replay of accepted actions measures regression coverage and cannot measure how often a newly sampled policy will need recovery.
 
 E90d passed the 16 reaction families (476 scenarios, 36,178 steps), the six original verification suites, 872 Rust tests, formatting, Clippy with warnings denied and strict TypeScript checking of the reaction suite. The workbench tests passed 207 cases. An intermediate build stopped in one archived game after a paid ability trashed the ice that supplied its instruction. The final build matched all 1,151 steps of that game and all 27,648 archived games in total, including 265 earlier recoveries. Across 23,388,247 steps and 12,444,385 policy inputs there were no unsupported stops or mismatches. These replays used the same release binary (SHA-256 `56ae45b2800e83f0633ff11634704bd1dd0a2b9af67b6953de92a51749e79d46`).
 
@@ -916,7 +925,7 @@ E90d passed the 16 reaction families (476 scenarios, 36,178 steps), the six orig
 
 Reanimation Protocol, Trust Operation, Eminent Domain and Unleash now transfer control to the same [effect continuation](src/effects/rez.rs). A rez can suspend on an ordering menu, a printed ability, a search, or a Runner decision. After the last reaction, locate the original physical target, check whether it remains rezzed and only then apply publicity, offer a subroutine or finish the instruction. A reveal when the rez fails can itself matter. Keep additional payment decisions and unsupported funding combinations gated.
 
-The [operation probe](operation_rez_probe.ts) exercises two matching copies of Working Prototype, Stavka removing a pending or spent listener, Grubber on central and remote servers, Barry and Editorial Division. It checks both players' actions, the timing of publicity, the next credit click and the following response. The preceding release stopped on all 11 successful rezzes. The unaffordable control already matched.
+The operation probe (`operation_rez_probe.ts`) exercises two matching copies of Working Prototype, Stavka removing a pending or spent listener, Grubber on central and remote servers, Barry and Editorial Division. It checks both players' actions, the timing of publicity, the next credit click and the following response. The preceding release stopped on all 11 successful rezzes. The unaffordable control already matched.
 
 Hush used to require a list of eligible ice or a guess from the English line count. The simulator now uses the resolved attachment at the relevant installation. The ice keeps its printed subroutines. A second copy of Hush changes neither the cached strength nor the active rows. Removing the last copy restores the text. This includes Rime's effect on a different ice protecting the same server and Bloop's restriction and cost. Gold Farmer tracks how many printed rows it already charged for in this encounter. A later break after the text returns can include a row broken while suppressed. Both ordinary moves and Spree use the same rehosting function. Nested encounters that cannot update a suspended outer modifier still stop for the referee.
 

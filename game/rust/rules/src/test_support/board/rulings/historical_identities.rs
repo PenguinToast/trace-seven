@@ -13,6 +13,10 @@ fn with_identity(print: &str) -> Board {
 
 #[test]
 fn adam_sees_both_identities_before_choosing_directives_and_drawing() {
+    ruling!(
+        [93],
+        "Both identities are known when Adam chooses his three directives"
+    );
     let mut b = setup("adam_compulsive_hacker");
     assert_eq!(b.game.side, Runner);
     let v = frame(&b, Runner);
@@ -35,6 +39,7 @@ fn adam_sees_both_identities_before_choosing_directives_and_drawing() {
 
 #[test]
 fn andromeda_takes_nine_again_after_mulligan() {
+    ruling!([1275], "Andromeda takes nine again after a mulligan");
     let mut b = setup("andromeda_dispossessed_ristie");
     b.kind("keep");
     assert_eq!(b.game.runner.hand.len(), 9);
@@ -44,6 +49,7 @@ fn andromeda_takes_nine_again_after_mulligan() {
 
 #[test]
 fn endless_hunger_cannot_pay_with_aylas_set_aside_copies() {
+    ruling!([568], "Endless Hunger cannot use cards set aside by Ayla");
     let mut b = setup("ayla_bios_rahim_simulant_specialist");
     for _ in 0..2 {
         b.choose_index(0, None);
@@ -80,6 +86,10 @@ fn endless_hunger_cannot_pay_with_aylas_set_aside_copies() {
 
 #[test]
 fn chisel_leaves_a_vacant_position_that_cannot_trigger_khan() {
+    ruling!(
+        [78],
+        "Passing a vacant position after Chisel trashes ice does not trigger Khan"
+    );
     let mut b = with_identity("khan_savvy_skiptracer");
     let wall = live(&mut b, "ice_wall", "rd");
     let chisel = hand(&mut b, "chisel");
@@ -97,6 +107,10 @@ fn chisel_leaves_a_vacant_position_that_cannot_trigger_khan() {
 
 #[test]
 fn a_resolving_jailbreak_is_not_a_second_heap_card_for_steve() {
+    ruling!(
+        [200, 561],
+        "A Jailbreak still in play cannot supply Steve’s second heap card"
+    );
     let mut b = with_identity("steve_cambridge_master_grifter");
     let heap = discard(&mut b, "sure_gamble");
     let event = hand(&mut b, "jailbreak");
@@ -116,6 +130,10 @@ fn a_resolving_jailbreak_is_not_a_second_heap_card_for_steve() {
 
 #[test]
 fn find_the_truth_may_resolve_before_steves_heap_choice() {
+    ruling!(
+        [562],
+        "The Runner may use Find the Truth before claiming Steve’s HQ success"
+    );
     let mut b = with_identity("steve_cambridge_master_grifter");
     let directive = install(&mut b, "find_the_truth", "");
     let event = discard(&mut b, "sure_gamble");
@@ -144,6 +162,10 @@ fn find_the_truth_may_resolve_before_steves_heap_choice() {
 
 #[test]
 fn alice_trashes_an_hq_agenda_before_the_archives_breach() {
+    ruling!(
+        [234],
+        "Alice puts the HQ agenda into Archives before the breach"
+    );
     let mut b = with_identity("alice_merchant_clan_agitator");
     let prize = hand(&mut b, "hostile_takeover");
     b.run("archives");
@@ -153,6 +175,10 @@ fn alice_trashes_an_hq_agenda_before_the_archives_breach() {
 
 #[test]
 fn wu_loses_a_reinstalled_program_and_can_order_both_chameleon_triggers() {
+    ruling!(
+        [280],
+        "Wu loses a Scavenged program and lets the Runner order both Chameleon triggers"
+    );
     for first in ["scavenge", "wu", "chameleon"] {
         let mut b = with_identity("kabonesa_wu_netspace_thrillseeker");
         let wu = b.game.runner.identity.uid;
@@ -188,6 +214,14 @@ fn wu_loses_a_reinstalled_program_and_can_order_both_chameleon_triggers() {
 
 #[test]
 fn building_blocks_waits_for_both_install_reactions_before_rezzing() {
+    ruling!(
+        [355],
+        "Building Blocks installs before its free rez, letting 419 expose ice"
+    );
+    ruling!(
+        [296, 1103],
+        "419 asks the Runner, then the Corp, before Building Blocks rezzes the barrier"
+    );
     for (server, demand) in [("hq", false), ("hq", true), ("rd", true)] {
         let mut b = with_identity("419_amoral_scammer");
         act(&mut b, Corp);
@@ -220,6 +254,10 @@ fn building_blocks_waits_for_both_install_reactions_before_rezzing() {
 
 #[test]
 fn freedom_can_trash_a_free_operation_without_viruses_but_not_an_agenda() {
+    ruling!(
+        [304],
+        "Freedom can trash a zero-cost operation with an empty rig but cannot trash agendas"
+    );
     let mut b = with_identity("freedom_khumalo_crypto_anarchist");
     let agenda = hand(&mut b, "hostile_takeover");
     b.run("hq");
@@ -247,6 +285,7 @@ fn freedom_can_trash_a_free_operation_without_viruses_but_not_an_agenda() {
 
 #[test]
 fn liza_draws_both_cards_even_when_city_hall_prevents_the_tag() {
+    ruling!([333], "Avoiding Liza’s tag does not stop the two draws");
     let mut b = with_identity("liza_talking_thunder_prominent_legislator");
     let hall = install(&mut b, "new_angeles_city_hall", "");
     attack(&mut b, "rd");
@@ -269,6 +308,10 @@ const JESMINDER: &str = "jesminder_sareen_girl_behind_the_curtain";
 
 #[test]
 fn funhouse_cannot_offer_a_tag_jesminder_would_prevent() {
+    ruling!(
+        [535],
+        "Mandatory tag prevention makes the Funhouse nested cost unpayable"
+    );
     let mut b = with_identity(JESMINDER);
     live(&mut b, "funhouse", "rd");
     attack(&mut b, "rd");
@@ -287,6 +330,10 @@ fn funhouse_cannot_offer_a_tag_jesminder_would_prevent() {
 
 #[test]
 fn city_hall_still_consumes_jesminders_first_tag_opportunity() {
+    ruling!(
+        [1268],
+        "New Angeles City Hall avoiding the first Data Raven still consumes Jesminder’s opportunity"
+    );
     let mut b = with_identity(JESMINDER);
     let hall = install(&mut b, "new_angeles_city_hall", "");
     for _ in 0..2 {
@@ -331,6 +378,10 @@ fn city_hall_still_consumes_jesminders_first_tag_opportunity() {
 
 #[test]
 fn tithonium_forfeit_ignores_reinas_rez_surcharge() {
+    ruling!(
+        [558],
+        "Tithonium’s forfeit alternative ignores Reina’s rez cost increase"
+    );
     let mut b = with_identity("reina_roja_freedom_fighter");
     let ice = install(&mut b, "tithonium", "rd");
     let score = scored(&mut b, Corp, "hostile_takeover");
@@ -348,6 +399,10 @@ fn tithonium_forfeit_ignores_reinas_rez_surcharge() {
 
 #[test]
 fn leelas_new_hq_copy_joins_docklands_pass_candidates() {
+    ruling!(
+        [1113],
+        "A card Leela adds to HQ joins the random candidates for Docklands Pass"
+    );
     let mut b = with_identity("leela_patel_trained_pragmatist");
     install(&mut b, "docklands_pass", "");
     let hidden = install(&mut b, "hostile_takeover", "new");
@@ -364,6 +419,10 @@ fn leelas_new_hq_copy_joins_docklands_pass_candidates() {
 
 #[test]
 fn nasir_keeps_bad_publicity_separate_and_excludes_additional_rez_costs() {
+    ruling!(
+        [1117],
+        "Nasir keeps the separate bad publicity fund and gains modified rez cost excluding surcharges"
+    );
     for event in ["bribery", "tread_lightly"] {
         let mut b = with_identity("nasir_meidan_cyber_explorer");
         let target = install(&mut b, "tithe", "hq");
@@ -395,6 +454,7 @@ fn nasir_keeps_bad_publicity_separate_and_excludes_additional_rez_costs() {
 
 #[test]
 fn noise_mills_the_top_copy_facedown() {
+    ruling!([1402], "Noise mills R&D facedown");
     let mut b = with_identity("noise_hacker_extraordinaire");
     let top = b.game.corp.deck[0].uid;
     install(&mut b, "datasucker", "");

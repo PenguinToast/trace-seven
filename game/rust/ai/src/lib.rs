@@ -8,7 +8,6 @@ mod income;
 mod intent;
 mod knowledge;
 pub use knowledge::{Model, RunnerKnowledge, remote_features};
-pub mod legacy;
 mod order;
 mod plans;
 pub use order::compare_offers;

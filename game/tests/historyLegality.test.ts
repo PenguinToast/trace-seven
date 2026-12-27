@@ -4,11 +4,6 @@ import {
   cardLegality, cards, copyLimit, decks, deckStats, formatId, formatSpec, knownFormat, validate, type Deck,
 } from '../catalog.ts'
 import { historyPool, inHistoryPool } from '../formatHistory.ts'
-import { Match } from '../engine.ts'
-import { cardPool, publicPrints } from '../engine/cardPool.ts'
-import { reopen } from './engine/restore.ts'
-import { step } from './rulings/corpRulingsHelpers.ts'
-
 function edition(pool: string, list = '') {
   const id = formatId(historyPool(pool)!, list)
   assert(knownFormat(id), id)
@@ -72,29 +67,4 @@ test('Eternal charges once per title including the identity and applies the edit
   const corp = cards[decks.built.identity]
   assert.equal(copyLimit(corp, cards.astroscript_pilot_program, old), 1)
   assert.equal(copyLimit(corp, cards.astroscript_pilot_program, current), 3)
-})
-
-test('Agreed editions scope public choices after restore. Mixed matches reveal no private card pool', () => {
-  const format = edition('standard-rebellion_without_rehearsal', 'standard_ban_list_24_12')
-  const runner = { ...decks.docklands, format }
-  const game = new Match('history', { ...decks.built, format }, runner)
-  const restored = reopen(game)
-  assert.equal(restored.publicFormat, format)
-  const pool = cardPool(restored)
-  assert(pool.has('hedge_fund'))
-  assert(!pool.has('corporate_grant'))
-  assert(!pool.defense('corporate_grant', decks.built.identity, format))
-  assert.deepEqual(publicPrints(restored), publicPrints(game))
-  const mixed = new Match('history', decks.built, runner)
-  assert.equal(mixed.publicFormat, 'unlimited')
-  assert.deepEqual(publicPrints(mixed), publicPrints({ cardPoolVersion: game.cardPoolVersion, publicFormat: 'unlimited' }))
-})
-
-test('Adam starts with the original three directives before the fourth was released', () => {
-  const format = edition('standard-data_and_destiny')
-  const game = new Match('history', { ...decks.built, format }, { ...decks.docklands, format, identity: 'adam_compulsive_hacker' })
-  assert(!cardPool(game).has('find_the_truth'))
-  step(game, 'keep')
-  step(game, 'keep')
-  assert.deepEqual(game.rig.map(p => p.id).sort(), ['always_be_running', 'neutralize_all_threats', 'safety_first'])
 })

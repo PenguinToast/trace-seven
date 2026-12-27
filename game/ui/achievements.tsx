@@ -2,7 +2,7 @@ import type { LocalizedTitle } from './i18n/slots.ts'
 import { visibleLimit } from './disabled.ts'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { animationAchievements, winReminder, type AnimationAchievement } from '../achievements.ts'
+import { animationAchievements, type AnimationAchievement } from '../achievements.ts'
 import { cards } from '../catalog.ts'
 import { overdriveId } from '../heist/overdrive.ts'
 import { systemId } from '../heist/physical.ts'
@@ -67,7 +67,7 @@ function Reward({ goal, profile, notice, state, open, select }: {
   const print = cards[goal.card]
   const name = card(print).title
   const challenge = t(goal.description, { card: name })
-  const win = 'met' in goal ? t(winReminder) : undefined
+  const win = 'winReminder' in goal ? t(goal.winReminder) : undefined
   const title = t(goal.title), design = t(goal.design)
   return <>
     {notice ? <button className={'achievement ' + print.side} data-state={state}

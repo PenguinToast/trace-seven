@@ -24,7 +24,7 @@ export function styleUrls(css: string, namedMedia: (path: string) => string) {
 function checkOpeningScript(meta: Metafile) {
   const deferred = new Set([
     'ai.ts', 'ai/policy.ts', 'ai/traits.ts', 'ui/table/importReplay.ts', 'engine/promoteReplay.ts',
-    'ui/pages.ts', 'engine/match.ts', 'data/historicalRulings.json', 'data/rulingUpdates.json',
+    'ui/pages.ts', 'data/historicalRulings.json', 'data/rulingUpdates.json',
   ])
   const pages = meta.inputs['ui/pages.ts']
   if (!pages) throw Error('Missing optional page index. Check the browser entry points in COLD_LOAD.md.')

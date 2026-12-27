@@ -63,11 +63,11 @@ try {
       // The synthetic jump from install to the next turn can put a rez
       // control under the finger within Android's double-tap interval.
       if (touch && path === 'rez') await p.waitForTimeout(520)
-      if (action && target.host) {
+      if (action && step.host) {
         // Ice-hosted breakers use the encounter panel. They have no rig slot.
         await press(p.locator('.commands [data-action="' + action.key + '"]'))
       } else if (action) {
-        const card = p.locator('.face[data-uid="' + target.uid + '"]')
+        const card = p.locator('.face[data-uid="' + action.card + '"]')
         const shortcut = await card.getAttribute('data-action')
         if (shortcut === action.key) await press(card)
         else {
@@ -96,7 +96,7 @@ try {
       const moves = await sent()
       assert.equal(moves.length, 1, 'Expected one ' + path)
       assert(action ? moves[0].key === action.key : view.actions.some(a => a.key === moves[0].key))
-      g.apply(view.side, moves[0].key, moves[0].plan)
+      step.g.apply(view.side, moves[0].key, moves[0].plan)
       return path
     }
     for (const card of pool) {
@@ -139,8 +139,10 @@ try {
         }
         for (const [index, alt] of card.faces.entries()) {
           const state = deal(id)
-          state.target.marks.face = index + 1
-          await render(state.g.project(side))
+          // Alternate art is a visual-only inspection fixture. Submit no move from it.
+          const preview = structuredClone(state.view)
+          preview[side].identity.face = index + 1
+          await render(preview)
           await press(p.locator('.ident[data-uid="' + state.target.uid + '"]'))
           await inspect(card, alt.title)
         }

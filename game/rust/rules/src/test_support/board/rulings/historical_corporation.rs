@@ -7,6 +7,13 @@ use super::{
 
 #[test]
 fn hq_and_rd_access_do_not_disclose_alliance_registration_discounts() {
+    ruling!(
+        [
+            55, 129, 130, 131, 132, 133, 134, 136, 137, 138, 139, 1081, 1084, 1086, 1087, 1088,
+            1089, 1091, 1092, 1269, 1270, 1271
+        ],
+        "Alliance influence stays with the original list and HQ or R&D access does not disclose it"
+    );
     for name in [
         "consulting_visit",
         "salems_hospitality",
@@ -80,6 +87,10 @@ fn hq_and_rd_access_do_not_disclose_alliance_registration_discounts() {
 
 #[test]
 fn hyoubu_sees_qualifying_operation_returns_even_if_already_faceup() {
+    ruling!(
+        [8, 160],
+        "Returning a qualified operation reveals it even from faceup Archives"
+    );
     for faceup in [true, false] {
         let mut b = setup(Corp);
         identity(&mut b, "hyoubu_institute_absolute_clarity");
@@ -105,6 +116,10 @@ fn hyoubu_sees_qualifying_operation_returns_even_if_already_faceup() {
 
 #[test]
 fn returning_the_last_ice_can_enable_a_political_asset_in_the_same_window() {
+    ruling!(
+        [158, 159, 160, 161],
+        "Returning the last ice with Blue Sun enables the political asset in that same window"
+    );
     for print in [
         "sensie_actors_union",
         "bio_ethics_association",
@@ -138,6 +153,10 @@ fn returning_the_last_ice_can_enable_a_political_asset_in_the_same_window() {
 
 #[test]
 fn every_terminal_ends_subcontract_before_the_second_operation() {
+    ruling!(
+        [63, 64, 65, 66, 67, 68, 69],
+        "Each Terminal ends the action phase even as the first Subcontract choice"
+    );
     for name in [
         "hard_hitting_news",
         "stock_buy_back",
@@ -191,6 +210,10 @@ fn every_terminal_ends_subcontract_before_the_second_operation() {
 
 #[test]
 fn consulting_visit_shuffle_forgets_remaining_diagnostics_choices_without_trashing_them() {
+    ruling!(
+        [55, 1249],
+        "Consulting Visit’s shuffle ends Accelerated Diagnostics without trashing the forgotten cards"
+    );
     let mut b = setup(Corp);
     b.game.corp.credits = 12;
     let bank = top(&mut b, "ice_wall");
@@ -214,6 +237,10 @@ fn consulting_visit_shuffle_forgets_remaining_diagnostics_choices_without_trashi
 
 #[test]
 fn city_hall_can_search_an_empty_deck_or_shuffle_without_finding_anything() {
+    ruling!(
+        [122, 1098],
+        "City Hall can search empty R&D or fail to find a card and still shuffles"
+    );
     let mut b = setup(Corp);
     let city = live(&mut b, "mumbad_city_hall", "new");
     b.game.corp.deck.clear();
@@ -235,6 +262,10 @@ fn city_hall_can_search_an_empty_deck_or_shuffle_without_finding_anything() {
 
 #[test]
 fn clearing_every_tag_counter_leaves_additional_tags_in_force() {
+    ruling!(
+        [50, 351],
+        "Additional tags cannot be removed even when every token is cleared"
+    );
     for acme in [true, false] {
         let mut b = setup(if acme { Runner } else { Corp });
         if acme {
@@ -259,6 +290,10 @@ fn clearing_every_tag_counter_leaves_additional_tags_in_force() {
 
 #[test]
 fn bad_times_can_force_trashing_programs_in_either_memory_pool() {
+    ruling!(
+        [14],
+        "Bad Times lets the Runner lose restricted memory by trashing Caïssa or ordinary programs"
+    );
     for restricted in [false, true] {
         let mut b = setup(Corp);
         install(&mut b, "deep_red", "");
@@ -288,6 +323,10 @@ fn bad_times_can_force_trashing_programs_in_either_memory_pool() {
 
 #[test]
 fn foundry_can_shuffle_only_despite_an_existing_copy() {
+    ruling!(
+        [15],
+        "Foundry can fail to find an existing Tithe and still shuffles"
+    );
     let mut b = setup(Corp);
     identity(&mut b, "the_foundry_refining_the_process");
     let copy = top(&mut b, "tithe");
@@ -300,6 +339,10 @@ fn foundry_can_shuffle_only_despite_an_existing_copy() {
 
 #[test]
 fn yale_is_rewarded_for_spending_a_counter_but_not_for_trashing_himself() {
+    ruling!(
+        [23],
+        "Yale rewards himself for spending a counter but pays only two to trash himself"
+    );
     let mut b = table();
     let yale = live(&mut b, "mark_yale", "new");
     let target = scored(&mut b, Corp, "hostile_takeover");
@@ -316,6 +359,10 @@ fn yale_is_rewarded_for_spending_a_counter_but_not_for_trashing_himself() {
 
 #[test]
 fn installing_the_last_card_under_housekeeping_does_not_flatline() {
+    ruling!(
+        [25],
+        "Installing the last card under Housekeeping causes no flatline"
+    );
     let mut b = setup(Corp);
     play(&mut b, "housekeeping");
     act(&mut b, Runner);
@@ -328,6 +375,10 @@ fn installing_the_last_card_under_housekeeping_does_not_flatline() {
 
 #[test]
 fn allele_repression_can_take_itself_back_after_paying_its_trash_cost() {
+    ruling!(
+        [33],
+        "Allele Repression can recover itself after its trash cost"
+    );
     let mut b = table();
     let source = live(&mut b, "allele_repression", "new");
     let other = hand(&mut b, "hedge_fund");
@@ -343,6 +394,10 @@ fn allele_repression_can_take_itself_back_after_paying_its_trash_cost() {
 
 #[test]
 fn sacrifice_uses_beales_extra_point_and_pays_only_for_removed_publicity() {
+    ruling!(
+        [51],
+        "Sacrifice uses Beale’s increased value and pays only for publicity actually removed"
+    );
     for n in [0, 1, 4] {
         let mut b = setup(Corp);
         let target = scored(&mut b, Corp, "project_beale");
@@ -362,6 +417,10 @@ fn sacrifice_uses_beales_extra_point_and_pays_only_for_removed_publicity() {
 
 #[test]
 fn employee_strike_suppresses_both_play_observers_before_any_payout() {
+    ruling!(
+        [16, 292],
+        "Employee Strike disables both the identity and named current before a play reaction"
+    );
     let mut b = setup(Corp);
     let azmari = identity(&mut b, "azmari_edtech_shaping_the_future");
     let ad = play(&mut b, "targeted_marketing");
@@ -383,6 +442,10 @@ fn employee_strike_suppresses_both_play_observers_before_any_payout() {
 
 #[test]
 fn jemison_forfeits_actual_points_before_quarantine_discounts_by_printed_points() {
+    ruling!(
+        [41, 42],
+        "Jemison counts actual points before Quarantine rezzes Asteroid Belt using printed points"
+    );
     for (value, counters, price) in [("normal", 2, 1), ("graffiti", 1, 4), ("converted", 2, 3)] {
         let mut b = table();
         identity(&mut b, "jemison_astronautics_sacrifice_audacity_success");

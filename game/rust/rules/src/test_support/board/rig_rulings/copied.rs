@@ -17,6 +17,10 @@ fn count(g: &Game, uid: Uid) -> usize {
 
 #[test]
 fn loki_freezes_next_rows_and_does_not_copy_a_separate_definition_of_x() {
+    ruling!(
+        [241],
+        "Loki freezes copied subroutines before becoming NEXT and cannot copy a separate definition of X"
+    );
     for print in ["next_gold", "next_silver", "next_opal"] {
         let mut g = table();
         let loki = rez(&mut g, "loki", "hq");
@@ -48,6 +52,7 @@ fn loki_freezes_next_rows_and_does_not_copy_a_separate_definition_of_x() {
 
 #[test]
 fn copied_mausolus_uses_lokis_advancement() {
+    ruling!([320], "Copied Mausolus tests Loki’s own advancement");
     for n in [0, 3] {
         let mut g = table();
         let loki = rez(&mut g, "loki", "hq");
@@ -63,6 +68,10 @@ fn copied_mausolus_uses_lokis_advancement() {
 
 #[test]
 fn meridian_scores_the_original_with_wormhole_or_the_copy_with_loki() {
+    ruling!(
+        [342, 594],
+        "Wormhole resolves Meridian but Loki copies it, changing which ice scores"
+    );
     for print in ["wormhole", "loki"] {
         let mut g = table();
         let ice = rez(&mut g, print, "hq");
@@ -84,6 +93,10 @@ fn meridian_scores_the_original_with_wormhole_or_the_copy_with_loki() {
 
 #[test]
 fn banner_can_decline_costs_without_losing_the_remaining_subroutine_effects() {
+    ruling!(
+        [860, 866],
+        "Banner allows declining a subroutine cost while leaving the other effects intact"
+    );
     for print in ["meridian", "endless_eula"] {
         let mut g = table();
         let p = rig(&mut g, "banner");
@@ -112,6 +125,7 @@ fn banner_can_decline_costs_without_losing_the_remaining_subroutine_effects() {
 
 #[test]
 fn wormhole_installs_inward_of_bloom_on_blooms_own_server() {
+    ruling!([49], "Wormhole installs inward of Bloom on Bloom’s server");
     let mut g = table();
     let ice = rez(&mut g, "wormhole", "hq");
     let bloom = rez(&mut g, "bloom", "rd");
@@ -145,6 +159,10 @@ fn wormhole_installs_inward_of_bloom_on_blooms_own_server() {
 
 #[test]
 fn wormhole_redirects_to_mind_games_server_and_allows_a_paid_jack_out() {
+    ruling!(
+        [113, 970],
+        "Wormhole’s Mind Game can move to Mind Game’s server and permits a paid jack out"
+    );
     let mut g = table();
     let ice = rez(&mut g, "wormhole", "hq");
     let mind = rez(&mut g, "mind_game", "rd");
@@ -176,6 +194,7 @@ fn wormhole_redirects_to_mind_games_server_and_allows_a_paid_jack_out() {
 
 #[test]
 fn metamorph_cannot_swap_bamboo_dome_out_of_rd() {
+    ruling!([256, 972], "Metamorph cannot swap Bamboo Dome out of R&D");
     let mut g = table();
     let ice = rez(&mut g, "metamorph", "hq");
     let dome = put(&mut g, "bamboo_dome", "rd");
@@ -191,6 +210,7 @@ fn metamorph_cannot_swap_bamboo_dome_out_of_rd() {
 
 #[test]
 fn declining_mirajus_draw_still_shuffles_an_hq_card() {
+    ruling!([243], "Declining Mirāju’s draw still shuffles one HQ card");
     let mut g = table();
     let ice = rez(&mut g, "miraju", "hq");
     let q = add(&mut g, "hedge_fund");
@@ -205,6 +225,10 @@ fn declining_mirajus_draw_still_shuffles_an_hq_card() {
 
 #[test]
 fn laamb_changes_lotus_field_too_late_for_curupira_or_paperclip() {
+    ruling!(
+        [307, 938],
+        "Laamb paints stronger ice too late to trigger Curupira or Paperclip"
+    );
     let mut g = table();
     rez(&mut g, "lotus_field", "hq");
     let p = rig(&mut g, "curupira");
@@ -221,6 +245,10 @@ fn laamb_changes_lotus_field_too_late_for_curupira_or_paperclip() {
 
 #[test]
 fn paintbrush_expires_at_turn_change_without_a_run() {
+    ruling!(
+        [1257],
+        "Paintbrush expires when a new turn begins even without a run"
+    );
     let mut g = table();
     let ice = rez(&mut g, "quandary", "hq");
     let p = rig(&mut g, "paintbrush");
@@ -236,6 +264,10 @@ fn paintbrush_expires_at_turn_change_without_a_run() {
 
 #[test]
 fn archer_keeps_braintrust_discount_and_send_a_message_waives_the_forfeit() {
+    ruling!(
+        [549, 577, 1391],
+        "Archer keeps Braintrust’s discount when forfeiting it. Send a Message ignores all costs"
+    );
     let mut g = table();
     let ice = put(&mut g, "archer", "hq");
     let agenda = scored(&mut g, "braintrust");
@@ -260,6 +292,10 @@ fn archer_keeps_braintrust_discount_and_send_a_message_waives_the_forfeit() {
 
 #[test]
 fn forfeiting_for_archer_drops_threat_before_s_dobrado_checks_it() {
+    ruling!(
+        [925],
+        "Forfeiting an agenda on Archer rez drops the threat below S-Dobrado’s threshold"
+    );
     let mut g = table();
     let ice = put(&mut g, "archer", "hq");
     for _ in 0..2 {
@@ -279,6 +315,10 @@ fn forfeiting_for_archer_drops_threat_before_s_dobrado_checks_it() {
 
 #[test]
 fn tmi_allows_a_second_rez_after_a_tied_trace_in_one_approach() {
+    ruling!(
+        [1388],
+        "TMI can be rezzed again in the same approach after a tied trace"
+    );
     let mut g = table();
     let ice = put(&mut g, "tmi", "hq");
     approach(&mut g, "hq");

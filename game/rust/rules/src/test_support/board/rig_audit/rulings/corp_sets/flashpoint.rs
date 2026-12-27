@@ -416,6 +416,10 @@ fn stinson_waives_the_transaction_price_while_nasx_invests_part_of_the_income() 
 // flashpointCorp:323
 #[test]
 fn transaction_current_stays_active_then_leaves_the_game_even_after_stinson_is_trashed() {
+    ruling!(
+        [119],
+        "Bryan keeps a Transaction current active and removes it on expiry even after leaving play"
+    );
     let mut b = table();
     let bryan = live(&mut b, "bryan_stinson", "new");
     b.game.runner.credits = 5;

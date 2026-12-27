@@ -55,3 +55,70 @@ fn a_generic_placement_keeps_its_effect_without_inventing_a_script_purpose() {
         assert_eq!(recorded.offered(&menu).unwrap().index, i);
     }
 }
+
+// A solution exercises only the winning action. The editor must also be
+// able to save every alternative the player could have taken at that point.
+fn check_offers(game: &ManualMatch, side: Side) {
+    let menu = Menu::new(game, side).unwrap();
+    let mut unique = std::collections::HashSet::new();
+    for (i, key) in menu.offer_keys().iter().enumerate() {
+        assert_eq!(menu.key_index(key), Some(i));
+        let step = menu.record(i).expect("offered action must be recordable");
+        let bytes = serde_json::to_vec(&step).unwrap();
+        let restored = serde_json::from_slice::<Step>(&bytes).unwrap();
+        assert_eq!(menu.index(&restored), Some(i));
+        assert!(unique.insert(bytes), "ambiguous portable command");
+    }
+}
+
+#[test]
+fn published_decisions_keep_every_offered_alternative_after_serialization() {
+    let request = Input::deserialize(&json!({"mode":"record"})).unwrap();
+    for def in super::super::super::books::books() {
+        let side = Side::deserialize(&def["side"]).unwrap();
+        for line in lines(&def) {
+            let mut editor = Editor::open(&def, line, side).unwrap();
+            let moves = std::mem::take(&mut editor.moves);
+            for movement in moves {
+                editor.play(&request).unwrap();
+                check_offers(&editor.game, side);
+                editor.moves.push(movement);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_reversed_partition_cannot_be_saved_as_the_original_group_labels() {
+    let mut def = opponent_opening();
+    def.as_object_mut().unwrap().remove("active");
+    let print = "reboot_psychomagnetic_pulse";
+    let required = trace7_live::manual::id(print)
+        .unwrap()
+        .card()
+        .advancement
+        .unwrap();
+    def["clicks"] = 3.into();
+    def["corp"]["identity"] = "the_syndicate_profit_over_principle".into();
+    def["rig"] = json!(["cleaver"]);
+    def["servers"] =
+        json!([{"id":"remote1","root":[{"id":print,"counters":{"advancement":required}}]}]);
+    let mut editor = Editor::open(&def, &def, Side::Corp).unwrap();
+    for kind in ["credit", "score"] {
+        let menu = Menu::new(&editor.game, Side::Corp).unwrap();
+        let i = menu
+            .seat
+            .offers
+            .iter()
+            .position(|o| o.kind == kind)
+            .unwrap();
+        editor.apply(Side::Corp, i.into()).unwrap();
+    }
+    check_offers(&editor.game, Side::Corp);
+    let menu = Menu::new(&editor.game, Side::Corp).unwrap();
+    let reverse = json!({"reverseGroups":true});
+    assert_eq!(menu.seat.offers.len(), 7);
+    for key in menu.offer_keys() {
+        assert!(super::super::recording(&menu, key, reverse.as_object().unwrap()).is_none());
+    }
+}

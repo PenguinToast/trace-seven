@@ -25,6 +25,10 @@ fn steal(b: &mut Board, server: &str, pay: bool) {
 // orderCorp:5
 #[test]
 fn the_remote_access_charge_precedes_the_reveal_and_excludes_hq() {
+    ruling!(
+        [21],
+        "Gagarin charges before revealing a remote, but never for a central card"
+    );
     let mut b = board(Runner);
     identity(&mut b, "gagarin_deep_space_expanding_the_horizon");
     let prize = install(&mut b, "hostile_takeover", "new");

@@ -228,6 +228,10 @@ fn archives_exposes_identical_offices_one_at_a_time_and_counts_each_score() {
 
 #[test]
 fn information_sifting_can_commit_two_of_five_cards_in_one_request() {
+    ruling!(
+        [182],
+        "Information Sifting accepts an intermediate pile size in one selection"
+    );
     let mut p = setup(Runner);
     p["corp"]["hand"] = json!([
         "hedge_fund",

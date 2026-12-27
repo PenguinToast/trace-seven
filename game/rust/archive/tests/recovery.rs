@@ -1,13 +1,48 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use brotli_decompressor::Decompressor;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::fs::File;
+use std::path::Path;
 use trace7_archive::{Error, MatchHistory, Runtime, Viewer, verify_forest};
 
 mod recovery {
     pub mod pieces;
     pub mod resolution;
     pub mod timing;
+}
+
+// Independent of the code under test. A change to expected behavior must
+// never silently replace the older inputs used to demonstrate compatibility.
+#[test]
+fn reviewed_recovery_bytes_and_print_ids_are_preserved() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for (path, expected) in [
+        (
+            "tests/recovery/positions.br",
+            "622ac95d77432b630cb4008d5f3dd8779621a15b009f5eb3469ad5ff64e183ff",
+        ),
+        (
+            "tests/recovery/cases.json",
+            "b720ede8b1e0e5f7959001bb5f61b9357d4a64e09ceb230018a4275ce2366226",
+        ),
+        (
+            "tests/recovery/coverage.json",
+            "16b86c5f08d0c789ee89dd11c3b9a9cdf8c0c731d2a752803c2f779a4cbf092d",
+        ),
+        (
+            "rust/archive/tests/recovery/owner_forks.json",
+            "75762e65500ca9db17b0a1a1c54391465eb67e7d658630fc080bc19bcbf43e72",
+        ),
+        (
+            "tests/server/printIds.json",
+            "0f05c60ae1f44c58848bb393adb9a41040b1dfe198c4f2f6c22d282ea9ef2edc",
+        ),
+    ] {
+        let bytes = std::fs::read(root.join(path)).unwrap();
+        let actual = Sha256::digest(bytes);
+        assert_eq!(format!("{actual:x}"), expected, "Review changes to {path}");
+    }
 }
 
 #[test]

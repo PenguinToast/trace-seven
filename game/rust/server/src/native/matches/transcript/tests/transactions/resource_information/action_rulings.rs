@@ -92,6 +92,7 @@ fn the_approach_toll_waits_for_all_four_accounts_and_publishes_one_receipt() {
 // Vantage:151
 #[test]
 fn cultivate_keeps_both_rd_choices_out_of_the_runner_log() {
+    ruling!([1356], "Cultivate logs the deck choices only to the Corp");
     let mut t = fixture(
         "corp",
         json!(["cultivate"]),
@@ -128,6 +129,10 @@ fn cultivate_keeps_both_rd_choices_out_of_the_runner_log() {
 // Runs:183
 #[test]
 fn an_off_run_encounter_ends_without_consuming_the_next_access() {
+    ruling!(
+        [443],
+        "Ganked! via Deep Dive ends only the encounter, then a second card can be accessed"
+    );
     let setup = fixture(
         "runner",
         json!(["deep_dive"]),
@@ -228,6 +233,10 @@ fn psi(g: &Game, menu: &[Action]) -> Option<Action> {
 // Early:166
 #[test]
 fn a_restricted_access_still_reveals_the_set_aside_agenda_to_both_players() {
+    ruling!(
+        [375],
+        "Khusyuk reveals but cannot access set-aside cards through a self-only access restriction (Ash fixture)"
+    );
     let mut t = fixture(
         "runner",
         json!(["khusyuk"]),
@@ -257,6 +266,10 @@ fn a_restricted_access_still_reveals_the_set_aside_agenda_to_both_players() {
 // Early:258
 #[test]
 fn passing_the_same_unrezzed_wall_twice_awards_bravado_only_once() {
+    ruling!(
+        [392, 407],
+        "Letheia forces a second pass but Bravado counts each unrezzed ice only once"
+    );
     let mut t = fixture(
         "runner",
         json!(["bravado"]),
@@ -297,6 +310,10 @@ fn passing_the_same_unrezzed_wall_twice_awards_bravado_only_once() {
 // Early:381
 #[test]
 fn the_redirected_server_drives_the_final_success_reaction_before_breach() {
+    ruling!(
+        [435],
+        "Hyoubu ends a successful run before breach on the final server (Sneakdoor fixture)"
+    );
     let mut t = Table::position(json!({
     "id":"quoted","target":{"kind":"points"},"side":"corp","clicks":3,
     "corp":{"identity":"the_syndicate_profit_over_principle","credits":20,"hand":["hyoubu_precog_manifold"]},
@@ -331,6 +348,10 @@ fn the_redirected_server_drives_the_final_success_reaction_before_breach() {
 // Borealis:252
 #[test]
 fn pinhole_access_and_the_trap_encounter_keep_the_attacked_server_and_separate_causes() {
+    ruling!(
+        [633, 634, 635, 636],
+        "Pinhole access and Ganked encounter preserve the attacked server without a breach (server ability fixture)"
+    );
     let mut t = fixture(
         "runner",
         json!(["pinhole_threading"]),
@@ -419,6 +440,10 @@ fn pinhole_trash_payment_is_visible_to_both_players_and_replays() {
 // Borealis:353
 #[test]
 fn terminal_resolution_offers_eligible_scoring_before_the_clicks_end() {
+    ruling!(
+        [679],
+        "Big Deal can score before terminal closes the action phase, subject to eligibility"
+    );
     for eligible in [true, false] {
         let setup = fixture(
             "corp",
@@ -461,6 +486,10 @@ fn terminal_resolution_offers_eligible_scoring_before_the_clicks_end() {
 // Early:211
 #[test]
 fn operation_repeats_are_quoted_and_logged_between_the_draw_batches() {
+    ruling!(
+        [386],
+        "Fully Operational counts defended occupied remotes after the first choice, then locks the count (install-on-draw fixture)"
+    );
     use trace7_rules::{cards::orders::modes::ModeId, corp_extra::orders::Choice};
     let mut t = fixture(
         "corp",
@@ -507,6 +536,10 @@ fn operation_repeats_are_quoted_and_logged_between_the_draw_batches() {
 // Elevation:172
 #[test]
 fn peer_review_keeps_the_newly_drawn_agenda_private_during_installation() {
+    ruling!(
+        [1181, 1182],
+        "Peer Review conceals the install and lets Zwicky draw the card to install first"
+    );
     let mut t = Table::position(json!({
         "id":"review","target":{"kind":"points"},"side":"corp","clicks":3,
         "corp":{"identity":"the_zwicky_group_invisible_hands","credits":20,"deck":["offworld_office"],"hand":["peer_review","palisade","hedge_fund"]},
@@ -547,6 +580,10 @@ fn peer_review_keeps_the_newly_drawn_agenda_private_during_installation() {
 // Elevation:183
 #[test]
 fn mitra_pays_out_with_or_without_swapping_and_never_trashes_the_approached_copy() {
+    ruling!(
+        [1183, 1184, 1185],
+        "Mitra may pay out alone or swap from Archives with no trash or installation of other ice"
+    );
     for swap in [false, true] {
         let mut t = Table::position(json!({
             "id":"swap","target":{"kind":"points"},"side":"runner","clicks":3,
@@ -594,6 +631,10 @@ fn mitra_pays_out_with_or_without_swapping_and_never_trashes_the_approached_copy
 // Liberation:399
 #[test]
 fn burner_tracks_the_selected_card_order_and_only_publishes_the_chosen_end() {
+    ruling!(
+        [1015, 1016],
+        "Burner controls placement and order for both revealed cards"
+    );
     for order in [[true, true], [false, false], [true, false], [false, true]] {
         let mut t = Table::position(json!({
             "id":"ends","target":{"kind":"points"},"side":"runner","clicks":3,

@@ -6,14 +6,16 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { localServer, testDB } from '../tests/server/testServer.ts'
-import { puzzleAuthorPlay } from '../server/puzzleAuthorPlay.ts'
+import { soloSession } from './soloSession.mjs'
+import { boardMove } from '../liveMove.ts'
+import { puzzleChoice } from '../puzzles/choices.ts'
 
 const game = fileURLToPath(new URL('../', import.meta.url))
 const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' +
   Buffer.from(game + '.postgres').toString('hex').replace(/../g, '%$&')
 if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== local)
   throw Error('Run ./postgres run with DATABASE_URL and TEST_DATABASE_URL unset on this checkout.')
-process.env.TRACE7_SERVER = resolve(game, 'rust/target', process.argv.includes('--debug') ? 'debug' : 'release', 'trace7-server')
+process.env.TRACE7_SERVER = resolve(process.env.CARGO_TARGET_DIR || resolve(game, 'rust/target'), process.argv.includes('--debug') ? 'debug' : 'release', 'trace7-server')
 
 function position() {
   return {
@@ -50,7 +52,8 @@ test('only a server-verified line can produce a public or link-only edition', as
   multi.moves = placed.moves
   const again = await editor()
   assert.deepEqual(iceAt(again), iceAt(placed))
-  assert.equal(puzzleAuthorPlay({ mode: 'record', puzzle: multi }).validCount, 1)
+  assert.equal(again.validCount, 1)
+  assert.deepEqual(iceAt(again).map(c => c.id), ['maskirovka', 'ping'])
   const end = again.view.actions.find(a => a.kind === 'end-turn')
   const discards = again.view.corp.hand.slice(-end.discardCount).map(c => c.uid)
   assert.ok(discards.length > 1)
@@ -91,9 +94,7 @@ test('only a server-verified line can produce a public or link-only edition', as
   const finish = await record(find(step, 'score'))
   assert.equal(finish.verified, true, JSON.stringify(finish.error))
   puzzle.moves = finish.moves
-  // A recording must be portable between the editor and real game. Exercise
-  // the existing independent reader against the emitted commands as well.
-  assert.equal(puzzleAuthorPlay({ mode: 'record', puzzle }).verified, true)
+  assert.deepEqual(puzzle.moves.map(m => m.kind), ['advance', 'score'])
   const saved = await send('savePuzzleDraft', { ...current(created), puzzle })
   const linked = await publish(saved, 'link')
   const edition = linked.publication.id
@@ -105,6 +106,26 @@ test('only a server-verified line can produce a public or link-only edition', as
   const publicCopy = await publish(linked, 'public')
   assert.equal(publicCopy.publication.id, edition)
   await open()
+  // Resolve the portable recording on a fresh solver's signed menu. An
+  // editor capability must never be necessary to play a published line.
+  const solver = await peer('solver')
+  const match = await solver.send('solo', { puzzle: edition })
+  const { watch, stamp } = soloSession(match)
+  for (const move of puzzle.moves) {
+    const s = await watch(solver)
+    const { action, plan } = puzzleChoice(s.view, move, 'Published office')
+    assert.equal(action.kind, move.kind)
+    if (move.kind === 'score') {
+      const target = s.view.servers.find(site => site.id === 'remote1').root[0]
+      assert.equal(target.counters.advancement, 4)
+      assert.equal(s.view.corp.credits, 4)
+    }
+    await solver.send('move', { ...stamp(s), ...boardMove(s.view, action.key, plan) })
+  }
+  const result = await watch(solver)
+  assert.equal(result.brief.solved, true)
+  assert.equal(result.brief.winner, 'corp')
+  assert.equal(result.view.corp.points, 2)
   const locked = await publish(publicCopy, 'link')
   assert.notEqual(locked.publication.key, linked.publication.key)
   await assert.rejects(open(linked.publication.key))

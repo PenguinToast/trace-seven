@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { posix as path } from 'node:path'
 import ts from 'typescript'
-import { beforeTranslations, rulesAudit, rulesSuite } from '../rulingChecks.mjs'
 import { contextFilter, stageFiles } from './stage-files.mjs'
 
 const read = file => readFileSync(file, 'utf8')
@@ -86,7 +85,7 @@ const { scripts } = JSON.parse(read('package.json'))
 const programPaths = command => command.split(/\s+/).filter(arg => /\.(mjs|tsx?)$/.test(arg))
 
 // Keep checkpoints at the RUN, even when later COPY instructions add files
-// to the same stage. In particular, audit:log doesn't have the full server.
+// to the same stage.
 function at(stage, command) {
   const matches = stages.get(stage).runs.filter(run => run.command.includes(command))
   if (matches.length !== 1) throw Error('Expected one ' + command + ' in ' + stage)
@@ -119,19 +118,16 @@ check('Media export', media, programPaths(media.command))
 const redirects = at('redirects', 'node ')
 check('Media redirects', redirects, programPaths(redirects.command))
 check('Delta decoder', at('handoff', 'media_handoff.py'), ['deploy/stream-media.mjs'])
-check('Log audit', at('log-audit', 'npm run audit:log'), programPaths(scripts['audit:log']))
-check('Gameplay assertions', at('gameplay', 'rulingChecks.mjs'), [
-  'rulingChecks.mjs', rulesAudit, ...rulesSuite(files).filter(beforeTranslations),
-])
 const browserTrust = ['rust/asset-config.ts', 'rust/assets/browser.json']
 check('Source checks', at('checked', 'npm run check'), [
   ...browserTrust,
-  ...programPaths(scripts.check), recipe, ignore, 'tsconfig.json', 'tests/recovery/installation.mjs', 'deploy/test-stage-media.mjs',
-  ...files.filter(f => /^tests\/ai\/.*\.test\.ts$/.test(f)),
+  ...programPaths(scripts.check), recipe, ignore, 'tsconfig.json', 'deploy/test-stage-media.mjs',
+  ...files.filter(f => /^tests\/(?!media\/).*\.test\.ts$/.test(f)),
+  'tests/ui/examples/boards.json.br',
 ])
 check('Browser build', at('browser', 'npm run build'), [
   ...browserTrust,
-  ...programPaths(scripts.build), 'main.tsx', rulesAudit, ...rulesSuite(files),
+  ...programPaths(scripts.build), 'main.tsx', ...files.filter(f => /^tests\/rulings\/remaining-.*\.json$/.test(f)),
 ])
 const client = stages.get('native-client')
 check('Native release probe', client, ['deploy/check-native.mjs', 'data/decks.json'])
@@ -147,13 +143,14 @@ check('Native compiler', compiler, [
 ])
 if ([...compiler.files].some(file => script.test(file)) || /\b(?:bun|node)\b/.test(compiler.command))
   throw Error('The native compiler must build independently of JavaScript and TypeScript')
-check('Native tests', at('native-tests', 'deploy/ci_native_tests.sh'), [
-  'deploy/ci_native_tests.sh',
+check('Native tests', at('native-assertions', 'deploy/ci_native_tests.sh'), [
+  'deploy/ci_native_tests.sh', 'rust/rulings.rs', 'tests/engine/transcriptRows.json', 'bench/worlds2026/swiss.json',
   ...files.filter(file => /^rust\/live\/tests\/recovery(?:\.rs|\/.*\.(?:rs|json))$/.test(file) ||
     /^rust\/archive\/tests\/recovery(?:\.rs|\/(?:.*\.rs|owner_forks\.json))$/.test(file)),
   'tests/recovery/positions.br', 'tests/recovery/cases.json', 'tests/recovery/coverage.json',
   'tests/server/printIds.json', 'bench/historicalWorlds.json',
 ])
+check('PostgreSQL fixtures', at('native-tests', 'deploy/ci_native_tests.sh'), ['deploy/ci_native_tests.sh'])
 const nativeViews = at('native-views', 'node --experimental-strip-types tests/checkNativeViews.ts /tmp/trace7-wire')
 check('Native view decoding', nativeViews, programPaths(nativeViews.command))
 check('Native version stamp', stages.get('native-site'), ['version.ts'])

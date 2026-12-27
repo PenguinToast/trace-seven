@@ -205,6 +205,9 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
             pending.append((i, job, archive, previous))
     if restore_only or not (pending or native_pending):
         return
+    if native_pending:
+        from cloud_bundle import check_referee
+        check_referee(native_root / 'source.tar.gz')
     import paramiko
     vast = Vast(*credentials(ssm_tools, ['vast-api-key']))
     cmd = [str(Path(__file__).with_name('cloud_train.py').resolve()),

@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { library } from '../../lists.ts'
-import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
-import { deal, restorePosition } from '../../server/recording.ts'
-import { playedMove } from '../../engine/playbackMove.ts'
 import { msg } from '../../engine/messages.ts'
 import { translated } from '../../ui/i18n/messages.ts'
 import { language } from '../../ui/i18n/translator.ts'
@@ -34,32 +31,6 @@ function holdHistory() {
 const route = ['keep', 'keep', 'rez', 'credit', 'credit', 'credit', 'end-turn', 'select', 'run']
 const select = (actions, kind) => actions.find(a => a.kind === kind && (kind !== 'run' || a.server === 'hq'))
 
-// Preserve the earlier engine's unpaid offer as an independent in-memory
-// recording. Only the native server owns the database and signed timeline.
-function historicalQuote(m) {
-  const game = deal(m)
-  game.cardPoolVersion = m.cardPoolVersion
-  game.timingVersion = 10
-  let base
-  function freeze(fact) {
-    const rev = base ? base.rev + 1 : 0
-    const { bytes } = archiveStep({ frame: game.frame(true), menu: game.menu(), build: 'earlier-engine' },
-      fact, rev, base, game)
-    base = expandArchive(readStored(bytes), rev, base)
-  }
-  freeze({ kind: 'opening' })
-  for (const kind of route) {
-    const side = game.actingSeat
-    const decision = game.project(side)
-    const a = select(decision.actions, kind)
-    game.apply(side, a.key)
-    freeze(playedMove(decision, a.key))
-  }
-  const old = quote(game.project('runner'))
-  assert.equal(old.creditCost, 0)
-  return { old, restore: () => restorePosition(base, m) }
-}
-
 async function oldEncounter(server, t) {
   const format = 'unlimited'
   const deck = (list, cards) => ({ ...list, format, cards: { ...list.cards, ...cards } })
@@ -72,16 +43,17 @@ async function oldEncounter(server, t) {
     corp: deck(library['starter-corp'], { midway_station_grid: 1, rototurret: 1 }),
     runner: deck(library['starter-runner'], { revolver: 1 }),
   }, options)
-  const { id, seats, room, corp, runner, watch, move } = match
-  const reference = historicalQuote({ id, seats, room, ...options, branch: 0 })
+  const { corp, runner, watch, move } = match
+  let runKey
   // Issue real moves so rewind can reopen the signed HQ run on both seats.
   for (const kind of route) {
     const actor = (await watch(corp)).view.decision === 'corp' ? corp : runner
     const action = select((await watch(actor)).view.actions, kind)
     assert.ok(action, 'Missing native choice: ' + kind)
+    if (kind === 'run') runKey = action.key
     await move(actor, action.key)
   }
-  return { ...match, ...reference, revision: (await watch(runner)).brief.revision }
+  return { ...match, runKey, revision: (await watch(runner)).brief.revision }
 }
 
 responsive('Resume and rewind a repriced Revolver break', async ({ server, t, open, choose, press, viewport, touch, mixedPrimary }) => {
@@ -89,7 +61,7 @@ responsive('Resume and rewind a repriced Revolver break', async ({ server, t, op
   assert(locales.includes(locale))
   t.diagnostic(locale)
   const strings = language(locale, locale === 'en' ? undefined : JSON.parse(readFileSync('data/languages/' + locale + '.json')))
-  const { id, revision, corp, runner, old, restore, watch, stamp } = await oldEncounter(server, t)
+  const { id, revision, corp, runner, runKey, watch, stamp } = await oldEncounter(server, t)
   const localized = page => page.locator('html[lang="' + locale + '"] .task').waitFor()
   const [c, r] = await Promise.all([corp, runner].map(peer => open('/match/' + id, peer, locale)))
   await Promise.all([c, r].map(localized))
@@ -126,7 +98,7 @@ responsive('Resume and rewind a repriced Revolver break', async ({ server, t, op
     assert.equal((await watch(runner)).brief.revision, now.brief.revision)
     return quote(now.view).key
   }
-  const first = await rejectOld(old.key)
+  const first = await rejectOld(runKey)
   await price(2)
   await capture(r, 'price-2')
   await press(second)
@@ -273,7 +245,8 @@ responsive('Resume and rewind a repriced Revolver break', async ({ server, t, op
   await dismissed()
   await price(2)
   await state([false, false])
-  const saved = restore()
-  assert.equal(quote(saved.project('runner')).creditCost, 0)
-  assert.equal(saved.runner.credits, 2)
+  await r.reload()
+  await localized(r)
+  await price(2)
+  await state([false, false])
 })

@@ -1,8 +1,6 @@
 // From game/: node --experimental-strip-types tests/audit/archivesQuick.mjs
 import assert from 'node:assert/strict'
-import { boardMoves } from '../../boardMoves.ts'
-import { privateBoard } from '../../server/model.ts'
-import { breach } from '../engine/archivesFixture.ts'
+import { owns, raid } from './nativeTable.mjs'
 import { locales, setLocale, tablePage, walkTableProfiles } from './browserTable.mjs'
 import { reachable } from './responsive.mjs'
 
@@ -19,14 +17,24 @@ async function batchLabel(p, count, pause = false) {
   assert.equal(await p.locator('[data-rest-archives]').textContent(), label)
 }
 
-function scenario(page, rig, pile, setup) {
+function scenario(page, rig, pile, credits = 5) {
   const { p, sent, touch } = page
-  const state = breach(rig, pile, setup)
-  const { g } = state
+  const g = raid('archives', { rig, runner: { credits }, corp: { discard: pile } })
+  g.until(v => v.actions.some(a => a.pickPurpose === 'access'))
+  const tools = g.rig, cards = g.corp.discard.slice()
+  const access = target => {
+    const action = g.project('runner').actions.find(a => a.pickPurpose === 'access' && a.card === target.uid)
+    assert(action, 'Missing access for ' + target.id)
+    return action
+  }
+  const pick = (target, source) => ({ key: access(target).key, ...(source && { source: source.uid }) })
+  const hosted = tool => g.rig.find(f => f.uid === tool.uid).hosted ?? []
+  let count = 0
+  const accessed = () => count
   const match = crypto.randomUUID()
   let revision = 0
   async function show(side = 'runner') {
-    const view = privateBoard(g.project(side), side)
+    const view = g.project(side)
     await p.evaluate(args => window.show(...args), [view, match + side, revision++])
     if (side === 'corp') {
       assert(!view.archivesQuote)
@@ -45,14 +53,11 @@ function scenario(page, rig, pile, setup) {
     const actions = await sent()
     assert.equal(actions.length, 1)
     const { key, plan } = actions[0]
-    const seat = g.actingSeat
-    for (const move of boardMoves(g, key, plan)) {
-      assert.equal(g.actingSeat, seat)
-      g.apply(seat, move.key, move.plan)
-    }
+    g.apply(g.actingSeat, key, plan)
+    count += g.project('runner').events.filter(e => e.kind === 'run' && e.access).length
     return plan?.archives
   }
-  return { ...state, show, submit }
+  return { g, tools, cards, pick, access, accessed, hostedOn: hosted, show, submit }
 }
 
 // Hit-test intermediate draft edits and return the position of the commit
@@ -87,7 +92,7 @@ function draft(selectors) {
 async function combine(page, resize) {
   const { p } = page
   const rig = ['archives_interface', 'heliamphora', 'film_critic', 'cupellation', 'cupellation']
-  const { g, tools, cards, run, show, submit, pick, access } = scenario(page, rig,
+  const { g, tools, cards, accessed, hostedOn, show, submit, pick, access } = scenario(page, rig,
     ['pad_campaign', 'hedge_fund', 'hedge_fund', 'ice_wall', 'offworld_office', 'cyberdex_virus_suite'])
   const [remove, , , spare, cup] = tools
   // The most recent discard is shown first. Select the second physical copy.
@@ -133,32 +138,32 @@ async function combine(page, resize) {
   const plan = await submit('[data-rest-archives]')
   assert.equal(plan.quote, after.archivesQuote)
   assert.deepEqual(plan.picks, ordered)
-  assert.deepEqual(g.hosted(cup), [second])
-  assert.deepEqual(g.hosted(spare), [])
-  assert.equal(cyberdex.marks.removed, 1)
-  assert.deepEqual(g.runner.scored, [agenda])
+  assert.deepEqual(hostedOn(cup).map(f => f.uid), [second.uid])
+  assert.deepEqual(hostedOn(spare), [])
+  assert(owns(g.corp.other, cyberdex))
+  assert(owns(g.runner.scored, agenda))
   assert.equal(g.runner.credits, 4)
-  assert.equal(run.accessed, 5)
-  assert.equal(first.zone, 'discard')
+  assert.equal(accessed(), 5)
+  assert(owns(g.corp.discard, first))
   assert(!g.run)
 }
 
 async function decline(page) {
-  const { g, tools, show, submit, run } = scenario(page,
+  const { g, tools, show, submit, accessed, hostedOn } = scenario(page,
     ['cupellation', 'cupellation', 'archives_interface'], Array(12).fill('hedge_fund'))
   await show()
   const plan = await submit('[data-rest-archives]', true)
   assert.equal(plan.picks.length, 12)
   assert(plan.picks.every(a => !a.source))
-  assert.equal(run.accessed, 12)
+  assert.equal(accessed(), 12)
   assert.equal(g.runner.credits, 5)
-  assert(tools.every(t => !g.hosted(t).length && !t.marks.breach))
+  assert(tools.every(t => !hostedOn(t).length))
   assert(!g.run)
 }
 
 async function pause(page, purge, pay) {
   const { p } = page
-  const { g, access, pick, cards: [first, next, , ice], show, submit, run } = scenario(page,
+  const { g, access, pick, cards: [first, next, , ice], show, submit, accessed } = scenario(page,
     purge ? ['heliamphora', 'archives_interface'] : ['film_critic', 'cupellation'],
     [purge ? 'cyberdex_virus_suite' : 'napd_contract', 'hedge_fund', 'pad_campaign', 'ice_wall'])
   await show()
@@ -178,7 +183,7 @@ async function pause(page, purge, pay) {
     assert.deepEqual((await submit('[data-rest-archives]')).picks, picks)
   }
   assert.equal(g.runner.credits, 5)
-  assert.equal(run.accessed, purge ? 1 : 2)
+  assert.equal(accessed(), purge ? 1 : 2)
   const actor = purge ? 'corp' : 'runner'
   assert.equal(g.actingSeat, actor)
   const pending = await show(actor)
@@ -203,29 +208,29 @@ async function pause(page, purge, pay) {
     assert.equal(g.runner.points, pay ? 2 : 0)
     await show()
   }
-  assert.equal(run.accessed, purge ? 1 : 2)
-  assert.equal(next.zone, 'discard')
+  assert.equal(accessed(), purge ? 1 : 2)
+  assert(owns(g.corp.discard, next))
 }
 
 async function fundsChange(page) {
-  const { g, show, submit, access, cards: [ice, asset], tools: [cup], run } = scenario(page,
+  const { g, show, submit, access, cards: [ice, asset], tools: [cup], accessed, hostedOn } = scenario(page,
     ['cupellation', 'cupellation', 'archives_interface'], ['ice_wall', 'pad_campaign', 'hedge_fund'],
-    g => { g.runner.credits = 1 })
+    1)
   const { p } = page
   const before = await show()
   await p.evaluate(draft, [row(access(ice), 'host')])
   await submit(`[data-tool="${cup.uid}"]`)
   // Paying 1 leaves the other Cupellation ineligible.
   assert.equal(g.runner.credits, 0)
-  assert.deepEqual(g.hosted(cup), [ice])
-  assert.equal(asset.zone, 'discard')
-  assert.equal(run.accessed, 1)
+  assert.deepEqual(hostedOn(cup).map(f => f.uid), [ice.uid])
+  assert(owns(g.corp.discard, asset))
+  assert.equal(accessed(), 1)
   const after = await show()
   assert.notEqual(after.archivesQuote, before.archivesQuote)
   assert.equal(await p.locator('[data-quick-verb=host]').count(), 0)
   await submit(row(access(asset), 'remove'))
-  assert.equal(asset.marks.removed, 1)
-  assert.equal(run.accessed, 2)
+  assert(owns(g.corp.other, asset))
+  assert.equal(accessed(), 2)
   assert(!g.run)
 }
 

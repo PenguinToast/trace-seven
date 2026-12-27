@@ -1,4 +1,4 @@
-// Join the playable catalog and TypeScript estimates with executable Rust
+// Join the playable catalog and browser hint estimates with executable Rust
 // declarations. See METADATA.md for denominators and limits of each screen.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -26,7 +26,7 @@ const descriptions = {
   'ts-run': 'TypeScript describes a run event. There is no ordinary play_runs step.',
   'ts-ambush': 'TypeScript describes access damage. No ambush probe matched any pile.',
   'ts-optional': 'TypeScript describes a voluntary choice. Inspect callbacks for missing public terms.',
-  'ts-callback': 'A TypeScript estimate coexists with an unpreviewed callback and no explicit Rust AI hint. Inspect their relationship.',
+  'ts-callback': 'A browser hint estimate coexists with an unpreviewed callback and no explicit Rust AI hint. Inspect their relationship.',
   'play-callback': 'An event or operation delegates Played to a callback without any of the sampled play instructions, payoffs, install leads or hints.',
   'choice-callback': 'An available optional branch has neither static instructions nor a public preview. Check the live menu.',
 }

@@ -1,15 +1,6 @@
-import type { Option } from './api.ts'
-import { clicks, counter } from './logMessages.ts'
+import { clicks } from './logMessages.ts'
 import type { CounterCost, DamageType } from '../types.ts'
-import { creditMessage, joinMessages, labeled, msg, named, opaque, type Message } from './messages.ts'
-
-// A bit in the mask places that instruction in A. Keep printed order in both groups.
-export function splitGroups(effects: Message[], mask: number) {
-  return ['A', 'B'].map((group, index) => joinMessages([
-    msg('{0}', opaque(group)),
-    joinMessages(effects.filter((_, i) => Boolean(mask & (1 << i)) === (index === 0))),
-  ], ' — '))
-}
+import { creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 
 // The complete, public payment for a deliberate tap on an installed card.
 // Payment eligibility and execution still belong to its printed rule.
@@ -48,34 +39,13 @@ export function preventDamage(amount: number,
 
 export const combinedCost = (first: Message, second: Message) => named('{first} + {second}', { first, second })
 
-// Produce both payment representations from the same numbers. Extra costs
-// without a complete board price keep the ability in the review panel.
-const priced = (cost: Message, boardPrice: Omit<BoardPrice, 'clicks'>) => ({ cost, boardPrice })
-const trash = msg('Trash this card')
-export const boardCosts = {
-  trash: priced(trash, { trash: true }),
-  removeSelf: priced(msg('Remove from game'), { remove: 'self' }),
-  removeProgram: priced(msg('Remove an installed program from the game'), { remove: 'program' }),
-  forfeit: priced(msg('Forfeit an agenda'), { forfeit: true }),
-  rez: priced(msg('Pay the ice’s printed rez cost'), { credits: 'X' }),
-  credits: (credits: number) => priced(msg('{0}₡', credits), { credits }),
-  counter: (count: number, type: CounterCost['type']) => priced(counter(count, type), { counter: { count, type } }),
-  trashAndCredits: (credits: number) => priced(combinedCost(msg('Pay {0}₡', credits), trash), { trash: true, credits }),
-  trashAndCounter: (count: number, type: CounterCost['type']) =>
-    priced(joinMessages([trash, counter(count, type)]), { trash: true, counter: { count, type } }),
-  trashAndGrip: priced(joinMessages([trash, msg('Trash a card from the grip')]), { trash: true, grip: 1 }),
-}
-
 export const clickAmount = (n: number) => msg('{0}[click]', n)
-export const additionalCost = (amount: Message) => msg('Additional cost · {0}', amount)
-export const signedCost = (label: Message, amount: Message, sign: string) => joinMessages([label, amount], ' ' + sign)
 export function paymentAmount(clicks: number, credits = 0) {
   const money = msg('{0}₡', credits)
   if (!clicks) return money
   return credits ? combinedCost(clickAmount(clicks), money) : clickAmount(clicks)
 }
 export const gainCredits = (amount: number): ActionTerms => ({ effect: msg('Gain {0}₡', amount), creditGain: true })
-export const trashOneBadge = (pile: Message) => joinMessages([pile, msg('{0}', opaque('−1'))], ' ')
 
 export const basicSources = {
   credit: 'Gain credit', 'remove-tag': 'Remove tag', advance: 'Advance', 'trash-resource': 'Trash resource', run: 'Run',
@@ -115,15 +85,6 @@ export function describe(label: Message, terms: ActionTerms) {
   return { ...labeled(label), terms }
 }
 
-// A toll is the option itself. Keep it on one line with the printed symbol.
-export function payCredits(amount: number) {
-  return describe(msg('Pay {0}', creditMessage(amount)), { effect: msg('Pay {0}₡', amount) })
-}
-
-export function spendClicks(amount: number) {
-  return { clickCost: amount, ...describe(msg('Spend {0}', clicks(amount)), { effect: msg('Spend {0}', clickAmount(amount)) }) }
-}
-
 // Render the same clauses on surfaces that have room for only one label.
 // Named slots let a translation reorder the whole cost or consequence.
 export function termsOffer(terms: ActionTerms) {
@@ -148,15 +109,6 @@ function withPayment(terms: AbilityTerms, clicks: number, payment?: Message): Ac
     result.cost = result.cost ? combinedCost(spend, result.cost) : spend
   }
   return result
-}
-
-// A complete price authorizes a deliberate tap, never a repeat. Explicit
-// printed shortcuts carry their own limits and mode-specific behavior.
-export function boardShortcut(o: Option, count: number, granted: boolean, shared: boolean, printed: boolean) {
-  if (granted || shared) return
-  if (printed) return 'printed'
-  if (o.terms?.boardPrice && o.kind === 'ability' && count === 1 && !o.playWarning &&
-      o.abilityMode === undefined && o.abilityOrder === undefined) return 'single'
 }
 
 export function abilityOffer(label: OfferLabel, clicks: number, payment?: Message): ReturnType<typeof labeled> & { terms?: ActionTerms } {

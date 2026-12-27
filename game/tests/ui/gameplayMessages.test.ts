@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { pack } from './languagePack.ts'
 import test from 'node:test'
-import { lampadesTrash } from '../../engine/cards/vantage_point/text.ts'
+import { lampadesTrash } from '../../engine/lampades.ts'
 import { cards } from '../../catalog.ts'
 import {
   choiceLabel, gainedTypes, iceKinds, primaryIceSets, pumpCounters, stealthChanges, trashTypes, type ChoiceMessage,

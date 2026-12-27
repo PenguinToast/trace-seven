@@ -1,9 +1,6 @@
-import { coversEvents, eventCursor, eventsSince, type EventCursor } from '../../engine/eventWindow.ts'
 import { cards } from '../../catalog.ts'
-import type { Face, Server, View } from '../../types.ts'
+import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { iceClicks } from '../encounters.ts'
-import type { Memory } from '../memory.ts'
 import { fingerprint } from '../shared.ts'
 import { runClicks } from './targets.ts'
 
@@ -18,8 +15,6 @@ export type RunBudget = {
   corpCredits: number
   hq: number
 }
-
-export type RunAttempt = { budget: RunBudget; cursor: EventCursor; started?: boolean }
 
 function tool(f: Face): unknown[] {
   // Reinstalling an equivalent Runner copy need not change the route.
@@ -59,53 +54,4 @@ export function repeatsStop(x: Context, s: Server, via: string) {
   if (!x.skirmish || x.v.run || !stops?.some(t => t.server === s.id && t.via === via)) return false
   const next = budget(x, s, via)
   return stops.some(t => covers(t, next))
-}
-
-export function rememberAttempt(x: Context, s: Server, via: string | undefined, m: Memory) {
-  const cursor = eventCursor(x.v)
-  if ((cursor.eventCount ?? cursor.logCount) !== undefined)
-    m.attempt = { budget: budget(x, s, via ?? ''), cursor }
-}
-
-// Read the actual outcome even if the whole run finished between decisions.
-// A turn-wide success flag cannot tell which attempt succeeded. If we miss
-// part of the transcript, or a redirect, nested run or bid makes attribution
-// uncertain, leave the route open.
-export function observeAttempt(v: View, m: Memory) {
-  const attempt = m.attempt!
-  delete m.attempt
-  const { cursor, budget: start } = attempt
-  if (!cursor || !coversEvents(v, cursor)) return
-  for (const e of eventsSince(v, cursor)) {
-    if (e.kind === 'psi' || e.kind === 'trace') return
-    if (e.kind !== 'run' && e.kind !== 'successfulRun') continue
-    if (e.kind === 'run' && e.redirect) return
-    if (e.kind === 'run' && e.start) {
-      if (attempt.started || e.start.server !== start.server || (e.start.sourceId ?? '') !== start.via) return
-      attempt.started = true
-    }
-    const result = e.outcome
-    if (!result) continue
-    if (!attempt.started || result.server !== start.server) return
-    const stops = m.stoppedRuns ?? []
-    if (result.kind === 'success') {
-      // A better-funded success doesn't prove the cheaper run would work.
-      if (stops.length) m.stoppedRuns = stops.filter(t => !covers(t, start))
-    } else {
-      // Starting earlier doesn't replenish the pool. If the Runner ran
-      // out of money at ice without spending a spare click, only count
-      // extra clicks when the ice could take them as payment.
-      const site = v.servers.find(s => s.id === start.server)
-      if (result.kind === 'ice' && !v.runner.credits && v.runner.clicks === start.clicks &&
-          site?.ice.every(f => f.rezzed && !iceClicks(f) &&
-            !f.subs?.some(row => row.subEffect?.end === 'unless')))
-        delete start.clicks
-      m.stoppedRuns = [...stops.filter(t => !covers(start, t)).slice(-7), start]
-    }
-    return
-  }
-  if (v.run || (!attempt.started && v.phase !== 'action' && v.active === 'runner')) {
-    attempt.cursor = eventCursor(v)
-    m.attempt = attempt
-  }
 }

@@ -4,6 +4,10 @@ use super::*;
 // Early:21
 #[test]
 fn a_resource_being_trashed_can_fund_its_own_cost_but_cannot_react_to_play() {
+    ruling!(
+        [360, 405],
+        "Isolation pays from a resource still available for its simultaneous trash cost (Dadiana fixture)"
+    );
     let mut b = fixture(Runner);
     let resource = put(&mut b, "mystic_maemi");
     edit(&mut b, resource).credits = 2;
@@ -22,6 +26,10 @@ fn a_resource_being_trashed_can_fund_its_own_cost_but_cannot_react_to_play() {
 // Early:44
 #[test]
 fn the_next_main_access_bonus_needs_ice_and_does_not_expire_on_archives() {
+    ruling!(
+        [363],
+        "Climactic Showdown needs ice and benefits the next HQ or R&D breach only"
+    );
     let mut b = fixture(Runner);
     put(&mut b, "climactic_showdown");
     start(&mut b);
@@ -46,6 +54,10 @@ fn the_next_main_access_bonus_needs_ice_and_does_not_expire_on_archives() {
 // Early:63
 #[test]
 fn a_forced_encounter_after_success_can_still_spend_encounter_program_money() {
+    ruling!(
+        [364],
+        "Fencer can fund a program in a forced encounter after success (forced encounter fixture)"
+    );
     let mut b = fixture(Runner);
     let bank = put(&mut b, "fencer_fueno");
     let program = put(&mut b, "cleaver");
@@ -63,6 +75,7 @@ fn a_forced_encounter_after_success_can_still_spend_encounter_program_money() {
 // Early:76
 #[test]
 fn an_empty_corp_deck_cannot_pay_to_deny_a_virus_funded_draw() {
+    ruling!([365], "An empty R&D cannot pay to stop The Nihilist draw");
     let mut b = fixture(Runner);
     let source = put(&mut b, "the_nihilist");
     edit(&mut b, source).virus = 2;
@@ -75,6 +88,10 @@ fn an_empty_corp_deck_cannot_pay_to_deny_a_virus_funded_draw() {
 // Early:128
 #[test]
 fn baklan_takes_a_tag_even_when_too_weak_and_does_not_reopen_the_rez_window() {
+    ruling!(
+        [372, 1251, 1252],
+        "Baklan is encounter-only, takes the tag even below strength and leaves no rez window"
+    );
     for strong in [true, false] {
         let mut b = fixture(Runner);
         let source = put(&mut b, "baklan_bochkin");
@@ -111,6 +128,10 @@ fn baklan_takes_a_tag_even_when_too_weak_and_does_not_reopen_the_rez_window() {
 // Early:145
 #[test]
 fn the_first_draw_selects_from_the_modified_size_and_the_delayed_draw_requires_a_live_copy() {
+    ruling!(
+        [373, 499, 500],
+        "Class Act sees the modified basic draw size and its late draw can exceed hand size"
+    );
     let mut b = fixture(Runner);
     let source = put(&mut b, "the_class_act");
     put(&mut b, "verbal_plasticity");
@@ -133,6 +154,10 @@ fn the_first_draw_selects_from_the_modified_size_and_the_delayed_draw_requires_a
 // Early:177
 #[test]
 fn a_remote_run_waives_the_corp_identity_only_while_the_run_event_is_played() {
+    ruling!(
+        [379, 399],
+        "Direct Access removes a remote-run identity restriction only during the event (Replicating Perfection fixture)"
+    );
     let mut b = fixture(Runner);
     identity(&mut b, "jinteki_replicating_perfection");
     let card = live(&mut b, "nico_campaign", "new");
@@ -148,6 +173,10 @@ fn a_remote_run_waives_the_corp_identity_only_while_the_run_event_is_played() {
 // Early:186
 #[test]
 fn console_replacement_sheds_the_excess_program_after_the_rejig() {
+    ruling!(
+        [380],
+        "Rejig checks memory before the incoming console replaces the old one (Astrolabe fixture)"
+    );
     let mut b = fixture(Runner);
     put(&mut b, "pennyshaver");
     for _ in 0..5 {
@@ -171,6 +200,10 @@ fn console_replacement_sheds_the_excess_program_after_the_rejig() {
 // Early:196
 #[test]
 fn naming_the_agenda_steals_without_an_access_window_or_bellona_payment() {
+    ruling!(
+        [381],
+        "Whistleblower steals before any access trigger and ignores additional costs"
+    );
     let mut b = fixture(Runner);
     let source = put(&mut b, "whistleblower");
     let agenda = hand(&mut b, "bellona");
@@ -193,6 +226,10 @@ fn naming_the_agenda_steals_without_an_access_window_or_bellona_payment() {
 // Early:84
 #[test]
 fn companion_and_run_tags_are_preventable_while_retaining_bad_publicity_costs_a_tag() {
+    ruling!(
+        [366, 394, 442],
+        "Taka and SYNC tags can be avoided but a Drop Rates tag is a cost (tag avoidance fixture)"
+    );
     let mut b = fixture(Runner);
     let taka = put(&mut b, "trickster_taka");
     let hall = put(&mut b, "new_angeles_city_hall");
@@ -218,6 +255,10 @@ fn companion_and_run_tags_are_preventable_while_retaining_bad_publicity_costs_a_
 // Early:108
 #[test]
 fn a_retry_must_encounter_a_reinstalled_copy_of_the_stopping_ice() {
+    ruling!(
+        [367],
+        "Backup Plan cannot bypass a replacement copy of the same ice"
+    );
     let mut b = fixture(Runner);
     let ice = live(&mut b, "palisade", "hq");
     launch(&mut b, "always_have_a_backup_plan");
@@ -254,6 +295,10 @@ fn a_retry_must_encounter_a_reinstalled_copy_of_the_stopping_ice() {
 // Early:452
 #[test]
 fn approach_tolls_use_the_arrival_server_but_repeat_runs_remember_the_declaration() {
+    ruling!(
+        [478, 511, 1243],
+        "Red Team uses the declared server, Manegarm the server approached (Omar fixture)"
+    );
     for target in ["hq", "archives"] {
         let mut b = fixture(Runner);
         let team = put(&mut b, "red_team");
@@ -279,6 +324,10 @@ fn approach_tolls_use_the_arrival_server_but_repeat_runs_remember_the_declaratio
 // Early:211
 #[test]
 fn defended_remote_count_is_sampled_after_the_first_effect_then_fixed() {
+    ruling!(
+        [386],
+        "Fully Operational counts defended occupied remotes after the first choice, then locks the count (install-on-draw fixture)"
+    );
     use crate::corp_extra::orders::Choice;
     use trace7_cards::orders::modes::ModeId;
     let mut b = fixture(Corp);

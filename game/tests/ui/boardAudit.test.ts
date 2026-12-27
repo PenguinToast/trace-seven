@@ -1,17 +1,15 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { checkBoardDetails } from '../audit/boardAudit.ts'
-import { add, fixture, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+const samples = examples('boardAudit')
 
 test('A final payout must keep the trash and each draw with its own visible copies', () => {
-  const g = fixture(true)
-  live(g, 'nico_campaign').counters.credit = 3
-  step(g, 'keep')
-  const prior = g.frame()
-  step(g, 'keep')
+  const prior = samples.frame('final-payout-must-keep-the/prior')
   for (const seat of ['corp', 'runner', 'spectator', 'omni'] as const) {
-    const view = g.project(seat)
+    const view = samples.view('final-payout-must-keep-the/view', ['corp', 'runner', 'spectator', 'omni'].indexOf(seat))
     const previous = { ...prior[seat]!, side: view.side }
     const { rows } = summarizeChanges(previous, view)
     const check = (input: typeof rows) => checkBoardDetails(previous, view, input)
@@ -24,19 +22,14 @@ test('A final payout must keep the trash and each draw with its own visible copi
     }
     const missing = { ...view, events: view.events?.filter(e => e.at !== first.drawAt) }
     assert.throws(() => checkBoardDetails(previous, missing, rows.filter(r => r !== first)), /disagree/)
-    const wrong = seat === 'corp' ? second.faces : g.project('corp').corp.hand.slice(-1)
+    const wrong = seat === 'corp' ? second.faces : samples.view('final-payout-must-keep-the/wrong').corp.hand.slice(-1)
     assert.throws(() => check(rows.map(r => r === first ? { ...r, faces: wrong } : r)), /Wrong or private/)
   }
 })
 
 test('A paid event keeps its destination on the play even when it pays out', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  const card = add(g, 'sure_gamble')
-  start(g)
-  const previous = g.project('runner')
-  step(g, 'play', card)
-  const view = g.project('runner')
+  const previous = samples.view('paid-event-keeps-its-destination/previous')
+  const view = samples.view('paid-event-keeps-its-destination/view')
   const { rows } = summarizeChanges(previous, view)
   checkBoardDetails(previous, view, rows)
   assert.throws(() => checkBoardDetails(previous, view, rows.map(r => ({ ...r, destination: undefined }))), /destination/)

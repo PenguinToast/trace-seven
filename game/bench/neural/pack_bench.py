@@ -24,7 +24,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native
-from collect import positive
+from collect import positive, require_script
 from learning import epoch
 from resident import Resident
 from ppo_bench import state_digest
@@ -222,5 +222,6 @@ if __name__ == '__main__':
     opts = parser.parse_args()
     if min(opts.repeat, opts.iteration) < 0:
         parser.error('Invalid iteration or repeat count')
+    require_script(native.SCRIPT.with_name('audit.ts'))
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
     benchmark(opts)

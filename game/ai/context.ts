@@ -37,7 +37,7 @@ export function indexFaces(v: View) {
 export function context(v: View, difficulty: Difficulty | number, m: Readonly<Memory>, opponentList?: OpponentList, practice = !!opponentList) {
   // When Smart already stopped for priority, score those plays at their
   // actual timing. Answer the card separately once both players pass.
-  if (!m.legacyPriority && v.earlyChoice && v.phase === 'choice' && v.window && v.pause)
+  if (v.earlyChoice && v.phase === 'choice' && v.window && v.pause)
     v = { ...v, phase: priorityPhase(v.window), focus: undefined, actions: v.actions.filter(a => !a.earlyAnswer) }
   // Empty Archives can resolve between decisions. Jeitinho tracks all
   // successful centrals this turn, including runs that replaced the breach.

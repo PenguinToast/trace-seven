@@ -1,3 +1,5 @@
+import hints from '../data/browserHints.ts'
+import type { Message } from '../engine/messageFormat.ts'
 import { localizedCatalog } from '../data/localizedCatalog.ts'
 import { readdirSync } from 'node:fs'
 import { join, sep } from 'node:path'
@@ -150,6 +152,23 @@ function inspect(path: string) {
 }
 
 for (const path of paths) inspect(path)
+
+// Public advice can contain structured prompts even for a printing that
+// did not appear in a particular native deal.
+function hintMessage(id: string, { key, args }: Message) {
+  if (key !== '@join' && key !== '@card') gameplay.set(key, 'browser hint · ' + id)
+  for (const part of Object.values(args ?? {})) if (typeof part === 'object') hintMessage(id, part)
+}
+for (const [id, actions] of Object.entries(hints.turnActions)) {
+  for (const { label, help } of actions) {
+    if (label) hintMessage(id, label)
+    for (const part of help ?? []) hintMessage(id, part)
+  }
+}
+for (const [id, { trigger, warning }] of Object.entries(hints.lockdowns)) {
+  hintMessage(id, trigger)
+  hintMessage(id, warning)
+}
 for (const [key, where] of gameplay) {
   if (!standalone.has(key) && literalCardNames(key).length) problems.push(where + ' · use a public card slot in ' + key)
 }

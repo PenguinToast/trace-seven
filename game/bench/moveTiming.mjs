@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
-import { choose } from '../ai.ts'
+import { recommend } from '../ai.ts'
 import { openings, prepareOpenings } from '../rust/seeded.mjs'
 import { stableJSON } from '../stableJSON.ts'
 import { localServer, nextRevision, peerSeat, session } from '../tests/server/testServer.ts'
@@ -49,7 +49,7 @@ test('WebSocket move, takeback and finish latency', { timeout: 180000 }, async t
     const start = performance.now()
     const [corp, runner] = await Promise.all([watch(players.corp), watch(players.runner)])
     samples.push({ round, kind: 'opening', ms: performance.now() - start })
-    const boards = { corp, runner }, memory = { corp: {}, runner: {} }
+    const boards = { corp, runner }
     if (!round) trace.push(digest(boards))
     else assert.equal(digest(boards), trace[0])
     let nextUndo = 100, undos = 0
@@ -76,7 +76,7 @@ test('WebSocket move, takeback and finish latency', { timeout: 180000 }, async t
     for (let i = 0; i < length && !boards.corp.brief.winner; i++) {
       const side = boards.corp.view.decision
       const { view, step } = boards[side]
-      const key = choose(view, 'hard', memory[side], undefined, true, 0.5)
+      const { key } = recommend(view).action
       const index = view.actions.findIndex(a => a.key === key)
       assert(index >= 0)
       await move(side, key, !i ? 'first' : i < 20 ? 'warmup' : i < 100 ? 'early' : 'late')

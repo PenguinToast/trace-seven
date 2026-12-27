@@ -21,6 +21,10 @@ fn change_to_corp(b: &mut Board) {
 // Legacy:998
 #[test]
 fn aeneas_pays_before_maw_or_after_an_access_replacement() {
+    ruling!(
+        [223, 286],
+        "Aeneas pays even if the accessed card is removed or trashed afterwards by Maw"
+    );
     for (slums, reveal_first) in [(false, false), (false, true), (true, false)] {
         let mut b = runner_board();
         let source = put(&mut b, if slums { "salsette_slums" } else { "maw" });
@@ -125,6 +129,10 @@ fn self_trashing_access_ends_before_a_hushed_defender_forces_the_run_to_end() {
 // Legacy:1014
 #[test]
 fn rosetta_applies_the_full_printed_cost_after_a_discounted_hosted_install() {
+    ruling!(
+        [224],
+        "Rosetta discounts the full printed cost of a program installed cheaply on Dhegdheer"
+    );
     let mut b = runner_board();
     let rosetta = put(&mut b, "rosetta_2_0");
     let host = put(&mut b, "dhegdheer");
@@ -151,6 +159,10 @@ fn rosetta_applies_the_full_printed_cost_after_a_discounted_hosted_install() {
 // Legacy:1029
 #[test]
 fn dadiana_reacts_before_gamble_pays_and_order_of_sol_cannot_stop_the_flatline() {
+    ruling!(
+        [227, 1266],
+        "Emptying the pool to play Sure Gamble triggers Dadiana before its payout"
+    );
     for order in [false, true] {
         let mut b = runner_board();
         let dadiana = put(&mut b, "dadiana_chacon");
@@ -170,6 +182,10 @@ fn dadiana_reacts_before_gamble_pays_and_order_of_sol_cannot_stop_the_flatline()
 // Legacy:1048
 #[test]
 fn mercs_count_the_install_tag_and_survive_a_simultaneous_resource_trash() {
+    ruling!(
+        [235],
+        "Jarogniew counts the new tag and survives simultaneous Corp resource destruction"
+    );
     for op in ["the_all_seeing_i", "freelancer"] {
         let mut b = runner_board();
         let mercs = put(&mut b, "jarogniew_mercs");
@@ -185,6 +201,10 @@ fn mercs_count_the_install_tag_and_survive_a_simultaneous_resource_trash() {
 // Legacy:1060
 #[test]
 fn bug_out_bag_counts_x_before_discounts_costs_zero_and_draws_before_prevention() {
+    ruling!(
+        [237, 962],
+        "Bug Out Bag counts X before discounts, costs zero once installed and draws before trash prevention"
+    );
     for defense in [false, true] {
         let mut b = runner_board();
         let bag = hand(&mut b, "bug_out_bag");
@@ -215,6 +235,10 @@ fn bug_out_bag_counts_x_before_discounts_costs_zero_and_draws_before_prevention(
 // Legacy:1080
 #[test]
 fn keros_distinguishes_corp_derez_from_an_emergency_shutdown() {
+    ruling!(
+        [238],
+        "Keros does not pay when Muertos instructs the Corp to derez"
+    );
     let mut b = runner_board();
     let wall = live(&mut b, "ice_wall", "hq");
     put(&mut b, "keros_mcintyre");
@@ -230,6 +254,10 @@ fn keros_distinguishes_corp_derez_from_an_emergency_shutdown() {
 // Legacy:1094
 #[test]
 fn rip_deal_uses_nerve_agent_even_with_a_short_heap_and_still_accesses_the_root() {
+    ruling!(
+        [250, 826],
+        "Rip Deal counts Nerve Agent even with a short HQ or heap and keeps root accesses"
+    );
     for n in [2, 3] {
         let mut b = runner_board();
         let agent = put(&mut b, "nerve_agent");
@@ -294,6 +322,10 @@ fn black_hat_qualifies_pretty_mary_for_a_fourth_rd_access() {
 // Legacy:1134
 #[test]
 fn moose_can_remove_a_program_sold_at_the_same_turn_start() {
+    ruling!(
+        [253],
+        "Bloo Moose removes the card Aesop sold at the same turn start"
+    );
     let mut b = runner_board();
     let shop = put(&mut b, "aesops_pawnshop");
     let card = put(&mut b, "corroder");
@@ -310,6 +342,10 @@ fn moose_can_remove_a_program_sold_at_the_same_turn_start() {
 // Legacy:1144
 #[test]
 fn mining_accident_forces_bad_publicity_with_less_than_five_credits() {
+    ruling!(
+        [262],
+        "Mining Accident gives bad publicity when the Corp has less than five credits"
+    );
     let mut b = runner_board();
     b.game.successful = ["rd".into()].into();
     b.game.corp.credits = 4;
@@ -320,6 +356,10 @@ fn mining_accident_forces_bad_publicity_with_less_than_five_credits() {
 // Legacy:1153
 #[test]
 fn femme_installed_during_the_encounter_cannot_use_its_own_encounter_trigger() {
+    ruling!(
+        [264],
+        "Femme installed by Diana’s Hunt misses the current encounter trigger"
+    );
     let mut b = runner_board();
     let wall = live(&mut b, "ice_wall", "hq");
     let femme = hand(&mut b, "femme_fatale");
@@ -335,6 +375,10 @@ fn femme_installed_during_the_encounter_cannot_use_its_own_encounter_trigger() {
 // Legacy:1163
 #[test]
 fn dummy_box_cannot_prevent_dependent_loss_or_conundrums_trash() {
+    ruling!(
+        [265],
+        "Dummy Box cannot prevent losing a program to its host leaving or to Conundrum"
+    );
     for host in [false, true] {
         let mut b = runner_board();
         put(&mut b, "dummy_box");
@@ -358,6 +402,10 @@ fn dummy_box_cannot_prevent_dependent_loss_or_conundrums_trash() {
 // Legacy:1183
 #[test]
 fn by_any_means_preempts_access_traps_but_allows_steals_in_archives() {
+    ruling!(
+        [269],
+        "By Any Means destroys access traps first and leaves only Archives agendas stealable"
+    );
     let mut b = runner_board();
     let trap = install(&mut b, "project_junebug", "new");
     edit(&mut b, trap).advancement = 2;
@@ -395,6 +443,10 @@ fn by_any_means_preempts_access_traps_but_allows_steals_in_archives() {
 // Legacy:1201
 #[test]
 fn fall_guy_can_save_lewi_after_declining_the_upkeep() {
+    ruling!(
+        [271],
+        "Fall Guy can save Lewi when choosing to trash him at turn start"
+    );
     let mut b = runner_board();
     let lewi = put(&mut b, "lewi_guilherme");
     let guard = put(&mut b, "fall_guy");
@@ -411,6 +463,10 @@ fn fall_guy_can_save_lewi_after_declining_the_upkeep() {
 // Legacy:1211
 #[test]
 fn assimilator_skips_install_effects_and_only_keeps_the_newly_active_console() {
+    ruling!(
+        [273, 961],
+        "Assimilator skips install effects and keeps only the newly active console"
+    );
     let mut b = runner_board();
     let source = put(&mut b, "assimilator");
     let old = put(&mut b, "desperado");
@@ -445,6 +501,10 @@ fn assimilator_skips_install_effects_and_only_keeps_the_newly_active_console() {
 // Legacy:1234
 #[test]
 fn avoiding_the_credit_kiting_tag_preserves_the_installed_program() {
+    ruling!(
+        [279],
+        "Avoiding the tag with Decoy preserves the Credit Kiting install"
+    );
     let mut b = runner_board();
     let decoy = put(&mut b, "decoy");
     let target = hand(&mut b, "gordian_blade");

@@ -704,8 +704,6 @@ impl Game {
             recovery_stop: None,
             generation: 0,
             chance: Some(Chance::new(seed)),
-            #[cfg(feature = "replay-audit")]
-            shuffle_audit: Default::default(),
             handles: Arc::new(Handles::new(seed.as_bytes())),
             next_handle: u64::from(next),
             next_row: 0,
@@ -1133,20 +1131,7 @@ impl Game {
     /// Shuffles are public, but neither the new order nor the origins of
     /// any private cards moved into the deck may be inferred here.
     pub fn shuffle(&mut self, seat: Side) {
-        self.shuffle_and_record(seat, None, None);
-    }
-
-    /// A selected card can stay in the pile until a destination is chosen.
-    /// Shuffle the full pile either way, preserving RNG and handle rotation.
-    pub(crate) fn shuffle_with_selection(&mut self, side: Side, _selected: Uid) {
-        #[cfg(feature = "replay-audit")]
-        if let Some(card) = self.player(side).deck.iter().find(|p| p.uid == _selected)
-            && crate::replay_audit::chance::taken_after_shuffle(card)
-        {
-            // The offline observation is of the suffix *after* extraction.
-            return self.shuffle_and_record(side, None, Some(_selected));
-        }
-        self.shuffle(side);
+        self.shuffle_and_record(seat, None);
     }
 
     /// Some searches shuffle the entire pile before extracting the chosen
@@ -1155,25 +1140,19 @@ impl Game {
         if !self.player(side).deck.iter().any(|p| p.uid == uid) {
             return Err("Missing searched card");
         }
-        self.shuffle_and_record(side, None, Some(uid));
+        self.shuffle(side);
         self.take(uid)
     }
 
     pub(crate) fn shuffle_batch(&mut self, side: Side, batch: crate::ShuffleBatch) {
-        self.shuffle_and_record(side, Some(batch), None);
+        self.shuffle_and_record(side, Some(batch));
     }
 
-    fn shuffle_and_record(
-        &mut self,
-        side: Side,
-        batch: Option<crate::ShuffleBatch>,
-        taking: Option<Uid>,
-    ) {
-        self.shuffle_pile(side, taking);
+    fn shuffle_and_record(&mut self, side: Side, batch: Option<crate::ShuffleBatch>) {
+        self.shuffle_deck(side);
         self.record_occurrence(Occurrence::Shuffled { side, batch });
     }
 
-    /// Scenario setup and mulligans have separate announcements.
     /// Use at the point of mutation. A return followed by a draw can
     /// leave the deck the same size and still change the Runner's offer.
     pub(crate) fn edit_deck(&mut self, seat: Side) -> &mut Vec<Piece> {
@@ -1183,11 +1162,8 @@ impl Game {
         &mut self.player_mut(seat).deck
     }
 
+    /// Scenario setup and mulligans have separate announcements.
     pub(crate) fn shuffle_deck(&mut self, seat: Side) {
-        self.shuffle_pile(seat, None);
-    }
-
-    fn shuffle_pile(&mut self, seat: Side, _taking: Option<Uid>) {
         // Both seats learn that R&D was shuffled, never its new order or
         // which private card caused it. Opening deals are not public events.
         if seat == Side::Corp && self.phase != Phase::Mulligan {
@@ -1197,8 +1173,6 @@ impl Game {
         let rng = self.chance.as_mut().expect("bound position");
         rng.shuffle(&mut deck);
         self.random_index = rng.counter();
-        #[cfg(feature = "replay-audit")]
-        self.shuffle_audit.reorder(seat, &mut deck, _taking);
         for card in &mut deck {
             self.rotate(card);
         }
@@ -2266,10 +2240,7 @@ impl Game {
                     .position(|id| id == uid)
                     .ok_or("Missing damage selection")?
             } else {
-                let index = self.random(remaining.len());
-                #[cfg(feature = "replay-audit")]
-                let index = crate::replay_audit::chance::damage(remaining).unwrap_or(index);
-                index
+                self.random(remaining.len())
             };
             remaining[..=i].rotate_right(1);
             let p = self

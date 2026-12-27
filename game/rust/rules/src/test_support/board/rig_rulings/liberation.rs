@@ -19,6 +19,10 @@ pub(super) fn remote(g: &Game, uid: Uid) -> String {
 
 #[test]
 fn rime_rezzes_away_from_approach_but_tatu_bola_locks_all_rez_during_the_encounter() {
+    ruling!(
+        [398, 954],
+        "Rime can rez away from approach but no ice or upgrade rez during Tatu-Bola’s encounter"
+    );
     let mut g = table();
     let rime = put(&mut g, "rime", "hq");
     let ice = rez(&mut g, "tatu_bola", "hq");
@@ -48,6 +52,10 @@ fn rime_rezzes_away_from_approach_but_tatu_bola_locks_all_rez_during_the_encount
 
 #[test]
 fn ob_replaces_depleted_envelopment_behind_the_runner() {
+    ruling!(
+        [724],
+        "Ob installs a replacement for Envelopment behind the Runner"
+    );
     let mut g = table();
     g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
     let ice = rez(&mut g, "envelopment", "hq");
@@ -83,6 +91,10 @@ fn ob_replaces_depleted_envelopment_behind_the_runner() {
 
 #[test]
 fn zato_declares_the_row_before_airblade_prevents_its_encounter_ability() {
+    ruling!(
+        [834],
+        "ZATO declares a subroutine before Airblade interrupts the granted ability"
+    );
     use trace7_cards::{CorpEffect, Effect, Selection};
     let mut g = table();
     let root = rez(&mut g, "zato_city_grid", "new");
@@ -114,6 +126,7 @@ fn zato_declares_the_row_before_airblade_prevents_its_encounter_ability() {
 
 #[test]
 fn lilypad_can_draw_before_begemot_core_damage() {
+    ruling!([837], "LilyPAD and Begemot allow draw before core damage");
     let mut g = table();
     let pad = rig(&mut g, "lilypad");
     let b = add(&mut g, "begemot");
@@ -135,6 +148,10 @@ fn lilypad_can_draw_before_begemot_core_damage() {
 
 #[test]
 fn living_mural_keeps_its_install_boost_and_breaks_only_sentries_on_the_host_server() {
+    ruling!(
+        [838, 839, 840, 841],
+        "Living Mural breaks only the encountered sentry on the host’s server, keeping its install boost"
+    );
     let mut g = table();
     let host = rez(&mut g, "pharos", "hq");
     let ice = rez(&mut g, "tithe", "hq");
@@ -163,6 +180,7 @@ fn living_mural_keeps_its_install_boost_and_breaks_only_sentries_on_the_host_ser
 
 #[test]
 fn the_second_pichacao_resolved_returns_to_the_grip() {
+    ruling!([842], "The second resolved Pichação returns to the grip");
     let mut g = table();
     put(&mut g, "palisade", "hq");
     let a = rig(&mut g, "pichacao");
@@ -178,6 +196,10 @@ fn the_second_pichacao_resolved_returns_to_the_grip() {
 
 #[test]
 fn umbrella_gets_active_consent_first_and_deals_both_cards_together() {
+    ruling!(
+        [843],
+        "Umbrella asks the active player first and completes both draws before reactions"
+    );
     for active in [Runner, Corp] {
         let mut g = table();
         let ice = rez(&mut g, "whitespace", "hq");
@@ -214,6 +236,10 @@ fn umbrella_gets_active_consent_first_and_deals_both_cards_together() {
 
 #[test]
 fn solidarity_badge_spends_the_counter_to_remove_a_tag() {
+    ruling!(
+        [857],
+        "Removing a tag with Solidarity Badge costs a power counter"
+    );
     let mut g = table();
     let p = rig(&mut g, "solidarity_badge");
     g.piece_mut(p).unwrap().power = 1;
@@ -231,6 +257,10 @@ fn solidarity_badge_spends_the_counter_to_remove_a_tag() {
 
 #[test]
 fn audrey_trashes_strike_fund_outside_a_run_without_leaving_a_boost() {
+    ruling!(
+        [858],
+        "Audrey can trash Strike Fund outside a run and its boost expires immediately"
+    );
     let mut g = table();
     let p = rig(&mut g, "audrey_v2");
     let event = add(&mut g, "strike_fund");
@@ -245,6 +275,10 @@ fn audrey_trashes_strike_fund_outside_a_run_without_leaving_a_boost() {
 
 #[test]
 fn banner_prevents_only_stops_not_unless_costs_gains_or_hq_trashes() {
+    ruling!(
+        [859, 865, 1074],
+        "Banner stops only end-the-run instructions, leaving unless costs, Corp gains and HQ trashes intact (fixture)"
+    );
     for print in ["boto", "endless_eula", "tree_line", "meridian"] {
         let mut g = table();
         let b = rig(&mut g, "banner");
@@ -288,6 +322,10 @@ fn banner_prevents_only_stops_not_unless_costs_gains_or_hq_trashes() {
 
 #[test]
 fn mic_interrupts_after_the_end_the_run_break_before_envelopment_can_trash_itself() {
+    ruling!(
+        [885, 886],
+        "M.I.C. can interrupt after the end-the-run breaks before Envelopment trashes itself"
+    );
     let mut g = table();
     let mic = rez(&mut g, "m_i_c", "hq");
     let ice = rez(&mut g, "envelopment", "hq");
@@ -314,6 +352,10 @@ fn mic_interrupts_after_the_end_the_run_break_before_envelopment_can_trash_itsel
 
 #[test]
 fn ping_retains_corp_priority_but_funhouse_gives_runner_first_chance_at_the_tag() {
+    ruling!(
+        [890, 892],
+        "Ping leaves Corp priority for B-1001; Funhouse gives the active Runner the first response"
+    );
     for print in ["ping", "funhouse"] {
         let mut g = table();
         let bot = rez(&mut g, "b_1001", "new");
@@ -349,6 +391,10 @@ fn act_corp(g: &mut Game) {
 
 #[test]
 fn tree_line_expends_from_hq_and_valentao_compares_only_the_credit_pools() {
+    ruling!(
+        [896, 897],
+        "Tree Line expends without an installed copy and Valentão compares pools without bad publicity"
+    );
     let mut g = table();
     let ice = rez(&mut g, "valentao", "hq");
     let p = add(&mut g, "tree_line");
@@ -367,6 +413,10 @@ fn tree_line_expends_from_hq_and_valentao_compares_only_the_credit_pools() {
 
 #[test]
 fn bypass_and_bankhars_replacement_both_leave_virtual_service_agents_tag_active() {
+    ruling!(
+        [921, 923],
+        "Bypass and Bankhar replacement both leave Virtual Service Agent’s tag active"
+    );
     for bypass in [true, false] {
         let mut g = table();
         rez(&mut g, "virtual_service_agent", "hq");
@@ -391,6 +441,10 @@ fn bypass_and_bankhars_replacement_both_leave_virtual_service_agents_tag_active(
 
 #[test]
 fn capybara_derez_prevents_bypass_damage_but_keeps_the_pending_heap_observer() {
+    ruling!(
+        [930, 932],
+        "Capybara derez cancels the ice’s bypass damage but preserves pending observer triggers (fixture)"
+    );
     let mut g = table();
     let ice = rez(&mut g, "anansi", "hq");
     g.corp.points = 3;
@@ -407,6 +461,10 @@ fn capybara_derez_prevents_bypass_damage_but_keeps_the_pending_heap_observer() {
 
 #[test]
 fn hybrid_release_installs_before_mandatory_hermes_without_a_rez_window() {
+    ruling!(
+        [934, 937],
+        "On a Corp score Hybrid Release installs before mandatory Hermes, with no intervening rez"
+    );
     let mut g = table();
     let p = put(&mut g, "hybrid_release", "new");
     rig(&mut g, "hermes");
@@ -430,6 +488,10 @@ fn hybrid_release_installs_before_mandatory_hermes_without_a_rez_window() {
 
 #[test]
 fn hermes_can_return_an_agenda_for_access_later_in_the_same_breach() {
+    ruling!(
+        [936],
+        "A card returned by Hermes can be accessed later in the same HQ breach"
+    );
     let mut g = table();
     rig(&mut g, "hermes");
     rig(&mut g, "docklands_pass");
@@ -446,6 +508,10 @@ fn hermes_can_return_an_agenda_for_access_later_in_the_same_breach() {
 
 #[test]
 fn tatu_bola_preserves_other_ice_the_public_payout_handle_and_a_teias_install() {
+    ruling!(
+        [945, 968],
+        "Tatu-Bola swaps without trashing other ice and triggers A Teia"
+    );
     let mut g = table();
     g.corp.identity.id = id("a_teia_ip_recovery").unwrap();
     let ice = rez(&mut g, "tatu_bola", "new");
@@ -483,6 +549,10 @@ fn tatu_bola_preserves_other_ice_the_public_payout_handle_and_a_teias_install() 
 
 #[test]
 fn attini_at_threat_three_accepts_paid_breaks_but_no_paid_damage_prevention() {
+    ruling!(
+        [952, 953],
+        "Attini allows paid breaks at threat three but blocks paid prevention (fixture)"
+    );
     let mut g = table();
     let ice = rez(&mut g, "attini", "hq");
     let p = rig(&mut g, "mayfly");
@@ -505,6 +575,10 @@ fn attini_at_threat_three_accepts_paid_breaks_but_no_paid_damage_prevention() {
 
 #[test]
 fn a_trashed_tatu_bola_cannot_exchange_with_the_replacement_ice_on_pass() {
+    ruling!(
+        [955],
+        "Trashing Tatu-Bola on the break removes its pass ability (fixture)"
+    );
     let mut g = table();
     let ice = rez(&mut g, "tatu_bola", "hq");
     let p = rig(&mut g, "cleaver");
@@ -521,6 +595,10 @@ fn a_trashed_tatu_bola_cannot_exchange_with_the_replacement_ice_on_pass() {
 
 #[test]
 fn pass_triggers_follow_the_original_ice_to_its_new_server_after_sipa() {
+    ruling!(
+        [966, 1321, 1323],
+        "Pass triggers follow the original ice to its new location after Sipa (fixture)"
+    );
     for print in ["virtual_service_agent", "tatu_bola"] {
         let mut g = table();
         let ice = rez(&mut g, print, "hq");
@@ -548,6 +626,10 @@ fn pass_triggers_follow_the_original_ice_to_its_new_server_after_sipa() {
 
 #[test]
 fn sipa_counts_only_the_first_fresh_fully_broken_outermost_ice_across_servers() {
+    ruling!(
+        [1320, 1322],
+        "Sipa tracks the first fully broken outermost pass across servers and ignores old breaks"
+    );
     let mut g = table();
     let first = rez(&mut g, "tithe", "hq");
     let second = rez(&mut g, "tithe", "rd");
@@ -586,6 +668,7 @@ fn sipa_counts_only_the_first_fresh_fully_broken_outermost_ice_across_servers() 
 
 #[test]
 fn two_sipas_move_the_same_original_ice_twice() {
+    ruling!([1389], "Two Sipa swaps move the same original ice twice");
     let mut g = table();
     let ice = rez(&mut g, "whitespace", "rd");
     let a = put(&mut g, "palisade", "new");

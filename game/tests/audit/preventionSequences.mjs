@@ -1,31 +1,23 @@
 // From game/ after building, using the same Chromium setup as browser.mjs.
 import assert from 'node:assert/strict'
-import { add, fixture, put, rez } from '../rulings/rigCases.ts'
+import { counters, owns, power, raid, rezzed } from './nativeTable.mjs'
 import { browser, runTable } from './runTable.mjs'
 
 const pass = a => a.kind === 'continue'
 const panel = seat => seat.p.locator('.task').innerText()
 
-async function start(g, width, flow) {
-  g.program = (function* () {
-    yield* flow
-    yield* g.actionPhase(g.active, g[g.active])
-  })()
-  g.next()
-  return runTable(g, width)
-}
-
 // A payment changes what the other player can prevent. Resolve the same
 // packet from both seats, once with damage and once with none.
 async function shieldAmbush(width, all) {
-  const g = fixture()
-  const trap = put(g, 'urtica_cipher', 'new')
-  trap.counters.advancement = 2
-  const shield = put(g, 'airbladex_jsrf_ed')
-  const condenser = rez(g, 'prana_condenser', 'new')
-  add(g, 'cleaver')
-  add(g, 'unity')
-  const t = await start(g, width, g.makeRun(trap.server))
+  const g = raid('remote1', {
+    servers: [
+      { id: 'remote1', root: [counters('urtica_cipher', 'advancement', 2)] },
+      { id: 'remote2', root: [rezzed('prana_condenser')] },
+    ],
+    rig: [power('airbladex_jsrf_ed', 3)], runner: { hand: ['cleaver', 'unity'] },
+  })
+  const [shield] = g.rig
+  const t = await runTable(g, width)
   const {runner, corp} = t
   try {
     await runner.pick(pass)
@@ -44,12 +36,12 @@ async function shieldAmbush(width, all) {
     assert.match(await panel(corp), /gain 3/i)
     await corp.pick(a => a.answer)
     assert.equal(g.corp.credits, credits + 3)
-    assert.equal(condenser.counters.power, 1)
+    assert.equal(g.server('remote2').root[0].counters.power, 1)
     assert.match(await panel(runner), /2 prevented/i)
     assert.doesNotMatch(await panel(runner), /flatline risk/i)
     await runner.pick(a => a.mode === (all ? 2 : 1))
     assert.equal(g.runner.hand.length, all ? 2 : 1)
-    assert.equal(shield.zone, all ? 'discard' : 'installed')
+    assert(owns(all ? g.runner.discard : g.rig, shield))
     for (const seat of [corp, runner]) {
       assert.equal(seat.view().incomingDamage, undefined)
       const hits = seat.view().events.filter(e => e.kind === 'damage')
@@ -65,25 +57,24 @@ async function shieldAmbush(width, all) {
 }
 
 async function stopGrantedAbility(width) {
-  const g = fixture()
-  const ice = rez(g, 'palisade', 'new')
-  rez(g, 'zato_city_grid', ice.server)
-  const shield = put(g, 'airbladex_jsrf_ed')
-  const charm = put(g, 'lucky_charm')
-  g.flags['success:hq'] = 1
-  const t = await start(g, width, g.makeRun(ice.server))
+  const g = raid('remote1', {
+    servers: [{ id: 'remote1', ice: ['palisade'], root: [rezzed('zato_city_grid')] }],
+    rig: [power('airbladex_jsrf_ed', 3), 'lucky_charm'], flags: { 'success:hq': 1 },
+  })
+  const charm = g.rig[1]
+  const t = await runTable(g, width)
   const {runner, corp} = t
   try {
     await corp.pick(a => a.pickPurpose === 'fireSub')
     assert.match(await panel(runner), /ZATO City Grid.*#1/i)
     await runner.pick(a => a.answer)
-    assert.equal(shield.counters.power, 2)
-    assert.equal(ice.zone, 'installed')
+    assert.equal(g.rig[0].counters.power, 2)
+    assert.equal(g.server('remote1').ice[0].id, 'palisade')
     await runner.pick(pass)
     assert.match(await panel(runner), /Palisade would end the run/i)
     await runner.pick(a => a.answer)
-    assert.equal(charm.zone, 'other')
-    assert(g.run && !g.run.ended)
+    assert(owns(g.runner.other, charm))
+    assert(g.run)
     await runner.pick(a => a.kind === 'jack-out')
     assert.equal(g.run, undefined)
   } finally { await t.close() }
@@ -91,27 +82,28 @@ async function stopGrantedAbility(width) {
 
 // Two copies give a choice of payment, never a choice of order.
 async function reduceTrace(width) {
-  const g = fixture()
-  const ice = rez(g, 'trebuchet')
-  const drive = put(g, 'buffer_drive')
-  const first = put(g, 'flip_switch')
-  const pay = put(g, 'flip_switch')
-  const t = await start(g, width, g.makeRun(ice.server))
+  const g = raid('hq', {
+    servers: [{ id: 'hq', ice: ['trebuchet'] }], rig: ['buffer_drive', 'flip_switch', 'flip_switch'],
+    corp: { hand: ['offworld_office'] },
+  })
+  const [drive, first, pay] = g.rig
+  const t = await runTable(g, width)
   const { runner, corp } = t
   try {
     if (runner.view().window === 'approach-ice') await runner.pick(pass)
     await runner.pick(pass)
     await corp.pick(a => a.card === drive.uid)
-    assert.equal(drive.zone, 'discard')
+    assert(owns(g.runner.discard, drive))
     assert.match(await panel(runner), /reduce base trace 6 to 0/i)
     assert.match(await panel(runner), /keep all/i)
     await runner.pick(a => a.card === pay.uid)
-    assert.equal(first.zone, 'installed')
-    assert.equal(pay.zone, 'discard')
+    assert(owns(g.rig, first))
+    assert(owns(g.runner.discard, pay))
     assert.equal(corp.view().traceBid.base, 0)
     await corp.pick(a => a.mode === 0)
     await runner.pick(a => a.mode === 0)
-    assert(!g.run.flags.noSteal)
+    while (g.run && !runner.view().actions.some(a => a.access === 'steal')) await t.acting().pick(pass)
+    assert(runner.view().actions.some(a => a.access === 'steal'))
   } finally { await t.close() }
 }
 

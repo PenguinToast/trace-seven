@@ -19,6 +19,10 @@ fn access_yes(m: &[Action]) -> Option<Action> {
 
 #[test]
 fn two_no_one_homes_can_separately_prevent_either_snare_effect_first() {
+    ruling!(
+        [288],
+        "Two copies of No One Home separately prevent Snare’s tag and net damage"
+    );
     for tag_first in [true, false] {
         let mut g = setup();
         let homes = [(); 2].map(|_| rig(&mut g, "no_one_home"));
@@ -51,6 +55,10 @@ fn two_no_one_homes_can_separately_prevent_either_snare_effect_first() {
 
 #[test]
 fn marathon_checks_the_final_server_on_both_success_and_failure() {
+    ruling!(
+        [289],
+        "Marathon checks success at run end and blocks the final server even on failure"
+    );
     for dest in ["rd", "remote1"] {
         for success in [true, false] {
             let mut g = setup();
@@ -73,6 +81,10 @@ fn marathon_checks_the_final_server_on_both_success_and_failure() {
 
 #[test]
 fn glut_cipher_replaces_access_even_below_five_and_the_corp_trashes() {
+    ruling!(
+        [295],
+        "Glut Cipher replaces access even with fewer than five, and the Corp trashes"
+    );
     for n in [4, 5] {
         let mut g = setup();
         rez(&mut g, "hostile_infrastructure", "new");
@@ -101,6 +113,10 @@ fn glut_cipher_replaces_access_even_below_five_and_the_corp_trashes() {
 
 #[test]
 fn contaminate_resolves_without_adding_counters_when_hivemind_supplies_every_virus() {
+    ruling!(
+        [305],
+        "Contaminate resolves without placing counters when Hivemind supplies every virus"
+    );
     let mut g = setup();
     let hive = rig(&mut g, "hivemind");
     let sucker = rig(&mut g, "datasucker");
@@ -114,6 +130,10 @@ fn contaminate_resolves_without_adding_counters_when_hivemind_supplies_every_vir
 
 #[test]
 fn slipstream_counts_from_the_server_and_requires_the_passed_ice_still_rezzed() {
+    ruling!(
+        [306],
+        "Slipstream counts ice from the server and requires the passed ice still be rezzed"
+    );
     let mut g = setup();
     rig(&mut g, "slipstream");
     let inner = rez(&mut g, "ice_wall", "new");
@@ -131,6 +151,10 @@ fn slipstream_counts_from_the_server_and_requires_the_passed_ice_still_rezzed() 
 
 #[test]
 fn compile_shuffles_the_remaining_stack_before_the_selected_install() {
+    ruling!(
+        [309],
+        "Compile shuffles the remaining stack before installing the selected program"
+    );
     let mut g = setup();
     rez(&mut g, "ice_wall", "hq");
     let before: Vec<_> = g.runner.deck.iter().map(|p| p.uid).collect();
@@ -166,6 +190,10 @@ fn compile_shuffles_the_remaining_stack_before_the_selected_install() {
 
 #[test]
 fn logic_bomb_bypasses_at_zero_clicks_and_keeps_the_broken_rows() {
+    ruling!(
+        [310, 319],
+        "Logic Bomb bypasses at zero clicks without clearing broken subroutines"
+    );
     let mut g = setup();
     let bomb = rig(&mut g, "logic_bomb");
     let ice = rez(&mut g, "enigma", "rd");
@@ -191,6 +219,10 @@ fn logic_bomb_bypasses_at_zero_clicks_and_keeps_the_broken_rows() {
 
 #[test]
 fn kasi_string_scoring_without_a_steal_triggers_jackpot_and_frees_its_unique_slot() {
+    ruling!(
+        [311, 326],
+        "A non-stolen Kasi String triggers Jackpot and allows a second unique copy"
+    );
     let mut g = setup();
     let kasi = rig(&mut g, "kasi_string");
     let jackpot = rig(&mut g, "jackpot");
@@ -211,6 +243,10 @@ fn kasi_string_scoring_without_a_steal_triggers_jackpot_and_frees_its_unique_slo
 
 #[test]
 fn pad_tap_observes_credits_taken_from_adonis() {
+    ruling!(
+        [324],
+        "PAD Tap sees the Corp take hosted credits from Adonis Campaign"
+    );
     let mut g = setup();
     let adonis = rez(&mut g, "adonis_campaign", "new");
     rig(&mut g, "pad_tap");
@@ -223,6 +259,10 @@ fn pad_tap_observes_credits_taken_from_adonis() {
 
 #[test]
 fn guinea_pig_works_alone_and_dadiana_damages_the_grip_before_it_pays() {
+    ruling!(
+        [329],
+        "Guinea Pig works alone and Dadiana damages the grip before the payout"
+    );
     for n in [0, 2, 3] {
         let mut g = setup();
         if n > 0 {
@@ -244,6 +284,10 @@ fn guinea_pig_works_alone_and_dadiana_damages_the_grip_before_it_pays() {
 
 #[test]
 fn district_99_observes_hardware_lost_to_damage_and_ignores_discard() {
+    ruling!(
+        [332],
+        "District 99 counts hardware lost to damage but not a discard"
+    );
     let mut g = setup();
     let hw = rig(&mut g, "district_99");
     discard(&mut g, "corroder");
@@ -264,6 +308,10 @@ fn host_guest(g: &mut Game, fenris: Uid, name: &str) -> Uid {
 
 #[test]
 fn blanking_dj_fenris_keeps_the_guest_but_leaving_play_removes_it() {
+    ruling!(
+        [339],
+        "Blanking DJ Fenris leaves the guest in place, removing Fenris removes the guest"
+    );
     let mut g = setup();
     let fenris = add(&mut g, "dj_fenris");
     let base = runner::max_memory(&g);
@@ -286,6 +334,10 @@ fn blanking_dj_fenris_keeps_the_guest_but_leaving_play_removes_it() {
 
 #[test]
 fn divide_and_conquer_skips_central_roots_and_counts_bonuses_per_breach() {
+    ruling!(
+        [328, 592, 868, 911],
+        "Divide and Conquer breaches three times, skips central roots, and counts bonuses by server"
+    );
     for bonus in ["none", "eru", "black", "mercury"] {
         let mut g = setup();
         let turtle = rig(&mut g, "aumakua");
@@ -339,6 +391,10 @@ fn divide_and_conquer_skips_central_roots_and_counts_bonuses_per_breach() {
 
 #[test]
 fn longevity_serum_finishes_before_spoilers_can_trash_the_top_card() {
+    ruling!(
+        [515],
+        "The Corp finishes Longevity Serum before Spoilers trashes the top card"
+    );
     let mut g = setup();
     rig(&mut g, "spoilers");
     let agenda = put(&mut g, "longevity_serum", "new");
@@ -357,6 +413,10 @@ fn longevity_serum_finishes_before_spoilers_can_trash_the_top_card() {
 
 #[test]
 fn ice_carver_reduces_ice_wall_before_chisel_checks_strength() {
+    ruling!(
+        [560],
+        "Ice Carver reduces Ice Wall to zero before Chisel checks strength"
+    );
     let mut g = setup();
     let ice = rez(&mut g, "ice_wall", "hq");
     rig(&mut g, "ice_carver");
@@ -368,6 +428,7 @@ fn ice_carver_reduces_ice_wall_before_chisel_checks_strength() {
 
 #[test]
 fn inside_job_ignores_the_first_encounter_toll() {
+    ruling!([565], "Inside Job bypass ignores the first encounter toll");
     for print in ["funhouse", "tollbooth"] {
         let mut g = setup();
         rez(&mut g, print, "hq");
@@ -384,6 +445,10 @@ fn inside_job_ignores_the_first_encounter_toll() {
 
 #[test]
 fn networking_returns_to_the_grip_without_triggering_aniccam() {
+    ruling!(
+        [566],
+        "Networking returned to the grip is not trashed for Aniccam"
+    );
     let mut g = setup();
     rig(&mut g, "aniccam");
     g.runner.tags = 1;
@@ -396,6 +461,10 @@ fn networking_returns_to_the_grip_without_triggering_aniccam() {
 
 #[test]
 fn citadel_removes_a_tag_at_turn_end_then_gallery_installs_and_autoscripter_grants_a_click() {
+    ruling!(
+        [593],
+        "Citadel Sanctuary removes a tag at turn end, Thunder Art Gallery installs and Autoscripter grants a click"
+    );
     let mut g = setup();
     rig(&mut g, "autoscripter");
     rig(&mut g, "thunder_art_gallery");
@@ -414,6 +483,10 @@ fn citadel_removes_a_tag_at_turn_end_then_gallery_installs_and_autoscripter_gran
 
 #[test]
 fn labor_rights_can_recycle_strike_fund_after_receiving_its_reward() {
+    ruling!(
+        [855],
+        "Labor Rights can recycle Strike Fund after receiving its trash reward"
+    );
     let mut g = setup();
     let p = top(&mut g, "strike_fund");
     let event = cast(&mut g, "labor_rights");
@@ -431,6 +504,10 @@ fn labor_rights_can_recycle_strike_fund_after_receiving_its_reward() {
 
 #[test]
 fn slipstream_redirect_does_not_erase_kakugos_pending_pass_damage() {
+    ruling!(
+        [950],
+        "Slipstream redirection does not erase Kakugo’s pending pass damage"
+    );
     let mut g = setup();
     let ice = rez(&mut g, "kakugo", "rd");
     let dest = rez(&mut g, "ice_wall", "hq");
@@ -449,6 +526,10 @@ fn slipstream_redirect_does_not_erase_kakugos_pending_pass_damage() {
 
 #[test]
 fn career_fair_reduces_payment_but_keeps_angel_arenas_chosen_x() {
+    ruling!(
+        [963],
+        "Career Fair reduces payment but not the chosen X on Angel Arena"
+    );
     let mut g = setup();
     let arena = add(&mut g, "angel_arena");
     cast(&mut g, "career_fair");
@@ -461,6 +542,10 @@ fn career_fair_reduces_payment_but_keeps_angel_arenas_chosen_x() {
 
 #[test]
 fn film_critic_cancels_fetal_ai_and_hosts_only_one_agenda_without_stealing_it() {
+    ruling!(
+        [1099],
+        "Film Critic cancels Fetal AI damage and only hosts one agenda"
+    );
     let mut g = setup();
     let critic = rig(&mut g, "film_critic");
     let fetal = add(&mut g, "fetal_ai");
@@ -494,6 +579,10 @@ fn film_critic_cancels_fetal_ai_and_hosts_only_one_agenda_without_stealing_it() 
 
 #[test]
 fn daily_casts_installed_by_the_supplier_misses_the_current_payout() {
+    ruling!(
+        [1115],
+        "The Supplier installs Daily Casts too late to pay out at that turn start"
+    );
     let mut g = setup();
     let supplier = rig(&mut g, "the_supplier");
     let daily = add(&mut g, "daily_casts");
@@ -511,6 +600,10 @@ fn daily_casts_installed_by_the_supplier_misses_the_current_payout() {
 
 #[test]
 fn order_of_sol_rewards_an_empty_pool_while_paying_for_sure_gamble() {
+    ruling!(
+        [1116],
+        "Order of Sol rewards an empty pool while paying for Sure Gamble"
+    );
     let mut g = setup();
     rig(&mut g, "order_of_sol");
     g.runner.credits = 5;
@@ -521,6 +614,10 @@ fn order_of_sol_rewards_an_empty_pool_while_paying_for_sure_gamble() {
 
 #[test]
 fn recon_still_offers_to_jack_out_after_an_unrezzed_outermost_ice() {
+    ruling!(
+        [1127],
+        "Recon still offers jack out after passing an unrezzed outer ice"
+    );
     let mut g = setup();
     let inner = rez(&mut g, "enigma", "hq");
     put(&mut g, "ice_wall", "hq");
@@ -539,6 +636,10 @@ fn recon_still_offers_to_jack_out_after_an_unrezzed_outermost_ice() {
 
 #[test]
 fn eureka_can_install_unity_even_when_the_discount_exceeds_the_price() {
+    ruling!(
+        [1129],
+        "Eureka can install Unity even though the discount exceeds its cost"
+    );
     let mut g = setup();
     let p = top(&mut g, "unity");
     let event = cast(&mut g, "eureka");
@@ -554,6 +655,10 @@ fn eureka_can_install_unity_even_when_the_discount_exceeds_the_price() {
 
 #[test]
 fn scavenge_reinstalls_the_same_devadatta_drone_with_fresh_counters() {
+    ruling!(
+        [1273],
+        "Scavenge can reinstall the same Devadatta Drone with fresh counters"
+    );
     let mut g = setup();
     let drone = rig(&mut g, "devadatta_drone");
     g.piece_mut(drone).unwrap().power = 0;
@@ -565,6 +670,10 @@ fn scavenge_reinstalls_the_same_devadatta_drone_with_fresh_counters() {
 
 #[test]
 fn same_old_thing_excludes_priority_events_even_as_the_first_action() {
+    ruling!(
+        [1274],
+        "Same Old Thing excludes priority events even as the first action"
+    );
     let mut g = setup();
     let p = rig(&mut g, "same_old_thing");
     let peace = discard(&mut g, "peace_in_our_time");
@@ -579,6 +688,10 @@ fn same_old_thing_excludes_priority_events_even_as_the_first_action() {
 
 #[test]
 fn personal_workshop_trashes_impossible_parasite_and_removes_counters_from_held_hardware() {
+    ruling!(
+        [1280],
+        "Personal Workshop trashes an impossible Parasite and uninstalled hosted cards"
+    );
     let mut g = setup();
     let workshop = rig(&mut g, "personal_workshop");
     let p = add(&mut g, "parasite");
@@ -614,6 +727,10 @@ fn personal_workshop_trashes_impossible_parasite_and_removes_counters_from_held_
 
 #[test]
 fn perfect_recall_cannot_protect_unseen_hq_cards_from_clan_vengeance() {
+    ruling!(
+        [1336],
+        "Perfect Recall cannot protect unseen HQ cards from Clan Vengeance"
+    );
     let mut g = setup();
     let p = rig(&mut g, "clan_vengeance");
     let q = add(&mut g, "pad_campaign");
@@ -627,6 +744,10 @@ fn perfect_recall_cannot_protect_unseen_hq_cards_from_clan_vengeance() {
 
 #[test]
 fn account_siphon_can_be_declined_and_is_unavailable_after_redirection() {
+    ruling!(
+        [1397],
+        "Account Siphon can be declined and is unavailable on a redirected run"
+    );
     for redirect in [false, true] {
         let mut g = setup();
         let card = if redirect {
@@ -655,6 +776,10 @@ fn account_siphon_can_be_declined_and_is_unavailable_after_redirection() {
 
 #[test]
 fn bank_job_pays_a_successful_run_on_a_remote_with_an_empty_root() {
+    ruling!(
+        [1398],
+        "Bank Job pays a successful run on a remote with an empty root"
+    );
     let mut g = setup();
     let p = rig(&mut g, "bank_job");
     let ice = put(&mut g, "ice_wall", "new");
@@ -669,6 +794,10 @@ fn bank_job_pays_a_successful_run_on_a_remote_with_an_empty_root() {
 
 #[test]
 fn demolition_run_can_trash_an_agenda_instead_of_stealing_it() {
+    ruling!(
+        [1399],
+        "Demolition Run can trash an agenda instead of stealing it"
+    );
     let mut g = setup();
     let p = add(&mut g, "hostile_takeover");
     cast(&mut g, "demolition_run");
@@ -685,6 +814,10 @@ fn demolition_run_can_trash_an_agenda_instead_of_stealing_it() {
 
 #[test]
 fn no_one_home_can_allow_the_tag_and_prevent_the_damage_during_a_live_hq_access() {
+    ruling!(
+        [288],
+        "During a live HQ access the Runner can prevent net damage and keep the tag"
+    );
     let mut g = setup();
     add(&mut g, "snare");
     rig(&mut g, "no_one_home");
@@ -748,6 +881,10 @@ fn snare_gallery(print: &str) -> (Game, Uid) {
 
 #[test]
 fn a_new_network_can_interrupt_snare_but_sports_hopper_has_no_window_to_draw() {
+    ruling!(
+        [593],
+        "After Forger avoids the tag, a new Network interrupts Snare but Sports Hopper has no draw window"
+    );
     for print in ["bio_modeled_network", "sports_hopper"] {
         let (mut g, p) = snare_gallery(print);
         drive(
@@ -768,6 +905,10 @@ fn a_new_network_can_interrupt_snare_but_sports_hopper_has_no_window_to_draw() {
 
 #[test]
 fn restoring_after_tag_prevention_preserves_gallery_and_pending_snare_damage() {
+    ruling!(
+        [593],
+        "Saving after avoiding Snare’s tag preserves the Gallery choice and pending net damage"
+    );
     for accept in [true, false] {
         let (mut g, network) = snare_gallery("bio_modeled_network");
         let mut restored = super::super::ice_rows::restore(&g);
@@ -804,6 +945,10 @@ fn restoring_after_tag_prevention_preserves_gallery_and_pending_snare_damage() {
 
 #[test]
 fn hades_shard_replacing_archives_skips_both_extra_divide_and_conquer_breaches() {
+    ruling!(
+        [328],
+        "Installing Hades Shard instead of breaching Archives skips Divide and Conquer’s extra breaches"
+    );
     let mut g = setup();
     let shard = add(&mut g, "hades_shard");
     add(&mut g, "hostile_takeover");
@@ -818,6 +963,10 @@ fn hades_shard_replacing_archives_skips_both_extra_divide_and_conquer_breaches()
 
 #[test]
 fn fenris_hosting_smoke_gains_one_non_stealth_icebreaker_credit_next_turn() {
+    ruling!(
+        [339],
+        "DJ Fenris hosting Smoke gains a non-stealth icebreaker credit starting next turn"
+    );
     let mut g = setup();
     let fenris = add(&mut g, "dj_fenris");
     let breaker = rig(&mut g, "corroder");

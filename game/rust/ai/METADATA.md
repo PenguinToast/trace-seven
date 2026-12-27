@@ -1,7 +1,7 @@
 # Reviewing the public card metadata
 
 Run from `game/rust` with Node 24. Rebuild after changing cards or rules.
-These commands read the playable catalog, the TypeScript estimates and
+These commands read the playable catalog, the browser hint estimates and
 the compiled Rust declarations. They require no game, deck or replay.
 
 ```sh
@@ -33,7 +33,7 @@ definition IDs within the group.
   card queries in [the example](examples/metadata.rs). A card can have
   both. Many others are valued through ordinary printed characteristics,
   instruction sequences, modifiers, ice or breaker rules, and live offers.
-* `ts` counts prints with at least one public [TypeScript estimate](../../registry.ts).
+* `ts` counts prints with at least one public [browser hint estimate](../../registry.ts).
   These include timing listeners and board interactions as well as policy hints.
 * `playSteps` counts instructions declared directly on play.
   `triggeredSteps` counts instructions returned without a target, excluding

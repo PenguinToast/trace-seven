@@ -50,6 +50,10 @@ fn a_second_rezzed_asset_limits_wall_to_wall_to_just_the_advance() {
 
 #[test]
 fn an_incorrect_coverage_guess_is_a_private_look_and_pays_nothing() {
+    ruling!(
+        [913, 914],
+        "Balanced Coverage allows wrong-side types, credits require public reveal"
+    );
     let mut b = table();
     live(&mut b, "balanced_coverage", "new");
     let first = b.game.corp.deck[0].uid;

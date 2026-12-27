@@ -1,32 +1,18 @@
-// Follow the server's guided moves on the real board. No accounts or saves.
+// Run in an isolated checkout via ./postgres run node --experimental-strip-types tests/audit/lessonSequences.mjs.
 import assert from 'node:assert/strict'
-import { deal } from '../../server/recording.ts'
+import { localServer } from '../server/testServer.ts'
 import { course } from '../../story/course.ts'
 import { lessons } from '../../story/lessons.ts'
-import { snapshot } from '../../server/model.ts'
-import { lessonMatch } from './lessonMatch.mjs'
+import { walkLesson } from './lessonMatch.mjs'
 import { browser, tablePage } from './browserTable.mjs'
 
-async function play(e, {p, press, sent, touch}) {
+async function play(player, e, {p, press, sent, touch}) {
   const lesson = lessons[e.key]
-  const match = { ...lessonMatch(e), id: e.key, chat: [], votes: [], shares: [] }
-  const g = deal(match)
   let partial = false
-  for (let i = 0, revision = 0; i < lesson.steps.length; i++, revision++) {
+  await walkLesson(player, e, async (s, i, a) => {
     const step = lesson.steps[i]
-    const side = g.actingSeat
-    const a = step.pick(g.project(side))
-    assert(a)
-    if (step.prelude) {
-      g.apply(side, a.key)
-      continue
-    }
-    const s = snapshot({...match, lessonPos: i, revision}, e.side, {frame: g.frame(), rev: revision})
     await p.evaluate(s => window.show(s.view, s.brief.id, s.step, s), s)
-    if (side !== e.side) {
-      g.apply(side, a.key)
-      continue
-    }
+    if (!a) return
     assert.equal(s.instruction?.key, a.key)
     if (step.practice) {
       assert.equal(await p.locator('button[data-guide]:visible').count(), 0, step.title)
@@ -40,10 +26,8 @@ async function play(e, {p, press, sent, touch}) {
         assert.equal(moves.length, 1)
         assert.deepEqual(moves[0].plan.breakPlan.subs, [0])
         assert.ok(s.instruction.alternatives.includes(moves[0].key))
-        g.apply(side, moves[0].key, moves[0].plan)
         partial = true
-        i--
-        continue
+        return { ...moves[0], repeat: true }
       }
       await press(p.locator('.task .hintTool'))
     }
@@ -77,19 +61,24 @@ async function play(e, {p, press, sent, touch}) {
     const moves = await sent()
     assert.equal(moves.length, 1, e.key + ' · ' + step.title)
     assert.equal(moves[0].key, a.key)
-    g.apply(side, a.key, moves[0].plan)
-  }
-  assert.equal(g.winner, e.setup === 'starter' || e.key === 'runnerTerms' ? undefined : e.side)
+    return moves[0]
+  })
 }
 
+const cleanup = []
 try {
+  const server = await localServer({ after: f => cleanup.push(f) })
   await Promise.all([[1440, 900], [390, 844], [568, 320]].map(async ([w, h]) => {
     const page = await tablePage(w, h, !process.env.STILL)
     for (const e of course) {
-      await play(e, page)
+      const player = await server.peer('guide' + w + e.key.toLowerCase())
+      try { await play(player, e, page) } finally { player.ws.close() }
       console.log(w, e.key)
     }
     assert.deepEqual(page.errors, [])
     await page.p.close()
   }))
-} finally { await browser.close() }
+} finally {
+  await browser.close()
+  for (const f of cleanup.reverse()) await f()
+}

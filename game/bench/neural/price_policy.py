@@ -16,6 +16,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import _sample
+from collect import require_script
 from model import batch_rows, load, schema
 from panel import digest
 from plans import fund, unpack
@@ -102,6 +103,7 @@ def measure(model, archive, menus):
 
 
 def run(args):
+    require_script(Path(__file__).with_name('sim.ts'))
     torch.set_num_threads(2)
     torch.set_num_interop_threads(1)
     torch.use_deterministic_algorithms(True)

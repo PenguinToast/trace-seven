@@ -117,7 +117,6 @@ impl Debit {
         !matches!(self.account, Account::Stored(None))
     }
 
-    #[cfg(any(test, feature = "replay-audit"))]
     pub(super) fn bind(&mut self, account: &impl Fn(&str) -> Option<String>) -> Result<(), Error> {
         if let Account::Stored(bank) = &mut self.account {
             let key = bank.as_deref().and_then(account).ok_or(Error::Invalid)?;

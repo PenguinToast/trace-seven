@@ -220,6 +220,10 @@ fn a_datapool_tag_unlocks_both_operations_and_freelancer_trashes_two() {
 // genesisCorp:172
 #[test]
 fn edge_counts_unrezzed_ice_encryption_is_local_and_fetal_charges_even_in_archives() {
+    ruling!(
+        [1283],
+        "Fetal AI charges two credits from Archives. Encryption protects only installed cards, and Edge of World counts inactive ice too"
+    );
     let mut b = fixture(Runner);
     identity(&mut b, "haas_bioroid_stronger_together");
     let edge = install(&mut b, "edge_of_world", "new");

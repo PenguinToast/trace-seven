@@ -1,24 +1,21 @@
 // Choosing how to watch an opponent must never choose an opening hand.
 import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
-import { Match } from '../../engine.ts'
+import { opening as deal, puzzleTable } from './nativeTable.mjs'
 import { gameTips } from '../../gameTips.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
-import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { puzzleListing } from '../../puzzles/listing.ts'
-import { privateBoard } from '../../server/model.ts'
 import { walkTableSeats } from './browserTable.mjs'
 
-const game = new Match('opponent-tip', decks['starter-corp'], decks['starter-runner'])
+const game = deal('opponent-tip', decks['starter-corp'], decks['starter-runner'])
 const seats = {}
 for (const side of ['corp', 'runner']) {
-  const view = structuredClone(privateBoard(game.project(side), side))
+  const view = structuredClone(game.project(side))
   assert.equal(view.phase, 'mulligan')
   const decklist = decks['starter-' + side].cards
   const puzzle = findPuzzle(side === 'corp' ? 'pocket-change' : 'seed-money')
-  const { corp, runner } = puzzleDecks(puzzle)
-  const solve = new Match(puzzleSeed(puzzle), corp, runner, undefined, puzzle)
-  const opening = privateBoard(solve.project(side), side)
+  const solve = puzzleTable(puzzle)
+  const opening = solve.project(side)
   assert(opening.actions.some(a => a.kind === 'credit'))
   seats[side] = { view, opening, position: puzzleListing(puzzle), decklist, copy: gameTips['opponent-moves'] }
   game.apply(side, view.actions.find(a => a.kind === 'keep').key)

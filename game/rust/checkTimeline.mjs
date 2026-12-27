@@ -269,7 +269,7 @@ test('a private turn pass and its cancellation survive a restart without changin
     const cancelled = await watch(peers.corp)
     assert.equal(cancelled.brief.revision, kept.brief.revision)
     // The owner's pending cancellation masks the pass on the saved frame.
-    // The next committed move clears the override (server/model.ts).
+    // The next committed move clears the override.
     assert.deepEqual(cancelled.view.turnPasses, [])
     await move(peers.corp, 'credit')
     assert.equal((await watch(peers.corp)).view.turnPasses, undefined)

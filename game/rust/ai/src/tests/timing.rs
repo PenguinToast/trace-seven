@@ -69,11 +69,22 @@ fn compare(g: &Game, lists: &[List; 2], memories: &mut [[Memory; 2]; 3], played:
             }
         }
     }
-    // Remember the scripted line, including actions a particular difficulty
-    // might have declined. Both seats carry their own memory into the breach.
+    // The scripted action can differ from the recommendation. A reopened
+    // branch must remember the actual action in its new menu position.
+    let mut reversed = menu.clone();
+    reversed.reverse();
+    let reopened = g.observe(seat, &reversed).unwrap();
     for (i, pair) in memories.iter_mut().enumerate() {
         let prior = &mut pair[seat as usize];
-        *prior = memory_after(&expected, prior, context(i as u8), played).unwrap();
+        let saved = serde_json::to_vec(&prior).unwrap();
+        let restored: Memory = serde_json::from_slice(&saved).unwrap();
+        let ctx = context(i as u8);
+        let retry = decide(&reopened, &restored, ctx).unwrap();
+        assert_eq!(reversed[retry.index], menu[choices[i].index]);
+        assert_eq!(retry.memory, choices[i].memory);
+        let recorded = memory_after(&expected, prior, ctx, played).unwrap();
+        *prior = memory_after(&reopened, &restored, ctx, reversed.len() - 1 - played).unwrap();
+        assert_eq!(*prior, recorded);
     }
 }
 
@@ -117,6 +128,11 @@ fn both_seats_evaluate_the_same_run_independently_of_timing() {
             Action::Encounter(Choice::FullBreak { .. }) => broke = true,
             Action::Encounter(Choice::Steal) => {
                 assert!(rezzed && broke);
+                g.apply(menu[i].clone()).unwrap();
+                assert_eq!(g.corp.credits, 3);
+                assert_eq!(g.runner.credits, 7);
+                assert_eq!(g.runner.scored.len(), 1);
+                assert_eq!(g.runner.scored[0].id.name(), "offworld_office");
                 return;
             }
             _ => {}

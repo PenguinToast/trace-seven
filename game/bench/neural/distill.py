@@ -19,6 +19,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
+from collect import require_script
 from input_probe import paired_rows, parts
 from model import CORP_PROFILE, HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE, batch_rows, load, save, schema
 from native import schedules
@@ -382,4 +383,5 @@ if __name__ == '__main__':
         p.error('Expected separate fit and validation games, positive epochs and learning rate')
     if args.deals:
         assignments(args.deals)
+    require_script(Path(__file__).with_name('input_probe.ts'))
     run(args)

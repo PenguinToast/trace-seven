@@ -235,13 +235,17 @@ fn petty_cash_in_hq_cannot_displace_the_archived_copy() {
 fn an_expendable_agenda_also_has_distinct_new_and_existing_server_destinations() {
     let mut b = board(Corp);
     let op = hand(&mut b, "slash_and_burn_agriculture");
+    let other = hand(&mut b, "slash_and_burn_agriculture");
     install(&mut b, "urtica_cipher", "new");
     act(&mut b, Corp);
     let menu = offers(&b, op);
     assert_eq!(menu.iter().filter(|a| a["server"].is_string()).count(), 2);
     assert!(menu.iter().any(|a| a["server"] == "new"));
-    b.choose(|a| a["kind"] == "expend");
+    assert!(offers(&b, other).iter().any(|a| a["kind"] == "expend"));
+    let selected = b.game.uid(op);
+    b.choose(|a| a["kind"] == "expend" && a["card"] == selected);
     assert!(has(&b.game.corp.discard, op));
+    assert!(has(&b.game.corp.hand, other));
 }
 
 #[test]

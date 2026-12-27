@@ -1,9 +1,7 @@
 // Real, signed shortcuts. The narrow duplicate stack needs the same complete
 // offer as the full card, even after changing language or resizing the board.
 import assert from 'node:assert/strict'
-import { openingSerial } from '../../puzzles/types.ts'
-import { privateBoard } from '../../server/model.ts'
-import { counters, table } from '../matches/rigBoard.ts'
+import { counters, hidden, hq, table } from './nativeTable.mjs'
 import { locales, setLocale, tablePage, walkTableGroups } from './browserTable.mjs'
 import { checkLayout } from './responsive.mjs'
 
@@ -34,14 +32,19 @@ function fixture(stacked) {
   }
   const match = table(rig, {
     scored: ['offworld_office'], hand: ['sure_gamble'], deck: ['echelon'],
-    ice: [{ id: 'ice_wall', rezzed: true, marks: { iceRezzedTurn: openingSerial({ side: 'runner' }) } }],
+    ice: [hidden('ice_wall')],
   })
-  const view = privateBoard(match.project('runner'), 'runner')
+  // Rubicon Switch requires the actual rez, even with a preinstalled board.
+  match.pick(hq)
+  match.until(v => v.actions.some(a => a.kind === 'rez'))
+  match.pick(a => a.kind === 'rez')
+  match.until(v => !v.run)
+  const view = match.project('runner')
   for (const face of view.rig.filter(f => cases[f.id]))
     assert(view.actions.some(a => a.card === face.uid && (a.terms?.boardPrice || a.singleClick)), face.id)
   if (stacked) return { view }
   match.apply('runner', view.actions.find(a => a.id === 'study_guide' && a.kind === 'ability').key)
-  return { view, charged: privateBoard(match.project('runner'), 'runner') }
+  return { view, charged: match.project('runner') }
 }
 
 async function walk({ touch, sample, deposit }) {

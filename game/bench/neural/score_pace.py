@@ -24,7 +24,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import _draws, _sample
-from collect import positive, sim_command
+from collect import positive, require_script, runtime_command
 from model import STATE, batch_rows, load, schema
 from wire import words
 from workers import WorkerPool, rollout
@@ -221,6 +221,8 @@ def summary(records):
 
 
 def run(args):
+    script = Path(__file__).with_suffix('.ts')
+    require_script(script)
     if args.out.exists() or not args.deals.strip() or args.deals.lower().strip().startswith('confirm'):
         raise ValueError('Expected a new output and a training seed')
     torch.set_num_threads(2)
@@ -229,8 +231,7 @@ def run(args):
     torch.manual_seed(args.seed)
     spec = schema(2, args.runtime)
     networks, hashes = anchors(args.source, args.lane, spec, at=args.at, frozen=args.frozen)
-    command = sim_command(args.runtime)
-    command[-1] = str(Path(__file__).with_suffix('.ts'))
+    command = [*runtime_command(args.runtime), str(script)]
     config = dict(seed=args.deals, pool='varied', version=2, maxSteps=6000, binary=True,
                   registrationPrefix=True, selective=True, headless=True, frozen=args.frozen)
     records = []

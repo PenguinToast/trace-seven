@@ -1,7 +1,7 @@
 import { cardLabel } from './names.ts'
 import { visibleLimit } from '../disabled.ts'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { animationGoals, winReminder } from '../../achievements.ts'
+import { animationGoals } from '../../achievements.ts'
 import { animatedCards, cardAnimations, type AnimatedCard, type CardAnimation, type CardAnimations } from '../../cardAnimations.ts'
 import { cards } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
@@ -159,7 +159,7 @@ export function AnimationPicker({ current, select, rewards, side = 'runner', act
       </fieldset>
       {challenge && <div className="animationGoal" role="status">
         <strong><Glyph name="lock" /> {t(challenge.title)} · {t('Preview only')}</strong>
-        <p>{t(challenge.description, { card: card(cards[id]).title })} {'met' in challenge && t(winReminder)}</p>
+        <p>{t(challenge.description, { card: card(cards[id]).title })} {'winReminder' in challenge && t(challenge.winReminder)}</p>
       </div>}
       <Preview key={id + name} id={id} name={name} />
       {!actions && reset}

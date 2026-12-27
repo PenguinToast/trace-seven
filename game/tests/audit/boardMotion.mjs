@@ -2,8 +2,6 @@
 // cue by restoring an earlier branch while it is still on screen.
 import assert from 'node:assert/strict'
 import { checkLayout, reachable } from './responsive.mjs'
-import { boardMoves } from '../../boardMoves.ts'
-import { privateBoard } from '../../server/model.ts'
 import { openScenario, scenarios } from './boardMotionCases.mjs'
 import { tablePage, walkTableGroups } from './browserTable.mjs'
 
@@ -192,8 +190,8 @@ function singlePick(view, action, verb = 'access') {
   return { quote: view.archivesQuote, picks: [pick] }
 }
 function applyPick(g, archives) {
-  for (const move of boardMoves(g, archives.picks[0].key, { archives })) g.apply(g.actingSeat, move.key, move.plan)
-  return privateBoard(g.project('runner'), 'runner')
+  g.apply(g.actingSeat, archives.picks[0].key, { archives })
+  return g.project('runner')
 }
 const remaining = picks && applyPick(openScenario('archives-picks', 1), singlePick(picks, agenda))
 

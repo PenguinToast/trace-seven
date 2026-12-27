@@ -8,13 +8,6 @@ import { remote } from './shared.ts'
 
 export type Observed = Record<string, number>
 
-export function observe(v: View, prior: Observed = {}): Observed {
-  // Opaque handles are useful for matching observations, never as features.
-  const seen: Observed = {}
-  for (const s of v.servers) for (const p of s.root) seen[p.uid] = prior[p.uid] ?? v.turn
-  return seen
-}
-
 export function features(v: View, s: Server, seen: Observed = {}) {
   if (v.side !== 'runner') throw Error('Agenda belief requires the Runner perspective')
   const unknown = s.root.filter((t) => !t.id)
@@ -77,10 +70,6 @@ function listedFeatures(v: View, s: Server, seen: Observed | undefined, counts: 
     agendas / roots, assets / roots, upgrades / roots, traps / roots,
     Math.min(1, agendas / 12), Math.min(1, v.runner.credits / 12),
   ]
-}
-
-export function openFeatures(v: View, s: Server, seen: Observed | undefined, opponent: Opponent) {
-  return listedFeatures(v, s, seen, remainingRoots(opponent))
 }
 
 export function assessRemote(v: View, s: Server, seen: Observed | undefined, opponent: Opponent) {

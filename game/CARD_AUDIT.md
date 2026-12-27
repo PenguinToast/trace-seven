@@ -1,15 +1,17 @@
 # Engine and card interaction audit
 
-For implementation guidance, start with [Adding a card](engine/cards/README.md). For evidence, choose the question that matches your change.
+## Before merging a card change
 
-| Question | Evidence | Scope |
-| --- | --- | --- |
-| Is a printed instruction implemented? | [Paragraph map](bench/printed-rules.tsv) and [rule outcomes](bench/constructed-outcomes.tsv) | 2,014 FFG and NSG constructed designs through Vantage Point |
-| Would a different answer change a tested outcome? | [Required answers](bench/required-answers.tsv) and [answer outcomes](bench/choice-outcomes.tsv) | Registered questions from both pools and shared questions attributed to the original designs |
-| Can the acting seat reach the action? | [Menu audit](tests/audit/choiceOutcomes.mjs) and [board walkthroughs](#play-the-match-test-choices-in-a-browser) | 2,014 original designs in the browser, plus 621 additional deck-eligible Reboot designs in the menu audit. |
-| Does the card work through the match and after reopening? | [Live match tests](#live-match-tests) | Executable effects, reviewed answers and in-game properties |
-| Can a saved choice still resolve? | [Frozen positions](REPLAY.md#compatibility-fixtures) and [recovery tests](tests/server/frozenPositions.test.ts) | Reviewed decisions, branches and interruptions at their recorded coverage level |
-| Do the two sizes show the same printing? | [Static card files](#static-card-files) | Separate checks for stock, historical, Reboot and Heist art |
+1. Start with the printed instruction and identify the decision owner. [Rust rules](rust/rules/src) decide when a choice is legal, what it costs, which targets remain live and which parent receives control. [Card definitions](rust/cards/src) provide printing-specific terms. Use the [decision guide](rust/DECISIONS.md) and [payment checklist](rust/PAYMENTS.md).
+2. Write an outcome test in the crate that owns the decision. State expected balances, targets, disclosures and follow-up choices independently. For a pause, compare direct play with [reopening](rust/MANUAL.md) and check the expected outcome on both paths. Cover decline and interrupted payment where they apply.
+3. For a published ruling, add a [ruling declaration](rust/rulings.rs) inside the test. Use the source-row number from the [index](../reference/rulings-index.json) and a specific label. Use one declaration for several rows only if the test proves each answer. A new implementation of a documented exception should remove its old reason from [the exception set](tests/rulings/). A changed answer still needs a test.
+4. Run the relevant Cargo tests. For release, `npm run build` runs format, rule and server tests, then joins fresh passing declarations to the reviewed rulings. CI mounts the same reports from its native test stage. The browser manifest records the source path and line. `npm run build:browser` reuses a previously verified index for presentation work.
+
+## Shared board controls
+
+Use [shared controls](README.md#shared-implementation-paths) to display the signed menu. Keep estimates and setup filters in [public data](data/browserHints.ts) and [editor hosting](engine/hostingData.ts). When a selection can be sent early, compare its ordinary step-by-step route at the same rules window. A changed shortcut must leave any committed cost and valid instruction in place.
+
+[Client tests](tests/ui/) can arrange a small view directly or read a [synthetic example](tests/ui/examples.ts). The compressed fixture contains example inputs for display, receipt and replay tests. Its cases are ordinary JSON indexed by suite and scenario. Use Node’s `brotliDecompressSync` to inspect it. Derive expected labels and outcomes independently. Test new real transitions in Rust and check the resulting compact views with the [native board check](CHECKS.md#native-board-check). Never add player recordings to these examples.
 
 ## Reproduce the checks
 
@@ -35,37 +37,15 @@ These are focused checks. See [multi-step choices](CHOICE_AUDIT.md), [two-seat r
 
 ### Play the match-test choices in a browser
 
-Use the [responsive browser setup](CHECKS.md#responsive-ui-checks) with both Chromium and WebKit. From `game/`, write the synthetic acting-seat boards to a new file outside the checkout.
+Use [native fixtures](tests/audit/nativeTable.mjs) to set up each deal. Select by the visible card and action, submit the current signed key and inspect both seats. The [responsive checklist](CHECKS.md#responsive-ui-checks) covers desktop and touch profiles. Run an existing walkthrough for the affected control, for example `node --experimental-strip-types tests/audit/archivesQuick.mjs`.
 
-```sh
-work=$(mktemp -d)
-node --experimental-strip-types tests/audit/matchCoverage.mjs --boards "$work/boards.jsonl"
-DISTRIBUTE=1 node --experimental-strip-types tests/audit/cardInputs.mjs "$work/boards.jsonl" "$work/misses.json"
-node --experimental-strip-types tests/audit/handTargets.mjs
-node --experimental-strip-types tests/audit/decisionMatrix.mjs
-node --experimental-strip-types tests/audit/archivesQuick.mjs
-node --experimental-strip-types tests/audit/breakAmounts.mjs
-cargo build --locked --release --manifest-path rust/Cargo.toml -p trace7-server --bin trace7-server
-env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types --test tests/audit/nestedBreaks.mjs
-env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types --test tests/audit/resumeOffers.mjs
-```
+### Live match tests
 
-The [collector](tests/audit/matchBoards.mjs) keeps the first checked move for each effect and answer category. It adds moves for missing designs, including passive cards and cards hidden from the acting seat when their effects ran. It uses only synthetic positions. Use `npm run check:matches` separately to mutate the answers.
+Run `npm run check:matches` for the [native sweep](rust/rules/sweep.mjs). The test driver opens synthetic positions, restores signed frames and checks outcomes in both perspectives. The broader `npm run check:cards` also covers availability, timing, causes, field projections, Reboot and Heist. Use [recovery fixtures](rust/live/tests/recovery.rs) for old saved decisions and [transcript tests](rust/server/src/native/matches/transcript/tests) for payment, cancellation and nested windows.
 
-The [input walkthrough](tests/audit/cardInputs.mjs) mounts each position, uses board controls and checks the submitted key and plan. A batch must start with the recorded choice and include the expected remaining picks in order. The match suites check the consequences and compare live and restored positions. The input walkthrough alone does not run a whole game. `DISTRIBUTE=1` rotates sizes, engines and languages across positions. Without it all positions use an English Chromium desktop. To repeat specific positions in the same run, set `ROWS` to comma-separated line numbers from the failures file.
+### How to verify a result
 
-For grouped cards in a discard pile, open the pile to select the recorded copy. For identical hidden deck offers or batch picks by distinct title, the walkthrough permutes the copies so the recorded key represents that title. It checks that their projected terms are identical. Players do not see deck order.
-
-The focused scripts cover overlapping hand cards and linked decisions. The first four use the real Table with synthetic matches and seat projections. The last two run both players in separate browser contexts against the Rust server and a disposable PostgreSQL schema. See the [walkthrough results](CHECKS.md#card-choices-and-recovery) for the combinations tested and limitations.
-
-### Seeded games
-
-For seeded games, [the sampler](fuzz.ts) builds decks from the original `open` pool. Pass a game count and first seed. Use `CHECK_CONTINUATIONS=1` to check cold recovery every game, `WINDOWS=1 MANUAL=1` to expose individual timing and funding choices, or `BOT=1` for bot play. Use `REORDER_MENU=1` to restore every decision and reverse the recovered options before applying the original signed choice. For a behavior-preserving refactor, `REFERENCE_GAME` can point to a trusted checkout’s `game/` with compatible rules and storage. It compares menus, frames and captured engine state. A rules change can alter later decisions for the same seed. Keep a reduced gameplay scenario for each regression.
-
-```sh
-CHECK_CONTINUATIONS=1 node --experimental-strip-types fuzz.ts 1 555531
-REORDER_MENU=1 node --experimental-strip-types fuzz.ts 1 555531
-```
+Look up the row in the built manifest and run the named Rust test in the owning crate. For example, `cargo test --locked --manifest-path rust/Cargo.toml -p trace7-rules --lib ui_surface` checks payment and selection outcomes also exercised by the client. Read the assertions. Coverage of a row alone cannot establish every threshold or combination of abilities.
 
 ## Constructed pool through Vantage Point
 
@@ -91,69 +71,9 @@ The scope runs from the 2012 Android: Netrunner Core Set through Vantage Point. 
 | Upgrade | 118 | 59 | 266 |
 | **Total** | **2,014** | **1,149** | **4,577** |
 
-### How to verify a result
+### Original measurements
 
-The whole-rule table covers the original FFG and NSG designs through Vantage Point. The answer table also covers the 87 Reboot-specific questions, with 142 required answers across 67 designs. A Reboot scenario can test the original answer when both use the same registered question. See the [Reboot gameplay and recovery checks](REBOOT.md#card-faces-and-play-checks) for additional coverage.
-
-Run `npm run check:cards` from `game/` with Node 25. The [runner](tests/audit/constructed.mjs) first requires the engine and rulings suites to pass. For each row it changes or suppresses just that rule in the test process, runs the named scenario, restores the rule and repeats the scenario. The changed rule must be reached and cause an assertion failure. An unexpected exception, a stalled prompt or a failure after restoration **does not count**. The result must match the saved table. Every paragraph must reference tested rules and each tested rule must appear in the independently maintained printed map. Production play and normal tests do not load this instrumentation.
-
-To investigate one card, use `node --experimental-strip-types tests/audit/constructed.mjs all /tmp/outcomes.json '^bookmark/'`. To choose new witnesses, run `node --experimental-strip-types tests/audit/constructed.mjs --write` and review the diff. Both commands choose from named gameplay tests. The write requires the full catalog and refuses to publish incomplete evidence.
-
-The [inventory](tests/audit/constructedRules.mjs) separates paid abilities, printed option effects, static modifiers, trace outcomes, individual printed ice subroutines and distinct variable subroutine effects. It includes deck restrictions, Alliance influence, console and region replacement, additional clicks, terminal, current and lockdown rules. It exercises the base values of cards whose only gameplay contributions are their printed characteristics. Repeated variable copies of the same subroutine share a check. Timing conditions, setup metadata, hints and copies of the same effect share the owning rule. For example, the trash-to-break interface on Crowbar is tested as its activated ability.
-
-A row establishes that a named scenario depends on that part of the implementation. It does not prove every combination, threshold or timing order, and the number of rows need not equal the number of paragraphs on the cards. Changes to rules text still require comparison against the rules and review of the tests. The [earlier audits](#earlier-audits) covered a smaller catalog.
-
-### Live match tests
-
-Run `npm run check:matches` for the [match coverage check](tests/audit/matchCoverage.mjs). It also runs at the end of `npm run check:cards`. To find the suite and test for an ability, run `npm run check:matches -- /tmp/cards` and search these tab-separated files for the card's design ID.
-
-| Report | What must happen |
-| --- | --- |
-| `cards.tsv` | Each of the 2,890 reviewed categories is submitted with the acting seat's projected key. A decline and an acceptance each need their own move. |
-| `cards-additional.tsv` | Tests answer additional categories offered for those questions or discovered through shared ice, mode and optional reward choices. The [additional answers](bench/match-answers.tsv) remain required even if an option disappears. |
-| `cards-effects.tsv` | Each of the 2,977 executable effects runs during a checked submission. An opening stack effect runs in the deal that leads to the first checked move. Reading a subroutine declaration never counts as firing it. |
-| `cards-consulted.tsv` | Of the 1,556 other in-game properties, 1,554 must be read during submission. Harishchandra’s grip visibility and Transparency Initiative’s public subtype are checked between moves. This is a lookup check. The separate omission audit checks their consequences. |
-
-The 44 deckbuilding rules apply before the match. The whole-rule omission tests cover them separately. To inspect the earlier engine and ruling suites on their own, use `node --experimental-strip-types tests/audit/matchCoverage.mjs /tmp/units 'tests/(engine|rulings)/'`. In this diagnostic mode a match submission need not include a reopening. A missing row marked `direct` means there was no observed current-pool submission for that item in the selected suites.
-
-Prepare a position, then use the [match driver](tests/matches/driver.ts) to enter the ability through play. Before each move it saves the private engine image and packed boards to JSON, validates the stored boards, restores the pending decision and compares all seat views. Both matches receive the same key and plan. The driver compares the result, successor views and next private save, including pending parent effects. It compares immutable action references by value when a completed run still belongs to a second-run decision. Assert the expected payments, moved copies, counters, visibility or winner in the scenario itself.
-
-After checking uninterrupted play against reopening, the [match answer audit](tests/audit/matchAnswers.mjs) reruns scenarios with a different legal key. For each answer offered alongside a different category, at least one substitution must fail an assertion in the gameplay test file. A missing next button in the driver or an engine exception does not qualify. These trials omit the second engine so that a comparison against the unchanged answer cannot supply the failure.
-
-These tests cover individual effects and categories in chosen positions. An amount or target category can represent many legal options. Automatic resolutions have no separate player submission. The match tests complement the omission, answer substitution and frozen-save tests. They cannot establish every possible interaction or the visual behavior of the browser.
-
-### Choices within an ability
-
-The [choice outcomes](bench/choice-outcomes.tsv) identify a test and the specific change that breaks a gameplay assertion for each required answer category. Look up a design in this table alongside its printed paragraphs and whole-rule outcomes. Even if two branches use the same test, each row must independently change an assertion. The 1,400 registered card-specific questions must all be reached. Shared ice choices, card modes and optional rewards are attributed to the original designs using them. Including shared questions, the suites must select and distinguish 2,890 required categories across 1,521 questions on 1,122 designs.
-
-The [second pass of check:cards](tests/audit/choiceOutcomes.mjs) records actual options and answers from the gameplay suites. It changes one answer or its effect at exactly one occurrence during resolution. It requires an assertion failure inside the named suite, rejects exceptions, stalls and failures in external helpers, then reruns the unchanged scenario. A selector that cannot find its answer should throw an ordinary error. Where the substituted answer opens another legal menu, resolve it and assert the result. Use `node --experimental-strip-types tests/audit/choiceOutcomes.mjs --check --locations` to print the first failing assertion's file and line for each row. Use `--write` to update the table after reviewing a change. A newly offered alternative without an assertion blocks the update.
-
-The [required answers](bench/required-answers.tsv) record which categories the scenarios must actually choose, even for mandatory selectors. The review compared the 540 questions initially observed with just one category to their printed instructions. The [categories](tests/audit/answerCategories.mjs) now distinguish outcomes such as playing or installing a card, stealing or trashing, moving inward or outward, choosing HQ or R&D when explicitly restricted to those two, breaking a strength threshold, odd or even wagers, particular subroutines and bounded numeric effects. Hidden types and locations are available only inside the test process.
-
-| Change in the test process | Answer categories |
-| --- | ---: |
-| Select another legal category in the same decision | 2,357 |
-| Select a different legal target within the same category | 375 |
-| Omit the effect when every observed offer has only one option | 157 |
-| Erroneously start a run when no destination is legal | 1 |
-
-For a picker with one category, the audit tries up to eight other legal options per occurrence. It requires an alternate-target assertion if any observed position offers another target. Examples include picking either of two agendas from Archives, leaving different cards in the grip after paying a cost, and moving the selected ice. An offer with just one option in the tested positions might have alternatives on another board.
-
-[Bravado](tests/engine/auditEventTargets.test.ts) has an empty effect when Front Company bars the only protected server. The audit injects an erroneous fallback to an unprotected HQ. The ordinary test checks the cost, absence of a run and absence of a reward, then runs on a central and plays Bravado again. The protected remote is now eligible, and the Runner steals the agenda and gets the reward.
-
-Compare `node --experimental-strip-types tests/audit/choiceOutcomes.mjs --inventory` with the required answers when the printed rules change. Updating the witness table cannot erase requirements. Yes, no, cancel, finish, shuffle without finding, declared types and distinct effect modes are separate answers. Unbounded quantities generally group by sign. Equivalent names, targets and servers group by purpose. Tests for specific interactions check zones, sequence, balances, counters, payments, broken rows, accesses and information available to each player. Coverage still depends on the correctness of the inventory and the scenarios. It cannot certify every possible combination or timing order.
-
-### Repeated prompts and menu failures
-
-The [fixture driver](tests/rulings/corpRulingsHelpers.ts) checks the rules still resolving when a question appears. The final pass of `check:cards` observes native pauses even in tests that advance an iterator by hand or stop before answering. For every pause with an enclosing rule, the [check](tests/audit/pause.ts) uses the [save validator](engine/restore/obligations.ts) to verify the source, nested rules, payment and pending question together. It excludes the artificial outer action-phase driver used in AI analysis. Multiple pauses can exercise the same chain. A direct effect can omit its caller altogether, so also exercise distinct entry paths through `Match.apply` and reopen at each decision. Only complete positions can test serialization, hidden views, signed answers and the final result after restoration.
-
-The final pass of `check:cards` runs the [board routing check](tests/audit/interactionRoutes.mjs) on both chosen and unchosen actions in gameplay scenarios. It also inspects a fresh action menu for each of the 2,014 Unlimited designs and 621 additional deck-eligible Reboot designs, including reasons when a card cannot be played. Missing controls, ambiguous choice identities, public targets labeled as hidden and invalid grouping fail the check. These checks use the acting player's view. Browser walks separately exercise layout, hit targets, focus and scrolling.
-
-- The engine rejects duplicate rule identities. Two paid modes on one copy, or two grants with identical costs, could previously look like the same action. Resolving either by button position would make reordering a menu change a save. Distinct modes and private grant sources disambiguate them. A delayed effect can even come from the **same** copy played twice. Test Run now retains each play's identity and shows the play number and affected program.
-- Simultaneous abilities can have different outcomes in either order. Deposit and interest resolve separately. Players can choose the order and eligibility is checked again. Different targets, costs or timings must stay distinct.
-- [Recurring prompts](tests/audit/repeatedChoices.mjs) are checked by `npm run check`. A new listener in a frequent timing window needs a shared shortcut or a documented reason for separate resolution. Stale exceptions and unclassified new timing windows fail. Review the policy when changing an automatic effect into an optional one.
-- Smart timing offers a scoped decline for known faceup Archives cards, eligible copies on one encounter, or identical offers on one source in a simultaneous trash. Break plans can remember a decline for that payment. A count picker handles identical optional counter placements. Each placement and each accepted payment still resolves individually. Preserve choices for unseen cards, opposing abilities, competing effects and later windows. Manual timing keeps the separate prompts.
-- The shared chooser, reaction and ordering panels, selection drafts, install confirmation and subroutine rows display these decisions. Zero and decline can have different effects. The board distinguishes a normal HQ breach from replacing it for zero clicks, a skipped search from shuffling only, and an exact pair of breaks from an optional selection.
+The paragraph, mutation, answer and match tables above record an earlier implementation. Use the [original audit instructions](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/CARD_AUDIT.md#how-to-verify-a-result) with that revision to reproduce their measurements. The TypeScript simulator and its instrumentation have been retired. Current evidence comes from the native assertions, signed choice checks and client tests above.
 
 ### What changed in play
 
@@ -182,13 +102,13 @@ Each walkthrough passed the [80 responsive configurations](CHECKS.md#responsive-
 - Algo Trading offered the deposit and interest triggers separately. Resolving the deposit first left eight credits on the card. Taking interest first left six.
 - In Decks, the workshop walk searched for, inspected, added and removed a neutral import in either an Ampère or a Nova deck. It checked influence dots, descriptions and budget totals.
 
-After the following changes, the [board routing audit](tests/audit/interactionRoutes.mjs) found a control for all 151,185 offers across 17,004 decisions, including the paid subroutine rows. The browser walks also passed all 80 configurations.
+After the following changes, the [board routing audit](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/audit/interactionRoutes.mjs) found a control for all 151,185 offers across 17,004 decisions, including the paid subroutine rows. The browser walks also passed all 80 configurations.
 
 - The duplicate-card walks followed a copy or repeated play through selection, review, reordering and resolution. The badge stayed on the card icon when the position in the queue changed. Both seats, hosted cards and hand discards were covered.
 - The [amount picker](tests/ui/amountChoices.test.ts) exercised the endpoints, steps, an exact selection and separate breach and decline actions. Gameplay checks compared the price and actual result, including Wanton Destruction with fewer cards in HQ than clicks spent. The browser selected native options programmatically. The operating system's picker UI remains untested.
-- With Smart timing, the Runner declined one ability, several together or only on selected faceup discards. [Gameplay checks](tests/engine/archivesPlan.test.ts) verified ordinary steals, the next eligible host and rejection of invalid or stale selections. [Mid-breach tests](tests/engine/archivesPrivacy.test.ts) kept newly facedown cards private and checked eligibility after a purge.
+- With Smart timing, the Runner declined one ability, several together or only on selected faceup discards. [Gameplay checks](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/archivesPlan.test.ts) verified ordinary steals, the next eligible host and rejection of invalid or stale selections. [Mid-breach tests](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/archivesPrivacy.test.ts) kept newly facedown cards private and checked eligibility after a purge.
 - Grappling Hook used the usual break selector and the complementary choice of one unchanged row, including a previously broken row. The Corp inspected the public breaker and prevention source, declined or protected a specific row and checked the resulting breaks.
-- E3 Feedback Implants used the ice rows to select and pay for one additional break. German walks exercised both skip scopes and rapid input. One portrait stability timeout passed on retry. [Gameplay and recovery checks](tests/engine/selectiveBreak.test.ts) covered repeated breaks, prevention, separate funding, stale targets and restoring a pending offer. A two-seat recording from before the row controls reopened with the same keys.
+- E3 Feedback Implants used the ice rows to select and pay for one additional break. German walks exercised both skip scopes and rapid input. One portrait stability timeout passed on retry. [Gameplay and recovery checks](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/selectiveBreak.test.ts) covered repeated breaks, prevention, separate funding, stale targets and restoring a pending offer. A two-seat recording from before the row controls reopened with the same keys.
 
 The browser operated the changed controls. Setup, some unchanged target and amount selectors and the other seat's intervening actions used the match API. Timed-out layouts passed on repeat after waiting for the matching board revision, dismissing the first-install tip or allowing more time for mixed input. These were headless checks. No physical devices, screen readers or visual sweep of every card in every language were used.
 
@@ -198,8 +118,8 @@ Each of the three board interactions passed on all 80 responsive configurations 
 
 The Wanton Destruction test also changed the suggestion, removed the preview and reversed the options. The saved offer still matched, and the original signed choice still spent one click and trashed one HQ card.
 
-- [Archives](tests/engine/archivesQuick.test.ts) covered a paid host on a particular copy, a replacement before access, free steals, the ordinary access path and the manual skip controls. A purge, a change in affordability and an additional payment each interrupted the sequence. [Server tests](tests/server/archivesQuick.test.ts) covered a changed price elsewhere in the menu, a stale quote, restart, private replay and rewind. [Puzzle tests](tests/server/puzzleShortcuts.test.ts) checked source copies across different deals. Moving a discard to a host no longer makes it count as an access outside Archives for Maw or Aeneas Informant. Cards installed in the root still qualify.
-- [Amount controls](tests/ui/amountChoices.test.ts) exercised separate confirmation, breach and decline, legal values with a gap, exact input, rotation and discounted X. The large wager with 1,000 credits was an English stress case in the game. [Run events](tests/engine/amountCardChoices.test.ts), [breakers](tests/engine/breakerAmounts.test.ts) and [Corp cards](tests/engine/operationAmounts.test.ts) checked the suggested amounts and the resulting payments and effects. A private wager starts blank. No suggestion is used as an automatic answer.
+- [Archives](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/archivesQuick.test.ts) covered a paid host on a particular copy, a replacement before access, free steals, the ordinary access path and the manual skip controls. A purge, a change in affordability and an additional payment each interrupted the sequence. [Server tests](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/server/archivesQuick.test.ts) covered a changed price elsewhere in the menu, a stale quote, restart, private replay and rewind. [Puzzle tests](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/server/puzzleShortcuts.test.ts) checked source copies across different deals. Moving a discard to a host no longer makes it count as an access outside Archives for Maw or Aeneas Informant. Cards installed in the root still qualify.
+- [Amount controls](tests/ui/amountChoices.test.ts) exercised separate confirmation, breach and decline, legal values with a gap, exact input, rotation and discounted X. The large wager with 1,000 credits was an English stress case in the game. [Run events](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/amountCardChoices.test.ts), [breakers](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/breakerAmounts.test.ts) and [Corp cards](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/operationAmounts.test.ts) checked the suggested amounts and the resulting payments and effects. A private wager starts blank. No suggestion is used as an automatic answer.
 - With E3, [one paid break](tests/audit/browserSequences.mjs) leaves its numbered row in place. A second tap there cannot buy the next row. A deliberate tap on a different row still works. Long lists, wrapped labels, both skip scopes and source inspection were included. WebKit needed the same skip button to remain mounted to preserve the bottom scroll position.
 
 These were emulated layouts and inputs. Physical screens, on-screen keyboards and screen-reader output remain unverified.
@@ -219,7 +139,7 @@ The conditional suggestions are Bug Out Bag, Fawkes, Focus Group, New Angeles Ci
 
 The browser sweep covered all 30 cards changed in this review. On 80 layouts in 13 locales, 31 positions and two extra declines sent the expected action in 34,320 checks. The board used Match projections and DOM events. The corresponding moves were also applied in gameplay tests. Chromium and WebKit passed 186 input checks across a German landscape phone, a Japanese Duo layout and an English desktop. One Chromium session stalled after thousands of repeated board mounts. Its eight remaining layouts passed in a fresh session. Budgets and positions were representative. Physical devices and assistive technology remain untested.
 
-Run `node --experimental-strip-types tests/audit/choiceOutcomes.mjs --routes` in `game/`. The audit checks the actual menu against the inventory and requires a gameplay example of each policy, including a preferred amount for every conditional policy. It rejects newly encountered pickers without a policy, competing suggestions and an initial selection on a deliberate guess. The [Runner](tests/engine/amountRunner.test.ts), [Corp asset](tests/engine/corpAssetAmounts.test.ts), [operation](tests/engine/operationAmounts.test.ts), [ice and breaker](tests/engine/breakerAmounts.test.ts) and [picker](tests/ui/amountChoices.test.ts) scenarios also check payments and outcomes. The inventory covers these decisions, without claiming to enumerate every possible position or future card interaction.
+Exercise the [native amount scenarios](rust/rules/src/test_support/board/) and the [picker](tests/ui/amountChoices.test.ts). Verify that the displayed default, allowed range and actual payment agree. Include payments at the boundary and a deliberate guess that must have no suggested amount.
 
 ### Motion and repeated choices
 
@@ -359,7 +279,7 @@ We scanned all 613 printed definitions across the six cycles, including 644 gene
 
 The updated digest separated all 15 pairs. Shared cases included Jailbreak's destination during the Cold Site Server toll, visited upgrades during an HQ breach and the order of pending discards. The 40 Heist faces use shared effects and payout choices. We found no separate Heist selection requiring special handling. The audit sampled interactions and cannot exhaust all trigger combinations.
 
-The [choice regressions](tests/engine/suspendedChoices.test.ts) exercise a direct selection and a nested trigger. The [browser checks](tests/audit/resumeOffers.mjs) cover changed prices and rewinds. The [Rust timing check](rust/checkTiming.mjs) rejects stale passes. [Recovery limits](REPLAY.md#an-update-while-someone-is-choosing) explain why changing a calculation behind identical answers still needs a gameplay test.
+The [choice regressions](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/suspendedChoices.test.ts) exercise a direct selection and a nested trigger. The [browser checks](tests/audit/resumeOffers.mjs) cover changed prices and rewinds. The [Rust timing check](rust/checkTiming.mjs) rejects stale passes. [Recovery limits](REPLAY.md#an-update-while-someone-is-choosing) explain why changing a calculation behind identical answers still needs a gameplay test.
 
 ### Modern card checks before the expansion
 
@@ -367,4 +287,4 @@ The November 29, 2026 [per-card report](bench/card-audit.csv) covered the origin
 
 The initial [effect inventory](bench/card-effects.csv) tracked entry into 984 handlers. Of those, 247 first ran only during sampled games. An effect can start and then do nothing. That gap led to the current checks, which require a changed rule or answer to break a gameplay assertion. The original sampler ran 4,000 Smart games, 1,250 manual games and 1,000 Hard games. Seed 555531 exposed a stale trash marker during an ice install.
 
-Useful regression cases remain grouped by [ice and identities](tests/engine/iceIdentityAudit.test.ts), [Runner installations](tests/engine/runnerCardsAudit.test.ts), [Corp installations and agendas](tests/engine/corpCardsAudit.test.ts), [events and operations](tests/engine/actionCardsAudit.test.ts) and [cross-card interactions](tests/engine/rareInteractions.test.ts).
+Useful regression cases remain grouped by [ice and identities](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/iceIdentityAudit.test.ts), [Runner installations](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/runnerCardsAudit.test.ts), [Corp installations and agendas](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/corpCardsAudit.test.ts), [events and operations](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/actionCardsAudit.test.ts) and [cross-card interactions](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/tests/engine/rareInteractions.test.ts).

@@ -16,23 +16,18 @@ must share that network namespace. Node builds the browser and verifies its
 opening script and style against the [reviewed pins](../rust/assets/browser.json).
 The release contains neither a JavaScript runtime nor the offline media catalog.
 
-The `browser-tests` target requires the log simulation, source checks,
-browser build and packed media checks. The `gameplay` stage runs tests
-that need no language packs in isolated workers. It records passing ruling
-assertions and the translation keys observed in seat projections. Each worker
-must produce a result. BuildKit keys this stage on its sources, tests,
-dependencies, card data and mounted art. A change confined to components,
-styles or language packs can reuse that work.
+The `checked` stage type-checks the client, verifies the public message
+catalogs, runs the synthetic board tests and checks the original art and
+Heist names. The `native-assertions` stage runs the Rust suites and emits
+fresh ruling declarations outside the Cargo cache. The browser builder
+mounts the successful reports read-only. Missing references or invalid
+exceptions fail the build. A local `npm run build` runs the three Rust
+test binaries that own the declarations.
 
-The browser build reads the result through a read-only mount from the
-same build. It checks the test inventory, validates the observed keys
-against the current translations, runs the UI and Heist name tests and checks the
-combined assertions against the ruling index before generating the card
-inspector. A local `npm run build` runs the ruling checks directly. Keep
-tests that read language packs in `tests/ui/`. The separate
-`netrunner-native-client:ci` image runs an [external Node client](check-native.mjs)
-against the packaged Rust server. Browser media fixtures cover local and
-packed files. Rust handles the hosted SQLite redirect path.
+The `browser-tests` target also checks the compiled browser and packed
+media. The separate `netrunner-native-client:ci` image runs an
+[external Node client](check-native.mjs) against the packaged Rust server.
+Rust handles the hosted SQLite redirect path.
 
 The four parallel Bake targets share a read-only check of the filtered
 context root. Without a common source selection, BuildKit can materialize
@@ -47,22 +42,20 @@ profile and line tables. PostgreSQL tools are cached with the compiler
 before copying Rust sources. The test build shares the Cargo cache and
 limits concurrent compiler jobs to two to bound peak memory.
 
-[Test selection](ci_native_tests.sh) separates the AI and rules unit
+[Test selection](ci_native_tests.sh) separates the AI, sampling and rules unit
 harnesses so their unoptimized test profiles apply only to the harnesses.
 The server tests link the release AI, rules and view libraries. The server
-package participates in dependency resolution for the two `--lib` runs
+package participates in dependency resolution for the three `--lib` runs
 to keep features aligned. Only the main invocation runs its binary tests.
 The archive suite enables repacking, so the archive reader and its live
 and network dependents have separate test artifacts. The archive decoder
 stays optimized for the frozen replay corpus.
 
-After `--no-run` builds all 12 harnesses, three unit and recovery workers
-run alongside two private PostgreSQL workers on the six-core builder.
-Both suites use the same compiled binaries and package selections. CI
-waits for both statuses and checks the database test count and required
-fixtures. Compare the combined execution time with the previous serial
-total. The packaged replica probes run independently during compilation
-and testing.
+After `--no-run`, three workers run the unit and recovery suites. Once
+the browser has its ruling index, two PostgreSQL workers exercise the
+build using its real home page. Both use the same package selections and
+cache. CI checks the database test count and required fixtures. Each stage
+captures its own wire samples for the browser contract check.
 The compiler stages both executables under `/export/usr/local/bin/`.
 Normalize timestamps on the files and every parent directory in the
 export so identical binaries share one registry layer across rebuilds.
@@ -104,7 +97,7 @@ Treat the MiB totals as estimates and use filesystem free space for capacity
 decisions. The monitor flags unrecognized records and omits build instructions,
 source paths and shared records.
 
-The `native-tests` target runs the Rust server, rules, AI, view, Heist,
+The `native-tests` target runs the Rust server, rules, AI, sampling, formats, view, Heist,
 catalog, checkpoint, asset, database and archive suites. It starts PostgreSQL on
 a private socket to exercise account claims, session revocation, games,
 rooms, reports, puzzles, replay permissions and restart recovery. Keep

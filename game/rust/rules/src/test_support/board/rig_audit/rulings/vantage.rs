@@ -4,6 +4,10 @@ use super::*;
 // Vantage:19
 #[test]
 fn selecting_facedown_agendas_is_not_turning_archives_faceup() {
+    ruling!(
+        [1287],
+        "Moon Pool reveals facedown agendas without flipping Archives for Nurse Hạnh"
+    );
     let mut b = fixture(Corp);
     let pool = live(&mut b, "moon_pool", "new");
     put(&mut b, "nurse_hanh");
@@ -25,6 +29,10 @@ fn selecting_facedown_agendas_is_not_turning_archives_faceup() {
 // Vantage:32
 #[test]
 fn replacement_covers_the_added_row_and_the_printed_stop() {
+    ruling!(
+        [1288],
+        "Bankhar replaces both Stick and Poke and Palisade, without a draw or an end-run effect"
+    );
     let mut b = fixture(Runner);
     put(&mut b, "stick_and_poke");
     put(&mut b, "tsakhia_bankhar_gantulga");
@@ -43,6 +51,10 @@ fn replacement_covers_the_added_row_and_the_printed_stop() {
 // Vantage:65
 #[test]
 fn redirect_limits_the_derez_to_archives_without_cancelling_the_follow_up() {
+    ruling!(
+        [1290, 1386],
+        "Proprionegation redirects the Kompromat derez and does not cancel the Aircheck follow-up"
+    );
     for print in ["kompromat", "aircheck"] {
         let mut b = fixture(Runner);
         let root = live(&mut b, "nico_campaign", "new");
@@ -80,6 +92,10 @@ fn redirect_limits_the_derez_to_archives_without_cancelling_the_follow_up() {
 // Vantage:89
 #[test]
 fn installing_underdome_after_the_rez_still_draws_before_discard() {
+    ruling!(
+        [1298, 1299],
+        "Underdome installed after an ice rez still draws before the real discard step"
+    );
     let mut b = fixture(Runner);
     let ice = install(&mut b, "palisade", "hq");
     grip(&mut b, "sure_gamble", 5);
@@ -98,6 +114,10 @@ fn installing_underdome_after_the_rez_still_draws_before_discard() {
 // Vantage:105
 #[test]
 fn scored_penalties_are_independent_and_do_not_replace_a_new_installed_copy() {
+    ruling!(
+        [1325, 1326],
+        "Two scored Word copies coexist and do not displace a third installed copy"
+    );
     let mut b = fixture(Corp);
     for _ in 0..2 {
         let penalty = put(&mut b, "word_on_the_street");
@@ -124,6 +144,14 @@ fn scored_penalties_are_independent_and_do_not_replace_a_new_installed_copy() {
 // Vantage:120
 #[test]
 fn a_resource_installed_during_the_score_cost_can_react_only_to_an_older_agenda() {
+    ruling!(
+        [1327],
+        "Baz installs Word from Ob during Azef costs too late to charge, but in time to trigger on an older score"
+    );
+    ruling!(
+        [1328, 1329, 1330],
+        "installing Word on the Street during Azef costs cannot add a new cost"
+    );
     for older in [false, true] {
         let mut b = fixture(Corp);
         identity(&mut b, "ob_superheavy_logistics_extract_export_excel");
@@ -163,6 +191,10 @@ fn a_resource_installed_during_the_score_cost_can_react_only_to_an_older_agenda(
 // Vantage:142
 #[test]
 fn maintenance_redirect_uses_the_hq_campus() {
+    ruling!(
+        [1341],
+        "Méliès checks HQ after Maintenance Access redirects the approach"
+    );
     let mut b = fixture(Runner);
     let campus = identity(&mut b, "melies_u_only_the_brightest");
     b.game.secret_server = Some(Central::Hq);
@@ -175,6 +207,10 @@ fn maintenance_redirect_uses_the_hq_campus() {
 // Vantage:159
 #[test]
 fn the_tag_cost_can_install_a_new_rez_target_but_never_retargets_a_rezzed_copy() {
+    ruling!(
+        [1357, 1358],
+        "Unleash can rez the ice Synapse installed during cost payment and cannot target rezzed ice"
+    );
     let mut b = fixture(Corp);
     identity(&mut b, "synapse_global_faster_than_thought");
     b.game.runner.tags = 1;
@@ -199,6 +235,7 @@ fn the_tag_cost_can_install_a_new_rez_target_but_never_retargets_a_rezzed_copy()
 // Vantage:178
 #[test]
 fn the_runner_can_choose_partial_bad_publicity_removal() {
+    ruling!([1363], "Scapegoat can remove less than two bad publicity");
     let mut b = fixture(Corp);
     let breaker = put(&mut b, "cleaver");
     b.game.bad_pub = 1;
@@ -227,6 +264,10 @@ pub(super) fn finish_central(b: &mut Board, choices: &[Want<'_>], server: &str) 
 // Vantage:189
 #[test]
 fn flagship_at_the_destination_blocks_success_and_the_extra_access() {
+    ruling!(
+        [1376],
+        "Baker can redirect to Flagship HQ but loses success and extra accesses"
+    );
     let mut b = fixture(Runner);
     let breaker = put(&mut b, "baker");
     put(&mut b, "penumbral_toolkit");
@@ -243,6 +284,10 @@ fn flagship_at_the_destination_blocks_success_and_the_extra_access() {
 // Vantage:205
 #[test]
 fn flagship_outside_the_attacked_server_does_not_limit_eru() {
+    ruling!(
+        [1377],
+        "Flagship in R&D does not limit an Archives attack with Eru"
+    );
     let mut b = fixture(Runner);
     let source = put(&mut b, "eru_ayase_pessoa");
     live(&mut b, "flagship", "rd");
@@ -257,6 +302,10 @@ fn flagship_outside_the_attacked_server_does_not_limit_eru() {
 // Vantage:237
 #[test]
 fn bad_publicity_cannot_pay_the_toll_to_declare_the_run() {
+    ruling!(
+        [1382, 1384],
+        "Cold Site and Reduced Service run fees are due before bad publicity funding"
+    );
     for print in ["cold_site_server", "reduced_service"] {
         let mut b = fixture(Runner);
         let source = live(&mut b, print, "hq");
@@ -283,6 +332,10 @@ fn bad_publicity_cannot_pay_the_toll_to_declare_the_run() {
 // Vantage:252
 #[test]
 fn the_transfer_amount_is_frozen_before_the_tag_gives_the_corp_income() {
+    ruling!(
+        [1396],
+        "Transfer of Wealth locks in Corp loss before Reality Plus and the Runner payout"
+    );
     let mut b = fixture(Runner);
     identity(&mut b, "nbn_reality_plus");
     b.game.corp.credits = 1;
@@ -300,6 +353,10 @@ fn the_transfer_amount_is_frozen_before_the_tag_gives_the_corp_income() {
 // Vantage:45
 #[test]
 fn kompromat_uses_the_defense_at_declaration_and_success_before_a_remote_disappears() {
+    ruling!(
+        [1289, 1291, 1292],
+        "Kompromat remembers initial ice and whether a disappearing remote was successfully attacked"
+    );
     for mode in ["central", "early", "late"] {
         let mut b = fixture(Runner);
         let ice = install(
@@ -326,6 +383,10 @@ fn kompromat_uses_the_defense_at_declaration_and_success_before_a_remote_disappe
 // Vantage:219
 #[test]
 fn a_late_access_limit_includes_the_current_card_and_exempts_its_source() {
+    ruling!(
+        [1378],
+        "Flagship rezzed mid-breach remembers the ongoing access and prevents all others except itself"
+    );
     let mut b = fixture(Runner);
     let grid = install(&mut b, "flagship", "rd");
     deck(&mut b, "hedge_fund", 5);
@@ -348,6 +409,10 @@ fn a_late_access_limit_includes_the_current_card_and_exempts_its_source() {
 // Vantage:261
 #[test]
 fn after_a_pool_paid_trash_the_departed_grid_no_longer_punishes_hosted_payment() {
+    ruling!(
+        [1380],
+        "A second trash using hosted credits is safe after paying from the pool for Shackleton on the same run"
+    );
     let mut b = fixture(Runner);
     let grid = live(&mut b, "shackleton_grid", "new");
     let server = site(&b, grid);

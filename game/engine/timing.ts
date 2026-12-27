@@ -16,19 +16,6 @@ export const stops = {
   'approach-server': 'Before approaching server',
 } as const
 export type Stop = keyof typeof stops
-// Only the first applicable event may supply a question for this window.
-export const nextEvents = {
-  initiation: ['approachIce'],
-  inward: ['approachIce'],
-  'approach-server': ['beforeApproach', 'approachServer'],
-  'start-window': ['turnStart'],
-  'end-window': ['turnEnd'],
-  response: ['actionEnd'],
-} as const satisfies Partial<Record<Stop, readonly string[]>>
-
-export type ChoiceWindow = keyof typeof nextEvents
-export type NextEvent = (typeof nextEvents)[ChoiceWindow][number]
-export const precedesIce = (window?: Stop) => window === 'initiation' || window === 'inward'
 export const priorityPhase = (window: Stop) => window === 'inward' ? 'movement' : window
 export const timingPolicies = { smart: 'Smart', able: 'If able', always: 'Always', pass: 'Pass' } as const
 export type Policy = keyof typeof timingPolicies
@@ -45,9 +32,6 @@ export function timingMode(view: Pick<View, 'manualFunding' | 'stops'>, choice: 
   // Older recordings stored a per-match checkbox instead of a payment policy.
   return view.stops?.[choice] ?? (choice === 'payment' && view.manualFunding ? 'always' : 'smart')
 }
-export function changesPriority(before: Policies, after: Policies) {
-  return (Object.keys(stops) as Stop[]).some(window => before[window] !== after[window])
-}
 export function toggleFunding(view: Pick<View, 'manualFunding' | 'stops'>) {
   const manualFunding = timingMode(view, 'payment') !== 'always'
   if (!view.stops?.payment) return { manualFunding }
@@ -56,10 +40,6 @@ export function toggleFunding(view: Pick<View, 'manualFunding' | 'stops'>) {
 }
 export function alwaysReviewPrograms({ manualWindows, stops }: Pick<View, 'manualWindows' | 'stops'>) {
   return manualWindows || stops?.['program-install'] === 'always'
-}
-export function canPrepare({ prepare, manualWindows, holding, stops }: Pick<View, 'prepare' | 'manualWindows' | 'holding' | 'stops'>) {
-  return !!prepare && !manualWindows && !holding && (stops?.[prepare.window] ?? 'smart') === 'smart' &&
-    (prepare.when !== 'continue' || prepare.window !== 'approach-ice' || (stops?.inward ?? 'smart') === 'smart')
 }
 // Only solution recordings expose these preferences. A pause records the
 // resulting state, while an ordinary game keeps it private to the seat.

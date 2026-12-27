@@ -1,8 +1,7 @@
 // A plan can be checked against a seat's offer before any rules execute.
 // These checks also work on the signed menus in authored puzzles.
 import type { BoardPlan } from '../protocol.ts'
-import type { Action } from '../types.ts'
-import type { Decision, Option } from './api.ts'
+import type { Action, View } from '../types.ts'
 import { InvalidInstall, InvalidPick } from './errors.ts'
 
 // Check the offer before playing the first move. A puzzle can reach
@@ -15,7 +14,7 @@ export function targetProblem(play: Action | undefined, { runServer, iceHost, ri
 }
 
 export function serverReplacements<T extends { uid: string }>(
-  quote: NonNullable<Option['serverInstall']>, cards: T[], uids: string[],
+  quote: NonNullable<Action['serverInstall']>, cards: T[], uids: string[],
 ) {
   if (uids.length < quote.minimum)
     throw new InvalidInstall('Trash at least ' + quote.minimum + ' ice to afford this install')
@@ -37,13 +36,13 @@ export function serverReplacements<T extends { uid: string }>(
   return replacing
 }
 
-export function validateProgramReview(a: Pick<Option, 'programInstall' | 'card' | 'programTargets'>, review: true | string) {
+export function validateProgramReview(a: Pick<Action, 'programInstall' | 'card' | 'programTargets'>, review: true | string) {
   if (!a.programInstall || review !== true && (!a.card || !a.programTargets?.includes(review)))
     throw new InvalidInstall('Invalid install plan')
 }
 
-export function validatePicks<T extends Pick<Option, 'card' | 'id' | 'kind' | 'triggerIncome' | 'cardPick'>>(
-  d: Pick<Decision, 'phase' | 'pickGroup' | 'pickProgress'> & { options: Pick<Option, 'mode'>[] },
+export function validatePicks<T extends Pick<Action, 'card' | 'id' | 'kind' | 'triggerIncome' | 'cardPick'>>(
+  d: Pick<View, 'phase' | 'pickGroup' | 'pickProgress'> & { options: Pick<Action, 'mode'>[] },
   selected: T[], identity: (a: T) => string | number | undefined, incomeOrder: boolean,
 ) {
   const group = d.pickGroup, progress = d.pickProgress
@@ -73,7 +72,7 @@ export function validatePicks<T extends Pick<Option, 'card' | 'id' | 'kind' | 't
 // followed by the optional subset of public copies the decline applies to.
 // A root, a hidden discard, or a repeated key is never a valid scope.
 export function archivesSelection(
-  options: Pick<Option, 'mode' | 'accessSource' | 'card' | 'id' | 'pickPurpose'>[],
+  options: Pick<Action, 'mode' | 'accessSource' | 'card' | 'id' | 'pickPurpose'>[],
   faceup: ReadonlySet<string>,
 ) {
   const tools = new Set<string>(), copies = new Set<string>()

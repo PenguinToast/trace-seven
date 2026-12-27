@@ -297,7 +297,6 @@ fn replacement_plan(g: &Game, action: &Action, played: &Value) -> Option<(Vec<St
 /// Before 4ad9ef2bd TS wrote the original server quote even when the Corp
 /// replaced ice. Only the offline auditor can reinterpret that exact quote,
 /// and only with a separate check of the original payment receipts.
-#[cfg(any(test, feature = "replay-audit"))]
 pub fn pre_removal_price(game: &ManualMatch, played: &Value) -> Option<i16> {
     if played["kind"] != "install"
         || played["actor"] != "corp"
@@ -441,7 +440,6 @@ fn breaks(game: &ManualMatch, played: &Value) -> Vec<ManualMatch> {
 /// made the current shortcut cheaper. An offline witness can use the
 /// still-legal manual actions. Never substitute the shortcut, and never
 /// synthesize a funding answer. The caller requires the original ledger.
-#[cfg(any(test, feature = "replay-audit"))]
 pub(super) fn printed_break(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
     use trace7_rules::run::Window;
     let g = game.trusted_game();
@@ -829,7 +827,6 @@ pub(super) fn payment(game: &ManualMatch, played: &Value) -> Option<ManualMatch>
 /// but a complete removal plan as "trash". Both require the same review.
 /// The follow-up identifies the question only. Never use its answer or
 /// removal targets to commit the install on this step.
-#[cfg(any(test, feature = "replay-audit"))]
 pub fn program_review_source(following: &Value) -> Option<&Value> {
     let review = matches!(
         (following["kind"].as_str(), following["purpose"].as_str()),
@@ -838,7 +835,6 @@ pub fn program_review_source(following: &Value) -> Option<&Value> {
     (review && following["actor"] == "runner").then(|| &following["source"])
 }
 
-#[cfg(any(test, feature = "replay-audit"))]
 fn playback_pending(
     played: &Value,
     following: &Value,
@@ -858,56 +854,6 @@ fn playback_pending(
         return Pending::Program;
     }
     Pending::Other
-}
-
-/// Offline diagnostics only. Compaction drops private pending instructions.
-/// Never use a playback description to authorize a live transition.
-#[cfg(feature = "replay-audit")]
-pub fn playback_candidates(
-    game: &ManualMatch,
-    played: &Value,
-    following: &Value,
-    position: &trace7_archive::Position,
-    prior_handle: impl Fn(&str) -> Option<String>,
-) -> Vec<ManualMatch> {
-    let pending = playback_pending(played, following, &prior_handle);
-    let apply = |start: &ManualMatch| playback(start, played, pending);
-    // The next command establishes whether a split was still open. Its
-    // answer and the next position's receipts must never cross this boundary.
-    super::funding::recorded_payments(
-        game,
-        played,
-        position,
-        pending == Pending::Payment,
-        prior_handle,
-        apply,
-    )
-    .unwrap_or_default()
-}
-
-#[cfg(feature = "replay-audit")]
-fn playback(game: &ManualMatch, played: &Value, pending: Pending) -> Vec<ManualMatch> {
-    match decode(
-        game,
-        played,
-        Review {
-            pending,
-            target: None,
-        },
-    ) {
-        Ok(Some(paths)) => return paths,
-        Err(_) => return Vec::new(),
-        Ok(None) => {}
-    }
-    let actor = game.game.side;
-    single::candidates(game, played)
-        .into_iter()
-        .filter_map(|index| {
-            let mut next = game.clone();
-            next.apply(actor, game.revision(), index).ok()?;
-            Some(next)
-        })
-        .collect()
 }
 
 #[cfg(test)]

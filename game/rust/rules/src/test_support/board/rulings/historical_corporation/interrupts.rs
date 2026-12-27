@@ -2,6 +2,10 @@ use super::*;
 
 #[test]
 fn ngo_cannot_cash_out_between_success_and_access() {
+    ruling!(
+        [696],
+        "NGO Front cannot cash out between a successful run and access"
+    );
     let mut b = setup(Runner);
     let target = live(&mut b, "ngo_front", "new");
     edit(&mut b, target).advancement = 1;
@@ -25,6 +29,10 @@ fn ngo_cannot_cash_out_between_success_and_access() {
 
 #[test]
 fn aginfusion_redirects_past_front_company_to_an_encounter_or_a_jack_out_window() {
+    ruling!(
+        [726, 727, 951],
+        "AgInfusion redirects past Front Company into an encounter or a jack-out window"
+    );
     for defended in [true, false] {
         let mut b = setup(Runner);
         let source = identity(&mut b, "aginfusion_new_miracles_for_a_new_world");
@@ -73,6 +81,10 @@ fn aginfusion_redirects_past_front_company_to_an_encounter_or_a_jack_out_window(
 
 #[test]
 fn a_derez_after_bypass_does_not_cancel_the_earned_architects_trigger() {
+    ruling!(
+        [933],
+        "Derez with Capybara leaves the Architects trigger pending on bypass"
+    );
     let mut b = setup(Runner);
     identity(&mut b, "haas_bioroid_architects_of_tomorrow");
     let host = live(&mut b, "fairchild_1_0", "hq");
@@ -102,6 +114,10 @@ fn a_derez_after_bypass_does_not_cancel_the_earned_architects_trigger() {
 
 #[test]
 fn casting_call_keeps_ordinary_agendas_inactive_and_leaves_with_its_host() {
+    ruling!(
+        [1100],
+        "Casting Call does not make ordinary agendas active and leaves with the agenda"
+    );
     for (name, active) in [("oaktown_renovation", true), ("oracle_thinktank", false)] {
         let mut b = setup(Corp);
         b.game.corp.hand.clear();
@@ -121,6 +137,10 @@ fn casting_call_keeps_ordinary_agendas_inactive_and_leaves_with_its_host() {
 
 #[test]
 fn restoring_face_reveals_the_facedown_executive_to_the_runner() {
+    ruling!(
+        [1125],
+        "Restoring Face reveals a facedown executive to the Runner"
+    );
     let mut b = setup(Corp);
     let target = install(&mut b, "chairman_hiro", "new");
     b.game.bad_pub = 2;
@@ -140,6 +160,10 @@ fn restoring_face_reveals_the_facedown_executive_to_the_runner() {
 
 #[test]
 fn power_shutdown_can_mill_an_empty_target_list() {
+    ruling!(
+        [1250],
+        "Power Shutdown can mill R&D even with nothing to trash"
+    );
     let mut b = setup(Corp);
     b.game.ran_last_turn = true;
     let size = b.game.corp.deck.len();
@@ -151,6 +175,10 @@ fn power_shutdown_can_mill_an_empty_target_list() {
 
 #[test]
 fn trashing_plaza_during_access_invalidates_the_hosted_access() {
+    ruling!(
+        [1260],
+        "Trashing Plaza on access trashes its guests before those accesses"
+    );
     let mut b = table();
     let plaza = live(&mut b, "worlds_plaza", "new");
     let pad = hand(&mut b, "pad_campaign");
@@ -177,6 +205,10 @@ fn trashing_plaza_during_access_invalidates_the_hosted_access() {
 
 #[test]
 fn oversight_creates_a_condition_without_installing_a_card() {
+    ruling!(
+        [1276],
+        "Oversight creates a condition without an install and leaves with the host"
+    );
     let mut b = setup(Corp);
     let target = install(&mut b, "ice_wall", "rd");
     identity(&mut b, "haas_bioroid_engineering_the_future");
@@ -195,6 +227,10 @@ fn oversight_creates_a_condition_without_installing_a_card() {
 
 #[test]
 fn secretary_selects_distinct_targets_before_trashing_any() {
+    ruling!(
+        [1394],
+        "Secretary selects distinct programs before trashing any"
+    );
     let mut b = setup(Runner);
     let secretary = install(&mut b, "aggressive_secretary", "new");
     edit(&mut b, secretary).advancement = 2;
@@ -215,6 +251,10 @@ fn secretary_selects_distinct_targets_before_trashing_any() {
 
 #[test]
 fn blanking_preserves_hosted_conditions_their_granted_actions_and_counters() {
+    ruling!(
+        [299],
+        "Blanking suppresses the chosen printed box, preserving hosting and granted actions"
+    );
     let mut b = setup(Corp);
     let kati = install(&mut b, "kati_jones", "");
     let fall = install(&mut b, "fall_guy", "");
@@ -246,6 +286,10 @@ fn blanking_preserves_hosted_conditions_their_granted_actions_and_counters() {
 
 #[test]
 fn councilman_and_malia_resolve_in_active_player_order() {
+    ruling!(
+        [299],
+        "Malia and Councilman resolve in active-player order and can invalidate each other"
+    );
     for active in [Runner, Corp] {
         let mut b = setup(active);
         let council = install(&mut b, "councilman", "");
@@ -264,6 +308,10 @@ fn councilman_and_malia_resolve_in_active_player_order() {
 
 #[test]
 fn sportsmetal_draws_leave_the_topmost_unvisited_access_next() {
+    ruling!(
+        [340],
+        "Sportsmetal draws during a breach. Access continues at the topmost unvisited card"
+    );
     for count in [0, 3] {
         let mut b = setup(Runner);
         identity(&mut b, "sportsmetal_go_big_or_go_home");
@@ -297,6 +345,10 @@ fn sportsmetal_draws_leave_the_topmost_unvisited_access_next() {
 
 #[test]
 fn sunset_reorders_the_same_public_facedown_ice_handles() {
+    ruling!(
+        [1281],
+        "Sunset keeps visible slot identities even for facedown ice"
+    );
     let mut b = setup(Corp);
     let wall = install(&mut b, "ice_wall", "hq");
     let archer = install(&mut b, "archer", "hq");
@@ -327,6 +379,10 @@ fn sunset_reorders_the_same_public_facedown_ice_handles() {
 
 #[test]
 fn a_draw_phase_score_enables_negotiation_as_the_first_action() {
+    ruling!(
+        [1390],
+        "A draw-phase score enables first-action Aggressive Negotiation"
+    );
     let mut b = table();
     let target = agenda(&mut b, "hostile_takeover", "new");
     let op = hand(&mut b, "aggressive_negotiation");
@@ -340,6 +396,7 @@ fn a_draw_phase_score_enables_negotiation_as_the_first_action() {
 
 #[test]
 fn ark_lockdown_can_name_an_absent_card_with_the_heap_empty() {
+    ruling!([94], "Ark Lockdown can name a card with an empty heap");
     let mut b = setup(Corp);
     let op = hand(&mut b, "ark_lockdown");
     assert!(playable(&b, op));
@@ -350,6 +407,10 @@ fn ark_lockdown_can_name_an_absent_card_with_the_heap_empty() {
 
 #[test]
 fn saraswati_locks_last_through_start_priority_until_the_mandatory_draw() {
+    ruling!(
+        [346],
+        "Saraswati prevents scoring or rez in the start window before the mandatory draw"
+    );
     let mut b = table();
     let source = identity(&mut b, "saraswati_mnemonics_endless_exploration");
     let agenda = hand(&mut b, "hostile_takeover");
@@ -391,6 +452,10 @@ fn saraswati_locks_last_through_start_priority_until_the_mandatory_draw() {
 
 #[test]
 fn skorpios_cannot_remove_strike_but_can_replace_the_clone_chip_cost() {
+    ruling!(
+        [358],
+        "Skorpios cannot remove Employee Strike but can replace a cost without disrupting Clone Chip"
+    );
     let mut b = setup(Runner);
     identity(&mut b, "skorpios_defense_systems_persuasive_power");
     let strike = play(&mut b, "employee_strike");
@@ -415,6 +480,10 @@ fn skorpios_cannot_remove_strike_but_can_replace_the_clone_chip_cost() {
 
 #[test]
 fn jeeves_counts_extra_clicks_when_grouping_basic_play_actions() {
+    ruling!(
+        [34, 133],
+        "Jeeves groups basic operation plays including their extra clicks"
+    );
     let mut b = roots::with_corp_card("jeeves_model_bioroids");
     live(&mut b, "jeeves_model_bioroids", "new");
     let first = hand(&mut b, "blue_level_clearance");
@@ -428,6 +497,10 @@ fn jeeves_counts_extra_clicks_when_grouping_basic_play_actions() {
 
 #[test]
 fn jeeves_counts_repeated_activations_per_physical_copy() {
+    ruling!(
+        [133],
+        "Jeeves counts a particular copy of a paid action independently"
+    );
     for repeat in [false, true] {
         let mut b = roots::with_corp_card("jeeves_model_bioroids");
         live(&mut b, "jeeves_model_bioroids", "new");
@@ -442,6 +515,10 @@ fn jeeves_counts_repeated_activations_per_physical_copy() {
 
 #[test]
 fn third_city_hall_search_can_spend_jeeves_click_to_play_consulting_visit() {
+    ruling!(
+        [55],
+        "The third City Hall search can pay Consulting Visit with the Jeeves click"
+    );
     let mut b = roots::with_corp_card("jeeves_model_bioroids");
     live(&mut b, "jeeves_model_bioroids", "new");
     let hall = live(&mut b, "mumbad_city_hall", "new");
@@ -463,6 +540,10 @@ fn third_city_hall_search_can_spend_jeeves_click_to_play_consulting_visit() {
 
 #[test]
 fn memstrips_reassignment_frees_only_one_ordinary_unit_for_a_two_unit_virus() {
+    ruling!(
+        [14],
+        "A two-MU Virus frees only one ordinary MU after reassignment to MemStrips"
+    );
     let mut b = setup(Corp);
     install(&mut b, "memstrips", "");
     let hive = install(&mut b, "hivemind", "");
@@ -493,6 +574,10 @@ fn memstrips_reassignment_frees_only_one_ordinary_unit_for_a_two_unit_virus() {
 
 #[test]
 fn temporary_link_loss_demands_a_memory_decision_before_councilman_can_derez() {
+    ruling!(
+        [299],
+        "A temporary loss of link forces a memory decision before Councilman can restore it"
+    );
     let mut b = setup(Corp);
     let link = install(&mut b, "maxwell_james", "");
     let council = install(&mut b, "councilman", "");

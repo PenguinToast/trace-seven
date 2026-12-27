@@ -24,6 +24,10 @@ pub(super) fn accept(b: &Board) -> Option<usize> {
 
 #[test]
 fn only_rezzed_copies_pay_their_draw_or_pool_bonus_when_trashed() {
+    ruling!(
+        [384, 385],
+        "Calvin and Nanoetching pay only from an active installed copy"
+    );
     for print in ["calvin_b4l3y", "nanoetching_matrix"] {
         for zone in ["hq", "down", "up"] {
             let mut b = setup(Corp);
@@ -60,6 +64,10 @@ fn only_rezzed_copies_pay_their_draw_or_pool_bonus_when_trashed() {
 
 #[test]
 fn vaporframe_can_replace_itself_by_click_but_cannot_target_its_origin_after_trash() {
+    ruling!(
+        [426],
+        "Vaporframe can overwrite itself by click but its trash trigger cannot replace itself"
+    );
     for click in [true, false] {
         let mut b = setup(Corp);
         b.game.corp.hand.clear();
@@ -87,6 +95,10 @@ fn vaporframe_can_replace_itself_by_click_but_cannot_target_its_origin_after_tra
 
 #[test]
 fn the_active_player_prevents_first_and_a_fully_prevented_hit_closes_prevention() {
+    ruling!(
+        [432],
+        "active player prevents first and an irrelevant net prevention does not trigger (fixture)"
+    );
     for active in [Corp, Runner] {
         let mut b = setup(active);
         let condenser = live(&mut b, "prana_condenser", "new");
@@ -116,6 +128,10 @@ fn the_active_player_prevents_first_and_a_fully_prevented_hit_closes_prevention(
 
 #[test]
 fn wall_to_wall_resolves_the_remaining_distinct_modes_after_returning_to_hq() {
+    ruling!(
+        [446],
+        "Wall to Wall chooses distinct modes sequentially and keeps resolving in HQ"
+    );
     let mut b = setup(Corp);
     let wall = live(&mut b, "wall_to_wall", "new");
     let (hand, credits) = (b.game.corp.hand.len(), b.game.corp.credits);
@@ -139,6 +155,10 @@ fn wall_to_wall_resolves_the_remaining_distinct_modes_after_returning_to_hq() {
 
 #[test]
 fn trieste_keeps_the_chosen_ice_through_subtype_loss_until_the_asset_derezzes() {
+    ruling!(
+        [672, 673, 674, 675],
+        "Trieste binds one ice through derez and subtype loss, blocking identity breaks (fixture)"
+    );
     let mut b = setup(Runner);
     let first = live(&mut b, "ansel_1_0", "rd");
     let other = live(&mut b, "ansel_1_0", "hq");
@@ -167,6 +187,10 @@ fn trieste_keeps_the_chosen_ice_through_subtype_loss_until_the_asset_derezzes() 
 
 #[test]
 fn each_bladderwort_checks_the_pool_after_its_own_gain() {
+    ruling!(
+        [686, 687],
+        "each Bladderwort checks the pool after its own gain"
+    );
     let mut b = setup(Corp);
     for _ in 0..2 {
         live(&mut b, "bladderwort", "new");
@@ -180,6 +204,10 @@ fn each_bladderwort_checks_the_pool_after_its_own_gain() {
 
 #[test]
 fn nightmare_archive_leaves_hq_before_sabotage_and_its_core_hit_is_preventable() {
+    ruling!(
+        [785, 786],
+        "Nightmare Archive leaves HQ before sabotage and its damage can be prevented (fixture)"
+    );
     for shield in [false, true] {
         let mut b = setup(Runner);
         identity(&mut b, "esa_afontov_eco_insurrectionist");
@@ -221,6 +249,10 @@ fn nightmare_archive_leaves_hq_before_sabotage_and_its_core_hit_is_preventable()
 
 #[test]
 fn keeling_stacks_with_core_damage_and_keeps_power_through_derez() {
+    ruling!(
+        [796, 797],
+        "Dr. Keeling stacks with core damage and retains counters across derez"
+    );
     let mut b = setup(Corp);
     let dr = live(&mut b, "dr_vientiane_keeling", "new");
     b.game.runner.core = 1;
@@ -234,6 +266,7 @@ fn keeling_stacks_with_core_damage_and_keeps_power_through_derez() {
 
 #[test]
 fn vera_can_resolve_before_or_after_azef_damage() {
+    ruling!([807], "Vera and Azef allow either scoring order");
     for first in [true, false] {
         let mut b = setup(Corp);
         let vera = live(&mut b, "vera_ivanovna_shuyskaya", "new");
@@ -256,6 +289,10 @@ fn vera_can_resolve_before_or_after_azef_damage() {
 
 #[test]
 fn borehole_counters_cannot_be_removed_from_the_corp_or_used_on_runs() {
+    ruling!(
+        [810, 811],
+        "Superdeep Borehole counters are neither spendable nor part of the run fund"
+    );
     let mut b = setup(Corp);
     let hole = live(&mut b, "superdeep_borehole", "new");
     b.game
@@ -270,6 +307,10 @@ fn borehole_counters_cannot_be_removed_from_the_corp_or_used_on_runs() {
 
 #[test]
 fn the_start_window_ignores_the_new_campaign_installed_by_ob() {
+    ruling!(
+        [718, 723],
+        "Ob rezzing another turn-start card during Excavator cannot join the pending window (fixture)"
+    );
     let mut b = setup(Corp);
     identity(&mut b, "ob_superheavy_logistics_extract_export_excel");
     live(&mut b, "svyatogor_excavator", "new");
@@ -290,6 +331,10 @@ fn the_start_window_ignores_the_new_campaign_installed_by_ob() {
 
 #[test]
 fn moving_subliminal_to_archives_during_turn_start_waits_for_the_next_turn() {
+    ruling!(
+        [1073],
+        "moving a card to Archives after the turn begins cannot enable a same-window return (fixture)"
+    );
     let mut b = roots::with_corp_card("subliminal_messaging");
     act(&mut b, Corp);
     b.game.turn = 2;
@@ -316,6 +361,10 @@ fn moving_subliminal_to_archives_during_turn_start_waits_for_the_next_turn() {
 
 #[test]
 fn wage_workers_counts_actions_before_rez_but_only_rewards_the_third_of_each() {
+    ruling!(
+        [878, 879, 880, 881],
+        "Wage Workers counts action completions before rez and only the third per action"
+    );
     let mut b = roots::with_corp_card("wage_workers");
     let wages = install(&mut b, "wage_workers", "new");
     super::super::identity::start(&mut b, Corp);
@@ -340,6 +389,10 @@ fn wage_workers_counts_actions_before_rez_but_only_rewards_the_third_of_each() {
 
 #[test]
 fn different_activated_copies_and_a_multi_click_purge_are_never_three_of_one_action() {
+    ruling!(
+        [882, 883, 884],
+        "three copies and a three-click purge never count as three identical actions"
+    );
     let mut b = roots::with_corp_card("wage_workers");
     live(&mut b, "wage_workers", "new");
     let copies: [_; 3] = std::array::from_fn(|_| live(&mut b, "nanoetching_matrix", "new"));
@@ -355,6 +408,10 @@ fn different_activated_copies_and_a_multi_click_purge_are_never_three_of_one_act
 
 #[test]
 fn playing_from_archives_and_playing_an_operation_are_different_click_actions() {
+    ruling!(
+        [1237, 1238],
+        "playing Petty Cash from Archives is distinct from playing an operation"
+    );
     let mut b = roots::with_corp_card("wage_workers");
     identity(&mut b, "mirrormorph_endless_iteration");
     live(&mut b, "wage_workers", "new");
@@ -369,6 +426,10 @@ fn playing_from_archives_and_playing_an_operation_are_different_click_actions() 
 
 #[test]
 fn rez_tags_leave_corp_priority_but_encounter_tags_open_a_new_runner_window() {
+    ruling!(
+        [888, 891],
+        "Ping leaves priority with Corp, Funhouse opens a new Runner-first window"
+    );
     for ice_print in ["ping", "funhouse"] {
         let mut b = setup(Runner);
         let gun = live(&mut b, "b_1001", "new");
@@ -406,6 +467,10 @@ fn rez_tags_leave_corp_priority_but_encounter_tags_open_a_new_runner_window() {
 
 #[test]
 fn harvester_and_prototype_resolve_without_a_credit_counter_or_resource_target() {
+    ruling!(
+        [895, 1057],
+        "abilities resolve with no credits on Harvester or no resources for Working Prototype"
+    );
     let mut b = setup(Corp);
     let harvester = live(&mut b, "cybersand_harvester", "new");
     let prototype = live(&mut b, "working_prototype", "new");
@@ -421,6 +486,10 @@ fn harvester_and_prototype_resolve_without_a_credit_counter_or_resource_target()
 
 #[test]
 fn reality_plus_drawing_the_current_or_earlier_cards_preserves_remaining_accesses() {
+    ruling!(
+        [915, 917, 919],
+        "Reality Plus draws away Behold or earlier cards during multi-access"
+    );
     for n in [0, 2] {
         let mut b = setup(Runner);
         identity(&mut b, "nbn_reality_plus");
@@ -452,6 +521,10 @@ fn reality_plus_drawing_the_current_or_earlier_cards_preserves_remaining_accesse
 
 #[test]
 fn front_company_restricts_declarations_without_stopping_an_existing_run_redirect() {
+    ruling!(
+        [949],
+        "Front Company stops initial declarations only (fixture)"
+    );
     let mut b = setup(Runner);
     let front = live(&mut b, "front_company", "new");
     let server = site(&b, front);
@@ -465,6 +538,10 @@ fn front_company_restricts_declarations_without_stopping_an_existing_run_redirec
 
 #[test]
 fn hearts_and_minds_only_offers_an_advanceable_target() {
+    ruling!(
+        [1046],
+        "Hearts and Minds targets only advanceable cards (fixture)"
+    );
     let mut b = setup(Corp);
     live(&mut b, "hearts_and_minds", "new");
     let ordinary = install(&mut b, "nico_campaign", "new");
@@ -479,6 +556,10 @@ fn hearts_and_minds_only_offers_an_advanceable_target() {
 
 #[test]
 fn charlotte_can_spend_the_counter_added_by_la_costa_in_the_same_window() {
+    ruling!(
+        [1072],
+        "Charlotte can spend a counter added by La Costa in the same window"
+    );
     let mut b = setup(Corp);
     let charlotte = live(&mut b, "charlotte_cacador", "new");
     let remote = site(&b, charlotte);
@@ -497,6 +578,10 @@ fn charlotte_can_spend_the_counter_added_by_la_costa_in_the_same_window() {
 
 #[test]
 fn humanoid_can_install_a_newly_drawn_card_and_still_play_a_first_action_operation() {
+    ruling!(
+        [1164, 1165],
+        "Humanoid Resources can install the Tranquility draw and play first-action Petty Cash"
+    );
     let mut b = setup(Corp);
     let hr = live(&mut b, "humanoid_resources", "new");
     let grid = live(&mut b, "tranquility_home_grid", "new");
@@ -527,6 +612,10 @@ fn humanoid_can_install_a_newly_drawn_card_and_still_play_a_first_action_operati
 
 #[test]
 fn phat_deals_base_damage_even_when_no_extra_power_is_spent() {
+    ruling!(
+        [1176, 1177],
+        "Phật cannot decline the base damage even if no power is removed"
+    );
     for power in [0, 1] {
         let mut b = setup(Runner);
         let phat = live(&mut b, "phat_gioan_baotixita", "new");
@@ -554,6 +643,10 @@ fn phat_deals_base_damage_even_when_no_extra_power_is_spent() {
 
 #[test]
 fn plutus_exposes_the_rez_cost_and_removes_the_transaction_directly() {
+    ruling!(
+        [1220, 1221, 1222],
+        "Plutus reveals its cost and plays a transaction directly into removal"
+    );
     let mut b = setup(Corp);
     b.game.corp.credits = 20;
     let plutus = install(&mut b, "plutus", "new");
@@ -576,6 +669,10 @@ fn plutus_exposes_the_rez_cost_and_removes_the_transaction_directly() {
 
 #[test]
 fn synchrocyclotron_allows_a_first_double_with_a_single_click_left() {
+    ruling!(
+        [1332],
+        "Synchrocyclotron allows the first double with one click left"
+    );
     let mut b = table();
     live(&mut b, "synchrocyclotron", "new");
     let op = hand(&mut b, "corporate_hospitality");
@@ -589,6 +686,7 @@ fn synchrocyclotron_allows_a_first_double_with_a_single_click_left() {
 
 #[test]
 fn a_tagged_runner_accessing_esca_in_archives_loses_a_credit_and_a_card() {
+    ruling!([1351], "Esca resolves from Archives");
     let mut b = setup(Runner);
     roots::archived(&mut b, "esca");
     b.game.runner.tags = 1;
@@ -600,6 +698,10 @@ fn a_tagged_runner_accessing_esca_in_archives_loses_a_credit_and_a_card() {
 
 #[test]
 fn only_an_active_luana_releases_bad_publicity_when_leaving_play() {
+    ruling!(
+        [1359, 1360, 1365, 1366, 1368, 1369],
+        "Luana releases bad publicity only when active, including uniqueness"
+    );
     for mode in ["return", "derezzed", "blank", "duplicate"] {
         let mut b = setup(Corp);
         identity(&mut b, "editorial_division_ad_nihilum");
@@ -651,6 +753,10 @@ fn only_an_active_luana_releases_bad_publicity_when_leaving_play() {
 
 #[test]
 fn rezzing_keeling_after_the_last_action_changes_the_forced_discard() {
+    ruling!(
+        [795],
+        "rezzing Dr. Keeling after the last action still changes the forced discard"
+    );
     let mut b = table();
     let dr = install(&mut b, "dr_vientiane_keeling", "new");
     b.game.corp.credits = 30;
@@ -671,6 +777,10 @@ fn rezzing_keeling_after_the_last_action_changes_the_forced_discard() {
 
 #[test]
 fn preventing_the_first_damage_does_not_allow_net_shield_to_prevent_the_next_hit() {
+    ruling!(
+        [432],
+        "preventing the first damage cannot move a first-damage interrupt to Prāna’s later damage (fixture)"
+    );
     let mut b = setup(Corp);
     let prana = live(&mut b, "prana_condenser", "new");
     install(&mut b, "net_shield", "");

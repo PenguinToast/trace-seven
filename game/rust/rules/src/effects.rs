@@ -527,14 +527,6 @@ impl Prompt {
     /// A mandatory target can skip review in Smart timing when the owner
     /// already knows it and need not consent to a loss or payment.
     pub(super) fn forced_target_for(g: &Game, source: Uid, effect: Effect) -> bool {
-        #[cfg(feature = "replay-audit")]
-        if matches!(
-            effect,
-            Effect::Corp(CorpEffect::Orders(Orders::RevealAgenda(_)))
-        ) && crate::replay_audit::chance::explicit_reveal(source)
-        {
-            return false;
-        }
         if effect == Effect::RunnerPile(cards::selection::RunnerPile::Trade) {
             return g.trade(source).is_some_and(|trade| !trade.optional);
         }
@@ -2851,12 +2843,6 @@ impl Game {
             Effect::HostRandomHq => {
                 if !self.corp.hand.is_empty() {
                     let index = self.random(self.corp.hand.len());
-                    #[cfg(feature = "replay-audit")]
-                    let index =
-                        crate::replay_audit::chance::hq_for(source, &self.corp.hand, |proof| {
-                            proof.host_hq
-                        })
-                        .unwrap_or(index);
                     let card = self.corp.hand.remove(index);
                     self.host_card(card, source, true)?;
                 }

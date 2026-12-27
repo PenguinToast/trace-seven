@@ -16,7 +16,7 @@ At turn start, select an ability’s text to resolve it next or **Use shown orde
 
 The engine remembers the actual sequence from the first ordering prompt, including manual picks, collected payouts and automatic resolutions. Each seat has separate histories for the Corp and Runner turns of this match. The save records semantic action identities. Replaying the active branch restores both the suggestion and an unfinished queue. Repeating never supplies a target, payment or yes/no answer. **Stop order** at a prompt keeps that question open, discards unsubmitted picks and returns the remaining abilities to the usual timing policy. Removing a queued source or changing which abilities can be used also drops the plan. For example, after La Costa Grid places the first advancement on Charlotte Caçador, you can decide where Charlotte belongs in the remaining order.
 
-Without a plan, Smart timing reevaluates the remaining abilities after each resolution. Known independent choices go straight to their targets. An unknown combination can still prompt. This preserves control where order could change what a player learns, pays or can do. **Stop at all windows** keeps manual ordering. See the [card authoring notes](engine/cards/README.md) for the guarantees behind each shortcut.
+Without a plan, Smart timing reevaluates the remaining abilities after each resolution. Known independent choices go straight to their targets. An unknown combination can still prompt. This preserves control where order could change what a player learns, pays or can do. **Stop at all windows** keeps manual ordering. See the [trigger scheduler](rust/rules/src/triggers/schedule.rs) for the guarantees behind each shortcut.
 
 Interchangeable copies in the Runner's rig, the Corp's score area or the same server root can resolve without an order prompt. If declining one would just repeat the question, a single decline covers the group. On the Corp side this covers Lightning Laboratory at run start, Salvo Testing on a score, Divested Trust after a steal and the four end-of-turn agendas that spend agenda counters. Sisyphus Protocol still records each use separately. Two Cyberdex Sandbox payouts still allow a Zwicky draw between them. Ice positions and different remotes remain distinct, even when both copies are rezzed.
 
@@ -42,14 +42,15 @@ Under [NSG Comprehensive Rules 9.9.4–5](https://rules.nullsignal.games/), prev
 
 ## Repeat the walkthroughs
 
-From this directory, build the game and use the [Chromium setup](CARD_AUDIT.md#reproduce-the-checks). These scripts need no account or database.
+From `game/` in an isolated checkout, follow the [Chromium setup](CHECKS.md#responsive-ui-checks). The first three scripts use the [native driver](rust/rules/driver.mjs), which builds the Rust server test binary offline. The guided lessons use the [test server](tests/server/testServer.ts) with a disposable PostgreSQL schema.
 
 ```sh
 npm run build
+cargo build --locked --release --manifest-path rust/Cargo.toml -p trace7-server --bin trace7-server
 node --experimental-strip-types tests/audit/orderSequences.mjs
 node --experimental-strip-types tests/audit/reactionSequences.mjs
 node --experimental-strip-types tests/audit/preventionSequences.mjs
-node --experimental-strip-types tests/audit/lessonSequences.mjs
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types tests/audit/lessonSequences.mjs
 ```
 
 The last script follows highlighted board controls through all nine guided lessons. It stops when each objective is met or independent play starts. Set `SHOTS` to an output directory to review the initial three lessons step by step.

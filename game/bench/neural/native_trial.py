@@ -10,7 +10,7 @@ import time
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from collect import positive, sim_command
+from collect import positive, require_script, runtime_command
 from model import load, schema
 from native import SCRIPT, schedules
 from panel import digest
@@ -256,7 +256,7 @@ def run(args):
     base = schema(2, args.runtime)
     if args.adapt:
         load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
-    command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
+    command = [*runtime_command(args.runtime), SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
     raw, rounds = registration_rounds(subprocess.check_output(command), args, base['cardIds'])
     root.mkdir(parents=True, exist_ok=False)
@@ -469,4 +469,6 @@ def arguments(argv=None):
 
 
 if __name__ == '__main__':
-    run(arguments())
+    args = arguments()
+    require_script(SCRIPT.with_name('audit.ts'))
+    run(args)

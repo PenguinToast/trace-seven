@@ -1,21 +1,18 @@
-// Walk each guided lesson against the independent TypeScript rules and
-// lesson selectors. Only test fixtures import JavaScript. Run from game/
+// Compare the learner's signed offers with the independent course selectors.
+// Count events again on the issued replay. Run from game/
 // ./postgres run node --experimental-strip-types rust/checkLessons.mjs --debug
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { campaign } from './campaign.mjs'
-import { advanceTotals, finishTotals } from '../engine/matchStats.ts'
-import { playedMove } from '../engine/playbackMove.ts'
+import { restorePlayback } from '../engine/playback.ts'
+import { matchStats } from '../ui/table/matchStats.ts'
 import { library } from '../lists.ts'
 import { rival } from '../protocol.ts'
-import { lessonStep } from '../server/model.ts'
-import { deal } from '../server/recording.ts'
 import { course } from '../story/course.ts'
 import { getChapter } from '../story/index.ts'
-import { lessons } from '../story/lessons.ts'
-import { lessonMatch } from '../tests/audit/lessonMatch.mjs'
+import { walkLesson } from '../tests/audit/lessonMatch.mjs'
 import { localServer, testDB } from '../tests/server/testServer.ts'
 import { soloSession } from './soloSession.mjs'
 
@@ -26,77 +23,23 @@ if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== local)
   throw Error('Run ./postgres run with DATABASE_URL and TEST_DATABASE_URL unset on this checkout.')
 process.env.TRACE7_SERVER = resolve(process.env.CARGO_TARGET_DIR || resolve(game, 'rust/target'), process.argv[2] === '--debug' ? 'debug' : 'release', 'trace7-server')
 
-// Capabilities and physical piece handles are independently allocated.
-function instruction(cue, view) {
-  if (!cue) return
-  const describe = key => {
-    const { kind, id, server, mode, answer } = view.actions.find(a => a.key === key)
-    return { kind, id, server, mode, answer }
-  }
-  return JSON.parse(JSON.stringify({ ...cue, key: describe(cue.key), alternatives: cue.alternatives?.map(describe) }))
-}
-function plan(keep, view) {
-  if (!keep) return {}
-  const hand = view[view.side].hand
-  return { discards: keep.map(id => hand.find(c => c.id === id).uid) }
-}
-
-test('native scripted lessons match the TypeScript course', { timeout: 90000 }, async t => {
+test('native scripted lessons follow the course and publish accurate scorecards', { timeout: 90000 }, async t => {
   const db = await testDB(t)
   const server = await localServer(t, { PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
   for (const exercise of course) await t.test(exercise.key, async () => {
-    const { key, side } = exercise
-    const lesson = lessons[key]
-    const table = lessonMatch(exercise)
-    const original = deal(table)
-    let stats = advanceTotals(undefined, original.project(side), { kind: 'opening' })
-    const p = await server.peer(key.toLowerCase())
+    const p = await server.peer(exercise.key.toLowerCase())
     try {
-      const match = await p.send('solo', { runId: 'lessons', lesson: key, side, level: 0, opponentSteps: true })
-      const { watch, stamp } = soloSession(match)
-      let s = await watch(p)
-      assert.equal(s.brief.lesson, key)
-      for (const [pos, cue] of lesson.steps.entries()) {
-        table.lessonPos = pos
-        const acting = original.actingSeat
-        const v = original.project(acting)
-        const action = cue.pick(v)
-        assert.ok(action, key + ' reference step ' + pos)
-        if (s.step === pos) {
-          assert.equal(s.view.decision, acting)
-          assert.equal(s.independent, false)
-          const other = rival(side)
-          if (lesson.openHands) {
-            assert.equal(s.openHands, true)
-            assert.deepEqual(s.view[other].hand.map(c => c.id), original.project(other)[other].hand.map(c => c.id))
-            assert.deepEqual(s.lessonBoard, lesson.steps.slice(0, pos + 1).flatMap(step => step.reveal ?? []))
-          } else {
-            // Access and other card effects can reveal a card in HQ.
-            const known = view => view[other].hand.map(c => c.id).filter(Boolean).sort()
-            assert.deepEqual(known(s.view), known(original.project(side)), key + ' known cards at ' + pos)
-          }
-          if (acting === side) {
-            assert.deepEqual(instruction(s.instruction, s.view), instruction(lessonStep(table, v), v))
-            const { key, keep } = s.instruction
-            await p.send('move', { ...stamp(s), key: keep ? 'discard/' + key : key, ...plan(keep, s.view) })
-          } else await p.send('opponentNext', stamp(s))
-          s = await watch(p)
-        } else assert.ok(s.step > pos && (cue.prelude || acting !== side))
-        const choice = plan(cue.keep, v)
-        const move = playedMove(v, action.key, choice)
-        original.apply(acting, action.key, choice)
-        stats = advanceTotals(stats, original.project(side), move)
-      }
-      assert.equal(s.brief.winner, original.winner)
-      if (s.brief.winner) {
-        // The finish transaction publishes the scorecard for this branch.
-        const expected = finishTotals(stats)
-        assert.equal(s.brief.totalsPending, undefined)
-        assert.deepEqual(s.brief.totals, expected)
-        const result = await p.send('matchTotals', { match, branch: s.brief.branch })
-        assert.deepEqual(result, expected)
-      }
-      assert.ok(!s.openHands && !s.instruction)
+      const { brief } = await walkLesson(p, exercise)
+      if (!brief.winner) return
+      const match = brief.id
+      const replay = await p.send('replay', { match, perspective: exercise.side, formatVersion: 3, stats: true })
+      const tape = restorePlayback(replay)
+      assert.equal(tape.views.at(-1).winner, exercise.side)
+      const { agendas, ...expected } = matchStats(tape)
+      assert.equal(brief.totalsPending, undefined)
+      assert.deepEqual(brief.totals, expected)
+      const result = await p.send('matchTotals', { match, branch: brief.branch })
+      assert.deepEqual(result, expected)
     } finally { p.ws.close() }
   })
 })

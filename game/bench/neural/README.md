@@ -1,5 +1,44 @@
 # Training and evaluating a neural pilot
 
+## Current checks
+
+The playable opponent and offline search tests run on the native engine.
+From `game/rust` run `cargo test --locked --offline -p trace7-ai -p trace7-sampling --lib`.
+See [paired policies](../../rust/AI.md#comparing-native-policies) and
+[native sampling](../../rust/sampling/README.md). The public registration,
+exchange and tensor helpers here operate independently. From `game/`
+run `node --experimental-strip-types bench/neural/schema.ts 2` to inspect
+the v2 checkpoint schema. Version 1 uses the same command with `1`.
+
+The history, scorecard and dispatch checks use synthetic observations, public
+lists and temporary fixtures. With Python 3.11+, NumPy and Node available, run
+`python -B -m unittest discover -s bench/neural -p test_history_split.py`
+and repeat with `test_scorecard.py` or `test_ready.py`. The Python arena
+tests use scripted batches to exercise seat memory, replay and rewards.
+They require PyTorch, as do the compact policy checks in `test_wire.py`.
+The wire framing tests still exercise the standalone TypeScript encoder.
+
+Recorded summaries (`history_split.py summary`), coverage validation
+(`native_coverage.py --validate`) and replay of saved native lanes
+(`native_replay.py` without `--cloud`, using a matching executable)
+can run independently of the historical referee.
+
+## Archived simulator instructions
+
+All remaining instructions describe historical environments. To reproduce
+a run, use its entire original source revision or its verified bundle. The
+archived comparison baseline `fc21b43f7` includes the old TypeScript referee,
+worker process tests and audit scripts. Restore the matching Node or Bun
+runtime, locked dependencies, Python environment, cards, deck manifests,
+encoder fingerprints, starting checkpoints and original inputs. Keep private
+inputs and training outputs outside Git.
+
+Old training, audit and probe commands depend on `bench/neural/sim.ts`,
+`bench/rust/policy.ts`, `bench/rust/audit.ts` or `bench/neural/input_probe.ts`.
+Launchers that need these files check for them before starting work. Today's
+native opponent and sampling tools use different interfaces and cannot
+serve as the referee for those runs.
+
 Run these commands from `game/`. This is an offline experiment. It uses the real Match engine and both registered decklists. It needs no database, saves, server, network service or recordings of people. The browser and production bots do not load PyTorch or these weights.
 
 See the [paired training experiments](study.md), [independent belief model and search comparison](search.md), and [native simulator work](../rust/README.md). Full-pool training and strength measurements use the TypeScript referee. The [native PPO parity experiment](../rust/README.md#manual-policy-and-ppo-parity) uses a separate input schema and a restricted set of registered lists. The [audited simulator](../rust/README.md#audited-mixed-deck-rollouts) supports mixed lists by replaying every game through TypeScript before a PPO update.

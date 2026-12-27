@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from collect import sim_command
+from collect import require_script, runtime_command
 from model import batch_rows, load, schema
 
 
@@ -63,7 +63,7 @@ def restore(full, reduced, group):
 
 
 def paired_rows(args):
-    command = [*sim_command(args.runtime)[:-1], Path(__file__).with_suffix('.ts'),
+    command = [*runtime_command(args.runtime), Path(__file__).with_suffix('.ts'),
                args.trace / '0000.json', args.trace / '0000.choices.json', str(args.games)]
     if getattr(args, 'forced_passes', False):
         command.append('--forced-passes')
@@ -185,6 +185,7 @@ def hidden_states(net, rows):
 
 @torch.inference_mode()
 def run(args):
+    require_script(Path(__file__).with_suffix('.ts'))
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     net, _ = load(args.checkpoint, schema(2, args.runtime), 'cpu')

@@ -5,6 +5,7 @@ use trace7_cards::selection::ProgramArea;
 
 #[test]
 fn amanuensis_ignores_a_corp_tag_spend_for_b_1001() {
+    ruling!([987], "Amanuensis ignores Corp tag removal by B-1001");
     let mut g = table();
     let p = rig(&mut g, "amanuensis");
     let bot = rez(&mut g, "b_1001", "new");
@@ -18,6 +19,10 @@ fn amanuensis_ignores_a_corp_tag_spend_for_b_1001() {
 
 #[test]
 fn wizards_chest_shuffles_even_a_short_search_and_installs_x_for_zero() {
+    ruling!(
+        [988, 989, 990],
+        "Wizard’s Chest shuffles unchosen cards even on a short search; a free X install pays zero (fixture)"
+    );
     for accept in [true, false] {
         let mut g = table();
         let p = rig(&mut g, "the_wizards_chest");
@@ -67,6 +72,10 @@ fn wizards_chest_shuffles_even_a_short_search_and_installs_x_for_zero() {
 
 #[test]
 fn heliamphora_handles_a_short_purge_and_hosts_unseen_archives_cards_without_access() {
+    ruling!(
+        [991, 992],
+        "Heliamphora purges short HQ and cannot inspect an Archives card added mid-breach"
+    );
     for n in 0..=1 {
         let mut g = table();
         let p = rig(&mut g, "heliamphora");
@@ -97,6 +106,10 @@ fn heliamphora_handles_a_short_purge_and_hosts_unseen_archives_cards_without_acc
 
 #[test]
 fn jeitinho_uses_an_ordinary_paid_install_from_the_heap_after_bypass() {
+    ruling!(
+        [999],
+        "Jeitinho’s bypass installation from the heap costs a click and credits"
+    );
     let mut g = table();
     let p = discard(&mut g, "jeitinho");
     g.corp.points = 4;
@@ -124,6 +137,10 @@ fn host_access(m: &[Action], source: Uid) -> Option<Action> {
 
 #[test]
 fn cupellation_hosts_after_ambushes_and_from_archives_without_stealing_or_trashing() {
+    ruling!(
+        [1000, 1001, 1002, 1003, 1004],
+        "Cupellation works after ambushes and from Archives without trashing, stealing, or replacing its host (fixture)"
+    );
     for remote in [true, false] {
         let mut g = table();
         let tool = rig(&mut g, "cupellation");
@@ -168,6 +185,10 @@ fn cupellation_hosts_after_ambushes_and_from_archives_without_stealing_or_trashi
 
 #[test]
 fn hosting_flagship_removes_its_limit_for_the_remaining_rd_accesses() {
+    ruling!(
+        [1005, 1375],
+        "Hosting Flagship lifts its persistent limit before further R&D accesses"
+    );
     let mut g = table();
     let flag = rez(&mut g, "flagship", "rd");
     let tool = rig(&mut g, "cupellation");
@@ -186,6 +207,10 @@ fn hosting_flagship_removes_its_limit_for_the_remaining_rd_accesses() {
 
 #[test]
 fn spending_cupellation_for_two_more_accesses_discards_its_inactive_campaign() {
+    ruling!(
+        [1006],
+        "A hosted campaign is inactive when Cupellation trashes itself for two more accesses (fixture)"
+    );
     let mut g = table();
     let tool = rig(&mut g, "cupellation");
     let q = rez(&mut g, "nico_campaign", "new");
@@ -212,6 +237,10 @@ fn spending_cupellation_for_two_more_accesses_discards_its_inactive_campaign() {
 
 #[test]
 fn physarum_bypass_triggers_damage_and_installing_during_the_paid_window_is_too_late() {
+    ruling!(
+        [1007, 1008],
+        "Physarum bypasses trigger damage and late installs miss the encounter (fixture)"
+    );
     let mut g = table();
     let ice = rez(&mut g, "anansi", "hq");
     grip(&mut g, 4);
@@ -245,6 +274,10 @@ fn physarum_bypass_triggers_damage_and_installing_during_the_paid_window_is_too_
 
 #[test]
 fn malandragem_uses_effective_strength_before_encounter_abilities() {
+    ruling!(
+        [1009],
+        "Malandragem sees a static reduction at encounter start (fixture)"
+    );
     let mut g = table();
     let ice = rez(&mut g, "palisade", "hq");
     let p = rig(&mut g, "malandragem");
@@ -260,6 +293,10 @@ fn malandragem_uses_effective_strength_before_encounter_abilities() {
 
 #[test]
 fn cataloguer_trashed_for_world_tree_cannot_replace_the_breach() {
+    ruling!(
+        [1021],
+        "Cataloguer trashed through World Tree cannot replace the subsequent breach"
+    );
     let mut g = table();
     let old = rig(&mut g, "cataloguer");
     rig(&mut g, "world_tree");
@@ -276,6 +313,10 @@ fn cataloguer_trashed_for_world_tree_cannot_replace_the_breach() {
 
 #[test]
 fn lobisomem_pays_a_single_counter_to_break_three_barrier_rows() {
+    ruling!(
+        [1022],
+        "Lobisomem uses one counter to break several barrier subroutines"
+    );
     let mut g = table();
     let ice = rez(&mut g, "pharos", "hq");
     let p = rig(&mut g, "lobisomem");
@@ -299,6 +340,10 @@ fn lobisomem_pays_a_single_counter_to_break_three_barrier_rows() {
 
 #[test]
 fn muse_reinstalls_the_program_trashed_for_memory_and_reserves_its_own_slot() {
+    ruling!(
+        [1023, 1024, 1025],
+        "Muse reuses a program trashed for memory, reserves its own slot and counts hosted memory"
+    );
     let mut g = table();
     let old = rig(&mut g, "unity");
     for _ in 0..3 {
@@ -319,6 +364,10 @@ fn muse_reinstalls_the_program_trashed_for_memory_and_reserves_its_own_slot() {
 
 #[test]
 fn muse_can_use_environmental_testing_income_but_cannot_choose_an_unhostable_trojan() {
+    ruling!(
+        [1026, 1027],
+        "Muse cannot search an uninstallable trojan but can spend Environmental Testing income"
+    );
     let mut g = table();
     let resource = rig(&mut g, "environmental_testing");
     g.piece_mut(resource).unwrap().power = 3;
@@ -340,6 +389,10 @@ fn muse_can_use_environmental_testing_income_but_cannot_choose_an_unhostable_tro
 
 #[test]
 fn steelskin_redraw_resolves_before_piranhas_checks_the_remaining_grip() {
+    ruling!(
+        [1035],
+        "Steelskin redraw from Piranhas damage precedes the grip comparison"
+    );
     let mut g = table();
     rez(&mut g, "piranhas", "hq");
     add(&mut g, "steelskin_scarring");
@@ -351,6 +404,10 @@ fn steelskin_redraw_resolves_before_piranhas_checks_the_remaining_grip() {
 
 #[test]
 fn descent_stays_in_archives_and_hammer_shares_its_non_killer_limit() {
+    ruling!(
+        [1047, 1048],
+        "Descent stays in Archives and Hammer’s non-killer limit is shared"
+    );
     let mut g = table();
     let old = discard(&mut g, "descent");
     let ice = rez(&mut g, "hammer", "hq");
@@ -377,6 +434,10 @@ fn descent_stays_in_archives_and_hammer_shares_its_non_killer_limit() {
 
 #[test]
 fn lycian_keeps_chosen_subtypes_under_hush_but_drops_them_before_departed_rows_resolve() {
+    ruling!(
+        [1058, 1059, 1060, 1061],
+        "Lycian retains chosen subtypes under Hush but loses them before a trashed ice resolves"
+    );
     use crate::corp_extra::orders::Choice as Order;
     let mut g = table();
     let ice = put(&mut g, "lycian_multi_munition", "hq");
@@ -403,6 +464,10 @@ fn lycian_keeps_chosen_subtypes_under_hush_but_drops_them_before_departed_rows_r
 
 #[test]
 fn sorocaban_forces_one_corp_trash_and_allows_thunderbolts_runner_trash_separately() {
+    ruling!(
+        [1062, 1063],
+        "Sorocaban Blade forces one Corp trash and allows a separate Runner trash from Thunderbolt"
+    );
     let mut g = table();
     g.corp.identity.id = id("thunderbolt_armaments_peace_through_power").unwrap();
     let ice = put(&mut g, "sorocaban_blade", "hq");
@@ -438,6 +503,10 @@ fn sorocaban_forces_one_corp_trash_and_allows_thunderbolts_runner_trash_separate
 
 #[test]
 fn cloud_eater_makes_the_nested_choice_before_selecting_a_target_on_a_forced_encounter() {
+    ruling!(
+        [1075, 1076],
+        "Cloud Eater applies after a forced encounter, with the nested choice before the Corp selects a target"
+    );
     let mut g = table();
     let ice = rez(&mut g, "cloud_eater", "hq");
     let p = rig(&mut g, "mayfly");
@@ -462,6 +531,10 @@ fn cloud_eater_makes_the_nested_choice_before_selecting_a_target_on_a_forced_enc
 
 #[test]
 fn front_company_checks_protection_when_it_resolves_after_tributary_moves() {
+    ruling!(
+        [1077],
+        "Front Company checks protection after Tributary moves to Archives"
+    );
     let mut checks = 0;
     for first in [true, false] {
         let mut g = table();
@@ -489,6 +562,10 @@ fn front_company_checks_protection_when_it_resolves_after_tributary_moves() {
 
 #[test]
 fn detente_requires_its_own_hosted_cards_and_accesses_hq_once_without_a_breach() {
+    ruling!(
+        [1143, 1144],
+        "Détente requires its own hosted cards and grants a single direct access without a breach"
+    );
     let mut g = table();
     let hw = rig(&mut g, "detente");
     rig(&mut g, "docklands_pass");
@@ -528,6 +605,10 @@ fn detente_requires_its_own_hosted_cards_and_accesses_hq_once_without_a_breach()
 
 #[test]
 fn scatter_field_sees_unrezzed_ice_and_stops_firing_after_replacing_itself() {
+    ruling!(
+        [1166, 1167, 1168],
+        "Scatter Field loses its bonus even to unrezzed ice and stops firing after a self-replacement"
+    );
     let mut g = table();
     let ice = rez(&mut g, "scatter_field", "hq");
     let other = put(&mut g, "m_i_c", "hq");
@@ -561,6 +642,10 @@ fn scatter_field_sees_unrezzed_ice_and_stops_firing_after_replacing_itself() {
 
 #[test]
 fn mycoweb_can_copy_its_own_sentry_row_three_times_then_choose_a_different_one() {
+    ruling!(
+        [1178],
+        "Mycoweb can repeatedly target its own sentry subroutine before choosing a different one"
+    );
     let mut g = table();
     let ice = rez(&mut g, "mycoweb", "hq");
     rig(&mut g, "chromatophores");
@@ -607,6 +692,10 @@ fn a_recorded_damage_decision_keeps_only_legal_answers_on_the_exact_ice() {
 
 #[test]
 fn semak_samun_nested_damage_cost_is_unpreventable_and_not_dealt_by_the_corp() {
+    ruling!(
+        [1180, 1253, 1254],
+        "Semak-samun’s nested damage cost cannot be prevented or attributed to the Corp"
+    );
     let mut g = table();
     rez(&mut g, "semak_samun", "hq");
     let shield = rig(&mut g, "airbladex_jsrf_ed");

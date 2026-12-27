@@ -3,6 +3,10 @@ use super::*;
 // Liberation:22
 #[test]
 fn attacking_hq_with_beatriz_and_wake_satisfies_amelia_but_not_conduit() {
+    ruling!(
+        [844, 845, 1011],
+        "Beatriz and WAKE access R&D three times on HQ for Amelia but not Conduit"
+    );
     let mut b = fixture(Runner);
     let run = put(&mut b, "beatriz_friere_gonzalez");
     let conduit = put(&mut b, "conduit");
@@ -24,6 +28,10 @@ fn attacking_hq_with_beatriz_and_wake_satisfies_amelia_but_not_conduit() {
 // Liberation:37
 #[test]
 fn a_blanked_trojan_but_not_a_virus_is_returnable_by_urban_art() {
+    ruling!(
+        [846, 847],
+        "Urban Art accepts a blanked non-virus trojan on ice (Magnet fixture)"
+    );
     let mut b = fixture(Runner);
     let ice = live(&mut b, "palisade", "hq");
     let art = put(&mut b, "urban_art_vernissage");
@@ -45,6 +53,10 @@ fn a_blanked_trojan_but_not_a_virus_is_returnable_by_urban_art() {
 // Liberation:54
 #[test]
 fn strike_fund_pays_for_a_trash_before_a_discounted_install_and_not_for_a_discard() {
+    ruling!(
+        [849, 851, 852],
+        "Strike Fund pays between trash and next instruction, never for a discard (Labor Rights and Patchwork fixtures)"
+    );
     let mut b = fixture(Runner);
     let fund = discard(&mut b, "strike_fund");
     let program = hand(&mut b, "cleaver");
@@ -80,6 +92,10 @@ fn strike_fund_pays_for_a_trash_before_a_discounted_install_and_not_for_a_discar
 // Liberation:73
 #[test]
 fn archives_is_the_attacked_server_for_extra_rd_accesses_and_the_campus() {
+    ruling!(
+        [867, 869, 1342],
+        "Archives attack grants Eru and Mercury accesses in R&D and activates the Archives campus (Divide and Conquer fixture)"
+    );
     for direct in [true, false] {
         let mut b = fixture(Runner);
         let source = put(&mut b, "eru_ayase_pessoa");
@@ -112,6 +128,10 @@ fn archives_is_the_attacked_server_for_extra_rd_accesses_and_the_campus() {
 // Liberation:98
 #[test]
 fn hannah_gives_no_tag_for_a_vanished_remote_and_can_cash_out_untagged() {
+    ruling!(
+        [871, 873],
+        "Hannah takes no tag when the remote vanishes and can cash out untagged"
+    );
     let mut b = fixture(Runner);
     let hannah = put(&mut b, "hannah_wheels_pilintra");
     let nico = live(&mut b, "nico_campaign", "new");
@@ -133,6 +153,10 @@ fn hannah_gives_no_tag_for_a_vanished_remote_and_can_cash_out_untagged() {
 // Liberation:116
 #[test]
 fn shelter_mills_the_last_card_with_no_draw_left() {
+    ruling!(
+        [874],
+        "Shelter can mill the last stack card even when the later draw will be empty"
+    );
     let mut b = fixture(Corp);
     put(&mut b, "lago_paranoa_shelter");
     let fund = top(&mut b, "strike_fund");
@@ -151,6 +175,7 @@ fn rez(b: &mut Board, target: Uid) {
 // Liberation:124
 #[test]
 fn ozetti_cannot_discount_its_own_rez_at_threat_four() {
+    ruling!([887], "Ozetti cannot discount its own rez at threat four");
     let mut b = fixture(Corp);
     b.game.runner.points = 4;
     let target = install(&mut b, "vovo_ozetti", "hq");
@@ -161,6 +186,10 @@ fn ozetti_cannot_discount_its_own_rez_at_threat_four() {
 // Liberation:132
 #[test]
 fn armed_asset_counts_distinct_faceup_types_and_digital_life_excludes_itself() {
+    ruling!(
+        [898, 929],
+        "Armed Asset counts five distinct faceup types and Digital Life excludes itself"
+    );
     let mut b = fixture(Corp);
     for print in [
         "offworld_office",
@@ -183,6 +212,10 @@ fn armed_asset_counts_distinct_faceup_types_and_digital_life_excludes_itself() {
 // Liberation:149
 #[test]
 fn pivot_permits_an_operation_not_expend_and_its_granted_play_is_not_an_action() {
+    ruling!(
+        [899, 900],
+        "Pivot can play an operation but is a single action and offers no expend ability"
+    );
     let mut b = fixture(Corp);
     live(&mut b, "wage_workers", "new");
     scored(&mut b, "send_a_message", Runner);
@@ -228,6 +261,10 @@ fn pivot_permits_an_operation_not_expend_and_its_granted_play_is_not_an_action()
 // Liberation:169
 #[test]
 fn angelique_can_expend_from_hq_or_rez_at_approach_server_and_damage_on_access() {
+    ruling!(
+        [901, 902],
+        "Angelique expends from HQ or rezzes in the last approach window before damaging on access"
+    );
     let mut b = fixture(Corp);
     let expend = hand(&mut b, "angelique_garza_correa");
     scored(&mut b, "send_a_message", Runner);
@@ -253,6 +290,10 @@ fn angelique_can_expend_from_hq_or_rez_at_approach_server_and_damage_on_access()
 // Liberation:183
 #[test]
 fn tucana_splits_a_discount_and_checks_forfeiture_and_affordability_after_install() {
+    ruling!(
+        [903, 904, 905, 906, 1246],
+        "Tucana splits the discount, resolves install before mandatory rez, forfeits if needed and reveals unaffordable ice (419 fixture)"
+    );
     for (print, budget, expected) in [
         ("colossus", 4, true),
         ("colossus", 1, false),
@@ -310,6 +351,10 @@ fn tucana_splits_a_discount_and_checks_forfeiture_and_affordability_after_instal
 // Liberation:212
 #[test]
 fn reality_plus_can_fund_the_second_tag_instruction_before_oppo_ends_the_turn() {
+    ruling!(
+        [924, 926, 927, 928],
+        "Oppo resolves two distinct tag instructions, can fund the second from Reality Plus and stays terminal (No One Home fixture)"
+    );
     let mut b = fixture(Corp);
     identity(&mut b, "nbn_reality_plus");
     b.game.stolen_last_turn = true;
@@ -336,6 +381,10 @@ fn reality_plus_can_fund_the_second_tag_instruction_before_oppo_ends_the_turn() 
 // Liberation:231
 #[test]
 fn mindscaping_can_choose_zero_damage_and_checks_the_three_tag_cap() {
+    ruling!(
+        [957, 958],
+        "Mindscaping damage is fixed at tags capped at three and may be chosen at zero"
+    );
     for n in [0, 1, 5] {
         let mut b = fixture(Corp);
         b.game.runner.tags = n;
@@ -350,6 +399,10 @@ fn mindscaping_can_choose_zero_damage_and_checks_the_three_tag_cap() {
 // Liberation:240
 #[test]
 fn a_runner_unable_to_spend_gets_one_zero_bid_option_and_a_psi_result() {
+    ruling!(
+        [959],
+        "Adrian psi limits an opponent unable to spend credits to zero (RSVP fixture)"
+    );
     let mut b = fixture(Runner);
     live(&mut b, "adrian_seis", "hq");
     complete(&mut b, &[]);
@@ -378,6 +431,10 @@ fn a_runner_unable_to_spend_gets_one_zero_bid_option_and_a_psi_result() {
 // Liberation:260
 #[test]
 fn daniela_trash_requires_two_random_cards_in_sampled_order() {
+    ruling!(
+        [960, 1247],
+        "Charm Offensive must pay Daniela with two randomly selected grip cards in sampled order"
+    );
     let mut b = fixture(Runner);
     let daniela = live(&mut b, "daniela_jorge_inacio", "hq");
     archived(&mut b, "daniela_jorge_inacio");
@@ -419,6 +476,10 @@ fn daniela_trash_requires_two_random_cards_in_sampled_order() {
 // Liberation:279
 #[test]
 fn eye_for_an_eye_trashes_multiple_operations_without_printed_costs() {
+    ruling!(
+        [982, 983],
+        "Eye for an Eye trashes multiple accessed operations without a printed trash cost"
+    );
     let mut b = fixture(Runner);
     grip(&mut b, "sure_gamble", 2);
     grip(&mut b, "hedge_fund", 2);

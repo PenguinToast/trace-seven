@@ -842,14 +842,6 @@ impl Goal {
 }
 
 impl Intent {
-    pub(super) fn from_checkpoint(turn: u32, source: String, want: Want) -> Self {
-        Self {
-            turn,
-            goal: Some(Goal { source, want }),
-            ..Self::default()
-        }
-    }
-
     #[cfg(test)]
     pub(crate) fn has_tutor_goal(&self) -> bool {
         self.goal

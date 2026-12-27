@@ -28,7 +28,7 @@ EXTENDED = ["eternalSparring", "rebootPreconstructed", "originalDecks"]
 VARIANTS = {"old": [False, False], "corp": [True, False], "runner": [False, True]}
 
 
-def build(baseline, tmp, jobs, typescript=False):
+def build(baseline, tmp, jobs):
     # Neither checkout needs to declare a dependency on the other. Keep the
     # generated manifest, prior policy and updated scratch lockfile outside both.
     project = tmp / "rust" / "paired"
@@ -39,12 +39,6 @@ def build(baseline, tmp, jobs, typescript=False):
     shutil.copyfile(ROOT / "Cargo.lock", project / "Cargo.lock")
     for driver in Path(__file__).parent.glob("*.rs"):
         shutil.copyfile(driver, project / driver.name)
-    features = []
-    if typescript:
-        (project / "native").mkdir()
-        (project / "native" / "matches").symlink_to(ROOT / "server" / "src" / "native" / "matches",
-                                                      target_is_directory=True)
-        features = ["--features", "typescript"]
     (project / "Cargo.toml").write_text(f"""
 [package]
 name = "trace7-comparison"
@@ -59,10 +53,7 @@ path = "main.rs"
 [features]
 default = ["order-audit"]
 order-audit = []
-replay-audit = []
-typescript = ["dep:trace7-live"]
 [dependencies]
-trace7-live = {{ path = {json.dumps(str(ROOT / 'live'))}, optional = true, features = ["manual"] }}
 serde = {{ version = "1", features = ["derive"] }}
 serde_json = "1"
 trace7-rules = {{ path = {json.dumps(str(ROOT / 'rules'))} }}
@@ -81,7 +72,7 @@ debug = false
     # Retain only the private executable while the games run.
     with TemporaryDirectory(prefix="target-", dir=tmp.resolve()) as target:
         env = dict(os.environ, CARGO_TARGET_DIR=target, CARGO_BUILD_BUILD_DIR=target, CARGO_INCREMENTAL="0")
-        subprocess.run(["cargo", "build", "--offline", "--release", "--bin", "paired", *features,
+        subprocess.run(["cargo", "build", "--offline", "--release", "--bin", "paired",
                         "--jobs", str(jobs)], cwd=project, env=env, check=True)
         binary = "paired.exe" if os.name == "nt" else "paired"
         return shutil.move(str(Path(target) / "release" / binary), str(tmp))
@@ -105,25 +96,17 @@ def schedule(args):
                 if decks[corp]["format"] == decks[runner]["format"]:
                     yield dict(seed=f"{args.seed}/{n}/{corp}/{runner}",
                                decks=[decks[corp], decks[runner]], level=args.level,
-                               limit=4200, manual=args.manual, audit=args.audit)
+                               limit=4200, manual=args.manual, audit=args.audit,
+                               require_identical=args.require_identical)
 
 
-def variants(typescript):
-    modes = {name: dict(candidate=value) for name, value in VARIANTS.items()}
-    if typescript:
-        for i, seat in enumerate(("corp", "runner")):
-            modes["ts_" + seat] = dict(candidate=VARIANTS["old"], typescript=i)
-    return modes
-
-
-def run(binary, deals, jobs, typescript=False):
-    modes = variants(typescript)
-    command = [binary, Path(__file__).with_name("reference.mjs")] if typescript else [binary]
+def run(binary, deals, jobs):
+    modes = VARIANTS
     # Preserve output order independently of the worker count.
     def batch(chunk):
-        rows = [json.dumps(dict(deal, **settings))
+        rows = [json.dumps(dict(deal, candidate=settings))
                 for deal in chunk for settings in modes.values()]
-        data = subprocess.check_output(command, input="\n".join(rows) + "\n", text=True)
+        data = subprocess.check_output([binary], input="\n".join(rows) + "\n", text=True)
         reports = [json.loads(line) for line in data.splitlines()]
         if len(reports) != len(rows):
             raise ValueError("Incomplete game reports")
@@ -215,7 +198,7 @@ def audit_summary(games, mode):
                                  if count >= 4 and not yes[key]})
 
 
-def compare_typescript(games, minimum):
+def compare(games, minimum, deck_format):
     # Inference is by deal. The two seats share lists and a shuffle.
     def win(result, seat):
         return 0.5 if result["winner"] == "draw" else int(result["winner"] == seat)
@@ -225,31 +208,27 @@ def compare_typescript(games, minimum):
         error = 1.96 * statistics.stdev(values) / math.sqrt(len(values)) if len(values) > 1 else None
         return dict(delta_pp=mean, half_width_95_pp=error)
 
-    for name in ("old", "candidate"):
-        differences = {}
-        for seat in ("corp", "runner"):
-            mode = "old" if name == "old" else seat
-            differences[seat] = [
-                100 * (win(row[mode], seat) - win(row["ts_" + seat], seat))
-                for row in games
-            ]
-        differences["both"] = [(c + r) / 2 for c, r in zip(differences["corp"], differences["runner"])]
-        print(json.dumps(dict(mode=name + "_minus_typescript",
-                              **{k: estimate(v) for k, v in differences.items()})))
+    differences = {
+        seat: [100 * (win(row[seat], seat) - win(row["old"], seat)) for row in games]
+        for seat in ("corp", "runner")
+    }
+    differences["both"] = [(c + r) / 2 for c, r in zip(differences["corp"], differences["runner"])]
+    print(json.dumps(dict(mode="candidate_minus_baseline", format=deck_format,
+                          **{k: estimate(v) for k, v in differences.items()})))
 
     if minimum:
         for i, seat in enumerate(("corp", "runner")):
             played, reference = Counter(), Counter()
             for row in games:
                 played.update(row[seat]["prints"][i])
-                reference.update(row["ts_" + seat]["prints"][i])
+                reference.update(row["old"]["prints"][i])
             omitted = {key: n for key, n in reference.most_common() if n >= minimum and not played[key]}
-            print(json.dumps(dict(mode="unused_prints", seat=seat, typescript_counts=omitted)))
+            print(json.dumps(dict(mode="unused_prints", seat=seat, format=deck_format, baseline_counts=omitted)))
 
 
-def report(games, typescript=False, minimum=None, deck_format=None):
+def report(games, minimum=None, deck_format=None):
     failed = False
-    for mode in variants(typescript):
+    for mode in VARIANTS:
         rows = [game[mode] for game in games]
         counts = {key: sum(row[key] for row in rows)
                   for key in ["ice", "upgrades", "assets", "sabotage", "hq", "rd"]}
@@ -261,7 +240,7 @@ def report(games, typescript=False, minimum=None, deck_format=None):
             counts["format"] = deck_format
         failed |= bool(counts["faults"] or counts["caps"])
         if mode != "old":
-            seat = mode.split("_")[-1]
+            seat = mode
             pairs = [(g["old"], g[mode]) for g in games if g["old"]["winner"] and g[mode]["winner"]]
             counts["gained"] = sum(a["winner"] != seat == b["winner"] for a, b in pairs)
             counts["lost"] = sum(a["winner"] == seat != b["winner"] for a, b in pairs)
@@ -275,8 +254,8 @@ def report(games, typescript=False, minimum=None, deck_format=None):
                 print(game["seed"], mode, game[mode]["error"] or "cap")
             if "audit" in game[mode] and game[mode]["audit"]["stalls"]["error"]:
                 print(game["seed"], mode, game[mode]["audit"]["stalls"]["error"])
-    if typescript and not failed:
-        compare_typescript(games, minimum)
+    if not failed:
+        compare(games, minimum, deck_format)
     return int(failed)
 
 
@@ -295,20 +274,16 @@ if __name__ == "__main__":
                         help="Review order-sensitive choices, empty targets, declined rewards, income, remote returns, repeated stops and deferred runs")
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--output", type=Path, help="Write per-deal JSON lines to a new file")
-    parser.add_argument("--typescript", action="store_true",
-                        help="Add archived TypeScript Hard in both seats against the baseline (requires Node)")
+    parser.add_argument("--require-identical", action="store_true",
+                        help="Fail at the first change to a seat's action or persisted memory")
     parser.add_argument("--print-coverage", type=int, metavar="MIN",
-                        help="Count plays and installs. Flag unused cards with at least MIN TypeScript uses")
+                        help="Count plays and installs. Flag unused cards with at least MIN baseline uses")
     args = parser.parse_args()
     scratch = os.environ.get("TRACE7_SCRATCH") or None
     if scratch and args.output and Path(scratch).resolve() in args.output.resolve().parents:
         parser.error("Use a new --output file outside disposable scratch, e.g. in TRACE7_RESULTS")
-    if args.print_coverage is not None and (not args.typescript or args.print_coverage < 1):
-        parser.error("Print coverage requires --typescript and a positive minimum count")
-    if args.typescript and (args.level != 2 or args.audit):
-        parser.error("The TypeScript comparison requires Hard and excludes native-only audit probes")
-    if args.typescript and args.extended:
-        parser.error("Extended formats require two native policies")
+    if args.print_coverage is not None and args.print_coverage < 1:
+        parser.error("Print coverage requires a positive minimum count")
     deals = list(schedule(args))
     if args.print_coverage:
         for deal in deals:
@@ -318,10 +293,10 @@ if __name__ == "__main__":
     games = []
     groups = {}
     with TemporaryDirectory(prefix="trace7-paired-", dir=scratch) as tmp:
-        binary = build(args.baseline, Path(tmp), args.jobs, args.typescript)
+        binary = build(args.baseline, Path(tmp), args.jobs)
         # Keep completed reports even if a later batch fails or is cancelled.
         with args.output.open("x") if args.output else nullcontext() as out:
-            for i, game in enumerate(run(binary, deals, args.jobs, args.typescript)):
+            for i, game in enumerate(run(binary, deals, args.jobs)):
                 if args.extended:
                     game["format"] = deals[i]["decks"][0]["format"]
                     groups.setdefault(game["format"], []).append(game)
@@ -329,5 +304,5 @@ if __name__ == "__main__":
                     print(json.dumps(game), file=out, flush=True)
                 games.append(game)
     if groups:
-        raise SystemExit(max(report(rows, deck_format=name) for name, rows in sorted(groups.items())))
-    raise SystemExit(report(games, args.typescript, args.print_coverage))
+        raise SystemExit(max(report(rows, args.print_coverage, deck_format=name) for name, rows in sorted(groups.items())))
+    raise SystemExit(report(games, args.print_coverage))

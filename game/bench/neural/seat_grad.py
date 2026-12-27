@@ -19,10 +19,10 @@ import torch
 from torch.nn import functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from collect import positive, sim_command
+from collect import positive, require_script, sim_command
 from learning import DEFAULT_MECHANICS_WEIGHT, Sequence, _host_batch, batches, credit, check_mechanics_weight
 from model import CHANGES, HISTORY_PROFILE, TEXT_PROFILE, batch_rows, load
-from native import Manual, SEATS, manual_schema, schedules
+from native import Manual, SCRIPT, SEATS, manual_schema, schedules
 from native_audit import POLICY_LIMIT, _verify
 from panel import digest
 
@@ -290,6 +290,7 @@ if __name__ == '__main__':
     p.add_argument('--micro-blocks', type=positive, default=4, help='Memory limit only, not the PPO denominator')
     p.add_argument('--runtime', default='node')
     cli = p.parse_args()
+    require_script(SCRIPT)
     torch.set_num_threads(2)
     torch.use_deterministic_algorithms(True)
     for lane in cli.lanes:

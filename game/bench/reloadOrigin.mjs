@@ -9,7 +9,7 @@ import { createServer } from 'node:http'
 import { extname, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { WebSocketServer } from 'ws'
-import { Match } from '../engine.ts'
+import { walk } from '../rust/rules/driver.mjs'
 import { heistEdition } from '../heist/model.ts'
 import { library } from '../lists.ts'
 import { readMedia } from '../deploy/stage-media.mjs'
@@ -59,11 +59,26 @@ export async function reloadOrigin({ directory = 'public', compress = true } = {
   for (const [locale, hash] of Object.entries(manifest.notes ?? {}))
     extra.set('/static/' + hash + '.json', 'packs/notes-' + locale + '.json')
 
-  let game, current, release, revision
+  // Prepare both snapshots before timing any loads. Only the first
+  // decision is interactive in this browser benchmark.
+  const decks = ['spar-hb', 'spar-anarch'].map(key => {
+    const { identity, cards } = library[key]
+    return { identity, copies: Object.entries(cards).flatMap(([id, count]) => Array(count).fill(id)) }
+  })
+  const boards = []
+  await walk([{ input: { seed: 'cold', format: 'standard', decks, interactive: true, choices: [] } }],
+    (_, [corp], step) => {
+      boards.push(corp)
+      if (step) return null
+      const keep = corp.actions.findIndex(a => a.kind === 'keep')
+      assert(keep >= 0)
+      return keep
+    })
+  assert.equal(boards.length, 2)
+  let current, release, revision
   function reset() {
     current = false
     revision = 0
-    game = new Match('cold', library['spar-hb'], library['spar-anarch'])
     release = {
       browser: manifest.browser, notes: structuredClone(manifest.notes), opening: structuredClone(manifest.opening),
       started: Date.now(), live: { number: 2, commit: 'b'.repeat(40), notes: notes.at(-1) },
@@ -75,7 +90,7 @@ export async function reloadOrigin({ directory = 'public', compress = true } = {
     id, title: 'Reload', at: release.started, side: 'corp', branch: 0, revision, level: 0,
     shared: false, share: false, rematch: false, deckFormats: { corp: 'standard', runner: 'standard' },
   })
-  const snapshot = () => ({ brief: brief(), view: game.project('corp'), undo: false })
+  const snapshot = () => ({ brief: brief(), view: boards[revision], undo: false })
   const server = createServer((req, res) => {
     if (req.headers.host !== host) return res.writeHead(403).end()
     const path = req.url
@@ -111,8 +126,8 @@ export async function reloadOrigin({ directory = 'public', compress = true } = {
       else if (m.op === 'move') {
         assert.equal(m.match, id)
         assert.equal(m.revision, revision)
-        assert.equal(m.key, game.project('corp').actions.find(a => a.kind === 'keep')?.key)
-        game.apply('corp', m.key)
+        assert.equal(revision, 0)
+        assert.equal(m.key, boards[0].actions.find(a => a.kind === 'keep').key)
         revision++
         send({ snapshot: snapshot() })
         send({ id: m.id, value: revision })

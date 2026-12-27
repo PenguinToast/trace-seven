@@ -7,12 +7,23 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 
-def sim_command(runtime='node'):
+def require_script(script):
+    if not Path(script).is_file():
+        raise RuntimeError(f'{Path(script).name} belonged to the retired TypeScript simulator. '
+                           'Reproduce that experiment from fc21b43f7 with its original inputs. '
+                           'Current native checks live in game/rust/ai and game/rust/sampling.')
+
+
+def runtime_command(runtime):
     name = Path(runtime).stem.lower()
     if name not in ('node', 'bun'):
         raise ValueError('Provide a node or bun executable')
     flags = ['--experimental-strip-types'] if name == 'node' else ['--no-env-file', '--no-install']
-    return [runtime, *flags, str(Path(__file__).with_name('sim.ts'))]
+    return [runtime, *flags]
+
+
+def sim_command(runtime='node'):
+    return [*runtime_command(runtime), str(Path(__file__).with_name('sim.ts'))]
 
 
 def positive(s):
@@ -23,6 +34,7 @@ def positive(s):
 
 
 def collect(args):
+    require_script(Path(__file__).with_name('sim.ts'))
     folder = args.directory
     folder.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()

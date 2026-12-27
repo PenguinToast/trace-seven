@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { privateBoard } from '../../server/model.ts'
 import { tablePage } from './browserTable.mjs'
 export { browser } from './browserTable.mjs'
 
@@ -11,7 +10,7 @@ export async function runTable(g, width = 1440, height = width === 1440 ? 900 : 
   const seats = {}
   for (const side of ['runner', 'corp']) {
     const {p, press, sent, errors} = await tablePage(width, height)
-    const view = () => privateBoard(g.project(side), side)
+    const view = () => g.project(side)
     const control = target => typeof target === 'string' ? p.locator(target) : target
     seats[side] = {
       p, view, errors, sent, press: target => press(control(target)),

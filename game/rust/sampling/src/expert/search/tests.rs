@@ -158,6 +158,11 @@ fn pruning_agrees_with_full_rollouts_in_choice_and_committed_memory() {
         let (full, long) = run(true);
         assert_eq!(fast.index, full.index);
         assert_eq!(fast.memory, full.memory);
+        let own = &lists[side as usize];
+        assert_eq!(
+            fast.memory,
+            memory_after(&v, &m, context(Some(own)), fast.index).unwrap()
+        );
         assert_eq!(long.valid, 6, "{side:?} {long:?}");
         assert!(short.branches <= long.branches);
         assert_eq!(long.choices.len(), 2);
@@ -172,19 +177,36 @@ fn pruning_agrees_with_full_rollouts_in_choice_and_committed_memory() {
             assert_eq!(long.selected, 0, "{long:?}");
             assert!(short.branches < long.branches, "{short:?} vs {long:?}");
         } else {
-            // Hansei Review trashes a duplicate instead of sacrificing the
-            // draw operation. The alternative still wins exactly five votes.
+            // Recount support using one fresh branch per operation. The
+            // exact five-vote boundary is covered above with fixed scores.
             assert_eq!(long.choices[0].id, Some(id("hansei_review").unwrap()));
             assert_eq!(
                 long.choices[1].id,
                 Some(id("predictive_planogram").unwrap())
             );
-            assert_eq!(long.choices[long.selected].better, 5);
             assert_eq!((short.selected, long.selected), (1, 1));
             assert_eq!(
                 v.offers[fast.index].id,
                 Some(id("predictive_planogram").unwrap())
             );
+            let first = decide(&v, &m, context(Some(own))).unwrap().index;
+            assert_eq!(v.offers[first].id, Some(id("hansei_review").unwrap()));
+            let briefing = Briefing {
+                gear: priors::visible_gear(&v),
+                ..Briefing::default()
+            };
+            let worlds = proposals(&v, &m, own, &briefing, 6);
+            assert_eq!(worlds.len(), 6);
+            let observed = m.observed(&v);
+            let mut votes = 0;
+            for world in worlds {
+                let score = |pick| trials(&v, &observed, &world, &[pick]).unwrap()[0];
+                let (review, planogram) = (score(first), score(fast.index));
+                assert!(review.is_finite() && planogram.is_finite());
+                votes += u32::from(planogram > review + 0.002);
+            }
+            assert!(votes >= 5);
+            assert_eq!(long.choices[1].better, votes);
         }
     }
 }

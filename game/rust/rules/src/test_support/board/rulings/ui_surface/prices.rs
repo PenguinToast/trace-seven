@@ -194,10 +194,18 @@ fn a_credit_counter_exchange_reopens_with_the_same_price_and_updates_both_balanc
                 action["terms"]["boardPrice"]["counter"],
                 json!({"type":kind,"count":1})
             );
-            assert!(action["terms"]["effect"].is_object());
+            assert_eq!(
+                action["terms"]["effect"],
+                json!({"key":"Gain {0}₡","args":{"0":delta}}),
+                "{print}"
+            );
         } else {
             assert_eq!(action["creditCost"], -delta);
-            assert!(action["terms"]["cost"].is_object());
+            assert_eq!(
+                action["terms"]["cost"],
+                json!({"key":"{0}₡","args":{"0":-delta}}),
+                "{print}"
+            );
         }
         assert_eq!(offers(&b.reopen(), source), menu);
         assert!(

@@ -1,5 +1,7 @@
 # Test reports through build 268
 
+These reports preserve the commands and links used at the time. The [last checkout with the TypeScript engine](https://github.com/PenguinToast/trace-seven/tree/fc21b43f7dd4515520576bd8429675fe9530f58b/game) includes the retired engine and its test suites.
+
 [Current commands and responsive matrix](CHECKS.md) · [Earlier reports](CHECKS-archive.md)
 
 This section of the original test log ends with [build 268](https://github.com/PenguinToast/trace-seven/tree/f62e3665bed6cf7eb3da144effcc038eeb5ebdc0). The results describe the versions and test conditions at the time. See the current guides for supported commands and coverage requirements.

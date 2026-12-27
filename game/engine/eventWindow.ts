@@ -24,9 +24,6 @@ export function eventByRef(view: Window, ref?: EventRef): BoardEvent | undefined
   return event?.eventId === undefined ? event : undefined
 }
 
-// Existing TypeScript engine callers can use the original spelling.
-export const eventByNumber = eventByRef
-
 export function eventNumber(view: Window, event: BoardEvent): number | undefined {
   if (view.eventCount === undefined || !view.events) return
   const index = view.events.indexOf(event)

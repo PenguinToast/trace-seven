@@ -3,6 +3,10 @@ use super::*;
 // Liberation:287
 #[test]
 fn privileged_access_only_installs_after_its_own_tag_and_honors_the_chosen_order() {
+    ruling!(
+        [984, 985, 986],
+        "Privileged Access installs both in chosen order at threat, only from its own tag"
+    );
     for first in ["program", "resource", "ping"] {
         let mut b = fixture(Runner);
         scored(&mut b, "send_a_message", Runner);
@@ -43,6 +47,10 @@ fn privileged_access_only_installs_after_its_own_tag_and_honors_the_chosen_order
 // Liberation:307
 #[test]
 fn crew_needs_an_encounter_friend_works_untagged_and_valentina_funds_removal() {
+    ruling!(
+        [993, 994, 1031],
+        "Crew needs an encounter, Friend works untagged, and Valentina pays for her own threat removal"
+    );
     let mut b = fixture(Runner);
     let crew = put(&mut b, "arruaceiras_crew");
     assert!(
@@ -70,6 +78,10 @@ fn crew_needs_an_encounter_friend_works_untagged_and_valentina_funds_removal() {
 // Liberation:319
 #[test]
 fn access_count_uses_tags_when_breach_starts_even_if_an_access_adds_a_tag() {
+    ruling!(
+        [995, 1293, 1385],
+        "Manuel checks tags before Rotary or effects during access resolve"
+    );
     for (tags, rotary, expected) in [(0, false, 1), (0, true, 2), (1, true, 3)] {
         let mut b = fixture(Runner);
         put(&mut b, "manuel_lattes_de_moura");
@@ -102,6 +114,10 @@ fn access_count_uses_tags_when_breach_starts_even_if_an_access_adds_a_tag() {
 // Liberation:342
 #[test]
 fn manuel_demands_a_specific_corp_chosen_card_when_trashed_at_threat() {
+    ruling!(
+        [996],
+        "The Corp chooses the HQ card for the basic trash cost on Manuel"
+    );
     let mut b = fixture(Corp);
     let resource = put(&mut b, "manuel_lattes_de_moura");
     scored(&mut b, "send_a_message", Runner);
@@ -118,6 +134,10 @@ fn manuel_demands_a_specific_corp_chosen_card_when_trashed_at_threat() {
 // Liberation:357
 #[test]
 fn meeting_of_minds_can_reveal_the_newly_found_connection() {
+    ruling!(
+        [997],
+        "Meeting of Minds can reveal the connection just found"
+    );
     let mut b = fixture(Runner);
     let talut = top(&mut b, "cybertrooper_talut");
     cast(&mut b, "meeting_of_minds", &[Card(talut), Branch(true)]);
@@ -128,6 +148,10 @@ fn meeting_of_minds_can_reveal_the_newly_found_connection() {
 // Liberation:364
 #[test]
 fn window_cannot_draw_from_a_run_only_bank_before_declaring_the_run() {
+    ruling!(
+        [998],
+        "Window of Opportunity cannot use run-only Cezve credits for its preceding install"
+    );
     let mut b = fixture(Runner);
     let bank = put(&mut b, "cezve");
     let program = hand(&mut b, "cleaver");
@@ -144,6 +168,10 @@ fn window_cannot_draw_from_a_run_only_bank_before_declaring_the_run() {
 // Liberation:374
 #[test]
 fn amelia_counts_upgrades_as_well_as_the_rd_card() {
+    ruling!(
+        [1010],
+        "Amelia counts root upgrades as well as the R&D card"
+    );
     let mut b = fixture(Runner);
     let amelia = put(&mut b, "amelia_earhart");
     top(&mut b, "hedge_fund");
@@ -158,6 +186,10 @@ fn amelia_counts_upgrades_as_well_as_the_rd_card() {
 // Liberation:383
 #[test]
 fn juli_ignores_paid_abilities_and_refunds_only_one_click_even_after_self_trash() {
+    ruling!(
+        [1012, 1013, 1014],
+        "Juli ignores paid abilities and rewards one click ability even if it trashes its source"
+    );
     let mut b = fixture(Runner);
     b.game.runner.clicks = 4;
     let juli = put(&mut b, "juli_moreira_lee");
@@ -178,6 +210,7 @@ fn juli_ignores_paid_abilities_and_refunds_only_one_click_even_after_self_trash(
 // Liberation:419
 #[test]
 fn spree_moves_only_an_installed_trojan_to_the_attacked_server() {
+    ruling!([1017], "Spree moves only an installed trojan");
     let mut b = fixture(Runner);
     let first = live(&mut b, "palisade", "hq");
     let trojan = put(&mut b, "monkeywrench");
@@ -198,6 +231,10 @@ fn spree_moves_only_an_installed_trojan_to_the_attacked_server() {
 // Liberation:433
 #[test]
 fn arissanas_temporary_program_can_be_trashed_before_or_after_the_followup() {
+    ruling!(
+        [1018],
+        "Trick Shot and Arissana can resolve in either order at the end of the first run"
+    );
     for keep in [false, true] {
         let mut b = fixture(Runner);
         let runner = identity(&mut b, "arissana_rocha_nahu_street_artist");
@@ -227,6 +264,10 @@ fn arissanas_temporary_program_can_be_trashed_before_or_after_the_followup() {
 // Liberation:460
 #[test]
 fn redirecting_both_trick_shot_runs_cannot_collect_first_run_rd_rewards() {
+    ruling!(
+        [1019, 1020],
+        "Trick Shot pays only on the first run if it succeeds on R&D (redirection fixture)"
+    );
     let mut b = fixture(Runner);
     let nico = live(&mut b, "nico_campaign", "new");
     let remote = site(&b, nico);
@@ -256,6 +297,10 @@ fn redirecting_both_trick_shot_runs_cannot_collect_first_run_rd_rewards() {
 // Liberation:478
 #[test]
 fn pretty_mary_does_not_count_root_cards_but_counts_modified_rd_accesses() {
+    ruling!(
+        [1028, 1029, 1030],
+        "Pretty Mary ignores root cards but counts modified accesses in R&D (Mwanza fixture)"
+    );
     for extra in [0, 2] {
         let mut b = fixture(Runner);
         put(&mut b, "pretty_mary_da_silva");

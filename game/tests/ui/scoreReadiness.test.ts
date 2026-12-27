@@ -1,38 +1,27 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ScoreReadiness } from '../../ui/table/agendaFeedback.ts'
-import { agenda, fixture, install, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+const samples = examples('scoreReadiness')
 
 test('Last click lights only the newly scorable copy and only for the Corp', () => {
-  const g = fixture()
-  agenda(g, 'offworld_office')
-  const second = agenda(g, 'offworld_office')
-  second.counters.advancement--
-  start(g)
-  step(g, 'credit')
-  step(g, 'credit')
+  const second = { uid: '-zgnpsCwyWYB3F', id: 'offworld_office', server: 'remote2' }
   const ready = new ScoreReadiness()
-  assert.deepEqual(ready.update(g.project('corp'), true), [])
-  step(g, 'advance', second)
-  const v = g.project('corp')
+  assert.deepEqual(ready.update(samples.view('last-click-lights-only-the/corp'), true), [])
+  const v = samples.view('last-click-lights-only-the/corp2')
   assert.equal(v.corp.clicks, 0)
   assert.deepEqual(ready.update(v, false), [second.uid])
-  assert.deepEqual(ready.update(g.project('runner'), false), [])
+  assert.deepEqual(ready.update(samples.view('last-click-lights-only-the/runner'), false), [])
   assert.deepEqual(ready.update(v, false, 'public'), [])
 })
 
 test('A requirement drop lights the first legal Score, even after a closed window', () => {
-  const g = fixture()
-  const card = agenda(g, 'offworld_office')
-  card.counters.advancement--
-  const grid = install(g, 'sansan_city_grid', card.server)
-  g.corp.credits = 8
-  start(g)
+  const card = { uid: '86UT8AlWwvFZes', id: 'offworld_office', server: 'remote1' }
   const ready = new ScoreReadiness()
-  const before = g.project('corp')
+  const before = samples.view('requirement-drop-lights-the-first/before')
   assert.deepEqual(ready.update(before, true), [])
-  step(g, 'rez', grid)
-  const v = g.project('corp')
+  const v = samples.view('requirement-drop-lights-the-first/corp')
   const waiting = { ...v, actions: [], nextActions: v.actions }
   assert.deepEqual(ready.update(waiting, false), [])
   assert.deepEqual(ready.update(v, false), [card.uid])

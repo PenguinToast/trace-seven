@@ -51,9 +51,7 @@ const { metafile } = await bundle({
   packages: 'external', bundle: true, format: 'esm', metafile: true, write: false, outdir: 'unused',
 })
 for (const path of Object.keys(metafile.inputs)) {
-  // Recorded choice labels are also used by the browser playback codec.
-  if (path === '../engine/cards/modeLabels.ts') continue
-  if (/^\.\.\/(engine\.ts|registry\.ts|engine\/(match\.ts|api\.ts|cards\/)|heist\/reference\.ts)/.test(path))
+  if (/^\.\.\/(engine\.ts|engine\/(match\.ts|api\.ts|cards\/)|heist\/reference\.ts)/.test(path))
     throw Error('Native checks import the reference interpreter through ' + path)
 }
 for (const args of checks) {

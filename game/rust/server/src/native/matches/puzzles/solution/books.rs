@@ -8,7 +8,7 @@ use trace7_live::manual::{
     id,
 };
 
-fn books() -> impl Iterator<Item = Value> {
+pub(super) fn books() -> impl Iterator<Item = Value> {
     [
         include_str!("../../../../../../../puzzles/catalog.json"),
         include_str!("../../../../../../../puzzles/expansion.json"),

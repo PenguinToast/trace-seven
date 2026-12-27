@@ -31,7 +31,7 @@ const mime: Record<string, string> = {
   '.ico': 'image/vnd.microsoft.icon',
 }
 
-// The reference server uses checkout files or packed test objects. Only the
+// The media tests use checkout files or packed test objects. Only the
 // Rust server opens the hosted redirect index.
 const root = resolve(import.meta.dirname, '..')
 const mode = process.env.TRACE7_MEDIA_MODE ?? 'local'

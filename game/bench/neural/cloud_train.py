@@ -312,6 +312,9 @@ def main():
     root = args.root.resolve(strict=True)
     if root.parent != Path(__file__).resolve().parents[2] / '.neural':
         p.error('Use an experiment directory directly below game/.neural')
+    if args.action in ('prepare', 'run'):
+        from cloud_bundle import check_referee
+        check_referee(root / 'source.tar.gz')
     if args.action in ('watch', 'release', 'offers', 'run'):
         vast = Vast(*credentials(args.ssm_tools, ['vast-api-key']))
         if args.action == 'offers':

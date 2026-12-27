@@ -1,5 +1,5 @@
 import { cards } from '../../catalog.ts'
-import type { CardHints } from '../../engine/api.ts'
+import type { CardHints } from '../../engine/cardHints.ts'
 import { cardHints } from '../../registry.ts'
 import type { Context } from '../context.ts'
 import { welcomesTags } from '../decks.ts'

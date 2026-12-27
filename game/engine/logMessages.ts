@@ -72,20 +72,12 @@ export function amount(kind: 'credits' | 'points' | 'clicks' | 'counter', value:
 export const list = (titles: NamedCard[], separator = ', ') => joinMessages(titles.map(cardName), separator)
 export const server = (site: { id: string; label: string }) =>
   site.id.startsWith('remote') ? named('Server {n}', { n: Number(site.id.slice(6)) }) : msg(catalogKey(site.label))
-export const outermostPosition = (server: Message) => named('Runner moves to the outermost position of {server}', { server })
-export const extraAccess = (n: number) => named(n === 1 ? 'Runner gains {n} extra access' : 'Runner gains {n} extra accesses', { n })
 export const credits = (n: number, stealth = false) => creditMessage(n, stealth ? 'stealth' : undefined)
 export const clicks = (n: number) => named(n === 1 ? '{n} click' : '{n} clicks', { n })
 export const tags = (n: number) => named(n === 1 ? '{n} tag' : '{n} tags', { n })
 export const points = (n: number) => named(Math.abs(n) === 1 ? '{n} point' : '{n} points', { n })
 export const damage = (n: number, type: DamageType) =>
   named(type === 'net' ? '{n} net damage' : type === 'meat' ? '{n} meat damage' : '{n} core damage', { n })
-export function counterBalance(target: NamedCard | undefined, type: Parameters<typeof counter>[1], amount: number, total: number) {
-  const change = msg(amount > 0 ? '+{0}' : '−{0}', counter(Math.abs(amount), type))
-  const balance = named('{counter} ({n} total)', { counter: change, n: total })
-  return target ? source(target, balance) : event(msg('a facedown card'), balance)
-}
-
 export function counter(n: number, type: 'power' | 'virus' | 'agenda' | 'advancement' | 'badPub') {
   switch (type) {
     case 'power': return named(n === 1 ? '{n} power counter' : '{n} power counters', { n })

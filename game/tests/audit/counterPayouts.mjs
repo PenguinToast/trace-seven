@@ -1,15 +1,14 @@
 // Exercise the same repeatable paid ability from the board, selected-card
 // panel and context menu. The other copy remains playable at exhaustion.
 import assert from 'node:assert/strict'
-import { privateBoard } from '../../server/model.ts'
-import { counters, table } from '../matches/rigBoard.ts'
+import { counters, table } from './nativeTable.mjs'
 import { locales, setLocale, tablePage, walkTableGroups } from './browserTable.mjs'
 import { checkLayout } from './responsive.mjs'
 
 const match = table([counters('cache', 'virus', 3), counters('cache', 'virus', 3)])
 const uid = match.project('runner').rig[1].uid, frames = []
 for (let spent = 0; spent <= 3; spent++) {
-  const view = structuredClone(privateBoard(match.project('runner'), 'runner'))
+  const view = structuredClone(match.project('runner'))
   assert.equal(view.runner.credits, 24 + spent)
   assert.equal(view.runner.clicks, 4)
   assert.equal(view.rig[0].counters.virus, 3)
@@ -23,7 +22,7 @@ for (let spent = 0; spent <= 3; spent++) {
 const drip = () => counters('gorman_drip_v1', 'virus', 3)
 const pair = table([drip(), drip()])
 const trash = [1, 0].map(i => {
-  const view = structuredClone(privateBoard(pair.project('runner'), 'runner'))
+  const view = structuredClone(pair.project('runner'))
   const ability = view.actions.find(a => a.card === view.rig[i].uid)
   pair.apply('runner', ability.key)
   return { view, ability }

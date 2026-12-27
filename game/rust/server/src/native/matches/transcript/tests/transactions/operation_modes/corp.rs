@@ -138,6 +138,7 @@ fn adding_greenmail_reports_one_point_and_the_granting_agenda() {
 
 #[test]
 fn stolen_agenda_rezzes_for_zero_then_the_runner_swaps_without_revealing_the_other_ice() {
+    ruling!([479], "Tāo moves the Runner with the encountered ice");
     let mut t = Table::position(json!({
         "id":"quoted","side":"runner","clicks":4,"target":{"kind":"points"},
         "corp":{"identity":"the_syndicate_profit_over_principle","credits":0,"hand":["send_a_message"],"deck":["hedge_fund"]},

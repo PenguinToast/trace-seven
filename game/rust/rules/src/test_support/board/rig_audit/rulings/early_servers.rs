@@ -4,6 +4,10 @@ use super::*;
 // Early:430
 #[test]
 fn the_run_tax_is_added_before_flooring_a_negative_rez_price() {
+    ruling!(
+        [468],
+        "Tread Lightly adds its tax before flooring the final rez price (Asteroid Belt fixture)"
+    );
     let mut b = fixture(Runner);
     let ice = install(&mut b, "asteroid_belt", "hq");
     edit(&mut b, ice).advancement = 4;
@@ -16,6 +20,14 @@ fn the_run_tax_is_added_before_flooring_a_negative_rez_price() {
 // Early:439
 #[test]
 fn install_order_determines_whether_the_third_counter_derezzes_the_host() {
+    ruling!(
+        [476],
+        "Cookbook can resolve first so the install check on Tranquilizer sees three counters (Hivemind fixture)"
+    );
+    ruling!(
+        [474],
+        "Cookbook order determines whether Tranquilizer checks three counters (fixture)"
+    );
     for cook_first in [true, false] {
         let mut b = fixture(Runner);
         let host = live(&mut b, "palisade", "hq");
@@ -39,6 +51,10 @@ fn install_order_determines_whether_the_third_counter_derezzes_the_host() {
 // Early:480
 #[test]
 fn a_companion_installed_in_response_to_a_score_or_steal_misses_the_trigger() {
+    ruling!(
+        [487],
+        "Pantograph installation cannot retroactively trigger Mystic Maemi"
+    );
     for score in [true, false] {
         let mut b = fixture(if score { Corp } else { Runner });
         let gear = put(&mut b, "pantograph");
@@ -63,6 +79,10 @@ fn a_companion_installed_in_response_to_a_score_or_steal_misses_the_trigger() {
 // Early:492
 #[test]
 fn jailbreak_waits_outside_the_heap_and_grants_both_bonuses_only_after_success() {
+    ruling!(
+        [493, 494, 585],
+        "Jailbreak draws before breach only on success and is unavailable to heap recursion (Crisium and Steve fixture)"
+    );
     for suppressed in [false, true] {
         let mut b = fixture(Runner);
         deck(&mut b, "sure_gamble", 1);
@@ -91,6 +111,10 @@ fn jailbreak_waits_outside_the_heap_and_grants_both_bonuses_only_after_success()
 // Early:514
 #[test]
 fn score_reactions_keep_the_original_remote_and_printed_points_survive_forfeit() {
+    ruling!(
+        [525, 547],
+        "Malapert checks original server and Neurospike remembers printed points after forfeiture"
+    );
     let mut b = fixture(Corp);
     let vault = live(&mut b, "malapert_data_vault", "new");
     let server = site(&b, vault);
@@ -110,6 +134,10 @@ fn score_reactions_keep_the_original_remote_and_printed_points_survive_forfeit()
 // Early:527
 #[test]
 fn the_tag_from_public_trail_triggers_reality_plus() {
+    ruling!(
+        [529],
+        "Public Trail fires Reality Plus when it gives the Runner a tag"
+    );
     let mut b = fixture(Corp);
     identity(&mut b, "nbn_reality_plus");
     b.game.successful_last_turn = true;
@@ -124,6 +152,10 @@ fn the_tag_from_public_trail_triggers_reality_plus() {
 // Early:535
 #[test]
 fn tagged_planogram_commits_both_effects_in_the_selected_order() {
+    ruling!(
+        [537],
+        "Tagged Planogram chooses one or both and their ordering before drawing"
+    );
     for draw_first in [false, true] {
         let mut b = fixture(Corp);
         b.game.runner.tags = 1;
@@ -153,6 +185,10 @@ fn tagged_planogram_commits_both_effects_in_the_selected_order() {
 // Early:555
 #[test]
 fn whitespace_only_empties_the_credit_pool() {
+    ruling!(
+        [553],
+        "Whitespace credit loss leaves Penumbral hosted credits untouched"
+    );
     let mut b = fixture(Runner);
     let bank = put(&mut b, "penumbral_toolkit");
     live(&mut b, "whitespace", "hq");

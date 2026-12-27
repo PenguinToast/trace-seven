@@ -181,14 +181,7 @@ pub(super) fn prompt(g: &Game, id: &str) -> Message {
     let cost = if price.credits == 0 {
         time
     } else {
-        let money = number(
-            if price.credits == 1 {
-                "{0} credit"
-            } else {
-                "{0} credits"
-            },
-            price.credits,
-        );
+        let money = credit_count(price.credits);
         if price.clicks == 0 {
             money
         } else {

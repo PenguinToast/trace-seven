@@ -2159,10 +2159,7 @@ pub(super) fn advanced_toll_label(price: i16) -> Message {
 }
 
 pub(super) fn payment(n: i16) -> Value {
-    let key = if n == 1 { "{n} credit" } else { "{n} credits" };
-    let price = Message {
-        fields: json!({"key":key,"args":{"n":n}}),
-    };
+    let price = credit_count(n);
     let mut row = mode(nested("Pay {0}", price), "pay");
     row["terms"]["effect"] = number("Pay {0}₡", n).fields;
     row["creditCost"] = n.into();

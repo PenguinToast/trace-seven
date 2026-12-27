@@ -40,6 +40,10 @@ fn deck_score(b: &mut Board, print: &str) -> Uid {
 
 #[test]
 fn an_unrelated_agenda_counter_never_turns_an_immediate_steal_into_a_countdown() {
+    ruling!(
+        [424, 425],
+        "delayed agenda points do not award an early win"
+    );
     let mut b = setup(Runner);
     let uid = deck_score(&mut b, "megaprix_qualifier");
     edit(&mut b, uid).agenda = 1;
@@ -49,6 +53,10 @@ fn an_unrelated_agenda_counter_never_turns_an_immediate_steal_into_a_countdown()
 
 #[test]
 fn overadvancing_does_not_retain_excess_or_require_more_virus_counters_or_funds() {
+    ruling!(
+        [450, 697, 1364],
+        "scoring with empty virus counters, insufficient credits or excess advances"
+    );
     let mut b = setup(Corp);
     let pool = b.game.corp.credits;
     claim(&mut b, "cyberdex_sandbox", 1);
@@ -63,6 +71,7 @@ fn overadvancing_does_not_retain_excess_or_require_more_virus_counters_or_funds(
 
 #[test]
 fn transport_monopoly_blocks_success_but_allows_the_breach_and_steal() {
+    ruling!([445], "a blocked success still breaches and allows steals");
     let mut b = setup(Runner);
     let source = scored(&mut b, Corp, "transport_monopoly");
     edit(&mut b, source).agenda = 2;
@@ -85,6 +94,10 @@ fn transport_monopoly_blocks_success_but_allows_the_breach_and_steal() {
 
 #[test]
 fn recall_survives_its_source_but_blind_trash_can_still_hit_the_named_copy() {
+    ruling!(
+        [1333, 1334],
+        "Perfect Recall survives its source but cannot stop a blind trash"
+    );
     let mut b = setup(Runner);
     let recall = live(&mut b, "perfect_recall", "hq");
     let blind = hand(&mut b, "palisade");

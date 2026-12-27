@@ -30,8 +30,6 @@ pub(super) use puzzles::{sample_position, solved_shortcut, solver_key};
 pub(super) mod profile;
 mod quota;
 mod receipts;
-#[cfg(all(test, feature = "replay-audit"))]
-mod replay_audit;
 pub(super) mod retention;
 #[cfg(test)]
 mod selective;

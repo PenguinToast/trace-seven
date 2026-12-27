@@ -35,9 +35,8 @@ pub mod funding {
 }
 
 pub mod facts;
-// Reconstructing historic decisions is confined to offline audits and tests.
-// Native checkpoint reads use save directly.
-#[cfg(all(feature = "checkpoint", any(test, feature = "replay-audit")))]
+// Only recovery tests reconstruct decisions from historical fixtures.
+#[cfg(all(test, feature = "checkpoint"))]
 pub mod import;
 mod install;
 mod mission;

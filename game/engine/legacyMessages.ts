@@ -1,4 +1,4 @@
-import { lampadesTrash } from './cards/vantage_point/text.ts'
+import { lampadesTrash } from './lampades.ts'
 import { cards } from '../catalog.ts'
 import vocabulary from '../data/legacyMessages.json' with { type: 'json' }
 import {

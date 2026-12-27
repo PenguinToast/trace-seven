@@ -1,3 +1,4 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { english } from '../../engine/messages.ts'
@@ -10,25 +11,11 @@ import { quotedPayment } from '../../ui/table/breakPayment.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import type { View } from '../../types.ts'
 import { replayBreak } from '../../ui/table/replayBreak.ts'
-import { fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
-function encounter(ice: string, id: string, counter?: 'virus' | 'power') {
-  const g = fixture()
-  g.active = 'runner'
-  live(g, ice, 'hq')
-  const p = install(g, id)
-  if (counter) p.counters[counter] = 3
-  if (id === 'matryoshka') g.host(p, install(g, id))
-  start(g)
-  const run = (server: string) => g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === server)!.key)
-  run('archives')
-  step(g, 'continue')
-  run('hq')
-  return g
-}
+const samples = examples('replayBreak')
 
 test('Live breaks bind the chosen row copies, including grip payments and forced encounters', () => {
-  const view = encounter('pharos', 'boomerang').project('runner')
+  const view = samples.view('live-breaks-bind-the-chosen/view')
   const face = runIce(view)!
   const ice = face.uid
   const plan = { breakPlan: { ice, subs: [1, 2] } }
@@ -66,16 +53,19 @@ test('Live breaks bind the chosen row copies, including grip payments and forced
   assert.deepEqual(targeted.breakPlan?.subs, [grant.rowId])
 })
 
-function recorded(g: ReturnType<typeof encounter>, subs?: number[]) {
-  const before = g.project('runner')
+// Each pair records one encounter immediately before and after payment.
+const encounters = { marjanah: 0, revolver: 2, matryoshka: 3, hantu: 4, lobisomem: 6, boomerang: 7 }
+function recorded(breaker: keyof typeof encounters, subs?: number[]) {
+  const index = encounters[breaker]
+  const before = samples.view('recorded/before', index)
+  assert.equal(before.rig[0].id, breaker)
   const a = before.actions.find(a => subs ? a.breakQuote && (!a.breakQuote.exact || a.breakQuote.exact === subs.length) :
     a.dynamic === 'auto-pump-and-break')!
   const plan = subs && { breakPlan: { ice: before.run!.ice!, subs } }
   const w = playbackWriter({ version: 'prior', perspective: 'runner', branch: 0 })
   w.append({ kind: 'opening' }, () => packBoard(before))
   const fact = playedMove(before, a.key, plan)
-  g.apply('runner', a.key, plan)
-  w.append(fact, () => packBoard(g.project('runner')))
+  w.append(fact, () => packBoard(samples.view('recorded/runner', index)))
   const { views, moves } = restorePlayback(w.tape)
   const move = moves![1]
   assert(move.kind === 'break')
@@ -83,7 +73,7 @@ function recorded(g: ReturnType<typeof encounter>, subs?: number[]) {
 }
 
 test('A saved Marjanah shortcut separates strength from the discounted break using its actual debits', () => {
-  const { before, after, move, quote } = recorded(encounter('palisade', 'marjanah'))
+  const { before, after, move, quote } = recorded('marjanah')
   assert.equal(move.credits, 2)
   const receipt = replayBreak(move, before, after).receipt
   assert(receipt && 'payment' in receipt)
@@ -108,8 +98,8 @@ test('Break payments follow the same event through replay and motion, even witho
     boardReceipts: view.boardReceipts?.map(d => ({ ...d, at: 0 })),
   })
   for (const { before, after, move } of [
-    recorded(encounter('palisade', 'marjanah')),
-    recorded(encounter('karuna', 'revolver', 'power'), [0, 1]),
+    recorded('marjanah'),
+    recorded('revolver', [0, 1]),
   ]) {
     const receipt = replayBreak(move, before, after).receipt
     assert(receipt && 'payment' in receipt)
@@ -126,20 +116,20 @@ test('Break payments follow the same event through replay and motion, even witho
 })
 
 test('Matryoshka reports only a copy that actually flipped on the same host', () => {
-  const { move, before, after } = recorded(encounter('whitespace', 'matryoshka'), [0, 1])
+  const { move, before, after } = recorded('matryoshka', [0, 1])
   assert.match(english(replayBreak(move, before, after).message), /2₡ · flip one copy/)
   assert.doesNotMatch(english(replayBreak(move, before, { ...after, rig: before.rig }).message), /flip/)
 })
 
 test('Selective breaks keep the selected rows and distinguish counters for strength from counters for breaking', () => {
-  const hantu = recorded(encounter('karuna', 'hantu', 'virus'), [1])
+  const hantu = recorded('hantu', [1])
   const a = replayBreak(hantu.move, hantu.before, hantu.after)
   assert(a.receipt && 'payment' in a.receipt)
   assert.equal(a.receipt.indices, '#2')
   assert.deepEqual(a.receipt.payment, { boost: { type: 'virus', count: 1 }, breaks: 1 })
   assert.deepEqual(a.receipt.payment, hantu.quote)
   assert.equal(replayBreak({ ...hantu.move, counterBoost: { type: 'virus', count: 2 } }, hantu.before, hantu.after).receipt, undefined)
-  const revolver = recorded(encounter('karuna', 'revolver', 'power'), [0, 1])
+  const revolver = recorded('revolver', [0, 1])
   const b = replayBreak(revolver.move, revolver.before, revolver.after)
   assert(b.receipt && 'payment' in b.receipt)
   assert.deepEqual(b.receipt.payment, { boost: 2, breaks: { type: 'power', count: 2 } })
@@ -148,10 +138,8 @@ test('Selective breaks keep the selected rows and distinguish counters for stren
 })
 
 test('Selected-row recordings recover a trash or extra counter cost from the same breaker', () => {
-  const g = encounter('pharos', 'lobisomem', 'power')
-  for (let i = 0; i < 2; i++) g.apply('runner', g.project('runner').actions.find(a => a.dynamic === 'pump')!.key)
-  const a = recorded(g, [1, 2])
+  const a = recorded('lobisomem', [1, 2])
   assert.match(english(replayBreak(a.move, a.before, a.after).message), /2₡ · 1 power counter/)
-  const b = recorded(encounter('pharos', 'boomerang'), [1, 2])
+  const b = recorded('boomerang', [1, 2])
   assert.match(english(replayBreak(b.move, b.before, b.after).message), /#2–3 · Trash$/)
 })

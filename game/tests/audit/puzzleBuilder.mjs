@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { responsive } from './responsive.mjs'
-import { puzzleOptions } from '../../puzzles/moves.ts'
-import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
+import { puzzleOptions } from '../../puzzles/choices.ts'
 responsive('Record a Runner solution', async ({ server, open, press, viewport, touch, feature, t, mixedPrimary }) => {
   const u = await server.peer('Author')
   t.after(() => u.ws.close())
@@ -114,7 +113,8 @@ responsive('Record a Runner solution', async ({ server, open, press, viewport, t
   assert.equal(puzzle.title, 'Pierce the barrier')
   assert.equal(puzzle.art, 'cleaver')
   await press(b('Record solution'))
-  let r = puzzleAuthorPlay({ puzzle, mode: 'record' })
+  const record = (moves, action) => u.send('puzzleAuthorPlay', { puzzle, mode: 'record', moves, action })
+  let r = await record()
   async function move(kind) {
     const { action } = puzzleOptions(r.view).find(
       o => o.move.kind === kind && (kind !== 'run' || o.move.server === 'remote1')
@@ -129,7 +129,8 @@ responsive('Record a Runner solution', async ({ server, open, press, viewport, t
     )
       await press(q('.face[data-uid="' + action.card + '"]'))
     await press(target)
-    r = puzzleAuthorPlay({ puzzle, mode: 'record', moves: r.moves, action: { key: action.key } })
+    r = await record(r.moves, { key: action.key })
+    assert.ifError(r.error)
   }
   await move('run')
   await move('break')

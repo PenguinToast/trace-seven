@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+from pathlib import Path
 from statistics import median
 import subprocess
 import sys
@@ -20,6 +21,9 @@ args.add_argument("--jobs", type=int, default=1, help="parallel shards for leagu
 opt = args.parse_args()
 if min(opt.rounds, opt.scale, opt.jobs) < 1:
     args.error("Expected positive rounds, scale and jobs")
+
+if not Path(__file__).resolve().parents[1].joinpath('selfplay.ts').is_file():
+    args.error("The TypeScript runtime comparison was retired. Use fc21b43f7 for reproduction or rust/ai/paired/run.py for native policies.")
 
 runtimes = {"Node": [opt.node, "--experimental-strip-types"], "Bun": [opt.bun, "--no-env-file"]}
 for name, (path, _) in runtimes.items():

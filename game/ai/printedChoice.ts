@@ -1,5 +1,5 @@
 import { cards } from '../catalog.ts'
-import type { CardHints } from '../engine/api.ts'
+import type { CardHints } from '../engine/cardHints.ts'
 import { cardHints, advanceable } from '../registry.ts'
 import type { Action, Face } from '../types.ts'
 import type { Context } from './context.ts'

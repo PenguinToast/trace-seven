@@ -8,7 +8,7 @@
 
 Rust stores playable games in `native_matches` and `native_steps`. A [signed checkpoint](rust/README.md#native-checkpoint-format) restores the private position, active abilities and outstanding decision. Playback reads only recorded facts visible to the viewer. Historical games and closed rooms use authenticated `native_archives` recordings, including retained forks, results, puzzle snapshots and original sharing grants. A recording without a playable checkpoint supports authorized history only. The server never invents missing moves or replays inputs to reconstruct that position.
 
-Use the [native recovery procedure](deploy/README.md#native-database-recovery) for a managed restore. The browser still exchanges [version 3 replay files](#portable-file-format). That version identifies a playback format. TypeScript examples below describe the reference tests and earlier storage layouts.
+Use the [native recovery procedure](deploy/README.md#native-database-recovery) for a managed restore. The browser still exchanges [version 3 replay files](#portable-file-format). That version identifies a playback format.
 
 New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations.
 
@@ -40,13 +40,13 @@ A hidden attachment can carry `hostedSide` so its sleeve matches its owner even 
 
 When a Corp deck card enters Archives, the Corp and full-information trash receipts record its orientation at that moment. Ordinary trash events carry an optional `facedown` flag. Sabotage already records the private names in HQ then R&D order, with all R&D losses facedown. The Corp animation uses only those receipts. Later Archives reveals can change the pile, so a recording without orientation keeps the original trash animation. The Runner and public spectator receive no private printing or deck handle.
 
-In the TypeScript reference engine, pass the public event reference and the role (`cost` or `result`) to `g.trash` when a direct trash pays for or completes an action. Carry that reference through any suspended choices. The trash points to its parent event and keeps its own identity. Reactions and cards lost with a host keep their own entries. Older trashes and prompts can lack the link. Display those trashes individually. A hosted install or move records the destination host’s handle. Resolve its location and visible name on that viewer’s board at the time of the move.
+When a direct trash pays for or completes an action, record the public event reference and the role (`cost` or `result`). Carry that reference through any suspended choices. The trash points to its parent event and keeps its own identity. Reactions and cards lost with a host keep their own entries. Older trashes and prompts can lack the link. Display those trashes individually. A hosted install or move records the destination host’s handle. Resolve its location and visible name on that viewer’s board at the time of the move.
 
 The match log shows recorded click costs on the action line in both player and spectator views. A repeat count applies to the whole line, including its cost. Refunds and extra run tolls keep their own entries. A play or install keeps its cost through replacement and funding choices until its public event is recorded. Older games show the costs they recorded. The viewer never assigns a click to a draw or install based only on the change in a player’s balance.
 
-TypeScript reference effect handlers append the public source to the outcome. Use `g.attribution(target)` for a new outcome that names its target. The current ability carries the source and its audience across choices, nested reactions and cold restores. A self-effect needs no second copy of the title. When one card grants a play, the play names the granting card. The played card owns its effects and later notes. A direct access names its source for viewers entitled to see the access. Ordinary accesses belong to the breach. Run traversal, paid windows, access decisions and automatic cleanup have their own scope. Keep delayed triggers and special costs with the card definition.
+Record the public source of an outcome separately from its target. The current ability carries the source and its audience across choices, nested reactions and cold restores. A self-effect needs no second copy of the title. When one card grants a play, the play names the granting card. The played card owns its effects and later notes. A direct access names its source for viewers entitled to see the access. Ordinary accesses belong to the breach. Run traversal, paid windows, access decisions and automatic cleanup have their own scope. Keep delayed triggers and special costs with the card definition.
 
-Payment and the action’s optional `price` receipt share a [price quote](engine/priceDetails.ts). Use the card’s cost or modifier hook for passive effects. The engine checks that the signed contributions sum to the rule’s adjustment before applying the zero floor. It combines hidden contributions into one anonymous amount, applies increases first and caps discounts at the remaining cost. A missing contribution is an error. Suspended payments retain the public printings and applied amounts. A card that exchanges another payment for a rez discount reports its actual saving.
+Payment and the action’s optional `price` receipt share a [price quote](rust/rules/src/terms/price.rs). Use the card’s cost or modifier hook for passive effects. The engine checks that the signed contributions sum to the rule’s adjustment before applying the zero floor. It combines hidden contributions into one anonymous amount, applies increases first and caps discounts at the remaining cost. A missing contribution is an error. Suspended payments retain the public printings and applied amounts. A card that exchanges another payment for a rez discount reports its actual saving.
 
 The receipt carries the starting cost, the amount paid, the applied modifiers and any additional rez cost. Corp installs start from the public installation fee. A hidden rez cost is linked only when the rez succeeds. Funding accounts stay in the resource ledger. Replay displays the recorded receipt without recalculating prices from the current board.
 
@@ -54,13 +54,11 @@ On every change to stored credits, `bankUid` identifies the public copy holding 
 
 [Historical card captions](engine/legacyCardCaptions.ts) recover public card names from exact, reviewed templates when promoting a replay or displaying an existing structured message. The viewer’s language determines the printing. Supplied arguments remain literal, and the recording retains its original English wording.
 
-The [shared link reader](engine/recordedLinks.ts) restores event references for TypeScript saves and browser replay files. In a compact board, `via` means that the event or resource change uses the same card as its immediate cause. The marker specifies the original disclosure and role (print only, source copy, identity or funding account). Each new event carries its own cause. A resource debit can borrow a disclosed source from its parent event. Older receipts can refer to a caption by its exact ordinal. A different payer, a hidden source or a source outside the window keeps its independent representation. A trash with a cost or result role identifies its owner through the event’s cause. A paid boost links to its payment through its cause.
+The [shared link reader](engine/recordedLinks.ts) restores event references for browser replay files. In a compact board, `via` means that the event or resource change uses the same card as its immediate cause. The marker specifies the original disclosure and role (print only, source copy, identity or funding account). Each new event carries its own cause. A resource debit can borrow a disclosed source from its parent event. Older receipts can refer to a caption by its exact ordinal. A different payer, a hidden source or a source outside the window keeps its independent representation. A trash with a cost or result role identifies its owner through the event’s cause. A paid boost links to its payment through its cause.
 
 An unreadable format, move or position raises `ReplayReadError`. When the server advertises a different browser build, the tab can reload a personal, shared or admin replay at its bookmark. It records the attempt in session storage until the browser and server agree. If automatic recovery is unavailable, the deploy notice or an open dialog offers a manual refresh. Permission, expiry, transfer and size errors retain their own diagnostics. A seat link can use `step=last` or `step=last-1` until the recording resolves it to an absolute step.
 
 A [native checkpoint](rust/README.md#native-checkpoint-format) preserves the journal and private rule state, including pending payments. Rust projects resource, click and advancement changes for each viewer when reading that step.
-
-In the TypeScript reference format, only the recorded board for each viewer stores the completed decision’s resource, click and advancement changes. Recovery uses those records until the next decision resets them. Pending payments and other unfinished rule state remain in the private save. Earlier images with a second ledger still load. The reader also accepts separate payment and movement links and withdrawals that used the debit’s source handle for its account. Reading a link leaves stored positions and checksums intact.
 
 The browser decides which entries to combine, how to label subtotals and which details to expand. These choices stay out of recordings. Older downloaded files remain readable. The log omits unlinked legacy resource details and shows unlinked ice instructions separately. The [match log audit](CHECKS-archive.md#match-log-ownership-checks) checks attribution in new games.
 
@@ -70,27 +68,11 @@ A play can have a result that becomes known on a later move. Fully Operational r
 
 A rewind, gap or change of perspective starts a new read. A disconnected spectator retries after the new connection receives an authorized board. During a rolling deploy an older server may return captions alone. The browser keeps any details it already received. Paging bounds the data sent to the browser, while the [native reader](rust/server/src/native/matches/timeline/storage.rs) checks the branch and materializes the page with its preceding context.
 
-### Original v3 storage
+### Recorded presentation
 
-[Migration 29](deploy/README.md#older-backups) retired the tables below. The TypeScript codecs still support reference tests and historical fixtures. For the current database, see [Rust checkpoints](rust/README.md#native-checkpoint-format) and [Resuming a live match](#resuming-a-live-match).
-
-The original [reader](server/boardStorage.ts) verified the full checksum of each position it projected. An incorrect visibility mask can reveal a card for just one move, then disappear when the card leaves the zone. A valid final checksum cannot establish that earlier positions were safe to show. A change to the inherited audience requires a fresh projection.
-
-A deck list maps card IDs to copy counts. [Deck expansion](catalog.ts) sorts the IDs before the [match](engine/match.ts) assigns each copy a unique ID and shuffles the array using the game seed. AI simulations use the same inventory order with their own randomness. [Recovery](engine/restore/position.ts) reads the saved order of each pile. Reordering object keys must leave the deal and subsequent draws unchanged.
-
-The [canonical JSON reference](stableJSON.ts) sorts object keys recursively and uses native JSON serialization. Array order is significant. Object keys that are JavaScript array indices come first in numeric order, followed by the remaining keys in UTF-16 order. For example, `"2"` precedes `"10"`, and both precede `"01"`. The [v3 archive encoder](server/positionJSON.ts) reuses field order and scalar UTF-8 encodings. It reuses object and array fragments only when the input positions are immutable. SHA-256 consumes the full buffer before the next position can overwrite it. The [compatibility checks](tests/server/recording.test.ts) exercise playback across changes to menus and wording.
+[Migration 29](deploy/README.md#older-backups) retired the [original v3 storage](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/REPLAY.md#original-v3-storage) tables. Portable files still carry viewer-specific boards. Verify every position, since a visibility error can expose a private card for a single step.
 
 The [compact replay writer](engine/playback.ts) reuses visible cards, players and servers within one recording and perspective. It counts every encoded delta and the full UTF-8 size of every expanded board, even when a delta is empty. Both totals have a 32 MiB limit. Only the sizes of unchanged fields are cached. Live views, log redaction and expanded legacy views use independent copies wherever controls, deck order or captions can change.
-
-The original store reused verified positions for history and recent log pages on the same seat’s surviving branch. It checked the timeline links and masked private cards before returning results. A rewind dropped the abandoned suffix and a recording rewrite invalidated the whole entry. See the [historical timings](CHECKS-archive.md#cold-expansion-and-logs-after-rewind--december-9-2026).
-
-| Layer | Contents | Used for |
-| --- | --- | --- |
-| PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID, sharing grants and replay links | Finding a match, authorizing access and setting up recovery |
-| `steps.frame` | One move and one [position delta](engine/stateDelta.ts), plus the producing build, parent revision, reversibility, SHA-256 position hash and any offer fingerprint or extra decision detail | Playback, inspection, rewind and live recovery |
-| `steps.key` | Always null | Unused column retained for schema compatibility |
-| `decisions` | Turn, phase and AI memory references. A discarded step can keep its caption here after its frame is cleared. | History index, rewind and AI recovery |
-| Replay RPC and download | Plain or gzipped version 3 JSON with one authorized perspective, an opening board and a sequence of moves and board changes | Read-only playback without a rules engine or the original action menus |
 
 The optional `cardBacks` object contains the public design names for `corp` and `runner` from the match seats. Every perspective uses the same pair. A missing or unknown back displays as Classic.
 
@@ -98,18 +80,7 @@ The optional `printings` header maps canonical card IDs to [printing codes](pool
 
 The optional `cardAnimations` header maps each seat to public choices from the [design catalog](cardAnimations.ts). For accounts, ready and solo requests accept only valid card and design pairs and omit unearned designs. New guest deals and rematches omit both personal card backs and animations. Matches already dealt retain their choices. Playback neither checks current ownership nor awards achievements. Private unlocks and pending goals stay out of recordings. A seat publishes its selections independently of its deck or hand. Every perspective uses the playing side and card ID from the public play event. Imported files discard unknown choices. Older recordings and cards without a choice keep the standard reveal. Neither header contains images or card instance IDs.
 
-The v3 writer inserted a [position delta](engine/stateDelta.ts) once at each decision boundary. Automatic actions could resolve within a step. Accepting the next move left its parent untouched. A branch after rewind pointed at the restored revision even when there was a gap in the database sequence.
-
-A v3 position contains two kinds of data, updated together in one delta.
-
-- [Observable facts](engine/observables.ts) include the board, calculated values such as ice strength, reveals, log messages and event coordinates. A shared value appears once. An audience mask records who can see a private value or which version they see. For example, the Corp and an omniscient viewer know a card in HQ. The Runner sees an anonymous slot until an authorized reveal. Spectators have their own handles. Closing spectator access removes that audience from subsequent positions.
-- [Private rule state](engine/restore/engineState.ts) includes hidden zones, card references, the random cursor, the open decision and active abilities. The engine takes balances and rolling transcripts from the observable facts. Terminal positions need only the recorded facts. Earlier positions support permitted rewinds until the [reopening deadline](#retention).
-
-In the original store, each replica cached up to 64 games. A replica one move behind could advance from the head row alone. For larger gaps it fetched the missing parent links in one query. Cold reads walked the selected branch once from the opening, applied the deltas and verified the requested position. Sequential exports and logs carried the prior position across batches. A rewind restored an earlier position and issued new branch credentials.
-
-AI recovery checkpoints were separate. If the checkpoint was identical to the parent's, `decisions.memory_rev` pointed directly to the full checkpoint on that branch. The [transcript](engine/transcript.ts) keeps a rolling log plus the whole latest decision. The viewer animates adjacent positions using events and board changes. Exact timing, gestures and intermediate boards inside automatic sequences are absent.
-
-On a successful rewind the original store cleared discarded AI checkpoints and unreported position payloads above the target. It retained parent links and captions. Linked reports marked the path through the captured head with `steps.reported`, keeping its frames available through later rewinds until expiry. The current [playback writer](rust/server/src/native/matches/playback/tape.rs) maps the reported revision to a zero-based `reportedMove` for admin playback. See [Resuming a live match](#resuming-a-live-match) for retained forks.
+The [playback writer](rust/server/src/native/matches/playback/tape.rs) maps a reported revision to a zero-based `reportedMove` for admin playback. See [Resuming a live match](#resuming-a-live-match) for retained forks.
 
 ### Timing and private choices
 
@@ -135,7 +106,7 @@ Start with `event.action` or the finished board’s `resultAction` to identify t
 
 The match keeps the action in the resolving scope, including runs, delayed plays, lasting modifiers and damage awaiting prevention. A self-trash or a return to hand can end the installation while the effect still names its original public copy. Private sources get no public action key. A hidden card cannot be followed into a later installation.
 
-[Rust reward progress](rust/server/src/native/matches/rewards.rs) follows the live game. A rewind rolls progress back to the target revision. In the TypeScript reference engine, the server evaluates the current input’s public `moveOutcomes` and the resulting game state. The [achievement evaluator](achievements.ts) keeps progress by revision and drops abandoned progress on rewind. It never awards achievements during replay or recovery. The board, log and replay receive projections of those facts. `moveOutcomes` is transient and excludes private looks.
+[Rust reward progress](rust/server/src/native/matches/rewards.rs) follows the live game. A rewind rolls progress back to the target revision. Playback and recovery award no achievements.
 
 Resolve an event reference with [eventByRef](engine/eventWindow.ts). Read earlier frames of the same branch and perspective if it has left the live window. A debit’s cause identifies the play, break, or payment it funds. A separate `fundingEvent` can identify a withdrawal. Board details and cascades use `event`. A reveal followed by a transfer uses `revealEvent`, and cleanup can name its resolution with `ownerEvent`. A standalone change retains the source or rule known at the time. An interrupted payment can precede the public disclosure of its target. Never backfill that receipt from a later reveal.
 
@@ -176,7 +147,7 @@ The [credit timeline](ui/table/CreditTimeline.tsx) plots both pools from the ope
 
 The [native counter](rust/server/src/native/matches/timeline/storage/totals.rs) follows the authenticated branch, counting events, basic actions and run history. The [frame cache](rust/server/src/native/matches/timeline/storage/cache.rs) can carry forward a verified prefix. When it covers the whole game, the result can include totals immediately. Otherwise the result marks them pending.
 
-An authorized `matchTotals` request or the [retention worker](rust/server/src/native/matches/retention.rs) can count the completed branch. The saved scorecard belongs to that branch. A rewind clears it and a delayed request cannot attach the old totals to the new result. An expired recording can supply only totals already saved. Earlier TypeScript recordings used [separate counters](engine/matchStats.ts) and a background scorecard reader.
+An authorized `matchTotals` request or the [retention worker](rust/server/src/native/matches/retention.rs) can count the completed branch. The saved scorecard belongs to that branch. A rewind clears it and a delayed request cannot attach the old totals to the new result. An expired recording can supply only totals already saved.
 
 #### Sharing and rewind
 
@@ -198,124 +169,13 @@ The [Rust reader](rust/server/src/native/matches/timeline/storage.rs) follows th
 
 [Playback](rust/server/src/native/matches/playback/stream.rs) projects the authorized view at each recorded position. A linked report can retain a fork through a rewind. For a game copied to native storage, an [older report](rust/server/src/native/reports/pinned.sql) can still identify an archived fork when the native step is missing and the reported branch, deal, ownership and retention checks pass. This admin path grants no additional player access.
 
-#### TypeScript reference recovery
-
-The following codec, examples and fingerprints describe historical saves and the TypeScript compatibility tests. See [Checking an update](#checking-an-update) for the Rust checks.
-
-[Recovery](server/recording.ts) follows the selected parent chain, verifies the SHA-256 hash of the materialized position and restores its [engine state](engine/restore/engineState.ts). The same single checksum covers the private rules, each fact’s audience, the revision and parent, recorded move, extra caption, producing build, format, reversibility and offer fingerprint. It catches reconstruction bugs such as applying a valid move to the wrong parent or substituting a mulligan for a keep. PostgreSQL is trusted. This is an accidental error check with no secret or chain of hashes. Sharing grants, retention and other mutable match metadata stay outside it. Ordinary reads check the requested position. The save preflight checks playable positions along the branch. A fingerprint in the opening also binds the position to the seed and decklists in match metadata. The server also checks the hash before projecting a recorded board for playback. A damaged position fails verification. A valid position can still be watched if the installed rules can no longer resume play.
-
-A click action lasts until its last effect finishes. The match records the kind of action in `root.currentAction`, plus its target or attribution where needed. The active player owns the action. The turn rules count it once, after all of its effects finish. On a Corp turn an earlier Runner pass may depend on what changed during the action. Only that case needs a separate `responseBaseline` for timing.
-
-The [position schema](engine/restore/position.ts) names the persistent parts of the game. The server reconnects card handles, installation marks, counters and encounter rows before it projects the open decision. A prior installation keeps its own marks even if the same physical card returned to play. A printed subroutine uses its print and arrow number. A granted or variable subroutine uses its named printed rule.
-
-An icebreaker below the ice’s strength can start a combined ability as a strength boost. Its saved priority window keeps that origin through payment. For abilities defined by [combinedBreaker](engine/cards/shared/conditionalBreakers.ts), the same activation can then own the subroutine choice and break reactions. Restoring the choice preserves the boost and the credits already paid.
-
-The match, player, card, server and run records ignore unrecognized fields on restore. The original frame still includes those fields in its checksum and remains available for rewind. An older reader leaves them out when saving the next move. Extra fields cannot define shared ownership links. Required fields, commands, commitments and supported version numbers are still validated. If ignoring a new field would change legal play, use an explicit version check. For example, `timingVersion` determines which decisions can share a priority window. A live match resumes or rewinds at the saved version. When a player selects a new action or paid ability from the saved menu, the engine accepts that choice before switching to current timing for its costs and effects. A fresh priority window can also apply the update once pending choices and prepared responses have cleared. An open payment or other question keeps its original options. Subsequent saves record the new version. Historical frames keep their original timing.
-
-The private [resolution](engine/restore/obligations.ts) records one decision and its causes. `choice` identifies the decision. `selection` supplies the facts needed to answer it. `active` runs from the outermost unresolved ability to the innermost game transaction. Each entry identifies a print or shared mechanic, with its typed progress and any controller and source attribution. For simultaneous triggers the game saves which abilities matched, the subset offered and their order. A cold read validates these facts and builds the prompt without advancing play, rerunning Smart timing, matching new triggers or consuming randomness.
-
-An interruption belongs to the instruction that opened its reaction window. Damage produces individual trash events for the cards lost from grip. The window still records damage, so those events cannot be mistaken for an unpaid trash cost. Likewise, an install can trigger a mandatory removal, and that removal owns any memory check. A printed rez discount can wait for a forfeit and its reactions before it quotes the final price.
-
-Installation references span the turn, run and active rules. A declaration and a card snapshot that refer to the same installation share one set of marks, whichever is saved first. If the card has since moved, the current copy has separate marks. The [recovery fuzzer](fuzz.ts) checks the complete private position after resaving a restored match, then compares the next answer and exported playback with uninterrupted play.
-
-### Konjin and sealed bids
-
-Here is the resolution and part of the root from the [Konjin test](tests/server/continuations.test.ts), after materializing the Corp’s bid of 1.
-
-```json
-{
-  "root": { "currentAction": { "kind": "run" } },
-  "resolution": {
-    "choice": { "choose": "bid", "contest": "psi" },
-    "selection": { "corp": 1 },
-    "active": [
-      { "mechanic": "encounter",
-        "progress": { "event": "encounter", "first": true, "passing": { "$server": "hq" } } },
-      { "mechanic": "trigger",
-        "progress": { "event": "encounter", "ordered": false },
-        "control": { "side": "corp", "source": { "$source": "SBo6No1FLNcIq1" } } }
-    ]
-  }
-}
-```
-
-Only the Corp has committed, so the Runner bids next. The move records `credits: 1` for authorized playback. The open contest separately records `corp: 1` in its private state. Both values are plain numbers. Reading the delta never requires interpreting the move. Across the seven frozen bid rows, ordinary numbers also compressed slightly better than cross-references. The Runner’s view keeps that commitment private. Zero is a committed bid. An absent Corp bid means the Corp is still choosing.
-
-Once both sides commit, the [psi contest](engine/cards/shared/events.ts) owns the amounts and identifies the payer. A funding choice means that player still owes the bid. A payment reaction means the credits have already left their accounts. Split funding stores only the assignments and remaining sources. Both psi and trace derive the amount, side and purpose from the enclosing contest. A nested contest owns its own bids, so closing it requires no transfer back to its parent.
-
-### A nested installation
-
-This is the complete resolution in the [Humanoid Resources test](tests/server/printedRules.test.ts) when A Teia offers another install.
-
-```json
-{
-  "choice": { "choose": "install-in-other-remote", "card": "a_teia_ip_recovery" },
-  "selection": { "subject": { "$piece": "RfmkuPTuDrilYD" }, "server": "new" },
-  "active": [
-    { "card": "humanoid_resources",
-      "progress": { "installations": 1, "subject": { "$piece": "cYqvJZNl9ArWhl" } } },
-    { "mechanic": "trigger", "progress": { "event": "install", "ordered": false },
-      "control": { "side": "corp", "source": { "card": { "$piece": "RfmkuPTuDrilYD" } } } }
-  ]
-}
-```
-
-The direct install succeeded before its reactions began. A Teia owns any extra install. Once that reaction settles, the [Humanoid Resources rule](engine/cards/elevation/asset.ts) checks its own count and offers the second install. Declining ends the installs. The rule then offers an operation. Those future choices come from the installed card text and implementation. The position contains no list of later operations, return addresses, menus or suspended iterators.
-
-The [engine](engine/effects.ts) executes these rules synchronously until the next decision or terminal result. When a child completes, the innermost active domain rule uses its own progress to settle. Any new interruption must resolve first. Shared mutable values use local ownership links only when more than one record needs the same value. If an encounter and a lingering effect refer to the same installation after the ice is trashed, they still share that retired installation. A later install of that card has a new identity. The checked-in [contracts](engine/restore/progressContracts.json) describe the allowed data shapes. They contain no executable rules.
-
-The database payload and portable download each use version 3. The private engine image has a separate schema. The [match version](version.ts) uses a schema 4 prefix and a build ID. These numbers evolve independently.
-
 ### An update while someone is choosing
 
 Rust restores the recorded decision and builds the menu with the installed rules. A [signed choice](rust/server/src/native/matches/board/keys.rs) binds the match, branch, head, seat, decision and individual offer. The server checks it against the current legal choices. A changed offer can invalidate a button without advancing the board. A successful save check establishes that the decision can be resumed. It does not compare the rendered menus.
 
-The TypeScript reference reader uses a separate offer fingerprint. Its update procedure and saved pool examples follow.
-
-1. Restore the target state, including active abilities and the exact decision boundary. A missing rule, invalid reference or incompatible engine schema blocks live recovery. The server leaves the recording intact.
-2. Open the [pending prompt](engine/effects.ts) and compare the offer with its stored 128-bit fingerprint. The [fingerprint](server/boardStorage.ts) sorts alternatives by private rule identity and quoted terms. It includes the actor, targets, prices, funding and bid limits. Wording, previews, grouping, language and the order of buttons have no effect on it. Lists recording answers keep the player's chosen order. A mismatch on the same build stops recovery.
-3. If the offer changed across builds on a verified position, issue fresh keys. Reject stale clicks, including bundled selections. Refreshing a prompt takes back zero moves and adds no artificial step. Each position keeps its original build ID because an off-turn setting or rewind can update the match version without replacing the position.
-
-The server binds each live choice to the match, branch and decision. Only explicit public card naming includes the design ID alongside the signed token. Copy identities stay on the server. The server checks current eligibility and terms again when consuming a token, including each item in a plan. Migration 24 creates the database secret used to sign choices. Keep this table in normal database backups. Recordings contain no signing secret. Positions from before this change keep their checksums and receive new keys when opened for play. The [match pool](engine/cardPool.ts) applies when reopening an ancestor or continuing a branch. If both the position and the match lack a pin, the reader uses pool 1 and the saved public format. Pool 1 preserves the 613 designs available before versioning.
-
 ### Pinned rules and public formats
 
 Rust keeps the pool version and both public deck formats in the saved game. It uses the [room or solo pool](rust/catalog/src/pool.rs) for legal card names and subtypes. Preserve both formats and the original pool on a rewind. The installed rules resolve future choices.
-
-In the TypeScript reference engine, the [pool version](engine/poolVersion.ts) and the public format answer different questions. The version selects the card pool and versioned rule behavior for a saved game. The format selects the public restrictions within that catalog. Preserve both when reopening, rewinding or branching. Keep the [ordered historical membership data](engine/cardPool2026.json) stable across workshop changes.
-
-- Pool 5 expanded the ice subtype menu. Earlier pools preserve the original eleven options for Pelangi, search order, linked deposit and interest triggers, and their rules for exchanges, payouts and copied ice.
-- Pool 6 added declarations by public format, including identities and all ten card types. It supports skipping repeated questions, choosing a count of identical rewards and distinguishing delayed effects of repeated plays.
-- Pool 7 distinguishes delayed activations from the same source even after that source leaves play. It also changed install timing, advancement transfers and the order of costs and targets for some cards. Restore an older interrupted choice under its original rules.
-- Pool 8 supports [Reboot](REBOOT.md). The [public menu](engine/cardPool.ts) uses the selected edition when both sides share it. A mixed solo game involving Reboot uses the union of the selected Reboot edition and Unlimited. If both decks use Reboot but their editions differ, use the Corp’s edition in that union. Mixing a historical edition with a different format when neither is Reboot uses Unlimited. Legacy format IDs keep their saved membership and ordering. Never derive a naming menu or a hidden defense window from a private decklist.
-- Pool 9 keeps pool 8's card membership. It corrects the quoted and payable icebreaker surcharges, including restricted credits and counter costs. Historical positions and puzzle playback use the original signed prices until a live or recorded timing upgrade. A payment that also trashes an installed card keeps that choice until both costs are paid.
-- Pool 10 keeps the same cards. Once the Runner chooses from an Archives order with Quick picks, the last public card can still offer Access, Steal, Host or Remove. Earlier recordings and puzzle solutions retain their original decision sequence.
-
-Timing version 11 separates these rule fixes from pool membership. Resuming a live match or branching from a rewind refreshes an ordinary, uncommitted version 10 action or paid-ability menu. If its legal choices or quoted prices change, the server reissues the keys and rejects the stale offer. A pending payment, queued action or older timing format instead upgrades at a safe boundary. A paid activation or selected install finishes under its existing terms. The original position, replay and public naming pool remain unchanged.
-
-Timing version 12 uses the same upgrade boundaries for versions 10 and 11. Glenn Station distinguishes storing a card from HQ from retrieving one, even with a public condition on the agenda. A purge preview includes active conditions that react to the purge. Facedown storage leaves an event or operation inactive. When a storage ability holds an unplayed condition card faceup, the engine marks that copy as stored until it moves. Earlier positions without that distinction keep their recorded faceup conditions.
-
-The upgrade applies the corrected break fees even in older pools. It corrects the paid window after an operation, reapplies the Corp's remote limit when a Runner current stops blanking the identity, requires a removable tag for a rez payment and checks gained subtypes when choosing a host.
-
-Puzzle solution playback uses its [own pool and timing pins](PUZZLES.md#exporting-and-adding-puzzles). Solver attempts start under the current rules.
-
-### Keeping a selection through an update
-
-The two-group effect editor keeps unfinished edits local. Its optional `reverse-groups/` move prefix and `reverseGroups` flag exchange the labels on a signed split. Psychomagnetic Pulse stores the resulting A mask in the Runner decision. Puzzle lines use the original explicit offers.
-
-An open tab reconnects and requests the board again. It [keeps the existing view](ui/seatBoards.ts) when the same decision looks identical, so a chat message or vote preserves a selection. Changed choices and card visibility take effect even at the same revision. If the server replaces the choices, the player starts any unfinished selection again. The **Refresh** button loads new browser code and reopens the saved match. Tabs running older code can retain expired buttons until the player refreshes.
-
-Future play uses the installed rules. Changing Smart timing affects future stops. Rewording prompts, moving helpers and changing how Konjin starts its encounter leave the pending bid intact. A fix to the calculation that runs after the bid takes effect when the player answers. Already paid costs and earlier logged results stay as recorded.
-
-[Pack assembly](registry.ts) installs a [shared rule index](engine/ruleIndex.ts) after all cards and Heist systems are registered. Encounters, saved references and progress validation use the same printed and named arrows. Importing a storage module before the game cannot capture an empty catalog. Trying to use an uninstalled index fails immediately.
-
-For example, [Týr’s second arrow](engine/cards/ashes/ice.ts) can stop while trashing a program. The printed arrow supplies the mandatory choice and its targeting restrictions. The position identifies the choice without repeating mutable flags for optionality and card type. Its printed rule awards the credits after the trash settles. The enclosing subroutine requires exactly one matching Týr ability at that point. A missing or duplicated ability would change the payout even with identical prompts. A copied arrow retains its printed identity and the actual firing instance.
-
-Every registered resolution checks its [direct interruption](engine/interruption.ts). The [codec](engine/restore/obligations.ts) checks each relationship from the inside out and stores a fact only once when the child determines it. [Printed rules](engine/cards/shared/printed.ts) check the controller, source and commitments. Complete saves also require an enclosing action or turn. The writer, live reader and save preflight all enforce these requirements. An isolated test can exercise a rule without a whole turn.
-
-A divided [payment](engine/payments.ts) saves each allocation, including zero, and an ordered list of remaining sources starting with the one on offer. Each physical copy has its own identifier. Reordering the installed cards cannot change which Mantle pays. Reopening recomputes eligibility and balances, checks fixed precedence and rejects a repeated, missing or ineligible source. The kind of cost determines the applicable terms. The debit uses the controller of the enclosing effect. A Runner who activates Self-modifying Code during a run therefore cannot trigger GameNET by paying for that ability. Damage prevention likewise keeps its offered order.
-
-A helper refactor can split or inline a function without changing the position. Changing what a saved quantity means, removing an ability or reassigning a printed arrow requires a compatible reader or migration for the affected positions. Check each playable rewind ancestor as well as the head. An invalid position blocks recovery even if its prompt would still look correct.
 
 ### Checking an update
 
@@ -325,40 +185,18 @@ For a [managed restore](deploy/README.md#native-database-recovery), run `trace7-
 
 To exercise private choices, accepted rewinds and solo ownership across Rust replicas, build the release server and run `env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkResume.mjs` from `game/`. The [test](rust/checkResume.mjs) uses a disposable schema and the same save verifier.
 
-Run `CHECK_CONTINUATIONS=1 BOT=hard MANUAL=1 ./with-bun bun --no-env-file fuzz.ts 20 301` to restore through the TypeScript reference codec at every decision and compare with uninterrupted play. The same check writes the actual play at each revision, including the terminal move. It exports and reopens the recorded board deltas, then compares every move and board against uninterrupted play. Seeds rotate through Corp, Runner and omniscient views. Omit `BOT` and `MANUAL` for randomized choices and automatic payments.
-
-To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trusted prior v3 game directory and run `node --experimental-strip-types fuzz.ts 200 1`. The [sampler](fuzz.ts) compares private positions and visible outcomes in both engines after each answer. By default it checks archive recovery every twentieth game. Set `CHECK_CONTINUATIONS=1` to check every game. Review intentional differences and exercise both sides of a changed rule in a focused test.
-
 ### Compatibility fixtures
 
-These fixtures test TypeScript compatibility. The [legacy flag reader](engine/legacyFlags.ts) converts card-named state on load, including pending runs and shared installation marks. A spent allowance or prevented damage can have a value of zero. The [recovery tests](tests/server/legacyFlags.test.ts) check that limits, bonuses and expiry survive reopening. The frozen Şifr comparison projects the actual hand-size penalty back onto the identity where the older reader observed it. The input bytes and expected checksums are unchanged.
-
-CI opens [frozen synthetic saves](tests/recovery/positions.br) using the candidate reader and compares subsequent play with [reviewed outcomes](tests/recovery/cases.json). The [coverage inventory](tests/recovery/coverage.json) records the strongest evidence for each decision, printed ability and persistable mechanic. The [test](tests/server/frozenPositions.test.ts) rejects unreviewed coverage changes. Isolated AI analysis cannot enter a save.
-
-Ice encountered from HQ or R&D gets a temporary public handle and face. The original card stays in its pile. Break plans target the current encounter. The board, receipts and replay use that same public handle. [Puzzle scripts](puzzles/locations.ts) address the active ice by its design and the portable slot `encounter.1`. An opponent reply records the design and occurrence without a physical copy or installed position.
-
-In the pre-release Archangel example (input 772, zero-based), concealing the original copy ID in the trace first changed two successor checksums. Giving the whole encounter a temporary handle changed all five checksums on the Yes branch. Restoring only the previous run and trace IDs in the comparison reproduced the previous checksums. The encoded inputs, private answers, No branch and coverage are unchanged. The [encounter regressions](tests/engine/historicalIce.test.ts) check the bid, payment, selective breaks and both seats across a restart.
-
-The live piece has one orientation. The save format still carries two booleans for older readers. If both are true, recovery starts the card rezzed, so it turns facedown on derez. The Runner’s memory belongs to the installation and appears only on that seat’s hidden server cards as `seenId`. Each replay step uses the information recorded at that step. Older recordings without this field have no Seen badge.
-
-The match log's extra access line changes one Warehouse successor (input 163, zero-based). It pushes a run event out of the 18-line window. Reinserting that event in each view reproduced the old answer checksum. The input positions, coverage and the four release 183 game checksums are unchanged.
-
-The Archives reveal caption displaced a trash event at Warehouse input 18. The [frozen comparison](tests/recovery/continuation.mjs) keeps that event in the historical window and omits the newer public deck-peek counts. The [release 183 check](tests/server/priorOutcomes.test.ts) compares the complete restored board first, then reconstructs the original captions and event positions for its digest. All 1,839 frozen examples and four release 183 games still match their original checksums.
-
-In the original 580-position sample, orientation and Seen changes affected 330 examples. Of those, 318 stored both booleans on at least one piece. Reinstating the old flags on those pieces and omitting the new memory mark reproduced the previous checksums. Only the expected checksums changed. The input positions and coverage remain intact.
+The Rust tests read [frozen synthetic saves](tests/recovery/positions.br) and compare subsequent play with [reviewed outcomes](tests/recovery/cases.json). The [inventory test](rust/live/tests/recovery/inventory.rs) checks the [strongest recorded evidence](tests/recovery/coverage.json) for each decision, ability and mechanic. From `game/rust`, run `cargo test --locked -p trace7-archive --test recovery` and `cargo test --locked -p trace7-live --features checkpoint --test recovery`.
 
 | Level | What the test exercises |
 | --- | --- |
 | History | Every recorded prefix of an opening and its deltas. Scenarios cover Konjin, Winchester, Humanoid Resources, Týr, Tributary, Self-modifying Code and Warehouse. |
-| Match | A complete prepared position. Each fork uses `Match.apply`, writes the successor delta, reopens it and continues to another action or the result. |
+| Match | A complete prepared position and its recorded forks, including subsequent decisions. |
 | Isolated | A decision and its direct answers without requiring a whole turn. |
 | Settlement | How a rule finishes after a child returns. This alone establishes neither a playable interruption nor that the rule can only run synchronously. |
 
-The [installation check](tests/recovery/installation.mjs) starts separate processes with the engine, recording reader and position codecs imported first. They round-trip every subroutine. One process saves a compound Týr arrow after an extra gain. Another installs a different condition and payout, answers both possible targets in separate forks and reopens each successor. Neither branch applies the changed opening gain.
-
-The suite also tries dropping or duplicating owners and replacing a child with an impossible decision. Add an opening history or a prepared match whenever a new interruption becomes reachable. Preserve the distinction between real play and a unit probe.
-
-Keep the original inputs when correcting an unresolved effect. Review the specific outcome changes separately from changes to the serialized examples. Use Node 22.15 or newer and run `node --experimental-strip-types tests/recovery/freeze.mjs` from `game/` to generate synthetic candidates in a new temporary directory. Preserve prior samples as the catalog grows. For an intentional rules change, compare the relevant case and its source scenario before updating its expected answer. The [CI review pins](tests/checkEffects.mjs) for samples, coverage, expectations and historical IDs are independent of the recorder. The first baseline uses the v3 release candidate. Future readers have to open those bytes even if their own writer changes. No earlier v3 draft shipped.
+Keep the original bytes when correcting an unresolved effect. [Hash checks](rust/archive/tests/recovery.rs) pin the inputs, expectations, coverage, owner links and historical print IDs independently of the current writer. The [ownership tests](rust/archive/src/resolution/owners/tests.rs) also reject missing, duplicate and impossible continuation owners. Add new interruptions to focused Rust scenarios and test a cold restore there.
 
 [Historical print IDs](tests/server/printIds.json) stay reserved. Add new prints to this list. When merging designs or retiring a card, register its old ID in the [catalog](catalog.ts) with a surviving display ID or its own display metadata. Historical entries retain the recorded ID for imports, board references and captions. They cannot enter a deck or live position. Migrate still-playable games before removing a rule they require.
 
@@ -366,13 +204,7 @@ Keep the original inputs when correcting an unresolved effect. Review the specif
 
 For Rust, preserve the [typed checkpoint and event journal](rust/README.md#native-checkpoint-format), check [who may see the position](rust/README.md#who-may-see-a-position) and exercise the next choice after a cold restore. Compare the resulting state and each authorized perspective with uninterrupted play.
 
-Use this checklist for the TypeScript reference engine.
-
-- Keep lasting game data on the match or a component it owns. Use ordinary rule values and registered types. The codec preserves shared references, including a particular installation’s marks and nested effect scopes.
-- Use `ask` to register an offer builder and its answer together. Use [`domainQuestion`](engine/effects.ts) for a rule that builds a complete decision. Its answer receives the selected `Option`. Resolve the effect by that option’s value, mode or copy. If a handler needs the full menu, read the option from the supplied decision and index. Never use the index to select from a separately built list. Reopening must be safe even after changing the wording or Smart timing policy. Keep prompts, legal menus, localized messages and callbacks out of the saved facts. The [codec](engine/restore/engineState.ts) rejects presentation fields and unregistered functions.
-- Delegate a final action with `return yield* action`. For an active ability, define its typed game progress and settle it with `cardRule` or a shared `mechanic`. See [active card abilities](engine/cards/README.md#active-card-abilities). [CI](tests/checkProgressSchema.mjs) compares all registered schemas against the checked-in contract. [Rule checks](tests/checkEffects.mjs) guard decision boundaries and compare subsequent play after a cold restore.
-- Give each answer a stable [semantic identity](engine/choices.ts) for offer checks across builds. Validate grouped picks and turn order against one [live menu](engine/match.ts) and preserve submitted order. Discard signatures when the offer changes. Check that reordering a menu preserves the result and a stale or duplicate pick cannot partially apply a plan. Retain only the choices needed by subsequent effects. When adding a field derived from the board, decide what historical fact and visibility the replay must preserve.
-- Exercise the new effect across a save and restore while a choice, reaction or payment is pending. Compare the result of the next answer with uninterrupted play. See the [card audit](CARD_AUDIT.md#choices-held-across-prompts), [playback checks](tests/server/recording.test.ts) and [visibility tests](tests/engine/observables.test.ts). The [frozen positions](tests/server/frozenPositions.test.ts) check that prior saves still open and resolve correctly.
+Ice encountered from HQ or R&D gets a temporary public handle and face. The original card stays in its pile. Break plans target the current encounter. The board, receipts and replay use that same public handle. [Puzzle scripts](puzzles/locations.ts) address the active ice by its design and the portable slot `encounter.1`. An opponent reply records the design and occurrence without a physical copy or installed position.
 
 ## Retention
 
@@ -469,9 +301,7 @@ An addition can stay in v3 when an older reader can safely omit it. The producer
 
 ## Upgrading stored recordings
 
-A fresh schema 30 database needs no conversion. For older backups, keep the original intact and work on an isolated restore. The procedures below prepare historical TypeScript recordings for the next stage. They cannot produce a current playable database on their own.
-
-For populated original tables, use the [schema 28 tools](rust/README.md#upgrading-an-existing-database) to convert active games, archive the originals and compare the results with their sources. Resolve every missing playable copy and verify the retained forks. Rehearse recovery from an independent encrypted backup before [retiring the original tables](deploy/README.md#native-database-recovery). A digest alone cannot establish recoverability.
+A fresh schema 30 database needs no conversion. Use the [native restore procedure](deploy/README.md#native-database-recovery) for schema 29 or 30. For [older backups](deploy/README.md#older-backups), keep the original intact and work on an isolated restore using the archived tools for its release. The conversions below prepare the original data for the schema 28 converter and cannot produce a playable current database on their own.
 
 Pre-v3 positions need the tools from the archived **release 183** image. Keep that image or its source available for as long as those backups exist. Downloaded replay files use the [browser importer](#older-downloads-and-browser-clients) and need no database migration.
 

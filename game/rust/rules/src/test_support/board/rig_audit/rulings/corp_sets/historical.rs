@@ -13,6 +13,10 @@ fn runner() -> Board {
 // historicalRulings:27
 #[test]
 fn populist_rally_requires_a_seedy_card_and_the_next_turn_cannot_have_negative_clicks() {
+    ruling!(
+        [152],
+        "Populist Rally needs a Seedy card and cannot reduce next turn below zero clicks"
+    );
     let mut b = runner();
     let first = hand(&mut b, "populist_rally");
     assert!(!playable(&b, first));
@@ -32,6 +36,10 @@ fn populist_rally_requires_a_seedy_card_and_the_next_turn_cannot_have_negative_c
 // historicalRulings:42
 #[test]
 fn minds_eye_gets_exer_access_without_breaching_the_root_or_making_a_successful_run() {
+    ruling!(
+        [334],
+        "Mind’s Eye gains eXer accesses without a run and never accesses the root"
+    );
     let mut b = runner();
     let eye = put(&mut b, "minds_eye");
     put(&mut b, "exer");
@@ -48,6 +56,10 @@ fn minds_eye_gets_exer_access_without_breaching_the_root_or_making_a_successful_
 // historicalRulings:56
 #[test]
 fn installing_exer_after_stealing_does_not_reopen_the_current_access_count() {
+    ruling!(
+        [488],
+        "Installing eXer via Pantograph after stealing cannot increase the current breach"
+    );
     let mut b = runner();
     let exer = hand(&mut b, "exer");
     put(&mut b, "pantograph");
@@ -60,6 +72,10 @@ fn installing_exer_after_stealing_does_not_reopen_the_current_access_count() {
 // historicalRulings:65
 #[test]
 fn mache_only_charges_for_trash_during_the_access() {
+    ruling!(
+        [335],
+        "Mâché charges for trash at access but ignores a later trash of an accessed card"
+    );
     let mut b = runner();
     let p = put(&mut b, "mache");
     let old = top(&mut b, "pad_campaign");
@@ -77,6 +93,10 @@ fn mache_only_charges_for_trash_during_the_access() {
 // historicalRulings:76
 #[test]
 fn psych_mike_counts_the_same_deck_card_twice_but_excludes_the_root() {
+    ruling!(
+        [337],
+        "Psych Mike counts the same card accessed twice through Shiro but excludes the root"
+    );
     let mut b = runner();
     put(&mut b, "psych_mike");
     install(&mut b, "crisium_grid", "rd");
@@ -90,6 +110,10 @@ fn psych_mike_counts_the_same_deck_card_twice_but_excludes_the_root() {
 // historicalRulings:88
 #[test]
 fn steve_can_install_a_recovered_shard_only_on_the_following_run() {
+    ruling!(
+        [563, 584],
+        "Steve cannot install a recovered Utopia Shard for the HQ success that returned it"
+    );
     let mut b = runner();
     identity(&mut b, "steve_cambridge_master_grifter");
     let shard = discard(&mut b, "utopia_shard");
@@ -115,6 +139,10 @@ fn steve_can_install_a_recovered_shard_only_on_the_following_run() {
 // historicalRulings:100
 #[test]
 fn nested_terminal_operation_ends_both_outer_orders_before_the_second_play() {
+    ruling!(
+        [64],
+        "Stock Buy-Back in Subcontract or Accelerated Diagnostics stops the parent operation"
+    );
     for (name, in_deck) in [("subcontract", false), ("accelerated_diagnostics", true)] {
         let mut b = table();
         b.game.runner.tags = 1;
@@ -145,6 +173,10 @@ fn nested_terminal_operation_ends_both_outer_orders_before_the_second_play() {
 #[test]
 fn simultaneous_goal_crossings_are_a_draw_for_both_seats_and_invalid_winner_overrides_are_rejected()
 {
+    ruling!(
+        [199],
+        "Exchanging a scored Merger and stolen Global Food Initiative draws the game at seven points each"
+    );
     let mut b = table();
     b.game.goal = 7;
     for side in [Corp, Runner] {

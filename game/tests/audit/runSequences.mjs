@@ -1,6 +1,6 @@
 // From game/ after building, using the same Chromium setup as browser.mjs.
 import assert from 'node:assert/strict'
-import { add, fixture, put, rez } from '../rulings/rigCases.ts'
+import { hidden, owns, power, raid, rezzed, virus } from './nativeTable.mjs'
 import { browser, runTable } from './runTable.mjs'
 
 const pass = a => a.kind === 'continue'
@@ -19,15 +19,6 @@ async function chooseNext(seat, test) {
   await seat.p.waitForTimeout(360)
   await seat.p.locator('.table[data-access-turn]').waitFor({ state: 'detached' })
   await seat.pick(test)
-}
-
-async function approach(g, server, width, extra = 0) {
-  g.program = (function* () {
-    yield* g.makeRun(server, undefined, { extra })
-    yield* g.actionPhase('runner', g.runner)
-  })()
-  g.next()
-  return runTable(g, width)
 }
 
 // Commands are re-signed each turn. Compare the original physical
@@ -56,13 +47,10 @@ async function useInPlace(runner, ability) {
 }
 
 async function weakenIce(width) {
-  const g = fixture()
-  const ice = rez(g, 'palisade', 'rd')
-  const tool = put(g, 'leech')
-  put(g, 'rising_tide')
-  tool.counters.virus = 2
-  g.runner.credits = 1
-  const t = await approach(g, ice.server, width)
+  const g = raid('rd', {
+    servers: [{ id: 'rd', ice: ['palisade'] }], rig: [virus('leech', 2), 'rising_tide'], runner: { credits: 1 },
+  })
+  const t = await runTable(g, width)
   const { runner } = t
   try {
     const p = runner.p
@@ -70,7 +58,7 @@ async function weakenIce(width) {
     const breaker = p.locator('.abilityUse').filter({ hasText: 'Rising Tide' })
     assert.equal(await breaker.getAttribute('aria-disabled'), 'true')
     await useInPlace(runner, leech)
-    assert.equal(tool.counters.virus, 1)
+    assert.equal(g.rig[0].counters.virus, 1)
     assert(await breaker.getAttribute('data-action'))
     await runner.click(breaker)
     assert.equal(g.runner.credits, 0)
@@ -78,12 +66,10 @@ async function weakenIce(width) {
 }
 
 async function fundBreaker(width) {
-  const g = fixture()
-  rez(g, 'whitespace', 'rd')
-  put(g, 'coalescence').counters.power = 1
-  put(g, 'hyperbaric')
-  g.runner.credits = 0
-  const t = await approach(g, 'rd', width)
+  const g = raid('rd', {
+    servers: [{ id: 'rd', ice: ['whitespace'] }], rig: [power('coalescence', 1), 'hyperbaric'], runner: { credits: 0 },
+  })
+  const t = await runTable(g, width)
   const { runner } = t
   const ready = runner.p.locator('.breakPicker .abilityUse[data-action]')
   try {
@@ -99,12 +85,11 @@ async function fundBreaker(width) {
 // A legal pump is not a legal break. The Runner should see and accept
 // the consequence before the encounter can end, even on a one-button stop.
 async function blockedRun(width, toll) {
-  const g = fixture()
-  const blocker = rez(g, toll ? 'manegarm_skunkworks' : 'palisade', 'new')
-  if (!toll) put(g, 'unity')
-  g.runner.clicks = 1
-  g.runner.credits = 3
-  const t = await approach(g, blocker.server, width)
+  const g = raid('remote1', {
+    servers: [{ id: 'remote1', ...(toll ? { root: [rezzed('manegarm_skunkworks')] } : { ice: ['palisade'] }) }],
+    rig: toll ? [] : ['unity'], clicks: 2, runner: { credits: 3 },
+  })
+  const t = await runTable(g, width)
   const {runner} = t
   try {
     if (toll) {
@@ -115,26 +100,24 @@ async function blockedRun(width, toll) {
       assert.equal(runner.view().window, 'encounter-ice')
       assert.equal(await runner.p.locator('.task button.subRow, .task [data-full-break]').count(), 0)
       assert.match(await stopText(runner), /Let Palisade end the run/i)
-      assert.ok(!g.run.subs[0].fired)
+      assert.ok(!g.ice.subs[0].fired)
     }
-    assert.ok(!g.run.ended)
+    assert.ok(g.run)
     await runner.pick(toll ? a => a.mode === 'end' : pass)
     assert.equal(g.run, undefined)
     assert.equal(g.runner.credits, 3)
-    assert.ok(!g.flags.success)
+    assert(!runner.view().events.some(e => e.kind === 'successfulRun'))
   } finally { await t.close() }
 }
 
 async function installBeforeRez(width) {
-  const g = fixture()
-  const agenda = put(g, 'offworld_office', 'new')
-  const ice = put(g, 'palisade', agenda.server)
-  put(g, 'cleaver')
-  put(g, 'unity')
-  put(g, 'buffer_drive')
-  put(g, 'simulchip')
-  const saci = add(g, 'saci', 'discard')
-  const t = await approach(g, agenda.server, width)
+  const g = raid('remote1', {
+    servers: [{ id: 'remote1', ice: [hidden('palisade')], root: ['offworld_office'] }],
+    rig: ['cleaver', 'unity', 'buffer_drive', 'simulchip'], runner: { discard: ['saci'] },
+  })
+  const { ice: [ice], root: [agenda] } = g.server('remote1')
+  const saci = g.runner.discard[0]
+  const t = await runTable(g, width)
   const {runner, corp} = t
   try {
     // Buffer Drive is also legal. Only Simulchip caused this stop.
@@ -145,8 +128,9 @@ async function installBeforeRez(width) {
     await runner.pick(a => a.id === 'unity')
     assert.doesNotMatch(await runner.p.locator('dialog[open]').innerText(), /Palisade/)
     await runner.pick(a => a.id === 'saci')
-    if (!saci.host) await runner.pick(a => a.card === ice.uid)
-    assert.equal(saci.host, ice)
+    const attached = () => owns(g.server('remote1').ice[0].hosted ?? [], saci)
+    if (!attached()) await runner.pick(a => a.card === ice.uid)
+    assert(attached())
     const balance = g.runner.credits
     assert.doesNotMatch(await stopText(runner), /Palisade/)
     await corp.pick(a => a.kind === 'rez' && a.card === ice.uid)
@@ -159,21 +143,17 @@ async function installBeforeRez(width) {
     assert.match(await stopText(corp), /Accessing Offworld Office/i)
     await chooseNext(runner, a => a.access === 'steal')
     assert.equal(g.run, undefined)
-    assert(g.runner.scored.includes(agenda))
+    assert(owns(g.runner.scored, agenda))
   } finally { await t.close() }
 }
 
 async function searchDuringEncounter(width) {
-  const g = fixture()
-  const ice = put(g, 'palisade', 'rd')
-  const code = put(g, 'self_modifying_code')
-  const leech = put(g, 'leech')
-  leech.counters.virus = 1
-  const breaker = add(g, 'cleaver', 'deck')
-  add(g, 'unity', 'deck')
-  add(g, 'bellona', 'deck')
-  g.runner.credits = 7
-  const t = await approach(g, 'rd', width)
+  const g = raid('rd', {
+    servers: [{ id: 'rd', ice: [hidden('palisade')] }], rig: ['self_modifying_code', virus('leech', 1)],
+    runner: { credits: 7, deck: ['cleaver', 'unity'] }, corp: { deck: ['bellona'] },
+  })
+  const ice = g.server('rd').ice[0], [code] = g.rig
+  const t = await runTable(g, width)
   const {runner, corp} = t
   try {
     if (runner.view().actions.some(pass)) await runner.pick(pass)
@@ -191,17 +171,18 @@ async function searchDuringEncounter(width) {
     await details.waitFor({ state: 'hidden' })
     assert.deepEqual(await runner.sent(), [])
     assert.equal(g.runner.credits, 7)
-    assert.equal(leech.counters.virus, 1)
-    assert.equal(code.zone, 'installed')
+    assert.equal(g.rig[1].counters.virus, 1)
+    assert(owns(g.rig, code))
     await runner.click(use)
-    assert.equal(code.zone, 'discard')
+    assert(owns(g.runner.discard, code))
     assert.equal(g.runner.credits, 5)
     const picker = runner.p.locator('dialog[open]')
     assert.match(await picker.innerText(), /Palisade/i)
     assert.match(await picker.innerText(), /fracter/i)
     assert.doesNotMatch(await stopText(corp), /Cleaver|Unity/)
-    await chooseNext(runner, a => a.card === breaker.uid)
-    assert.equal(breaker.zone, 'installed')
+    const breaker = runner.view().actions.find(a => a.id === 'cleaver')
+    await chooseNext(runner, a => a.card === breaker.card)
+    assert(g.rig.some(f => f.id === 'cleaver'))
     assert.equal(g.runner.credits, 2)
     assert.ok(await runner.p.locator('.task [data-full-break]').count())
     await chooseNext(runner, a => a.dynamic === 'auto-pump-and-break')
@@ -216,10 +197,11 @@ async function searchDuringEncounter(width) {
 }
 
 async function secretBids(width, bid) {
-  const g = fixture()
-  const agenda = put(g, 'offworld_office', 'new')
-  const upgrade = rez(g, 'adrian_seis', agenda.server)
-  const t = await approach(g, agenda.server, width)
+  const g = raid('remote1', {
+    servers: [{ id: 'remote1', root: ['offworld_office', rezzed('adrian_seis')] }],
+  })
+  const [agenda, upgrade] = g.server('remote1').root
+  const t = await runTable(g, width)
   const {runner, corp} = t
   try {
     await runner.pick(pass)
@@ -238,26 +220,25 @@ async function secretBids(width, bid) {
     assert.equal(runner.view().focus.id, bid ? upgrade.id : agenda.id)
     await chooseNext(runner, a => a.access === (bid ? 'leave' : 'steal'))
     assert.equal(g.run, undefined)
-    assert.equal(g.runner.scored.includes(agenda), !bid)
+    assert.equal(owns(g.runner.scored, agenda), !bid)
   } finally { await t.close() }
 }
 
 async function payDuringBreach(width) {
-  const g = fixture()
-  const gourmand = put(g, 'gourmand')
-  const steal = add(g, 'bellona', 'deck')
-  const decline = add(g, 'bellona', 'deck')
-  const asset = add(g, 'nico_campaign', 'deck')
-  g.runner.credits = 5
-  const t = await approach(g, 'rd', width, 2)
+  const g = raid('rd', {
+    rig: ['gourmand', 'r_d_interface', 'r_d_interface'], runner: { credits: 5 },
+    corp: { deck: ['nico_campaign', 'bellona', 'bellona'] },
+  })
+  const [gourmand] = g.rig
+  const t = await runTable(g, width)
   const {runner, corp} = t
   try {
     await runner.pick(pass)
     assert.doesNotMatch(await stopText(corp), /Nico Campaign/i)
     const grip = g.runner.hand.length
     await chooseNext(runner, a => a.accessUid === gourmand.uid)
-    assert(g.corp.discard.includes(asset))
-    assert(g.runner.discard.includes(gourmand))
+    assert(g.corp.discard.some(f => f.id === 'nico_campaign'))
+    assert(owns(g.runner.discard, gourmand))
     assert.equal(g.runner.hand.length, grip + 1)
     assert.match(await runner.p.locator('.task .accessReceipt').innerText(), /Gourmand/i)
     // Decline the first costly steal. A consecutive copy is another access.
@@ -270,8 +251,8 @@ async function payDuringBreach(width) {
     assert.equal(runner.view().actions.find(a => a.access === 'steal').poolAfter, 0)
     await chooseNext(runner, a => a.access === 'steal')
     assert.equal(g.run, undefined)
-    assert.equal(g.corp.deck[0], decline)
-    assert(g.runner.scored.includes(steal))
+    assert.equal(g.corp.deck, 1)
+    assert.deepEqual(g.runner.scored.map(f => f.id), ['bellona'])
     assert.equal(g.runner.credits, 0)
   } finally { await t.close() }
 }

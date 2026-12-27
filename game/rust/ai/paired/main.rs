@@ -9,8 +9,6 @@ use trace7_rules::{
     DecisionPoint, Deck, Game, Kind, Occurrence, PrintId, observation::Observation, run,
 };
 mod menus;
-#[cfg(feature = "typescript")]
-mod native;
 mod operations;
 mod optional;
 mod rewards;
@@ -53,8 +51,8 @@ struct Deal {
     level: u8,
     manual: bool,
     candidate: [bool; 2],
-    #[cfg(feature = "typescript")]
-    typescript: Option<usize>,
+    #[serde(default)]
+    require_identical: bool,
     #[serde(default)]
     audit: bool,
     #[serde(default)]
@@ -141,11 +139,7 @@ fn roll(seed: &Sha256, view: &Observation, ordinal: u32) -> Option<f64> {
     Some(f64::from(u32::from_le_bytes(bytes[..4].try_into().unwrap())) / 4_294_967_296.0)
 }
 
-fn play(
-    deal: Deal,
-    report: &mut Report,
-    #[cfg(feature = "typescript")] reference: &mut native::Reference,
-) -> Result<(), String> {
+fn play(deal: Deal, report: &mut Report) -> Result<(), String> {
     let lists = deal.decks.each_ref().map(Registration::list);
     let mut game = Game::recorded_deal(
         &deal.seed,
@@ -163,8 +157,6 @@ fn play(
         }
     };
     let mut point = settle(DecisionPoint::new(game))?;
-    #[cfg(feature = "typescript")]
-    let mut journal = reference.reset(&deal, point.game())?;
     let mut old: [baseline::Memory; 2] = Default::default();
     let mut new: [trace7_ai::Memory; 2] = Default::default();
     let seed = Sha256::new()
@@ -186,18 +178,15 @@ fn play(
         let own = Some(&lists[side]);
         let opponent = (deal.level == 2).then_some(&lists[1 - side]);
         let roll = roll(&seed, &view, point.game().decision_number());
-        #[cfg(feature = "typescript")]
-        let external = if deal.typescript == Some(side) {
-            Some(reference.select(journal.as_mut().unwrap(), &point, roll)?)
-        } else {
-            None
+        let baseline = baseline::Context {
+            level: deal.level,
+            practice: true,
+            own,
+            opponent,
+            roll,
         };
-        #[cfg(not(feature = "typescript"))]
-        let external = None;
         let mut reversed = None;
-        let index = if let Some(index) = external {
-            index
-        } else if deal.candidate[side] {
+        let index = if deal.candidate[side] {
             let ctx = trace7_ai::Context {
                 level: deal.level,
                 practice: true,
@@ -211,22 +200,38 @@ fn play(
                 });
             }
             let choice = trace7_ai::decide_owned(&view, std::mem::take(&mut new[side]), ctx)?;
+            if deal.require_identical {
+                // Compare the same observation, legal menu and private sample.
+                // Preserve separate state across steps so even latent divergence
+                // is localized before the policies choose different actions.
+                let reference =
+                    baseline::decide_owned(&view, std::mem::take(&mut old[side]), baseline)?;
+                if choice.index != reference.index {
+                    return Err(format!(
+                        "different action for {:?} at step {step}",
+                        view.side
+                    ));
+                }
+                let actual = serde_json::to_value(&choice.memory).map_err(|e| e.to_string())?;
+                let expected =
+                    serde_json::to_value(&reference.memory).map_err(|e| e.to_string())?;
+                if actual != expected {
+                    return Err(format!(
+                        "different memory for {:?} at step {step}",
+                        view.side
+                    ));
+                }
+                old[side] = reference.memory;
+            }
             new[side] = choice.memory;
             choice.index
         } else {
-            let ctx = baseline::Context {
-                level: deal.level,
-                practice: true,
-                own,
-                opponent,
-                roll,
-            };
             if deal.audit {
                 reversed = menus::reverse(&mut view, |v| {
-                    baseline::decide_owned(v, old[side].clone(), ctx).map(|d| d.index)
+                    baseline::decide_owned(v, old[side].clone(), baseline).map(|d| d.index)
                 });
             }
-            let choice = baseline::decide_owned(&view, std::mem::take(&mut old[side]), ctx)?;
+            let choice = baseline::decide_owned(&view, std::mem::take(&mut old[side]), baseline)?;
             old[side] = choice.memory;
             choice.index
         };
@@ -234,8 +239,6 @@ fn play(
         serde_json::to_writer(&mut trace, &(side, point.game().offer_terms(selection)))
             .map_err(|e| e.to_string())?;
         trace.update(b"\n");
-        #[cfg(feature = "typescript")]
-        let (actor, kind) = (view.side, view.offers[index].kind);
         if let Some(audit) = &mut report.audit {
             let seats = stalls::Seats {
                 deal: &deal,
@@ -251,10 +254,6 @@ fn play(
         }
         point.begin_revision(step);
         point = settle(point.play(index)?)?;
-        #[cfg(feature = "typescript")]
-        if let Some(journal) = &mut journal {
-            journal.add(point.game(), actor, kind);
-        }
         report.decisions = step;
         report.record(&point);
     }
@@ -264,20 +263,10 @@ fn play(
 }
 
 fn main() {
-    #[cfg(feature = "typescript")]
-    let mut reference = native::Reference::start().expect("starting Node");
     for line in io::stdin().lines() {
         let deal: Deal = serde_json::from_str(&line.unwrap()).unwrap();
         let mut report = Report::default();
-        report.error = play(
-            deal,
-            &mut report,
-            #[cfg(feature = "typescript")]
-            &mut reference,
-        )
-        .err();
+        report.error = play(deal, &mut report).err();
         println!("{}", serde_json::to_string(&report).unwrap());
     }
-    #[cfg(feature = "typescript")]
-    reference.finish().expect("closing Node");
 }

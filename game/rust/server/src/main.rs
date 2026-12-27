@@ -1,4 +1,8 @@
 //! Trace Seven HTTP and WebSocket server. Run in the game directory.
+#[cfg(test)]
+#[macro_use]
+#[path = "../../rulings.rs"]
+mod rulings;
 mod activity;
 mod app;
 mod diagnostic;

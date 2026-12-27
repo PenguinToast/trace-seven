@@ -1,13 +1,11 @@
 // Pay and decline from the real controls, including a changed menu at the
 // same revision. Keep the table mounted while the player edits an amount.
 import assert from 'node:assert/strict'
-import { privateBoard } from '../../server/model.ts'
-import { reopen } from '../engine/restore.ts'
-import { table, card, hq, proceed, run } from '../matches/rigBoard.ts'
+import { reopen, table, card, hq, proceed, run } from './nativeTable.mjs'
 import { locales, setLocale, tablePage, walkTableProfiles } from './browserTable.mjs'
 import { reachable } from './responsive.mjs'
 
-const board = (g, side = g.actingSeat) => privateBoard(g.project(side), side)
+const board = (g, side = g.actingSeat) => g.project(side)
 const advance = (g, pick, plan) => g.apply(g.actingSeat, board(g).actions.find(pick).key, plan)
 
 function paperclip(tax, credits = 60) {
@@ -39,7 +37,7 @@ async function exercise({ p, press, sent, touch }, locale) {
 
   const g = table(['e3_feedback_implants'], { ice: ['ansel_1_0'] })
   advance(g, hq)
-  const plan = i => ({ breakPlan: { ice: g.run.ice.uid, subs: [i] } })
+  const plan = i => ({ breakPlan: { ice: g.run.ice, subs: [i] } })
   advance(g, a => a.breakQuote, plan(2))
   await show(g, 'observer', 0, 'corp')
   assert.equal(await sub(1).count(), 0)
@@ -64,7 +62,7 @@ async function exercise({ p, press, sent, touch }, locale) {
   await none()
   await press(skip)
   await commit(g, a => a.answer === false)
-  assert.deepEqual(g.run.subs.map(s => s.broken), [false, true, true])
+  assert.deepEqual(g.ice.subs.map(s => s.broken), [false, true, true])
   assert.equal(g.runner.credits, 23)
 
   const base = paperclip(false), taxed = paperclip(true)
@@ -104,7 +102,7 @@ async function exercise({ p, press, sent, touch }, locale) {
   await show(taxed, 'paperclip', 1)
   await press(p.locator('.task button.subRow[data-sub="0"]'))
   await commit(taxed, a => a.subIndex === 0)
-  assert.equal(taxed.run.subs[0].broken, true)
+  assert.equal(taxed.ice.subs[0].broken, true)
   assert.equal(taxed.runner.credits, 54)
 
   const rng = table(['rng_key'])

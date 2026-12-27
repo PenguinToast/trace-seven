@@ -2,7 +2,7 @@ import { installHostUid } from './installLocation.ts'
 import { cards, printedFace } from '../catalog.ts'
 import { findCardCopy, runIce } from '../decisionLabels.ts'
 import { raidChoices } from '../heist/playback.ts'
-import { printedMode, recordedMode } from './cards/modeLabels.ts'
+import { printedMode, recordedMode } from './modeLabels.ts'
 import type { Action, CounterCost, Face, MovePlan, Side, View } from '../types.ts'
 import { counter } from './logMessages.ts'
 import { breakCost } from './breakPlan.ts'
@@ -118,16 +118,6 @@ export function advanceBasicClicks(counts: BasicClicks | undefined, side: Side, 
   return counts
 }
 
-export function basicClickCounter(side: Side) {
-  let counts: BasicClicks | undefined = { basicDraw: 0, basicCredit: 0 }
-  return {
-    add(move: PlaybackMove) {
-      counts = advanceBasicClicks(counts, side, move)
-    },
-    get counts() { return counts },
-  }
-}
-
 export function validPlaybackMove(value: unknown): value is PlaybackMove {
   if (!value || typeof value !== 'object' || !('kind' in value) || typeof value.kind !== 'string' ||
       !Object.hasOwn(facts, value.kind)) return false
@@ -195,14 +185,6 @@ function visible(view: View, key?: string, id?: string): CardRef {
   // A search result or private access may reveal a print without making its
   // physical copy trackable. Never persist a handle merely supplied by a plan.
   return id ? { id } : { hidden: true }
-}
-
-// If the answer didn't take effect in this step, only the pass is public.
-// An automatic response can already have canceled it by the next frame.
-export function resolvedMove(move: PlaybackMove, result: 'deferred' | void): PlaybackMove {
-  if (result === 'deferred' && 'actor' in move)
-    return { kind: 'pass', actor: move.actor }
-  return move
 }
 
 export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: Side = view.side, choice?: string): PlaybackMove {

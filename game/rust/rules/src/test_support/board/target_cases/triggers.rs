@@ -36,6 +36,10 @@ fn end_turn(b: &mut Board) {
 
 #[test]
 fn miraju_only_redirects_and_derezzes_after_a_break() {
+    ruling!(
+        [975],
+        "Breaking Mirāju redirects to Archives and derezzes it, unlike letting its subroutine resolve"
+    );
     let mut b = encounter("miraju");
     picks(&mut b, &["no", "ice_wall"]);
     resolve(&mut b);

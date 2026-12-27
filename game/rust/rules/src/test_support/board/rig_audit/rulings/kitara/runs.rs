@@ -245,6 +245,10 @@ fn a_pump_lasts_into_the_next_run_and_spending_from_flame_out_trashes_the_hosted
 // Kitara:629
 #[test]
 fn rehosting_gebrselassie_expires_only_the_extended_bonus_and_never_restores_it() {
+    ruling!(
+        [308],
+        "Moving Gebrselassie to another host expires only the strength for which it extended the duration"
+    );
     let mut b = turn(Runner);
     let hw = put(&mut b, "gebrselassie");
     let a = put(&mut b, "corroder");
@@ -266,6 +270,10 @@ fn rehosting_gebrselassie_expires_only_the_extended_bonus_and_never_restores_it(
 // Kitara:650
 #[test]
 fn mandatory_net_prevention_blocks_zer0_and_the_formicary_damage_option() {
+    ruling!(
+        [322],
+        "Mandatory net damage prevention prevents the payment for Zer0 and Formicary"
+    );
     let mut b = turn(Runner);
     let p = put(&mut b, "zer0");
     let guru = put(&mut b, "guru_davinder");
@@ -283,6 +291,10 @@ fn mandatory_net_prevention_blocks_zer0_and_the_formicary_damage_option() {
 // Kitara:667
 #[test]
 fn gebrselassie_retains_both_berserker_and_takobi_until_the_turn_ends() {
+    ruling!(
+        [973],
+        "Gebrselassie extends both Berserker’s encounter bonus and Takobi’s separate bonus on that host"
+    );
     let mut b = turn(Runner);
     let hw = put(&mut b, "gebrselassie");
     let blade = put(&mut b, "berserker");

@@ -10,7 +10,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from collect import sim_command
+from collect import runtime_command
 
 STATE, BOARD, ACTION = 48, 20, 24
 INDEX_MODES = ('dense', 'members', 'lookup', 'both', 'embedding', 'select', 'padding')
@@ -28,7 +28,8 @@ CATALOG = Path(__file__).resolve().parents[2] / 'data' / 'cards.json'
 
 
 def schema(version=1, runtime='node'):
-    spec = json.loads(subprocess.check_output([*sim_command(runtime), 'schema', str(version)]))
+    script = Path(__file__).with_name('schema.ts')
+    spec = json.loads(subprocess.check_output([*runtime_command(runtime), script, str(version)]))
     board, actions = {1: (BOARD, ACTION), 2: (32, 36)}[version]
     if spec['version'] != version or spec['dimensions'] != dict(state=STATE, board=board, actions=actions):
         raise ValueError('Update tensor layout for the new encoder')

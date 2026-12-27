@@ -1,7 +1,7 @@
 import { winLabels } from '../outcomes.ts'
 import { contactIds } from '../heist/contacts.ts'
 import { landmarks, prepJobs } from '../heist/model.ts'
-import type { SystemView } from '../heist/effects.ts'
+import type { SystemView } from '../heist/rules.ts'
 import type { HeistView } from '../heist/rules.ts'
 import { systemIds } from '../heist/systems.ts'
 import { corpPlans } from '../heist/plans.ts'
@@ -18,8 +18,7 @@ import type { Action, BoardEvent, BoardReceipt, CardAction, EffectCause, EventId
 // Files contain projected boards only. Validate before passing them to the
 // renderer, including optional fields used only by an animation or inspector.
 // Keep additive fields out of both the player and subsequent exports.
-type Checked = WeakMap<object, { fields: object; depth: number }>
-type Budget = { depth: number; remaining: number; format: number; stored?: boolean; checked?: Checked }
+type Budget = { depth: number; remaining: number; format: number; stored?: boolean }
 export const positionBudget = (format: number = replayFormatVersion): Budget => ({ depth: 0, remaining: 8192, format })
 type Rule = (v: unknown, budget: Budget) => boolean
 type Fields<T> = Record<keyof T, Rule>
@@ -52,13 +51,10 @@ function shape(fields: Record<string, Rule>): Rule {
   return (v, budget) => {
     // Hosted cards form trees. Limit the whole position as well as each pile.
     if (!object(v)) return false
-    const prior = budget.checked?.get(v)
-    if (prior?.fields === fields && prior.depth === budget.depth) return true
     if (++budget.depth > 32 || --budget.remaining < 0) return false
     for (const key in v) if (!Object.hasOwn(fields, key)) delete v[key]
     for (const [key, check] of entries) if (!check(v[key], budget)) return false
     budget.depth--
-    budget.checked?.set(v, { fields, depth: budget.depth })
     return true
   }
 }
@@ -540,18 +536,7 @@ export const legacyEnvelope = shape({
 // Historical server positions may exceed download limits or include a retired
 // card. The caller supplies a fresh, audience-filtered projection.
 export function checkStoredBoard(board: unknown) {
-  checkPosition(board)
-}
-
-// Only compact, immutable server projections may share validation. File
-// imports must spend their per-position budget on every occurrence.
-export function storedBoardReader() {
-  const checked: Checked = new WeakMap()
-  return (board: unknown) => checkPosition(board, checked)
-}
-
-function checkPosition(board: unknown, checked?: Checked) {
-  if (!viewShape(board, { depth: 0, remaining: Infinity, format: playbackVersion, stored: true, checked }) ||
+  if (!viewShape(board, { depth: 0, remaining: Infinity, format: playbackVersion, stored: true }) ||
       !validCauses(board as View))
     throw Error('Invalid stored board')
 }

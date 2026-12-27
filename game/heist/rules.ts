@@ -1,12 +1,20 @@
 // Shared loadout and public board data used by the UI and native checks.
 // Keep the build-only match interpreter out of these imports.
 import type { Deck } from '../catalog.ts'
-import type { SystemView } from './effects.ts'
+import type { Control, System } from './systems.ts'
 import type { CorpPlan, IceClass } from './plans.ts'
 import type { Contact } from './contacts.ts'
 import { breakerSlot, breakersFor, gearFor, kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from './kits.ts'
 import { freightCredits, localLift } from './routes.ts'
 import { leadFor, raid, usesRoster, type Central, type Heist, type Job } from './model.ts'
+
+export type SystemView = Control & {
+  used: System[]
+  probe?: { id: string; installed: boolean; live: boolean }
+  expressServer?: string
+  repeatTargets?: string[]
+  endCredits?: Partial<Record<System, number>>
+}
 
 export function heistDeck(h: Loadout): Deck {
   const runnerKit = runnerFor(h)

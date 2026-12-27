@@ -12,7 +12,8 @@ import sys
 from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from native import Manual, POLICY_LIMIT
+from collect import require_script
+from native import Manual, POLICY_LIMIT, SCRIPT
 from native_audit import _verify, audit_games
 
 
@@ -115,6 +116,8 @@ def main():
     parser.add_argument('--runtime', default='bun')
     parser.add_argument('--audit-workers', type=int, default=4)
     args = parser.parse_args()
+    if args.cloud:
+        require_script(SCRIPT.with_name('audit.ts'))
     if len(set(p.resolve() for p in args.lanes)) != len(args.lanes):
         parser.error('Repeated lane')
     totals = dict(games=0, complete=0, steps=0, rows=0, recovered=0,

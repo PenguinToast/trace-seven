@@ -1,28 +1,14 @@
 import * as L from '../../engine/logMessages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Match } from '../../engine.ts'
-import { decks } from '../../catalog.ts'
+import { examples } from '../ui/examples.ts'
 import { collectLog, replayLogTail } from '../../logEvents.ts'
 
 test('Large bursts and identical consecutive windows retain every event visible to the seat', () => {
-  const g = new Match('logs', decks['starter-corp'], decks['starter-runner'])
-  const tape = [g.frame()]
-  const expected = tape[0].corp.log.slice()
-  for (let i = 0; i < 65; i++) {
-    g.log(L.event(L.msg('Public')))
-    expected.push('Public')
-    g.log(L.event(L.msg('Private')), 'runner')
-  }
-  g.apply('corp', 'hold')
-  tape.push(g.frame())
-  for (let i = 0; i < 3; i++) {
-    g.log(L.event(L.msg('Public')))
-    expected.push('Public')
-    g.apply('corp', 'hold')
-    tape.push(g.frame())
-  }
-  const f = g.frame()
+  const samples = examples('transcript')
+  const tape = [0, 1, 2, 3, 4].map(i => samples.frame('burst', i))
+  const expected = [...tape[0].corp.log, ...Array<string>(68).fill('Public')]
+  const f = tape.at(-1)!
   assert.equal(f.corp.log.length, 18)
   assert.equal(f.corp.logCount, expected.length)
   assert.equal(f.runner.logCount, expected.length + 65)

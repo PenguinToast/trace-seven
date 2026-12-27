@@ -34,6 +34,10 @@ fn divide_and_conquer_restores_both_access_steps_without_root_traces() {
 // historicalReverie:42
 #[test]
 fn patchwork_discounts_a_play_then_an_install_only_after_the_turn_changes() {
+    ruling!(
+        [330],
+        "Patchwork enables an otherwise unaffordable event, once per turn, by trashing from grip"
+    );
     let mut b = turn();
     put(&mut b, "patchwork");
     let play = hand(&mut b, "sure_gamble");
@@ -301,6 +305,10 @@ fn divert_power_derezzes_for_a_discount_while_drudge_and_attitude_return_agendas
 // historicalReverie:268
 #[test]
 fn saraswati_locks_the_advanced_install_isobel_takes_its_advancement_and_liberty_scores() {
+    ruling!(
+        [346, 357],
+        "Saraswati adds an advancement but locks scoring and rez. Isobel removes the token and Liberty uses exact points"
+    );
     let mut b = table();
     let s = identity(&mut b, "saraswati_mnemonics_endless_exploration");
     let p = live(&mut b, "api_s_keeper_isobel", "new");
@@ -449,6 +457,10 @@ fn hired_help_requires_an_agenda_before_the_run_and_giordano_charges_for_only_th
 // historicalReverie:415
 #[test]
 fn patchwork_can_trash_steelskin_to_make_moshing_affordable_after_the_interrupt() {
+    ruling!(
+        [1106],
+        "Patchwork may trash Steelskin Scarring before Moshing requires three other cards"
+    );
     let mut b = turn();
     put(&mut b, "patchwork");
     hand(&mut b, "diesel");

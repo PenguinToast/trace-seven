@@ -1,33 +1,24 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Match } from '../../engine.ts'
 import { compactView, restoreView } from '../../engine/recordedMessages.ts'
-import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
-import { sample } from '../../puzzles/starters.ts'
 import { logRows } from '../../ui/table/breakLog.ts'
 import { projectStep } from '../../ui/table/logHistory.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { paidActionLog } from '../../ui/table/paidActionLog.ts'
 import { checkBoardDetails } from '../audit/boardAudit.ts'
-import { step } from '../rulings/corpRulingsHelpers.ts'
 
-function trash(resource: string, corpIdentity?: string) {
-  const p = sample('corp', x => x)
-  if (corpIdentity) p.corp.identity = corpIdentity
-  p.clicks = 3
-  p.corp.scored = ['send_a_message']
-  p.corp.hand = ['hedge_fund', 'petty_cash']
-  p.runner.identity = 'sebastiao_souza_pessoa_activist_organizer'
-  p.runner.tags = 1
-  p.rig = [resource]
-  const { corp, runner } = puzzleDecks(p)
-  const g = new Match(puzzleSeed(p), corp, runner, undefined, p, true)
-  const frames = [g.frame()]
-  step(g, 'trash-resource')
-  frames.push(g.frame())
-  while (g.rig.length) {
-    step(g, 'select')
-    frames.push(g.frame())
+const samples = examples('resourceTrashLog')
+
+// Each case starts before the debit. Manuel's additional cost then
+// requires two separate HQ selections before the resource is trashed.
+const charges = { manuel: 0, auCo: 1, telework: 3 }
+function trash(scenario: keyof typeof charges) {
+  const index = charges[scenario]
+  const frames = [samples.frame('trash/frames', index), samples.frame('trash/frame', index)]
+  if (scenario !== 'telework') {
+    const first = index * 2
+    frames.push(samples.frame('trash/frame2', first), samples.frame('trash/frame2', first + 1))
   }
   return (seat: 'corp' | 'runner' | 'spectator', end = frames.length, unlinked = false) => {
     const views = frames.slice(0, end).map(f => restoreView(JSON.parse(JSON.stringify(compactView(f[seat]!)))))
@@ -45,7 +36,7 @@ function trash(resource: string, corpIdentity?: string) {
 }
 
 test('A resource trash preserves both HQ charges and only the payer sees the discarded cards', () => {
-  const history = trash('manuel_lattes_de_moura')
+  const history = trash('manuel')
   for (const seat of ['corp', 'runner', 'spectator'] as const) {
     const { lines, receipts } = history(seat)
     const result = paidActionLog(lines[0], 0, receipts)!
@@ -60,7 +51,7 @@ test('A resource trash preserves both HQ charges and only the payer sees the dis
 })
 
 test('Only owned costs and results fold, even when Au Co triggers between trashes', () => {
-  const history = trash('manuel_lattes_de_moura', 'au_co_the_gold_standard_in_clones')
+  const history = trash('auCo')
   for (const seat of ['corp', 'runner', 'spectator'] as const) {
     const { lines, receipts } = history(seat)
     const result = paidActionLog(lines[0], 0, receipts)!
@@ -76,12 +67,12 @@ test('Only owned costs and results fold, even when Au Co triggers between trashe
 })
 
 test('Matching captions without recorded ownership remain separate', () => {
-  const { lines, receipts } = trash('manuel_lattes_de_moura')('corp', undefined, true)
+  const { lines, receipts } = trash('manuel')('corp', undefined, true)
   assert.deepEqual(paidActionLog(lines[0], 0, receipts)!.children, [])
 })
 
 test('Without an HQ cost only a confirmed pool debit disappears from the expanded receipt', () => {
-  const { lines, receipts } = trash('telework_contract')('corp')
+  const { lines, receipts } = trash('telework')('corp')
   const result = paidActionLog(lines[0], 0, receipts)!
   assert.deepEqual(result.children, [1])
   assert.equal(result.receipt, undefined)

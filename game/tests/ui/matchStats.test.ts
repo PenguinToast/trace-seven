@@ -1,3 +1,4 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { advanceTotals, finishTotals, type TotalsState } from '../../engine/matchStats.ts'
@@ -6,22 +7,21 @@ import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { replayFormatVersion, type Tape } from '../../protocol.ts'
 import type { BoardEvent, Cascade, ResourceChange, View } from '../../types.ts'
 import { matchStats, momentAt } from '../../ui/table/matchStats.ts'
-import { fixture } from '../rulings/corpRulingsHelpers.ts'
+
+const samples = examples('matchStats')
 
 function tape(views: View[], perspective: Tape['perspective'] = 'omni', moves?: PlaybackMove[]): Tape {
   return { views, perspective, moves, version: 'test', formatVersion: replayFormatVersion, decisions: [], branch: 4 }
 }
 
 test('either seat sees post-setup draws even when the last mulligan and mandatory draw share a move', () => {
-  const game = fixture()
-  const frames = [game.frame()]
+  const frames = [samples.frame('either-seat-sees-post-setup/frames')]
   const moves: PlaybackMove[] = [{ kind: 'opening' }]
-  for (const kind of ['mulligan', 'mulligan', 'draw', 'credit', 'concede']) {
-    const view = game.project(game.actingSeat)
+  for (const [i, kind] of ['mulligan', 'mulligan', 'draw', 'credit', 'concede'].entries()) {
+    const view = samples.view('either-seat-sees-post-setup/view', i)
     const key = kind === 'concede' ? kind : view.actions.find(a => a.kind === kind)!.key
     moves.push(playedMove(view, key))
-    game.apply(view.side, key)
-    frames.push(game.frame())
+    frames.push(samples.frame('either-seat-sees-post-setup/frame', i))
   }
   for (const seat of ['corp', 'runner', 'omni'] as const) {
     const recording = tape(frames.map(f => f[seat]!), seat, moves)
@@ -54,7 +54,7 @@ test('either seat sees post-setup draws even when the last mulligan and mandator
 })
 
 test('older scorecard branches keep independent silent event offsets and incomplete counts', () => {
-  const start = fixture().project('corp')
+  const start = samples.view('older-scorecard-branches-keep-independent/start')
   const first: BoardEvent = { at: 1, offset: 1, kind: 'install', side: 'corp', id: 'palisade' }
   const opening = { ...start, turn: 1, eventCount: undefined, logCount: 1, log: ['hidden'], events: [first] }
   const parent = advanceTotals(undefined, opening, { kind: 'opening' })
@@ -74,7 +74,7 @@ test('older scorecard branches keep independent silent event offsets and incompl
 
 test('an old branch resumes onto an event cursor and counts identical events without captions', () => {
   const plant: BoardEvent = { at: 1, offset: 1, kind: 'install', side: 'corp', id: 'palisade' }
-  const v = { ...fixture().project('corp'), turn: 1, eventCount: undefined, logCount: 1, events: [plant] }
+  const v = { ...samples.view('old-branch-resumes-onto-event/corp'), turn: 1, eventCount: undefined, logCount: 1, events: [plant] }
   const base = advanceTotals(undefined, v, { kind: 'opening' })
   const extra = { ...plant, offset: 2 }
   const resumed = { ...v, eventCount: 2, events: [plant, extra] }
@@ -92,7 +92,7 @@ test('an old branch resumes onto an event cursor and counts identical events wit
 })
 
 test('a redirected run, interrupted ice and repeated split payments count once per occurrence', () => {
-  const opening = fixture().project('omni')
+  const opening = samples.view('redirected-run-interrupted-ice-and/opening')
   const ice = { id: 'palisade', uid: 'ice' }
   const payment: ResourceChange = { side: 'runner', kind: 'credits', amount: -1, reason: 'paid', source: 'Payment' }
   const cascade: Cascade = { seq: 1, ice, complete: false,
@@ -132,7 +132,6 @@ test('a redirected run, interrupted ice and repeated split payments count once p
   ])
   const repeated = [...views.slice(0, 4), { ...views[3], resources: undefined }, views[4]]
   assert.equal(matchStats(tape(repeated))!.fired, 1, 'a repeated completed cascade must not fire twice')
-
   const older = matchStats(tape(views.map(v => ({ ...v, receipts: undefined }))))!
   assert.equal(older.runner.spent, undefined)
   assert.equal(older.runs, undefined)
@@ -142,7 +141,7 @@ test('a redirected run, interrupted ice and repeated split payments count once p
 })
 
 test('score flags keep each signed receipt at its playback move, including delayed points and forfeits', () => {
-  const start = { ...fixture().project('runner'), turn: 1, eventCount: 0, events: [], log: [], statChanges: [] }
+  const start = { ...samples.view('score-flags-keep-each-signed/start'), turn: 1, eventCount: 0, events: [], log: [], statChanges: [] }
   const views: View[] = [start]
   function next(events: BoardEvent[], patch: Partial<View> = {}) {
     const v = views.at(-1)!
@@ -170,7 +169,6 @@ test('score flags keep each signed receipt at its playback move, including delay
   assert.equal(agendas[7].id, undefined)
   assert.deepEqual(agendas.filter(a => a.decisive), [agendas[6]])
   assert.equal(momentAt(agendas, 4), agendas[6])
-
   // Same print, same caption. A stable reference can identify either
   // steal even when intervening activity has rolled out of the window.
   const final = views.at(-1)!

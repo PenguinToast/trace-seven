@@ -6,6 +6,10 @@ use crate::corp_extra::orders::Choice;
 
 #[test]
 fn restoring_humanity_and_lat_compare_the_hands_after_each_discard() {
+    ruling!(
+        [374, 512, 513],
+        "Jinteki and Lat check hand and Archives after the discard step"
+    );
     let mut b = table();
     identity(&mut b, "jinteki_restoring_humanity");
     identity(&mut b, "lat_ethical_freelancer");
@@ -34,6 +38,10 @@ fn restoring_humanity_and_lat_compare_the_hands_after_each_discard() {
 
 #[test]
 fn mirrormorph_cannot_rez_before_the_bonus_or_refund_a_terminal_action() {
+    ruling!(
+        [382, 825],
+        "MirrorMorph bonus has no intervening rez and terminal plays end the action phase (fixture)"
+    );
     for terminal in [false, true] {
         let mut b = deal("rules", "mirrormorph_endless_iteration", "starter");
         let calvin = hand(&mut b, "calvin_b4l3y");
@@ -64,6 +72,10 @@ fn mirrormorph_cannot_rez_before_the_bonus_or_refund_a_terminal_action() {
 
 #[test]
 fn hoshiko_flips_only_after_a_real_access() {
+    ruling!(
+        [400],
+        "fresh Hoshiko starts front and running empty Archives does not flip her (fixture)"
+    );
     let mut b = table();
     identity(&mut b, "hoshiko_shiro_untold_protagonist");
     b.game.begin_turn(Runner).unwrap();
@@ -83,6 +95,10 @@ fn hoshiko_flips_only_after_a_real_access() {
 
 #[test]
 fn restoring_earth_station_purges_the_entire_other_remote() {
+    ruling!(
+        [444],
+        "restoring Earth Station game-trashes every other remote including ice (fixture)"
+    );
     let mut b = setup(Runner);
     identity(&mut b, "earth_station_sea_headquarters");
     let kept = install(&mut b, "nico_campaign", "new");
@@ -109,6 +125,10 @@ fn restoring_earth_station_purges_the_entire_other_remote() {
 
 #[test]
 fn zahya_counts_both_accesses_to_one_copy_before_a_failed_run() {
+    ruling!(
+        [465, 466],
+        "Zahya counts repeated accesses to the same card on an unsuccessful run"
+    );
     let mut b = setup(Runner);
     identity(&mut b, "zahya_sadeghi_versatile_smuggler");
     let target = install(&mut b, "pad_campaign", "new");
@@ -151,6 +171,7 @@ fn offer_swap(b: &mut Board, a: Uid, c: Uid) {
 
 #[test]
 fn tao_moves_the_runner_and_identifies_the_two_physical_ice() {
+    ruling!([479], "Tāo moves the Runner with the encountered ice");
     let mut b = setup(Runner);
     identity(&mut b, "tao_salonga_telepresence_magician");
     let ice = live(&mut b, "tithe", "rd");
@@ -170,6 +191,10 @@ fn tao_moves_the_runner_and_identifies_the_two_physical_ice() {
 
 #[test]
 fn only_a_proven_rezzed_bioroid_can_replace_taos_hosted_ice() {
+    ruling!(
+        [480],
+        "Tāo must prove ice is a legal bioroid for the new host (Awakening Center fixture)"
+    );
     let mut b = setup(Corp);
     identity(&mut b, "tao_salonga_telepresence_magician");
     let host = live(&mut b, "awakening_center", "new");
@@ -207,6 +232,10 @@ fn only_a_proven_rezzed_bioroid_can_replace_taos_hosted_ice() {
 
 #[test]
 fn reality_plus_waits_for_the_first_tag_actually_taken() {
+    ruling!(
+        [528, 554, 555],
+        "Reality Plus waits for a tag actually taken, including Public Trail (fixture)"
+    );
     let mut b = setup(Corp);
     identity(&mut b, "nbn_reality_plus");
     b.game.runner_state.tag_shield = Some((b.game.serial, 1));
@@ -230,6 +259,10 @@ fn reality_plus_waits_for_the_first_tag_actually_taken() {
 
 #[test]
 fn built_to_last_can_reward_a_second_advance_from_zero_on_the_same_copy() {
+    ruling!(
+        [540, 542],
+        "Built to Last rewards each advance from zero, never consecutive advances (fixture)"
+    );
     let mut b = setup(Corp);
     identity(&mut b, "weyland_consortium_built_to_last");
     let target = install(&mut b, "offworld_office", "new");
@@ -243,6 +276,10 @@ fn built_to_last_can_reward_a_second_advance_from_zero_on_the_same_copy() {
 
 #[test]
 fn sabotage_keeps_the_batch_private_and_handles_empty_zones() {
+    ruling!(
+        [595, 599, 600, 601, 602],
+        "sabotage commits HQ choices without deck previews and exhausts both sources if necessary"
+    );
     for (hq, rd) in [(1, 1), (0, 1), (1, 3), (3, 1)] {
         let mut b = setup(Runner);
         install(&mut b, "demolisher", "");
@@ -287,6 +324,10 @@ fn sabotage_keeps_the_batch_private_and_handles_empty_zones() {
 
 #[test]
 fn the_mark_survives_suppression_but_cannot_be_gained_midturn_or_carried_over() {
+    ruling!(
+        [626, 627, 628, 629],
+        "mark lasts exactly the turn independent of which cards remain"
+    );
     let mut b = table();
     let print = "nyusha_sable_sintashta_symphonic_prodigy";
     identity(&mut b, print);
@@ -310,6 +351,10 @@ fn the_mark_survives_suppression_but_cannot_be_gained_midturn_or_carried_over() 
 
 #[test]
 fn pravdivost_advances_the_accessed_trap_after_the_last_paid_window() {
+    ruling!(
+        [693, 694, 695],
+        "Pravdivost can improve the approached trap after all paid and jack-out windows"
+    );
     let mut b = setup(Runner);
     let target = install(&mut b, "chekist_scion", "new");
     identity(&mut b, "pravdivost_consulting_political_solutions");
@@ -330,6 +375,10 @@ fn pravdivost_advances_the_accessed_trap_after_the_last_paid_window() {
 
 #[test]
 fn prevented_core_damage_costs_neither_credits_nor_clicks() {
+    ruling!(
+        [783],
+        "preventing Thule damage costs neither credits nor clicks (fixture)"
+    );
     let mut b = setup(Runner);
     let thule = identity(&mut b, "thule_subsea_safety_below");
     let device = install(&mut b, "ramujan_reliant_550_bmi", "");
@@ -384,6 +433,10 @@ fn the_whole_cost_is_paid_before_the_grid_empties_the_pool() {
 
 #[test]
 fn sabotage_adds_new_facedown_archives_candidates_to_the_current_breach() {
+    ruling!(
+        [784],
+        "sabotage during Archives adds facedown candidates to the ongoing breach"
+    );
     let mut b = setup(Runner);
     identity(&mut b, "thule_subsea_safety_below");
     identity(&mut b, "esa_afontov_eco_insurrectionist");
@@ -407,6 +460,7 @@ fn sabotage_adds_new_facedown_archives_candidates_to_the_current_breach() {
 
 #[test]
 fn placing_advancement_before_scoring_preserves_issuaqs_reward() {
+    ruling!([792], "placed counters do not invalidate Issuaq");
     let mut b = setup(Corp);
     let source = identity(&mut b, "issuaq_adaptics_sustaining_diversity");
     let prize = agenda(&mut b, "offworld_office", "new");
@@ -421,6 +475,10 @@ fn placing_advancement_before_scoring_preserves_issuaqs_reward() {
 
 #[test]
 fn arissana_uses_runner_priority_before_the_corp_passes() {
+    ruling!(
+        [830, 831],
+        "Arissana must act before the Corp passes and cannot host on non-installed ice (fixture)"
+    );
     let mut b = setup(Runner);
     identity(&mut b, "arissana_rocha_nahu_street_artist");
     let program = hand(&mut b, "botulus");
@@ -454,6 +512,10 @@ fn arissana_uses_runner_priority_before_the_corp_passes() {
 
 #[test]
 fn reality_plus_drawing_the_accessed_trap_ends_access_before_the_trash_offer() {
+    ruling!(
+        [556],
+        "an accessed trap drawn by Reality Plus cannot be trashed (Snare fixture)"
+    );
     let mut b = setup(Runner);
     let trap = top(&mut b, "behold");
     identity(&mut b, "nbn_reality_plus");

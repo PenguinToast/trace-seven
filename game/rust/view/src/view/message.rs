@@ -109,6 +109,14 @@ pub(super) fn server(id: &str) -> Message {
     }
 }
 
+pub(super) fn credit_count(n: impl Into<i64>) -> Message {
+    let n = n.into();
+    let key = if n == 1 { "{n} credit" } else { "{n} credits" };
+    Message {
+        fields: json!({"key":key,"args":{"n":n}}),
+    }
+}
+
 pub(super) fn number(key: &str, n: impl Into<i64>) -> Message {
     let n = n.into();
     Message {

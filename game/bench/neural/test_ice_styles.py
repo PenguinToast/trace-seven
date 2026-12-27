@@ -3,14 +3,11 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import numpy as np
-import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
-from model import schema
 from styles import IceStyles, SITES, check_ice_style, ice_assignment, ice_prevalence
 from test_arena import Counter
 
@@ -103,26 +100,3 @@ class IceStyleTest(unittest.TestCase):
         servers = groups[SITES[ice_assignment('test', 9).index(3)]]['servers']
         self.assertEqual(servers['archives'], dict(offered=1, defended=1, chosen=1, chosen_defended=1))
         self.assertEqual(servers['hq'], dict(offered=1, defended=0, chosen=0, chosen_defended=0))
-
-    def test_actual_legal_ice_quotes_reach_frozen_sampler_only(self):
-        torch.set_num_threads(1)
-        spec = schema(2)
-        pilots = dict(net=Counter(spec), past=Counter(spec).eval())
-        changed = []
-        adjust = IceStyles.adjust
-
-        def observe(style, logp, seats, rows):
-            tilted = adjust(style, logp, seats, rows)
-            for k in np.flatnonzero((logp != tilted).any(axis=1)):
-                changed.append(seats[k])
-                self.assertAlmostEqual(np.exp(logp[k]).sum(), np.exp(tilted[k]).sum(), places=5)
-            return tilted
-
-        config = dict(pool='starter', seed='ice-style', parallel=2, maxSteps=1200, pastIceStyle=2.)
-        with patch.object(IceStyles, 'adjust', observe):
-            _, trajectories = play(config, [JOB, dict(JOB, corp='net', runner='past')], pilots, True, record=True)
-        self.assertEqual(set(changed), {(0, 'corp')})
-        self.assertTrue(trajectories)
-        for seq in trajectories:
-            for row, old_logp, *_ in seq:
-                self.assertAlmostEqual(old_logp, -np.log(int(row[1])), places=5)

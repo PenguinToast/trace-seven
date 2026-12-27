@@ -70,7 +70,7 @@ From `game/`, run `node --experimental-strip-types --test tests/story/*.test.ts`
 
 Keep [course](course.ts) keys stable. Use the existing [lesson scripts](lessons.ts) for guided moves and [mission setup](setup.ts) for scenario cards. Chapter order and mission IDs in the [campaign](index.ts) are saved with progress. Check a resumed deal as well as a new attempt when changing an opening or objective.
 
-Run `node --experimental-strip-types story/benchmark.ts` to compare Medium and Hard in the player’s seat against each chapter’s default opponent. The [benchmark](benchmark.ts) advances after a loss and uses the same deals for both policies on all 32 routes. Decision counts include confirmations and exclude retries, reading and interface actions. They cannot predict human playtime.
+The [original benchmark](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/story/benchmark.ts) compared Medium and Hard in the player’s seat against each chapter’s default opponent. It advanced after a loss and used the same deals for both policies on all 32 routes. Decision counts included confirmations and excluded retries, reading and interface actions. They cannot predict human playtime.
 
 The historical [before](../bench/seven-before.csv) and [after](../bench/seven-after.csv) runs compared 5,120 games each using scripted openings in chapters 1, 2 and 4. After chapters 8 and 9 switched to full games, seven-point finishes across the campaign rose from 764 to 1,311. The player’s seat won 430 of those by points, up from 222. Those figures describe the AI and scenarios at the time of the comparison.
 
@@ -80,6 +80,6 @@ The [format guide](../FORMATS.md) covers the two fixed teaching lists, current c
 
 ## Rulings and coverage
 
-Use the [card audit](../CARD_AUDIT.md) for current coverage and the [card implementation guide](../engine/cards/README.md) when adding an effect. From `game/`, run `node --experimental-strip-types --test tests/rulings/actionRulings*.test.ts tests/engine/expanded.test.ts` for focused card interactions. For example, the [run rulings](../tests/rulings/actionRulingsRuns.test.ts) exercise redirection, competing breach replacements, off-run encounters and payments from multiple sources.
+Use the [card audit](../CARD_AUDIT.md) for current coverage and the [card review guide](../rust/CARD-REVIEW.md) when adding an effect. From `game/rust/`, run `cargo test --locked -p trace7-rules --lib run::tests::` for [run rulings](../rust/rules/src/run/tests.rs) and `cargo test --locked -p trace7-server --bin trace7-server native::matches::lessons::` for [lesson outcomes](../rust/server/src/native/matches/lessons/tests.rs).
 
 Numbers after `NRDB` refer to one-based rows in [the bundled rulings](../../library/raw/netrunnerdb-rulings.json). One row may cover several questions. A test establishes the behavior it exercises. Check each relevant choice, including declines and interactions with other cards, when changing a lesson or scenario.

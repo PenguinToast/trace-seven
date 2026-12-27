@@ -2580,11 +2580,6 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             if g.runner_state.mark.is_none() {
                 const CENTRAL_COUNT: usize = 3;
                 let index = g.random(CENTRAL_COUNT);
-                #[cfg(feature = "replay-audit")]
-                let index = crate::replay_audit::chance::mark(
-                    g.servers.iter().take(CENTRAL_COUNT).map(|s| s.id.as_str()),
-                )
-                .unwrap_or(index);
                 let server = g.servers.get(index).ok_or(INVALID)?.id.clone();
                 g.record_occurrence(crate::Occurrence::MarkIdentified(server.clone()));
                 g.runner_state.mark = Some(server);

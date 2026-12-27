@@ -111,7 +111,7 @@ export type CardHints = {
     | { kind: 'drain'; amount: number }
     | { kind: 'sharedIncome'; amount: number }
     | { kind: 'terminalTags'; base: number; extra: number; cost: number }
-    | { kind: 'ambush'; cost: number; tags?: number; base?: number; perAdvancement?: true; core?: true; net?: true; preventWithClicks?: true }
+    | { kind: 'ambush'; cost: number; installedOnly?: true; tags?: number; base?: number; perAdvancement?: true; core?: true; net?: true; preventWithClicks?: true }
   access?: AccessHint
   /** Success income can pay steal costs. End income, including per access, cannot. */
   runIncome?: { funding?: number; success?: number; after?: number; perIce?: number; perAccess?: number }
@@ -559,7 +559,7 @@ export type CardHints = {
   handSizeFromCredits?: true
   coreStrength?: true
   /** Ambush before a steal, or a trigger after a nonwinning steal. */
-  accessDamage?: { base: number; cost: number; installedOnly?: true; installedOrRD?: true; perAdvancement?: true; core?: true }
+  accessDamage?: { base: number; cost: number; kind?: 'ambush'; tags?: number; net?: true; installedOnly?: true; installedOrRD?: true; perAdvancement?: true; core?: true }
   millOnNetDamage?: number
   /** Repeatable effects while the asset is active. */
   turnStartNetIfOpen?: number

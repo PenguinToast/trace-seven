@@ -78,10 +78,6 @@ export function responsesCovered(hit: { damage: number; preventCost: number }, g
   return Math.floor(Math.max(0, grip) / hit.damage) + Math.floor(Math.max(0, cash) / hit.preventCost)
 }
 
-export function upkeepTag(f: Face) {
-  const rule = cardHints[f.id!]?.optional
-  return rule?.kind === 'upkeep' && rule.cost === 'tag' && !f.suppressed && !f.facedown && counters(f, 'credit') + rule.atStart >= rule.threshold
-}
 export function firstAgendaDamage(f: Face, afterCorpTurn = false) {
   const effect = cardHints[f.id!]?.firstAgendaDamage
   const charge = afterCorpTurn ? effect?.turnEndPower ?? 0 : 0

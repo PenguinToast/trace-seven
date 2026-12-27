@@ -1,13 +1,15 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Snapshot } from '../../protocol.ts'
 import { receiveBoard, rememberPrintings } from '../../ui/seatBoards.ts'
-import { fixture, install } from '../rulings/corpRulingsHelpers.ts'
+
+const samples = examples('seatBoards')
 
 function board(id: string, revision: number): Snapshot {
   return {
     brief: { id, revision, title: id, side: 'runner', branch: 0, at: 1, shared: false, share: false, rematch: false },
-    view: fixture().frame().runner,
+    view: samples.frame('board/frame').runner,
     undo: false,
   }
 }
@@ -41,21 +43,18 @@ test('stale replies and votes preserve the active view, but a private timing cha
 })
 
 test('reconnecting at the same decision replaces expired choices in the acting seat', () => {
-  const game = fixture()
   const old = board('live', 4)
   old.brief.side = 'corp'
-  old.view = game.frame().corp
-  game.reissueMenu('updated')
-  const incoming = { ...old, view: game.frame().corp }
+  old.view = samples.frame('reconnecting-the-same-decision-replaces/frame').corp
+  const incoming = { ...old, view: samples.frame('reconnecting-the-same-decision-replaces/incoming').corp }
   const { live } = receiveBoard({ live: old }, 'live', incoming)
+  assert.equal(live.view, incoming.view)
   assert.notEqual(live.view.actions[0].key, old.view.actions[0].key)
-  assert.doesNotThrow(() => game.apply('corp', live.view.actions[0].key))
 })
 
 test('a visibility correction reaches the waiting seat even when its choices are unchanged', () => {
-  const game = fixture()
-  const ice = install(game, 'palisade', 'rd')
-  const incoming = { ...board('live', 4), view: game.frame().runner }
+  const ice = { uid: '86UT8AlWwvFZes', id: 'palisade', server: 'rd' }
+  const incoming = { ...board('live', 4), view: samples.frame('visibility-correction-reaches-the-waiting/incoming').runner }
   const old = structuredClone(incoming)
   old.view.servers.flatMap(s => s.ice).find(f => f.uid === ice.uid)!.id = ice.id
   const { live } = receiveBoard({ live: old }, 'live', incoming)

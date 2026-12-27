@@ -26,6 +26,10 @@ fn buy(g: &mut Game, print: &str) -> Uid {
 
 #[test]
 fn flip_switch_pays_jack_out_costs_and_trashes_before_trace_bids() {
+    ruling!(
+        [368],
+        "Flip Switch pays extra jack-out costs and its trace interrupt is a trash ability (fixture)"
+    );
     for pay in [false, true] {
         let mut g = table();
         rez(&mut g, "port_anson_grid", "hq");
@@ -110,6 +114,10 @@ fn bling_hosts_faceup_and_the_same_copy_can_be_played_or_installed_after_restore
 
 #[test]
 fn bling_ignores_activation_cost_and_hosted_steelskin_is_not_trashed_from_grip() {
+    ruling!(
+        [1198, 1201, 1202],
+        "Bling counts hosted install payments but not Paule’s activation; hosted Steelskin is not a grip loss"
+    );
     let mut g = table();
     let market = rig(&mut g, "open_market");
     let cafe = rig(&mut g, "paules_cafe");
@@ -138,6 +146,10 @@ fn bling_ignores_activation_cost_and_hosted_steelskin_is_not_trashed_from_grip()
 
 #[test]
 fn magdalene_installing_a_discard_hosts_the_stack_top_only_until_turn_end() {
+    ruling!(
+        [1203],
+        "Magdalene’s free discard install hosts a card only until turn end"
+    );
     let mut g = table();
     g.runner.identity.id = id("magdalene_keino_chemutai_cryptarchitect").unwrap();
     let bling = buy(&mut g, "bling");
@@ -154,6 +166,10 @@ fn magdalene_installing_a_discard_hosts_the_stack_top_only_until_turn_end() {
 
 #[test]
 fn hostile_architecture_damages_the_grip_before_gourmand_draws() {
+    ruling!(
+        [1204],
+        "Hostile Architecture resolves both damage before Gourmand draws"
+    );
     let mut g = table();
     let p = rez(&mut g, "hostile_architecture", "new");
     let server = remote(&g, p);
@@ -177,6 +193,10 @@ fn hostile_architecture_damages_the_grip_before_gourmand_draws() {
 
 #[test]
 fn ob_checks_printed_biawak_cost_and_greenmail_cannot_pay_its_own_rez() {
+    ruling!(
+        [1223, 1224, 1225, 1226],
+        "Biawak requires four credits before Greenmail pays out, has printed cost fourteen, and may select a nonexistent program"
+    );
     let mut g = table();
     g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
     let ice = top(&mut g, "biawak");
@@ -208,6 +228,10 @@ fn ob_checks_printed_biawak_cost_and_greenmail_cannot_pay_its_own_rez() {
 
 #[test]
 fn tucana_discount_still_requires_a_forfeit_to_rez_biawak() {
+    ruling!(
+        [1227],
+        "Tucana must forfeit to complete a discounted Biawak rez if necessary"
+    );
     let mut g = table();
     let grid = rez(&mut g, "tucana", "new");
     let server = remote(&g, grid);
@@ -231,6 +255,7 @@ fn tucana_discount_still_requires_a_forfeit_to_rez_biawak() {
 
 #[test]
 fn flyswatter_purges_on_rez_with_no_decision() {
+    ruling!([1229], "Flyswatter purge is mandatory on rez");
     let mut g = table();
     let virus = rig(&mut g, "fermenter");
     let ice = put(&mut g, "flyswatter", "hq");
@@ -243,6 +268,10 @@ fn flyswatter_purges_on_rez_with_no_decision() {
 
 #[test]
 fn lamplighter_trashes_only_when_active_and_ob_searches_after_the_server_disappears() {
+    ruling!(
+        [1230, 1231],
+        "Only active Lamplighter trashes itself and the empty server is gone before Ob searches"
+    );
     for active in [false, true] {
         let mut g = table();
         g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
@@ -279,6 +308,10 @@ fn lamplighter_trashes_only_when_active_and_ob_searches_after_the_server_disappe
 
 #[test]
 fn corsair_is_inactive_outside_encounters_and_lampades_cannot_price_agendas() {
+    ruling!(
+        [1285, 1286],
+        "Corsair cannot reduce strength outside encounters; Lampades cannot price an agenda"
+    );
     let mut g = table();
     let corsair = rig(&mut g, "corsair");
     rig(&mut g, "lampades");
@@ -297,6 +330,10 @@ fn corsair_is_inactive_outside_encounters_and_lampades_cannot_price_agendas() {
 
 #[test]
 fn baker_redirects_after_paid_windows_and_checks_only_defenses_on_the_destination() {
+    ruling!(
+        [1294, 1295, 1296, 1297],
+        "Baker redirects after paid windows even if trashed, applying only destination defenses"
+    );
     for defense in ["hq", "archives", "flagship"] {
         let mut g = table();
         let baker = rig(&mut g, "baker");
@@ -347,6 +384,10 @@ fn baker_redirects_after_paid_windows_and_checks_only_defenses_on_the_destinatio
 
 #[test]
 fn beta_build_and_mayfly_can_resolve_in_either_order_and_nanuq_leaves_the_game() {
+    ruling!(
+        [1309, 1310, 1311, 1312],
+        "Beta Build and Mayfly resolve in either order, while uninstalling Nanuq removes it"
+    );
     for destination in ["discard", "deck", "removed"] {
         let mut g = table();
         rez(&mut g, "palisade", "hq");
@@ -418,6 +459,10 @@ fn beta_build_and_mayfly_can_resolve_in_either_order_and_nanuq_leaves_the_game()
 
 #[test]
 fn touchstone_installed_by_the_first_event_cannot_charge_on_the_second() {
+    ruling!(
+        [1313],
+        "Touchstone installed by a first event cannot charge on the second"
+    );
     let mut g = table();
     let p = add(&mut g, "touchstone");
     cast(&mut g, "rigging_up");
@@ -430,6 +475,10 @@ fn touchstone_installed_by_the_first_event_cannot_charge_on_the_second() {
 
 #[test]
 fn read_write_share_caps_held_cards_and_shuffles_them_without_revealing_their_faces() {
+    ruling!(
+        [1314, 1315, 1316],
+        "Read-Write Share hosts at most four, even with an empty stack, and returns cards unseen"
+    );
     let mut g = table();
     let host = rig(&mut g, "read_write_share");
     g.runner.deck.clear();
@@ -486,6 +535,10 @@ fn read_write_share_caps_held_cards_and_shuffles_them_without_revealing_their_fa
 
 #[test]
 fn game_trash_of_held_cards_triggers_aniccam_but_not_hiram() {
+    ruling!(
+        [1317, 1319],
+        "Game trash of hosted cards can trigger Aniccam but not Hiram"
+    );
     let mut g = table();
     g.runner.identity.id = id("hiram_0mission_svensson_shadow_of_the_past").unwrap();
     rig(&mut g, "aniccam");
@@ -517,6 +570,10 @@ fn game_trash_of_held_cards_triggers_aniccam_but_not_hiram() {
 
 #[test]
 fn stowaway_installed_by_illumination_misses_the_installing_runs_success() {
+    ruling!(
+        [1324],
+        "Stowaway installed by Illumination misses that run’s success trigger"
+    );
     let mut g = table();
     let ice = put(&mut g, "palisade", "rd");
     let p = add(&mut g, "stowaway");
@@ -539,6 +596,10 @@ fn stowaway_installed_by_illumination_misses_the_installing_runs_success() {
 
 #[test]
 fn knowledge_seeker_derezzes_before_sisyphus_can_offer_a_second_encounter() {
+    ruling!(
+        [1352],
+        "Knowledge Seeker derezzes before Sisyphus can force a second encounter"
+    );
     let mut g = table();
     let p = rez(&mut g, "knowledge_seeker", "hq");
     g.piece_mut(p).unwrap().virus = 2;
@@ -578,6 +639,10 @@ fn knowledge_seeker_derezzes_before_sisyphus_can_offer_a_second_encounter() {
 
 #[test]
 fn lionsmane_allows_effective_jack_out_outside_a_run() {
+    ruling!(
+        [1354],
+        "Lionsmane offers an effective jack out outside a run"
+    );
     let mut g = table();
     let ice = rez(&mut g, "lionsmane", "hq");
     fire(&mut g, ice, 2);
@@ -592,6 +657,10 @@ fn lionsmane_allows_effective_jack_out_outside_a_run() {
 
 #[test]
 fn lethe_can_return_a_fresh_ganked_but_its_neighbors_remain_visited() {
+    ruling!(
+        [1362],
+        "Lethe returns a fresh Ganked to R&D, but previously accessed neighbors remain visited"
+    );
     for repeat in [true, false] {
         let mut g = table();
         let ice = rez(&mut g, "lethe", "rd");
@@ -644,6 +713,10 @@ fn lethe_can_return_a_fresh_ganked_but_its_neighbors_remain_visited() {
 
 #[test]
 fn tocsin_counts_dual_subtype_ice_for_either_search_but_never_twice() {
+    ruling!(
+        [1370],
+        "Tocsin may count dual-subtype ice in either slot and find a second card (fixture)"
+    );
     // Rainbow is printed both barrier and sentry, so no mocked print is needed.
     for other in ["tithe", "palisade"] {
         let mut g = table();

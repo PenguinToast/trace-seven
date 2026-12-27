@@ -1,6 +1,10 @@
 //! Deck admission shared by the server and the standalone controller.
 //! Historical lists are loaded only for an edition or Unlimited submission.
 #[cfg(test)]
+#[macro_use]
+#[path = "../../rulings.rs"]
+mod rulings;
+#[cfg(test)]
 mod construction;
 mod data;
 mod deck;

@@ -1,15 +1,8 @@
-/** Exercise whole, preselected games under the TS manual policy driver.
- * No policy selection depends on the Rust implementation or its coverage.
- * Expand bypassed Continue steps for rule-level comparison. This diagnostic
- * encodes every menu, including the forced ones, updating previous actions
- * on each step. Use audit.ts for the precise policy digest with bypass. */
+/** Build reproducible paired registration schedules for offline runs. */
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { cards, validate, type Deck } from '../../catalog.ts'
+import { cards, catalogOnly, validate, type Deck } from '../../catalog.ts'
 import { matchups } from '../neural/decks.ts'
-import { trace } from './oracle.ts'
-import { POLICY_LIMIT } from './tensor.ts'
 
 type Schedule = { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean;
   live_ice?: boolean; subroutines?: boolean; captions?: boolean; run_history?: boolean; corp_text?: boolean }
@@ -43,51 +36,16 @@ export function fullSchedule(seed: string, shards: number, shard: number, round?
       seen.add(deck.identity)
       for (const id of Object.keys(deck.cards)) seen.add(id)
     }
-    for (const id of Object.keys(cards)) if (!seen.has(id)) throw Error('Missing registration for ' + id)
+    // The training pool includes fixed starter cards and Open NSG.
+    // Historical and Reboot prints outside that pool cannot be registered.
+    for (const c of Object.values(cards)) {
+      if (!c.formats.includes('open') && (c.formats.length || catalogOnly(c))) continue
+      if (!seen.has(c.id)) throw Error('Missing registration for ' + c.id)
+    }
     seed += '/' + round
   }
   const pairs = all.filter((_, i) => i % shards === shard)
   return { seed: seed + '/' + shard, games: pairs.length, parallel: Math.min(128, pairs.length), pairs }
-}
-
-export function* replay(work: Schedule, choices: number[][], deal?: number, prefixSteps?: number) {
-  if (prefixSteps !== undefined &&
-      (deal === undefined || !Number.isSafeInteger(prefixSteps) || prefixSteps < 1 || prefixSteps > POLICY_LIMIT))
-    throw Error('A diagnostic prefix requires a single deal and a valid rule step count')
-  const { seed, games, pairs } = work
-  if ((work.corp_text !== undefined && typeof work.corp_text !== 'boolean') || (work.corp_text && !work.run_history))
-    throw Error('Corp text requires run history')
-  if ((work.run_history !== undefined && typeof work.run_history !== 'boolean') ||
-      (work.run_history && (work.captions !== true || work.subroutines !== true || work.live_ice !== true)))
-    throw Error('Run history requires the full caption profile')
-  if ((work.forced_passes !== undefined && typeof work.forced_passes !== 'boolean') ||
-      !seed || !Number.isSafeInteger(games) || games <= 0 || pairs.length !== games ||
-      !Array.isArray(choices) || choices.length !== games) throw Error('Expected one complete manual trace per registration pair')
-  if ('ordinals' in work) throw Error('Use the original workload and complete choice array for replay')
-  if (deal !== undefined && (!Number.isSafeInteger(deal) || deal < 0 || deal >= games))
-    throw Error('Invalid replay deal')
-  for (let index = deal ?? 0; index < (deal === undefined ? games : deal + 1); index++) {
-    const actions = choices[index]
-    if (!Array.isArray(actions) || !actions.length || actions.length > POLICY_LIMIT) throw Error('Invalid length for game ' + index)
-    let i = 0, step = 0
-    const options = { seed, index, mode: 'policy' as const, limit: prefixSteps ?? POLICY_LIMIT, tensors: true,
-      liveIce: work.live_ice, subroutines: work.subroutines, captions: work.captions,
-      runHistory: work.run_history, corpText: work.corp_text }
-    for (const row of trace(pairs[index], options, view => {
-      const current = step++
-      if (work.forced_passes && current > 0 && view.actions.length === 1 && view.actions[0].kind === 'continue') return 0
-      const a = actions[i++]
-      if (!Number.isSafeInteger(a) || !view.actions[a]) throw Error('Missing or invalid action in game ' + index + ' at step ' + current)
-      return a
-    })) {
-      if (row.type === 'end') {
-        if (prefixSteps === undefined) {
-          if (row.truncated || i !== actions.length) throw Error('Incomplete or extra choices for game ' + index)
-        } else if (row.step !== prefixSteps) throw Error('The game ended before the requested diagnostic prefix')
-      }
-      yield row
-    }
-  }
 }
 
 if (import.meta.main) {
@@ -95,14 +53,9 @@ if (import.meta.main) {
     seed: { type: 'string', default: 'policy-a' }, 'per-pool': { type: 'string' },
     shards: { type: 'string' }, shard: { type: 'string' },
     round: { type: 'string' }, rounds: { type: 'string' },
-    workload: { type: 'string' }, choices: { type: 'string' }, deal: { type: 'string' },
-    'prefix-steps': { type: 'string' },
   } })
-  if (values['prefix-steps'] !== undefined && values.deal === undefined) throw Error('Use --prefix-steps only with --deal')
-  if (values.deal !== undefined && (!values.workload || !values.choices || !/^\d+$/.test(values.deal)))
-    throw Error('Use --deal INDEX with --workload and --choices')
   if (values.shards !== undefined || values.shard !== undefined || values.round !== undefined || values.rounds !== undefined) {
-    if (values.workload || values.choices || values['per-pool'] !== undefined)
+    if (values['per-pool'] !== undefined)
       throw Error('Use shards only for a full registration schedule')
     if (values.rounds !== undefined) {
       const rounds = Number(values.rounds)
@@ -121,14 +74,5 @@ if (import.meta.main) {
       if (values.round?.trim() === '') throw Error('Expected a nonnegative round')
       console.log(JSON.stringify(fullSchedule(values.seed, whole ? 1 : Number(values.shards), whole ? 0 : Number(values.shard), round)))
     }
-  } else if (values.workload && values.choices) {
-    const work = JSON.parse(readFileSync(values.workload, 'utf8'))
-    const choices = JSON.parse(readFileSync(values.choices, 'utf8'))
-    for (const row of replay(work, choices, values.deal === undefined ? undefined : Number(values.deal),
-      values['prefix-steps'] === undefined ? undefined : Number(values['prefix-steps']))) {
-      if (!process.stdout.write(JSON.stringify(row) + '\n')) await once(process.stdout, 'drain')
-    }
-  } else if (values.workload || values.choices) {
-    throw Error('Supply both --workload and --choices')
   } else console.log(JSON.stringify(schedule(values.seed, Number(values['per-pool'] ?? '48'))))
 }

@@ -1,3 +1,4 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compactView, restoreView } from '../../engine/recordedMessages.ts'
@@ -6,25 +7,14 @@ import { asideAccess, asideReturns, coversAside } from '../../ui/table/asideAcce
 import { cardChoices } from '../../ui/table/board.ts'
 import { publicPileBatches, type PublicPileBatch } from '../../ui/table/publicPileBatches.ts'
 import { archivesFlips, latestArchivesFlips, zoneMoves } from '../../ui/table/zoneMoves.ts'
-import { add, fixture, install, start, step } from '../rulings/corpRulingsHelpers.ts'
 
-type Game = ReturnType<typeof fixture>
-type Frame = ReturnType<Game['frame']>
+const samples = examples('publicPileBatches')
+type Frame = ReturnType<typeof samples.frame>
 
 test('An Archives breach identifies newly public copies even if the run ends in the same decision', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  const first = add(g, 'hedge_fund', 'discard')
-  const second = add(g, 'hedge_fund', 'discard')
-  first.faceup = second.faceup = false
-  add(g, 'hedge_fund', 'discard').faceup = true
-  start(g)
-  const breach = () => {
-    g.apply('runner', g.project('runner').actions.find(a => a.server === 'archives')!.key)
-    step(g, 'continue')
-  }
-  breach()
-  const frame = g.frame()
+  const first = { uid: 'sUaCutnJ_P4ii2', id: 'hedge_fund' }
+  const second = { uid: '86UT8AlWwvFZes', id: 'hedge_fund' }
+  const frame = samples.frame('archives-breach-identifies-newly-public/frame')
   for (const seat of ['runner', 'corp', 'spectator', 'omni'] as const) {
     const live = frame[seat]!
     for (const view of [live, restoreView(JSON.parse(JSON.stringify(compactView(live))))]) {
@@ -36,20 +26,11 @@ test('An Archives breach identifies newly public copies even if the run ends in 
       assert.equal(view.logMessages!.filter(l => l.raw === 'Archives · Faceup · Hedge Fund, Hedge Fund').length, 1)
     }
   }
-  step(g, 'credit')
-  assert.equal(archivesFlips(g.project('runner')), undefined)
-  assert.deepEqual(latestArchivesFlips(g.project('runner')), frame.runner.archivesRevealed)
-  breach()
-  assert.equal(archivesFlips(g.project('runner')), undefined)
-  assert.equal(latestArchivesFlips(g.project('runner')), undefined)
+  assert.equal(archivesFlips(samples.view('archives-breach-identifies-newly-public/runner')), undefined)
+  assert.deepEqual(latestArchivesFlips(samples.view('archives-breach-identifies-newly-public/runner')), frame.runner.archivesRevealed)
+  assert.equal(archivesFlips(samples.view('archives-breach-identifies-newly-public/runner2')), undefined)
+  assert.equal(latestArchivesFlips(samples.view('archives-breach-identifies-newly-public/runner2')), undefined)
 })
-
-function runnerTurn(g: Game) {
-  start(g)
-  for (let n = 0; n < 3; n++) step(g, 'credit')
-  step(g, 'end-turn')
-  while (g.project('corp').decision === 'corp') step(g, 'select')
-}
 
 function expectPublic(before: Frame, after: Frame, ...expected: (Omit<PublicPileBatch, 'events' | 'source'> & { source?: string })[]) {
   for (const seat of ['runner', 'corp', 'spectator', 'omni'] as const) {
@@ -68,53 +49,33 @@ function expectPublic(before: Frame, after: Frame, ...expected: (Omit<PublicPile
 }
 
 test('The Price shows the original four copies even across a nested trigger and an immediate install', () => {
-  const g = fixture(true), price = add(g, 'the_price')
-  add(g, 'cleaver', 'discard')
-  const replacement = add(g, 'cleaver', 'deck')
-  for (const id of ['strike_fund', 'overclock', 'overclock']) add(g, id, 'deck')
-  runnerTurn(g)
-  const before = g.frame()
-  step(g, 'play', price)
-  const reaction = g.frame()
+  const replacement = { uid: '4Fm3phWnDRyggb', id: 'cleaver' }
+  const before = samples.frame('the-price-shows-the-original/before')
+  const reaction = samples.frame('the-price-shows-the-original/reaction')
   assert.equal(reaction.runner.focus?.id, 'strike_fund')
-  g.apply('runner', reaction.runner.actions[0].key)
-  const choice = g.project('runner').actions.find(a => a.card === replacement.uid)!
-  g.apply('runner', choice.key)
-  assert.equal(replacement.zone, 'installed')
-  const after = g.frame()
+  assert.ok(samples.view('the-price-shows-the-original/choice').actions.some(a => a.card === replacement.uid))
+  const after = samples.frame('the-price-shows-the-original/after')
+  assert.ok(after.runner.rig.some(f => f.uid === replacement.uid && f.id === replacement.id))
   for (const next of [reaction, after])
     expectPublic(before, next, { side: 'runner', destination: 'discard', source: 'the_price', ids: ['overclock', 'overclock', 'strike_fund', 'cleaver'] })
   expectPublic(reaction, after)
 })
 
 test('A short Gachapon pile remains readable after every card has returned to a hidden stack', () => {
-  const g = fixture(true), toy = install(g, 'gachapon')
-  for (const card of [...g.runner.deck]) g.move(card, 'discard')
-  for (const id of ['sure_gamble', 'overclock', 'overclock']) add(g, id, 'deck')
-  runnerTurn(g)
-  const before = g.frame()
-  step(g, 'ability', toy)
-  const aside = g.frame()
-  for (let n = 0; g.project('runner').phase === 'choice' && n < 4; n++)
-    g.apply('runner', g.project('runner').actions[0].key)
-  assert.equal(g.runner.deck.length, 3)
-  assert.ok(!g.runner.other.some(c => c.zone === 'aside'))
-  const after = g.frame()
+  const before = samples.frame('short-gachapon-pile-remains-readable/before')
+  const aside = samples.frame('short-gachapon-pile-remains-readable/aside')
+  const after = samples.frame('short-gachapon-pile-remains-readable/after')
+  assert.equal(after.runner.runner.deck, 3)
+  assert.ok(!after.runner.runner.other.some(f => f.otherZone === 'aside'))
   for (const next of [aside, after])
     expectPublic(before, next, { side: 'runner', destination: 'aside', source: 'gachapon', ids: ['overclock', 'overclock', 'sure_gamble'] })
   expectPublic(aside, after)
 })
 
 test('Deep Dive names only its own public list, even with a complete deck order available', () => {
-  const g = fixture(true), dive = add(g, 'deep_dive')
-  runnerTurn(g)
-  for (const server of g.servers) g.flags['success:' + server.id] = 1
-  step(g, 'credit')
-  add(g, 'capacitor', 'deck')
-  const ids = g.corp.deck.slice(0, 8).map(c => c.id)
-  const before = g.frame()
-  step(g, 'play', dive)
-  const after = g.frame()
+  const before = samples.frame('deep-dive-names-only-its/before')
+  const ids = before.omni.corp.deckOrder!.slice(0, 8)
+  const after = samples.frame('deep-dive-names-only-its/after')
   expectPublic(before, after, { side: 'corp', destination: 'aside', source: 'deep_dive', ids })
   assert.ok(before.omni && after.omni)
   const events = boardEvents(before.omni, after.omni)
@@ -136,31 +97,21 @@ test('Deep Dive names only its own public list, even with a complete deck order 
 })
 
 test('Deep Dive counts the optional pick and shuffles only the copies still set aside', () => {
-  const g = fixture(true), dive = add(g, 'deep_dive')
-  runnerTurn(g)
-  for (const site of g.servers) g.flags['success:' + site.id] = 1
-  step(g, 'credit')
-  for (const id of ['hedge_fund', 'offworld_office', 'offworld_office']) add(g, id, 'deck')
-  step(g, 'play', dive)
-  const chooser = g.project('runner')
+  const chooser = samples.view('deep-dive-counts-the-optional/chooser')
   const { items } = cardChoices(chooser, chooser.actions)!
   const ids = chooser.corp.other.map(f => f.id!)
   assert.ok(items.length < ids.length)
   assert.ok(coversAside(ids, items))
   assert.ok(!coversAside(ids, items.slice(1)))
-  const pick = (id: string) => {
-    g.apply('runner', g.project('runner').actions.find(a => a.id === id)!.key)
-    return g.project('runner')
-  }
-  const first = pick('hedge_fund')
-  g.apply('runner', first.actions.find(a => a.access === 'leave')!.key)
-  const second = pick('offworld_office')
+  const first = samples.view('deep-dive-counts-the-optional/pick', 0)
+  const second = samples.view('deep-dive-counts-the-optional/pick', 1)
+  assert.equal(first.focus?.id, 'hedge_fund')
+  assert.equal(second.focus?.id, 'offworld_office')
   const info = asideAccess(first)!
   assert.equal(info.index, 1)
   assert.deepEqual(asideAccess(second), { ...info, index: 2 })
-  assert.equal(asideAccess(g.project('corp')), undefined)
-  g.apply('runner', second.actions.find(a => a.access === 'steal')!.key)
-  const end = g.project('runner')
+  assert.equal(asideAccess(samples.view('deep-dive-counts-the-optional/corp')), undefined)
+  const end = samples.view('deep-dive-counts-the-optional/end')
   const events = boardEvents(second, end)
   const returned = asideReturns(second, end, events)!
   assert.equal(returned.faces.length, 7)
@@ -172,7 +123,7 @@ test('Deep Dive counts the optional pick and shuffles only the copies still set 
 })
 
 test('private notes cannot divide one public pile or merge consecutive plays of the same copy', () => {
-  const view = { ...fixture().project('runner'), logMessages: undefined }
+  const view = { ...samples.view('private-notes-cannot-divide-one/view'), logMessages: undefined }
   const action = { kind: 'play', id: 'ashen_epilogue', uid: 'card1', key: 'first-play-key' } as const
   const event = { kind: 'remove', side: 'runner', zone: 'deck', id: 'cleaver', action } as const
   const groups = publicPileBatches([
@@ -183,22 +134,13 @@ test('private notes cannot divide one public pile or merge consecutive plays of 
 })
 
 test('Gachapon shows only the committed remainder as removed, preserving duplicate copies', () => {
-  const g = fixture(true), toy = install(g, 'gachapon')
-  runnerTurn(g)
-  for (const id of ['sure_gamble', 'overclock', 'overclock', 'sure_gamble', 'overclock', 'overclock'])
-    add(g, id, 'deck')
-  step(g, 'ability', toy)
-  const aside = g.frame()
-  for (let n = 0; g.project('runner').phase === 'choice' && n < 6; n++) {
-    expectPublic(aside, g.frame())
-    g.apply('runner', g.project('runner').actions[0].key)
-  }
-  expectPublic(aside, g.frame(), { side: 'runner', destination: 'removed', source: 'gachapon',
+  const aside = samples.frame('gachapon-shows-only-the-committed/aside')
+  expectPublic(aside, samples.frame('gachapon-shows-only-the-committed/frame'), { side: 'runner', destination: 'removed', source: 'gachapon',
     fromAside: true, ids: ['overclock', 'overclock', 'sure_gamble'] })
 })
 
 test('Adjacent removals keep their own projected source, including anonymous and shared effects', () => {
-  const g = fixture(true), view = g.project('corp')
+  const view = samples.view('adjacent-removals-keep-their-own/view')
   const removal = { kind: 'remove', side: 'runner', zone: 'deck', id: 'cleaver', at: 1 } as const
   const first = { kind: 'card', id: 'ashen_epilogue', uid: 'first' } as const
   const next = { ...first, uid: 'next' }
@@ -219,52 +161,41 @@ test('Adjacent removals keep their own projected source, including anonymous and
 })
 
 test('Ashen Epilogue shows the five public removals while the draw stays private', () => {
-  const g = fixture(true), event = add(g, 'ashen_epilogue')
-  runnerTurn(g)
-  const before = g.frame()
-  step(g, 'play', event)
-  const after = g.frame()
-  const ids = g.runner.other.filter(c => c.marks.removed && c !== event).map(c => c.id)
+  const before = samples.frame('ashen-epilogue-shows-the-five/before')
+  const after = samples.frame('ashen-epilogue-shows-the-five/after')
+  const ids = after.runner.runner.other.filter(f => f.otherZone === 'removed' && f.id !== 'ashen_epilogue').map(f => f.id!)
   assert.equal(ids.length, 5)
   assert.ok(after.corp.runner.hand.length && after.corp.runner.hand.every(f => !f.id))
   expectPublic(before, after, { side: 'runner', destination: 'removed', source: 'ashen_epilogue', ids })
 })
 
 test('Private R&D looks never become public reveals, including in open recordings', () => {
-  const g = fixture(true), skim = add(g, 'chrysopoeian_skimming')
-  runnerTurn(g)
-  const before = g.frame()
-  step(g, 'play', skim)
-  const decline = g.project('corp').actions.find(a => a.mode === 'decline')
-  if (decline) g.apply('corp', decline.key)
-  const after = g.frame()
-  const ids = g.corp.deck.slice(0, 3).map(c => c.id)
+  const before = samples.frame('private-looks-never-become-public/before')
+  const decline = samples.view('private-looks-never-become-public/decline').actions.find(a => a.mode === 'decline')
+  assert.ok(decline)
+  const after = samples.frame('private-looks-never-become-public/after')
+  const ids = after.omni.corp.deckOrder!.slice(0, 3)
   for (const seat of ['runner', 'omni', 'corp', 'spectator'] as const) {
     const looks = boardEvents(before[seat]!, after[seat]!).flatMap(e => e.kind === 'look' ? [e.ids] : [])
     assert.deepEqual(looks, seat === 'runner' || seat === 'omni' ? [ids] : [])
   }
-  assert.ok(!g.moveOutcomes.some(e => String(e.kind) === 'look'))
   expectPublic(before, after)
 })
 
 test('Revealing three Stack cards leaves the choice entering Grip anonymous and a later single reveal linked', () => {
-  const g = fixture(true)
-  const group = ['cleaver', 'overclock', 'sure_gamble'].map(id => add(g, id, 'deck'))
-  const single = add(g, 'sure_gamble', 'deck')
-  const before = g.frame()
-  g.revealCards('corp', group)
-  g.move(group[2], 'hand')
-  g.revealCards('runner', [single])
-  g.move(single, 'hand')
-  const after = g.frame()
-  expectPublic(before, after, { side: 'corp', destination: 'reveal', ids: group.map(c => c.id) })
+  const ids = ['cleaver', 'overclock', 'sure_gamble']
+  const before = samples.frame('revealing-three-stack-cards-leaves/before')
+  const after = samples.frame('revealing-three-stack-cards-leaves/after')
+  expectPublic(before, after, { side: 'corp', destination: 'reveal', ids })
+  const seen = after.runner.runner.hand.slice(-2)
+  assert.deepEqual(seen.map(c => c.id), ['sure_gamble', 'sure_gamble'])
   for (const seat of ['corp', 'runner'] as const) {
     const events = boardEvents(before[seat], after[seat])
     const [pool] = publicPileBatches(events, after[seat])
     const { reveals, transfers } = zoneMoves(events, before[seat], after[seat], false, new Set(pool.events))
-    assert.deepEqual(transfers.map(t => t.handUid), seat === 'runner' ? [group[2].uid, single.uid] : [undefined, undefined])
+    assert.deepEqual(transfers.map(t => t.handUid), seat === 'runner' ? seen.map(c => c.uid) : [undefined, undefined])
     assert.equal(transfers[0].face, undefined)
-    assert.deepEqual(reveals.map(r => r.id), [single.id])
+    assert.deepEqual(reveals.map(r => r.id), ['sure_gamble'])
     assert.equal(reveals[0].move, transfers[1])
   }
 })

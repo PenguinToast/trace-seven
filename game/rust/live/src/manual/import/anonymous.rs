@@ -16,7 +16,6 @@ mod rd;
 /// pieces so the caller can check their history, too. This proves a pair
 /// of adjacent, anonymous copies moved to a fresh hand and stack-bottom
 /// address under two equivalent legal answers. It never selects a move.
-#[cfg(feature = "replay-audit")]
 pub fn bottomed_draw<'a>(
     parent: &'a ManualMatch,
     print: &str,
@@ -405,7 +404,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "replay-audit")]
     fn a_private_draw_requires_anonymous_unmarked_copies_and_the_exact_result() {
         let (parent, left, right) = branches("blueberry_diesel");
         let proven =

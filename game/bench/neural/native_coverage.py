@@ -10,6 +10,7 @@ from time import perf_counter
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from collect import require_script
 from model import CATALOG, CORP_PROFILE, HISTORY_PROFILE, checkpoint_profile
 from native import SCRIPT, schedules
 from native_trial import records, summary
@@ -150,4 +151,6 @@ if __name__ == '__main__':
     options = parser.parse_args()
     if min(options.rotations) < 0 or options.seed < 0 or not options.deals:
         parser.error('Expected a deal name, nonnegative rotations and sampling seed')
+    if not options.validate:
+        require_script(SCRIPT.with_name('audit.ts'))
     run(options)

@@ -137,10 +137,10 @@ docker buildx build --load -f game/deploy/Dockerfile --target native-runtime \
   -t trace7-native:local .
 ```
 
-The default `runtime` target uses Rust. Node builds the browser, checks
-the allowlist and runs the [ruling assertions](../rulingChecks.mjs) used
-by the card inspector. The [release checks](../deploy/README.md) run
-the Rust rules, AI, server, database and recovery suites in `native-tests`.
+The default `runtime` target uses Rust. The `native-assertions` stage runs
+the units and frozen recovery cases, including the ruling declarations.
+Node builds the inspector from [the passing Rust reports](../rulingChecks.mjs).
+The `native-tests` stage serves the generated home page in database tests.
 The `browser-tests` target exercises the generated site and packed media.
 A separate `native-client` image contains the [external Node probe](../deploy/check-native.mjs).
 
@@ -158,9 +158,8 @@ the game with a separate unprivileged login. Building the target performs
 no database initialization, publication or deployment.
 
 BuildKit retains Cargo downloads and incremental artifacts between builds.
-The release compiler defaults to four jobs alongside the browser build.
-The test compiler uses two jobs. After compilation, unit and recovery
-tests run alongside the private PostgreSQL suite.
+The release compiler defaults to four jobs. Tests use two compiler jobs,
+three unit workers and then two private PostgreSQL workers.
 Set `--build-arg CARGO_BUILD_JOBS=N` to adjust parallelism. From `game/`,
 `node --experimental-strip-types deploy/check-packaging.mjs` checks the
 source paths for browser builds, the external client and Rust targets,
@@ -232,7 +231,7 @@ including changes made while a replica is delayed.
   [seat observation](rules/src/observation.rs). [Policy memory](ai/src/lib.rs)
   belongs to the active branch and commits with the chosen move. The bot
   plans outside the database lock. An intervening move invalidates that plan.
-  Some decisions still differ from the TypeScript planner. Parity checks cover selected interactions, prompts,
+  Parity checks cover selected interactions, prompts,
   replay data and event order. They cannot establish equivalence for every
   combination of paid abilities, reactions and animation cues.
 * The native server covers local accounts, room play, Skirmish, chat, scoped
@@ -458,9 +457,9 @@ expired or unauthorized game cannot be opened through its archive.
 
 #### Upgrading an existing database
 
-For a current managed database, the initializer checks all 29 published
-entries and the minimum runtime. A compatible release can restart while
-another replica serves. Standalone stores must be empty or complete.
+The initializer checks the 30 published entries and the minimum runtime.
+[Schema 29](../deploy/README.md#native-database-recovery) upgrades in place
+with a compatible runtime during rollout. Standalone stores must be empty or complete.
 An incomplete restore fails before any signing key can be generated.
 
 Use [the archived conversion tools](../deploy/README.md#older-backups) on
@@ -627,8 +626,8 @@ They do not re-execute commands. Knowledge, the actual effects, their causes,
 the selected cards and branch come from that step. Current display code
 calculates strength, hand limits, modifiers and captions from those facts.
 A corrected calculation can change a displayed value without changing a
-recorded break, winner or disclosure. The one-time TypeScript converter and
-the puzzle solution validator do execute inputs.
+recorded break, winner or disclosure. The puzzle solution validator
+executes inputs independently of playback.
 
 Native history, replay and detailed log reads select the requested branch
 from an ordered scan of revision and parent numbers. The reader follows
@@ -646,157 +645,17 @@ the preceding compact board and retain only the page being sent.
 
 ### Auditing retained games
 
-These offline tools compare **pre-conversion exports**. Use a private
-restored schema 28 database or an existing frozen corpus. The exporter
-expects original tables. Run `--check-archives` on current installations.
+For a current restore, [verify the recordings and playable heads](#existing-live-games).
+The two checks cover different failures. A valid recording can lack a
+playable checkpoint, and a resumable head alone says nothing about the
+other retained forks.
 
-Run the [archive comparison](archive/README.md#checking-a-typescript-replay-snapshot)
-on a private read-only export. It checks every retained fork, including
-off-head revisions. Expired games without frames count separately. Check
-that the number of entries, retained revisions and expired records agree
-with the export. A copied historical omission should remain visible in
-playback. See [known event differences](MANUAL.md) for
-the distinction between playing back an old log and making a new move.
-
-An additional offline check follows each head back to its opening and
-attempts to execute that line with the current rules. Use the expanded
-headers only for this check. From `game/rust` with a read-only PostgreSQL
-client configured for the source database, choose a fresh private directory
-outside the checkout and run
-
-```sh
-python3 -B ../maintenance/export-replays.py --audit --psql "$PSQL" "$REPLAY_AUDIT_DIR"
-export REPLAY_AUDIT_DIR
-cargo test --release --locked --offline -p trace7-server --features replay-audit \
-  audit_recordings -- --ignored --nocapture < "$REPLAY_AUDIT_DIR/manifest"
-```
-
-The test reports a failed run when any head differs. Keep the unfiltered
-test log, inspect failures and save its one JSON result per ordinal to
-a private `audit.jsonl` file. Before relying on the totals, run
-
-```sh
-node archive/checkReplayAudit.mjs "$REPLAY_AUDIT_DIR/manifest" \
-  "$REPLAY_AUDIT_DIR/audit.jsonl" > "$REPLAY_AUDIT_DIR/playback-only"
-```
-
-This [inventory check](archive/checkReplayAudit.mjs) fails on missing or
-duplicate results, unreadable records, failed checkpoints, unexpected
-diagnostics or an exhausted search. A successful check prints a summary
-to stderr. Every ordinal in `playback-only` must pass both archive checks
-before being counted as playable. Use that file as their input for a
-targeted rerun. For release verification run both checks over the complete
-manifest, including all branches. A playback check says nothing about live
-recovery. The reconstruction never replaces a saved command or game state.
-
-The exporter reads each batch together. Use a stationary copy for a single
-point in time. Both exports contain private game information. The expanded
-version also needs the original match ID for checking the scope of saved
-commands. Keep exports and diagnostics out of source control and remove
-them after review.
-
-* A checkpoint line exercises the live converter's game-state checks,
-  including the original deck, entropy stream, payments, pending decisions
-  and physical copies. The separate cutover rehearsal must still verify
-  seat ownership, room data, bot memory, puzzle progress, rewards, timing
-  preferences and writing and reopening the native records.
-* For playback-only lines, retry recorded choices against legal offers on
-  the current branch. A surviving seed determines the shuffle. If it was
-  erased, the audit can use a recorded permutation after checking the exact
-  inventory. Random HQ access and damage can use recorded, eligible copies
-  from the previous position. A printed name cannot replace an existing
-  handle. The next answer can identify an explicit stop for funding, program
-  review, ordering, a single remaining target or a paid break. The stop
-  never authorizes payment or supplies the choice. For a break the identity
-  includes the active ice and its live row, even if just one row is left.
-  A movement pass and a separate destination require two decisions.
-  Both movement and the next inward window use the same old phase name.
-  A queued approach, cleared ice and one fewer position on the same
-  server distinguish the inward stop. A paid play on a click menu can
-  likewise identify a combined response window. Rebuild the menu and
-  validate the actual play on its own step. If an order names an already
-  bound copy, stop at the group containing that copy. Successful-run
-  reactions can finish before the player orders breach effects.
-  A disabled start preview may correspond to an ordinary paid window
-  when the exact source has no effect to resolve.
-* Follow [each compatible continuation](server/src/native/matches/replay_audit/recover/audit/continuation.rs)
-  through every remaining revision and the final outcome. Keep separate
-  pending choices, bindings for physical copies and chance evidence. Check
-  both credit balances, tags, bad publicity and the displayed run budget
-  where recorded. A later destination, legal target, deck order or payment
-  can eliminate an earlier alternative. If the recording retains a pair
-  of passes but omits a queued early answer, retain compatible previews
-  alongside the ordinary pass. Each must match both positions.
-* Some older Smart recordings include a mandatory trash within an operation.
-  [The offline reader](server/src/native/matches/replay_audit/recover/audit/bindings/forced.rs)
-  requires one legal target and fresh play, trash and resolution events
-  bound to the same physical operation and installation. It works without
-  the caption. The live server still asks the player to confirm the loss.
-* A random HQ reveal can contain the same print several times. Reserve
-  the physical copies identified by subsequent transfers, and fill
-  unused slots from distinct eligible copies. Check the whole reveal
-  against the journal. An unpicked card must also match.
-* An immediate installation can remove a selected copy in the same move
-  as the shuffle. Reconcile the remaining deck around each legal selection
-  and check the resulting installation. Guessing that the selected card
-  was shuffled to the top can exclude the actual physical copy. An identical
-  title in a later draw cannot recover an erased handle.
-* `compatiblePaths` counts histories reaching the result after a split.
-  `survivingSiblings` gives the largest number of surviving alternatives
-  from one predecessor at each split revision. A single survivor at that
-  revision can coexist with several survivors of a different decision.
-  These are counts within the supported decoder. `discardedPaths` includes
-  unsupported transitions as well as direct contradictions. A single
-  surviving history cannot certify the original command. After a split,
-  `reconstruction` is `one-survivor` if one complete path remains or
-  `plausible` if there are several.
-* When counting every combination would exceed 64 concurrent paths or
-  16,384 additional transitions, try a depth-first search under the same
-  bounds. Revisit deferred alternatives when a later position contradicts
-  a choice. Only a complete path with the recorded outcome can succeed.
-  Mark that result `witness-only` and omit the count of possible histories.
-  An exhausted search still fails verification.
-* `witnessSearches`, `witnessDraws` and `witnessPreviews` describe one
-  complete legal history chosen after validating the final outcome. Prefer
-  the history that required fewer of those reconstructions.
-  Those markers distinguish searches by title, returns of interchangeable
-  draws and missing queued answers from ordinary recorded play.
-* Some TypeScript install commands retained the full price before ice
-  replacement. Some paid breaks recorded a zero price. The audit flags
-  these separately as `tsPreRemovalInstallPrice` and `tsCallbackBreakPrice`.
-  Check the selected copies, affected rows and corresponding debit before
-  attributing a difference to the recording. Neither path changes a live
-  offer or edits the original history.
-* A recorded rules error can also prevent reproduction. For example, the
-  TypeScript implementation of Climactic Showdown attributed the Corp's
-  trash to the Runner, which could give Epiphany Analytica a power counter.
-  [The current rule](rules/src/test_support/board/rig_audit/targets.rs)
-  keeps the Corp as the actor. An older TypeScript advancement check also
-  read the printed permission directly, even when Hush disabled it. The
-  TypeScript fix in `454b6bca3` uses `canAdvance`. Playback preserves the
-  recorded counters in both cases. Some early MirrorMorph games forced
-  the credit on a third distinct action that ended the turn. Today's
-  rules allow the Corp to decline. To recover that payment, require a
-  fresh receipt from the correct identity, the balance change and the
-  transition to the next turn. Preferences cannot answer this question.
-* A delayed bypass can survive removal of its source. A TypeScript
-  recording may skip that question entirely. Count a compatible
-  decline in `tsOmittedBypasses` only after finding the next break on
-  that very ice with the clicks still unspent and checking the successor.
-  The count identifies a skipped offer. It cannot prove player intent.
-* A failed run initiated by Hannah Wheels still gives the Runner a tag
-  after Biawak trashes her. The old TypeScript reaction checked for a
-  remaining source and could lose that delayed penalty. The native
-  [run-end regression](rules/src/test_support/board/equipment_audit/runner_outcomes.rs)
-  keeps the cause through removal. A historical board retains its actual
-  tag count.
-* A successful reconstruction after compaction cannot prove the original
-  random stream, a hidden choice or an unrecorded interruption. Inspect
-  the first mismatch before attributing a fault to either engine. Never
-  use a reconstructed position to resume a player's game. Production
-  builds exclude the [offline chance inputs](rules/src/replay_audit.rs).
-  Compare [archived playback](archive/README.md) separately. That check
-  covers retained branches without executing the moves under today's rules.
+The [original audit](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/rust/README.md#auditing-retained-games)
+compared private exports of tables retired in schema 29. It looked for
+at least one legal history consistent with each recording, including
+recorded random outcomes when no seed survived. Ambiguous paths cannot
+establish the exact original clicks. Neither the comparison nor its
+chance overrides are part of current builds.
 
 #### Rollout replay results
 
@@ -841,7 +700,7 @@ history. At the original disputed move, later evidence narrowed five to
 one alternative, a rules fix removed one split and 87 still had a tie.
 Those ties were 61 selections, 18 order choices and eight installations.
 Only four of the 93 had one surviving path for the entire game. An
-earlier [post-backfill](../maintenance/release281/README.md#finished-recordings-without-a-catalog-pin)
+earlier [post-backfill](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/maintenance/release281/README.md#finished-recordings-without-a-catalog-pin)
 export had 94 ambiguous games out of 10,512 retained recordings. Use
 the same inventory when comparing two implementations.
 

@@ -1,19 +1,17 @@
+import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { moveRig, rigRows, rigSections, type RigOrder } from '../../ui/table/rigOrder.ts'
 import { copyKey, copyGroups, groupByFirst, remoteGroups } from '../../ui/table/duplicateGroups.ts'
-import { fixture, put, rez } from '../rulings/rigCases.ts'
+
+const samples = examples('duplicateGroups')
 
 test('Only exposed matching remotes group, with the same neighbors from both seats', () => {
-  const game = fixture()
-  const a = rez(game, 'nico_campaign', 'new')
-  const hidden = put(game, 'nico_campaign', 'new')
-  const b = rez(game, 'nico_campaign', 'new')
-  a.counters.credit = 3
-  b.counters.credit = 9
-
-  for (const seat of ['corp', 'runner'] as const) {
-    const { servers } = game.project(seat)
+  const a = { uid: 'g5ibMmY0Gkawvg', id: 'nico_campaign', server: 'remote1', counters: { credit: 3 } }
+  const hidden = { uid: 'hahhS6LcUiz6o_', id: 'nico_campaign', server: 'remote2' }
+  const b = { uid: '4sJawpSCKu-6Hl', id: 'nico_campaign', server: 'remote3', counters: { credit: 9 } }
+  for (const [index, seat] of (['corp', 'runner'] as const).entries()) {
+    const { servers } = samples.view('only-exposed-matching-remotes-group/view', index)
     const original = servers.map(s => s.id)
     const row = remoteGroups(servers, seat, true)
     const grouped = row.filter(s => s.size > 1)
@@ -24,22 +22,20 @@ test('Only exposed matching remotes group, with the same neighbors from both sea
     assert.equal(row.find(g => g.item.id === hidden.server)?.size, 1)
     assert.deepEqual(servers.map(s => s.id), original)
     assert.ok(remoteGroups(servers, seat, false).every(g => g.size === 1))
-    assert.ok(remoteGroups(servers, seat, true, [b.server!]).every(g => g.size === 1))
+    assert.ok(remoteGroups(servers, seat, true, [b.server]).every(g => g.size === 1))
+    // A protecting ice or an additional root makes that remote unique.
+    const withIce = servers.map(s => s.id === b.server ? { ...s, ice: [{ uid: 'ice' }] } : s)
+    assert.ok(remoteGroups(withIce, seat, true).every(g => g.size === 1))
+    const multi = servers.map(s => s.id === b.server ? { ...s, root: [...s.root, { uid: 'upgrade' }] } : s)
+    assert.ok(remoteGroups(multi, seat, true).every(g => g.size === 1))
   }
-
-  put(game, 'palisade', b.server)
-  assert.ok(remoteGroups(game.project('corp').servers, 'corp', true).every(g => g.size === 1))
-  const c = rez(game, 'nico_campaign', 'new')
-  put(game, 'manegarm_skunkworks', c.server)
-  assert.ok(remoteGroups(game.project('runner').servers, 'runner', true).every(g => g.size === 1))
 })
 
 test('Grouping keeps the individual rig targets, excluding hosts, hidden faces and other sides of a card', () => {
-  const game = fixture()
-  const a = put(game, 'daily_casts')
-  const spare = put(game, 'telework_contract')
-  const b = put(game, 'daily_casts')
-  const rig = game.project('runner').rig
+  const a = { uid: 'iYqiyUwnMWTIqI', id: 'daily_casts' }
+  const spare = { uid: 'g5ibMmY0Gkawvg', id: 'telework_contract' }
+  const b = { uid: 'RbKZJrJRmEN_Nz', id: 'daily_casts' }
+  const rig = samples.view('grouping-keeps-the-individual-rig/rig').rig
   const row = groupByFirst(rig, copyKey)
   assert.deepEqual(row.map(g => [g.item.uid, g.index, g.size]), [
     [a.uid, 0, 2], [b.uid, 1, 2], [spare.uid, 0, 1],

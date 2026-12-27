@@ -2,9 +2,7 @@
 // Record consecutive decisions, with the effect starting on the first answer.
 // The preview can reopen the same position and submit real signed choices.
 import assert from 'node:assert/strict'
-import { privateBoard } from '../../server/model.ts'
-import { fixture, step } from '../rulings/corpRulingsHelpers.ts'
-import { add, put, rez } from '../rulings/rigCases.ts'
+import { counters, power, raid, remotes, start, turnStart, virus } from './nativeTable.mjs'
 
 const pass = a => a.kind === 'continue'
 const fullBreak = a => a.dynamic === 'auto-pump-and-break'
@@ -19,147 +17,111 @@ function answer(g, choose) {
   g.apply(v.side, action.key)
   return action.key
 }
-function start(g, server) {
-  step(g, 'keep')
-  step(g, 'keep')
-  if (server && g.project(g.actingSeat).phase === 'start-window') answer(g, pass)
-  if (server) answer(g, a => a.kind === 'run' && a.server === server)
+const hidden = id => ({ id, faceup: false })
+const show = (g, ...choices) => ({ g, choices })
+
+function archives(tools, steal, extra = [], rig = []) {
+  const discard = [...extra, 'hedge_fund', tools ? 'seamless_launch' : 'hedge_fund', steal ? 'offworld_office' : 'palisade']
+    .map(hidden)
+  // Group an old faceup Hedge Fund with a newly turned copy.
+  discard.push(tools ? 'hedge_fund' : 'seamless_launch')
+  if (tools) rig.push('archives_interface')
+  const g = raid('archives', { rig, corp: { discard } })
+  return steal && !tools ? show(g, pass, a => a.access === 'steal') : show(g, pass)
 }
 
-function archives(g, tools, steal) {
-  if (tools) put(g, 'archives_interface')
-  for (const id of ['hedge_fund', tools ? 'seamless_launch' : 'hedge_fund', steal ? 'offworld_office' : 'palisade'])
-    add(g, id, 'discard')
-  // The quick picker groups the old faceup Hedge Fund with a newly turned copy.
-  add(g, tools ? 'hedge_fund' : 'seamless_launch', 'discard').faceup = true
-  start(g, 'archives')
-  return steal && !tools ? [pass, a => a.access === 'steal'] : [pass]
+function score(discount) {
+  const g = start({
+    side: 'corp', clicks: 1, servers: [
+      { id: 'remote1', root: [counters('offworld_office', 'advancement', 2)] },
+      { id: 'remote2', root: [counters('offworld_office', 'advancement', 3), ...(discount ? ['sansan_city_grid'] : [])] },
+    ],
+  })
+  const [target, grid] = g.server('remote2').root
+  return show(g, grid ? a => a.kind === 'rez' && a.card === grid.uid : a => a.kind === 'advance' && a.card === target.uid)
 }
 
-function score(g, discount) {
-  g.active = 'corp'
-  put(g, 'offworld_office', 'new').counters.advancement = 2
-  const target = put(g, 'offworld_office', 'new')
-  target.counters.advancement = 3
-  const grid = discount && put(g, 'sansan_city_grid', target.server)
-  start(g)
-  while (g.project('corp').phase !== 'action') answer(g, pass)
-  step(g, 'credit')
-  step(g, 'credit')
-  return [grid ? a => a.kind === 'rez' && a.card === grid.uid : a => a.kind === 'advance' && a.card === target.uid]
-}
-
-function damage(g, amount) {
-  put(g, 'airbladex_jsrf_ed').counters.power = 4
-  const snare = put(g, 'snare', 'new')
-  start(g, snare.server)
-  answer(g, pass)
-  answer(g, pass)
+function damage(amount) {
+  const g = raid('remote1', {
+    rig: [power('airbladex_jsrf_ed', 4)], servers: remotes(['snare']),
+    runner: { hand: ['sure_gamble', 'cleaver', 'unity', 'diesel'] },
+  })
+  g.until(v => v.actions.some(yes))
   answer(g, yes)
-  return [mode(amount)]
+  return show(g, mode(amount))
 }
 
-function charge(g) {
-  put(g, 'orca')
-  const target = put(g, 'airbladex_jsrf_ed')
-  rez(g, 'karuna', 'hq')
-  start(g, 'hq')
+function charge() {
+  const g = raid('hq', { rig: ['orca', power('airbladex_jsrf_ed', 3)], servers: [{ id: 'hq', ice: ['karuna'] }] })
   answer(g, fullBreak)
-  return [pick(target)]
+  return show(g, pick(g.rig[1]))
 }
 
-function transfer(g) {
-  put(g, 'friday_chip').counters.virus = 2
-  put(g, 'leech').counters.virus = 1
-  const target = put(g, 'leech')
-  target.counters.virus = 1
-  start(g)
-  return [pick(target)]
+function transfer() {
+  const g = turnStart('runner', { rig: [virus('friday_chip', 2), virus('leech', 1), virus('leech', 1)] })
+  return show(g, pick(g.rig[2]))
 }
 
-function forced(g, stop) {
-  rez(g, 'konjin', 'hq')
-  const target = rez(g, 'palisade', 'rd')
-  put(g, 'cleaver')
-  start(g, 'hq')
+function forced(stop) {
+  const g = raid('hq', {
+    rig: ['cleaver'], servers: [{ id: 'hq', ice: ['konjin'] }, { id: 'rd', ice: ['palisade'] }],
+  })
   answer(g, mode(1))
   answer(g, mode(0))
-  return [pick(target), stop ? pass : fullBreak]
+  return show(g, pick(g.server('rd').ice[0]), stop ? pass : fullBreak)
 }
 
-function peek(g) {
-  const play = add(g, 'chrysopoeian_skimming')
-  add(g, 'offworld_office')
-  for (const id of ['palisade', 'seamless_launch', 'hedge_fund']) add(g, id, 'deck')
-  start(g)
-  step(g, 'play', play)
-  return [mode('decline')]
+function peek() {
+  const g = start({
+    corp: { hand: ['offworld_office'], deck: ['hedge_fund', 'seamless_launch', 'palisade'] },
+    runner: { hand: ['chrysopoeian_skimming'] },
+  })
+  g.pick(a => a.kind === 'play')
+  return show(g, mode('decline'))
 }
 
-function stack(g) {
-  put(g, 'prognostic_q_loop')
-  for (const id of ['wildcat_strike', 'sure_gamble']) add(g, id, 'deck')
-  start(g, 'hq')
-  return [yes]
+function stack() {
+  const g = raid('hq', { rig: ['prognostic_q_loop'], runner: { deck: ['sure_gamble', 'wildcat_strike'] } })
+  return show(g, yes)
 }
 
 const cases = [
-  ['archives', 'Archives · Automatic access', g => archives(g, false, false)],
-  ['archives-picks', 'Archives · Quick picks', g => archives(g, true, true)],
-  ['archives-tools', 'Archives · Host and remove', g => {
-    put(g, 'cupellation')
-    add(g, 'cyberdex_virus_suite', 'discard')
-    return archives(g, true, true)
-  }],
-  ['archives-last', 'Archives · Last card', g => {
-    put(g, 'archives_interface')
-    put(g, 'cupellation')
-    add(g, 'hedge_fund', 'discard')
-    add(g, 'offworld_office', 'discard')
-    start(g, 'archives')
-    return [pass]
-  }],
-  ['archives-large', 'Archives · Eight turned faceup', g => {
-    for (const id of ['wall_of_static', 'seamless_launch', 'ice_wall', 'enigma', 'ice_wall'])
-      add(g, id, 'discard')
-    return archives(g, false, false)
-  }],
-  ['archives-steal', 'Archives · Steal an agenda', g => archives(g, false, true)],
-  ['score', 'Score · Last click', g => score(g, false), 'corp'],
-  ['score-drop', 'Score · Lower requirement', g => score(g, true), 'corp'],
-  ['block', 'Snare! · Prevent all 3', g => damage(g, 3)],
-  ['partial', 'Snare! · Prevent 2 of 3', g => damage(g, 2)],
+  ['archives', 'Archives · Automatic access', () => archives(false, false)],
+  ['archives-picks', 'Archives · Quick picks', () => archives(true, true)],
+  ['archives-tools', 'Archives · Host and remove', () =>
+    archives(true, true, ['cyberdex_virus_suite'], ['cupellation'])],
+  ['archives-last', 'Archives · Last card', () => show(raid('archives', {
+    rig: ['archives_interface', 'cupellation'], corp: { discard: ['hedge_fund', 'offworld_office'].map(hidden) },
+  }), pass)],
+  ['archives-large', 'Archives · Eight turned faceup', () =>
+    archives(false, false, ['wall_of_static', 'seamless_launch', 'ice_wall', 'enigma', 'ice_wall'])],
+  ['archives-steal', 'Archives · Steal an agenda', () => archives(false, true)],
+  ['score', 'Score · Last click', () => score(false), 'corp'],
+  ['score-drop', 'Score · Lower requirement', () => score(true), 'corp'],
+  ['block', 'Snare! · Prevent all 3', () => damage(3)],
+  ['partial', 'Snare! · Prevent 2 of 3', () => damage(2)],
   ['charge', 'Charge · Orca to AirbladeX', charge],
   ['transfer', 'Virus · Friday Chip to Leech', transfer],
-  ['forced', 'Kōnjin · Resume the run', g => forced(g, false)],
-  ['forced-stop', 'Kōnjin · End the run', g => forced(g, true)],
+  ['forced', 'Kōnjin · Resume the run', () => forced(false)],
+  ['forced-stop', 'Kōnjin · End the run', () => forced(true)],
   ['peek', 'Private look · R&D', peek],
   ['stack', 'Private look · Stack', stack],
 ]
 
-function prepare(setup) {
-  const g = fixture()
-  g.upgradeMenu('board-motion', 0, 'test')
-  g.active = 'runner'
-  g.turn = 3
-  g.corp.credits = g.runner.credits = 10
-  return { g, choices: setup(g) }
-}
-
 export function openScenario(id, index = 0) {
   const scenario = cases.find(([name]) => name === id)
   assert(scenario, 'Unknown motion case')
-  const { g, choices } = prepare(scenario[2])
+  const { g, choices } = scenario[2]()
   assert(Number.isInteger(index) && index >= 0 && index <= choices.length)
   for (const choose of choices.slice(0, index)) answer(g, choose)
   return g
 }
 
 export const scenarios = cases.map(([id, title, setup, side = 'runner']) => {
-  const { g, choices } = prepare(setup)
+  const { g, choices } = setup()
   const seats = () => ({
-    corp: privateBoard(g.project('corp'), 'corp'),
-    runner: privateBoard(g.project('runner'), 'runner'),
+    corp: g.project('corp'),
+    runner: g.project('runner'),
   })
   const frames = [seats()], keys = []
   for (const choose of choices) {

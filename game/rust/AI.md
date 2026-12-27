@@ -145,7 +145,7 @@ with the Runner's option to give up bad publicity. A later target
 menu can reveal restrictions the initial estimate missed.
 
 The [card inventory](ai/METADATA.md) compares typed declarations,
-callbacks and TypeScript estimates by side and format. Use its flags
+callbacks and public hint estimates by side and format. Use its flags
 to find gaps worth exercising on real menus.
 
 ## Following a decision from planning to resolution
@@ -1750,23 +1750,12 @@ until a Runner can reach the gate. Support that changes a purchase, an
 encounter or passing a layer must be active earlier. The presence of an
 agenda or a central server alone gives no reason to rez an upgrade.
 
-## Independent decisions
+## Historical decision comparisons
 
-From `game/rust/` compare the same typed offers and seat-visible inputs
-against the TypeScript planner. Both engines must reach the same board
-before comparing a decision. The ordinary comparison stops at the first
-disagreement in each deal. With `--teacher-force`, the reference action
-advances both games and the native policy remembers that action. The
-second mode can measure later decisions even when an opening choice differs.
-Use both reports before claiming policy equivalence.
-
-```sh
-cargo build --locked -p trace7-ai --example compare_policy
-node --experimental-strip-types ai/comparison.mjs 8 161
-node --experimental-strip-types ai/comparison.mjs 2 80 --teacher-force
-node --experimental-strip-types ai/comparison.mjs 8 161 --teacher-force
-node --experimental-strip-types ai/comparison.mjs 2 512 --teacher-force
-```
+The following results describe the original Rust cutover. They used the
+TypeScript opponent and a second rules implementation. Their comparison
+drivers are available in `fc21b43f7` with the matching source. See
+[checking a refactor](#checking-a-refactor) for the current procedure.
 
 ### Following games to the result
 
@@ -1855,9 +1844,8 @@ With the revised [scoring schedule](ai/src/corp/schedule.rs) and
 made 58,423 decisions and started 1,198 runs, including 710 basic runs.
 The previous comparison had 46 Corp wins, 53 Runner wins, 59,521 decisions
 and 1,232 runs, including 726 basic runs. These counts describe complete
-native games. For agreement
-with the TypeScript policy on individual decisions, use the paired
-comparison above.
+native games. Check [individual actions and memory](#checking-a-refactor)
+separately when comparing two versions of the policy.
 
 ## Comparing native policies
 
@@ -2030,20 +2018,31 @@ Rez and sabotage totals count resolved events, including automatic effects.
 Use them to see which behaviors the sample exercised. Inspect any errors or
 decision caps before interpreting the win totals.
 
-### Comparing complete games against the archived TypeScript chooser
+### Checking a refactor
 
-Add `--typescript` to the paired comparison from `game/rust`. Use Hard practice and omit `--audit`. This option needs Node with TypeScript support. Start with a few matchups as each TypeScript decision crosses a process boundary.
+Use `--require-identical` with a trusted native baseline using the same
+observation and memory schema. The baseline and candidate each keep
+their own memory. On every candidate turn they receive the same seat
+observation, menu, authorized registration counts, difficulty and private
+sample. A different menu index or serialized memory fails the comparison
+at that step. The exception identifies the seat and step without dumping
+the private observation. A pass covers only the scheduled deals.
+
+From `game/rust`, use the temporary baseline and durable results directory
+described above. The following run covers four matchups in all three arms.
 
 ```sh
-python3 -B ai/paired/run.py ai --typescript --seed smoke --rounds 3 \
-  --corp worlds26-07-corp --runner worlds26-16-runner
+python3 -B ai/paired/run.py "$old/ai" --require-identical --audit --jobs 2 \
+  --seed retirement --corp spar-hb --corp adv-jinteki \
+  --runner spar-shaper --runner adv-anarch --print-coverage 1 \
+  --output "$TRACE7_RESULTS/native-ai.jsonl"
 ```
 
-Each seat of the archived chooser plays against the same native baseline as the current native policy. The TypeScript chooser receives the current Rust seat projection, the redacted server event history, registered counts and the same private policy samples. It returns an index into the physical menu. Each game starts with empty memory. This measures playing strength on the current rules and the specified opponent. Different representations can change decisions, and results do not measure the old deployment or establish optimal play.
-
-The three native arms remain intact. The two additional arms are `ts_corp` and `ts_runner`. With no caps or faults, the report includes both baseline and candidate win differences against TypeScript, in percentage points. Draws count as half a win. The two-seat average combines results within a deal first. The descriptive 95% half-width is 1.96 times the standard error across deals when there is more than one deal. The selection of decks and opponent can matter more than this sampling estimate.
-
-With `--typescript --print-coverage 8`, each game's optional `prints` records installation and play counts from the rules journal after each decision, separately for Corp and Runner. The report lists cards that the candidate never used in that seat and TypeScript used at least eight times. These counts include repeated plays and installations. They depend on the states each policy reaches. Investigate the opportunities and costs before treating an omission as an error.
+For intentional strategy changes omit `--require-identical`.
+`--print-coverage N` keeps per-seat play and install counts from the rule
+journal. It highlights cards that the baseline used at least `N` times
+and the candidate never used. Check the offers, opportunity and cost
+on each affected deal before treating an omission as a defect.
 
 ### Opening, access and damage comparison
 

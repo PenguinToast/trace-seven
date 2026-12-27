@@ -1,4 +1,4 @@
-import type { CardHints } from '../../engine/api.ts'
+import type { CardHints } from '../../engine/cardHints.ts'
 import type { Context } from '../context.ts'
 import { iceFee } from '../encounters.ts'
 import { isAgenda, plan, type Plan, skip } from '../shared.ts'

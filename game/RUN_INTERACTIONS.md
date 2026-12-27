@@ -1,10 +1,10 @@
 # Using cards during a run
 
-[Following a run from both seats](RUN_AUDIT.md) covers timing, Smart stops, bluffing and information shown to the waiting player. This guide covers the actions available at a stop. See [Adding a card](engine/cards/README.md#shared-board-controls) for the authoring and test checklist.
+[Following a run from both seats](RUN_AUDIT.md) covers timing, Smart stops, bluffing and information shown to the waiting player. This guide covers the actions available at a stop. See [the card review guide](rust/CARD-REVIEW.md) for the authoring and test checklist.
 
 ## Building the encounter panel
 
-1. Find the exact ice with [`runIce`](decisionLabels.ts). A forced encounter can use ice at a different server, or a temporary public face during access. Never search by title or expose the private copy ID from HQ or R&D. [Puzzle recordings](tests/server/puzzleShortcuts.test.ts) use an encounter slot for temporary ice.
+1. Find the exact ice with [`runIce`](decisionLabels.ts). A forced encounter can use ice at a different server, or a temporary public face during access. Never search by title or expose the private copy ID from HQ or R&D. [Puzzle recordings](puzzles/locations.ts) use an encounter slot for temporary ice.
 2. Read the acting player’s offers. [`encounterOffers`](ui/table/encounterOffers.ts) merges the panel and Quick play commands. Keep distinct copies and modes, including ice and hosted abilities. When a full break replaces an activation, remove only the matching activation. Use `blockedEncounterOffers` for disabled actions and their reasons. Show only the information the engine sent to this seat.
 3. Use `arrangeEncounter` to keep the same copy and mode mounted across price and funding changes. Send the latest signed command on activation. Reuse the [subroutine picker](ui/table/Subroutines.tsx) so broken and fired rows keep their original numbers. [Encounter tests](tests/ui/encounterOffers.test.ts) check two copies on one host and Revolver’s modes as its counters run out.
 
@@ -12,7 +12,7 @@ A shortcut can submit an existing legal action and the player’s selections. Le
 
 ## Which cards take one tap?
 
-The engine marks eligible abilities on the [card definition](engine/api.ts). The [board](ui/table/cardIntent.ts) checks the complete legal menu for that copy, including secondary actions. A warning, competing mode, active break selection or guided move prevents a new ability shortcut. Turn off Quick play or inspect the card to review it first. At encounters, an eligible action in the panel names the copy and describes its cost and effect.
+The [native view](rust/view/src/view/abilities.rs) marks eligible actions with `quickAbility`. The [board](ui/table/cardIntent.ts) checks the complete legal menu for that copy, including secondary actions. A warning, competing mode, active break selection or guided move prevents a new ability shortcut. Turn off Quick play or inspect the card to review it first. At encounters, an eligible action in the panel names the copy and describes its cost and effect.
 
 | Card | Quick play |
 | --- | --- |
@@ -27,7 +27,7 @@ A single available action can have a large downside. Self-modifying Code and Gac
 
 ## Break all or choose rows
 
-The [quote](engine/breakPlan.ts) includes any boost once and pays the break cost per activation. The same calculation supplies the card, encounter buttons and recorded move. The [engine](engine/breakers.ts) rechecks the original targets and legal activation after each interruption. The Runner can still boost or break manually.
+The [quote](engine/breakPlan.ts) includes any boost once and pays the break cost per activation. The same calculation supplies the card, encounter buttons and recorded move. The [engine](rust/rules/src/run/breakers.rs) treats early row selections as provisional until targets are announced. If a payment reaction invalidates the selection, keep the paid activation and ask for legal targets in the same encounter. After announcement, resolve only the surviving targets. A break never transfers to another encounter. The Runner can still boost or break manually.
 
 | Payment | Behavior |
 | --- | --- |
@@ -39,6 +39,6 @@ The [quote](engine/breakPlan.ts) includes any boost once and pays the break cost
 
 Specialty costs stay explicit. Boomerang trashes itself. Poison Vial requires a prior break and trashes itself when empty. Slap Vandal has a limited use. Utae, Matryoshka and Lobisomem have additional costs tied to the chosen activation. Stealth, alternate and optional boosts on Afterimage, Penrose, Corsair, Odore, Euler and Pressure Spike remain available individually.
 
-For a [grip payment](gripBreak.ts), recheck the breaker, the ice, every selected card and the original rows as the plan resolves. If a reaction interrupts the plan, preserve completed costs and let the player respond. [Grip tests](tests/server/gripBreak.test.ts) cover manual boosts, interruptions and selective breaks.
+For a [grip payment](gripBreak.ts), recheck the breaker, the ice, every selected card and the original rows as the plan resolves. If a reaction interrupts the plan, preserve completed costs and let the player respond. The [server](rust/server/src/native/matches/plan/grip.rs) checks the remaining choices before each step.
 
-[Selection and recovery tests](tests/engine/selectiveBreak.test.ts) check exact payments, insufficient counters, selected rows, recorded prices and interruptions. [Card interaction tests](tests/ui/cardIntent.test.ts) check repeat use, manual review, competing modes and Revolver’s separate trash action.
+[Selection and recovery tests](rust/rules/src/run/tests/programs/selective.rs) check exact payments, insufficient counters, selected rows, recorded prices and interruptions. [Card interaction tests](tests/ui/cardIntent.test.ts) check repeat use, manual review, competing modes and Revolver’s separate trash action.

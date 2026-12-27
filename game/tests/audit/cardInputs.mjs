@@ -1,5 +1,5 @@
-// Exercise the acting seat's controls for the moves recorded by
-// matchCoverage.mjs --boards. The match tests assert the resulting state.
+// One synthetic input per line with a decoded seat view, an offered key
+// and an optional plan. Native tests assert the resulting game state.
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { browser, tablePage, walkTableProfiles, locales } from './browserTable.mjs'

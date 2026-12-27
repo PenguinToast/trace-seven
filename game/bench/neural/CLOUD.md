@@ -1,5 +1,15 @@
 # Restartable GPU development
 
+## Archived simulator
+
+The following procedure describes the original training environment.
+Source revision `fc21b43f7` includes its TypeScript simulator and referee.
+Current source packaging stops before scanning for these retired files.
+A previously verified bundle can still supply its matching referee.
+The controller checks the archive before rental, and recovery and release
+commands stay independent of the local simulator. Keep original inputs
+and checkpoints private.
+
 Run from `game/`. The trusted local controller rents **one** verified
 RTX 4090 or 5090, deploys an audited native PPO experiment,
 copies each finished update back through SSH, and writes private R2 recovery

@@ -182,12 +182,6 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
         PlaceHqSample(count) => {
             commit(g, source)?;
             g.selected = g.sample_hq(count.into());
-            #[cfg(feature = "replay-audit")]
-            if let Some(batch) =
-                crate::replay_audit::chance::batch(&g.corp.hand, g.selected.len(), |s| &s.place_hq)
-            {
-                g.selected = batch;
-            }
             let ids = g
                 .selected
                 .iter()

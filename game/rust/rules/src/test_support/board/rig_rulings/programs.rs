@@ -3,6 +3,10 @@ use super::*;
 
 #[test]
 fn femme_and_cyberfeeder_bypass_tollbooth_only_with_both_original_installations() {
+    ruling!(
+        [2, 3, 4, 567],
+        "Femme bypasses stronger ice with Cyberfeeder but both installations must still match"
+    );
     for reinstall in ["none", "ice", "program"] {
         let mut g = table();
         let ice = rez(&mut g, "tollbooth", "hq");
@@ -35,6 +39,10 @@ fn femme_and_cyberfeeder_bypass_tollbooth_only_with_both_original_installations(
 
 #[test]
 fn tollbooth_requires_full_payment_and_inside_job_skips_tollbooth_or_funhouse() {
+    ruling!(
+        [6, 7, 583],
+        "Tollbooth forces full payment or ends the run except on bypass"
+    );
     for n in 2..=4 {
         let mut g = table();
         rez(&mut g, "tollbooth", "hq");
@@ -60,6 +68,7 @@ fn tollbooth_requires_full_payment_and_inside_job_skips_tollbooth_or_funhouse() 
 
 #[test]
 fn mother_goddess_gains_other_ice_subtypes_only_after_rez() {
+    ruling!([13], "Unrezzed Mother Goddess only has Mythic");
     let mut g = table();
     let ice = put(&mut g, "mother_goddess", "hq");
     rez(&mut g, "vanilla", "rd");
@@ -71,6 +80,7 @@ fn mother_goddess_gains_other_ice_subtypes_only_after_rez() {
 
 #[test]
 fn wormhole_puts_the_trace_counter_on_data_raven() {
+    ruling!([24], "Wormhole resolves Data Raven’s trace on Data Raven");
     let mut g = table();
     let w = rez(&mut g, "wormhole", "hq");
     let raven = rez(&mut g, "data_raven", "rd");
@@ -82,6 +92,10 @@ fn wormhole_puts_the_trace_counter_on_data_raven() {
 
 #[test]
 fn eater_reveals_archives_and_charges_aumakua_without_stealing() {
+    ruling!(
+        [30, 967],
+        "Eater still flips Archives and triggers Aumakua without stealing"
+    );
     let mut g = table();
     let agenda = discard(&mut g, "hostile_takeover");
     let eater = rig(&mut g, "eater");
@@ -96,6 +110,10 @@ fn eater_reveals_archives_and_charges_aumakua_without_stealing() {
 
 #[test]
 fn fester_taxes_macrophage_purge_without_viruses() {
+    ruling!(
+        [121],
+        "Fester taxes a successful Macrophage purge even if there are no viruses"
+    );
     let mut g = table();
     let ice = rez(&mut g, "macrophage", "hq");
     rig(&mut g, "fester");
@@ -106,6 +124,10 @@ fn fester_taxes_macrophage_purge_without_viruses() {
 
 #[test]
 fn each_deva_can_exchange_identical_copies_at_capacity_and_loses_personal_touch() {
+    ruling!(
+        [164, 165, 166, 1080, 1085, 1093],
+        "A Deva may swap with another copy at capacity, trashing its hardware"
+    );
     for print in ["sadyojata", "vamadeva", "aghora"] {
         let mut g = table();
         let old = rig(&mut g, print);
@@ -131,6 +153,10 @@ fn each_deva_can_exchange_identical_copies_at_capacity_and_loses_personal_touch(
 
 #[test]
 fn devas_test_live_rows_distinct_subtypes_and_printed_rez_cost() {
+    ruling!(
+        [164, 165, 166],
+        "Devas count broken subs, distinct subtypes and printed rez cost"
+    );
     for (name, target, identity) in [
         ("vamadeva", "tyrant", "reina_roja_freedom_fighter"),
         ("sadyojata", "viper", "rielle_kit_peddler_transhuman"),
@@ -156,6 +182,10 @@ fn devas_test_live_rows_distinct_subtypes_and_printed_rez_cost() {
 
 #[test]
 fn harvester_discards_a_negative_hand_limit_with_an_empty_stack() {
+    ruling!(
+        [154],
+        "Harvester discards even with an empty stack and a negative hand size"
+    );
     let mut g = table();
     let ice = rez(&mut g, "harvester", "hq");
     g.runner.deck.clear();
@@ -169,6 +199,10 @@ fn harvester_discards_a_negative_hand_limit_with_an_empty_stack() {
 
 #[test]
 fn authenticator_cannot_use_the_tag_jesminder_must_avoid() {
+    ruling!(
+        [231, 1267],
+        "Jesminder cannot bypass Authenticator until mandatory tag avoidance is spent"
+    );
     for spent in [false, true] {
         let mut g = table();
         g.runner.identity.id = id("jesminder_sareen_girl_behind_the_curtain").unwrap();
@@ -198,6 +232,7 @@ fn authenticator_cannot_use_the_tag_jesminder_must_avoid() {
 
 #[test]
 fn flashbang_must_match_janus_strength_before_derezzing_it() {
+    ruling!([251], "Flashbang cannot derez a stronger sentry");
     let mut g = table();
     let p = rig(&mut g, "flashbang");
     let ice = rez(&mut g, "janus_1_0", "hq");
@@ -211,6 +246,7 @@ fn flashbang_must_match_janus_strength_before_derezzing_it() {
 
 #[test]
 fn negative_cradle_strength_still_must_reach_quandary() {
+    ruling!([331], "Negative strength still must match the ice");
     let mut g = table();
     let ice = rez(&mut g, "quandary", "hq");
     let p = rig(&mut g, "cradle");
@@ -224,6 +260,10 @@ fn negative_cradle_strength_still_must_reach_quandary() {
 
 #[test]
 fn lovegood_blanks_mammon_but_not_algernons_delayed_trash() {
+    ruling!(
+        [203, 338],
+        "Lovegood blanks Mammon at turn end but cannot cancel Algernon’s delayed effect"
+    );
     for print in ["algernon", "mammon"] {
         let mut g = table();
         let p = rig(&mut g, print);
@@ -246,6 +286,7 @@ fn lovegood_blanks_mammon_but_not_algernons_delayed_trash() {
 
 #[test]
 fn decoy_cannot_avoid_the_tag_for_god_of_wars_two_counters() {
+    ruling!([249], "God of War’s two counters cost an unavoidable tag");
     let mut g = table();
     let war = rig(&mut g, "god_of_war");
     let decoy = rig(&mut g, "decoy");
@@ -258,6 +299,10 @@ fn decoy_cannot_avoid_the_tag_for_god_of_wars_two_counters() {
 
 #[test]
 fn data_loop_moves_one_grip_card_but_jua_needs_two_installed_targets() {
+    ruling!(
+        [257, 284],
+        "Data Loop moves the only grip card, whereas Jua needs two installed cards"
+    );
     let mut g = table();
     let ice = rez(&mut g, "data_loop", "hq");
     let one = add(&mut g, "sure_gamble");
@@ -273,6 +318,10 @@ fn data_loop_moves_one_grip_card_but_jua_needs_two_installed_targets() {
 
 #[test]
 fn mganga_trashes_after_tied_or_distinct_bids_and_sadaka_without_hq() {
+    ruling!(
+        [274, 301],
+        "Mganga trashes itself on either bid and Sadaka does so even without HQ"
+    );
     for n in [0, 1] {
         let mut g = table();
         let ice = rez(&mut g, "mganga", "hq");
@@ -292,6 +341,10 @@ fn mganga_trashes_after_tied_or_distinct_bids_and_sadaka_without_hq() {
 
 #[test]
 fn oduduwa_counts_its_new_advancement_and_cortez_sees_no_rows_on_unrezzed_masvingo() {
+    ruling!(
+        [303, 317],
+        "Oduduwa counts its new advancement. Unrezzed Masvingo adds no Cortez tax"
+    );
     let mut g = table();
     let ice = rez(&mut g, "oduduwa", "hq");
     let b = put(&mut g, "masvingo", "rd");
@@ -314,6 +367,10 @@ fn oduduwa_counts_its_new_advancement_and_cortez_sees_no_rows_on_unrezzed_masvin
 
 #[test]
 fn magnet_blanks_saci_on_rez_but_saci_and_egret_work_when_it_is_unrezzed() {
+    ruling!(
+        [570, 942, 943],
+        "Magnet mutes Saci on rez but Saci and Egret work on unrezzed ice"
+    );
     let mut g = table();
     let ice = put(&mut g, "magnet", "hq");
     rig(&mut g, "saci");

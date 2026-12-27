@@ -19,6 +19,10 @@ fn event(g: &mut Game, print: &str) {
 // historicalIceRulings:8
 #[test]
 fn a_tied_strength_five_trace_applies_only_the_zodiac_bonus() {
+    ruling!(
+        [12, 18, 1109],
+        "a tied strength-five trace still gives exactly one zodiac effect"
+    );
     for ice in ["sagittarius", "taurus", "virgo"] {
         let (mut g, source) = setup(ice, 0);
         let programs = if ice == "taurus" {
@@ -42,6 +46,10 @@ fn a_tied_strength_five_trace_applies_only_the_zodiac_bonus() {
 // historicalIceRulings:19
 #[test]
 fn hippo_trashes_kakugo_before_the_pass_can_deal_net_damage() {
+    ruling!(
+        [39],
+        "Hippo removes Kakugo during the encounter before it can cause pass damage"
+    );
     let mut g = table();
     grip(&mut g, 1);
     let ice = rez(&mut g, "kakugo", "hq");
@@ -60,6 +68,10 @@ fn hippo_trashes_kakugo_before_the_pass_can_deal_net_damage() {
 // historicalIceRulings:29
 #[test]
 fn seidr_counts_itself_and_only_its_own_servers_unrezzed_ice() {
+    ruling!(
+        [48],
+        "Seidr Adaptive Barrier counts itself and unrezzed ice at its own server"
+    );
     let mut g = table();
     let ice = rez(&mut g, "seidr_adaptive_barrier", "hq");
     let base = piece(&g, ice).id.card().strength.unwrap();
@@ -72,6 +84,10 @@ fn seidr_counts_itself_and_only_its_own_servers_unrezzed_ice() {
 // historicalIceRulings:36
 #[test]
 fn fairchild_never_consumes_partial_credits_when_only_trashing_is_affordable() {
+    ruling!(
+        [60, 82],
+        "Fairchild forces a payable alternative and never takes a partial payment"
+    );
     for (n, print) in [(1, "fairchild_1_0"), (2, "fairchild_2_0")] {
         let (mut g, ice) = setup(print, 0);
         g.runner.credits = n;
@@ -101,6 +117,10 @@ fn use_operative(g: &mut Game, source: Uid, target: Uid) {
 // historicalIceRulings:52
 #[test]
 fn political_operative_pays_the_printed_trash_cost_for_rezzed_ice() {
+    ruling!(
+        [61],
+        "Political Operative pays the printed trash cost of rezzed Chrysalis"
+    );
     let mut g = table();
     let ice = rez(&mut g, "chrysalis", "hq");
     let op = operative(&mut g);
@@ -114,6 +134,10 @@ fn political_operative_pays_the_printed_trash_cost_for_rezzed_ice() {
 // historicalIceRulings:61
 #[test]
 fn nfr_gains_power_for_each_encounter_before_the_twins_spends_its_copy() {
+    ruling!(
+        [74],
+        "Nfr gains power before The Twins repeats the encounter and gains it again"
+    );
     let mut g = table();
     rez(&mut g, "ice_wall", "hq");
     let nfr = put(&mut g, "nfr", "");
@@ -138,6 +162,10 @@ fn nfr_gains_power_for_each_encounter_before_the_twins_spends_its_copy() {
 // historicalIceRulings:77
 #[test]
 fn troll_is_fully_broken_without_any_individual_break_by_golden() {
+    ruling!(
+        [76],
+        "the Runner can fully break an empty Troll but Golden cannot derez it"
+    );
     let mut g = table();
     let troll = rez(&mut g, "troll", "hq");
     let killer = put(&mut g, "golden", "");
@@ -170,6 +198,10 @@ fn troll_is_fully_broken_without_any_individual_break_by_golden() {
 // historicalIceRulings:88
 #[test]
 fn mongoose_may_revisit_its_first_sentry_but_cannot_break_another_copy() {
+    ruling!(
+        [143],
+        "Mongoose can break the same sentry twice, but cannot switch copies during the run"
+    );
     let mut g = table();
     let other = rez(&mut g, "tithe", "hq");
     let same = rez(&mut g, "tithe", "hq");
@@ -231,6 +263,10 @@ fn reinstalling_mongoose_releases_its_first_sentry_restriction() {
 // historicalIceRulings:99
 #[test]
 fn bailiff_pays_for_both_rows_of_a_single_breach_activation() {
+    ruling!(
+        [171],
+        "Bailiff pays for each arrow when Breach breaks Sub Boost and its printed arrow together"
+    );
     let mut g = table();
     let ice = rez(&mut g, "bailiff", "hq");
     let breaker = put(&mut g, "breach", "");
@@ -251,6 +287,10 @@ fn bailiff_pays_for_both_rows_of_a_single_breach_activation() {
 // historicalIceRulings:111
 #[test]
 fn copying_its_own_psi_row_removes_only_the_last_pool_credit() {
+    ruling!(
+        [177],
+        "Upayoga can copy its own psi arrow and take the last credit in the pool"
+    );
     let (mut g, ice) = setup("upayoga", 0);
     let ghost = put(&mut g, "ghost_runner", "");
     let n = piece(&g, ghost).credits;
@@ -267,6 +307,10 @@ fn copying_its_own_psi_row_removes_only_the_last_pool_credit() {
 // historicalIceRulings:122
 #[test]
 fn waiver_treats_x_as_zero_on_a_trace_by_one() {
+    ruling!(
+        [188],
+        "Waiver counts X-cost cards as zero when the trace succeeds by one"
+    );
     let (mut g, ice) = setup("waiver", 0);
     let x = add(&mut g, "angel_arena");
     let keep = add(&mut g, "sure_gamble");
@@ -278,6 +322,7 @@ fn waiver_treats_x_as_zero_on_a_trace_by_one() {
 // historicalIceRulings:130
 #[test]
 fn active_side_orders_ankusa_and_paper_wall() {
+    ruling!([191], "the active side resolves Ankusa or Paper Wall first");
     for active in [Runner, Corp] {
         let (mut g, ice) = setup("paper_wall", 4);
         let breaker = put(&mut g, "ankusa", "");
@@ -301,6 +346,10 @@ fn active_side_orders_ankusa_and_paper_wall() {
 // historicalIceRulings:140
 #[test]
 fn savant_pays_the_batch_price_even_for_one_row() {
+    ruling!(
+        [207],
+        "Savant breaks a lone code gate subroutine for the batch price"
+    );
     let (mut g, _) = setup("pop_up_window", 4);
     let breaker = put(&mut g, "savant", "");
     let balance = g.runner.credits;
@@ -313,6 +362,10 @@ fn savant_pays_the_batch_price_even_for_one_row() {
 // historicalIceRulings:149
 #[test]
 fn executive_functioning_only_deals_core_after_winning() {
+    ruling!(
+        [216],
+        "only a successful Executive Functioning trace does core damage"
+    );
     let (mut g, ice) = setup("executive_functioning", 1);
     for n in [10, 0] {
         row(&mut g, ice, 0, |g, a| bids(g, a, 0, n));
@@ -323,6 +376,10 @@ fn executive_functioning_only_deals_core_after_winning() {
 // historicalIceRulings:158
 #[test]
 fn nightdancer_grants_next_turn_clicks_even_against_zero_clicks() {
+    ruling!(
+        [281],
+        "Nightdancer grants the Corp clicks even when the Runner has none left"
+    );
     let (mut g, ice) = setup("nightdancer", 0);
     g.runner.clicks = 0;
     first(&mut g, ice, 0);
@@ -334,6 +391,10 @@ fn nightdancer_grants_next_turn_clicks_even_against_zero_clicks() {
 // historicalIceRulings:166
 #[test]
 fn four_advancements_cover_asteroid_belt_even_with_a_run_tax() {
+    ruling!(
+        [469],
+        "four advancements offset the full Asteroid Belt price under Tread Lightly"
+    );
     let mut g = table();
     let ice = put(&mut g, "asteroid_belt", "hq");
     g.piece_mut(ice).unwrap().advancement = 4;
@@ -359,6 +420,10 @@ fn four_advancements_cover_asteroid_belt_even_with_a_run_tax() {
 // historicalIceRulings:178
 #[test]
 fn a_pair_of_otherwise_empty_ravanas_cannot_force_a_loop() {
+    ruling!(
+        [573],
+        "a mandatory loop between otherwise empty Ravana copies resolves without effect"
+    );
     let (mut g, ice) = setup("ravana_1_0", 3);
     rez(&mut g, "ravana_1_0", "rd");
     first(&mut g, ice, 0);
@@ -368,6 +433,10 @@ fn a_pair_of_otherwise_empty_ravanas_cannot_force_a_loop() {
 // historicalIceRulings:186
 #[test]
 fn overmind_immediately_counts_its_own_memory_against_iains_limit() {
+    ruling!(
+        [1118],
+        "Overmind counts its own memory when installed by Iain Stirling"
+    );
     let mut g = table();
     g.runner.identity.id = crate::id("iain_stirling_retired_spook").unwrap();
     let p = put(&mut g, "overmind", "");
@@ -377,6 +446,10 @@ fn overmind_immediately_counts_its_own_memory_against_iains_limit() {
 // historicalIceRulings:191
 #[test]
 fn blocked_spending_still_allows_zero_psi_and_zero_trash_costs() {
+    ruling!(
+        [1256],
+        "RSVP permits trashing Byte! for zero and bidding zero in a psi game"
+    );
     let (mut g, ice) = setup("rsvp", 3);
     let psi = rez(&mut g, "upayoga", "rd");
     let byte = add(&mut g, "byte");
@@ -402,6 +475,10 @@ fn blocked_spending_still_allows_zero_psi_and_zero_trash_costs() {
 // historicalIceRulings:205
 #[test]
 fn minds_eye_can_use_exer_but_does_not_access_the_rd_root() {
+    ruling!(
+        [334],
+        "Mind’s Eye allows eXer to extend its breach but skips R&D root upgrades"
+    );
     let mut g = table();
     let eye = put(&mut g, "minds_eye", "");
     let root = put(&mut g, "manegarm_skunkworks", "rd");
@@ -426,6 +503,10 @@ fn minds_eye_can_use_exer_but_does_not_access_the_rd_root() {
 // historicalIceRulings:219
 #[test]
 fn mache_only_gains_power_for_access_trash_in_the_current_access() {
+    ruling!(
+        [335],
+        "trashing a previously accessed card with Political Operative does not charge Mâché"
+    );
     let mut g = table();
     let first = rez(&mut g, "pad_campaign", "new");
     let mache = put(&mut g, "mache", "");
@@ -449,6 +530,10 @@ fn mache_only_gains_power_for_access_trash_in_the_current_access() {
 // historicalIceRulings:232
 #[test]
 fn psych_mike_only_rewards_first_central_rd_accesses_and_excludes_the_root() {
+    ruling!(
+        [337],
+        "Psych Mike pays for central R&D accesses only, even with a root upgrade"
+    );
     let mut g = table();
     put(&mut g, "psych_mike", "");
     put(&mut g, "exer", "");
@@ -473,6 +558,10 @@ fn psych_mike_only_rewards_first_central_rd_accesses_and_excludes_the_root() {
 // historicalIceRulings:242
 #[test]
 fn pantograph_installation_during_a_steal_cannot_extend_the_current_breach() {
+    ruling!(
+        [488],
+        "Pantograph installing eXer after a steal cannot extend that breach"
+    );
     let mut g = table();
     put(&mut g, "pantograph", "");
     let exer = add(&mut g, "exer");
@@ -536,6 +625,10 @@ fn iq_prices_hq_and_next_diamond_counts_only_rezzed_next_at_payment() {
 // historicalIceRulings:267
 #[test]
 fn resolving_ankusa_consumes_knifed_and_neither_wall_is_trashed() {
+    ruling!(
+        [191],
+        "resolving Ankusa first consumes Knifed without trashing the ice from HQ"
+    );
     let mut g = table();
     let inner = rez(&mut g, "ice_wall", "hq");
     let outer = rez(&mut g, "ice_wall", "hq");

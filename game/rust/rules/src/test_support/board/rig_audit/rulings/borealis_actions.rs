@@ -4,6 +4,10 @@ use super::*;
 // Borealis:227
 #[test]
 fn the_first_mark_success_ignores_prior_runs_and_the_mark_outlives_its_source() {
+    ruling!(
+        [630, 631, 632, 652, 653, 654],
+        "Marks persist through uninstall and ignore successes before identification"
+    );
     let mut b = fixture(Runner);
     put(&mut b, "virtuoso");
     let p = put(&mut b, "backstitching");
@@ -35,6 +39,10 @@ fn the_first_mark_success_ignores_prior_runs_and_the_mark_outlives_its_source() 
 // Borealis:277
 #[test]
 fn the_attacked_central_allows_cezve_to_pay_the_off_server_trash_cost() {
+    ruling!(
+        [637],
+        "Cezve pays a remote trash cost during Pinhole on a central"
+    );
     let mut b = fixture(Runner);
     let card = live(&mut b, "nico_campaign", "new");
     let bank = put(&mut b, "cezve");
@@ -46,6 +54,10 @@ fn the_attacked_central_allows_cezve_to_pay_the_off_server_trash_cost() {
 // Borealis:285
 #[test]
 fn a_rez_tag_passes_priority_to_the_corp_before_the_removal_resource() {
+    ruling!(
+        [656, 889],
+        "No Free Lunch cannot interrupt Ping or take priority before B-1001"
+    );
     let mut b = fixture(Runner);
     let lunch = put(&mut b, "no_free_lunch");
     let stop = live(&mut b, "b_1001", "new");
@@ -64,6 +76,10 @@ fn a_rez_tag_passes_priority_to_the_corp_before_the_removal_resource() {
 // Borealis:303
 #[test]
 fn deep_dive_only_offers_a_single_extra_access_even_with_spare_clicks() {
+    ruling!(
+        [658],
+        "Deep Dive offers one extra access even with clicks left"
+    );
     let mut b = fixture(Runner);
     b.game.successful = ["hq".into(), "rd".into(), "archives".into()].into();
     b.game.runner.clicks = 4;
@@ -81,6 +97,10 @@ fn deep_dive_only_offers_a_single_extra_access_even_with_spare_clicks() {
 // Borealis:312
 #[test]
 fn charge_and_income_follow_two_passes_even_after_the_unrezzed_ice_leaves_play() {
+    ruling!(
+        [659, 660, 661, 662],
+        "Into the Depths counts repeated passes including unrezzed and later removed ice"
+    );
     let mut b = fixture(Runner);
     let program = put(&mut b, "hyperbaric");
     edit(&mut b, program).power = 2;
@@ -127,6 +147,10 @@ fn charge_and_income_follow_two_passes_even_after_the_unrezzed_ice_leaves_play()
 // Borealis:334
 #[test]
 fn charging_requires_an_existing_power_counter_and_the_room_remains_usable_before_discard() {
+    ruling!(
+        [663, 664, 665, 668, 669, 771],
+        "Charge after install requires an existing counter and permits multiple counters"
+    );
     let mut b = fixture(Runner);
     b.game.runner.clicks = 5;
     let power = hand(&mut b, "hyperbaric");
@@ -169,6 +193,10 @@ fn charging_requires_an_existing_power_counter_and_the_room_remains_usable_befor
 // Borealis:365
 #[test]
 fn mitosis_allows_zero_installs_and_rechecks_teia_before_the_second_card() {
+    ruling!(
+        [690, 691, 692, 947],
+        "Mitosis permits zero installs and respects A Teia between instructions"
+    );
     for teia in [true, false] {
         let mut b = fixture(Corp);
         if teia {

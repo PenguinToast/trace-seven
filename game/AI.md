@@ -1,6 +1,6 @@
 # Playing unfamiliar decks
 
-Skirmish, campaign opponents and hints use the [same decision code](rust/ai/src/lib.rs). The [two-sided neural player](bench/neural/README.md) runs offline. For older evaluations and their reproduction steps, see the [AI studies](AI-archive.md). For decks to play now, see [Faction sparring](SPARRING.md).
+The [Rust opponent](rust/ai/src/lib.rs) plays Skirmish and campaign games. A [browser hint](ai.ts) ranks the legal actions in the requesting player’s current view. The [two-sided neural player](bench/neural/README.md) runs offline. For older evaluations and their reproduction steps, see the [AI studies](AI-archive.md). For decks to play now, see [Faction sparring](SPARRING.md).
 
 | Setting | Opponent | What it knows |
 | --- | --- | --- |
@@ -155,14 +155,22 @@ separately check whether a mandatory copy chain has any way to finish.
 
 ## Where decisions are made
 
-The [Rust server](rust/server/src/native/matches/bot.rs) asks the [native policy](rust/ai/src/lib.rs) for one move from the acting seat’s view. The TypeScript reference follows the same decision process.
+The [Rust server](rust/server/src/native/matches/bot.rs) asks the
+[native policy](rust/ai/src/lib.rs) for one move from the acting seat's
+view. The policy returns a legal menu index and the memory to commit
+with that choice. Scripted replies use the same memory update. A rewind
+restores that branch's observations. Keep speculative branches independent.
+See [native strategy, offers and search](rust/AI.md) for the planner and
+[sampling](rust/sampling/README.md) for offline world generation.
 
-1. [Memory](ai/memory.ts) records observations. [Context](ai/context.ts) builds lookups and estimates lazily for this decision. Use `x.face(uid)` for visible copies, including hosted cards and ice encountered during access.
-2. [Policy](ai/policy.ts) evaluates legal actions and compares possible plans. [Choices](ai/choices.ts) handle prompts. [Intent](ai/intent.ts) connects a planned target to its resolving ability. Bind it to the source copy and check the offer again. If a target, price or window changes, reconsider from the live menu.
-3. [Selection](ai.ts) handles tutor targets and repeated optional choices, then remembers the selected action. Hypothetical lines must leave seat memory untouched. On a rewind the server restores the observations for that branch.
-4. [Browser hints](ui/table/useTableControls.ts) load the strategy module on demand. `recommend` calls the ranker with fresh memory. It can suggest a different move from a Hard opponent that has tracked the game or can see the opposing list.
+[Browser hints](ui/table/useTableControls.ts) load [recommend](ai.ts) on
+demand. Each request creates a fresh [context](ai/context.ts). The
+[ranker](ai/policy.ts) can recommend a different action from an opponent
+with saved knowledge or deck counts. It cannot issue options, apply moves,
+advance the match or inspect hidden state. The following modules estimate
+plans for this one visible menu.
 
-| Decision | Shared code |
+| Decision | Browser hints |
 | --- | --- |
 | What a deck can do | [Deck strategies](ai/decks.ts), [Corp](ai/traits.ts) and [Runner traits](ai/runner/traits.ts) |
 | Installing and defending | [Corp actions](ai/corp/actions.ts), [installs](ai/corp/install.ts), [defense](ai/corp/defense.ts) |
@@ -174,13 +182,18 @@ Keep scenario goals in [Corp strategy](ai/corp/strategy.ts) and [Heist decisions
 
 ### Adding an effect
 
-- Start with the [card authoring guide](engine/cards/README.md#public-estimates-for-bots-and-hints). Reuse the rule’s cost, trigger, modifier or [public hint](engine/cardHints.ts). Put a missing fact beside its rule, then consume it in the shared evaluator. Describe timing, payment and lifetime explicitly so combinations of known effects work across printings and decks.
+- Start with the [native card declarations](rust/cards/src). Reuse the rule’s cost, trigger, modifier or [public hint](engine/cardHints.ts). Put a missing fact beside its rule, then consume it in the shared evaluator. Describe timing, payment and lifetime explicitly so combinations of known effects work across printings and decks.
 - The engine determines legality and exact prices. Use structured action kinds, purposes, modes, targets and [encounter effects](engine/encounterData.ts). Price remaining subroutines on the actual ice copy in their current order. A translation, caption or change of artwork must leave the move and its supporting observations unchanged.
 - For a reason with parameters, pass [`msg` or `named`](engine/messages.ts) to [`plan`](ai/shared.ts) with the visible card or server reference. The [hint panel](ui/table/DecisionPanel.tsx) translates `reasonMessage` in the active language. [Check the translations](TERMINOLOGY.md#reviewing-a-change) and switch languages with the hint open. Keep offline diagnostics and hidden information out of player messages.
-- Reuse the traits above and [the browser’s generated hint data](ui/hintData.ts). The optional hint module needs public facts, while executable rules stay on the server. If a conditional reward is visible only inside a callback, set [`runnerPayoff`](engine/api.ts) beside it. Distinguish an extra Runner draw from a credit earned for drawing. A ranking hint by itself adds nothing to the available budget.
+- Reuse the traits above and [the browser’s generated hint data](ui/hintData.ts). The optional hint module needs public facts, while executable rules stay on the server. Describe a conditional reward explicitly in the [public hints](engine/cardHints.ts). Distinguish an extra Runner draw from a credit earned for drawing. A ranking hint by itself adds nothing to the available budget.
 - Keep estimates local to a decision. Share observation reads when projecting a different hand or rig, and recompute costs that depend on the changed state. Restrict expensive searches to decisions where they can change the outcome. Compare decision time on matched menus and whole games, including the slowest percentiles. See the [Runner timing study](bench/sequences/README.md#cost-of-deciding) and [browser checks](COLD_LOAD.md).
 
 ## Finding combinations in Hard Skirmish
+
+The following examples describe tactical questions shared by the opponent
+and hints. Links under `ai/` show the browser's estimates. For the live
+opponent, follow [a native decision](rust/AI.md#following-a-decision-from-planning-to-resolution)
+and the linked Rust scenarios.
 
 The [effect search](ai/search.ts) explores short sequences of projected decisions. Only an action on the live menu can start a line. The search tracks spent copies and timing restrictions as well as clicks, credits and grip. It defaults to 256 states and limits a line to eight steps. After one move, the pilot evaluates the next real decision. Project the small set of changing facts instead of copying a whole game.
 
@@ -198,7 +211,7 @@ The [Hard Runner](ai/runner/runSequence.ts) can consider up to three visits this
 
 Use the ordinary attack and development estimates for speculative openings. Search several visits when there is a located scoring opportunity, a possible winning steal, an imminent Corp victory or a plan in progress. Before making a basic run to trash a known valuable card, look for a cheaper way to pay. At the last jack-out opportunity, consider both the resources an access might consume and the income forfeited by leaving. This allocation of search time can miss profitable sequences of uncertain steals. Each [breach estimate](ai/runner/breachGoals.ts) can share counts of unseen cards with other routes from the same observation. Recompute the counts when the locations change and price each route with its own budget.
 
-Use one budget across visits. Once a counter has been spent, another breaker cannot use it. A discount that expires at the end of the run must not pay for a later trip. Compare against [actual decisions](tests/ai/runSequence.test.ts), including insufficient resources and a funded immediate win. See [how to add an effect](bench/run-sequences.md#giving-the-planner-a-new-effect) and the [paired games](bench/sequences/README.md).
+Use one budget across visits. Once a counter has been spent, another breaker cannot use it. A discount that expires at the end of the run must not pay for a later trip. Compare against [actual decisions](rust/ai/src/runner/planning/sequence/tests.rs), including insufficient resources and a funded immediate win. See [how to add an effect](bench/run-sequences.md#giving-the-planner-a-new-effect) and the [paired games](bench/sequences/README.md).
 
 Before jacking out, the Runner tries finishing the breach and resuming play with what each possible access leaves it. It can choose a different second target after learning what's on top of R&D. The [possible reveals](ai/runner/accessObservations.ts) come from registered counts and the Runner's observations. The search averages random access outcomes and requires a reply to each modeled Corp choice, including which card was discarded. [Access payments](ai/runner/accessResult.ts) also account for active cost modifiers and whether a required trash has already triggered.
 
@@ -206,7 +219,7 @@ The detailed continuation handles up to 64 outcomes per breach. An incomplete en
 
 To change a Continue into a speculative jack-out, [compare both exits](ai/runner/exitComparison.ts) with the same follow-up attacks available. Give unresolved outcomes full value when estimating what continuing could achieve. Preserve priced wins and reasons to leave such as a known cost or flatline risk. See the [paired evaluation](bench/access-exits/README.md) for why the extra comparison matters and how often the Runner actually takes both accesses.
 
-Skirmish has a separate [check for repeated decisions](ai/optionalVisits.ts). Mark ice that sends the Runner outside and derezzes with `restartAndDerez`. If a trip through the same ice only earns credits, the Runner has an extra trip to spend them before exiting. The Corp can leave the ice down if the Runner can't jack out. This limits how long the bots will farm even a profitable loop.
+Skirmish has a separate [check for repeated decisions](rust/ai/src/visits.rs). Mark ice that sends the Runner outside and derezzes with `restartAndDerez`. If a trip through the same ice only earns credits, the Runner has an extra trip to spend them before exiting. The Corp can leave the ice down if the Runner can't jack out. This limits how long the bots will farm even a profitable loop.
 
 An access ability can reinstall its source and offer the same encounter again. The [loop guard](rust/ai/src/visits.rs) lets either bot use its own legal exit. The Corp can decline the encounter. The Runner can decline to add the new root to the breach when a subroutine installs it. The Runner uses only the visible board and still pursues a known agenda.
 
@@ -222,11 +235,11 @@ Distinguish the server approached, the server where the run succeeds and the car
 
 First reserve enough to tie the largest affordable access trace. In the [multi-run search](ai/runner/runSequence.ts), commit to continuing before observing the upgrades, and to approach payments before observing the bid. For an ordinary Corp-first trace funded from a bank of up to 12 credits, the search can consider every boost and carry the remaining Corp bank to other servers. Larger bids, reversed order, special Corp trace funds and bid refunds use the maximum-strength estimate. At the [live bid](ai/trace.ts), reassess with the actual strength and legal menu. With registered lists, compare what the payment can buy against letting the trace succeed, trashing its source and returning.
 
-Steal costs stack per copy. Check for a prize before spending on a tax that lasts for the whole run. At the last optional installed trash, search both legal payments again when saving the cash might buy a win. The [two-server test](tests/ai/serverReplies.test.ts) covers winning on either server according to the bid, compulsory trashing and taking a free second prize.
+Steal costs stack per copy. Check for a prize before spending on a tax that lasts for the whole run. At the last optional installed trash, search both legal payments again when saving the cash might buy a win. The [two-server test](rust/ai/src/runner/fixtures/actions/server_replies.rs) covers winning on either server according to the bid, compulsory trashing and taking a free second prize.
 
 For an [ice subroutine that installs cards](ai/iceConditions.ts), use only known cards, pile sizes and outstanding deck counts. An unbroken subroutine can restore a defense, move the prize or put ice ahead of the Runner. Prefer breaking an immediate threat. For one installation with only eligible faceup defenses in Archives, the [search](ai/runner/passage.ts) checks possible destinations and includes declining when optional. If another eligible card is hidden or an effect is unpriced, leave the continuation unresolved. The ordinary pilot can still probe. See the [replay analysis](bench/server-defenses/replay.md) and [paired historical games](bench/server-defenses/README.md).
 
-See the [shared replay analysis](bench/server-defenses/replay.md), [paired matches](bench/server-defenses/README.md) and [engine turns](tests/ai/accessTrace.test.ts).
+See the [shared replay analysis](bench/server-defenses/replay.md), [paired matches](bench/server-defenses/README.md) and [engine turns](rust/ai/src/runner/fixtures/actions/access_trace.rs).
 
 ### Planning a run across turns
 
@@ -246,7 +259,7 @@ The [longer forecast](ai/runner/routeHorizon.ts) compares saving with drawing an
 
 ### When the Corp rezzes
 
-[Turn triggers](ai/corp/turnAssets.ts), [assets](ai/corp/rezAssets.ts) and [upgrades](ai/corp/rezUpgrades.ts) can have different deadlines. Preserve the option to spend credits on ice until the ability must be active. The engine’s [Smart timing rules](engine/cards/README.md#legal-plays-and-smart-timing) determine when the bot gets the opportunity to act.
+[Turn triggers](ai/corp/turnAssets.ts), [assets](ai/corp/rezAssets.ts) and [upgrades](ai/corp/rezUpgrades.ts) can have different deadlines. Preserve the option to spend credits on ice until the ability must be active. The engine’s [Smart timing rules](rust/DECISIONS.md) determine when the bot gets the opportunity to act.
 
 For native play see [Corp rez decisions](rust/AI.md#corp-rez-decisions), [sabotage and Archives risk](rust/AI.md#dividing-sabotage-between-hq-and-rd) and [comparing native policies](rust/AI.md#comparing-native-policies).
 
@@ -262,59 +275,38 @@ For a payoff that requires several successful central runs, reserve the event’
 
 [Psi bids](ai/psi.ts) use the sealed menu, the public bid cap and what each seat can still pay after the reveal. Income from success can fund a steal only if success is still ahead and the pool is spendable. Account for damage before access, points from trashing and whether the Runner can survive a forced encounter by breaking just its damage subroutine.
 
-The attacked remote can disappear before a paid ability window closes. Only plan a route, redirect or encounter while that server remains on the board. Both seats still rank the legal offers, including [choosing cards from Archives](tests/ai/psiAccess.test.ts) and [passing movement priority](tests/ai/runSequence.test.ts).
+The attacked remote can disappear before a paid ability window closes. Only plan a route, redirect or encounter while that server remains on the board. Both seats still rank the legal offers, including [choosing cards from Archives](rust/ai/src/psi/tests/decisions/access.rs) and [passing movement priority](rust/ai/src/runner/planning/sequence/tests.rs).
 
 Take a guaranteed win or block when possible. When survival or immediate victory depends on guessing a secret bid, maximize the minimum chance across the replies that can be answered. If one legal reply defeats every bid, [Hard Skirmish memory](ai/revealed.ts) can also use the last eight voluntary, revealed opposing bids. Count observations of the same card with the same limit. Keep at least half the balanced distribution even against a predictable opponent. An unanswered legal bid remains a risk. [A production case and controls](bench/server-defenses/psi.md) illustrate the difference.
 
-[Variation](ai/variation.ts) can select among comparable ordinary plays. Skirmish callers supply a [private sample](policyRoll.ts). Extra priority passes, payment prompts and reissued menus must not change it. Keep this separate from the engine’s random draws, accesses and damage.
+[Variation](rust/ai/src/variation.rs) can select among comparable ordinary plays. Skirmish callers supply a [private sample](rust/server/src/native/matches/bot.rs). Extra priority passes, payment prompts and reissued menus must not change it. Keep this separate from the engine’s random draws, accesses and damage.
 
 ## Reboot through New Normal
 
-Use the active [Reboot](REBOOT.md) printing for costs, stats and abilities. A patch retaining the same rule can reuse its estimates. A replacement needs its own facts. Count a revealed reverse against the registered front and exclude pieces created outside the deck. See [the registry](registry.ts) and [historical estimates](engine/publicHistoricalHints.ts).
+Use the active [Reboot](REBOOT.md) printing for costs, stats and abilities. A patch retaining the same rule can reuse its estimates. A replacement needs its own facts. Count a revealed reverse against the registered front and exclude pieces created outside the deck. See [the registry](registry.ts) and [historical estimates](engine/cardHints.ts).
 
-The [metadata inventory](bench/rebootMetadata.ts) checks public inputs, inheritance and encounter estimates. The [midgame probe](bench/architectPool.ts) directs an opening play and tests subsequent decisions. These checks establish coverage and legal continuations. Assess the quality of play separately.
+Use the [metadata inventory](rust/ai/METADATA.md) to compare public hint
+inputs with the compiled rule definitions across formats. Evaluate legal
+continuations and strength separately.
 
 ## Checking a refactor
 
-The [native server](rust/server/src/native/matches/bot.rs) gives the [Rust policy](rust/ai/src/lib.rs) an acting-seat observation, authorized deck counts and the agent’s private memory. A per-decision sample supplies variation independently of game randomness. The server checks that the planned move still belongs to the same branch and revision before committing its updated memory.
+Run the affected [native scenarios](rust/AI.md#checks) first. For a
+behavior-preserving change, [compare the same decisions](rust/AI.md#checking-a-refactor)
+in both native policies. For a deliberate strategy change, use
+[paired games](rust/AI.md#compare-win-rates) with the same decks,
+difficulty and private samples. Keep registrations and the order of
+deals fixed. A matching win count can hide a different decision.
 
-See [native AI comparisons](rust/AI.md) for the direct comparison of choices and remembered information against the TypeScript reference. Keep the [draw](tests/ai/drawOdds.test.ts), [agenda](tests/ai/agendaRisk.test.ts), [route](tests/ai/remoteOdds.test.ts) and [break allocation](tests/ai/breakDiscounts.test.ts) scenarios as independent checks.
+From `game/` run `node --experimental-strip-types --test tests/ai/hints.test.ts`
+for the browser recommendation contract. For offline search and neural
+observation changes, run `cargo test --offline --locked -p trace7-sampling --lib`
+from `game/rust/`. These checks use public deck lists and synthetic games.
+Keep any private learning records outside the repository.
 
-For complete headless games, set `BASELINE` to an earlier checkout's game directory and run `./with-bun bun bench/hardTiming.mjs old 40 trial`. Repeat with `engine`, `corp`, `runner` and `both` in place of `old`. The [benchmark](bench/hardTiming.mjs) holds the decks, deals and policy rolls fixed. Compare the individual seats against the fixed opponent for strength and alternate versions in separate processes for timing. Keep raw game results outside Git.
-
-Run from `game/`. Choose tests that exercise a real decision, including a changed offer or one missing resource. These examples cover open lists, private variation, target selection, repeated runs, access encounters and Reboot choices.
-
-```sh
-node --experimental-strip-types --test tests/ai/openLists.test.ts tests/ai/variation.test.ts \
-  tests/ai/installIntent.test.ts tests/ai/runSequence.test.ts tests/ai/historicalBreakers.test.ts \
-  tests/ai/rebootChoices.test.ts
-./with-bun bun --no-env-file --no-install bench/rebootMetadata.ts > /tmp/reboot-effects.jsonl
-REBOOT=1 LEVEL=2 ./with-bun bun --no-env-file --no-install bench/architectPool.ts
-```
-
-For an unchanged policy, set `REFERENCE_AI` to a separate trusted checkout’s absolute **game directory** and compare identical menus at each difficulty. [The sampler](fuzz.ts) compares the chosen key, updated memory and recommendation. Every twentieth seed also exercises cold restore and replay. Set `CHECK_CONTINUATIONS=1` to do that for every seed.
-
-```sh
-for level in easy medium hard; do
-  REFERENCE_AI=/path/to/reference/game BOT=$level node --experimental-strip-types fuzz.ts 400 5251
-done
-```
-
-For an intentional policy change, keep the engine, lists and shuffles fixed. Change each seat alone before changing both, and check games where the result went in either direction. Report stalls, paired uncertainty and the cost of the extra search. See [sparring](SPARRING.md#paired-pilot-and-deck-check) for a short comparison and [the larger study](bench/sequences/README.md#reproduce-the-paired-comparison) for an example with held-out lists.
-
-### Inspecting a decision
-
-[`reviewDecision`](ai.ts) copies the saved memory and uses the same view, opponent counts, mode and private roll as `decide`. It records the [estimates](ai/judgment.ts), changes of plan and selected move. Scores are preferences. A trace can reveal the acting player’s hand, so keep it out of public logs and opponent views. To inspect a single public benchmark deal, run the following from `game/`. The trace goes to standard error.
-
-```sh
-WORLDS_2026=1 CORP=nrdb99046 RUNNER=nrdb98898 \
-  JUDGMENT=horizon-pair/nrdb99046/nrdb98898/0 \
-  ./with-bun bun --no-env-file --no-install league.ts evaluate horizon-pair 1 new,new
-```
-
-### Independent damage and comparison decks
-
-The [archived panel recipe](AI-archive.md#independent-damage-and-comparison-decks) documents the data and filters used in earlier comparisons. Keep a benchmark’s list IDs and ordering fixed even when presets change. The [Reboot benchmark](AI-archive.md#paired-hard-matches) includes four former presets alongside the 25 community decks available in the game.
+The retired TypeScript interpreter, opponents, simulator and comparison
+commands are available at `fc21b43f7` for reproducing the archived studies
+with their original inputs. See the [paired deck recipes](AI-archive.md#independent-damage-and-comparison-decks).
 
 ## Learned model
 

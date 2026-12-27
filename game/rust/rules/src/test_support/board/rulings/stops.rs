@@ -5,6 +5,10 @@ use crate::priority::{self, Decision, Mode};
 // engine:574
 #[test]
 fn root_tolls_rez_after_jacking_out_is_offered_and_can_only_discard_hq_cards() {
+    ruling!(
+        [510, 526, 527],
+        "root upgrade rez follows the jack-out choice, Anoetic Void cannot pay with itself"
+    );
     for print in ["manegarm_skunkworks", "anoetic_void"] {
         let mut b = board(Runner);
         let root = install(&mut b, print, "hq");

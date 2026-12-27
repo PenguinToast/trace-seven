@@ -200,6 +200,7 @@ mod tests {
 
     #[test]
     fn each_pass_of_an_unrezzed_host_counts_before_it_rezzes_again() {
+        ruling!([261], "Rover remains active on a derezzed host");
         let mut g = table();
         let ice = install(&mut g, "ice_wall");
         let condition = play(&mut g, "rover_algorithm", ice);

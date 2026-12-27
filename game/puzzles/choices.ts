@@ -1,16 +1,14 @@
-import { puzzleIdentity } from '../engine/puzzleChoices.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { createHash } from 'node:crypto'
 import { decisionLabel } from '../decisionLabels.ts'
 import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { labeled } from '../engine/messages.ts'
-import type { Match } from '../engine.ts'
 import { pauseSettings } from '../engine/timing.ts'
 import { canBreak } from '../engine/breakPlan.ts'
 import { positionCopies } from './locations.ts'
 import { InvalidInstall, InvalidDiscard, InvalidPick } from '../engine/errors.ts'
 import { bundlePlan } from './bundle.ts'
-import { puzzleCommand, type PuzzleMove } from './types.ts'
+import type { PuzzleMove } from './types.ts'
 import { stableJSON } from '../stableJSON.ts'
 import { puzzlePause, puzzlePayment, withoutUIDs } from './recording.ts'
 import type { Action, Face, MovePlan, View } from '../types.ts'
@@ -27,7 +25,7 @@ type Mode = (key: string) => string | undefined
 type Option = { action: Action; move: PuzzleMove }
 const compare = new Intl.Collator('en', { numeric: true }).compare
 const byChoice = (view: View) => (a: { action: Action }, b: { action: Action }) =>
-  compare(puzzleIdentity(view, a.action.key) ?? a.action.key, puzzleIdentity(view, b.action.key) ?? b.action.key)
+  compare(a.action.key, b.action.key)
 
 function groupBy<T>(entries: T[], key: (entry: T) => string) {
   const groups = new Map<string, T[]>()
@@ -52,7 +50,7 @@ function distinguish(view: View, options: Option[], at: ReturnType<typeof locati
       a.kind, a.id, a.pickPurpose, a.mode, a.dynamic, a.trigger, a.abilityMode, a.abilityIndex,
       a.answer, a.server, a.subIndex, a.access, a.accessSource, a.deckPosition,
       ...[a.card, a.target, a.triggerSubject, a.accessUid].map(uid => uid && at.get(uid)),
-      ...(legacy ? [a.message, a.labelMessage ?? a.label] : [puzzleIdentity(view, a.key) ?? a.key]),
+      ...(legacy ? [a.message, a.labelMessage ?? a.label] : [a.key]),
     ]))
     for (const [identity, copies] of variants) {
       // Identical public choices can still represent different private copies.
@@ -147,12 +145,6 @@ export function matchMove(view: View, step: PlaybackMove | undefined, where?: st
   const problem = !step ? 'Incomplete solution' : ambiguous ? 'Ambiguous move' : 'Unknown move'
   const choices = options.map(o => decisionLabel(view, o.action) + ' · ' + JSON.stringify(o.move))
   throw Error(where + ' · ' + problem + '. Choose from\n' + choices.join('\n'))
-}
-
-// A version change belongs to the recording, never to the player's command.
-export function replayPuzzleMove(game: Match, step: PuzzleMove) {
-  if (step?.resumeTiming) game.resumeTiming(step.resumeTiming)
-  return puzzleCommand(step)
 }
 
 export function controlChoice(view: View, step: PuzzleMove | undefined, where?: string, mode?: Mode) {

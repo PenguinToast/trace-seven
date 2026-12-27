@@ -1,9 +1,8 @@
 // Keep the table mounted and animations enabled across decisions. Only use
 // real engine commands from the UI, and check where the chosen copies end up.
 import assert from 'node:assert/strict'
-import { privateBoard } from '../../server/model.ts'
-import { add, fixture as rig, put, rez } from '../rulings/rigCases.ts'
-import { fixture, install, step } from '../rulings/corpRulingsHelpers.ts'
+import { cards } from '../../catalog.ts'
+import { owns, raid, start } from './nativeTable.mjs'
 import { deal } from './browserDeals.mjs'
 
 export async function walkthrough(p, press, sent, touch) {
@@ -11,16 +10,15 @@ export async function walkthrough(p, press, sent, touch) {
   const face = piece => p.locator('.face[data-uid="' + piece.uid + '"]')
   const confirm = p.locator('[data-commit-picks]:visible').last()
   {
-    const g = rig(), id = crypto.randomUUID()
-    const ice = rez(g, 'ansel_1_0', 'hq')
-    put(g, 'e3_feedback_implants')
-    g.program = g.makeRun('hq')
-    g.next()
+    const g = raid('hq', {
+      rig: ['e3_feedback_implants'], servers: [{ id: 'hq', ice: ['ansel_1_0'] }],
+    })
+    const ice = g.ice, id = crypto.randomUUID()
     const click = g.project('runner').actions.find(a => a.breakQuote)
     g.apply('runner', click.key, { breakPlan: { ice: ice.uid, subs: [2] } })
     const credits = g.runner.credits
     const render = revision => p.evaluate(s => window.show(s.view, s.id, s.revision),
-      { view: privateBoard(g.project('runner'), 'runner'), id, revision })
+      { view: g.project('runner'), id, revision })
     const rows = p.locator('.paidSubScroll .subRow')
     const paid = async index => {
       const commands = await sent()
@@ -50,18 +48,16 @@ export async function walkthrough(p, press, sent, touch) {
     await first[touch ? 'tap' : 'click']({ position: { x: size.width / 4, y: size.height / 2 } })
     await paid(0)
     assert.equal(g.runner.credits, credits - 2)
-    assert.ok(g.run.subs.every(s => s.broken))
+    assert.ok(g.ice.subs.every(s => s.broken))
   }
   // Both buttons pass now. Only one may remember the pass. Check the
   // rendered emphasis too, including CSS applied by tooltip wrappers.
   for (const keep of [false, true]) {
-    const g = fixture()
-    install(g, 'nico_campaign', 'new')
-    g.apply('corp', 'stop/response/always')
-    step(g, 'keep')
-    step(g, 'keep')
+    const g = start({
+      side: 'corp', servers: [{ id: 'remote1', root: ['nico_campaign'] }],
+    }, { timing: { corp: { stops: { response: 'always' } } } })
     const render = async shortcut => {
-      const view = privateBoard(g.project('corp'), 'corp')
+      const view = g.project('corp')
       await p.mouse.move(0, 0)
       await p.evaluate(v => window.show(v), view)
       const commands = p.locator('.task .commands')
@@ -92,7 +88,7 @@ export async function walkthrough(p, press, sent, touch) {
     const side = target.owner, id = crypto.randomUUID()
     let revision = 0
     const render = () => p.evaluate(s => window.show(s.view, s.id, s.revision),
-      {view: privateBoard(g.project(side), side), id, revision: revision++})
+      {view: g.project(side), id, revision: revision++})
     async function move(control) {
       await press(control)
       const commands = await sent()
@@ -105,9 +101,9 @@ export async function walkthrough(p, press, sent, touch) {
     return move
   }
   {
-    const state = deal('cultivate'), {g} = state
-    const [last, draw, mid, first, trash] = ['palisade','offworld_office','whitespace','palisade','nico_campaign']
-      .map(id => add(g, id, 'deck'))
+    const state = deal('cultivate', {
+      corp: { deck: ['nico_campaign', 'palisade', 'whitespace', 'offworld_office', 'palisade'] },
+    }), { g } = state
     const move = await play(state)
     await move(p.locator('.pickCard').filter({ hasText: 'Nico Campaign' }))
     await move(p.locator('.pickCard').filter({ hasText: 'Offworld Office' }))
@@ -129,13 +125,20 @@ export async function walkthrough(p, press, sent, touch) {
     await press(rows.nth(1).locator('.orderFace'))
     assert.deepEqual(await sent(), [])
     await move(confirm)
-    assert.deepEqual(g.corp.deck.slice(0, 3), [last, mid, first])
-    assert.equal(draw.zone, 'hand')
-    assert.equal(trash.zone, 'discard')
+    assert.equal(g.corp.deck, 3)
+    assert.equal(g.corp.hand.filter(f => f.id === 'offworld_office').length, 2)
+    assert(g.corp.discard.some(f => f.id === 'nico_campaign'))
+    // Draw from the reordered deck through ordinary choices.
+    g.pick(a => a.kind === 'draw')
+    assert.equal(g.corp.hand.at(-1).id, 'palisade')
+    g.pick(a => a.kind === 'draw')
+    assert.equal(g.corp.hand.at(-1).id, 'whitespace')
   }
   {
-    const state = deal('realloc'), {g} = state
-    const a = rez(g, 'palisade', 'new'), b = rez(g, 'karuna', 'rd')
+    const state = deal('realloc', { servers: [
+      { id: 'remote2', ice: ['palisade'] }, { id: 'rd', ice: ['karuna'] },
+    ] }), { g } = state
+    const a = g.server('remote2').ice[0], b = g.server('rd').ice[0]
     const move = await play(state)
     await press(face(a))
     await press(face(b))
@@ -145,12 +148,12 @@ export async function walkthrough(p, press, sent, touch) {
     assert.deepEqual(await sent(), [])
     const credits = g.corp.credits
     await move(confirm)
-    assert(!a.rezzed && !b.rezzed)
+    assert(!g.server('remote2').ice[0].rezzed && !g.server('rd').ice[0].rezzed)
     assert.equal(g.corp.credits, credits + 7)
   }
   {
-    const state = deal('simulation_reset'), {g} = state
-    const old = add(g, 'karuna', 'discard')
+    const state = deal('simulation_reset', { corp: { discard: ['karuna'] } }), { g } = state
+    const [old] = g.corp.discard
     const [a, b] = ['offworld_office', 'hedge_fund'].map(id => g.corp.hand.find(t => t.id === id))
     const move = await play(state)
     const size = g.corp.hand.length
@@ -158,21 +161,18 @@ export async function walkthrough(p, press, sent, touch) {
     await press(face(b))
     assert.deepEqual(await sent(), [])
     await move(confirm)
-    assert.equal(a.zone, 'discard')
-    assert.equal(a.marks.trashBatch, b.marks.trashBatch)
+    assert(owns(g.corp.discard, a) && owns(g.corp.discard, b))
     // The next instruction opens Archives with an empty draft, including
     // the two new copies. Either shuffled card might be drawn right back.
     assert(!await confirm.isEnabled())
-    for (const piece of [a, old]) await press(p.locator('.pickCard').filter({hasText: piece.card.title}))
+    for (const piece of [a, old]) await press(p.locator('.pickCard').filter({hasText: cards[piece.id].title}))
     await move(confirm)
-    assert.equal(b.zone, 'discard')
-    assert([a, old].every(t => t.zone === 'deck' || t.zone === 'hand'))
+    assert.deepEqual(g.corp.discard.map(f => f.uid), [b.uid])
     assert.equal(g.corp.hand.length, size)
-    assert(state.target.marks.removed)
+    assert(owns(g.corp.other, state.target))
   }
   {
-    const state = deal('red_level_clearance'), {g} = state
-    const drawn = add(g, 'palisade', 'deck')
+    const state = deal('red_level_clearance', { corp: { deck: ['palisade', 'ice_wall'] } }), { g } = state
     const move = await play(state)
     const clicks = g.corp.clicks
     const effect = mode => {
@@ -180,9 +180,9 @@ export async function walkthrough(p, press, sent, touch) {
       return p.locator('.task .abilityUse[data-action="' + a.key + '"]')
     }
     await move(effect('draw-2-cards'))
-    assert.equal(drawn.zone, 'hand')
+    assert(g.corp.hand.some(f => f.id === 'palisade'))
     await move(effect('gain-1-click'))
     assert.equal(g.corp.clicks, clicks + 1)
-    assert.equal(state.target.zone, 'discard')
+    assert(owns(g.corp.discard, state.target))
   }
 }

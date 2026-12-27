@@ -1,9 +1,12 @@
 import io
-import shutil
+from pathlib import Path
 import tarfile
+import tempfile
 import unittest
 
-from cloud_bundle import GAME, LOCAL_BUN, allowed, pack, sources
+from unittest.mock import patch
+
+from cloud_bundle import allowed, check_referee, pack, sources
 
 
 class CloudBundleTests(unittest.TestCase):
@@ -32,20 +35,22 @@ class CloudBundleTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     pack({name: b'should never be sent'}, io.BytesIO())
 
-    @unittest.skipUnless(LOCAL_BUN.is_file() or shutil.which('bun'), 'Requires the local Bun scanner')
-    def test_closure_includes_resumption_audit_and_repair_without_the_snapshot_tree(self):
-        files = sources(LOCAL_BUN if LOCAL_BUN.is_file() else 'bun')
-        names = set(files)
-        for name in ('bench/neural/native.py', 'bench/neural/native_resume.py', 'bench/neural/native_audit.py',
-                     'bench/neural/native_forward.py', 'bench/neural/native_cohorts.py', 'bench/neural/resident.py',
-                     'bench/neural/sim.ts', 'bench/rust/audit.ts', 'bench/rust/policy.ts', 'bench/rust/tensor.ts',
-                     'bench/rust/Cargo.toml', 'bench/rust/Cargo.lock', 'bench/rust/preview.json',
-                     'rust/entropy/chance/Cargo.toml', 'rust/entropy/chance/src/lib.rs', 'rust/entropy/chance/src/deal.rs',
-                     'bench/rust/reactions_registry.json', 'engine/reactions.ts', 'data/cards.json', 'data/decks.json'):
-            self.assertIn(name, names)
-            self.assertEqual(files[name], (GAME / name).read_bytes())
-        for path in (GAME / 'bench/rust/src').rglob('*.rs'):
-            self.assertIn(path.relative_to(GAME).as_posix(), names)
-        self.assertTrue(all(allowed(name) for name in files))
-        for unused in ('bench/rust/oracle.ts', 'bench/neural/cloud_bundle.py', 'server.ts', 'engine/playback.ts'):
-            self.assertNotIn(unused, names)
+    def test_retired_simulator_stops_bundle_before_scanning_or_launching(self):
+        with patch('cloud_bundle.subprocess.Popen') as launch:
+            with self.assertRaisesRegex(RuntimeError, 'retired TypeScript simulator.*fc21b43f7'):
+                sources('bun')
+            launch.assert_not_called()
+
+    def test_existing_experiment_needs_its_own_referee_before_rental(self):
+        scripts = {'bench/neural/sim.ts': b'simulator', 'bench/rust/policy.ts': b'policy',
+                   'bench/rust/audit.ts': b'referee'}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'source.tar.gz'
+            for name in scripts:
+                with path.open('wb') as out:
+                    pack({**scripts, name: b''}, out)
+                with self.assertRaisesRegex(ValueError, 'Incomplete archived referee'):
+                    check_referee(path)
+            with path.open('wb') as out:
+                pack(scripts, out)
+            check_referee(path)

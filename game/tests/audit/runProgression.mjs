@@ -1,25 +1,25 @@
 // Replay the seat's actual decision sequence in one mounted table. The
-// signed keys come from Match, including the transitions where the window
+// signed keys come from Rust, including the transitions where the window
 // closes and a different action could take the place of a pass.
 import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { decisionMessage } from '../../decisionLabels.ts'
-import { privateBoard } from '../../server/model.ts'
-import { deal, run } from '../matches/resourceBoard.ts'
+import { hidden, position, puzzleTable, run } from './nativeTable.mjs'
 import { locales, setLocale, tablePage, walkTableGroups } from './browserTable.mjs'
 import { checkLayout } from './responsive.mjs'
 
 const seats = ['runner', 'corp']
 const windows = ['initiation', 'approach-ice', 'encounter-ice', 'movement', 'inward', 'approach-server']
 function sequence(timing) {
-  const g = deal(['cleaver'], ['malandragem'], {
-    servers: [{ id: 'rd', ice: ['palisade', 'palisade'] }], corp: { credits: 20 },
-  }, 'sure_gamble', 'send_a_message', { runner: 'arissana_rocha_nahu_street_artist' })
-  if (timing === 'always') for (const seat of seats) for (const phase of windows)
-    g.apply(seat, 'stop/' + phase + '/always')
+  const stops = Object.fromEntries(windows.map(phase => [phase, timing]))
+  const g = puzzleTable(position({
+    servers: [{ id: 'rd', ice: [hidden('palisade'), hidden('palisade')] }],
+    corp: { credits: 20, deck: ['send_a_message'] }, rig: ['cleaver'],
+    runner: { identity: 'arissana_rocha_nahu_street_artist', credits: 20, hand: ['malandragem'] },
+  }), { timing: { corp: { stops }, runner: { stops } } })
   const frames = { runner: [], corp: [] }
-  run(g, 'rd')
+  g.pick(run('rd'))
   while (g.run) {
     assert(frames.runner.length < 40, 'Run did not finish')
     const side = g.actingSeat, v = g.project(side)
@@ -28,10 +28,10 @@ function sequence(timing) {
     assert(play)
     // Derive the danger from the live instructions, independently of
     // the panel. A pass with one still unbroken must be a separate choice.
-    const fires = side === 'runner' && v.window === 'encounter-ice' && g.run.subs.some(s => !s.fired && !s.broken)
+    const fires = side === 'runner' && v.window === 'encounter-ice' && g.ice.subs.some(s => !s.fired && !s.broken)
     const ordinary = pass && !fires
     for (const seat of seats) frames[seat].push(structuredClone({
-      view: privateBoard(seat === side ? v : g.project(seat), seat),
+      view: g.project(seat),
       ...(seat === side && { play, pass: ordinary && pass, danger: fires && pass,
         caption: pass && decisionMessage(v, pass) }),
     }))
@@ -42,7 +42,7 @@ function sequence(timing) {
   assert.equal(frames.runner.filter(f => f.danger).length, 2)
   assert.equal(frames.runner.filter(f => f.view.actions.some(a => a.kind === 'jack-out')).length, 2)
   if (timing === 'smart') assert(frames.runner.some((f, i, list) => f.danger && list[i - 1].pass))
-  for (const seat of seats) frames[seat].push({ view: privateBoard(g.project(seat), seat) })
+  for (const seat of seats) frames[seat].push({ view: g.project(seat) })
   return frames
 }
 

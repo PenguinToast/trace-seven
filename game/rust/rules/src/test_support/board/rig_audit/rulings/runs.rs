@@ -195,6 +195,10 @@ fn redirect_during_a_forced_encounter_keeps_the_original_ice_firing() {
 // Runs:274
 #[test]
 fn short_stack_needs_a_replacement_choice_only_on_the_first_draw() {
+    ruling!(
+        [373],
+        "The Class Act looks at a short stack only if its late draw is the first of the turn"
+    );
     for drew in [false, true] {
         let mut b = fixture(Runner);
         deck(&mut b, "sure_gamble", 3);
@@ -218,6 +222,10 @@ fn short_stack_needs_a_replacement_choice_only_on_the_first_draw() {
 // Runs:289
 #[test]
 fn companion_upkeep_publishes_one_program_trash_from_the_grip() {
+    ruling!(
+        [405],
+        "Mystic Maemi can trash a grip program and trigger District 99 (fixture)"
+    );
     let mut b = fixture(Runner);
     let resource = put(&mut b, "mystic_maemi");
     let program = hand(&mut b, "cleaver");
@@ -241,6 +249,10 @@ fn companion_upkeep_publishes_one_program_trash_from_the_grip() {
 // Runs:263
 #[test]
 fn pumping_between_runs_spends_the_stealth_banks_then_immediately_expires() {
+    ruling!(
+        [624],
+        "Cleaver can spend two Mantle credits on a boost that expires outside a run"
+    );
     let mut b = fixture(Runner);
     let twin = put(&mut b, "the_twinning");
     let program = put(&mut b, "cleaver");
@@ -298,6 +310,10 @@ fn the_install_bank_can_preserve_the_entire_discount_for_the_rez() {
 // Runs:183
 #[test]
 fn a_subsequent_non_run_archives_breach_does_not_retrigger_the_trap() {
+    ruling!(
+        [443],
+        "Ganked! via Deep Dive ends only the encounter, then a second card can be accessed"
+    );
     let mut b = fixture(Runner);
     live(&mut b, "palisade", "archives");
     let trap = archived(&mut b, "ganked");

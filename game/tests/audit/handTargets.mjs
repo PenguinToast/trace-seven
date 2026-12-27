@@ -1,15 +1,13 @@
 // Both operations play immediately. Touch adjustment near their overlap
 // must never play the neighbor or start dragging it.
 import assert from 'node:assert/strict'
-import { add, fixture, start } from '../rulings/corpRulingsHelpers.ts'
+import { position, puzzleTable } from './nativeTable.mjs'
 import { locales, tablePage, walkTableProfiles } from './browserTable.mjs'
 
-const game = fixture(true)
-const other = add(game, 'hedge_fund')
-const first = add(game, 'accelerated_diagnostics')
-game.corp.credits = 30
-start(game)
-const view = game.project('corp')
+const view = puzzleTable(position({
+  side: 'corp', corp: { hand: ['hedge_fund', 'accelerated_diagnostics'] },
+})).project('corp')
+const [other, first] = view.corp.hand
 const play = card => view.actions.find(a => a.card === card.uid && a.kind === 'play').key
 const key = play(first)
 

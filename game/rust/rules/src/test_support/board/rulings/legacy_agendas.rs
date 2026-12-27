@@ -2,6 +2,10 @@ use super::*;
 
 #[test]
 fn quarantine_zeroes_only_first_trace_link_and_preserves_cloud_memory() {
+    ruling!(
+        [118],
+        "Quarantine zeroes the first trace including hardware link but leaves cloud memory free"
+    );
     let mut b = board(Corp);
     identity(&mut b, "kate_mac_mccaffrey_digital_tinker");
     roots::install(&mut b, "rabbit_hole", "");
@@ -32,6 +36,10 @@ fn quarantine_zeroes_only_first_trace_link_and_preserves_cloud_memory() {
 
 #[test]
 fn information_sifting_supersedes_hq_selection_after_losing_psi() {
+    ruling!(
+        [187],
+        "Information Sifting replaces the normal HQ choices even if the Corp wins psi"
+    );
     let mut b = board(Runner);
     scored(&mut b, Corp, "dedicated_neural_net");
     let agenda = hand(&mut b, "hostile_takeover");
@@ -67,6 +75,10 @@ fn information_sifting_supersedes_hq_selection_after_losing_psi() {
 
 #[test]
 fn rewiring_samples_the_shrinking_grip_and_preserves_random_bottom_order() {
+    ruling!(
+        [213],
+        "Brain Rewiring samples the grip without replacement in random bottom order"
+    );
     let mut b = board(Corp);
     for name in ["sure_gamble", "corroder", "diesel"] {
         hand(&mut b, name);
@@ -89,6 +101,10 @@ fn rewiring_samples_the_shrinking_grip_and_preserves_random_bottom_order() {
 
 #[test]
 fn a_multi_break_can_stop_after_one_armored_servers_payment() {
+    ruling!(
+        [219],
+        "A multi-break can stop after paying Armored Servers for one row"
+    );
     let mut b = board(Runner);
     live(&mut b, "wall_of_thorns", "rd");
     let breaker = install(&mut b, "corroder", "");
@@ -132,6 +148,10 @@ fn a_multi_break_can_stop_after_one_armored_servers_payment() {
 
 #[test]
 fn tori_never_replaces_runner_damage_paid_to_steal_obokata() {
+    ruling!(
+        [242],
+        "Tori cannot replace the Runner’s damage as an Obokata steal cost"
+    );
     let mut b = board(Runner);
     grip(&mut b, 5);
     let tori = live(&mut b, "tori_hanzo", "rd");
@@ -151,6 +171,10 @@ fn tori_never_replaces_runner_damage_paid_to_steal_obokata() {
 
 #[test]
 fn reeducation_leaves_a_smaller_grip_intact_but_returns_hq_in_order() {
+    ruling!(
+        [245],
+        "Reeducation moves no grip cards when the Corp returns more cards than the Runner holds"
+    );
     let mut b = board(Corp);
     let a = hand(&mut b, "sure_gamble");
     let h = hand(&mut b, "hedge_fund");
@@ -166,6 +190,10 @@ fn reeducation_leaves_a_smaller_grip_intact_but_returns_hq_in_order() {
 
 #[test]
 fn bacterial_reordering_renews_the_top_access_but_not_its_buried_neighbor() {
+    ruling!(
+        [283],
+        "Reordering with Bacterial Programming makes a previously accessed top card eligible again"
+    );
     let mut b = board(Runner);
     let buried = top(&mut b, "hostile_takeover");
     let agenda = top(&mut b, "bacterial_programming");
@@ -197,6 +225,10 @@ fn bacterial_reordering_renews_the_top_access_but_not_its_buried_neighbor() {
 
 #[test]
 fn bacterial_hq_and_archives_additions_preserve_remaining_access_limits_and_visibility() {
+    ruling!(
+        [283],
+        "New HQ candidates use remaining accesses only. New Archives candidates stay facedown"
+    );
     for site in ["hq", "archives"] {
         let mut b = board(Runner);
         install(&mut b, "hq_interface", "");
@@ -248,6 +280,10 @@ fn bacterial_hq_and_archives_additions_preserve_remaining_access_limits_and_visi
 
 #[test]
 fn both_armed_intimidation_penalties_allow_prevention() {
+    ruling!(
+        [293],
+        "Either choice on Armed Intimidation permits prevention"
+    );
     for tags in [true, false] {
         let mut b = board(Corp);
         let tool = install(&mut b, if tags { "decoy" } else { "crash_space" }, "");
@@ -270,6 +306,7 @@ fn both_armed_intimidation_penalties_allow_prevention() {
 
 #[test]
 fn news_cycle_forfeits_only_the_other_agenda_and_repeats_hyperloop_income() {
+    ruling!([341], "24/7 News Cycle repeats Hyperloop’s credits");
     let mut b = board(Corp);
     let main = scored(&mut b, Corp, "hyperloop_extension");
     let other = scored(&mut b, Corp, "hostile_takeover");
@@ -286,6 +323,10 @@ fn news_cycle_forfeits_only_the_other_agenda_and_repeats_hyperloop_income() {
 
 #[test]
 fn placing_advancement_with_seamless_does_not_pay_oaktown_income() {
+    ruling!(
+        [509],
+        "Seamless adds two counters to Oaktown without advance income"
+    );
     let mut b = board(Corp);
     let uid = install(&mut b, "oaktown_renovation", "new");
     b.game.serial += 1;
@@ -300,6 +341,10 @@ fn placing_advancement_with_seamless_does_not_pay_oaktown_income() {
 
 #[test]
 fn active_prevention_can_preempt_the_cleaners_damage_bonus() {
+    ruling!(
+        [1130],
+        "Preventing all meat damage on the Runner turn preempts The Cleaners"
+    );
     for side in [Runner, Corp] {
         let mut b = board(side);
         scored(&mut b, Corp, "the_cleaners");
@@ -322,6 +367,10 @@ fn active_prevention_can_preempt_the_cleaners_damage_bonus() {
 
 #[test]
 fn flare_receives_the_cleaners_bonus_but_cannot_be_prevented() {
+    ruling!(
+        [1130],
+        "The Cleaners increases Flare to three unpreventable meat damage"
+    );
     let mut b = board(Runner);
     scored(&mut b, Corp, "the_cleaners");
     let shelter = install(&mut b, "crash_space", "");
@@ -336,6 +385,7 @@ fn flare_receives_the_cleaners_bonus_but_cannot_be_prevented() {
 
 #[test]
 fn napd_contract_remains_private_until_payment_from_rd() {
+    ruling!([1259], "An unpaid NAPD Contract stays private in R&D");
     let mut b = board(Runner);
     let agenda = top(&mut b, "napd_contract");
     for pay in [false, true] {
@@ -364,6 +414,10 @@ fn napd_contract_remains_private_until_payment_from_rd() {
 
 #[test]
 fn forfeiting_mandatory_upgrades_changes_future_clicks_only() {
+    ruling!(
+        [1387],
+        "Forfeiting Mandatory Upgrades leaves this turn’s allotted clicks intact"
+    );
     let mut b = table();
     let uid = scored(&mut b, Corp, "mandatory_upgrades");
     roots::start(&mut b);

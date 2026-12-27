@@ -16,6 +16,10 @@ fn until_end(b: &mut Board) {
 
 #[test]
 fn negative_hand_size_flatlines_before_a_discard_install_can_help() {
+    ruling!(
+        [1147],
+        "negative hand size flatlines before Magdalene can install Memory Diamond"
+    );
     let mut b = table();
     identity(&mut b, MAGDALENE);
     let diamond = hand(&mut b, "t400_memory_diamond");
@@ -29,6 +33,10 @@ fn negative_hand_size_flatlines_before_a_discard_install_can_help() {
 
 #[test]
 fn magdalene_draws_and_can_spend_the_new_hardware_before_the_turn_ends() {
+    ruling!(
+        [1148, 1149],
+        "Magdalene can draw with LilyPAD and spend Coalescence before the turn ends"
+    );
     let mut b = table();
     identity(&mut b, MAGDALENE);
     let lily = install(&mut b, "lilypad", "");
@@ -50,6 +58,10 @@ fn magdalene_draws_and_can_spend_the_new_hardware_before_the_turn_ends() {
 
 #[test]
 fn a_blank_root_still_supplies_a_bioroid_to_pay_the_identity() {
+    ruling!(
+        [1157],
+        "blanking the attacked root leaves its bioroid subtype available to LEO"
+    );
     let mut b = setup(Runner);
     let source = identity(&mut b, LEO);
     let bot = live(&mut b, "mercia_b4ll4rd", "new");
@@ -80,6 +92,10 @@ fn a_blank_root_still_supplies_a_bioroid_to_pay_the_identity() {
 
 #[test]
 fn the_maintenance_redirect_is_after_the_last_identity_window() {
+    ruling!(
+        [1158],
+        "Maintenance Access changes server after LEO’s last opportunity"
+    );
     let mut b = setup(Runner);
     let source = identity(&mut b, LEO);
     live(&mut b, "mercia_b4ll4rd", "hq");
@@ -99,6 +115,10 @@ fn the_maintenance_redirect_is_after_the_last_identity_window() {
 
 #[test]
 fn the_runner_decides_whether_to_access_the_new_remote_upgrade() {
+    ruling!(
+        [1160],
+        "Poétrï cannot force access to a Byte installed during a breach"
+    );
     for include in [true, false] {
         let mut b = setup(Runner);
         let prize = install(&mut b, "greenmail", "new");
@@ -134,6 +154,10 @@ fn the_runner_decides_whether_to_access_the_new_remote_upgrade() {
 
 #[test]
 fn earned_power_can_be_spent_in_the_same_turn_start() {
+    ruling!(
+        [1170, 1171],
+        "Âu Cơ can spend power earned during turn-start and publishes the R&D index only"
+    );
     let mut b = setup(Corp);
     let who = identity(&mut b, "au_co_the_gold_standard_in_clones");
     let first = live(&mut b, "reaper_function", "new");
@@ -153,6 +177,10 @@ fn earned_power_can_be_spent_in_the_same_turn_start() {
 
 #[test]
 fn phoenix_needs_a_resolved_subroutine_and_empties_hq_before_the_breach() {
+    ruling!(
+        [1186, 1187, 1188],
+        "Phoenix triggers before breach and only on success with a resolved subroutine"
+    );
     let mut b = setup(Runner);
     identity(&mut b, "ryo_phoenix_ono_out_of_the_ashes");
     start_run(&mut b, "archives");
@@ -182,6 +210,10 @@ fn phoenix_needs_a_resolved_subroutine_and_empties_hq_before_the_breach() {
 
 #[test]
 fn topan_and_masterwork_are_offered_in_either_order() {
+    ruling!(
+        [1189],
+        "Topan and Masterwork offer both orders upon completing an install"
+    );
     let mut b = setup(Runner);
     let first = install(&mut b, "masterwork_v37", "");
     let id = identity(&mut b, "topan_ormas_leader");
@@ -206,6 +238,10 @@ fn topan_and_masterwork_are_offered_in_either_order() {
 
 #[test]
 fn hermes_can_only_choose_the_facedown_card_after_mitosis() {
+    ruling!(
+        [1211, 1212],
+        "BANGUN can turn a Mitosis install faceup and Hermes cannot choose it"
+    );
     let mut b = setup(Corp);
     identity(&mut b, BANGUN);
     let target = hand(&mut b, "greenmail");
@@ -234,6 +270,10 @@ fn public_agenda() -> (Board, Uid) {
 
 #[test]
 fn the_tag_install_follows_the_full_faceup_agenda_hit() {
+    ruling!(
+        [1213],
+        "Sebastião gets the tag window only after BANGUN damage"
+    );
     let (mut b, target) = public_agenda();
     identity(&mut b, SEBASTIAO);
     let contacts = [(); 3].map(|_| hand(&mut b, "avgustina_ivanovskaya"));
@@ -253,6 +293,10 @@ fn the_tag_install_follows_the_full_faceup_agenda_hit() {
 
 #[test]
 fn whistleblower_steals_before_the_faceup_access_punishment() {
+    ruling!(
+        [1214],
+        "Whistleblower steals the named agenda before BANGUN can punish its access"
+    );
     let (mut b, target) = public_agenda();
     install(&mut b, "whistleblower", "");
     let server = site(&b, target);
@@ -271,6 +315,10 @@ fn whistleblower_steals_before_the_faceup_access_punishment() {
 
 #[test]
 fn zwicky_draws_before_mindscaping_can_return_the_third_card() {
+    ruling!(
+        [1215],
+        "Zwicky draws after the first Mindscaping instruction and before the return"
+    );
     let mut b = setup(Corp);
     let id = identity(&mut b, "the_zwicky_group_invisible_hands");
     let target = b.game.corp.deck[2].uid;

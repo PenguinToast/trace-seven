@@ -126,6 +126,8 @@ def replay(command, threads, spec, evidence, frames, counts, expected=None):
 
 
 def main(args):
+    if args.bun and not Path(__file__).with_name('policy.ts').is_file():
+        raise SystemExit('The TypeScript reference was retired. Use fc21b43f7 for reproduction or omit --bun.')
     file = args.workload
     spec = json.loads(file.read_bytes())
     evidence = json.loads(file.with_suffix('.audit.json').read_bytes())['checked']

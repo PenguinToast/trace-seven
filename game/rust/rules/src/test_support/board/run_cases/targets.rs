@@ -269,10 +269,9 @@ fn an_unaffordable_sole_target_requires_a_refusal_without_erasing_the_click() {
     );
     let prompt = &board(&g, Runner)["promptMessage"];
     assert_eq!(mentions(prompt, "can’t pay"), 1);
-    assert_eq!(mentions(prompt, "{0} credits"), 1);
-    assert_eq!(mentions(prompt, "{0} clicks"), 1);
-    for key in ["{0} credits", "{0} clicks"] {
-        assert_eq!(submessage(prompt, key).unwrap()["args"]["0"], 2);
+    for (key, arg) in [("{n} credits", "n"), ("{0} clicks", "0")] {
+        assert_eq!(mentions(prompt, key), 1);
+        assert_eq!(submessage(prompt, key).unwrap()["args"][arg], 2);
     }
     assert_eq!(submessage(prompt, "Server {n}").unwrap()["args"]["n"], "1");
     assert_eq!(g.actions().len(), 1);
@@ -435,11 +434,10 @@ fn the_ability_cost_is_mandatory_even_when_the_run_it_grants_will_fail() {
         launch(&mut g, ability);
         let mut g = restore(&g);
         let message = &board(&g, Runner)["promptMessage"];
-        for token in ["can’t pay", "{0} credit", "{0} click"] {
+        assert_eq!(mentions(message, "can’t pay"), 1, "{message}");
+        for (token, arg) in [("{n} credit", "n"), ("{0} click", "0")] {
             assert_eq!(mentions(message, token), 1, "{message}");
-            if token.starts_with("{0}") {
-                assert_eq!(submessage(message, token).unwrap()["args"]["0"], 1);
-            }
+            assert_eq!(submessage(message, token).unwrap()["args"][arg], 1);
         }
         assert_eq!(g.actions(), [Action::Runner(Pick::Pass)]);
         g.apply(Action::Runner(Pick::Pass)).unwrap();

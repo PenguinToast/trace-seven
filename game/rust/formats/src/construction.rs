@@ -85,6 +85,14 @@ fn spent(deck: &Deck<'_>) -> u32 {
 
 #[test]
 fn printed_limits_allow_the_last_copy_and_reject_an_extra() {
+    ruling!(
+        [123, 125, 127],
+        "The printed six-copy limit overrides ordinary three-copy limits"
+    );
+    ruling!(
+        [124, 126, 128],
+        "Six-copy hardware limits are printed on the card"
+    );
     let rules = unlimited();
     for (n, list) in [
         (
@@ -370,6 +378,13 @@ fn introductory_identities_require_exact_starter_or_boosted_lists() {
 
 #[test]
 fn alliance_influence_stays_with_the_registered_list() {
+    ruling!(
+        [
+            55, 129, 130, 131, 132, 133, 134, 136, 137, 138, 139, 1081, 1084, 1086, 1087, 1088,
+            1089, 1091, 1092, 1269, 1270, 1271
+        ],
+        "Alliance influence stays with the original list and HQ or R&D access does not disclose it"
+    );
     let rules = unlimited();
     for name in [
         "consulting_visit",
@@ -409,6 +424,10 @@ fn alliance_influence_stays_with_the_registered_list() {
 // fillers constant while exceeding each faction's limit independently.
 #[test]
 fn singleton_beats_a_six_copy_allowance_and_all_four_agenda_caps_are_independent() {
+    ruling!(
+        [780, 781, 824],
+        "neutral is factionless, singleton overrides copy limits and Ampère caps faction agendas"
+    );
     let rules = unlimited();
     let nova = "nova_initiumia_catalyst_impetus";
     let printed = rules.card("matryoshka").unwrap();

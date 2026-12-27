@@ -33,8 +33,20 @@ struct Case {
     decks: Option<[Seat; 2]>,
     puzzle: Option<trace7_rules::puzzle::Position>,
     choices: Vec<usize>,
+    browser: Option<Browser>,
     raid: Option<(trace7_heist::Attempt, String)>,
     mission: Option<(String, Setup)>,
+}
+
+/// Render an authored position through the signed, two-seat board bridge.
+/// The test browser supplies production wire moves, including any draft.
+#[derive(Deserialize)]
+struct Browser {
+    moves: Vec<Value>,
+    #[serde(default)]
+    timing: Value,
+    #[serde(default)]
+    bad_pub: u8,
 }
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -74,7 +86,9 @@ fn compare(case: Case, out: &mut impl Write, restore: bool, walk: bool) -> TestR
     } else {
         None
     };
-    let mut timing = if case.manual {
+    let mut timing = if let Some(browser) = &case.browser {
+        Timing::puzzle(&serde_json::json!({"timing":browser.timing}))?
+    } else if case.manual {
         Timing::manual()
     } else {
         Timing::smart()
@@ -97,7 +111,14 @@ fn compare(case: Case, out: &mut impl Write, restore: bool, walk: bool) -> TestR
         Game::recorded_deal(&case.seed, decks, mission)?
     };
     position.manual_windows = [case.manual; 2];
+    if let Some(browser) = &case.browser {
+        position.bad_pub = browser.bad_pub;
+    }
     let mut game = ManualMatch::opened(position);
+    if case.browser.is_some() {
+        timing.configure(&mut game);
+        timing.settle_move(&mut game, None)?;
+    }
     if matches!(case.control, Some(Control::Review)) {
         timing.update(Side::Runner, "review-programs")?;
         timing.update(Side::Runner, "stop/payment/always")?;
@@ -119,7 +140,7 @@ fn compare(case: Case, out: &mut impl Write, restore: bool, walk: bool) -> TestR
         let by = current.side;
         let menu = game.menu(by);
         // A direct response is already settled by the live timing policy.
-        let decision = if timing.requested() {
+        let decision = if case.browser.is_some() || timing.requested() {
             Decision::Stop
         } else {
             priority::policy(current, menu, mode, !case.manual)
@@ -165,7 +186,9 @@ fn compare(case: Case, out: &mut impl Write, restore: bool, walk: bool) -> TestR
                 }
                 serde_json::to_writer(&mut *out, &frames)?;
                 writeln!(out)?;
-                let next = if walk {
+                let next = if let Some(browser) = &case.browser {
+                    browser.moves.get(step as usize).map(|_| step as usize)
+                } else if walk {
                     out.flush()?;
                     read()?
                 } else {
@@ -202,10 +225,6 @@ fn compare(case: Case, out: &mut impl Write, restore: bool, walk: bool) -> TestR
                     }
                     return Ok(());
                 };
-                let i = timing
-                    .player_indices(&game, by)
-                    .nth(i)
-                    .ok_or("Unknown player offer")?;
                 if restore {
                     let binding = Binding {
                         key: &[77; 32],
@@ -232,6 +251,39 @@ fn compare(case: Case, out: &mut impl Write, restore: bool, walk: bool) -> TestR
                     parent = Some(frame);
                 }
                 step += 1;
+                if let Some(browser) = &case.browser {
+                    let table = table
+                        .as_ref()
+                        .ok_or("Browser requires an interactive table")?;
+                    game.begin_revision(step);
+                    let choice = if browser.moves[i]["key"] == "cancel-order" {
+                        None
+                    } else {
+                        Some(
+                            super::super::plan::Request::parse(by, &browser.moves[i])?
+                                .resolve(table, &game, by)?,
+                        )
+                    };
+                    let command = match &choice {
+                        Some(c) => super::Command::select(c, game.menu(by))?,
+                        None => super::Command::CancelOrder,
+                    };
+                    previous = Some(PendingLog {
+                        prior: super::Slots::capture(&game),
+                        decision: command.describe(by, &game, Some(&offsets)),
+                        disclosure: game.trusted_game().disclosure(),
+                    });
+                    if let Some(choice) = choice {
+                        choice.apply_scripted(&mut game, by, &mut timing)?;
+                    } else {
+                        game.cancel_order(by)?;
+                    }
+                    continue;
+                }
+                let i = timing
+                    .player_indices(&game, by)
+                    .nth(i)
+                    .ok_or("Unknown player offer")?;
                 previous = Some(PendingLog::begin(&mut game, by, i)?);
                 if matches!(case.control, Some(Control::Retain)) && choices.as_slice().is_empty() {
                     game.apply_kept_pass(by, game.revision(), i)?;
@@ -264,6 +316,7 @@ fn independent_traces() -> TestResult {
             serde_json::from_str(include_str!("../../../../../../puzzles/catalog.json"))?;
         let puzzle = &list[0];
         let case = Case {
+            browser: None,
             seed: format!(
                 "puzzle/{}",
                 puzzle["id"].as_str().ok_or("missing puzzle id")?
