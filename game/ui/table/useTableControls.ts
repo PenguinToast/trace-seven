@@ -19,8 +19,8 @@ import { board, canKeepAll, cardChoices, cardOffers, discardPrompt, isCardPick, 
 import { useActionPreview } from './actionPreview.ts'
 import { useBreakSelection } from './Subroutines.tsx'
 import { exceptionQuotes } from './subroutineChoices.ts'
-import type { Action, Face, Side } from '../../types.ts'
-import { sides, type BoardPlan, type Snapshot, retiredChapter } from '../../protocol.ts'
+import type { Action, Face, MovePlan, Side } from '../../types.ts'
+import { sides, type Snapshot, retiredChapter } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Boundary } from './matchBoundary.ts'
 import type { recommend } from '../../ai.ts'
@@ -76,7 +76,7 @@ export type TableProps = {
   opponentOnline?: boolean
   opponentPace?: import('../opponentPace.ts').OpponentPace
   waiting?: boolean
-  command?: (key: string, plan?: BoardPlan) => Promise<unknown>
+  command?: (key: string, plan?: MovePlan) => Promise<unknown>
   retry?: () => void
   review?: Review
   result: ReactNode
@@ -143,8 +143,8 @@ export function useTableControls(
     tab.set(rigKey, JSON.stringify(order))
     arrange({ key: rigKey, order })
   }
-  const [replace, setReplace] = useState<{ action: Action; plan?: BoardPlan }>()
-  const [warned, setWarned] = useState<{ decision: string; action: Action; reason: Message; plan: BoardPlan }>()
+  const [replace, setReplace] = useState<{ action: Action; plan?: MovePlan }>()
+  const [warned, setWarned] = useState<{ decision: string; action: Action; reason: Message; plan: MovePlan }>()
   const keyboardMove = useRef(false)
   const focusAfter = useRef<{ revision: number; basic?: HTMLButtonElement } | undefined>(undefined)
   // The first play from either seat claims the combined menu. Route
@@ -278,7 +278,7 @@ export function useTableControls(
     if (!command || busy || waiting || snap.rewind || !action.serverInstall || !actions.includes(action)) return
     setReplace({ action })
   }
-  const pressed = (key: string, confirmed = false, plan: BoardPlan = {}, drop?: DOMRect) => {
+  const pressed = (key: string, confirmed = false, plan: MovePlan = {}, drop?: DOMRect) => {
     if (!command || waiting || (snap.rewind && key !== 'concede')) return
     if (busy) {
       if (repeatOffer?.key === key && !Object.keys(plan).length &&
@@ -294,13 +294,13 @@ export function useTableControls(
       if (picks?.offBoard) showPicks(true)
       return
     }
-    if (a?.serverInstall && plan.trashInstalled === undefined) {
+    if (a?.serverInstall && !Object.keys(plan).length) {
       if (!canKeepAll(a) || (editInstall && isCardPick(a))) return chooseInstall(a)
       // Includes selecting a card when an effect supplies the destination.
-      plan = { ...plan, trashInstalled: [] }
+      plan = { trashInstalled: [] }
     }
-    if (editInstall && memoryControls && a && isCardPick(a) && optionalProgramReview(v, a) && !plan.reviewPrograms)
-      plan = { ...plan, reviewPrograms: true }
+    if (editInstall && memoryControls && a && isCardPick(a) && optionalProgramReview(v, a) && !Object.keys(plan).length)
+      plan = { reviewPrograms: true }
     if (!confirmed && a?.replaces?.length) {
       setReplace({ action: a, plan })
       return
@@ -313,7 +313,7 @@ export function useTableControls(
     }
     send(key, a, plan, drop)
   }
-  const send = (key: string, a: Action | undefined, plan: BoardPlan, drop?: DOMRect, remaining?: number) => {
+  const send = (key: string, a: Action | undefined, plan: MovePlan, drop?: DOMRect, remaining?: number) => {
     if (!command) return
     if (a && keyboardMove.current) {
       const origin = document.activeElement

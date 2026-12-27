@@ -1,6 +1,7 @@
 import { eventByRef, eventRewind } from '../../engine/eventWindow.ts'
 import { advanceTotals, finishTotals, type MatchTotals, type ScoreEvent, type TotalsState } from '../../engine/matchStats.ts'
 import { statSource, type Message } from '../../engine/messages.ts'
+import type { BasicClicks } from '../../engine/playbackMove.ts'
 import { rival, type Tape } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 
@@ -29,7 +30,7 @@ export function momentAt(agendas: AgendaMoment[], step: number) {
 
 // A Tape follows a single branch. Keep playback indexes, never database
 // revisions or transcript ordinals, as destinations for replay jumps.
-export function matchStats(tape: Tape): MatchStats | undefined {
+export function matchStats(tape: Tape, opponentClicks?: BasicClicks): MatchStats | undefined {
   const { views, perspective } = tape
   if (!views.at(-1)?.winner) return
   const agendas: AgendaMoment[] = []
@@ -64,6 +65,6 @@ export function matchStats(tape: Tape): MatchStats | undefined {
   }
   if (!state) return
   // A seat recording can only disclose the opponent's supplied aggregates.
-  const clicks = perspective === 'omni' ? state.clicks : { ...state.clicks, [rival(perspective)]: tape.opponentClicks }
+  const clicks = perspective === 'omni' ? state.clicks : { ...state.clicks, [rival(perspective)]: opponentClicks }
   return { ...finishTotals(state, clicks), agendas }
 }

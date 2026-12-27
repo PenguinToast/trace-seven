@@ -38,7 +38,7 @@ impl Game {
         }) {
             let run = self.run.as_mut().expect("active encounter");
             if let Some(copy) = run.forced[index].temporary.take() {
-                self.forget_installation(copy.face.uid);
+                self.forget_installation(&copy.face);
             }
             if self.accessed_card() == Some(uid) {
                 self.defer_access_end(uid);
@@ -369,7 +369,7 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     // A temporary face owns its own grants, even when its physical card
     // never moved. Drop them after restoring any suspended effects.
     if let Some(copy) = outer.temporary {
-        g.forget_installation(copy.face.uid);
+        g.forget_installation(&copy.face);
     }
     return_priority(g, seat)
 }
@@ -450,9 +450,22 @@ impl Run {
 
     /// A physical card can return with the same UID. Its new installation
     /// inherits no temporary effects, even from a suspended encounter.
-    pub(crate) fn forget_installation(&mut self, uid: Uid) {
+    pub(crate) fn forget_installation(&mut self, piece: &Piece) {
+        let uid = piece.uid;
         grants::forget_ice(self, uid);
-        self.cancel_trash(uid);
+        // A delayed trash follows its target. An unchosen active Runner
+        // reaction follows its source. Both can be waiting in an outer frame.
+        self.trash_on_end.retain(|t| t.target != uid);
+        let keep = |t: &Trigger| match t.event {
+            RunEvent::Trash(target) => target != uid,
+            _ => {
+                t.uid != uid
+                    || piece.id.card().side != Side::Runner
+                    || !matches!(t.observer(self.source), crate::runner::Observer::Active)
+            }
+        };
+        self.pending.retain(keep);
+        self.corp_end.retain(keep);
         self.breaks.forget_installation(uid);
         for target in [
             &mut self.last_encountered,
@@ -496,6 +509,7 @@ impl Run {
         }
         .forget(uid);
         for frame in &mut self.forced {
+            frame.pending.retain(keep);
             EncounterEffects {
                 assigned: &mut frame.assigned,
                 added_types: &mut frame.added_types,

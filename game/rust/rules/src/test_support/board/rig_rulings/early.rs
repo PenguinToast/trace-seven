@@ -6,10 +6,7 @@ use super::*;
 // NRDB 452, 454–458
 #[test]
 fn carnivore_commits_both_cards_before_loup_draws_and_respects_ansel() {
-    ruling!(
-        [452, 454, 455, 456, 457, 458],
-        "Carnivore pays before Loup draws, trashes agendas/operations/ice, obeys Ansel"
-    );
+    ruling!(rene_loup_arcemont_party_animal);
     for name in ["palisade", "offworld_office", "hedge_fund"] {
         let mut g = table();
         g.runner.identity.id = id("rene_loup_arcemont_party_animal").unwrap();
@@ -59,10 +56,7 @@ fn carnivore_commits_both_cards_before_loup_draws_and_respects_ansel() {
 // NRDB 496, 550–552
 #[test]
 fn whitespace_drains_and_tests_the_pool_without_touching_run_credits() {
-    ruling!(
-        [496, 550, 551, 552],
-        "Whitespace checks the pool and never drains run-only credits"
-    );
+    ruling!(overclock);
     let mut g = table();
     let wall = rez(&mut g, "whitespace", "rd");
     encounter(&mut g, wall);
@@ -79,10 +73,7 @@ fn whitespace_drains_and_tests_the_pool_without_touching_run_credits() {
 // NRDB 484, 492
 #[test]
 fn two_optimizers_discount_only_the_first_program_and_unity_counts_itself() {
-    ruling!(
-        [484, 492],
-        "Optimizers stack on the first program; Unity boosts itself by the breaker count"
-    );
+    ruling!(dzmz_optimizer);
     let mut g = table();
     for _ in 0..2 {
         rig(&mut g, "dzmz_optimizer");
@@ -148,10 +139,7 @@ fn two_optimizers_discount_only_the_first_program_and_unity_counts_itself() {
 // NRDB 459, 460, 472, 473, 477
 #[test]
 fn a_turn_trigger_derezzes_the_host_without_dislodging_either_virus() {
-    ruling!(
-        [459, 460, 472, 473, 477],
-        "viruses remain hosted through derez; only Tranquilizer install and turn effects derez"
-    );
+    ruling!(botulus);
     let mut g = table();
     let ice = rez(&mut g, "palisade", "hq");
     let [bot, tr] = ["botulus", "tranquilizer"].map(|name| {
@@ -181,10 +169,7 @@ fn a_turn_trigger_derezzes_the_host_without_dislodging_either_virus() {
 // NRDB 490, 491
 #[test]
 fn conduit_locks_multiaccess_at_breach_and_a_lost_source_cannot_extend_the_next_one() {
-    ruling!(
-        [490, 491],
-        "Conduit counts counters at breach, changing counters mid-access cannot shorten it"
-    );
+    ruling!(conduit_access_count);
     let mut g = table();
     let source = rig(&mut g, "conduit");
     g.begin_recording();

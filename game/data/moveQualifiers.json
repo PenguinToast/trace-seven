@@ -1,0 +1,17 @@
+{
+  "reverseGroups": "reverse-groups",
+  "archives": "archives",
+  "reviewPrograms": "review-programs",
+  "fundingPlan": "fund",
+  "keepTurnPass": "keep-turn",
+  "passOnApproach": "approach",
+  "runServer": "run",
+  "iceHost": "host",
+  "rigHost": "host",
+  "pickKeys": "pick",
+  "orderKeys": "order",
+  "discards": "discard",
+  "breakPlan": "break",
+  "gripBreak": "grip-break",
+  "trashInstalled": ""
+}

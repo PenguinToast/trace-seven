@@ -150,11 +150,12 @@ export function restoreView(value: unknown): View {
 }
 
 export function compactTape(tape: Tape): CompactTape {
-  const { decisions, decisionMessages, views, moves, recordedAt, opponentClicks, ...header } = tape
+  const { decisions, decisionMessages, views, version, perspective, branch, deckFormats, cardBacks, cardAnimations, printings } = tape
   if (!decisionMessages || decisionMessages.length !== views.length || decisions.length !== views.length ||
       !decisionMessages.every((m, i) => validMessageData(m) && english(m) === decisions[i]))
     throw Error('Inconsistent recorded decisions')
-  return { ...header, formatVersion: compactReplayVersion, decisionMessages, views: views.map(view => compactView(view)) }
+  return { version, perspective, branch, deckFormats, cardBacks, cardAnimations, printings,
+    formatVersion: compactReplayVersion, decisionMessages, views: views.map(view => compactView(view)) }
 }
 
 export function restoreDecisions(tape: CompactTape): string[] {

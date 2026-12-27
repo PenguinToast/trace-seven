@@ -4,10 +4,7 @@ use super::*;
 // Borealis:21
 #[test]
 fn an_access_encounter_keeps_position_zero_and_jacking_out_cancels_the_rest_of_the_breach() {
-    ruling!(
-        [443, 523],
-        "Ganked stays at the server and Karunā can interrupt the remaining breach"
-    );
+    ruling!(ganked_karuna);
     let mut b = fixture(Runner);
     let prize = install(&mut b, "offworld_office", "new");
     let server = site(&b, prize);
@@ -38,10 +35,7 @@ fn an_access_encounter_keeps_position_zero_and_jacking_out_cancels_the_rest_of_t
 // Borealis:40
 #[test]
 fn sabotage_trashes_exactly_one_hidden_batch_without_runner_trash_rewards() {
-    ruling!(
-        [596, 598, 604, 606, 607, 612],
-        "Sabotage exhausts available sources in one blind Corp trash batch"
-    );
+    ruling!(chastushka);
     for (hq, rd) in [(1, 1), (0, 1), (1, 4), (4, 1)] {
         let mut b = fixture(Runner);
         put(&mut b, "demolisher");
@@ -90,10 +84,7 @@ fn sabotage_trashes_exactly_one_hidden_batch_without_runner_trash_rewards() {
 // Borealis:70
 #[test]
 fn core_damage_cost_can_be_lethal_and_never_allows_prevention() {
-    ruling!(
-        [597, 603, 605, 608],
-        "Running Hot is legal even at lethal hand sizes and core payment cannot be prevented"
-    );
+    ruling!(running_hot);
     let mut b = fixture(Runner);
     put(&mut b, "monolith");
     let card = hand(&mut b, "cleaver");
@@ -120,10 +111,7 @@ fn core_damage_cost_can_be_lethal_and_never_allows_prevention() {
 // Borealis:90
 #[test]
 fn stack_trash_draws_before_the_trashed_card_is_shuffled_back_but_discard_does_not() {
-    ruling!(
-        [610, 670],
-        "Labor Rights fixture draws from Scarring between trash and shuffle instructions, unlike discard"
-    );
+    ruling!(steelskin_labor_rights);
     let mut b = fixture(Runner);
     let source = discard(&mut b, "steelskin_scarring");
     deck(&mut b, "sure_gamble", 4);
@@ -155,10 +143,7 @@ fn stack_trash_draws_before_the_trashed_card_is_shuffled_back_but_discard_does_n
 // Borealis:137
 #[test]
 fn the_burning_root_suppresses_uninstall_reactions_and_removes_the_hosted_copy_in_the_same_batch() {
-    ruling!(
-        [616, 1367],
-        "Light the Fire suppresses Luana through uninstall and removes hosted root cards too (host fixture)"
-    );
+    ruling!(light_the_fire_luana);
     let mut b = fixture(Runner);
     let host = live(&mut b, "luana_campos", "new");
     let server = site(&b, host);
@@ -190,10 +175,7 @@ fn the_burning_root_suppresses_uninstall_reactions_and_removes_the_hosted_copy_i
 // Borealis:151
 #[test]
 fn suppression_tracks_a_moved_grid_and_follows_a_redirect_to_hq() {
-    ruling!(
-        [617, 1350],
-        "Light the Fire follows the attacked server and checks current location continuously"
-    );
+    ruling!(light_the_fire_target);
     let mut b = fixture(Runner);
     let grid = live(&mut b, "manegarm_skunkworks", "new");
     let remote = site(&b, grid);
@@ -216,10 +198,7 @@ fn suppression_tracks_a_moved_grid_and_follows_a_redirect_to_hq() {
 // Borealis:207
 #[test]
 fn two_mark_breaches_each_grant_an_independent_access_allocation() {
-    ruling!(
-        [623],
-        "Each of two Virtuoso breaches gets a separate Twinning allocation"
-    );
+    ruling!(twinning_virtuoso);
     let mut b = fixture(Runner);
     let source = put(&mut b, "the_twinning");
     put(&mut b, "virtuoso");
@@ -236,10 +215,7 @@ fn two_mark_breaches_each_grant_an_independent_access_allocation() {
 // Borealis:242
 #[test]
 fn a_marked_run_permits_bypassing_an_encounter_on_another_server() {
-    ruling!(
-        [655],
-        "Backstitching can bypass an off-server encounter on a marked run"
-    );
+    ruling!(backstitching);
     let mut b = fixture(Runner);
     let source = put(&mut b, "backstitching");
     let wall = live(&mut b, "palisade", "rd");
@@ -256,10 +232,7 @@ fn a_marked_run_permits_bypassing_an_encounter_on_another_server() {
 // Borealis:106
 #[test]
 fn the_hidden_blocked_agenda_is_trashed_before_a_bank_job_can_replace_the_breach() {
-    ruling!(
-        [613, 614, 615, 618, 1334, 1335],
-        "Light the Fire trashes hidden blocked agendas and blanks root abilities before any breach replacement fixture"
-    );
+    ruling!(light_the_fire_hidden_root);
     for replace in [false, true] {
         let mut b = fixture(Runner);
         let prize = install(&mut b, "bellona", "new");
@@ -303,10 +276,7 @@ fn the_hidden_blocked_agenda_is_trashed_before_a_bank_job_can_replace_the_breach
 // Borealis:176
 #[test]
 fn spending_before_install_or_from_a_noninstalled_bank_never_charges_the_twinning() {
-    ruling!(
-        [619, 620, 621, 622, 625],
-        "Twinning looks at the source zone when paying, including out-of-run boosts (recurring credit fixture)"
-    );
+    ruling!(twinning_source_zone);
     let mut b = fixture(Runner);
     let source = put(&mut b, "paladin_poemu");
     edit(&mut b, source).credits = 3;

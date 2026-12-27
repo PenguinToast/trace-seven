@@ -14,10 +14,7 @@ fn corporation() -> Game {
 // engine:321
 #[test]
 fn placing_counters_on_either_side_does_not_count_as_advancing() {
-    ruling!(
-        [506, 507, 508, 541],
-        "Seamless Launch targets either side and bypasses Built to Last"
-    );
+    ruling!(seamless_launch);
     for (name, site) in [("cleaver", ""), ("nico_campaign", "new")] {
         let mut g = corporation();
         g.corp.identity.id = id("weyland_consortium_built_to_last").unwrap();
@@ -43,10 +40,7 @@ fn placing_counters_on_either_side_does_not_count_as_advancing() {
 // engine:334
 #[test]
 fn inward_replacement_keeps_the_empty_movement_position_then_approaches_the_new_ice() {
-    ruling!(
-        [504, 505],
-        "Brân can trash itself while installing ice inward, encounter stops before further subs"
-    );
+    ruling!(bran_1_0);
     let mut g = table();
     let outer = rez(&mut g, "bran_1_0", "rd");
     let incoming = add(&mut g, "diviner");
@@ -85,7 +79,7 @@ fn inward_replacement_keeps_the_empty_movement_position_then_approaches_the_new_
 // engine:358
 #[test]
 fn trashing_a_campaign_on_access_does_not_pay_its_final_draw() {
-    ruling!([501], "trashing Nico Campaign through access draws no card");
+    ruling!(nico_campaign);
     let mut g = table();
     let campaign = rez(&mut g, "nico_campaign", "new");
     click_window(&mut g);
@@ -110,10 +104,7 @@ fn trashing_a_campaign_on_access_does_not_pay_its_final_draw() {
 // engine:367
 #[test]
 fn an_effect_that_loses_a_click_can_still_be_played_on_the_last_click() {
-    ruling!(
-        [482, 483],
-        "Creative Commission and VRcation are legal as the last click"
-    );
+    ruling!(creative_commission);
     for name in ["creative_commission", "vrcation"] {
         let mut g = table();
         let event = add(&mut g, name);
@@ -127,10 +118,7 @@ fn an_effect_that_loses_a_click_can_still_be_played_on_the_last_click() {
 // engine:377
 #[test]
 fn initiating_rd_can_charge_hardware_with_two_power_counters() {
-    ruling!(
-        [657],
-        "Captain Padma charges a card with two power counters"
-    );
+    ruling!(captain_padma_isbister_intrepid_explorer);
     let mut g = table();
     g.runner.identity.id = id("captain_padma_isbister_intrepid_explorer").unwrap();
     let hardware = put(&mut g, "t400_memory_diamond", "");
@@ -214,10 +202,7 @@ fn padma_finishes_the_conduit_charge_before_the_corp_orders_its_run_income() {
 // engine:387
 #[test]
 fn a_correct_prediction_pays_only_after_the_public_reveal() {
-    ruling!(
-        [913, 914],
-        "Balanced Coverage allows wrong-side types, credits require public reveal"
-    );
+    ruling!(balanced_coverage.correct);
     for reveal in [false, true] {
         let mut g = corporation();
         rez(&mut g, "balanced_coverage", "new");

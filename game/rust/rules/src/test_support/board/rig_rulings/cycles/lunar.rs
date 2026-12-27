@@ -301,10 +301,7 @@ fn autoscripter_grants_one_click_then_trashes_on_failure_and_two_origami_stack()
 
 #[test]
 fn quetzal_and_scrubbed_apply_only_once_while_david_checks_live_strength() {
-    ruling!(
-        [557],
-        "Quetzal and D4v1d break a strong wall; Scrubbed reduces strength only on the first encounter"
-    );
+    ruling!(quetzal_free_spirit);
     let mut g = game("quetzal_free_spirit");
     let me = g.runner.identity.uid;
     let david = rig(&mut g, "d4v1d");

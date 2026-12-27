@@ -36,7 +36,8 @@ pub(crate) use reactions::{
 };
 mod returns;
 pub(crate) use reactions::{
-    TrashBatch, after_break, encounter_triggers, interrupt, notify_host, notify_on, trash_reactions,
+    Observer, TrashBatch, after_break, encounter_triggers, interrupt, notify_host, notify_on,
+    trash_reactions,
 };
 pub use reactions::{Trigger, notify, triggers};
 pub(crate) use reactions::{

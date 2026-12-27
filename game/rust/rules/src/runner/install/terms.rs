@@ -3,7 +3,7 @@
 //! opens another decision. Committing or declining consumes it.
 use super::super::{INVALID, State};
 use super::FollowUp;
-use crate::{Location, Phase, Result, Side, Uid};
+use crate::{Location, Phase, Result, Side, Source, Uid};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug)]
@@ -26,7 +26,10 @@ struct Selected {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(from = "Saved", into = "Saved")]
 pub(crate) struct Terms {
-    grant: Grant,
+    pub(super) grant: Grant,
+    // A paid sacrifice or counter is independent of the permission to
+    // install. Keep its copy through memory review and manual funding.
+    pub(super) paid: Vec<(Option<Source>, i16)>,
     selected: Option<Selected>,
 }
 
@@ -34,6 +37,7 @@ impl Default for Terms {
     fn default() -> Self {
         Self {
             grant: Grant::Discount(0),
+            paid: Vec::new(),
             selected: None,
         }
     }
@@ -42,7 +46,7 @@ impl Default for Terms {
 impl State {
     pub fn install_discount(&self) -> i16 {
         match self.installation.grant {
-            Grant::Discount(n) => n,
+            Grant::Discount(n) => n.saturating_add(self.installation.earned()),
             Grant::Waive => 0,
         }
     }
@@ -54,6 +58,7 @@ impl State {
     pub(in crate::runner) fn offer_grant(&mut self, grant: Grant) {
         self.installation = Terms {
             grant,
+            paid: Vec::new(),
             selected: None,
         };
     }
@@ -113,9 +118,13 @@ impl Terms {
         Ok(())
     }
 
-    pub(in crate::runner) fn reduce(&mut self, amount: i16) {
-        if let Grant::Discount(n) = &mut self.grant {
-            *n = n.saturating_add(amount);
+    fn earned(&self) -> i16 {
+        self.paid.iter().map(|&(_, n)| n).sum()
+    }
+
+    pub(in crate::runner) fn reduce(&mut self, source: Option<Source>, amount: i16) {
+        if matches!(self.grant, Grant::Discount(_)) {
+            self.paid.push((source, amount));
         }
     }
 
@@ -167,6 +176,8 @@ impl Suspended {
 #[serde(default)]
 struct Saved {
     install_discount: i16,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    paid_install_discounts: Vec<(Option<Source>, i16)>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     free_install: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -187,10 +198,16 @@ struct Saved {
 
 impl From<Saved> for Terms {
     fn from(s: Saved) -> Self {
+        // Older readers see the full allowance in install_discount.
+        // Separate the amounts already earned exactly once on reopening.
+        let paid = s.paid_install_discounts;
         let grant = if s.free_install {
             Grant::Waive
         } else {
-            Grant::Discount(s.install_discount)
+            Grant::Discount(
+                s.install_discount
+                    .saturating_sub(paid.iter().map(|&(_, n)| n).sum()),
+            )
         };
         // Some legacy pauses saved only the copy whose virus offer was
         // already answered. Do not quote that optional reduction again.
@@ -220,7 +237,11 @@ impl From<Saved> for Terms {
                     follow_up: s.install_follow_up,
                 }
             });
-        Self { grant, selected }
+        Self {
+            grant,
+            paid,
+            selected,
+        }
     }
 }
 
@@ -228,7 +249,10 @@ impl From<Terms> for Saved {
     fn from(terms: Terms) -> Self {
         let mut s = Self::default();
         match terms.grant {
-            Grant::Discount(n) => s.install_discount = n,
+            Grant::Discount(n) => {
+                s.install_discount = n.saturating_add(terms.earned());
+                s.paid_install_discounts = terms.paid;
+            }
             Grant::Waive => s.free_install = true,
         }
         if let Some(p) = terms.selected {

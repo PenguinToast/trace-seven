@@ -11,10 +11,7 @@ fn rd(a: &[Value]) -> Option<usize> {
 
 #[test]
 fn manta_locks_the_click_before_laundry_pays_and_keeps_it_after_trash() {
-    ruling!(
-        [112],
-        "Manta checks credits before Laundry resolves and survives removal"
-    );
+    ruling!(manta_grid);
     let mut b = board(Runner);
     let grid = live(&mut b, "manta_grid", "rd");
     b.game.runner.credits = 7;
@@ -28,7 +25,7 @@ fn manta_locks_the_click_before_laundry_pays_and_keeps_it_after_trash() {
 
 #[test]
 fn stinson_removes_the_resolved_terminal_instead_of_discarding_it() {
-    ruling!([119], "Stinson removes a resolved terminal before discard");
+    ruling!(stinson_terminal_removal);
     let mut b = board(Corp);
     let stinson = live(&mut b, "bryan_stinson", "new");
     b.game.runner.credits = 5;
@@ -45,10 +42,7 @@ fn stinson_removes_the_resolved_terminal_instead_of_discarding_it() {
 
 #[test]
 fn virtual_tour_only_mandates_installed_trash_including_hosted_credits() {
-    ruling!(
-        [135, 1090],
-        "Virtual Tour only forces trash while installed, including with Ghost Runner credits"
-    );
+    ruling!(virtual_tour_installed);
     let mut b = board(Runner);
     for server in ["hq", "rd"] {
         let uid = if server == "hq" {
@@ -99,10 +93,7 @@ fn pass_ice(b: &mut Board, ice: Uid) {
 
 #[test]
 fn mumbad_swap_and_twins_reencounter_keep_the_position_in_both_orders() {
-    ruling!(
-        [148],
-        "Swapping passed ice keeps the position. The Twins can still encounter that ice from its new position"
-    );
+    ruling!(mumbad_city_grid);
     for grid_first in [false, true] {
         let mut b = board(Runner);
         let grid = live(&mut b, "mumbad_city_grid", "rd");
@@ -158,10 +149,7 @@ fn false_echo_returns_passed_ice_before_mumbad_can_choose() {
 
 #[test]
 fn disposable_hq_bottoms_the_two_copies_in_the_corps_chosen_order() {
-    ruling!(
-        [155],
-        "Disposable HQ in Archives lets the Corp choose bottom order"
-    );
+    ruling!(disposable_hq);
     let mut b = board(Runner);
     let wall = hand(&mut b, "ice_wall");
     let enigma = hand(&mut b, "enigma");
@@ -186,10 +174,7 @@ fn encounter(b: &mut Board, ice: Uid) {
 
 #[test]
 fn navi_block_keeps_bioroid_click_breaks_and_conditional_implant_breaks() {
-    ruling!(
-        [195],
-        "Navi Mumbai leaves bioroid click breaks and E3 conditional breaks available"
-    );
+    ruling!(navi_mumbai_city_grid);
     let mut b = board(Runner);
     live(&mut b, "navi_mumbai_city_grid", "rd");
     let eli = live(&mut b, "eli_1_0", "rd");
@@ -218,10 +203,7 @@ fn navi_block_keeps_bioroid_click_breaks_and_conditional_implant_breaks() {
 
 #[test]
 fn second_clearance_can_still_jack_out_after_core_damage_without_a_masanori_tag() {
-    ruling!(
-        [218],
-        "Core damage leaves the other clearance pending. Jacking out after success gives no Masanori tag"
-    );
+    ruling!(clearance_core_damage);
     let mut b = board(Runner);
     let copies = [
         live(&mut b, "black_level_clearance", "rd"),
@@ -241,10 +223,7 @@ fn second_clearance_can_still_jack_out_after_core_damage_without_a_masanori_tag(
 
 #[test]
 fn ben_musashis_additional_damage_cost_does_not_offer_deus_x() {
-    ruling!(
-        [230],
-        "Ben’s additional damage cost cannot be prevented by Deus X"
-    );
+    ruling!(ben_musashi);
     let mut b = board(Runner);
     live(&mut b, "ben_musashi", "rd");
     let deus = install(&mut b, "deus_x", "");
@@ -261,10 +240,7 @@ fn ben_musashis_additional_damage_cost_does_not_offer_deus_x() {
 
 #[test]
 fn phillips_collects_twice_for_a_single_activation_breaking_two_subroutines() {
-    ruling!(
-        [232],
-        "Phillips pays per subroutine even when two break together"
-    );
+    ruling!(henry_phillips);
     let mut b = board(Runner);
     live(&mut b, "henry_phillips", "rd");
     let eli = live(&mut b, "eli_1_0", "rd");
@@ -280,10 +256,7 @@ fn phillips_collects_twice_for_a_single_activation_breaking_two_subroutines() {
 
 #[test]
 fn warroid_counts_distinct_trash_batches_but_ignores_removal() {
-    ruling!(
-        [240],
-        "Warroid counts separate trash batches including its own, but not removal from game"
-    );
+    ruling!(warroid_tracker);
     for mode in ["selfFirst", "last", "together", "keyhole", "slums"] {
         let mut b = board(Runner);
         let asset = live(&mut b, "adonis_campaign", "new");
@@ -349,10 +322,7 @@ fn warroid_counts_distinct_trash_batches_but_ignores_removal() {
 
 #[test]
 fn helheim_bolsters_a_later_install_after_paying_on_a_bare_server() {
-    ruling!(
-        [254],
-        "Helheim can pay on a bare server and applies to later ice"
-    );
+    ruling!(helheim_servers);
     let mut b = board(Runner);
     let grid = live(&mut b, "helheim_servers", "hq");
     let cost = hand(&mut b, "hedge_fund");
@@ -371,10 +341,7 @@ fn helheim_bolsters_a_later_install_after_paying_on_a_bare_server() {
 
 #[test]
 fn fractal_and_cyberdelia_resolve_only_when_troll_reaches_the_paid_window() {
-    ruling!(
-        [268, 272],
-        "Troll triggers Fractal and Cyberdelia only if the encounter reaches its paid window"
-    );
+    ruling!(fractal_threat_matrix);
     for clicks in [0, 2] {
         let mut b = board(Runner);
         live(&mut b, "fractal_threat_matrix", "rd");
@@ -397,10 +364,7 @@ fn fractal_and_cyberdelia_resolve_only_when_troll_reaches_the_paid_window() {
 
 #[test]
 fn calibration_only_targets_installed_cards_and_excludes_hq() {
-    ruling!(
-        [275],
-        "Calibration offers only installed targets and cannot be installed on HQ"
-    );
+    ruling!(calibration_testing);
     let mut b = board(Corp);
     let held = hand(&mut b, "hostile_takeover");
     let target = install(&mut b, "project_atlas", "new");
@@ -423,10 +387,7 @@ fn calibration_only_targets_installed_cards_and_excludes_hq() {
 
 #[test]
 fn jinja_installs_a_single_draw_batch_in_the_nominated_order_before_burial() {
-    ruling!(
-        [282, 974],
-        "A single batch yields ordered Jinja installs that Daily Business Show can no longer bury"
-    );
+    ruling!(jinja_ordered_installs);
     for show in [false, true] {
         let mut b = board(Corp);
         let grid = live(&mut b, "jinja_city_grid", "rd");
@@ -461,10 +422,7 @@ fn jinja_installs_a_single_draw_batch_in_the_nominated_order_before_burial() {
 
 #[test]
 fn hopper_draws_before_position_is_set_so_jinja_installs_outermost() {
-    ruling!(
-        [282],
-        "Hopper draws before the run position is set so Jinja installs outermost"
-    );
+    ruling!(jinja_hopper);
     let mut b = board(Runner);
     let hopper = scored(&mut b, Corp, "advanced_concept_hopper");
     let grid = live(&mut b, "jinja_city_grid", "rd");
@@ -492,10 +450,7 @@ fn hopper_draws_before_position_is_set_so_jinja_installs_outermost() {
 
 #[test]
 fn code_replicator_allows_jacking_out_on_the_outermost_ice() {
-    ruling!(
-        [291],
-        "Replicator explicitly allows jacking out even at the outermost ice"
-    );
+    ruling!(code_replicator);
     let mut b = board(Runner);
     let ice = live(&mut b, "ice_wall", "rd");
     let grid = live(&mut b, "code_replicator", "rd");
@@ -510,10 +465,7 @@ fn code_replicator_allows_jacking_out_on_the_outermost_ice() {
 
 #[test]
 fn tempus_requires_preventable_core_damage_only_below_two_clicks() {
-    ruling!(
-        [300],
-        "Tempus forces core damage below two clicks and permits prevention"
-    );
+    ruling!(tempus);
     for clicks in [0, 1, 2] {
         let mut b = board(Runner);
         hand(&mut b, "tempus");
@@ -535,10 +487,7 @@ fn tempus_requires_preventable_core_damage_only_below_two_clicks() {
 
 #[test]
 fn mwanza_batches_all_six_accesses_into_one_nasx_payout() {
-    ruling!(
-        [315],
-        "Mwanza counts four R&D accesses and both trashed roots in a single NASX payout"
-    );
+    ruling!(mwanza_city_grid);
     let mut b = board(Runner);
     let grid = live(&mut b, "mwanza_city_grid", "rd");
     let ad = live(&mut b, "product_placement", "rd");
@@ -564,7 +513,7 @@ fn mwanza_batches_all_six_accesses_into_one_nasx_payout() {
 
 #[test]
 fn giordano_ends_the_successful_run_before_breaching() {
-    ruling!([345], "Giordano ends a successful run before breach");
+    ruling!(giordano_memorial_field);
     let mut b = board(Runner);
     live(&mut b, "giordano_memorial_field", "rd");
     scored(&mut b, Runner, "hostile_takeover");
@@ -584,10 +533,7 @@ fn host_ice(b: &mut Board, center: Uid) -> Uid {
 
 #[test]
 fn daruma_preserves_host_and_counters_in_play_and_clears_them_on_return_to_hq() {
-    ruling!(
-        [350, 829],
-        "Daruma preserves hosted cards and counters in play and trashes them on returning to HQ"
-    );
+    ruling!(daruma_hosted_cards);
     for from_hand in [false, true] {
         let mut b = board(Runner);
         let daruma = live(&mut b, "daruma", if from_hand { "rd" } else { "new" });
@@ -620,7 +566,7 @@ fn daruma_preserves_host_and_counters_in_play_and_clears_them_on_return_to_hq() 
 
 #[test]
 fn daruma_preserves_one_asset_or_agenda_and_one_region_per_server() {
-    ruling!([350], "Daruma cannot add a second asset, agenda or region");
+    ruling!(daruma_conflicts);
     let mut b = board(Runner);
     let daruma = live(&mut b, "daruma", "new");
     let destination = site(&b, daruma);
@@ -642,7 +588,7 @@ fn daruma_preserves_one_asset_or_agenda_and_one_region_per_server() {
 
 #[test]
 fn cyberdex_cannot_interrupt_the_fermenter_payout() {
-    ruling!([462], "Cyberdex gets no priority inside Fermenter’s payout");
+    ruling!(cyberdex_virus_suite);
     let mut b = board(Runner);
     let suite = live(&mut b, "cyberdex_virus_suite", "new");
     let fermenter = install(&mut b, "fermenter", "");
@@ -656,10 +602,7 @@ fn cyberdex_cannot_interrupt_the_fermenter_payout() {
 
 #[test]
 fn tao_can_only_swap_a_visible_bioroid_onto_awakening_center() {
-    ruling!(
-        [481, 1272],
-        "Tāo swaps only a visible bioroid onto Awakening Center. Rezzed hosts cannot be chosen"
-    );
+    ruling!(awakening_center_visible_swap);
     let mut b = board(Corp);
     identity(&mut b, "tao_salonga_telepresence_magician");
     let center = live(&mut b, "awakening_center", "rd");
@@ -695,10 +638,7 @@ fn tao_can_only_swap_a_visible_bioroid_onto_awakening_center() {
 
 #[test]
 fn center_only_forces_its_own_rez_and_tyr_cannot_protect_hosted_ice() {
-    ruling!(
-        [1272],
-        "Oversight can rez hosted ice, but Center can only force its own rez. Tyr cannot protect hosted ice"
-    );
+    ruling!(awakening_center_oversight);
     let mut b = board(Corp);
     let center = live(&mut b, "awakening_center", "rd");
     let tyr = live(&mut b, "tyrs_hand", "rd");
@@ -730,7 +670,7 @@ fn center_only_forces_its_own_rez_and_tyr_cannot_protect_hosted_ice() {
 
 #[test]
 fn self_destruct_counts_ice_but_excludes_its_own_cost() {
-    ruling!([1110], "Self-destruct counts the ice but not its own cost");
+    ruling!(self_destruct);
     let mut b = board(Runner);
     let grid = live(&mut b, "self_destruct", "new");
     let destination = site(&b, grid);
@@ -753,10 +693,7 @@ fn self_destruct_counts_ice_but_excludes_its_own_cost() {
 
 #[test]
 fn active_player_gets_the_first_net_damage_interrupt_and_tori_cannot_repeat() {
-    ruling!(
-        [1120],
-        "First net hit respects active player interrupt priority. Later hits cannot trigger Tori"
-    );
+    ruling!(tori_hanzo);
     for side in [Runner, Corp] {
         let mut b = board(side);
         let tori = live(&mut b, "tori_hanzo", "rd");
@@ -789,7 +726,7 @@ fn active_player_gets_the_first_net_damage_interrupt_and_tori_cannot_repeat() {
 
 #[test]
 fn sansan_makes_ingatan_third_advancement_excess() {
-    ruling!([1244], "SanSan makes a third advancement on Ingatan excess");
+    ruling!(sansan_city_grid);
     let mut b = board(Corp);
     let grid = live(&mut b, "sansan_city_grid", "new");
     let destination = site(&b, grid);
@@ -805,10 +742,7 @@ fn sansan_makes_ingatan_third_advancement_excess() {
 
 #[test]
 fn caprice_checks_at_pass_even_without_ice_but_not_after_approach() {
-    ruling!(
-        [1258],
-        "Caprice checks at the pass, including after initiation with no ice"
-    );
+    ruling!(caprice_nisei);
     for window in ["initiation", "approach-ice", "approach-server"] {
         let mut b = board(Runner);
         let caprice = install(&mut b, "caprice_nisei", "rd");
@@ -845,10 +779,7 @@ fn caprice_checks_at_pass_even_without_ice_but_not_after_approach() {
 
 #[test]
 fn red_herrings_keeps_unpaid_rd_agendas_private_on_both_decline_and_inability() {
-    ruling!(
-        [1392],
-        "Declining or failing Red Herrings does not reveal the R&D agenda to the Corp"
-    );
+    ruling!(red_herrings);
     for credits in [0, 10] {
         let mut b = board(Runner);
         live(&mut b, "red_herrings", "rd");
@@ -870,10 +801,7 @@ fn red_herrings_keeps_unpaid_rd_agendas_private_on_both_decline_and_inability() 
 
 #[test]
 fn midori_swaps_after_snitch_and_amazon_rezzes_unless_the_runner_jacks_out() {
-    ruling!(
-        [1405],
-        "Midori swaps the outermost ice for free after Snitch and Amazon can rez it, unless Snitch ends the run"
-    );
+    ruling!(midori);
     for jack in [false, true] {
         let mut b = board(Runner);
         let midori = live(&mut b, "midori", "rd");

@@ -953,7 +953,20 @@ fn a_virus_discount_precedes_the_taxed_split_even_when_declined() {
         let expected = if spend { 3 } else { 5 };
         assert_eq!(resumed.funding.as_ref().unwrap().cost, expected);
         assert_eq!(resumed.funded_placement().unwrap().incoming.uid, uid);
+        resumed.begin_recording();
         resumed.apply(Action::Funding(1)).unwrap();
+        let own = resumed
+            .activity()
+            .modifiers
+            .iter()
+            .filter(|m| {
+                matches!(m,
+                    crate::ModifierChange::Price { base:2, paid, source: Some(card), amount:-2, .. }
+                        if *paid == expected && card.uid == uid
+                )
+            })
+            .count();
+        assert_eq!(own, usize::from(spend));
         assert_eq!(resumed.piece(bank).unwrap().credits, 0);
         assert_eq!(resumed.piece(ice).unwrap().virus, i16::from(!spend));
         assert_eq!(resumed.runner.credits, pool - expected + 1);
@@ -981,7 +994,7 @@ fn x_is_selected_before_funding_the_total_including_a_mandatory_tax() {
 #[test]
 fn a_discount_can_pay_for_x_but_not_for_additional_install_costs() {
     let (mut g, uid, bank) = taxed_install("angel_arena");
-    put(&mut g, "patchwork");
+    let patchwork = put(&mut g, "patchwork");
     let sacrifice = g.runner.hand[1].uid;
     g.runner.credits = 4;
     start_install(&mut g, uid);
@@ -995,7 +1008,32 @@ fn a_discount_can_pay_for_x_but_not_for_additional_install_costs() {
         fork.apply(amount(x)).unwrap();
         let mut paid = restore(&fork);
         assert_eq!(paid.funding.as_ref().unwrap().cost, fee);
+        paid.begin_recording();
         paid.apply(Action::Funding(1)).unwrap();
+        let applied = paid
+            .activity()
+            .modifiers
+            .iter()
+            .filter_map(|m| match m {
+                crate::ModifierChange::Price {
+                    base,
+                    paid,
+                    source: Some(s),
+                    amount,
+                    ..
+                } => {
+                    assert_eq!((*base, *paid), (x, fee));
+                    Some((s.print, s.uid, *amount))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let agenda = &paid.corp.scored[0];
+        let mut expected = vec![(agenda.id, agenda.uid, 3)];
+        if x != 0 {
+            expected.push((crate::id("patchwork").unwrap(), patchwork, -x.min(2)));
+        }
+        assert_eq!(applied, expected);
         assert_eq!(paid.runner.credits, 5 - fee);
         assert_eq!(paid.piece(bank).unwrap().credits, 0);
         assert_eq!(

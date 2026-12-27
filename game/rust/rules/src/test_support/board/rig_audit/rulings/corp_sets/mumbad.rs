@@ -119,10 +119,7 @@ fn lakshmi_charges_each_reveal_but_protects_each_title_once_per_turn() {
 // mumbadCorp:85
 #[test]
 fn lakshmi_protects_the_other_copy_of_the_agenda_after_the_asset_is_recalled() {
-    ruling!(
-        [153],
-        "Lakshmi protects all copies even after Product Recall removes it"
-    );
+    ruling!(lakshmi_smartfabrics);
     let mut b = table();
     let lak = live(&mut b, "lakshmi_smartfabrics", "new");
     assert_eq!(piece(&b, lak).power, 1);
@@ -268,10 +265,7 @@ fn jeeves_refunds_once_after_three_matching_clicks() {
 // mumbadCorp:187
 #[test]
 fn raman_swaps_only_the_matching_new_draw_facedown_and_aryabhata_taxes_a_successful_trace() {
-    ruling!(
-        [139],
-        "Raman swaps the newly drawn operation, and a successful trace transfers a credit"
-    );
+    ruling!(raman_operation_swap);
     let mut b = table();
     b.game.corp.clicks = 3;
     live(&mut b, "raman_rai", "new");
@@ -464,10 +458,7 @@ fn empty_or_declined_museum_keeps_the_entire_rd_order() {
 // mumbadCorp:321
 #[test]
 fn jeeves_ignores_clicks_spent_before_the_rez() {
-    ruling!(
-        [34],
-        "Jeeves cannot count clicks spent before it was rezzed"
-    );
+    ruling!(jeeves_before_rez);
     let mut b = table();
     let asset = install(&mut b, "jeeves_model_bioroids", "new");
     b.game.corp.clicks = 3;
@@ -490,10 +481,7 @@ fn jeeves_ignores_clicks_spent_before_the_rez() {
 // mumbadCorp:332
 #[test]
 fn imp_must_trash_virtual_tour_at_zero_credits() {
-    ruling!(
-        [135],
-        "Imp must trash an installed Virtual Tour even when the Runner cannot afford its printed trash cost"
-    );
+    ruling!(virtual_tour_imp);
     let mut b = table();
     let tour = install(&mut b, "mumbad_virtual_tour", "new");
     let imp = put(&mut b, "imp");

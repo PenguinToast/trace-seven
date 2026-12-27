@@ -120,10 +120,7 @@ fn preemptive_action_preserves_the_play_on_immediate_and_resumed_shuffles() {
 
 #[test]
 fn janaina_grants_the_same_public_install_across_private_hq_choices() {
-    ruling!(
-        [1034],
-        "JK can reinstall herself with a fresh object and empty counters"
-    );
+    ruling!(janaina_reinstall.disclosure);
     const SOURCE: &str = "janaina_jk_dumont_kindelan";
     fn hidden_receipts(selected: &str) -> Vec<Value> {
         let mut t = Table::position(json!({

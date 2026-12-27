@@ -157,20 +157,33 @@ export type ArchivesOffer = {
 }
 // Every unassigned account, in any order. A card source is its physical UID.
 export type FundingPlan = { source: string; amount: number }[]
-// Only one plan may accompany a move. IDs refer to physical cards.
-export type MovePlan<Row = number> = {
-  reverseGroups?: true
-  orderKeys?: string[]
-  pickKeys?: string[]
-  trashInstalled?: string[]
+// The property name identifies the entire selection. Keep compound
+// instructions (e.g. a grip payment with chosen rows) in one variant.
+type MoveSelections<Row> = {
+  reverseGroups: true
+  orderKeys: string[]
+  pickKeys: string[]
+  trashInstalled: string[]
   // A UID preselects one copy in the review. Only trashInstalled commits it.
-  reviewPrograms?: true | string
-  breakPlan?: BreakPlan<Row>
-  fundingPlan?: FundingPlan
-  discards?: string[]
-  passOnApproach?: true
-  keepTurnPass?: true
+  reviewPrograms: true | string
+  breakPlan: BreakPlan<Row>
+  fundingPlan: FundingPlan
+  discards: string[]
+  passOnApproach: true
+  keepTurnPass: true
+  runServer: string
+  iceHost: string
+  rigHost: string
+  gripBreak: { ice?: string; subs: Row[]; cards: string[] }
+  archives: { quote: string; picks: ArchivesPlan }
 }
+
+// A plain click has no field. Each other variant requires exactly its
+// own field, including when a plan comes from a variable or spread.
+type PlainMove = Partial<Record<keyof MoveSelections<never>, never>>
+export type MovePlan<Row = number> = PlainMove | {
+  [K in keyof MoveSelections<Row>]: Pick<MoveSelections<Row>, K> & Omit<PlainMove, K>
+}[keyof MoveSelections<Row>]
 
 export type CounterCost = { type: import('./engine/gameplayMessages.ts').PumpCounter; count: number }
 

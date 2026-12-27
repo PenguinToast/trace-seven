@@ -66,8 +66,6 @@ function readPlayback(data: PlaybackTape) {
   const tape = restorePlayback(data, (board, i) => {
     if (!view(board, positionBudget(playbackVersion))) throw invalidPosition(i)
   })
-  // The optional admin cursor belongs to a particular server report.
-  delete tape.reportedMove
   if (!tape.decisions.every(text)) throw Error('This replay is missing positions or decisions.')
   const stream = eventStream()
   for (const [i, v] of tape.views.entries()) {

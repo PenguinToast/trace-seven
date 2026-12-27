@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn fermenter_cashout_is_a_single_action_without_a_purge_window() {
-    ruling!([461], "Fermenter pays without opening a purge window");
+    ruling!(fermenter);
     let mut g = table();
     let p = rig(&mut g, "fermenter");
     g.piece_mut(p).unwrap().virus = 3;
@@ -15,10 +15,7 @@ fn fermenter_cashout_is_a_single_action_without_a_purge_window() {
 
 #[test]
 fn leech_weakens_an_unrezzed_copy_from_hq() {
-    ruling!(
-        [463],
-        "Leech can weaken an unrezzed ice encountered from HQ (fixture)"
-    );
+    ruling!(leech);
     let mut g = table();
     let p = rig(&mut g, "leech");
     g.piece_mut(p).unwrap().virus = 1;
@@ -42,10 +39,7 @@ fn leech_weakens_an_unrezzed_copy_from_hq() {
 
 #[test]
 fn replacing_hq_breach_preserves_docklands_until_a_real_breach() {
-    ruling!(
-        [470],
-        "Stargate-like replacement on HQ preserves the Docklands bonus for the next breach (fixture)"
-    );
+    ruling!(docklands_pass);
     let mut g = table();
     for _ in 0..2 {
         add(&mut g, "hedge_fund");
@@ -64,10 +58,7 @@ fn replacing_hq_breach_preserves_docklands_until_a_real_breach() {
 
 #[test]
 fn pantograph_install_misses_both_agenda_and_breach_registration() {
-    ruling!(
-        [485, 486],
-        "Pantograph installs too late to change the access count or trigger on this agenda (fixture)"
-    );
+    ruling!(pantograph);
     // Docklands is a real extra-HQ-access effect, so run HQ for that branch.
     for (print, site) in [("mystic_maemi", "rd"), ("docklands_pass", "hq")] {
         let mut g = table();
@@ -93,7 +84,7 @@ fn pantograph_install_misses_both_agenda_and_breach_registration() {
 
 #[test]
 fn conduit_gains_its_optional_virus_only_after_one_access() {
-    ruling!([489], "Conduit places its virus after a one-card breach");
+    ruling!(conduit_counter_timing);
     let mut g = table();
     let p = rig(&mut g, "conduit");
     activate(&mut g, p);
@@ -115,10 +106,7 @@ fn conduit_gains_its_optional_virus_only_after_one_access() {
 
 #[test]
 fn mayfly_breaks_two_consecutive_ice_and_is_trashed_once() {
-    ruling!(
-        [497],
-        "Mayfly can fully break consecutive ice before being trashed once"
-    );
+    ruling!(mayfly);
     let mut g = table();
     let p = rig(&mut g, "mayfly");
     rez(&mut g, "palisade", "hq");
@@ -142,10 +130,7 @@ fn mayfly_breaks_two_consecutive_ice_and_is_trashed_once() {
 
 #[test]
 fn replacing_the_encounter_and_all_inner_ice_never_moves_a_fresh_install_ahead() {
-    ruling!(
-        [427, 502, 503],
-        "Ansel and Drafter cannot move newly installed ice ahead by trashing inward ice and themselves"
-    );
+    ruling!(drafter);
     use crate::corp_extra::orders::Choice as Order;
     for print in ["ansel_1_0", "drafter"] {
         let mut g = table();
@@ -186,10 +171,7 @@ fn replacing_the_encounter_and_all_inner_ice_never_moves_a_fresh_install_ahead()
 
 #[test]
 fn diviner_reads_variable_credit_cost_as_zero_in_grip() {
-    ruling!(
-        [520],
-        "Diviner treats variable cost as zero in the grip (fixture)"
-    );
+    ruling!(diviner_variable_cost);
     let mut g = table();
     let ice = rez(&mut g, "diviner", "hq");
     let p = add(&mut g, "brute_force_hack");
@@ -202,10 +184,7 @@ fn diviner_reads_variable_credit_cost_as_zero_in_grip() {
 
 #[test]
 fn karuna_jack_out_during_multiaccess_stops_further_access() {
-    ruling!(
-        [522],
-        "A jack out offered by Karunā during access ends a multiaccess (fixture)"
-    );
+    ruling!(karuna);
     let mut g = table();
     let ice = rez(&mut g, "karuna", "hq");
     grip(&mut g, 3);
@@ -224,10 +203,7 @@ fn karuna_jack_out_during_multiaccess_stops_further_access() {
 
 #[test]
 fn only_mandatory_tag_prevention_blocks_funhouse_cost() {
-    ruling!(
-        [533, 534],
-        "Only mandatory tag avoidance blocks the nested cost (fixture)"
-    );
+    ruling!(funhouse_tag_prevention);
     for mandatory in [false, true] {
         let mut g = table();
         rez(&mut g, "funhouse", "hq");
@@ -259,10 +235,7 @@ fn only_mandatory_tag_prevention_blocks_funhouse_cost() {
 
 #[test]
 fn s_dobrado_bypasses_funhouse_without_taking_any_tag() {
-    ruling!(
-        [582],
-        "Bypassing Funhouse prevents its encounter ability (fixture)"
-    );
+    ruling!(funhouse_bypass);
     let mut g = table();
     rez(&mut g, "funhouse", "hq");
     cast(&mut g, "s_dobrado");
@@ -273,10 +246,7 @@ fn s_dobrado_bypasses_funhouse_without_taking_any_tag() {
 
 #[test]
 fn an_event_returned_to_grip_before_cleanup_never_triggers_aniccam() {
-    ruling!(
-        [581],
-        "An event that returns itself to the grip avoids Aniccam (fixture)"
-    );
+    ruling!(aniccam_returned_event);
     let mut g = table();
     rig(&mut g, "aniccam");
     let e = add(&mut g, "sure_gamble");

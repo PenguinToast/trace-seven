@@ -127,7 +127,8 @@ check('Source checks', at('checked', 'npm run check'), [
 ])
 check('Browser build', at('browser', 'npm run build'), [
   ...browserTrust,
-  ...programPaths(scripts.build), 'main.tsx', ...files.filter(f => /^tests\/rulings\/remaining-.*\.json$/.test(f)),
+  ...programPaths(scripts.build), 'main.tsx', 'tests/rulings/outcomes.json',
+  ...files.filter(f => /^tests\/rulings\/remaining-.*\.json$/.test(f)),
 ])
 const client = stages.get('native-client')
 check('Native release probe', client, ['deploy/check-native.mjs', 'data/decks.json'])

@@ -6,7 +6,7 @@ import { packBoard, playbackWriter, restorePlayback } from '../../engine/playbac
 import { playedMove } from '../../engine/playbackMove.ts'
 import { checkStoredBoard } from '../../engine/replayBoard.ts'
 import { runIce } from '../../decisionLabels.ts'
-import { boardMove, encounterRows } from '../../liveMove.ts'
+import { authorMove, boardMove, encounterRows } from '../../liveMove.ts'
 import { quotedPayment } from '../../ui/table/breakPayment.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import type { View } from '../../types.ts'
@@ -28,11 +28,14 @@ test('Live breaks bind the chosen row copies, including grip payments and forced
   const receipt = { ice, subs: [grant.rowId, printed.rowId] }
   const wire = boardMove(view, 'K', plan)
   assert.deepEqual(wire, { key: 'break/K', breakPlan: receipt })
+  assert.deepEqual(authorMove(view, 'K', plan), { key: 'K', plan: { breakPlan: receipt } })
   assert.deepEqual(plan.breakPlan.subs, [1, 2])
   assert.deepEqual(boardMove(view, 'G', { gripBreak: { ...plan.breakPlan, cards: ['A'] } }),
     { key: 'grip-break/G', gripBreak: { ...receipt, cards: ['A'] } })
   assert.deepEqual(boardMove(view, 'G', { gripBreak: { subs: [], cards: ['A'] } }),
     { key: 'grip-break/G', gripBreak: { subs: [], cards: ['A'] } })
+  assert.deepEqual(authorMove(view, 'G', { gripBreak: { ...plan.breakPlan, cards: ['A'] } }),
+    { key: 'G', plan: { gripBreak: { ...receipt, cards: ['A'] } } })
   const before = encounterRows(view)
   const stored = { ...packBoard(view), actions: [] }
   checkStoredBoard(stored)
@@ -45,6 +48,7 @@ test('Live breaks bind the chosen row copies, including grip payments and forced
   assert.deepEqual(wire.breakPlan, receipt)
   face.subs[1] = printed
   assert.throws(() => boardMove(view, 'K', plan), /selection/)
+  assert.throws(() => authorMove(view, 'K', plan), /selection/)
   assert.throws(() => checkStoredBoard({ ...packBoard(view), actions: [] }))
   const temporaryIce = { ...face, uid: 'temporary', subs: [grant] }
   view.run = { ...view.run!, ice: temporaryIce.uid, temporaryIce }

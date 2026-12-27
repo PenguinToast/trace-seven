@@ -3,10 +3,7 @@ use super::*;
 // Legacy:325
 #[test]
 fn data_breach_and_doppelganger_allow_either_follow_up_order() {
-    ruling!(
-        [79],
-        "Data Breach and Doppelgänger allow both orders of additional runs"
-    );
+    ruling!(data_breach);
     for first in ["rd", "hq"] {
         let mut b = runner_board();
         let console = put(&mut b, "doppelganger");
@@ -34,10 +31,7 @@ fn data_breach_and_doppelganger_allow_either_follow_up_order() {
 // Legacy:345
 #[test]
 fn beth_checks_the_pool_before_the_sales_team_pays_out() {
-    ruling!(
-        [80],
-        "Beth reads the pool at turn start before Corporate Sales Team pays out"
-    );
+    ruling!(beth_kilrain_chang);
     let mut b = runner_board();
     put(&mut b, "beth_kilrain_chang");
     let sales = scored(&mut b, "corporate_sales_team", Corp);
@@ -55,10 +49,7 @@ fn beth_checks_the_pool_before_the_sales_team_pays_out() {
 // Legacy:358
 #[test]
 fn net_mercur_credit_survives_pool_loss_and_funds_an_install() {
-    ruling!(
-        [91],
-        "Net Mercur credits survive pool losses and can still pay an install cost"
-    );
+    ruling!(net_mercur);
     let mut b = runner_board();
     let net = put(&mut b, "net_mercur");
     edit(&mut b, net).credits = 2;
@@ -80,10 +71,7 @@ fn net_mercur_credit_survives_pool_loss_and_funds_an_install() {
 // Legacy:369
 #[test]
 fn adam_skips_opening_reveals_for_find_the_truth_and_reveals_subsequent_draws() {
-    ruling!(
-        [92],
-        "Adam hides the opening hand but reveals subsequent draws with Find the Truth"
-    );
+    ruling!(find_the_truth_opening_draw);
     use crate::test_support::board::identity::deal;
     let mut b = deal("setup", "adam_compulsive_hacker", "starter");
     let skip = Action::Name(crate::id("always_be_running").unwrap());
@@ -111,10 +99,7 @@ fn adam_skips_opening_reveals_for_find_the_truth_and_reveals_subsequent_draws() 
 // Legacy:384
 #[test]
 fn en_passant_trashes_passed_ice_after_emergency_shutdown() {
-    ruling!(
-        [101],
-        "En Passant trashes ice passed rezzed then derezzed by Emergency Shutdown"
-    );
+    ruling!(en_passant);
     let mut b = runner_board();
     let breaker = put(&mut b, "corroder");
     let event = hand(&mut b, "en_passant");
@@ -131,10 +116,7 @@ fn en_passant_trashes_passed_ice_after_emergency_shutdown() {
 // Legacy:397
 #[test]
 fn paige_piper_shuffle_stops_frantic_coding_from_tracking_the_stack() {
-    ruling!(
-        [102],
-        "Paige Piper shuffles and ends Frantic Coding’s ability to track the remainder"
-    );
+    ruling!(frantic_coding);
     let mut b = runner_board();
     put(&mut b, "paige_piper");
     fresh_install(&mut b);
@@ -154,10 +136,7 @@ fn paige_piper_shuffle_stops_frantic_coding_from_tracking_the_stack() {
 // Legacy:410
 #[test]
 fn joshua_tags_an_untagged_runner_too_late_for_citadel_sanctuary() {
-    ruling!(
-        [105],
-        "Joshua B. tags an untagged Runner too late for Citadel Sanctuary"
-    );
+    ruling!(citadel_sanctuary);
     let mut b = runner_board();
     put(&mut b, "joshua_b");
     put(&mut b, "citadel_sanctuary");
@@ -171,10 +150,7 @@ fn joshua_tags_an_untagged_runner_too_late_for_citadel_sanctuary() {
 // Legacy:420
 #[test]
 fn on_the_lam_is_a_condition_so_wasteland_does_not_pay_out() {
-    ruling!(
-        [110],
-        "On the Lam is a hosted condition and its trash gives no Wasteland income"
-    );
+    ruling!(on_the_lam);
     let mut b = runner_board();
     let host = put(&mut b, "wasteland");
     let event = cast(&mut b, "on_the_lam", &[Card(host)]);
@@ -193,10 +169,7 @@ fn on_the_lam_is_a_condition_so_wasteland_does_not_pay_out() {
 // Legacy:436
 #[test]
 fn cold_read_counts_the_program_whose_credit_funded_an_ability() {
-    ruling!(
-        [111],
-        "Spending a Cloak credit counts as using that program during Cold Read"
-    );
+    ruling!(cold_read);
     let mut b = runner_board();
     let cloak = put(&mut b, "cloak");
     let breaker = put(&mut b, "corroder");
@@ -212,10 +185,7 @@ fn cold_read_counts_the_program_whose_credit_funded_an_ability() {
 // Legacy:453
 #[test]
 fn aaron_removes_a_tag_even_on_an_empty_stack_and_draws_even_untagged() {
-    ruling!(
-        [115],
-        "Aaron Marrón resolves as much as possible after spending a power counter"
-    );
+    ruling!(aaron_marron);
     for tags in [0, 1] {
         for empty in [false, true] {
             let mut b = runner_board();
@@ -236,7 +206,7 @@ fn aaron_removes_a_tag_even_on_an_empty_stack_and_draws_even_untagged() {
 // Legacy:468
 #[test]
 fn two_encores_queue_two_complete_extra_turns() {
-    ruling!([116], "Two Encores queue two extra turns");
+    ruling!(encore);
     let mut b = runner_board();
     b.game.runner.clicks = 5;
     for site in ["rd", "hq", "archives"] {

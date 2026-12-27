@@ -2,10 +2,7 @@ use super::*;
 
 #[test]
 fn palana_counts_the_first_runner_draw_separately_on_each_turn() {
-    ruling!(
-        [52],
-        "Pālanā counts the first Runner draw separately on each player’s turn"
-    );
+    ruling!(palana_foods_sustainable_growth);
     let mut b = setup(Runner);
     identity(&mut b, "palana_foods_sustainable_growth");
     let credits = b.game.corp.credits;
@@ -23,10 +20,7 @@ fn palana_counts_the_first_runner_draw_separately_on_each_turn() {
 
 #[test]
 fn one_trace_after_a_mass_trash_has_no_departed_credit_observer_but_hits_per_copy() {
-    ruling!(
-        [70, 1111],
-        "Mass trash deals damage per card but causes only one CTM trace, after Aryabhata leaves play"
-    );
+    ruling!(nbn_controlling_the_message);
     let mut b = setup(Corp);
     identity(&mut b, "nbn_controlling_the_message");
     let hostile = live(&mut b, "hostile_infrastructure", "new");
@@ -62,10 +56,7 @@ fn host_virus(b: &mut Board, name: &str, host: Uid, amount: i16) -> Uid {
 
 #[test]
 fn payment_weakens_sandburg_before_the_operation_can_restore_it() {
-    ruling!(
-        [71],
-        "Paying for Hedge Fund drops Ice Wall to zero before the income can restore Sandburg"
-    );
+    ruling!(sandburg);
     let mut b = setup(Corp);
     live(&mut b, "sandburg", "new");
     let wall = live(&mut b, "ice_wall", "rd");
@@ -81,10 +72,7 @@ fn payment_weakens_sandburg_before_the_operation_can_restore_it() {
 
 #[test]
 fn observer_and_loyalty_can_choose_corp_installs_but_best_defense_cannot() {
-    ruling!(
-        [83, 98, 109, 277],
-        "Loyalty and Observe can select Corp cards where Best Defense needs a printed Runner install cost"
-    );
+    ruling!(enforcing_loyalty);
     let mut b = setup(Corp);
     let wall = install(&mut b, "ice_wall", "rd");
     let pad = install(&mut b, "pad_campaign", "new");
@@ -121,10 +109,7 @@ fn observer_and_loyalty_can_choose_corp_installs_but_best_defense_cannot() {
 
 #[test]
 fn hatchet_job_returns_facedown_virtual_cards_but_cannot_cross_ownership() {
-    ruling!(
-        [84],
-        "Hatchet Job returns a facedown Virtual card but cannot cross ownership"
-    );
+    ruling!(hatchet_job);
     let mut b = setup(Corp);
     let wall = install(&mut b, "ice_wall", "rd");
     b.game.successful.push("hq".into());
@@ -141,10 +126,7 @@ fn hatchet_job_returns_facedown_virtual_cards_but_cannot_cross_ownership() {
 
 #[test]
 fn operations_without_explicit_target_requirements_can_be_played_for_no_effect() {
-    ruling!(
-        [85, 86, 88, 94, 197, 343],
-        "No targets are needed to play a card unless explicitly required"
-    );
+    ruling!(special_report);
     let mut b = setup(Corp);
     b.game.corp.discard.append(&mut b.game.corp.hand);
     b.game.corp.discard.append(&mut b.game.corp.deck);
@@ -181,10 +163,7 @@ fn operations_without_explicit_target_requirements_can_be_played_for_no_effect()
 
 #[test]
 fn nasx_accepts_income_even_when_the_cost_emptied_the_pool() {
-    ruling!(
-        [120],
-        "NASX accepts money from an operation whose cost emptied the pool"
-    );
+    ruling!(nasx);
     let mut b = setup(Corp);
     let bank = live(&mut b, "nasx", "new");
     b.game.corp.credits = 5;
@@ -200,10 +179,7 @@ fn nasx_accepts_income_even_when_the_cost_emptied_the_pool() {
 
 #[test]
 fn whampoa_can_pay_with_its_only_recovery_target() {
-    ruling!(
-        [247],
-        "Whampoa pays with the card it recovers even with empty Archives"
-    );
+    ruling!(whampoa_reclamation);
     let mut b = table();
     let whampoa = live(&mut b, "whampoa_reclamation", "new");
     let cost = hand(&mut b, "hedge_fund");
@@ -216,10 +192,7 @@ fn whampoa_can_pay_with_its_only_recovery_target() {
 
 #[test]
 fn ice_trashed_at_encounter_retains_its_effective_advancement_and_unbroken_rows() {
-    ruling!(
-        [87, 108],
-        "Trash during encounter retains advancement and unbroken rows even for variable ice"
-    );
+    ruling!(weyland_consortium_builder_of_nations);
     for name in ["hive", "komainu"] {
         let mut b = setup(Corp);
         identity(&mut b, "weyland_consortium_builder_of_nations");
@@ -244,10 +217,7 @@ fn ice_trashed_at_encounter_retains_its_effective_advancement_and_unbroken_rows(
 
 #[test]
 fn chisel_destruction_leaves_architects_unused_for_the_next_real_pass() {
-    ruling!(
-        [106],
-        "Chisel destroys a bioroid without consuming Architects of Tomorrow"
-    );
+    ruling!(architects_chisel);
     let mut b = setup(Runner);
     identity(&mut b, "haas_bioroid_architects_of_tomorrow");
     let eli = live(&mut b, "eli_1_0", "rd");
@@ -276,10 +246,7 @@ fn chisel_destruction_leaves_architects_unused_for_the_next_real_pass() {
 
 #[test]
 fn the_active_players_priority_orders_damage_reactions_once_per_batch() {
-    ruling!(
-        [97],
-        "Active player resolves Potential Unleashed or I’ve Had Worse first, once per damage batch"
-    );
+    ruling!(jinteki_potential_unleashed);
     for active in [Corp, Runner] {
         let mut b = setup(active);
         let source = identity(&mut b, "jinteki_potential_unleashed");
@@ -302,10 +269,7 @@ fn the_active_players_priority_orders_damage_reactions_once_per_batch() {
 
 #[test]
 fn unpaid_and_declined_event_runs_preserve_the_first_run_charge() {
-    ruling!(
-        [99, 1381],
-        "Declining an event run’s extra cost keeps the first-run tax live"
-    );
+    ruling!(service_outage);
     let mut b = setup(Corp);
     play(&mut b, "service_outage");
     finish(&mut b);
@@ -329,10 +293,7 @@ fn unpaid_and_declined_event_runs_preserve_the_first_run_charge() {
 
 #[test]
 fn door_to_door_distinguishes_failed_trace_first_tag_and_subsequent_damage() {
-    ruling!(
-        [100],
-        "Door to Door gives a tag only on success against an untagged Runner"
-    );
+    ruling!(door_to_door);
     let mut b = setup(Corp);
     let current = play(&mut b, "door_to_door");
     finish(&mut b);
@@ -352,10 +313,7 @@ fn door_to_door_distinguishes_failed_trace_first_tag_and_subsequent_damage() {
 
 #[test]
 fn mti_can_replace_ice_and_trigger_lynn_at_both_approaches() {
-    ruling!(
-        [327],
-        "Mti may trash existing ice and trigger K. P. Lynn twice"
-    );
+    ruling!(mti_mwekundu_life_improved);
     let mut b = setup(Runner);
     let mti = identity(&mut b, "mti_mwekundu_life_improved");
     let wall = install(&mut b, "ice_wall", "rd");
@@ -406,10 +364,7 @@ fn mti_can_replace_ice_and_trigger_lynn_at_both_approaches() {
 
 #[test]
 fn resolving_aryabhata_before_virgo_can_leave_city_hall_unaffordable() {
-    ruling!(
-        [178],
-        "The Corp orders Virgo and Aryabhata, so City Hall may have too few credits"
-    );
+    ruling!(aryabhata_tech);
     for drain in [true, false] {
         let mut b = setup(Runner);
         let tech = live(&mut b, "aryabhata_tech", "new");
@@ -439,10 +394,7 @@ fn resolving_aryabhata_before_virgo_can_leave_city_hall_unaffordable() {
 
 #[test]
 fn fumiko_opens_prevention_while_caprices_run_is_still_live() {
-    ruling!(
-        [107],
-        "Fumiko opens the damage prevention window before Caprice ends the run"
-    );
+    ruling!(fumiko_yamamori);
     let mut b = setup(Runner);
     live(&mut b, "fumiko_yamamori", "new");
     live(&mut b, "caprice_nisei", "rd");
@@ -461,10 +413,7 @@ fn fumiko_opens_prevention_while_caprices_run_is_still_live() {
 
 #[test]
 fn hellion_checks_actual_access_trash_and_can_force_corp_self_trash() {
-    ruling!(
-        [95],
-        "Slums and later trash do not enable Hellion, whose trace can force Corp self-trash"
-    );
+    ruling!(hellion_beta_test);
     let mut b = setup(Runner);
     let slums = install(&mut b, "salsette_slums", "");
     let first = top(&mut b, "pad_campaign");
@@ -501,10 +450,7 @@ fn hellion_checks_actual_access_trash_and_can_force_corp_self_trash() {
 
 #[test]
 fn tennin_and_pad_factory_advance_runner_installs_but_never_an_identity_or_hand_card() {
-    ruling!(
-        [137, 1119],
-        "Tennin and PAD Factory place counters even on Runner cards, never on an identity"
-    );
+    ruling!(pad_factory);
     let mut b = table();
     let who = identity(&mut b, "tennin_institute_the_secrets_within");
     let pad = live(&mut b, "pad_factory", "new");
@@ -524,10 +470,7 @@ fn tennin_and_pad_factory_advance_runner_installs_but_never_an_identity_or_hand_
 
 #[test]
 fn product_recall_uses_the_modified_genomics_trash_price() {
-    ruling!(
-        [138],
-        "Product Recall receives the modified Industrial Genomics trash price"
-    );
+    ruling!(product_recall);
     let mut b = setup(Corp);
     identity(&mut b, "industrial_genomics_growing_solutions");
     let pad = live(&mut b, "pad_campaign", "new");
@@ -541,10 +484,7 @@ fn product_recall_uses_the_modified_genomics_trash_price() {
 
 #[test]
 fn installing_first_prevents_raman_rai_swapping_the_newly_drawn_agenda() {
-    ruling!(
-        [139],
-        "Political Dealings sees a swapped agenda, while installing first prevents a swap"
-    );
+    ruling!(raman_political_dealings);
     for swap in [true, false] {
         let mut b = setup(Corp);
         let deal = live(&mut b, "political_dealings", "new");
@@ -571,10 +511,7 @@ fn installing_first_prevents_raman_rai_swapping_the_newly_drawn_agenda() {
 
 #[test]
 fn public_agendas_cannot_host_transparency_and_ignore_placement_and_transfer() {
-    ruling!(
-        [149, 157, 260],
-        "Public agendas do not trigger on placement or transfer and cannot host Transparency"
-    );
+    ruling!(dedication_ceremony);
     let mut b = table();
     let co = live(&mut b, "mumbad_construction_co", "new");
     let arc = live(&mut b, "haas_arcology_ai", "new");
@@ -601,10 +538,7 @@ fn public_agendas_cannot_host_transparency_and_ignore_placement_and_transfer() {
 
 #[test]
 fn fast_track_adds_without_drawing_and_new_installs_are_excluded_from_daily_business_show() {
-    ruling!(
-        [169, 1097],
-        "Fast Track adds without drawing, and installed draws cannot be put back by Daily Business Show"
-    );
+    ruling!(political_dealings);
     for both in [false, true] {
         let mut b = setup(Corp);
         let deals = live(&mut b, "political_dealings", "new");

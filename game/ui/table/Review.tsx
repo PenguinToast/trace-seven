@@ -67,7 +67,7 @@ function usePlayback(b: Brief, initial: Selection) {
 
 export function useFileReview(b: Brief, file: ReplayFile, closeReview: () => void, route: Route) {
   const move = route.page === 'shared' ? route.move :
-    route.page === 'admin' ? route.adminTable?.move ?? file.tape.reportedMove : undefined
+    route.page === 'admin' ? route.adminTable?.move ?? file.reportedMove : undefined
   const index = Math.min(file.bookmark ?? move ?? 0, file.tape.views.length - 1)
   const { player } = usePlayback(b, { ...file, index, segment: 0, forward: false })
   return { ...player, loading: false, active: true, closeReview, replay: undefined, source: route.page }
@@ -83,7 +83,7 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
   const counts = useResultRead(() => rpc<MatchTotals>('matchTotals', { match: b.id, branch: b.branch }))
   const [puzzleStats, showPuzzleStats] = useState(false)
   const file = recording.value
-  const recorded = useMemo(() => file && matchStats(file.tape), [file])
+  const recorded = useMemo(() => file && matchStats(file.tape, file.opponentClicks), [file])
   const totals = b.totals ?? counts.value ?? recorded
   const expandable = !!(b.chapter || b.lesson || b.runId === 'lessons' || (b.heist && b.heist.job !== 'hq'))
   const [tab, selectTab] = useState<'Totals' | 'Economy' | undefined>(expandable ? undefined : 'Totals')
@@ -145,10 +145,10 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
       // If the player opens playback first, get both seats' click counts
       // along with the timeline so returning to Totals needs no second scan.
       const needsClicks = own && b.totalsPending && !totals
-      const { tape, gzip, bookmark } = cached && cached.tape.branch === b.branch && cached.tape.perspective === perspective
+      const { tape, gzip, bookmark, opponentClicks } = cached && cached.tape.branch === b.branch && cached.tape.perspective === perspective
         ? cached : await fetchReplay(b, perspective, { legacyMove: entry?.legacy ? entry.move : undefined, stats: needsClicks || undefined })
       if (serial !== request.current) return
-      if (!cached && own && (b.totals || b.totalsPending)) recording.set({ value: { tape, gzip } })
+      if (!cached && own && (b.totals || b.totalsPending)) recording.set({ value: { tape, gzip, opponentClicks } })
       markReviewed()
       if (perspective !== 'omni') player.flip(perspective)
       select(current => {
@@ -262,7 +262,7 @@ export function ReviewControls({ b, online, review, log, references }: {
     </div>
   </div>
   const { tape } = playback
-  const reported = review.source === 'admin' ? tape.reportedMove : undefined
+  const reported = review.source === 'admin' ? playback.reportedMove : undefined
   const viewTitle = review.source === 'admin' ? 'Admin view' : review.source === 'shared' ? 'Shared perspective' : 'Perspective saved in this file'
   const move = moves[index]
   const caption = replayParts(move, language)

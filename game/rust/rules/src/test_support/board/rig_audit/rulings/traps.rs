@@ -35,7 +35,7 @@ fn manual_funding_reserves_each_share_until_the_last_choice() {
 // Engine:467
 #[test]
 fn both_clicks_load_the_same_smartware() {
-    ruling!([498], "repeated Smartware actions build up credits");
+    ruling!(smartware_distributor);
     let mut b = fixture(Runner);
     let source = put(&mut b, "smartware_distributor");
     b.game.runner.clicks = 2;
@@ -48,10 +48,7 @@ fn both_clicks_load_the_same_smartware() {
 // Engine:474
 #[test]
 fn unrezzed_traps_and_pharos_advance_and_each_access_is_one_damage_batch() {
-    ruling!(
-        [516, 517, 518, 544, 546],
-        "unrezzed traps and Pharos advance, Urtica resolves a single damage batch"
-    );
+    ruling!(urtica_cipher);
     let mut b = super::super::super::roots::table();
     let trap = install(&mut b, "urtica_cipher", "new");
     let house = install(&mut b, "clearinghouse", "new");
@@ -88,10 +85,7 @@ fn unrezzed_traps_and_pharos_advance_and_each_access_is_one_damage_batch() {
 // Engine:493
 #[test]
 fn diviner_uses_the_cost_of_the_lost_grip_card_even_with_odd_hq_size() {
-    ruling!(
-        [519, 521],
-        "Diviner compares the cost of the card lost, not HQ"
-    );
+    ruling!(diviner_trashed_cost);
     let mut g = ice_rows::table();
     let ice = ice_rows::rez(&mut g, "diviner", "hq");
     let hq = ice_rows::add(&mut g, "hedge_fund");
@@ -118,10 +112,7 @@ fn diviner_uses_the_cost_of_the_lost_grip_card_even_with_odd_hq_size() {
 // Engine:510
 #[test]
 fn spin_doctor_shuffles_every_rd_handle_even_without_a_target() {
-    ruling!(
-        [530, 531],
-        "Spin Doctor can shuffle an empty Archives, changing every R&D handle"
-    );
+    ruling!(spin_doctor_empty_archives);
     let mut b = fixture(Corp);
     deck(&mut b, "hedge_fund", 8);
     let p = live(&mut b, "spin_doctor", "new");
@@ -153,10 +144,7 @@ fn spin_doctor_shuffles_every_rd_handle_even_without_a_target() {
 // Engine:519
 #[test]
 fn amaze_only_persists_if_trashed_in_access_while_active() {
-    ruling!(
-        [538, 539],
-        "only an active AMAZE trashed during access persists"
-    );
+    ruling!(amaze_amusements);
     for mode in ["unrezzed", "other", "access"] {
         let mut b = fixture(Runner);
         let p = if mode == "unrezzed" {
@@ -185,10 +173,7 @@ fn amaze_only_persists_if_trashed_in_access_while_active() {
 // Engine:533
 #[test]
 fn ping_rezzed_during_movement_still_tags_the_attacker() {
-    ruling!(
-        [536],
-        "Ping gives a tag if rezzed during a run even away from approach"
-    );
+    ruling!(ping_during_run);
     let mut b = fixture(Runner);
     let ping = install(&mut b, "ping", "rd");
     complete(&mut b, &[]);
@@ -202,10 +187,7 @@ fn ping_rezzed_during_movement_still_tags_the_attacker() {
 // Engine:552
 #[test]
 fn a_resolving_hansei_review_cannot_discard_itself() {
-    ruling!(
-        [524],
-        "resolving operations are unavailable when choosing from HQ"
-    );
+    ruling!(hansei_review);
     let mut b = fixture(Corp);
     let target = hand(&mut b, "hedge_fund");
     hand(&mut b, "tithe");
@@ -221,10 +203,7 @@ fn a_resolving_hansei_review_cannot_discard_itself() {
 // Engine:561
 #[test]
 fn wildcat_strike_allows_the_corp_to_choose_draw_on_an_empty_stack() {
-    ruling!(
-        [453],
-        "Wildcat Strike offers draw even when the stack is empty"
-    );
+    ruling!(wildcat_strike);
     let mut b = fixture(Runner);
     let effect = launch(&mut b, "wildcat_strike");
     assert_eq!(b.game.side, Corp);

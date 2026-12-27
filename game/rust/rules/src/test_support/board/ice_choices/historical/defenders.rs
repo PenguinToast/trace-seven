@@ -239,10 +239,7 @@ fn howler_resumes_after_the_install_choice_and_derezzes_eli_on_run_end() {
 // historicalIce:370
 #[test]
 fn gemini_deals_the_bonus_even_for_a_tied_trace() {
-    ruling!(
-        [11, 1112],
-        "Gemini deals its bonus damage even when the Runner matches the trace"
-    );
+    ruling!(gemini);
     let (mut g, ice) = setup("gemini", 5);
     row(&mut g, ice, 0, |g, a| bids(g, a, 3, 5));
     assert_eq!(g.runner.hand.len(), 4);

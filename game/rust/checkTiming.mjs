@@ -9,7 +9,8 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { decks } from '../catalog.ts'
 import { validMessageData } from '../engine/messages.ts'
-import { boardMoveKey, rival, sides } from '../protocol.ts'
+import { boardMove } from '../liveMove.ts'
+import { rival, sides } from '../protocol.ts'
 import { localServer, peerSeat, session } from '../tests/server/testServer.ts'
 import { openings, prepareOpenings } from './seeded.mjs'
 
@@ -102,7 +103,7 @@ test('native timing controls stay private across restarts and rewinds', { timeou
     async function move(side, pick, plan = {}, action = String(pick)) {
       const key = typeof pick === 'string' ? pick : pick(boards[side].view)?.key
       assert.ok(key, label(action))
-      const fields = { ...stamp(boards[side]), key: boardMoveKey(key, plan), ...plan }
+      const fields = { ...stamp(boards[side]), ...boardMove(boards[side].view, key, plan) }
       const other = rival(side), active = boards[other]
       const revision = await peers[side].send('move', fields)
       await check(side + ' ' + action)

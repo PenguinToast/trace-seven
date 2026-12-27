@@ -4,6 +4,7 @@ use super::{Action, Batch, Game, Piece, Result, Uid, breakers, definition};
 use crate::{
     InstallationId,
     effects::Task,
+    installation::{BreakerVersion, CardVersion},
     pay,
     runner::{self, Choice, Pending},
 };
@@ -18,9 +19,8 @@ use trace7_cards::{
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Payment<Cards = Vec<Uid>> {
     pub source: Uid,
-    installation: u64,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    incarnation: u32,
+    #[serde(flatten, with = "BreakerVersion")]
+    version: CardVersion,
     pub terms: Interface,
     pub picked: Cards,
     pump: bool,
@@ -45,8 +45,7 @@ impl<Cards> Payment<Cards> {
         (
             Payment {
                 source: self.source,
-                installation: self.installation,
-                incarnation: self.incarnation,
+                version: self.version,
                 terms: self.terms,
                 picked,
                 pump: self.pump,
@@ -144,8 +143,7 @@ pub(super) fn activate_with(g: &mut Game, source: Uid, pump: bool, terms: Interf
     let p = g.piece(source).ok_or("Missing interface source")?;
     let mut payment = Box::new(Payment {
         source,
-        installation: p.handle,
-        incarnation: p.incarnation,
+        version: p.version(),
         terms,
         pump,
         picked: Vec::new(),
@@ -255,7 +253,7 @@ impl Payment {
                 Some(window) => window,
                 None => breakers::PaidWindow::capture(g)?,
             };
-            let owner = breakers::BoostOwner::new(self.installation, self.incarnation, window);
+            let owner = breakers::BoostOwner::new(self.version, window);
             g.paid_boost(
                 self.source,
                 i16::from(self.terms.amount),
@@ -293,13 +291,9 @@ impl Purchase {
     }
 
     pub(crate) fn valid(&self, g: &Game) -> bool {
-        let breaker = InstallationId {
-            uid: self.source,
-            incarnation: self.incarnation,
-        };
-        breaker
-            .in_rig(g)
-            .is_some_and(|p| p.faceup && p.handle == self.installation)
+        self.version
+            .in_rig(g, self.source)
+            .is_some_and(|p| p.faceup)
             && self.window.is_some()
             && match (&self.picked, self.terms.cost) {
                 (Sacrifice::Installed(id), InterfaceCost::TrashInstalled) => id.in_rig(g).is_some(),

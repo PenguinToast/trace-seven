@@ -123,10 +123,7 @@ fn power_spend_and_derez_result_share_the_original_action_across_reconnect() {
 
 #[test]
 fn echo_counts_its_own_rez_and_survives_the_extra_cost_on_bloops_public_receipt() {
-    ruling!(
-        [676, 787, 788],
-        "Echo gains a counter on its own rez and keeps it when paying for Bloop"
-    );
+    ruling!(echo);
     let mut t = position(
         json!([{"id":"rd","ice":[{"id":"echo","rezzed":false}]},{"id":"hq","ice":[{"id":"bloop","rezzed":false}]}]),
         json!([]),
@@ -164,10 +161,7 @@ fn echo_counts_its_own_rez_and_survives_the_extra_cost_on_bloops_public_receipt(
 
 #[test]
 fn chromatophores_changes_even_unrezzed_ice_and_cats_cradle_owns_the_surcharge() {
-    ruling!(
-        [1156],
-        "Chromatophores grants code gate to unrezzed Palisade, raising its rez cost with Cat’s Cradle"
-    );
+    ruling!(chromatophores);
     let mut t = position(
         json!([{"id":"hq","ice":[{"id":"palisade","rezzed":false,"hosted":["chromatophores"]}]}]),
         json!(["cats_cradle"]),

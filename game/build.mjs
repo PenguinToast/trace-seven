@@ -1,6 +1,6 @@
 import historical from './data/historicalRulings.json' with { type: 'json' }
 import updates from './data/rulingUpdates.json' with { type: 'json' }
-import { rulingChecks } from './rulingChecks.mjs'
+import { rulingChecks, rulingInventory } from './rulingChecks.mjs'
 import { translated } from './ui/i18n/messages.ts'
 import { bundleBrowser, styleUrls } from './ui/bundle.ts'
 import { createHash } from 'node:crypto'
@@ -31,7 +31,8 @@ const refresh = process.argv.includes('--browser')
 if (refresh && (process.env.GAME_COMMIT_SHA || process.env.GAME_RELEASE_NUMBER || process.env.TRACE7_STAGED_MEDIA))
   throw Error('Release builds must use npm run build.')
 const cached = refresh ? JSON.parse(await readFile('public/manifest.json', 'utf8')) : undefined
-if (refresh && (!cached?.browser || !cached.version || !cached.cases || cached.missing?.length !== 0))
+if (refresh && (!cached?.browser || !cached.version || !cached.cases || cached.missing?.length !== 0 ||
+    cached.rulingInventory !== rulingInventory))
   throw Error('A browser refresh needs a successful npm run build first.')
 const staged = refresh ? 'media-manifest.json' : process.env.TRACE7_STAGED_MEDIA
 const media = staged
@@ -137,6 +138,7 @@ const manifest = {
   formats,
   decks: Object.keys(library),
   rulings: rulings.length,
+  rulingInventory,
   excludedRulings: excluded,
   cases,
   exceptions,

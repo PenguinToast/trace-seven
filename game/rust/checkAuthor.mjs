@@ -7,8 +7,9 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { localServer, testDB } from '../tests/server/testServer.ts'
 import { soloSession } from './soloSession.mjs'
-import { boardMove } from '../liveMove.ts'
+import { authorMove, boardMove } from '../liveMove.ts'
 import { puzzleChoice } from '../puzzles/choices.ts'
+import { sample } from '../puzzles/starters.ts'
 
 const game = fileURLToPath(new URL('../', import.meta.url))
 const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' +
@@ -29,6 +30,35 @@ function position() {
     rig: [], moves: [], hints: ['', ''], insight: '',
   }
 }
+
+test('authoring binds a partial break to the offered row and reopens its portable position', async t => {
+  const db = await testDB(t)
+  const { peer } = await localServer(t, { PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
+  const author = await peer('author')
+  const puzzle = { ...sample('runner', key => key), id: 'draft-fixture', rig: ['cleaver', 'unity', 'cleaver'] }
+  const record = action => author.send('puzzleAuthorPlay', { mode: 'record', puzzle, action })
+  const start = await record()
+  const run = start.view.actions.find(a => a.kind === 'run' && a.server === 'remote1')
+  const encounter = await record(authorMove(start.view, run.key))
+  puzzle.moves = encounter.moves
+  const ice = v => v.servers.find(s => s.id === 'remote1').ice[0]
+  const view = encounter.view
+  const ability = view.actions.findLast(a => a.breakQuote)
+  const plan = { breakPlan: { ice: ice(view).uid, subs: [1] } }
+  const stale = await record({ key: ability.key, plan })
+  assert.ok(stale.error)
+  assert.equal(stale.validCount, 1)
+  const result = await record(authorMove(view, ability.key, plan))
+  assert.equal(result.validCount, 2, JSON.stringify(result.error))
+  const move = result.moves[1]
+  assert.deepEqual(move.breaker, { id: 'cleaver', uid: 'rig.3' })
+  assert.deepEqual(move.subroutines, [1])
+  assert.deepEqual(ice(result.view).subs.map(r => r.broken), [false, true])
+  assert.equal(result.view.runner.credits, view.runner.credits - 1)
+  puzzle.moves = result.moves
+  const reopened = await record()
+  assert.deepEqual(reopened.view, result.view)
+})
 
 test('only a server-verified line can produce a public or link-only edition', async t => {
   const db = await testDB(t)

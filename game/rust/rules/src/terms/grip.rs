@@ -2,7 +2,8 @@
 //! same ice can be chained to a second activation or a virus-funded break.
 use super::encounter::BreakTerms;
 use crate::{
-    Action, Game, InstallationId, Piece, PrintId, Uid,
+    Action, Game, Piece, PrintId, Uid,
+    installation::CardVersion,
     run::{self, Choice, EncounterOwner, Window},
     runner,
 };
@@ -11,8 +12,7 @@ use trace7_cards::ice::{BreakLimit, BreakPayment};
 
 #[derive(Debug, Serialize)]
 pub struct GripPump {
-    #[serde(serialize_with = "offer_source")]
-    source: InstallationId,
+    source: Uid,
     pub amount: i16,
     pub combo: Option<Combo>,
     // Private identity of the offered activation, including when the same
@@ -20,15 +20,9 @@ pub struct GripPump {
     #[serde(skip)]
     owner: Option<EncounterOwner>,
     #[serde(skip)]
-    handle: u64,
+    version: CardVersion,
     #[serde(skip)]
     ability: PrintId,
-}
-
-// The quote lasts only for this request. Keep the signed offer's physical
-// UID stable while checking the exact installation at each ordinary step.
-fn offer_source<S: serde::Serializer>(id: &InstallationId, s: S) -> Result<S::Ok, S::Error> {
-    id.uid.serialize(s)
 }
 
 #[derive(Debug, Serialize)]
@@ -89,11 +83,11 @@ impl GripPump {
 
     pub(super) fn new(g: &Game, p: &Piece, amount: i16) -> Box<Self> {
         Box::new(Self {
-            source: p.installation_id(),
+            source: p.uid,
             amount,
             combo: Combo::new(g, p, amount),
             owner: Self::owner(g),
-            handle: p.handle,
+            version: p.version(),
             ability: g.ability_print(p),
         })
     }
@@ -101,11 +95,8 @@ impl GripPump {
     /// A private payment prompt can hide the encounter window. Bind to
     /// the installation and encounter independently of the current prompt.
     fn recipient<'a>(&self, g: &'a Game) -> Option<&'a Piece> {
-        self.source.in_rig(g).filter(|p| {
-            p.faceup
-                && p.handle == self.handle
-                && g.ability_print(p) == self.ability
-                && Self::owner(g) == self.owner
+        self.version.in_rig(g, self.source).filter(|p| {
+            p.faceup && g.ability_print(p) == self.ability && Self::owner(g) == self.owner
         })
     }
 
@@ -181,7 +172,7 @@ impl GripPump {
         let Action::Runner(runner::Choice::Pick(selected)) = *action else {
             return false;
         };
-        *uid == self.source.uid
+        *uid == self.source
             && self.current(g)
             && g.runner
                 .hand

@@ -1,12 +1,11 @@
 // A plan can be checked against a seat's offer before any rules execute.
 // These checks also work on the signed menus in authored puzzles.
-import type { BoardPlan } from '../protocol.ts'
-import type { Action, View } from '../types.ts'
+import type { Action, MovePlan, View } from '../types.ts'
 import { InvalidInstall, InvalidPick } from './errors.ts'
 
 // Check the offer before playing the first move. A puzzle can reach
 // the same decision with different targets or a different strength cost.
-export function targetProblem(play: Action | undefined, { runServer, iceHost, rigHost }: BoardPlan) {
+export function targetProblem(play: Action | undefined, { runServer, iceHost, rigHost }: MovePlan) {
   if (!play?.card) return 'Choose a card to play.'
   if (runServer) return play.runTargets?.includes(runServer) ? undefined : 'That card cannot run this server.'
   if (rigHost) return play.rigHosts?.some(h => h.uid === rigHost) ? undefined : 'That card cannot be hosted here.'

@@ -5,10 +5,7 @@ use crate::Occurrence;
 
 #[test]
 fn losing_a_netchip_invalidates_a_large_program_while_blanking_restores_memory_cost() {
-    ruling!(
-        [126],
-        "Losing a NetChip invalidates a large program. Blanking the host restores memory usage instead"
-    );
+    ruling!(netchip);
     let mut g = table();
     let chips = [(); 4].map(|_| rig(&mut g, "netchip"));
     let p = add(&mut g, "endless_hunger");
@@ -26,10 +23,7 @@ fn losing_a_netchip_invalidates_a_large_program_while_blanking_restores_memory_c
 
 #[test]
 fn preventing_viktor_core_damage_prevents_sentinel_from_hitting_the_grip() {
-    ruling!(
-        [128],
-        "Prevented Viktor core damage cannot trigger Sentinel Defense Program"
-    );
+    ruling!(ramujan_reliant_550_bmi);
     let mut g = table();
     let ice = rez(&mut g, "viktor_1_0", "rd");
     let hw = rig(&mut g, "ramujan_reliant_550_bmi");
@@ -49,7 +43,7 @@ fn preventing_viktor_core_damage_prevents_sentinel_from_hitting_the_grip() {
 
 #[test]
 fn maya_cannot_move_cards_already_trashed_or_stolen_from_rd() {
-    ruling!([144], "Maya cannot follow a stolen or trashed R&D card");
+    ruling!(maya);
     let mut g = table();
     rig(&mut g, "maya");
     let asset = top(&mut g, "pad_campaign");
@@ -70,10 +64,7 @@ fn maya_cannot_move_cards_already_trashed_or_stolen_from_rd() {
 
 #[test]
 fn emp_allows_one_more_rez_and_failed_howler_rez_leaves_both_installed() {
-    ruling!(
-        [150],
-        "EMP allows one further rez. Failed Howler rez leaves both ice installed"
-    );
+    ruling!(emp_device);
     let mut g = table();
     let earlier = put(&mut g, "ice_wall", "hq");
     let howler = put(&mut g, "howler", "rd");
@@ -109,10 +100,7 @@ fn emp_allows_one_more_rez_and_failed_howler_rez_leaves_both_installed() {
 
 #[test]
 fn sports_hopper_can_pay_its_trash_cost_with_an_empty_stack() {
-    ruling!(
-        [175],
-        "Sports Hopper can still pay its trash cost with an empty stack"
-    );
+    ruling!(sports_hopper);
     let mut g = table();
     let p = rig(&mut g, "sports_hopper");
     rig(&mut g, "tech_trader");
@@ -125,10 +113,7 @@ fn sports_hopper_can_pay_its_trash_cost_with_an_empty_stack() {
 
 #[test]
 fn dinosaurus_hosts_at_full_memory_and_loses_a_breaker_that_becomes_ai() {
-    ruling!(
-        [225, 1279],
-        "Dinosaurus hosts at full memory and loses an icebreaker that becomes AI"
-    );
+    ruling!(adjusted_matrix_dinosaurus);
     let mut g = table();
     let host = rig(&mut g, "dinosaurus");
     for _ in 0..2 {
@@ -153,10 +138,7 @@ fn dinosaurus_hosts_at_full_memory_and_loses_a_breaker_that_becomes_ai() {
 
 #[test]
 fn dedicated_processor_survives_ai_and_grants_its_pump_to_baba_yaga() {
-    ruling!(
-        [225, 226],
-        "Dedicated Processor survives later AI and passes its pump to Baba Yaga"
-    );
+    ruling!(processor_baba_pump);
     let mut g = table();
     let p = rig(&mut g, "corroder");
     let processor = rig(&mut g, "dedicated_processor");
@@ -182,10 +164,7 @@ fn dedicated_processor_survives_ai_and_grants_its_pump_to_baba_yaga() {
 
 #[test]
 fn maui_recomputes_capacity_but_preserves_its_stored_credits_when_hq_changes() {
-    ruling!(
-        [236],
-        "Adding and trashing HQ ice changes Māui capacity without changing its balance"
-    );
+    ruling!(maui);
     let mut g = table();
     let ice = put(&mut g, "ice_wall", "hq");
     let hw = rig(&mut g, "maui");
@@ -210,7 +189,7 @@ fn maui_recomputes_capacity_but_preserves_its_stored_credits_when_hq_changes() {
 
 #[test]
 fn three_respirocytes_all_observe_the_same_empty_grip() {
-    ruling!([263], "All three copies of Respirocytes see an empty grip");
+    ruling!(respirocytes);
     let mut g = table();
     grip(&mut g, 5);
     let copies = [(); 3].map(|_| rig(&mut g, "respirocytes"));
@@ -222,7 +201,7 @@ fn three_respirocytes_all_observe_the_same_empty_grip() {
 
 #[test]
 fn acacia_retains_its_purge_payout_when_protected_by_llds() {
-    ruling!([278], "Protecting Acacia retains the purge payout");
+    ruling!(acacia);
     let mut g = table();
     let acacia = rig(&mut g, "acacia");
     rig(&mut g, "llds_energy_regulator");
@@ -238,10 +217,7 @@ fn acacia_retains_its_purge_payout_when_protected_by_llds() {
 
 #[test]
 fn maw_observes_film_critic_and_archives_root_but_only_reveals_visible_hq_trash() {
-    ruling!(
-        [285],
-        "Maw includes Film Critic and the root of Archives. Visible HQ trash is faceup"
-    );
+    ruling!(maw_access_trash);
     for mode in ["host", "root", "hq"] {
         let mut g = table();
         rig(&mut g, "maw");
@@ -271,7 +247,7 @@ fn maw_observes_film_critic_and_archives_root_but_only_reveals_visible_hq_trash(
 
 #[test]
 fn zer0_cost_cannot_be_reduced_by_optional_damage_prevention() {
-    ruling!([322], "Optional prevention cannot reduce Zer0’s cost");
+    ruling!(zer0_optional_prevention);
     let mut g = table();
     let p = rig(&mut g, "zer0");
     let ramujan = rig(&mut g, "ramujan_reliant_550_bmi");
@@ -291,10 +267,7 @@ fn full_break(g: &mut Game, ice: Uid, breaker: Uid) {
 
 #[test]
 fn hippo_trashes_the_outermost_ice_before_it_can_redirect_or_swap() {
-    ruling!(
-        [323, 956],
-        "Hippo trashes the outer ice before its redirect or swap"
-    );
+    ruling!(hippo_before_redirect);
     for card in ["miraju", "tatu_bola"] {
         let mut g = table();
         let ice = rez(&mut g, card, "rd");
@@ -314,10 +287,7 @@ fn hippo_trashes_the_outermost_ice_before_it_can_redirect_or_swap() {
 
 #[test]
 fn hippo_only_offers_the_first_outermost_break_on_the_attacked_server() {
-    ruling!(
-        [1094, 1095],
-        "Hippo requires outermost ice on the attacked server and shares its first trigger across runs"
-    );
+    ruling!(hippo_outermost);
     let mut g = table();
     let hippo = rig(&mut g, "hippo");
     let breaker = rig(&mut g, "corroder");
@@ -346,10 +316,7 @@ fn hippo_only_offers_the_first_outermost_break_on_the_attacked_server() {
 
 #[test]
 fn flame_out_can_pay_for_smc_but_not_the_install() {
-    ruling!(
-        [325],
-        "Flame-out pays to use Self-modifying Code but cannot fund the new installation"
-    );
+    ruling!(flame_out);
     let mut g = table();
     let hw = rig(&mut g, "flame_out");
     let smc = add(&mut g, "self_modifying_code");
@@ -366,10 +333,7 @@ fn flame_out_can_pay_for_smc_but_not_the_install() {
 
 #[test]
 fn femme_fatale_bypass_spends_cyberfeeders_recurring_credit() {
-    ruling!(
-        [580],
-        "Femme bypass is a use of an icebreaker funded by Cyberfeeder"
-    );
+    ruling!(cyberfeeder);
     let mut g = table();
     let ice = rez(&mut g, "ice_wall", "rd");
     let bank = rig(&mut g, "cyberfeeder");
@@ -470,10 +434,7 @@ fn patchwork_reserves_only_the_selected_copy_in_the_grip_until_payment() {
 
 #[test]
 fn strike_fund_can_pay_the_remaining_price_of_a_patchwork_play_or_install() {
-    ruling!(
-        [856],
-        "Strike Fund can fund a play or installation discounted by Patchwork"
-    );
+    ruling!(patchwork_strike_fund);
     for print in ["sure_gamble", "gordian_blade"] {
         let mut g = table();
         rig(&mut g, "patchwork");
@@ -488,10 +449,7 @@ fn strike_fund_can_pay_the_remaining_price_of_a_patchwork_play_or_install() {
 
 #[test]
 fn gebrselassie_does_not_lock_in_continuous_strength() {
-    ruling!(
-        [973],
-        "Na’Not’K continuous strength is never locked in by Gebrselassie"
-    );
+    ruling!(gebrselassie_continuous_strength);
     let mut g = table();
     let breaker = rig(&mut g, "nanotk");
     let hw = rig(&mut g, "gebrselassie");
@@ -507,10 +465,7 @@ fn gebrselassie_does_not_lock_in_continuous_strength() {
 
 #[test]
 fn patchwork_locks_the_event_before_steelskin_draws() {
-    ruling!(
-        [1105],
-        "Steelskin draws happen after Patchwork locks the played event"
-    );
+    ruling!(patchwork_steelskin);
     let mut g = table();
     rig(&mut g, "patchwork");
     let diesel = top(&mut g, "diesel");
@@ -555,10 +510,7 @@ fn patchwork_resumes_the_prices_heap_install_after_a_nested_trash_reward() {
 
 #[test]
 fn news_team_cannot_turn_brain_chip_into_a_memory_or_hand_size_penalty() {
-    ruling!(
-        [1262],
-        "News Team never makes Brain Chip subtract hand size or memory"
-    );
+    ruling!(brain_chip);
     let mut g = table();
     rig(&mut g, "brain_chip");
     discard(&mut g, "news_team");
@@ -571,10 +523,7 @@ fn news_team_cannot_turn_brain_chip_into_a_memory_or_hand_size_penalty() {
 
 #[test]
 fn e3_can_invoke_itself_after_one_bioroid_click_break() {
-    ruling!(
-        [1282],
-        "e3 triggers off its own breaks after one bioroid click"
-    );
+    ruling!(e3_feedback_implants);
     let mut g = table();
     let ice = rez(&mut g, "ansel_1_0", "rd");
     rig(&mut g, "e3_feedback_implants");

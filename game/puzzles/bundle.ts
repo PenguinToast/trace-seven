@@ -2,10 +2,9 @@ import { archivesSelection, serverReplacements, targetProblem, validatePicks, va
 import { validateDiscards } from '../engine/turnDiscard.ts'
 import { canBreak } from '../engine/breakPlan.ts'
 import { gripBreakProblem } from '../gripBreak.ts'
-import type { BoardPlan } from '../protocol.ts'
 import { programInstallTotals } from '../programInstall.ts'
 import { stableJSON } from '../stableJSON.ts'
-import type { Action, ArchivesPlan, Face, View } from '../types.ts'
+import type { Action, ArchivesPlan, Face, MovePlan, View } from '../types.ts'
 import { puzzleArchives } from './recording.ts'
 import { positionCopies } from './locations.ts'
 import type { PuzzleBundle, PuzzleCopy, PuzzleMove } from './types.ts'
@@ -13,7 +12,8 @@ import type { PuzzleBundle, PuzzleCopy, PuzzleMove } from './types.ts'
 // An opponent can encounter the same decision after a different opening.
 // Match the selection against today's offer before committing to that path.
 export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle,
-  options: { action: Action; move: PuzzleMove }[]): BoardPlan | undefined {
+  options: { action: Action; move: PuzzleMove }[]): MovePlan | undefined {
+  if (Object.keys(bundle).length !== 1) return
   if ('orderKeys' in bundle || 'pickKeys' in bundle) {
     const index = new Map(options.map(o => [stableJSON(o.move), o.action]))
     const selected = ('orderKeys' in bundle ? bundle.orderKeys : bundle.pickKeys).map(m => index.get(stableJSON(m)))
@@ -48,8 +48,13 @@ export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle,
     return
   }
   if ('runServer' in bundle || 'iceHost' in bundle || 'rigHost' in bundle) {
-    const plan = 'runServer' in bundle ? { runServer: bundle.runServer } :
-      'iceHost' in bundle ? { iceHost: resolve(bundle.iceHost) } : { rigHost: resolve(bundle.rigHost) }
+    let plan: MovePlan
+    if ('runServer' in bundle) plan = { runServer: bundle.runServer }
+    else {
+      const host = resolve('iceHost' in bundle ? bundle.iceHost : bundle.rigHost)
+      if (!host) return
+      plan = 'iceHost' in bundle ? { iceHost: host } : { rigHost: host }
+    }
     if (view.side === 'runner' && !targetProblem(first, plan)) return plan
     return
   }

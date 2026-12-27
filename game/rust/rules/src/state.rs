@@ -396,6 +396,10 @@ impl Game {
     }
 
     pub fn play_taxes(&self) -> impl Iterator<Item = (crate::PrintId, i16)> + '_ {
+        self.play_tax_sources().map(|(source, n)| (source.id, n))
+    }
+
+    pub(crate) fn play_tax_sources(&self) -> impl Iterator<Item = (&Piece, i16)> + '_ {
         runner::active(self)
             .chain(self.current(Side::Corp))
             .filter(|p| !self.suppressed(p.uid))
@@ -404,7 +408,7 @@ impl Game {
                     .into_iter()
                     .flat_map(|d| d.modifiers)
                     .filter_map(move |m| match *m {
-                        cards::Modifier::PlayTax(n) => Some((p.id, n)),
+                        cards::Modifier::PlayTax(n) => Some((p, n)),
                         _ => None,
                     })
             })
@@ -2328,7 +2332,8 @@ impl Game {
     /// Expire effects on this object when it leaves play. Keep paid costs,
     /// captured instructions and the history of the physical card. The same
     /// boundary applies when an encounter's temporary face ceases to exist.
-    pub(crate) fn forget_installation(&mut self, uid: Uid) {
+    pub(crate) fn forget_installation(&mut self, piece: &Piece) {
+        let uid = piece.uid;
         self.prefix_order.retain(|&p| p != uid);
         self.rez_marks
             .retain(|&(source, target)| source != uid && target != uid);
@@ -2336,8 +2341,11 @@ impl Game {
         self.power_boosts.retain(|&(target, _)| target != uid);
         self.score_locks.retain(|lock| lock.target != Some(uid));
         self.runner_state.forget_installation(uid);
+        if piece.id.card().side == Side::Runner {
+            self.retire_runner_observers(uid);
+        }
         if let Some(run) = self.run.as_mut() {
-            run.including_suspended(|r| r.forget_installation(uid));
+            run.including_suspended(|r| r.forget_installation(piece));
         }
     }
 
@@ -2419,7 +2427,7 @@ impl Game {
                     .checked_add(1)
                     .ok_or("Too many installations")?;
             }
-            self.forget_installation(uid);
+            self.forget_installation(&p);
             if p.id.card().side == Side::Runner {
                 self.named_cards.retain(|&(source, _)| source != uid);
             }

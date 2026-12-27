@@ -4,10 +4,7 @@ use super::*;
 // Borealis:387
 #[test]
 fn threat_is_rechecked_for_the_second_encounter_of_the_same_ice() {
-    ruling!(
-        [916, 918, 922],
-        "S-Dobrado checks current threat on the second encounter, including Ganked (Archer forfeiture fixture)"
-    );
+    ruling!(s_dobrado);
     for lower in [true, false] {
         let mut b = fixture(Runner);
         b.game.runner.clicks = 4;
@@ -40,10 +37,7 @@ fn threat_is_rechecked_for_the_second_encounter_of_the_same_ice() {
 // Borealis:407
 #[test]
 fn the_katorga_run_needs_no_heap_card_and_cannot_recur_itself() {
-    ruling!(
-        [728, 729],
-        "Katorga can run with an empty heap but cannot return itself"
-    );
+    ruling!(katorga_breakout);
     let mut b = fixture(Runner);
     let source = cast(&mut b, "katorga_breakout", &[]);
     assert_eq!(b.game.successful.len(), 1);
@@ -55,10 +49,7 @@ fn the_katorga_run_needs_no_heap_card_and_cannot_recur_itself() {
 // Borealis:414
 #[test]
 fn raindrops_only_counts_resolved_subroutines_but_always_pays_three() {
-    ruling!(
-        [730, 731, 732],
-        "Raindrops counts only resolved subs but always pays three (Eli fixture)"
-    );
+    ruling!(raindrops_resolved_rows);
     for (wall, n) in [(None, 0), (Some("logjam"), 1), (Some("engram_flush"), 2)] {
         let mut b = fixture(Runner);
         deck(&mut b, "sure_gamble", 4);
@@ -74,10 +65,7 @@ fn raindrops_only_counts_resolved_subroutines_but_always_pays_three() {
 // Borealis:444
 #[test]
 fn firing_after_zato_trashes_colossus_counts_for_raindrops_without_bankhar_or_advancements() {
-    ruling!(
-        [735, 756, 817, 819],
-        "ZATO counts for Raindrops, bypasses Bankhar, and checks Colossus after counters are gone"
-    );
+    ruling!(raindrops_zato);
     let mut b = fixture(Runner);
     let grid = live(&mut b, "zato_city_grid", "new");
     let remote = site(&b, grid);
@@ -100,10 +88,7 @@ fn firing_after_zato_trashes_colossus_counts_for_raindrops_without_bankhar_or_ad
 // Borealis:457
 #[test]
 fn the_first_encounter_uses_up_bankhar_even_when_bypassed_and_the_damage_belongs_to_the_corp() {
-    ruling!(
-        [752, 753, 754, 755],
-        "Bankhar applies for the first encounter, even if bypassed, and the Corp causes its damage (Inside Job fixture)"
-    );
+    ruling!(bankhar_first_encounter);
     for bypass in [false, true] {
         let mut b = fixture(Runner);
         let source = put(&mut b, "tsakhia_bankhar_gantulga");
@@ -142,10 +127,7 @@ fn the_first_encounter_uses_up_bankhar_even_when_bypassed_and_the_damage_belongs
 // Borealis:476
 #[test]
 fn the_off_server_wall_in_a_nested_encounter_still_deals_damage_instead_of_ending_the_run() {
-    ruling!(
-        [757],
-        "Bankhar remains active during Konjin’s nested encounter with another server’s ice"
-    );
+    ruling!(bankhar_konjin);
     let mut b = fixture(Runner);
     put(&mut b, "tsakhia_bankhar_gantulga");
     live(&mut b, "konjin", "hq");
@@ -169,10 +151,7 @@ fn the_off_server_wall_in_a_nested_encounter_still_deals_damage_instead_of_endin
 // Borealis:488
 #[test]
 fn asmund_can_decline_or_host_two_subtypes_and_trashes_only_during_upkeep() {
-    ruling!(
-        [765, 766],
-        "Asmund may host mixed subtypes or nothing, and trashes when empty on a later turn"
-    );
+    ruling!(asmund_pudlat);
     for host in [true, false] {
         let mut b = fixture(Runner);
         let source = hand(&mut b, "asmund_pudlat");
@@ -206,10 +185,7 @@ fn asmund_can_decline_or_host_two_subtypes_and_trashes_only_during_upkeep() {
 // Borealis:502
 #[test]
 fn a_replaced_first_marked_breach_does_not_pay_info_bounty() {
-    ruling!(
-        [767],
-        "Info Bounty cannot pay if the first marked run replaces the breach (Security Testing fixture)"
-    );
+    ruling!(info_bounty);
     let mut b = fixture(Runner);
     put(&mut b, "info_bounty");
     let bank = put(&mut b, "security_testing");
@@ -225,10 +201,7 @@ fn a_replaced_first_marked_breach_does_not_pay_info_bounty() {
 // Borealis:518
 #[test]
 fn declining_spark_returns_the_chosen_program_and_every_other_set_aside_card() {
-    ruling!(
-        [768],
-        "Declined Spark of Inspiration returns the program and every set-aside card"
-    );
+    ruling!(spark_of_inspiration);
     let mut b = fixture(Runner);
     let program = top(&mut b, "cleaver");
     deck(&mut b, "sure_gamble", 3);
@@ -240,10 +213,7 @@ fn declining_spark_returns_the_chosen_program_and_every_other_set_aside_card() {
 // Borealis:526
 #[test]
 fn a_scored_nonagenda_does_not_enable_distributed_tracing() {
-    ruling!(
-        [789],
-        "Nightmare entering the score area creates no theft for Distributed Tracing"
-    );
+    ruling!(distributed_tracing);
     let mut b = fixture(Runner);
     let card = hand(&mut b, "nightmare_archive");
     breach(&mut b, Central::Hq, &[Branch(true)]);
@@ -257,10 +227,7 @@ fn a_scored_nonagenda_does_not_enable_distributed_tracing() {
 // Borealis:534
 #[test]
 fn a_virtual_tag_is_not_a_removable_tag_and_the_click_penalty_stacks() {
-    ruling!(
-        [790, 812],
-        "End of the Line needs a removable tag and Hypoxia stacks click losses (informant fixture)"
-    );
+    ruling!(hypoxia);
     let mut b = fixture(Corp);
     put(&mut b, "paparazzi");
     assert!(b.game.is_tagged());
@@ -277,10 +244,7 @@ fn a_virtual_tag_is_not_a_removable_tag_and_the_click_penalty_stacks() {
 // Borealis:544
 #[test]
 fn only_the_first_hendrik_can_be_prevented_by_exhausting_the_remaining_clicks() {
-    ruling!(
-        [791],
-        "Mr. Hendrik can exhaust clicks to prevent only the first of two paid core damage instances"
-    );
+    ruling!(mr_hendrik);
     let mut b = fixture(Runner);
     let a = live(&mut b, "mr_hendrik", "hq");
     let c = live(&mut b, "mr_hendrik", "hq");
@@ -295,7 +259,7 @@ fn only_the_first_hendrik_can_be_prevented_by_exhausting_the_remaining_clicks() 
 // Borealis:555
 #[test]
 fn an_empty_simulation_reset_still_shuffles_rd() {
-    ruling!([800], "Zero-card Simulation Reset still shuffles R&D");
+    ruling!(simulation_reset);
     let mut b = fixture(Corp);
     let card = top(&mut b, "hedge_fund");
     let handle = b.game.uid(card);
@@ -307,10 +271,7 @@ fn an_empty_simulation_reset_still_shuffles_rd() {
 // Borealis:604
 #[test]
 fn the_optional_exchange_bonus_reaches_both_players_or_neither() {
-    ruling!(
-        [809],
-        "Nonequivalent Exchange pays both sides or neither on the bonus"
-    );
+    ruling!(nonequivalent_exchange);
     for bonus in [0, 2] {
         let mut b = fixture(Corp);
         let op = cast(&mut b, "nonequivalent_exchange", &[Answer(bonus > 0)]);
@@ -325,10 +286,7 @@ fn the_optional_exchange_bonus_reaches_both_players_or_neither() {
 // Borealis:612
 #[test]
 fn a_granted_subroutine_survives_zato_while_the_departed_ice_drops_out_of_play() {
-    ruling!(
-        [815, 816, 818],
-        "ZATO remembers the chosen granted sub and unbroken count but drops encounter-end text (Anansi and Chief Slee fixtures)"
-    );
+    ruling!(zato_granted_row);
     let mut b = fixture(Runner);
     let grid = live(&mut b, "zato_city_grid", "new");
     let target = site(&b, grid);
@@ -354,7 +312,7 @@ fn a_granted_subroutine_survives_zato_while_the_departed_ice_drops_out_of_play()
 // Borealis:679
 #[test]
 fn joy_ride_draws_on_success_and_keeps_the_rd_breach() {
-    ruling!([832], "Joy Ride draws on success and still breaches R&D");
+    ruling!(joy_ride);
     let mut b = fixture(Runner);
     let prize = top(&mut b, "offworld_office");
     deck(&mut b, "sure_gamble", 5);

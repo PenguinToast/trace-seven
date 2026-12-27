@@ -10,9 +10,9 @@ import { duration } from '../animationSpeed.ts'
 import { useMotionPreferences } from '../motionPreferences.tsx'
 import { advanceFlight, groupFlights, stopBoardAnimations, type FlightStop } from './motionLifecycle.ts'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Action } from '../../types.ts'
+import type { Action, MovePlan } from '../../types.ts'
 import { isAnimatedCard } from '../../cardAnimations.ts'
-import type { BoardPlan, Snapshot } from '../../protocol.ts'
+import type { Snapshot } from '../../protocol.ts'
 import { rival } from '../../protocol.ts'
 import { handPicks } from '../cards/pickMotion.ts'
 import { boardEvents } from '../../logEvents.ts'
@@ -133,7 +133,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const watchHand = v.phase === 'mulligan' || v[v.side].hand.length > v[v.side].handSize ||
     (v.side === 'corp' && (!!v.pickProgress || v.accessing?.from === 'hq'))
   const atHand = useRef(true)
-  function rememberPlay(a: Action | undefined, plan: BoardPlan, drop?: DOMRect) {
+  function rememberPlay(a: Action | undefined, plan: MovePlan, drop?: DOMRect) {
     if (reduce) return
     aside.remember(table.current!, accessView, a)
     if (a?.discardCount) grid.current = discardGrid(table.current!)

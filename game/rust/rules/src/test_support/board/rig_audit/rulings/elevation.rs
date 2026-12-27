@@ -10,10 +10,7 @@ fn corp_trigger(b: &mut Board, uid: Uid, event: Event) {
 #[test]
 fn moving_a_grid_then_installing_from_rd_allows_three_on_a_campaign_but_business_cannot_target_it()
 {
-    ruling!(
-        [1036, 1037, 1038, 1049, 1050],
-        "Holo Man targets unadvanceable cards and distinguishes a deck install, unlike Business as Usual (Jinja fixture)"
-    );
+    ruling!(the_holo_man);
     let mut b = fixture(Corp);
     let holo = live(&mut b, "the_holo_man", "hq");
     let campaign = live(&mut b, "nico_campaign", "new");
@@ -44,10 +41,7 @@ fn moving_a_grid_then_installing_from_rd_allows_three_on_a_campaign_but_business
 // Elevation:46
 #[test]
 fn only_a_move_between_roots_advances_a_protecting_ice() {
-    ruling!(
-        [1051, 1052],
-        "Isaac places advancement on moving between roots, never on initial install (swap fixture)"
-    );
+    ruling!(isaac_liberdade);
     let mut b = fixture(Corp);
     let first = live(&mut b, "palisade", "hq");
     let second = live(&mut b, "palisade", "rd");
@@ -63,7 +57,7 @@ fn only_a_move_between_roots_advances_a_protecting_ice() {
 // Elevation:58
 #[test]
 fn threat_can_deny_two_clicks_with_active_policing() {
-    ruling!([1064], "Active Policing can deny two clicks at threat");
+    ruling!(active_policing);
     let mut b = fixture(Corp);
     b.game.interference_last_turn = true;
     b.game.runner.points = 3;
@@ -75,10 +69,7 @@ fn threat_can_deny_two_clicks_with_active_policing() {
 // Elevation:66
 #[test]
 fn uniqueness_removes_the_old_ice_before_a_rez_can_request_a_derez() {
-    ruling!(
-        [1065],
-        "Uniqueness removes the old ice before Brasília can derez it"
-    );
+    ruling!(brasilia_government_grid);
     let mut b = fixture(Runner);
     let old = live(&mut b, "cloud_eater", "rd");
     live(&mut b, "brasilia_government_grid", "hq");
@@ -95,10 +86,7 @@ fn uniqueness_removes_the_old_ice_before_a_rez_can_request_a_derez() {
 // Elevation:80
 #[test]
 fn bring_them_home_randomizes_the_return_order_without_asking_the_corp() {
-    ruling!(
-        [1078],
-        "Bring Them Home returns revealed cards in random order without a choice"
-    );
+    ruling!(bring_them_home);
     let mut orders = std::collections::BTreeSet::new();
     for offset in 0..16 {
         let mut b = fixture(Corp);
@@ -130,10 +118,7 @@ fn bring_them_home_randomizes_the_return_order_without_asking_the_corp() {
 // Elevation:96
 #[test]
 fn printed_zero_point_agendas_are_valid_without_tags_but_nonagendas_are_not() {
-    ruling!(
-        [1136, 1137],
-        "IP Enforcement checks printed points and can target printed zero without tags (zero-point fixture)"
-    );
+    ruling!(ip_enforcement_printed_points);
     let mut b = fixture(Corp);
     let mut nonagenda = copy(&mut b, "nightmare_archive");
     nonagenda.score_value = Some(-1);
@@ -153,10 +138,7 @@ fn printed_zero_point_agendas_are_valid_without_tags_but_nonagendas_are_not() {
 // Elevation:111
 #[test]
 fn corp_selects_two_of_the_three_matching_grip_cards() {
-    ruling!(
-        [1139],
-        "Touch-ups lets the Corp choose two among several matching grip cards"
-    );
+    ruling!(touch_ups);
     let mut b = fixture(Corp);
     install(&mut b, "offworld_office", "new");
     let a = hand(&mut b, "sure_gamble");
@@ -189,10 +171,7 @@ fn corp_selects_two_of_the_three_matching_grip_cards() {
 // Elevation:125
 #[test]
 fn baz_installs_fransofia_after_rez_in_time_to_bypass_the_ice() {
-    ruling!(
-        [1145],
-        "Baz installs Fransofia between ice rez and encounter, enabling her bypass"
-    );
+    ruling!(fransofia_ward);
     let mut b = fixture(Runner);
     identity(&mut b, "barry_baz_wong_tri_maf_veteran");
     let ward = hand(&mut b, "fransofia_ward");
@@ -207,10 +186,7 @@ fn baz_installs_fransofia_after_rez_in_time_to_bypass_the_ice() {
 // Elevation:134
 #[test]
 fn illumination_rechecks_installed_credits_and_the_grip_between_installs() {
-    ruling!(
-        [1150, 1151],
-        "Illumination can spend Open Market credits and use a LilyPAD draw on later installs"
-    );
+    ruling!(illumination);
     let mut b = fixture(Runner);
     let market = hand(&mut b, "open_market");
     let talut = hand(&mut b, "cybertrooper_talut");
@@ -231,7 +207,7 @@ fn illumination_rechecks_installed_credits_and_the_grip_between_installs() {
 // Elevation:147
 #[test]
 fn ritual_counts_the_clicks_remaining_after_the_click_to_play() {
-    ruling!([1152, 1153], "Ritual draws after paying the basic click");
+    ruling!(ritual);
     for n in [4, 1] {
         let mut b = fixture(Runner);
         deck(&mut b, "cleaver", 5);
@@ -244,10 +220,7 @@ fn ritual_counts_the_clicks_remaining_after_the_click_to_play() {
 // Elevation:157
 #[test]
 fn tranquility_can_supply_the_next_card_while_top_down_is_still_installing() {
-    ruling!(
-        [1169],
-        "Top-Down can install the ice drawn by Tranquility after the first install"
-    );
+    ruling!(top_down_solutions);
     let mut b = fixture(Corp);
     let grid = live(&mut b, "tranquility_home_grid", "new");
     let remote = site(&b, grid);

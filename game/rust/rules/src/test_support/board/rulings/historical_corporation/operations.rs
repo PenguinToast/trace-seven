@@ -2,10 +2,7 @@ use super::*;
 
 #[test]
 fn scored_clones_survives_replacement_and_fan_site_allows_voter_intimidation() {
-    ruling!(
-        [170, 193],
-        "Scored Clones stays in place and Fan Site allows Voter Intimidation"
-    );
+    ruling!(clones_are_not_people);
     let mut b = setup(Corp);
     let current = hand(&mut b, "clones_are_not_people");
     let site = install(&mut b, "fan_site", "");
@@ -30,10 +27,7 @@ fn scored_clones_survives_replacement_and_fan_site_allows_voter_intimidation() {
 
 #[test]
 fn the_exchange_compares_even_its_own_rez_against_the_corp_identity() {
-    ruling!(
-        [179],
-        "Stock Exchange compares factions against the identity, even on rez"
-    );
+    ruling!(indian_union_stock_exchange);
     for (identity_name, n) in [
         ("weyland_consortium_built_to_last", 5),
         ("jinteki_personal_evolution", 6),
@@ -52,10 +46,7 @@ fn the_exchange_compares_even_its_own_rez_against_the_corp_identity() {
 
 #[test]
 fn license_can_install_an_unrezzable_judge_excluded_from_worlds_plaza() {
-    ruling!(
-        [196],
-        "Unrezable Judge can be installed by License Acquisition, not Worlds Plaza"
-    );
+    ruling!(zealous_judge);
     let mut b = table();
     let plaza = live(&mut b, "worlds_plaza", "new");
     roots::start(&mut b);
@@ -77,10 +68,7 @@ fn license_can_install_an_unrezzable_judge_excluded_from_worlds_plaza() {
 
 #[test]
 fn subcontract_remains_in_play_when_the_first_operation_enables_the_second() {
-    ruling!(
-        [198],
-        "Subcontract stays in play while choosing a newly drawn or newly affordable operation"
-    );
+    ruling!(subcontract);
     for draw in [false, true] {
         let mut b = setup(Corp);
         let sub = hand(&mut b, "subcontract");
@@ -111,10 +99,7 @@ fn subcontract_remains_in_play_when_the_first_operation_enables_the_second() {
 
 #[test]
 fn trashing_inactive_assets_cannot_recycle_or_give_publicity() {
-    ruling!(
-        [215, 220],
-        "Inactive assets cannot recycle or give bad publicity when trashed"
-    );
+    ruling!(marilyn_campaign);
     let mut b = setup(Corp);
     let marilyn = install(&mut b, "marilyn_campaign", "new");
     let factory = install(&mut b, "illegal_arms_factory", "new");
@@ -129,7 +114,7 @@ fn trashing_inactive_assets_cannot_recycle_or_give_publicity() {
 
 #[test]
 fn audacity_requires_at_least_two_other_cards_in_hq() {
-    ruling!([233], "Audacity needs exactly two other cards at minimum");
+    ruling!(audacity);
     let mut b = setup(Corp);
     b.game.corp.hand.clear();
     let op = hand(&mut b, "audacity");
@@ -141,10 +126,7 @@ fn audacity_requires_at_least_two_other_cards_in_hq() {
 
 #[test]
 fn success_advances_five_times_after_jemison_and_triggers_built_to_last_once() {
-    ruling!(
-        [246, 543],
-        "Success advances one card five separate times for NAPD, after Jemison and only once for Built to Last"
-    );
+    ruling!(success);
     for jemison in [true, false] {
         let mut b = setup(Corp);
         let source = identity(
@@ -185,10 +167,7 @@ fn success_advances_five_times_after_jemison_and_triggers_built_to_last_once() {
 
 #[test]
 fn restore_reveals_the_unrezzed_copy_and_removes_each_duplicate() {
-    ruling!(
-        [267],
-        "Restore reveals unrezzed installs and removes duplicate agendas and ice"
-    );
+    ruling!(restore);
     for print in ["project_beale", "wotan"] {
         let mut b = setup(Corp);
         let first = roots::archived(&mut b, print);
@@ -211,10 +190,7 @@ fn restore_reveals_the_unrezzed_copy_and_removes_each_duplicate() {
 
 #[test]
 fn harishchandra_shows_the_remaining_grip_without_choosing_a_damage_victim() {
-    ruling!(
-        [194],
-        "Harishchandra exposes the remaining grip without choosing damage victims"
-    );
+    ruling!(harishchandra_ent_where_youre_the_star);
     let mut results = std::collections::HashSet::new();
     for offset in 0..8 {
         let mut b = setup(Corp);
@@ -243,10 +219,7 @@ fn harishchandra_shows_the_remaining_grip_without_choosing_a_damage_victim() {
 
 #[test]
 fn two_work_crews_can_rez_and_install_after_a_terminal() {
-    ruling!(
-        [228],
-        "Work Crew can rez after a terminal operation and use multiple copies in the next window"
-    );
+    ruling!(bioroid_work_crew);
     let mut b = setup(Corp);
     let left = install(&mut b, "bioroid_work_crew", "new");
     let right = install(&mut b, "bioroid_work_crew", "new");
@@ -278,10 +251,7 @@ fn two_work_crews_can_rez_and_install_after_a_terminal() {
 
 #[test]
 fn wake_up_call_requires_a_target_and_lets_the_runner_trash_protected_mercs() {
-    ruling!(
-        [276],
-        "Wake Up Call requires a target and lets the Runner trash protected Mercs"
-    );
+    ruling!(wake_up_call);
     let mut b = setup(Corp);
     let op = hand(&mut b, "wake_up_call");
     b.game.trashed_corp_last_turn = true;
@@ -301,10 +271,7 @@ fn wake_up_call_requires_a_target_and_lets_the_runner_trash_protected_mercs() {
 
 #[test]
 fn amani_sees_the_new_medical_breakthrough_at_the_score_checkpoint() {
-    ruling!(
-        [302],
-        "Medical Breakthrough already modifies Amani Senai at the score checkpoint"
-    );
+    ruling!(amani_senai);
     let mut b = setup(Corp);
     live(&mut b, "amani_senai", "new");
     for expected in [3, 2] {
@@ -326,10 +293,7 @@ fn amani_sees_the_new_medical_breakthrough_at_the_score_checkpoint() {
 
 #[test]
 fn loki_copies_wardens_prefix_and_gets_a_distinct_new_one() {
-    ruling!(
-        [313, 318],
-        "Newest static subroutine comes first and Loki copies the granted Warden row too"
-    );
+    ruling!(warden_fatuma);
     for last in [false, true] {
         let mut b = setup(Corp);
         let eli = live(&mut b, "eli_1_0", "rd");
@@ -365,10 +329,7 @@ fn loki_copies_wardens_prefix_and_gets_a_distinct_new_one() {
 
 #[test]
 fn standard_procedure_offers_every_type_regardless_of_grip_contents() {
-    ruling!(
-        [316],
-        "Standard Procedure allows all real types, even one absent from the grip"
-    );
+    ruling!(standard_procedure);
     use crate::{Kind::*, corp_extra::orders::Choice};
     let mut b = setup(Corp);
     b.game.successful_last_turn = true;
@@ -389,10 +350,7 @@ fn standard_procedure_offers_every_type_regardless_of_grip_contents() {
 
 #[test]
 fn fast_break_commits_the_number_before_drawing_then_allows_early_completion() {
-    ruling!(
-        [344],
-        "Fast Break fixes draw count before drawing, while later installs are optional"
-    );
+    ruling!(fast_break);
     let mut b = setup(Corp);
     for _ in 0..2 {
         let mut p = super::super::super::identity::copy(&mut b, "fan_site");
@@ -421,10 +379,7 @@ fn fast_break_commits_the_number_before_drawing_then_allows_early_completion() {
 
 #[test]
 fn hangeki_permits_accessing_an_installed_ice_and_removing_it_with_imp() {
-    ruling!(
-        [349],
-        "Installed ice is a legal Hangeki access, including an Imp trash"
-    );
+    ruling!(hangeki);
     let mut b = setup(Corp);
     let wall = install(&mut b, "ice_wall", "rd");
     let imp = install(&mut b, "imp", "");
@@ -445,10 +400,7 @@ fn hangeki_permits_accessing_an_installed_ice_and_removing_it_with_imp() {
 
 #[test]
 fn hunting_grounds_cannot_prevent_a_condition_counter_triggering_on_encounter() {
-    ruling!(
-        [352],
-        "Hunting Grounds cannot prevent an encounter trace from a condition counter"
-    );
+    ruling!(eavesdrop);
     let mut b = setup(Corp);
     let wall = live(&mut b, "ice_wall", "rd");
     let grounds = install(&mut b, "hunting_grounds", "");
@@ -465,10 +417,7 @@ fn hunting_grounds_cannot_prevent_a_condition_counter_triggering_on_encounter() 
 
 #[test]
 fn starting_publicity_is_not_gained_for_the_outfit() {
-    ruling!(
-        [353],
-        "Valencia gives starting publicity without The Outfit income"
-    );
+    ruling!(the_outfit_family_owned_and_operated);
     let mut b = table();
     identity(&mut b, "valencia_estevez_the_angel_of_cayambe");
     let source = identity(&mut b, "the_outfit_family_owned_and_operated");
@@ -485,10 +434,7 @@ fn starting_publicity_is_not_gained_for_the_outfit() {
 
 #[test]
 fn the_seventh_point_precedes_lethal_identity_damage() {
-    ruling!(
-        [574],
-        "Winning the last point beats lethal Personal Evolution damage"
-    );
+    ruling!(jinteki_personal_evolution);
     let mut b = setup(Runner);
     identity(&mut b, "jinteki_personal_evolution");
     b.game.goal = 7;

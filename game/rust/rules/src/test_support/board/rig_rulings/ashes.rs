@@ -5,10 +5,7 @@ use crate::{Kind, Occurrence};
 
 #[test]
 fn chisel_checks_strength_before_leech_actions_and_the_encounter_toll() {
-    ruling!(
-        [361, 402, 587],
-        "Chisel sees static and simultaneous reductions before a paid Leech or the ice encounter toll (fixture)"
-    );
+    ruling!(chisel);
     for tool in ["leech", "devil_charm", "static"] {
         let mut g = table();
         let ice = rez(&mut g, "tollbooth", "hq");
@@ -52,10 +49,7 @@ fn chisel_checks_strength_before_leech_actions_and_the_encounter_toll() {
 
 #[test]
 fn stargate_removes_only_the_selected_second_card_and_is_used_even_when_stopped() {
-    ruling!(
-        [362],
-        "Stargate preserves the rest of R&D and expends its use even on failure"
-    );
+    ruling!(stargate);
     for fail in [false, true] {
         let mut g = table();
         let p = rig(&mut g, "stargate");
@@ -85,10 +79,7 @@ fn stargate_removes_only_the_selected_second_card_and_is_used_even_when_stopped(
 
 #[test]
 fn lucky_charm_interrupts_corp_choices_and_unless_costs_but_not_runner_effects() {
-    ruling!(
-        [369],
-        "Lucky Charm interrupts Corp choices and unless costs, but not Runner effects (fixture)"
-    );
+    ruling!(lucky_charm);
     for print in ["funhouse", "gold_farmer", "runner"] {
         let mut g = table();
         let p = rig(&mut g, "lucky_charm");
@@ -126,10 +117,7 @@ fn hardware(g: &mut Game, print: &str) -> Uid {
 
 #[test]
 fn masterwork_can_combine_az_and_cezve_discounts_at_run_start() {
-    ruling!(
-        [370, 649],
-        "Masterwork combines Az’s discount and can use Cezve at run start"
-    );
+    ruling!(masterwork_install_discount);
     for az in [false, true] {
         let mut g = table();
         if az {
@@ -156,10 +144,7 @@ fn masterwork_can_combine_az_and_cezve_discounts_at_run_start() {
 
 #[test]
 fn masterwork_and_topan_can_order_install_draw_and_damage_either_way() {
-    ruling!(
-        [1241],
-        "Topán damage and Masterwork draw can be ordered either way"
-    );
+    ruling!(masterwork_topan);
     for draw_first in [true, false] {
         let mut g = table();
         g.runner.identity.id = id("topan_ormas_leader").unwrap();
@@ -210,10 +195,7 @@ fn confirm_live(g: &mut Game, p: Uid) {
 
 #[test]
 fn a_leech_assisted_full_break_pays_once_even_after_an_extra_row_is_broken() {
-    ruling!(
-        [371, 413],
-        "A strength aid still allows a full-break reward and extra subs cannot pay it twice (fixture)"
-    );
+    ruling!(bukhgalter);
     for (print, wall, gain) in [("bukhgalter", "karuna", 2), ("makler", "palisade", 1)] {
         let mut g = table();
         let ice = rez(&mut g, wall, "hq");
@@ -233,10 +215,7 @@ fn a_leech_assisted_full_break_pays_once_even_after_an_extra_row_is_broken() {
 
 #[test]
 fn supercorridor_checks_equal_pools_on_resolution_after_other_turn_end_income() {
-    ruling!(
-        [376],
-        "Supercorridor compares pools at resolution (fixture)"
-    );
+    ruling!(supercorridor);
     let mut g = table();
     rig(&mut g, "supercorridor");
     g.runner.credits = 29;
@@ -248,10 +227,7 @@ fn supercorridor_checks_equal_pools_on_resolution_after_other_turn_end_income() 
 
 #[test]
 fn gauss_refreshes_without_stacking_and_penrose_retains_fracter_after_its_install_turn() {
-    ruling!(
-        [377, 419],
-        "Gauss refreshes without stacking; Penrose retains fracter after install turn"
-    );
+    ruling!(gauss);
     let mut g = table();
     let a = rig(&mut g, "gauss");
     let b = rig(&mut g, "penrose");
@@ -269,10 +245,7 @@ fn gauss_refreshes_without_stacking_and_penrose_retains_fracter_after_its_instal
 
 #[test]
 fn a_pelangi_subtype_granted_after_encounter_start_never_adds_a_bypass() {
-    ruling!(
-        [378, 412, 939],
-        "Pelangi offers only ice subtypes and is too late to create encounter bypass triggers (fixture)"
-    );
+    ruling!(pelangi);
     for (print, breaker, ty) in [
         ("palisade", "afterimage", "sentry"),
         ("funhouse", "curupira", "barrier"),
@@ -302,10 +275,7 @@ fn a_pelangi_subtype_granted_after_encounter_start_never_adds_a_bypass() {
 
 #[test]
 fn type_choices_expire_with_encounter_and_added_damage_is_not_recursive() {
-    ruling!(
-        [390, 433],
-        "Type selection expires with the encounter and Saisentan’s extra damage does not recurse (fixture)"
-    );
+    ruling!(saisentan);
     use crate::corp_extra::orders::Choice as Order;
     for print in ["engram_flush", "saisentan"] {
         let mut g = table();
@@ -338,10 +308,7 @@ fn type_choices_expire_with_encounter_and_added_damage_is_not_recursive() {
 
 #[test]
 fn colossus_reads_the_copies_advancement_and_loot_box_trashes_the_copy() {
-    ruling!(
-        [393, 448],
-        "A copied subroutine reads and trashes the ice that gained it (fixture)"
-    );
+    ruling!(loot_box);
     let mut g = table();
     let loot = rez(&mut g, "loot_box", "rd");
     let col = rez(&mut g, "colossus", "archives");
@@ -360,10 +327,7 @@ fn colossus_reads_the_copies_advancement_and_loot_box_trashes_the_copy() {
 
 #[test]
 fn printed_row_limits_leave_the_granted_marker_row_breakable() {
-    ruling!(
-        [396, 447, 1179],
-        "Limits on printed subroutines exclude gained subroutines (fixture)"
-    );
+    ruling!(afshar);
     for print in ["afshar", "akhet", "semak_samun"] {
         let mut g = table();
         let p = rig(&mut g, "mayfly");
@@ -413,10 +377,7 @@ fn printed_row_limits_leave_the_granted_marker_row_breakable() {
 
 #[test]
 fn sandstone_counters_are_not_available_to_the_nihilist() {
-    ruling!(
-        [397],
-        "Sandstone’s counters cannot pay a Runner virus cost (fixture)"
-    );
+    ruling!(sandstone);
     let mut g = table();
     let ice = rez(&mut g, "sandstone", "hq");
     g.piece_mut(ice).unwrap().virus = 4;
@@ -546,10 +507,7 @@ fn gachapon_keeps_multiple_return_choices_even_with_duplicate_prints() {
 
 #[test]
 fn gachapon_leaves_a_faceup_reservation_outside_the_stack_through_install() {
-    ruling!(
-        [403],
-        "Gachapon sets aside faceup before install and shuffles up to three of the remainder"
-    );
+    ruling!(gachapon);
     for size in [2, 6] {
         let mut g = table();
         let p = rig(&mut g, "gachapon");
@@ -581,10 +539,7 @@ fn gachapon_leaves_a_faceup_reservation_outside_the_stack_through_install() {
 
 #[test]
 fn keiko_observes_its_own_install_unless_a_companion_funded_it() {
-    ruling!(
-        [404],
-        "Keiko sees itself unless a companion paid for the install"
-    );
+    ruling!(keiko);
     for spend in [false, true] {
         let mut g = table();
         let companion = rig(&mut g, "paladin_poemu");
@@ -616,10 +571,7 @@ fn keiko_observes_its_own_install_unless_a_companion_funded_it() {
 
 #[test]
 fn boomerang_tracks_a_single_installation_but_can_shuffle_a_different_heap_copy() {
-    ruling!(
-        [408],
-        "Boomerang tracks an installed object and returns any heap copy on success (fixture)"
-    );
+    ruling!(boomerang);
     let mut g = table();
     let ice = rez(&mut g, "palisade", "hq");
     let p = rig(&mut g, "boomerang");
@@ -669,10 +621,7 @@ fn boomerang_tracks_a_single_installation_but_can_shuffle_a_different_heap_copy(
 
 #[test]
 fn safecracker_consumes_just_one_of_two_stealth_credits_on_hq() {
-    ruling!(
-        [409],
-        "Safecracker adds just one access with two stealth credits available"
-    );
+    ruling!(mu_safecracker);
     let mut g = table();
     let source = rig(&mut g, "mu_safecracker");
     let bank = rig(&mut g, "mantle");
@@ -726,10 +675,7 @@ fn q_loop_privately_previews_both_cards_on_the_first_run() {
 
 #[test]
 fn q_loop_pays_the_install_cost_and_swift_grants_its_click_before_jailbreak_starts() {
-    ruling!(
-        [410, 411],
-        "Q-Loop charges the install cost and Swift awards the click before run start"
-    );
+    ruling!(prognostic_q_loop);
     let mut g = table();
     let q = rig(&mut g, "prognostic_q_loop");
     g.runner.deck[0].id = id("swift").unwrap();
@@ -750,10 +696,7 @@ fn q_loop_pays_the_install_cost_and_swift_grants_its_click_before_jailbreak_star
 
 #[test]
 fn simulchip_can_reinstall_its_cost_and_later_activate_without_a_target() {
-    ruling!(
-        [417, 1123],
-        "Simulchip can activate without a target and reinstall the program trashed to pay (fixture)"
-    );
+    ruling!(simulchip);
     let mut g = table();
     let p = rig(&mut g, "simulchip");
     let b = rig(&mut g, "gauss");
@@ -767,10 +710,7 @@ fn simulchip_can_reinstall_its_cost_and_later_activate_without_a_target() {
 
 #[test]
 fn buffer_drive_skips_play_and_discard_and_can_recycle_strike_fund_before_income() {
-    ruling!(
-        [422],
-        "Buffer Drive skips played and discarded events, but may recycle a grip loss before its payout (fixture)"
-    );
+    ruling!(buffer_drive);
     let mut g = table();
     let p = rig(&mut g, "buffer_drive");
     let event = cast(&mut g, "sure_gamble");
@@ -794,10 +734,7 @@ fn buffer_drive_skips_play_and_discard_and_can_recycle_strike_fund_before_income
 
 #[test]
 fn tyr_grants_all_three_clicks_before_hippo_trashes_it() {
-    ruling!(
-        [428],
-        "Týr grants a click before the last break trashes it (fixture)"
-    );
+    ruling!(tyr);
     let mut g = table();
     let ice = rez(&mut g, "tyr", "hq");
     rig(&mut g, "hippo");
@@ -814,10 +751,7 @@ fn tyr_grants_all_three_clicks_before_hippo_trashes_it() {
 
 #[test]
 fn a_forced_stop_inside_konjin_ends_at_the_original_position() {
-    ruling!(
-        [434],
-        "A forced encounter ending the run also ends Konjin at the original position"
-    );
+    ruling!(konjin);
     let mut g = table();
     let psi = rez(&mut g, "konjin", "hq");
     let wall = rez(&mut g, "palisade", "rd");
@@ -844,10 +778,7 @@ fn a_forced_stop_inside_konjin_ends_at_the_original_position() {
 
 #[test]
 fn gold_farmer_taxes_each_broken_row_unless_active_runner_trashes_it_first() {
-    ruling!(
-        [440],
-        "Gold Farmer resolves per broken subroutine unless the active Runner trashes it first (fixture)"
-    );
+    ruling!(gold_farmer);
     for batch in [1, 2] {
         for active in [Corp, Runner] {
             let mut g = table();

@@ -67,6 +67,38 @@ fn a_host_shortcut_is_bound_to_the_incoming_copy_and_current_ice_handle() {
 }
 
 #[test]
+fn a_rig_shortcut_expires_when_the_same_host_returns_with_the_same_handle() {
+    let mut g = table();
+    let host = install(&mut g, "leprechaun");
+    let target = crate::ClickTarget::Rig(g.uid(host));
+    g.runner.hand[0].id = crate::id("cleaver").unwrap();
+    let install = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Install { uid, .. } if *uid == g.runner.hand[0].uid))
+        .unwrap();
+    let shortcut = target.bind(&g, &install).unwrap();
+    g.apply(install).unwrap();
+    let mut g = crate::test_support::restore(&g);
+    let menu = g.actions();
+    let index = shortcut.follow(&g, &menu).unwrap();
+    assert_eq!(
+        menu[index],
+        Action::Runner(crate::runner::Choice::Host(host))
+    );
+
+    // Isolate the interval between two ordinary decisions. Nothing about
+    // the second offer changes except the lifetime of the chosen host.
+    let before = g.uid(host);
+    let copy = g.take(host).unwrap();
+    g.rig.push(copy);
+    let g = crate::test_support::restore(&g);
+    assert_eq!(g.uid(host), before);
+    assert_eq!(g.actions(), menu);
+    assert!(shortcut.follow(&g, &g.actions()).is_none());
+}
+
+#[test]
 fn run_shortcuts_must_match_both_the_owners_offer_and_the_next_route() {
     let mut g = table();
     let source = install(&mut g, "red_team");

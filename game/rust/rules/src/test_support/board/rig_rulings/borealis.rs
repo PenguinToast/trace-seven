@@ -28,10 +28,7 @@ fn access_servers(g: &Game) -> Vec<&str> {
 
 #[test]
 fn virtuoso_gives_hq_its_own_access_modifiers_and_keeps_rd_private() {
-    ruling!(
-        [641, 642, 647, 648],
-        "Virtuoso separates Jailbreak and Zahya from HQ while Twinning and Docklands work on the new breach"
-    );
+    ruling!(virtuoso_multiaccess);
     let mut g = marked();
     g.runner.identity.id = id("zahya_sadeghi_versatile_smuggler").unwrap();
     rig(&mut g, "docklands_pass");
@@ -116,10 +113,7 @@ fn virtuoso_gives_hq_its_own_access_modifiers_and_keeps_rd_private() {
 
 #[test]
 fn a_failed_mark_never_uses_virtuoso_but_a_replaced_breach_does_even_across_reinstall() {
-    ruling!(
-        [643, 644, 645],
-        "Virtuoso requires success once per turn, even across a replacement breach fixture and reinstall"
-    );
+    ruling!(virtuoso_first_success);
     let mut g = marked();
     let ice = rez(&mut g, "palisade", "rd");
     add(&mut g, "hedge_fund");
@@ -155,10 +149,7 @@ fn a_failed_mark_never_uses_virtuoso_but_a_replaced_breach_does_even_across_rein
 
 #[test]
 fn ending_an_encounter_inside_an_off_run_virtuoso_breach_leaves_the_next_access() {
-    ruling!(
-        [646],
-        "Ending a forced encounter during Virtuoso’s off-run breach leaves further accesses intact (fixture)"
-    );
+    ruling!(virtuoso_forced_encounter);
     let mut g = marked();
     let ice = rez(&mut g, "palisade", "hq");
     rig(&mut g, "docklands_pass");
@@ -195,10 +186,7 @@ fn ending_an_encounter_inside_an_off_run_virtuoso_breach_leaves_the_next_access(
 
 #[test]
 fn revolver_pays_one_counter_without_any_trash_or_credit_change() {
-    ruling!(
-        [651],
-        "Revolver’s power ability pays a counter without triggering a trash reward fixture"
-    );
+    ruling!(revolver);
     let mut g = table();
     let p = rig(&mut g, "revolver");
     let ice = rez(&mut g, "karuna", "hq");
@@ -216,10 +204,7 @@ fn revolver_pays_one_counter_without_any_trash_or_credit_change() {
 
 #[test]
 fn rigging_up_can_charge_a_counter_created_by_the_install() {
-    ruling!(
-        [667, 736],
-        "Rigging Up can charge an on-install counter after the install completes"
-    );
+    ruling!(hyperbaric);
     for print in ["hyperbaric", "time_bomb"] {
         let mut g = table();
         g.successful.push("hq".into());
@@ -234,10 +219,7 @@ fn rigging_up_can_charge_a_counter_created_by_the_install() {
 
 #[test]
 fn off_approach_rez_effects_see_the_run_but_stavka_boost_expires_outside_it() {
-    ruling!(
-        [677, 678, 688, 725],
-        "Run-dependent rez effects work away from approach, Stavka expires outside a run"
-    );
+    ruling!(hakarl_1_0);
     for print in ["hakarl_1_0", "wave", "anemone", "stavka"] {
         let mut g = table();
         let old = rez(&mut g, "palisade", "hq");
@@ -278,10 +260,7 @@ fn off_approach_rez_effects_see_the_run_but_stavka_boost_expires_outside_it() {
 
 #[test]
 fn ivik_counts_its_new_code_gate_subtype_only_after_the_rez_payment() {
-    ruling!(
-        [689],
-        "Ivik gains code gate but cannot discount its own rez before becoming active (fixture)"
-    );
+    ruling!(ivik);
     let mut g = table();
     let p = put(&mut g, "ivik", "hq");
     rig(&mut g, "chromatophores");
@@ -296,10 +275,7 @@ fn ivik_counts_its_new_code_gate_subtype_only_after_the_rez_payment() {
 
 #[test]
 fn spending_the_last_mestnichestvo_advancement_dodges_builder_of_nations() {
-    ruling!(
-        [698],
-        "Spending Mestnichestvo’s last advancement prevents an advanced-ice trigger fixture"
-    );
+    ruling!(mestnichestvo);
     for spend in [false, true] {
         let mut g = table();
         g.corp.identity.id = id("weyland_consortium_builder_of_nations").unwrap();
@@ -315,10 +291,7 @@ fn spending_the_last_mestnichestvo_advancement_dodges_builder_of_nations() {
 
 #[test]
 fn sabotage_exhausts_short_piles_and_defers_one_corp_trash_until_all_hq_picks() {
-    ruling!(
-        [737, 738, 739, 740, 741, 747, 748, 749, 750, 751],
-        "Sabotage picks before the simultaneous Corp trash and exhausts whichever pile is short"
-    );
+    ruling!(time_bomb);
     for (hq, rd) in [(3, 4), (1, 2), (1, 1), (0, 1)] {
         let mut g = table();
         rig(&mut g, "demolisher");
@@ -365,10 +338,7 @@ fn sabotage_exhausts_short_piles_and_defers_one_corp_trash_until_all_hq_picks() 
 
 #[test]
 fn hush_suppresses_magnets_blanking_before_saci_checks_its_host() {
-    ruling!(
-        [742, 744, 940, 941],
-        "Hush takes precedence over the host’s blanking effect; Saci uses activity after each change (fixture)"
-    );
+    ruling!(hush_blanking_priority);
     let mut g = table();
     let ice = put(&mut g, "magnet", "hq");
     let saci = rig(&mut g, "saci");
@@ -388,10 +358,7 @@ fn hush_suppresses_magnets_blanking_before_saci_checks_its_host() {
 
 #[test]
 fn hush_requires_a_legal_ice_and_blanks_variable_strength_without_erasing_rows() {
-    ruling!(
-        [743, 745],
-        "Hush cannot target prohibited hosts, and blanks variable strength on an eligible host (fixture)"
-    );
+    ruling!(hush_host_legality);
     let mut g = table();
     rez(&mut g, "tithonium", "hq");
     let p = add(&mut g, "hush");
@@ -415,7 +382,7 @@ fn hush_requires_a_legal_ice_and_blanks_variable_strength_without_erasing_rows()
 
 #[test]
 fn an_ansel_click_break_allows_poison_vial_to_break_the_remaining_rows() {
-    ruling!([759], "Ansel’s click break enables Poison Vial (fixture)");
+    ruling!(poison_vial);
     let mut g = table();
     rez(&mut g, "ansel_1_0", "hq");
     let vial = rig(&mut g, "poison_vial");
@@ -438,10 +405,7 @@ fn an_ansel_click_break_allows_poison_vial_to_break_the_remaining_rows() {
 
 #[test]
 fn cybernetic_install_damage_prevention_future_clicks_and_zero_price_tremolo() {
-    ruling!(
-        [760, 761, 769],
-        "WAKE damage can be prevented; Basilar changes future allotment and Tremolo floors cost at zero (fixture)"
-    );
+    ruling!(wake_implant_v2a_jrj);
     let mut g = table();
     let shield = rig(&mut g, "plascrete_carapace");
     assert_eq!(piece(&g, shield).power, 4);
@@ -476,10 +440,7 @@ fn cybernetic_install_damage_prevention_future_clicks_and_zero_price_tremolo() {
 
 #[test]
 fn flux_capacitor_and_orca_both_charge_a_multi_counter_vial() {
-    ruling!(
-        [770, 775],
-        "Flux Capacitor and Orca charge cards already holding multiple counters"
-    );
+    ruling!(flux_capacitor);
     let mut g = table();
     let ice = rez(&mut g, "karuna", "hq");
     let p = rig(&mut g, "orca");
@@ -498,10 +459,7 @@ fn flux_capacitor_and_orca_both_charge_a_multi_counter_vial() {
 
 #[test]
 fn nanuq_triggers_trash_observers_even_when_removed_while_faceup() {
-    ruling!(
-        [772, 773, 774],
-        "A facedown Nanuq stays installed then enters heap; a faceup removal still counts as a trash (fixture)"
-    );
+    ruling!(nanuq);
     for faceup in [false, true] {
         let mut g = table();
         let p = rig(&mut g, "nanuq");
@@ -518,10 +476,7 @@ fn nanuq_triggers_trash_observers_even_when_removed_while_faceup() {
 
 #[test]
 fn world_tree_resolves_the_trash_draw_before_search_and_cannot_match_a_facedown_type() {
-    ruling!(
-        [776, 777, 779],
-        "World Tree sees success, resolves the trash before searching, and cannot match a facedown type (fixture)"
-    );
+    ruling!(world_tree_search);
     for hidden in [false, true] {
         let mut g = table();
         let old = rig(&mut g, "leech");
@@ -552,10 +507,7 @@ fn world_tree_resolves_the_trash_draw_before_search_and_cannot_match_a_facedown_
 
 #[test]
 fn world_tree_rechecks_memory_before_replacing_a_console() {
-    ruling!(
-        [778],
-        "World Tree checks memory before a console replacement"
-    );
+    ruling!(world_tree_memory);
     let mut g = table();
     let old = rig(&mut g, "t400_memory_diamond");
     rig(&mut g, "world_tree");
@@ -583,10 +535,7 @@ fn world_tree_rechecks_memory_before_replacing_a_console() {
 
 #[test]
 fn the_matryoshka_copy_on_its_host_is_not_a_second_installed_card() {
-    ruling!(
-        [782],
-        "A hosted Matryoshka is excluded from installed-card costs (fixture)"
-    );
+    ruling!(matryoshka);
     let mut g = table();
     let p = rig(&mut g, "matryoshka");
     let copy = add(&mut g, "matryoshka");
@@ -605,10 +554,7 @@ fn the_matryoshka_copy_on_its_host_is_not_a_second_installed_card() {
 
 #[test]
 fn hafrun_prevents_even_a_bonus_break_by_its_target() {
-    ruling!(
-        [798],
-        "Hafrún prevents all breaks by its target, including a bonus break ability fixture"
-    );
+    ruling!(hafrun);
     let mut g = table();
     let p = rig(&mut g, "echelon");
     let ice = put(&mut g, "hafrun", "hq");
@@ -629,7 +575,7 @@ fn hafrun_prevents_even_a_bonus_break_by_its_target() {
 
 #[test]
 fn vampyronassa_allows_the_corp_to_draw_zero_and_finish() {
-    ruling!([799], "Vampyronassa can draw zero");
+    ruling!(vampyronassa);
     let mut g = table();
     let ice = rez(&mut g, "vampyronassa", "hq");
     encounter(&mut g, ice);
@@ -644,10 +590,7 @@ fn vampyronassa_allows_the_corp_to_draw_zero_and_finish() {
 
 #[test]
 fn klevetnik_blanks_bankhars_pending_damage_replacement() {
-    ruling!(
-        [758, 808],
-        "Klevetnik blanks Bankhar’s pending subroutine replacement"
-    );
+    ruling!(bankhar_klevetnik);
     let mut g = table();
     let bank = rig(&mut g, "tsakhia_bankhar_gantulga");
     let ice = put(&mut g, "klevetnik", "hq");

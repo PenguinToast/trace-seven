@@ -168,10 +168,7 @@ fn accepting_a_lynn_tag_triggers_stone_before_black_level_buys_a_jack_out() {
 // redCorp:473
 #[test]
 fn aginfusion_passes_the_unrezzed_outer_layer_without_an_extra_rez_window() {
-    ruling!(
-        [229],
-        "AgInfusion passes the outermost unrezzed ice without another rez window"
-    );
+    ruling!(aginfusion_no_rez);
     let mut b = corp();
     let id = identity(&mut b, "aginfusion_new_miracles_for_a_new_world");
     let discarded = install(&mut b, "ice_wall", "rd");
@@ -200,10 +197,7 @@ fn aginfusion_passes_the_unrezzed_outer_layer_without_an_extra_rez_window() {
 // redCorp:532
 #[test]
 fn a_single_jack_out_only_rewards_one_of_two_clearances() {
-    ruling!(
-        [218],
-        "Jacking out to one Black Level Clearance leaves a second copy installed without another reward"
-    );
+    ruling!(clearance_jack_out);
     let mut b = corp();
     let copies = [
         live(&mut b, "black_level_clearance", "rd"),

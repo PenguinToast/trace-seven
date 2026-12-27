@@ -12,10 +12,7 @@ use crate::test_support::rig::starter_decks;
 // a policy observing a completed run evidence of a stopped attempt.
 #[test]
 fn first_failure_is_still_during_the_run_after_a_neutral_breach() {
-    ruling!(
-        [1268],
-        "John Masanori’s first failure occurs before the run ends. Crisium is not a failure"
-    );
+    ruling!(masanori_first_failure);
     use super::super::identity::{identity, opening};
     use crate::observation::RunEvent;
     for protect in [true, false] {

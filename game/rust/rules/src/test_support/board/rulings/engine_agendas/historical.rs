@@ -562,10 +562,7 @@ fn a_discount_is_optional_and_applies_after_additional_trash_costs() {
 
 #[test]
 fn neural_net_selects_distinct_hq_cards_after_an_unequal_bid() {
-    ruling!(
-        [187],
-        "Corp selection after the Neural Net psi game uses a distinct HQ card for each access"
-    );
+    ruling!(neural_net_distinct_cards);
     let mut b = board(Runner);
     scored(&mut b, Corp, "dedicated_neural_net");
     let first = hand(&mut b, "hedge_fund");
@@ -599,10 +596,7 @@ fn neural_net_selects_distinct_hq_cards_after_an_unequal_bid() {
 
 #[test]
 fn new_construction_uses_a_fresh_remote_and_only_rezzes_at_five() {
-    ruling!(
-        [156],
-        "New Construction builds a remote on advancement and only pays for a rez at the threshold"
-    );
+    ruling!(new_construction);
     let mut b = board(Corp);
     let source = agenda(&mut b, "new_construction", "new");
     let wall = hand(&mut b, "ice_wall");
@@ -727,10 +721,7 @@ fn profiles_discriminates_between_a_shuffle_stack_search_and_heap_install() {
 
 #[test]
 fn both_grip_losses_resolve_before_a_hostage_adds_the_connection() {
-    ruling!(
-        [53],
-        "Two copies of Personality Profiles resolve before Hostage adds the connection"
-    );
+    ruling!(personality_profiles);
     let mut b = board(Runner);
     let first = scored(&mut b, Corp, "personality_profiles");
     scored(&mut b, Corp, "personality_profiles");

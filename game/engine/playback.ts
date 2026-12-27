@@ -1,10 +1,10 @@
 import { ReplayReadError } from './messageError.ts'
-import { tableAnimations, isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, validRecordedAt, type PlaybackTape, type Tape } from '../protocol.ts'
+import { tableAnimations, isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, validRecordedAt, type PlaybackTape, type ReplayHeader, type Tape } from '../protocol.ts'
 import type { View } from '../types.ts'
 import { winLabels } from '../outcomes.ts'
 import { english, joinMessages, msg, type Message } from './messages.ts'
 import { moveMessage, readPlaybackMove, validPlaybackMove, type PlaybackMove } from './playbackMove.ts'
-import { applyBoard, boardDelta, type Board } from './playbackDelta.ts'
+import { applyBoard, boardDelta, sameJSON, type Board } from './playbackDelta.ts'
 import { playbackBoard } from './playbackBoard.ts'
 import { object, checkStoredBoard } from './replayBoard.ts'
 import { collectReplayPrintings } from './replayPrintings.ts'
@@ -46,27 +46,29 @@ function importedMove(tape: Tape, i: number): PlaybackMove {
   return { kind: 'legacy', actor: tape.views[i - 1].decision, message }
 }
 
-type Header = Pick<PlaybackTape, 'version' | 'perspective' | 'branch' | 'deckFormats' | 'cardBacks' | 'cardAnimations' | 'printings'>
+// An unchanged empty event window is still encoded as a patch. Only the
+// viewer's actual board can make a private move's timestamp visible.
+function visibleTime(at: number | undefined, move: PlaybackMove, before: unknown, after: unknown) {
+  return at !== undefined && move.kind === 'private' && sameJSON(before, after) ? undefined : at
+}
 
 // Request boards lazily so timing-only revisions cost no projection work.
-export function playbackWriter({ version, perspective, branch, deckFormats, cardBacks, cardAnimations, printings }: Header,
+export function playbackWriter({ version, perspective, branch, deckFormats, cardBacks, cardAnimations, printings }: ReplayHeader,
   tooLarge = () => new Error('Replay exceeds 32 MiB.')) {
   const tape: PlaybackTape = { formatVersion: playbackVersion, version, perspective, branch, cardBacks,
     deckFormats, cardAnimations: tableAnimations(cardAnimations), steps: [] }
   const recordPrints = collectReplayPrintings(printings, tape)
   let previous: Board | undefined
-  // Leave space for the RPC envelope and optional report cursor.
+  // Keep the same transfer headroom as the native writer.
   let bytes = 1024 + utf8.encode(JSON.stringify(tape)).byteLength
   let expanded = 0
-  function append(move: PlaybackMove, project: () => Board, reported = false, recordedAt?: number) {
+  function append(move: PlaybackMove, project: () => Board, recordedAt?: number) {
     if (!validPlaybackMove(move)) throw Error('Invalid recorded move')
     if (move.kind !== 'preference') {
       const board = project()
       const visible = visibleMove(move, perspective)
-      const change = boardDelta(previous, board)
-      // Do not date an opponent's private decision with no visible effect.
-      const entry = { move: visible, board: change,
-        recordedAt: visible.kind === 'private' && !Object.keys(change).length ? undefined : recordedAt }
+      const entry = { move: visible, board: boardDelta(previous, board),
+        recordedAt: visibleTime(recordedAt, visible, previous, board) }
       bytes += utf8.encode(JSON.stringify(entry)).byteLength + 1
       if (recordPrints) bytes += recordPrints(board)
       expanded += utf8.encode(boardJSON(board)).byteLength
@@ -74,7 +76,6 @@ export function playbackWriter({ version, perspective, branch, deckFormats, card
       tape.steps.push(entry)
       previous = board
     }
-    if (reported) tape.reportedMove = tape.steps.length - 1
   }
   return { tape, append }
 }
@@ -84,12 +85,12 @@ function boardJSON(board: Board) {
 }
 
 export function playbackTape(tape: Tape): PlaybackTape {
-  const { reportedMove, moves, views } = tape
+  const { moves, views } = tape
   if (!views.length || views.length !== (moves ?? tape.decisionMessages)?.length)
     throw Error('This replay is missing positions or decisions.')
   const writer = playbackWriter(tape)
   for (const [i, view] of views.entries())
-    writer.append(moves ? moves[i] : importedMove(tape, i), () => packBoard(view), reportedMove === i, tape.recordedAt?.[i] ?? undefined)
+    writer.append(moves ? moves[i] : importedMove(tape, i), () => packBoard(view), tape.recordedAt?.[i] ?? undefined)
   return writer.tape
 }
 
@@ -101,12 +102,11 @@ export function scopedMessage(move: PlaybackMove): Message {
 // Adapt a read-only recording to the board renderer. The file validator
 // bounds nested trees before restoreView visits any hosted cards.
 export function restorePlayback(file: PlaybackTape, validateBoard: (board: unknown, index: number) => void = checkStoredBoard): Tape {
-  const { formatVersion, version, perspective, branch, deckFormats, cardBacks, reportedMove, steps } = file
+  const { formatVersion, version, perspective, branch, deckFormats, cardBacks, steps } = file
   if (formatVersion !== playbackVersion || !object(file) || 'views' in file || 'moves' in file || 'decisions' in file || 'decisionMessages' in file ||
       typeof version !== 'string' || version.length > 8192 || !['corp', 'runner', 'omni'].includes(perspective) ||
       !Number.isSafeInteger(branch) || branch < 0 || branch > 1_000_000 ||
       !Array.isArray(steps) || !steps.length || steps.length > 30_000 ||
-      (reportedMove !== undefined && (!Number.isSafeInteger(reportedMove) || reportedMove < 0 || reportedMove >= steps.length)) ||
       (deckFormats !== undefined && (!object(deckFormats) ||
         ![deckFormats.corp, deckFormats.runner].every(id => typeof id === 'string' && id.length <= 256))) ||
       (file.cardAnimations !== undefined && !object(file.cardAnimations)) ||
@@ -114,6 +114,7 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
       (cardBacks !== undefined && (!object(cardBacks) || !isCardBack(cardBacks.corp) || !isCardBack(cardBacks.runner))))
     throw Error('This file is missing a valid replay header.')
   const views: View[] = [], moves: PlaybackMove[] = [], decisionMessages: Message[] = []
+  const times: (number | null)[] = []
   const art: Pick<Tape, 'printings'> = {}
   const recordPrints = collectReplayPrintings(file.printings, art)
   let previous: Board | undefined
@@ -147,20 +148,15 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
       throw Error('The positions do not match the replay perspective.')
     if (view.winCondition && !view.reason) view.reason = winLabels[view.winCondition]
     recordPrints?.(view)
+    times.push(visibleTime(recordedAt, move, views.at(-1), view) ?? null)
     views.push(view)
     moves.push(move)
     decisionMessages.push(scopedMessage(move))
   }
-  const { opponentClicks } = file
-  if (opponentClicks !== undefined && (!views.at(-1)?.winner || perspective === 'omni' || !object(opponentClicks) ||
-      ![opponentClicks.basicDraw, opponentClicks.basicCredit].every(n => Number.isSafeInteger(n) && n >= 0) ||
-      opponentClicks.basicDraw + opponentClicks.basicCredit >= steps.length))
-    throw Error('This file is missing a valid replay header.')
   return { formatVersion: replayFormatVersion, version, perspective, branch, ...art,
-    ...(steps.some(step => step.recordedAt !== undefined) && { recordedAt: steps.map(step => step.recordedAt ?? null) }),
-    ...(opponentClicks && { opponentClicks: { basicDraw: opponentClicks.basicDraw, basicCredit: opponentClicks.basicCredit } }),
+    ...(times.some(at => at !== null) && { recordedAt: times }),
     deckFormats: deckFormats && { corp: deckFormats.corp, runner: deckFormats.runner },
     cardAnimations: tableAnimations(file.cardAnimations),
     cardBacks: cardBacks && { corp: cardBacks.corp, runner: cardBacks.runner },
-    ...(reportedMove !== undefined && { reportedMove }), moves, views, decisionMessages, decisions: decisionMessages.map(english) }
+    moves, views, decisionMessages, decisions: decisionMessages.map(english) }
 }

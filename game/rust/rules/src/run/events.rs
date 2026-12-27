@@ -1,6 +1,7 @@
 //! Order simultaneous abilities by physical copy. A pending trigger
 //! survives nested access and payment choices without repeating its cost.
 use super::*;
+use crate::runner::Observer;
 
 impl Trigger {
     pub(super) fn new(uid: Uid, event: RunEvent) -> Self {
@@ -22,6 +23,23 @@ impl Trigger {
         match self.event {
             RunEvent::BuyAccess(cost) => crate::pay::stealth(g, self.uid) >= cost,
             _ => true,
+        }
+    }
+
+    /// Encounter orders can fold in ordinary Runner reactions. Their
+    /// lifetimes must be the same whichever queue owns the order.
+    pub(super) fn observer(&self, run_source: Option<Uid>) -> Observer {
+        match self.event {
+            RunEvent::Emit(event) | RunEvent::EncounterReaction(event) => {
+                Observer::for_event(event, self.uid, run_source)
+            }
+            RunEvent::RunBypass => Observer::Run,
+            RunEvent::BottomRd(_) | RunEvent::Income(_) | RunEvent::Trash(_) => Observer::Delayed,
+            RunEvent::Source
+            | RunEvent::BuyAccess(_)
+            | RunEvent::FollowUp
+            | RunEvent::EncounterPrefix
+            | RunEvent::EncounterSubtype(_) => Observer::Active,
         }
     }
 }
@@ -50,7 +68,7 @@ impl RunEvent {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(super) struct DelayedTrash {
     source: Uid,
-    target: Uid,
+    pub(super) target: Uid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) origin: Option<crate::Origin>,
 }
@@ -86,15 +104,6 @@ impl Run {
                 origin,
             });
         }
-    }
-
-    /// The run-end queue can already hold the instruction when this
-    /// installation leaves play during another ability.
-    pub(super) fn cancel_trash(&mut self, target: Uid) {
-        self.trash_on_end.retain(|t| t.target != target);
-        let keep = |t: &Trigger| !matches!(t.event, RunEvent::Trash(uid) if uid==target);
-        self.pending.retain(keep);
-        self.corp_end.retain(keep);
     }
 
     /// A run can reach the server without being declared successful. Keep
@@ -248,23 +257,14 @@ pub(super) fn scheduled(g: &mut Game) -> Option<Choice> {
     // even though its UID still exists in the heap.
     if matches!(run.phase, Window::Success | Window::RunEnd) && g.side == Side::Runner {
         run.pending.retain(|t| {
-            matches!(
-                t.event,
-                RunEvent::BottomRd(_)
-                    | RunEvent::Income(_)
-                    | RunEvent::Emit(Event::SuccessfulRunAfterActivation)
-            ) || t.uid == g.runner.identity.uid
+            let observer = t.observer(run.source);
+            matches!(observer, Observer::Delayed)
+                || t.uid == g.runner.identity.uid
                 || active_current == Some(t.uid)
                 || g.rig.iter().any(|p| p.uid == t.uid && p.faceup)
                 || (run.source == Some(t.uid)
-                    && (matches!(
-                        t.event,
-                        RunEvent::Emit(
-                            Event::OwnRunEnded
-                                | Event::OwnRunSuccessful
-                                | Event::OwnTargetSuccessful
-                        )
-                    ) || g.runner.resolving.iter().any(|p| p.uid == t.uid)))
+                    && (matches!(observer, Observer::Run)
+                        || g.runner.resolving.iter().any(|p| p.uid == t.uid)))
         });
     }
     let mut schedule = run.schedule.take()?;

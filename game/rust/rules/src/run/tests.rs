@@ -1085,6 +1085,22 @@ fn scheduled_success_resumes_across_questions_unless_an_install_removed_a_source
     assert_eq!(changed.actions(), [order(draw), order(virus)]);
     assert!(changed.runner.discard.iter().any(|p| p.uid == console));
 
+    // Isolate the lifetime check during the same nested question. The
+    // installation that observed success is gone even though the exact
+    // same program is back in the rig before its turn in the order.
+    let mut returned = restore(&g);
+    let old = returned.piece(virus).unwrap().installation_id();
+    let copy = returned.take(virus).unwrap();
+    returned.rig.push(copy);
+    let mut returned = restore(&returned);
+    assert!(old.in_rig(&returned).is_none());
+    assert_eq!(returned.uid(virus), g.uid(virus));
+    returned.apply(mode(Mode::RemoveTags)).unwrap();
+    returned.apply(mode(Mode::TrashBudget)).unwrap();
+    assert!(!returned.has_schedule());
+    assert_eq!(returned.actions(), [order(console), order(draw)]);
+    assert_eq!(returned.piece(virus).unwrap().virus, 0);
+
     g.apply(mode(Mode::RemoveTags)).unwrap();
     g.apply(mode(Mode::TrashBudget)).unwrap();
     assert_eq!(g.prompt.unwrap().effect, Effect::BottomBeforeDraw(1));

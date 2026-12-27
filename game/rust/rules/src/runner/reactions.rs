@@ -1268,7 +1268,86 @@ pub(super) fn set_return(g: &mut Game, resume: (crate::Phase, crate::Side)) -> R
     Ok(())
 }
 
+/// What must still exist when the player gets to this instruction?
+/// A run or delayed effect can keep observing after its source leaves play.
+pub(crate) enum Observer {
+    Active,
+    Run,
+    Delayed,
+    Heap,
+    Trashed,
+}
+
+impl Observer {
+    pub(crate) fn for_event(event: Event, source: Uid, run_source: Option<Uid>) -> Self {
+        match event {
+            Event::WouldEndRun if Some(source) == run_source => Self::Run,
+            Event::OwnRunStarted
+            | Event::OwnEncounter
+            | Event::OwnFirstEncounter
+            | Event::OwnFirstMatchingBreak
+            | Event::OwnPassInReach
+            | Event::OwnHqAccessCount
+            | Event::OwnTagApplied
+            | Event::OwnRunEnded
+            | Event::OwnRunSuccessful
+            | Event::OwnTargetSuccessful => Self::Run,
+            Event::DelayedTurnEnd
+            | Event::NonzeroCostInstall
+            | Event::DelayedAgendaAccess
+            | Event::ChosenIceRezzed
+            | Event::SuccessfulRunAfterActivation => Self::Delayed,
+            Event::GripOrDeckTrash => Self::Trashed,
+            Event::NetOrMeatDamageTrash
+            | Event::BypassFromHeap
+            | Event::EncounterFromHeap
+            | Event::ThreeSuccessesFromHeap
+            | Event::ScoreFromHeap
+            | Event::StartFromHeap
+            | Event::BrokeAtStartFromHeap => Self::Heap,
+            _ => Self::Active,
+        }
+    }
+
+    pub(crate) fn available(self, g: &Game, source: Uid) -> bool {
+        match self {
+            Self::Run => g.run.as_ref().is_some_and(|r| r.source == Some(source)),
+            Self::Delayed => true,
+            Self::Heap => g.runner.discard.iter().any(|p| p.uid == source),
+            Self::Trashed => g
+                .runner
+                .discard
+                .iter()
+                .chain(&g.runner.removed)
+                .any(|p| p.uid == source),
+            Self::Active => active(g).any(|p| p.uid == source),
+        }
+    }
+}
+
+impl Game {
+    /// An unchosen observer waiting for a sibling must not follow a
+    /// reinstalled copy. Leave the stack frame at its original return
+    /// depth. Already chosen instructions and open costs have their own
+    /// continuations, separate from the waiting group.
+    pub(crate) fn retire_runner_observers(&mut self, uid: Uid) {
+        let run_source = self.run.as_ref().and_then(|r| r.source);
+        for task in self.queue.iter_mut() {
+            if let Task::RunnerTriggers(pending) = task {
+                pending.retain(|t| {
+                    t.source != uid
+                        || !matches!(
+                            Observer::for_event(t.event, uid, run_source),
+                            Observer::Active
+                        )
+                });
+            }
+        }
+    }
+}
+
 pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
+    let run_source = g.run.as_ref().and_then(|r| r.source);
     pending.retain(|e| {
         if g.access_trigger_expired(e.event, e.target) {
             return false;
@@ -1281,10 +1360,8 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
         {
             return false;
         }
-        if e.event == Event::WouldEndRun {
-            return crate::prevention::interrupt::pending_stop(g)
-                && (g.run.as_ref().is_some_and(|r| r.source == Some(e.source))
-                    || active(g).any(|p| p.uid == e.source));
+        if e.event == Event::WouldEndRun && !crate::prevention::interrupt::pending_stop(g) {
+            return false;
         }
         if e.event == Event::AgendaAccessed {
             return e
@@ -1295,27 +1372,6 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
             return e
                 .target
                 .is_some_and(|target| g.before_archives_access(target).any(|uid| uid == e.source));
-        }
-        if matches!(
-            e.event,
-            Event::OwnRunStarted
-                | Event::OwnEncounter
-                | Event::OwnFirstEncounter
-                | Event::OwnFirstMatchingBreak
-                | Event::OwnPassInReach
-                | Event::OwnHqAccessCount
-                | Event::OwnTagApplied
-        ) {
-            return g.run.as_ref().is_some_and(|r| r.source == Some(e.source));
-        }
-        if matches!(
-            e.event,
-            Event::DelayedTurnEnd
-                | Event::NonzeroCostInstall
-                | Event::DelayedAgendaAccess
-                | Event::ChosenIceRezzed
-        ) {
-            return true;
         }
         if e.event == Event::Purged
             && g.hosted
@@ -1332,28 +1388,7 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
                 .and_then(|p| super::virus::vulnerable_host(g, p))
                 .is_some();
         }
-        if e.event == Event::GripOrDeckTrash {
-            return g
-                .runner
-                .discard
-                .iter()
-                .chain(&g.runner.removed)
-                .any(|p| p.uid == e.source);
-        }
-        if matches!(
-            e.event,
-            Event::NetOrMeatDamageTrash
-                | Event::BypassFromHeap
-                | Event::EncounterFromHeap
-                | Event::ThreeSuccessesFromHeap
-                | Event::ScoreFromHeap
-                | Event::StartFromHeap
-                | Event::BrokeAtStartFromHeap
-        ) {
-            g.runner.discard.iter().any(|p| p.uid == e.source)
-        } else {
-            active(g).any(|p| p.uid == e.source)
-        }
+        Observer::for_event(e.event, e.source, run_source).available(g, e.source)
     });
     if pending.is_empty() {
         return Ok(());

@@ -129,10 +129,7 @@ fn a_matching_grip_trash_spends_the_turn_limit_even_before_rez() {
 
 #[test]
 fn losing_a_host_and_other_game_rule_trashes_do_not_count_as_corp_trashes() {
-    ruling!(
-        [389],
-        "game-rule trashes, including a lost host, do not power Storgotic (fixture)"
-    );
+    ruling!(storgotic_resonator);
     let mut b = anarch();
     let tracker = live(&mut b, "storgotic_resonator", "new");
     let host = install(&mut b, "unity", "");
@@ -150,10 +147,7 @@ fn losing_a_host_and_other_game_rule_trashes_do_not_count_as_corp_trashes() {
 
 #[test]
 fn neutral_runner_cards_do_not_match_a_factionless_identity() {
-    ruling!(
-        [780, 781, 824],
-        "neutral is factionless, singleton overrides copy limits and Ampère caps faction agendas"
-    );
+    ruling!(singleton_and_faction_limits.neutral);
     let mut b = table();
     identity(&mut b, "nova_initiumia_catalyst_impetus");
     let tracker = live(&mut b, "storgotic_resonator", "new");

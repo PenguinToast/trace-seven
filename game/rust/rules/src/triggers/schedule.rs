@@ -2,7 +2,7 @@
 //! task on the effect stack so a nested question never consumes the plan.
 //! Run windows keep their equivalent marker next to the pending run list.
 use super::*;
-use crate::{Phase, PrintId, turns::Batch};
+use crate::{Phase, PrintId, installation::CardVersion, turns::Batch};
 use std::collections::HashSet;
 
 /// The client's two shortcuts have different promises about what can
@@ -29,10 +29,9 @@ struct Slot {
     uid: Uid,
     instruction: OrderKey,
     id: PrintId,
-    handle: u64,
+    #[serde(flatten)]
+    version: CardVersion,
     installed: u32,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    incarnation: u32,
     rezzed: bool,
     faceup: bool,
     income: Option<i16>,
@@ -42,9 +41,8 @@ impl Slot {
     fn valid(&self, g: &Game) -> bool {
         g.piece(self.uid).is_some_and(|p| {
             p.id == self.id
-                && p.handle == self.handle
+                && p.version() == self.version
                 && p.installed == self.installed
-                && p.incarnation == self.incarnation
                 && p.rezzed == self.rezzed
                 && p.faceup == self.faceup
                 && self.income.is_none_or(|n| {
@@ -186,9 +184,8 @@ impl Game {
                 uid,
                 instruction,
                 id: p.id,
-                handle: p.handle,
+                version: p.version(),
                 installed: p.installed,
-                incarnation: p.incarnation,
                 rezzed: p.rezzed,
                 faceup: p.faceup,
                 income: amount,

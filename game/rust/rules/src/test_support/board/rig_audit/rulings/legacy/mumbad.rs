@@ -263,10 +263,7 @@ fn councilman_locks_one_ad_while_the_operative_trashes_the_other() {
 // Mumbad:190
 #[test]
 fn the_party_only_counts_the_copy_trashed_before_reordering_the_stack() {
-    ruling!(
-        [123],
-        "Making an Entrance trashes and arranges, then Exclusive Party counts only the heap"
-    );
+    ruling!(exclusive_party_heap_count);
     let mut b = runner_board();
     let first = top(&mut b, "exclusive_party");
     let last = b.game.runner.deck[5].uid;

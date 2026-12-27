@@ -243,7 +243,7 @@ fn kamali_only_offers_the_printed_type_and_deals_core_without_it() {
 
 #[test]
 fn mlinzi_cannot_take_a_partial_stack_payment() {
-    ruling!([359], "Mlinzi needs the full stack payment to avoid damage");
+    ruling!(mlinzi);
     for i in 0..3 {
         let (mut g, ice) = setup("mlinzi", 3);
         let cost = i + 2;

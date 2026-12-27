@@ -1,32 +1,13 @@
 import type { BasicClicks, PlaybackMove } from './engine/playbackMove.ts'
 import { sanitizeCardAnimations, type CardAnimations } from './cardAnimations.ts'
-import type { ArchivesPlan, MovePlan, View, Side, Winner, MissionId } from './types.ts'
+import type { View, Side, Winner, MissionId } from './types.ts'
 import type { Deck } from './catalog.ts'
 import type { Printings } from './poolPrintings.ts'
 import type { RuleChoice } from './ruleChoice.ts'
 import type { Flags } from './story/index.ts'
 import type { LessonKey, LessonTopic, LessonFeature } from './story/lessons.ts'
 import type { Reading } from './story/cardReadings.ts'
-// An older peer must reject an unsupported move plan instead of playing
-// the ordinary move. Keep the prefixes identical at both ends of the wire.
-export const movePrefix = {
-  order: 'order/', pick: 'pick/', discard: 'discard/', break: 'break/', run: 'run/', host: 'host/', approach: 'approach/',
-  reviewPrograms: 'review-programs/', keepTurn: 'keep-turn/', gripBreak: 'grip-break/', fund: 'fund/',
-  archives: 'archives/', reverseGroups: 'reverse-groups/',
-} as const
-// The server expands these shortcuts into ordinary, individually recorded moves.
-export type BoardPlan<Row = number> = MovePlan<Row> & {
-  runServer?: string; iceHost?: string; rigHost?: string
-  gripBreak?: { ice?: string; subs: Row[]; cards: string[] }
-  archives?: { quote: string; picks: ArchivesPlan }
-}
-export function boardMoveKey(key: string, plan: BoardPlan) {
-  const prefix = plan.reverseGroups ? movePrefix.reverseGroups : plan.archives ? movePrefix.archives
-    : plan.orderKeys ? movePrefix.order : plan.pickKeys ? movePrefix.pick : plan.discards ? movePrefix.discard : plan.breakPlan ? movePrefix.break
-    : plan.fundingPlan ? movePrefix.fund : plan.gripBreak ? movePrefix.gripBreak : plan.passOnApproach ? movePrefix.approach : plan.keepTurnPass ? movePrefix.keepTurn
-    : plan.reviewPrograms ? movePrefix.reviewPrograms : plan.runServer ? movePrefix.run : plan.iceHost || plan.rigHost ? movePrefix.host : ''
-  return prefix + key
-}
+
 export const minPasswordLength = 8
 export const maxPasswordLength = 128
 export const sides: Side[] = ['corp', 'runner']
@@ -80,48 +61,45 @@ export const playbackVersion = 3
 export function validRecordedAt(value: number | undefined) {
   return value === undefined || (Number.isSafeInteger(value) && value >= 0 && Number.isFinite(new Date(value).getTime()))
 }
-export type PlaybackTape = {
-  deckFormats?: DeckFormats
-  printings?: Printings
-  /** Finished seat stats response only. Never persisted or exported. */
-  opponentClicks?: BasicClicks
-  formatVersion: typeof playbackVersion
+export type ReplayHeader = {
+  // The engine fingerprint that produced the recording.
   version: string
   perspective: Side | 'omni'
   branch: number
-  cardBacks?: TableBacks
-  cardAnimations?: TableAnimations
-  reportedMove?: number
-  steps: { board: unknown; move: PlaybackMove; recordedAt?: number }[]
-}
-export type Tape = {
   deckFormats?: DeckFormats
   /** Match-start art, only for designs seen from this perspective. */
   printings?: Printings
+  cardBacks?: TableBacks
+  cardAnimations?: TableAnimations
+}
+export type PlaybackTape = ReplayHeader & {
+  formatVersion: typeof playbackVersion
+  steps: { board: unknown; move: PlaybackMove; recordedAt?: number }[]
+}
+export type Tape = ReplayHeader & {
   // Populated in memory for v3 playback. Never sent to older clients.
   moves?: PlaybackMove[]
   /** Epoch milliseconds by playback index. Older positions may be undated. */
   recordedAt?: (number | null)[]
-  opponentClicks?: BasicClicks
-  /** Cursor on the saved branch when opened from an admin report. */
-  reportedMove?: number
   formatVersion: typeof replayFormatVersion
   decisions: string[]
   decisionMessages?: import('./engine/messages.ts').Message[]
-  // The engine fingerprint that produced the recording.
-  version: string
   views: View[]
-  perspective: Side | 'omni'
-  branch: number
-  cardBacks?: TableBacks
-  cardAnimations?: TableAnimations
 }
-export type CompactTape = Omit<Tape, 'moves' | 'recordedAt' | 'opponentClicks' | 'decisions' | 'formatVersion' | 'decisionMessages' | 'views'> & {
+export type CompactTape = ReplayHeader & {
   formatVersion: typeof compactReplayVersion
   decisionMessages: import('./engine/messages.ts').Message[]
   views: unknown[]
 }
-type ReplayPayload = Tape | CompactTape | PlaybackTape | { encoding: 'gzip'; data: string }
+// These fields accompany a server reply and stay outside portable recordings.
+export type ReplayMetadata = {
+  /** Cursor on the saved branch when opened from an admin report. */
+  reportedMove?: number
+  /** Aggregate basic actions for the finished seat's stats request only. */
+  opponentClicks?: BasicClicks
+}
+export type ReplayDelivery = (Tape | CompactTape | PlaybackTape) & ReplayMetadata
+type ReplayPayload = ReplayDelivery | { encoding: 'gzip'; data: string }
 // A resolved pre-v3 URL is request metadata, never part of a download.
 export type ReplayResponse = ReplayPayload | { replay: ReplayPayload; bookmark: number }
 export type ReplayLink = { key: string; perspective: Tape['perspective']; guests: boolean }

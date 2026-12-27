@@ -1,8 +1,7 @@
 import type { Message } from '../engine/messages.ts'
 import type { StructuredLog } from '../engine/logMessages.ts'
-import type { BoardPlan } from '../protocol.ts'
 import { stableJSON } from '../stableJSON.ts'
-import type { Side, View } from '../types.ts'
+import type { MovePlan, RowId, Side, View } from '../types.ts'
 import type { PuzzleListing } from './listing.ts'
 import { tableInventory } from './setup.ts'
 import { puzzleCommand } from './types.ts'
@@ -19,7 +18,7 @@ export type AuthorInput = {
   stop?: number
   // Pause for the next unscripted choice after playing the solver action.
   capture?: boolean
-  action?: { key: string; plan?: BoardPlan }
+  action?: { key: string; plan?: MovePlan<RowId> }
 }
 // A small snapshot just before a decision. Regenerated during author replay,
 // never saved in a draft or sent to the solving player.
@@ -75,6 +74,10 @@ export function hasRecording(line: PuzzleLine) {
 // for timing changes or questions during the action.
 export function actionRepliesOnly(p: PublishedPuzzle) {
   return !!p.replies?.length || (!!p.alternatives?.length && !p.decisions)
+}
+
+export function runnerShortcut(plan?: MovePlan) {
+  return !!(plan?.runServer || plan?.iceHost || plan?.rigHost || plan?.gripBreak || plan?.archives)
 }
 
 export function withLines(p: PublishedPuzzle, [first, ...others]: PuzzleLine[]): PublishedPuzzle {

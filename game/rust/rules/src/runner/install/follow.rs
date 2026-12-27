@@ -81,9 +81,10 @@ mod tests {
         for (mut branch, expires) in [(g, true), (cancelled, false)] {
             assert!(branch.runner_state.expiring_installs.is_empty());
             let card = branch.take(uid).unwrap();
-            super::super::commit_install(&mut branch, card, 2, 0).unwrap();
+            super::super::commit_fixed(&mut branch, card).unwrap();
             let live = restore(&branch);
-            assert_eq!(live.runner.credits, 10);
+            // Both lifetimes owe Cleaver’s three-credit install cost.
+            assert_eq!(live.runner.credits, 9);
             assert!(live.rig.iter().any(|p| p.uid == uid));
             assert_eq!(live.runner_state.expiring_installs.contains(&uid), expires);
         }
@@ -99,17 +100,12 @@ mod tests {
         let uid = incoming.uid;
         // Exercise the post-debit reader independently of selection. The
         // paid continuation owes placement and the charge, no second debit.
-        let paid = super::super::PaidInstall {
-            incoming,
-            fee: 3,
-            power: 0,
-            from: Location::Hand,
-            sponsor: None,
-            follow_up: Some(FollowUp::Charge(source)),
-            intrinsic: 0,
-            grant: 0,
-            discounts: vec![],
-        };
+        let legacy = serde_json::json!({
+            "incoming": incoming, "fee": 3, "power": 0, "from": Location::Hand,
+            "follow_up": FollowUp::Charge(source), "intrinsic": 0, "grant": 0, "discounts": []
+        });
+        let paid: super::super::PaidInstall = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&paid).unwrap(), legacy);
         g.queue.push(Task::PaidRunnerInstall(Box::new(paid)));
         let credits = g.runner.credits;
         let mut g = restore(&g);

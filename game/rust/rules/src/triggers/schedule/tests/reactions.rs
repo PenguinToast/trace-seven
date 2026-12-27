@@ -169,6 +169,71 @@ fn alarm_order(g: &mut Game) -> [Uid; 3] {
 }
 
 #[test]
+fn a_start_trigger_cannot_follow_trope_through_a_simulchip_reinstall() {
+    use runner::Choice::{Confirm, Order as Start, Pick};
+    let mut opening = table();
+    let clock = install(&mut opening, "alarm_clock");
+    let trope = install(&mut opening, "trope");
+    let chip = install(&mut opening, "simulchip");
+    let ice = install(&mut opening, "palisade");
+    opening.piece_mut(ice).unwrap().rezzed = false;
+    let old = opening.piece(trope).unwrap().installation_id();
+    for scheduled in [false, true] {
+        let mut g = opening.clone();
+        // Exercise both an empty group and a surviving sibling. Losing
+        // one observer cannot discard the rest of the queued instructions.
+        let sibling = scheduled.then(|| {
+            let uid = install(&mut g, "daily_casts");
+            g.piece_mut(uid).unwrap().credits = 6;
+            uid
+        });
+        start(&mut g, Runner);
+        if let Some(sibling) = sibling {
+            let order = [clock, trope, sibling].map(|uid| Action::Runner(Start(uid)));
+            g.apply_order(&order, TriggerPlan::Order).unwrap();
+        } else {
+            g.apply(Action::Runner(Start(clock))).unwrap();
+        }
+        let mut decline = restore(&g);
+        decline.apply(Action::Runner(Confirm(false))).unwrap();
+        assert_eq!(old.in_rig(&decline).unwrap().power, 1);
+
+        g.apply(Action::Runner(Confirm(true))).unwrap();
+        let activate = Action::Ability {
+            uid: chip,
+            index: 0,
+        };
+        for _ in 0..16 {
+            if g.actions().contains(&activate) {
+                break;
+            }
+            g.apply(Continue).unwrap();
+        }
+        g.apply(activate).unwrap();
+        let pick = Action::Runner(Pick(trope));
+        g.apply(pick.clone()).unwrap();
+        let mut g = restore(&g);
+        g.apply(pick).unwrap();
+        assert!(old.in_rig(&g).is_none());
+        assert_eq!(g.uid(trope), opening.uid(trope));
+        let mut g = restore(&g);
+        let jack = Encounter(crate::run::Choice::JackOut);
+        for _ in 0..16 {
+            if g.actions().contains(&jack) {
+                break;
+            }
+            g.apply(Continue).unwrap();
+        }
+        g.apply(jack).unwrap();
+        assert!(g.run.is_none() && !g.has_schedule());
+        assert_eq!(g.piece(trope).unwrap().power, 0, "scheduled={scheduled}");
+        if let Some(sibling) = sibling {
+            assert_eq!(g.piece(sibling).unwrap().credits, 4);
+        }
+    }
+}
+
+#[test]
 fn an_interrupted_breach_protects_its_return_depth_and_has_its_own_joint_decline() {
     use crate::{corp_extra::orders::Choice::SkipWindow, run::Choice::Steal};
     let mut g = table();

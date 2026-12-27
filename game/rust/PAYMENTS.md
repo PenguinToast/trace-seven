@@ -22,6 +22,36 @@ cases separate excludes combinations like an event with a rez target.
 Once spent, the queue owns any remaining effect. A receipt describes the
 payment that occurred, even if the next effect becomes impossible.
 
+### What a receipt proves
+
+A price answers how much is owed. A funding choice answers which eligible
+accounts will pay it. A receipt links what happened to a particular event.
+For example, Principia costs four credits before its own discount. Keeping
+one icebreaker after memory review reduces that to three. Paying one from
+a recurring account and two from the pool spends three. The breaker never
+provided a credit. Trashing it during review would instead make the price
+four, even if the preview showed three.
+
+[Runner prices](rules/src/runner/install/price.rs) count the programs that
+will remain. At commitment the same calculation captures each source, the
+chosen X where applicable, and the minimum still due for additional costs.
+[PriceQuote](rules/src/terms/price.rs) checks the signed amounts before
+clipping reductions. A one-credit tax and a one-credit discount can both
+apply to a five-credit play. The receipt should show both adjustments
+even though the debit is five. An unused allowance contributes nothing.
+
+A paid grip or virus cost follows the selected card through funding. A
+decline earns no reduction. The saved aggregate still includes applied
+allowances for readers that lack the source details. On reopening, take
+each amount into account once. After debit, the install or play carries
+the explanation through reactions until its event exists. A swap has no
+bill. Rez alternatives and steal restrictions keep their own rule terms.
+
+[Disclosure](server/src/native/matches/receipts.rs) runs for each viewer.
+Name only sources visible to that viewer and combine undisclosed amounts.
+A replay can localize these facts without consulting the current rig, a
+matching caption or the last payment in the log.
+
 ### Who owns the next step
 
 A [payment checkpoint](rules/src/pay.rs) marks the caller on the

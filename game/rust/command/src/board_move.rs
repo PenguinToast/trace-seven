@@ -2,7 +2,8 @@
 //! A selection and its reserved prefix must agree. Otherwise a peer with an
 //! older vocabulary could silently execute the ordinary, unqualified move.
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::LazyLock;
 
 type Fields = Map<String, Value>;
 
@@ -89,21 +90,28 @@ pub struct Pick<'a> {
     pub source: Option<&'a str>,
 }
 
-// In protocol error precedence order. iceHost and rigHost share a prefix.
-const PREFIXES: &[(&str, &str, Invalid)] = &[
-    ("reverse-groups", "reverseGroups", Invalid::Unavailable),
-    ("archives", "archives", Invalid::Selection),
-    ("review-programs", "reviewPrograms", Invalid::Install),
-    ("fund", "fundingPlan", Invalid::Request),
-    ("keep-turn", "keepTurnPass", Invalid::Keep),
-    ("approach", "passOnApproach", Invalid::Approach),
-    ("run", "runServer", Invalid::Run),
-    ("host", "iceHost", Invalid::Host),
-    ("pick", "pickKeys", Invalid::Selection),
-    ("order", "orderKeys", Invalid::Selection),
-    ("discard", "discards", Invalid::Discard),
-    ("break", "breakPlan", Invalid::Break),
-    ("grip-break", "gripBreak", Invalid::Selection),
+// The browser binds and prefixes the same fields. A bare install selection
+// predates qualifiers. Two mutually exclusive host targets share one.
+static QUALIFIERS: LazyLock<BTreeMap<&str, &str>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../data/moveQualifiers.json"))
+        .expect("move qualifiers")
+});
+
+// Error precedence applies only when decoding a malformed command.
+const FIELDS: &[(&str, Invalid)] = &[
+    ("reverseGroups", Invalid::Unavailable),
+    ("archives", Invalid::Selection),
+    ("reviewPrograms", Invalid::Install),
+    ("fundingPlan", Invalid::Request),
+    ("keepTurnPass", Invalid::Keep),
+    ("passOnApproach", Invalid::Approach),
+    ("runServer", Invalid::Run),
+    ("iceHost", Invalid::Host),
+    ("pickKeys", Invalid::Selection),
+    ("orderKeys", Invalid::Selection),
+    ("discards", Invalid::Discard),
+    ("breakPlan", Invalid::Break),
+    ("gripBreak", Invalid::Selection),
 ];
 
 fn token(s: &str) -> bool {
@@ -241,7 +249,7 @@ fn qualified<'a>(field: &str, value: &'a Value, runner: bool, key: &str) -> Opti
 
 fn split(wire: &str) -> (&str, &str) {
     wire.split_once('/')
-        .filter(|(prefix, _)| PREFIXES.iter().any(|(name, ..)| prefix == name))
+        .filter(|(prefix, _)| !prefix.is_empty() && QUALIFIERS.values().any(|name| prefix == name))
         .unwrap_or(("", wire))
 }
 
@@ -264,8 +272,8 @@ fn decode<'a>(
         }
         plan = Plan::Install(array(ids, Value::as_str).ok_or(Invalid::Installed)?);
     }
-    for &(token, field, error) in PREFIXES {
-        let field = if token == "host" && fields.contains_key("rigHost") {
+    for &(field, error) in FIELDS {
+        let field = if field == "iceHost" && fields.contains_key("rigHost") {
             if fields.contains_key(field) {
                 return Err(error);
             }
@@ -273,7 +281,7 @@ fn decode<'a>(
         } else {
             field
         };
-        match (prefix == token, fields.get(field)) {
+        match (prefix == QUALIFIERS[field], fields.get(field)) {
             (false, None) => (),
             (true, Some(value)) if matches!(plan, Plan::Single) => {
                 plan = qualified(field, value, runner, key).ok_or(error)?;
@@ -322,11 +330,7 @@ pub fn detached<'a>(runner: bool, key: &'a str, fields: &'a Fields) -> Option<Pl
         return None;
     }
     let field = fields.keys().next()?;
-    let prefix = match field.as_str() {
-        "trashInstalled" => "",
-        "rigHost" => "host",
-        _ => PREFIXES.iter().find(|(_, name, _)| name == field)?.0,
-    };
+    let prefix = QUALIFIERS.get(field.as_str())?;
     if key.len() + prefix.len() + usize::from(!prefix.is_empty()) > 256 {
         return None;
     }
@@ -337,6 +341,56 @@ pub fn detached<'a>(runner: bool, key: &'a str, fields: &'a Fields) -> Option<Pl
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn live_and_detached_selections_preserve_the_same_signed_offer() {
+        let key = format!("12.{}", "x".repeat(43));
+        let cases = [
+            ("reverseGroups", "reverse-groups/", json!(true)),
+            (
+                "archives",
+                "archives/",
+                json!({"quote":"q".repeat(43),"picks":[{"key":key}]}),
+            ),
+            ("reviewPrograms", "review-programs/", json!("program")),
+            (
+                "fundingPlan",
+                "fund/",
+                json!([{"source":"pool","amount":2}]),
+            ),
+            ("keepTurnPass", "keep-turn/", json!(true)),
+            ("passOnApproach", "approach/", json!(true)),
+            ("runServer", "run/", json!("hq")),
+            ("iceHost", "host/", json!("ice")),
+            ("rigHost", "host/", json!("program")),
+            ("pickKeys", "pick/", json!([key])),
+            ("orderKeys", "order/", json!([key])),
+            ("discards", "discard/", json!(["grip"])),
+            ("breakPlan", "break/", json!({"ice":"ice","subs":["row"]})),
+            (
+                "gripBreak",
+                "grip-break/",
+                json!({"ice":"ice","subs":["row"],"cards":["grip"]}),
+            ),
+            ("trashInstalled", "", json!([])),
+        ];
+        assert_eq!(cases.len(), QUALIFIERS.len());
+        for (field, prefix, value) in cases {
+            let mut plan = Map::from_iter([(field.to_owned(), value)]);
+            let mut socket = Value::Object(plan.clone());
+            socket["key"] = format!("{prefix}{key}").into();
+            let live = selection(true, &socket).unwrap();
+            assert_eq!(live.key, key);
+            assert_ne!(live.plan, Plan::Single);
+            assert_eq!(detached(true, &key, &plan), Some(live.plan));
+            plan.insert("unrecognized".into(), true.into());
+            assert!(detached(true, &key, &plan).is_none());
+            if !prefix.is_empty() {
+                socket["key"] = key.clone().into();
+                assert!(selection(true, &socket).is_err(), "{field}");
+            }
+        }
+    }
 
     #[test]
     fn a_signed_selection_keeps_its_qualifier_and_only_the_advertised_arguments() {

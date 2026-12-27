@@ -21,10 +21,7 @@ fn the_runner_pays_to_remove_the_informants_host_and_loses_the_extra_tag() {
 // redCorp:224
 #[test]
 fn austerity_and_shortage_grant_clicks_then_clyde_mills_the_top_card() {
-    ruling!(
-        [266],
-        "Austerity and Load Testing drain clicks, shortages can be refused and Clyde takes the stack top"
-    );
+    ruling!(mca_austerity_policy);
     let mut b = corp();
     let policy = live(&mut b, "mca_austerity_policy", "new");
     let clyde = live(&mut b, "clyde_van_rite", "new");
@@ -55,10 +52,7 @@ fn austerity_and_shortage_grant_clicks_then_clyde_mills_the_top_card() {
 // redCorp:245
 #[test]
 fn warroid_triggers_on_removal_and_reporting_pays_both_sides_after_one_surrender() {
-    ruling!(
-        [258],
-        "Warroid triggers on its own removal and Reporting pays each side for remaining and surrendered cards"
-    );
+    ruling!(biased_reporting);
     let mut b = corp();
     let root = live(&mut b, "warroid_tracker", "hq");
     let access = install(&mut b, "access_to_globalsec", "");
@@ -173,10 +167,7 @@ fn ultraviolet_installs_after_drawing_hunter_seeker_trashes_and_ipo_ends_actions
 // redCorp:420
 #[test]
 fn shipment_requires_a_previous_turn_and_commercialization_counts_runner_advancements() {
-    ruling!(
-        [244, 248],
-        "Shipment needs a previous Runner turn; advances on Runner cards also contribute to commercialization"
-    );
+    ruling!(shipment_from_tennin);
     let mut b = corp();
     let op = hand(&mut b, "shipment_from_tennin");
     let target = install(&mut b, "daily_casts", "");
@@ -198,10 +189,7 @@ fn shipment_requires_a_previous_turn_and_commercialization_counts_runner_advance
 // redCorp:443
 #[test]
 fn fall_guy_cannot_interrupt_a_trash_cost_to_prevent_financial_collapse() {
-    ruling!(
-        [88],
-        "Fall Guy cannot interrupt a trash cost paid to prevent Financial Collapse"
-    );
+    ruling!(financial_collapse);
     let mut b = table();
     let cost = install(&mut b, "daily_casts", "");
     let guard = install(&mut b, "fall_guy", "");

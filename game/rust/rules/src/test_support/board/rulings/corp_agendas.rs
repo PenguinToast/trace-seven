@@ -22,10 +22,7 @@ fn score_card(b: &mut Board, uid: Uid) {
 
 #[test]
 fn architect_deployment_preserves_unchosen_order_and_resolves_install_before_rez() {
-    ruling!(
-        [383, 1107],
-        "Architect preserves unchosen order and reacts to installation before rezzing (fixture)"
-    );
+    ruling!(architect_deployment_test);
     let mut b = setup(Corp);
     // A real reaction checks the installed card before its automatic rez.
     let deployment = agenda(&mut b, "architect_deployment_test", "new");
@@ -54,10 +51,7 @@ fn architect_deployment_preserves_unchosen_order_and_resolves_install_before_rez
 
 #[test]
 fn sting_counts_opposing_scored_copies_for_either_player() {
-    ruling!(
-        [388],
-        "Sting counts only copies scored by the opposite player"
-    );
+    ruling!(sting);
     for side in [Corp, Runner] {
         for n in 0..=2 {
             let mut b = setup(side);
@@ -79,10 +73,7 @@ fn sting_counts_opposing_scored_copies_for_either_player() {
 
 #[test]
 fn winning_theft_precedes_divested_trust_and_fujii_damage() {
-    ruling!(
-        [395, 948],
-        "game-winning theft wins before Divested Trust or Fujii damage (fixture)"
-    );
+    ruling!(divested_trust_win);
     let mut b = setup(Runner);
     let trust = scored(&mut b, Corp, "divested_trust");
     b.game.runner.points = b.game.goal - 2;
@@ -97,7 +88,7 @@ fn winning_theft_precedes_divested_trust_and_fujii_damage() {
 
 #[test]
 fn midnight_skips_an_overfull_discard_after_the_last_click() {
-    ruling!([671], "Midnight-3 skips an overfull discard");
+    ruling!(midnight_3_arcology);
     let mut b = table();
     let arcology = agenda(&mut b, "midnight_3_arcology", "new");
     super::super::identity::start(&mut b, Corp);
@@ -114,10 +105,7 @@ fn midnight_skips_an_overfull_discard_after_the_last_click() {
 
 #[test]
 fn blood_in_the_water_requirement_follows_grip_even_in_the_runner_score_area() {
-    ruling!(
-        [680, 681],
-        "Blood in the Water exposes the current grip size for lookup before and after theft (fixture)"
-    );
+    ruling!(blood_in_the_water);
     let mut b = setup(Runner);
     let target = top(&mut b, "blood_in_the_water");
     b.run("rd");
@@ -136,14 +124,8 @@ fn blood_in_the_water_requirement_follows_grip_even_in_the_runner_score_area() {
 
 #[test]
 fn regenesis_distinguishes_a_played_operation_from_moon_pool_removal() {
-    ruling!(
-        [682, 683],
-        "Regenesis sees an operation entering Archives but not Moon Pool removal"
-    );
-    ruling!(
-        [684, 685],
-        "Moon Pool removes itself and shuffles zero cards without spoiling Regenesis"
-    );
+    ruling!(regenesis);
+    ruling!(moon_pool);
     for operation in [true, false] {
         let mut b = setup(Corp);
         let target = agenda(&mut b, "regenesis", "new");
@@ -178,10 +160,7 @@ fn regenesis_distinguishes_a_played_operation_from_moon_pool_removal() {
 
 #[test]
 fn paying_azef_with_its_discount_cannot_score_the_underadvanced_agenda() {
-    ruling!(
-        [722],
-        "losing a discount while paying Azef cannot score an underadvanced agenda (fixture)"
-    );
+    ruling!(azef_protocol);
     let mut b = setup(Corp);
     let target = agenda(&mut b, "azef_protocol", "new");
     let server = site(&b, target);
@@ -199,10 +178,7 @@ fn paying_azef_with_its_discount_cannot_score_the_underadvanced_agenda() {
 
 #[test]
 fn hybrid_pays_after_optional_trash_and_hermes_returns_the_unrezzed_ice() {
-    ruling!(
-        [793, 794, 935],
-        "Hybrid pays install after optional trash and Hermes returns the new unrezzed card"
-    );
+    ruling!(hybrid_release);
     for manual in [true, false] {
         for overwrite in [true, false] {
             let mut b = setup(Corp);
@@ -242,10 +218,7 @@ fn hybrid_pays_after_optional_trash_and_hermes_returns_the_unrezzed_ice() {
 
 #[test]
 fn two_stegodons_stack_after_an_independent_derez_for_a_later_installed_breaker() {
-    ruling!(
-        [875, 876, 877],
-        "Stegodon stacks and affects breakers installed after another source derezzed ice"
-    );
+    ruling!(stegodon_mk_iv);
     let mut b = setup(Runner);
     for _ in 0..2 {
         scored(&mut b, Corp, "stegodon_mk_iv");
@@ -261,10 +234,7 @@ fn two_stegodons_stack_after_an_independent_derez_for_a_later_installed_breaker(
 
 #[test]
 fn slash_and_burn_expends_only_from_hq_and_enters_archives_faceup() {
-    ruling!(
-        [893, 894],
-        "Slash and Burn expends only from HQ and enters Archives faceup"
-    );
+    ruling!(slash_and_burn_agriculture);
     let mut b = table();
     let source = hand(&mut b, "slash_and_burn_agriculture");
     let past = scored(&mut b, Corp, "slash_and_burn_agriculture");
@@ -277,10 +247,7 @@ fn slash_and_burn_expends_only_from_hq_and_enters_archives_faceup() {
 
 #[test]
 fn the_runner_cannot_use_stolen_activated_abilities() {
-    ruling!(
-        [909, 1133],
-        "neither stolen activated ability is usable by the Runner"
-    );
+    ruling!(oracle_thinktank);
     for print in ["oracle_thinktank", "next_big_thing"] {
         let mut b = setup(Runner);
         let target = top(&mut b, print);
@@ -318,7 +285,7 @@ fn the_runner_cannot_use_stolen_activated_abilities() {
 
 #[test]
 fn kingmaking_can_decline_the_search_and_draw_nothing() {
-    ruling!([1032], "Kingmaking permits zero draws");
+    ruling!(kingmaking);
     let mut b = setup(Corp);
     let before = b.game.corp.deck.len();
     score(&mut b, "kingmaking");
@@ -335,7 +302,7 @@ fn kingmaking_can_decline_the_search_and_draw_nothing() {
 
 #[test]
 fn the_basalt_spire_may_reclaim_the_card_just_milled() {
-    ruling!([1045], "Basalt Spire can reclaim the card just milled");
+    ruling!(the_basalt_spire);
     let mut b = setup(Corp);
     let agenda = scored(&mut b, Corp, "the_basalt_spire");
     edit(&mut b, agenda).agenda = 2;
@@ -347,10 +314,7 @@ fn the_basalt_spire_may_reclaim_the_card_just_milled() {
 
 #[test]
 fn copying_megaprix_on_score_counts_the_actual_megaprix() {
-    ruling!(
-        [1114],
-        "an agenda copying Megaprix on-score sees the actual Megaprix (Bifrost fixture)"
-    );
+    ruling!(megaprix_score_copy);
     let mut b = setup(Corp);
     let original = scored(&mut b, Runner, "megaprix_qualifier");
     let target = scored(&mut b, Corp, "offworld_office");
@@ -364,10 +328,7 @@ fn copying_megaprix_on_score_counts_the_actual_megaprix() {
 
 #[test]
 fn excess_advancements_consider_the_actual_reduced_scoring_requirement() {
-    ruling!(
-        [1132, 1163, 1175, 1219],
-        "excess advancements count against the reduced scoring requirement (fixture)"
-    );
+    ruling!(embedded_reporting);
     for print in [
         "embedded_reporting",
         "project_ingatan",
@@ -392,10 +353,7 @@ fn excess_advancements_consider_the_actual_reduced_scoring_requirement() {
 
 #[test]
 fn greenmail_cannot_finance_biawak_before_the_rez_is_paid() {
-    ruling!(
-        [1216, 1217],
-        "forfeiting Greenmail cannot finance the remaining Biawak rez cost"
-    );
+    ruling!(greenmail);
     for credits in [0, 4] {
         let mut b = setup(Runner);
         let mail = scored(&mut b, Corp, "greenmail");
@@ -430,10 +388,7 @@ fn greenmail_cannot_finance_biawak_before_the_rez_is_paid() {
 
 #[test]
 fn two_false_leads_consume_the_full_runner_click_allotment() {
-    ruling!(
-        [1277],
-        "consecutive False Leads spend all four allotted Runner clicks"
-    );
+    ruling!(false_lead);
     let mut b = table();
     let first = scored(&mut b, Corp, "false_lead");
     let second = scored(&mut b, Corp, "false_lead");
@@ -475,10 +430,7 @@ fn repeat_encounter(b: &Board, rows: &[Value]) -> Option<usize> {
 
 #[test]
 fn repeated_encounters_offer_fresh_bypasses_without_repeating_the_pass() {
-    ruling!(
-        [1066, 1070, 1071],
-        "forced encounters bypass independently and do not pass ice again (Kyuban fixture)"
-    );
+    ruling!(sisyphus_forced_encounters);
     let mut b = setup(Runner);
     for _ in 0..2 {
         scored(&mut b, Corp, "sisyphus_protocol");
@@ -501,10 +453,7 @@ fn repeated_encounters_offer_fresh_bypasses_without_repeating_the_pass() {
 
 #[test]
 fn derezzing_a_passed_ice_cancels_a_pending_repeat_without_opening_another() {
-    ruling!(
-        [1068, 1353],
-        "Capybara stops an already-pending encounter while Knowledge Seeker never triggers one"
-    );
+    ruling!(sisyphus_capybara);
     for cap in [true, false] {
         let mut b = setup(Runner);
         let source = scored(&mut b, Corp, "sisyphus_protocol");
@@ -598,10 +547,7 @@ fn paid_redirection_completes_the_original_window_before_starting_the_new_route(
 
 #[test]
 fn archive_redirection_allows_jacking_out_only_after_passing_the_outermost_ice() {
-    ruling!(
-        [1173, 1174],
-        "Archives redirection allows a jack out only after the outermost ice"
-    );
+    ruling!(proprionegation);
     for defended in [true, false] {
         let mut b = setup(Runner);
         let source = scored(&mut b, Corp, "proprionegation");
@@ -632,10 +578,7 @@ fn archive_redirection_allows_jacking_out_only_after_passing_the_outermost_ice()
 
 #[test]
 fn a_staged_installation_outside_hq_can_reveal_stoke_without_turning_it_faceup() {
-    ruling!(
-        [1033],
-        "Stoke installed while set aside is not installed from HQ (fixture)"
-    );
+    ruling!(stoke_the_embers);
     let mut b = setup(Corp);
     let stoke = top(&mut b, "stoke_the_embers");
     let staged = b.game.corp.deck.remove(0);
@@ -667,10 +610,7 @@ fn a_staged_installation_outside_hq_can_reveal_stoke_without_turning_it_faceup()
 
 #[test]
 fn a_copied_forfeit_reaction_outside_the_score_area_cannot_pay_the_cost() {
-    ruling!(
-        [395],
-        "copied Divested Trust outside the score area cannot forfeit (fixture)"
-    );
+    ruling!(divested_trust_copied);
     let mut b = setup(Corp);
     let copy = live(&mut b, "nico_campaign", "new");
     let agenda = scored(&mut b, Runner, "greenmail");
@@ -688,10 +628,7 @@ fn a_copied_forfeit_reaction_outside_the_score_area_cannot_pay_the_cost() {
 
 #[test]
 fn lotus_moves_a_blanked_grid_to_the_only_eligible_server_and_restores_its_income() {
-    ruling!(
-        [1343, 1344, 1345, 1346, 1347, 1349],
-        "Lotus respects locations and regions and restores moved upgrade abilities"
-    );
+    ruling!(lotus_haze);
     let mut b = setup(Corp);
     let lotus = scored(&mut b, Corp, "lotus_haze");
     edit(&mut b, lotus).agenda = 3;
@@ -728,10 +665,7 @@ fn lotus_moves_a_blanked_grid_to_the_only_eligible_server_and_restores_its_incom
 
 #[test]
 fn end_of_turn_installs_or_draws_after_discard_do_not_reopen_the_hand_limit() {
-    ruling!(
-        [1162, 1218],
-        "discard happens once before Ingatan or Off the Books"
-    );
+    ruling!(project_ingatan);
     for books in [true, false] {
         let mut b = table();
         let agenda = scored(
@@ -776,10 +710,7 @@ fn end_of_turn_installs_or_draws_after_discard_do_not_reopen_the_hand_limit() {
 
 #[test]
 fn a_free_steal_counts_vacheron_as_a_theft_and_score_transfers_keep_its_counters() {
-    ruling!(
-        [425],
-        "Vacheron counts as a theft through Whistleblower and keeps counters across score areas (fixture)"
-    );
+    ruling!(project_vacheron);
     let mut b = setup(Runner);
     b.game.corp.hand.clear();
     let v = hand(&mut b, "project_vacheron");
@@ -821,10 +752,7 @@ fn a_free_steal_counts_vacheron_as_a_theft_and_score_transfers_keep_its_counters
 
 #[test]
 fn a_pending_repeat_follows_the_passed_copy_but_a_destroyed_ice_cannot_start_one() {
-    ruling!(
-        [1067, 1069],
-        "Sisyphus follows swapped ice but cannot react to destroyed ice (fixture)"
-    );
+    ruling!(sisyphus_swap);
     let mut b = setup(Runner);
     let source = scored(&mut b, Corp, "sisyphus_protocol");
     let ice = live(&mut b, "tithe", "rd");
@@ -855,10 +783,7 @@ fn a_pending_repeat_follows_the_passed_copy_but_a_destroyed_ice_cannot_start_one
 
 #[test]
 fn flower_sermon_reveals_the_original_top_and_returns_a_card_after_draw_replacements() {
-    ruling!(
-        [431],
-        "Flower Sermon reveals before draw modifiers, then returns a card even if drawn cards were diverted (fixture)"
-    );
+    ruling!(flower_sermon);
     let mut b = setup(Corp);
     let source = scored(&mut b, Corp, "flower_sermon");
     b.game.piece_mut(source).unwrap().agenda = 5;
@@ -901,10 +826,7 @@ fn flower_sermon_reveals_the_original_top_and_returns_a_card_after_draw_replacem
 
 #[test]
 fn longevity_serum_finishes_before_the_opposing_score_reaction_can_mill() {
-    ruling!(
-        [514],
-        "Longevity Serum finishes before the opposing score-triggered mill (fixture)"
-    );
+    ruling!(longevity_serum);
     let mut b = setup(Corp);
     let serum = agenda(&mut b, "longevity_serum", "new");
     b.game.corp.hand.clear();

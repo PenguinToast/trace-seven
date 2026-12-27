@@ -170,10 +170,7 @@ fn data_breach_pays_temujin_twice_but_obelus_draws_only_once() {
 
 #[test]
 fn algo_trading_order_affects_interest_without_changing_the_two_deposits() {
-    ruling!(
-        [81],
-        "Algo Trading checks its balance when interest resolves, before or after a deposit"
-    );
+    ruling!(algo_trading);
     for (first, interest) in [("fundDeposit", 2), ("fundInterest", 0)] {
         let mut g = setup();
         let t = rig(&mut g, "algo_trading");
@@ -208,10 +205,7 @@ fn beth_gives_a_fifth_click_when_the_corp_has_fifteen() {
 
 #[test]
 fn omar_redirects_only_at_success_and_top_hat_keeps_the_position_menu_blind() {
-    ruling!(
-        [90, 104, 977],
-        "Omar reaches Archives but redirects the success to R&D, where Top Hat selects position three"
-    );
+    ruling!(omar_keung_conspiracy_theorist);
     let mut g = game("omar_keung_conspiracy_theorist");
     rig(&mut g, "top_hat");
     g.corp.deck[2].id = id("hostile_takeover").unwrap();

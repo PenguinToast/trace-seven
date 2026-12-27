@@ -37,7 +37,7 @@ See [resuming and closing matches](PLAY.md#open-matches) for player deadlines an
 
 ## Shared implementation paths
 
-Start from a similar working action in the [Rust backend](rust/README.md). Follow it from the rules to the seat’s view, through the browser control and back to a saved answer. Extend that path when a case is missing. [Native probes](rust/MANUAL.md) check both seats and authenticated reopening. The older TypeScript interpreter still runs build-time ruling assertions. Keep it out of the native probes and the browser.
+Start from a similar working action in the [Rust backend](rust/README.md). Follow it from the rules to the seat’s view, through the browser control and back to a saved answer. Extend that path when a case is missing. [Native probes](rust/MANUAL.md) check both seats and authenticated reopening. Declare each [ruling outcome](CARD_AUDIT.md) in the Rust test that establishes it.
 
 1. **Decisions and recovery.** Put costs and eligibility in [the rules](rust/rules/src), and build prompts from [legal actions](rust/rules/src/turns.rs). Keep [choice identities](rust/DECISIONS.md) independent of captions, menu order and locale. Store the rule facts needed to resume. Reopen the choice with the [saved pool and format](REPLAY.md#pinned-rules-and-public-formats). Check both accepting and declining after a restart.
 2. **Visibility and attribution.** Use the [seat observation](rust/rules/src/observation/board.rs) for players, hints and bots. Preserve copy handles and cause links through nested effects, including a source that trashes itself. Derive [log text and receipts](REPLAY.md#tracing-an-outcome) from those facts. Check what the opponent and spectator can deduce.

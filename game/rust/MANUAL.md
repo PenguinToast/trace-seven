@@ -105,6 +105,22 @@ after paying the activation and resolving payment reactions. Preserve the
 announced instances through interrupts and the captured instruction for a
 row already firing.
 
+Choose a reference by what the next step is allowed to follow.
+
+* Use a physical UID for transfers and for the copy that paid a cost.
+  A recorded source retains the print and handle seen at that moment.
+* Use [InstallationId](rules/src/installation.rs) for a Runner program
+  that must still be in the rig, such as a pending swap or sacrifice.
+  Rehosting preserves that lifetime. Leaving play ends it.
+* When an offer already names the copy and also depends on its public
+  handle, retain its [CardVersion](rules/src/installation.rs). A Corp
+  install rotates the handle. A Runner reinstall may keep the handle
+  and the turn number. The [host shortcut](rules/src/terms/target.rs),
+  [trigger order](rules/src/triggers/schedule.rs) and [breaker payment](rules/src/run/interface.rs)
+  check both conditions before using the offer. Keep those checks
+  separate from the encounter that owns a paid break. A lost breaker
+  can stop another activation while the paid instruction still resolves.
+
 Run-long grants belong to one installation. Moving or swapping installed
 ice preserves them. Leaving play retires its copied rows and added types,
 even inside a suspended encounter. Keep the retired grant slots in place
@@ -434,6 +450,15 @@ instruction carries its target and the event that caused it. An observer
 can react to its own removal and other losses in that same group. A later
 group starts with the remaining active sources and any explicit run effects.
 A repeated draw can name the drawn print only to the player with that hand.
+
+When a Runner installation leaves play, drop its [waiting
+reactions](rules/src/runner/reactions.rs) from the simultaneous group.
+For example, if Alarm Clock starts a run and Simulchip reinstalls Trope,
+the new Trope cannot take the old installation's turn-start counter.
+This applies with or without a queued order. The [run](rules/src/run/events.rs)
+uses the same check for success, run-end and encounter orders, including
+[suspended groups](rules/src/run/forced.rs). A chosen instruction, delayed
+effect, run ability or reaction from the heap has its own lifetime.
 
 A [card](cards/src/reactions.rs) can allow one answer to decline equivalent
 copies or repeated optional effects from the same group of trashes.

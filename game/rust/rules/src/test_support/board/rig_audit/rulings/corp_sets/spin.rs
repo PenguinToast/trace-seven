@@ -332,10 +332,7 @@ fn broadcast_square_prevents_takeover_publicity_then_diagnostics_resolves_shipme
 // spinCorp:285
 #[test]
 fn sakai_offers_an_independent_decision_to_access_the_replacement() {
-    ruling!(
-        [1124],
-        "Sakai can add the replacement to a breach or leave the new install untouched"
-    );
+    ruling!(toshiyuki_sakai);
     for include in [false, true] {
         let mut b = fixture(Runner);
         let sakai = install(&mut b, "toshiyuki_sakai", "new");

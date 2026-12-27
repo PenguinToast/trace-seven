@@ -1196,7 +1196,12 @@ impl Game {
         intrinsic: i16,
         discounts: &[(Source, i16)],
     ) {
-        if paid >= base {
+        // Older checkpoints store unclipped grants. New charges store
+        // the applied amounts, with taxes as negative reductions. Keep
+        // offsetting parts even when the final price equals the base.
+        let taxes: i32 = discounts.iter().map(|(_, n)| -i32::from((*n).min(0))).sum();
+        let mut remaining = i32::from(base) + taxes - i32::from(paid);
+        if remaining < 0 || (remaining == 0 && taxes == 0) {
             return;
         }
         let Some(activity) = &mut self.activity else {
@@ -1215,11 +1220,10 @@ impl Game {
             | Occurrence::Played { card, .. } => card,
             _ => return,
         };
-        let mut remaining = base - paid;
         for (source, amount) in
             std::iter::once((target, intrinsic)).chain(discounts.iter().copied())
         {
-            let reduction = amount.clamp(0, remaining);
+            let reduction = i32::from(amount).min(remaining) as i16;
             if reduction == 0 {
                 continue;
             }
@@ -1230,10 +1234,10 @@ impl Game {
                 source: Some(source),
                 amount: -reduction,
             });
-            remaining -= reduction;
-            if remaining == 0 {
-                return;
-            }
+            remaining -= i32::from(reduction.max(0));
+        }
+        if remaining == 0 {
+            return;
         }
         let source = entry.origin.cause.source().filter(|c| c.uid != target.uid);
         if source.is_none() && !matches!(entry.origin.cause, Cause::Rule(Rule::Install)) {
@@ -1244,7 +1248,7 @@ impl Game {
             base,
             paid,
             source,
-            amount: -remaining,
+            amount: -(remaining as i16),
         });
     }
 

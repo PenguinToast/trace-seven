@@ -4,10 +4,7 @@ use crate::corp_extra::orders::Choice as Order;
 // Borealis:425
 #[test]
 fn raindrops_counts_six_resolved_rows_including_a_mutual_copy_chain() {
-    ruling!(
-        [733, 734],
-        "Raindrops counts nested subroutine calls, including a mutual chain (Ravana fixture)"
-    );
+    ruling!(raindrops_nested_calls);
     let mut b = fixture(Runner);
     let outer = live(&mut b, "ravana_1_0", "hq");
     let donor = live(&mut b, "ravana_1_0", "rd");
@@ -41,10 +38,7 @@ fn raindrops_counts_six_resolved_rows_including_a_mutual_copy_chain() {
 // Borealis:563
 #[test]
 fn firing_archived_ice_keeps_the_server_without_creating_an_encounter_or_a_pass() {
-    ruling!(
-        [801, 802, 803, 804, 805, 806],
-        "Nanisivik uses inactive ice in Archives without a pass or position (Knowledge Seeker, Tributary and X fixtures)"
-    );
+    ruling!(nanisivik_grid);
     // The two synthetic riders use actual printed rows. Inazuma changes
     // jack-out permission, while Wave counts only active Harmonic ice.
     for print in [
@@ -111,10 +105,7 @@ fn firing_archived_ice_keeps_the_server_without_creating_an_encounter_or_a_pass(
 // Borealis:638
 #[test]
 fn firing_a_trashed_row_recomputes_live_modifiers_and_never_reapproaches_new_outer_ice() {
-    ruling!(
-        [820, 821, 822, 823],
-        "ZATO removes the original object before evaluating live modifiers or installing new outer ice (Meridian, X, Ob fixtures)"
-    );
+    ruling!(zato_live_modifiers);
     for print in ["meridian", "wave"] {
         let mut b = fixture(Runner);
         let grid = live(&mut b, "zato_city_grid", "new");

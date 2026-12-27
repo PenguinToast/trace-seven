@@ -154,6 +154,63 @@ fn the_same_approach_rez_tax_appears_on_the_action_and_the_insufficient_funds_hi
 }
 
 #[test]
+fn offsetting_event_adjustments_are_visible_even_when_the_price_is_unchanged() {
+    let mut t = Table::position(json!({
+        "id":"quoted","side":"runner","target":{"kind":"points"},"clicks":4,
+        "corp":{"identity":SYNDICATE,"credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":CATALYST,"credits":5,"hand":["sure_gamble"],"deck":["diesel"]},
+        "rig":["ghosttongue","donut_taganes"]
+    }));
+    let uid = t.game.trusted_game().runner.hand[0].uid;
+    t.step(Action::Play { uid, cost: 5 });
+    assert_eq!(t.game.trusted_game().runner.credits, 9);
+    check_payment(&t, 5, 5, &[("donut_taganes", 1), ("ghosttongue", -1)]);
+}
+
+#[test]
+fn the_install_tax_and_both_retained_breakers_belong_to_the_same_install() {
+    let mut t = Table::position(json!({
+        "id":"quoted","side":"runner","target":{"kind":"points"},"clicks":4,
+        "corp":{"identity":SYNDICATE,"credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":CATALYST,"credits":3,"hand":["principia"],"deck":["diesel"]},
+        "rig":["unity","cleaver"],
+        "servers":[{"id":"remote1","root":[{"id":"technoco","rezzed":true}]}]
+    }));
+    t.choose(|a| matches!(a, Action::Install { .. }));
+    assert_eq!(t.game.trusted_game().runner.credits, 0);
+    check_payment(&t, 4, 3, &[("technoco", 1), ("principia", -2)]);
+}
+
+#[test]
+fn principia_prices_only_breakers_that_survived_memory_review() {
+    let mut t = Table::position(json!({
+        "id":"quoted","side":"runner","target":{"kind":"points"},"clicks":4,
+        "corp":{"identity":SYNDICATE,"credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":CATALYST,"credits":3,"hand":["principia"],"deck":["diesel"]},
+        "rig":["unity","fermenter","fermenter","fermenter"]
+    }));
+    let g = t.game.trusted_game();
+    let incoming = g.runner.hand[0].uid;
+    let retained = g.rig[0].uid;
+    let removed = g.rig[1].uid;
+    t.choose(|a| matches!(a, Action::Install { uid, .. } if *uid == incoming));
+    use trace7_live::manual::RunnerChoice;
+    t.step(Action::Runner(RunnerChoice::Replace(removed)));
+    // Smart review ends when the program fits. The manual path asks to keep.
+    if t.game
+        .menu(Runner)
+        .contains(&Action::Runner(RunnerChoice::Keep))
+    {
+        t.apply(Action::Runner(RunnerChoice::Keep));
+    }
+    let g = t.game.trusted_game();
+    assert_eq!(g.runner.credits, 0);
+    assert!(g.rig.iter().any(|p| p.uid == retained));
+    assert!(g.rig.iter().any(|p| p.uid == incoming));
+    check_payment(&t, 4, 3, &[("principia", -1)]);
+}
+
+#[test]
 fn topan_and_hackerspace_each_reduce_the_install_once_and_link_the_actual_installation() {
     let mut t = Table::position(json!({
         "id":"quoted","side":"runner","target":{"kind":"points"},"clicks":4,

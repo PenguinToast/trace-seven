@@ -1,10 +1,15 @@
 //! Validate one quote for both menu construction and payment. Unless the
 //! player explicitly reviews programs, only an actual shortage interrupts.
 mod follow;
+mod price;
 mod terms;
-use super::{Choice, INVALID, Pending, ask, bonuses, modifiers};
+use super::{Choice, INVALID, Pending, ask, modifiers};
 use crate::{Action, Game, Kind, Phase, Piece, PrintId, Result, Side::Runner, Uid, definition};
 pub(super) use follow::FollowUp;
+use price::{InstallCharge, adjusted, contributes, first_install, first_install_amount};
+pub(super) use price::{Price, event_charge, price, technology};
+pub use price::{cost, printed_cost};
+pub(crate) use price::{event_adjustment, extra_cost};
 pub(super) use terms::Grant;
 pub use terms::Suspended;
 pub(crate) use terms::Terms;
@@ -69,65 +74,6 @@ pub(super) fn heap_action(g: &Game, p: &Piece) -> bool {
         && !g.heap_locked()
 }
 
-fn named_tax(g: &Game, id: PrintId) -> i16 {
-    g.named_cards
-        .iter()
-        .filter(|(_, named)| *named == id)
-        .filter_map(|(uid, _)| g.corp.scored.iter().find(|p| p.uid == *uid))
-        .flat_map(modifiers)
-        .filter_map(|m| match m {
-            Modifier::NamedRunnerTax(n) => Some(*n),
-            _ => None,
-        })
-        .sum()
-}
-
-pub(crate) fn extra_cost(g: &Game, p: &Piece) -> i16 {
-    // A grant that covers all install costs differs from a discount on
-    // the card's price. The latter still owes mandatory additional costs.
-    if g.runner_state.free_install() && p.id.card().kind != Kind::Event {
-        return 0;
-    }
-    let mut tax = named_tax(g, p.id);
-    if g.runner_state.installation.from_heap(p.uid)
-        || g.runner.discard.iter().any(|q| q.uid == p.uid)
-    {
-        for modifier in bonuses(g) {
-            if let Modifier::FromHeapDiscount(n) = modifier {
-                tax = tax.saturating_sub(n);
-            }
-        }
-        // The permission to play programs from the heap and the extra
-        // cost of installing a card from there are independent effects.
-        let identity = &g.runner.identity;
-        if p.id.card().kind != Kind::Event
-            && !g.suppressed(identity.uid)
-            && modifiers(identity).contains(&Modifier::HeapInstallTaxPerPower)
-        {
-            tax = tax.saturating_add(identity.power);
-        }
-    }
-    if p.id.card().kind == Kind::Event {
-        if !g
-            .runner
-            .discard
-            .iter()
-            .any(|card| card.id == p.id && card.uid != p.uid)
-        {
-            return tax;
-        }
-        return g.corp_sources().fold(tax, |total, source| {
-            modifiers(source)
-                .iter()
-                .fold(total, |n, modifier| match modifier {
-                    Modifier::RepeatEventTax(amount) => n.saturating_add(*amount),
-                    _ => n,
-                })
-        });
-    }
-    tax
-}
-
 fn blocked(g: &Game, p: &Piece) -> bool {
     if p.id.card().kind == Kind::Resource
         && !p.id.card().has_subtype("virtual")
@@ -139,293 +85,6 @@ fn blocked(g: &Game, p: &Piece) -> bool {
     g.runner_state.install_prohibited==Some(g.serial) || g.run.as_ref().is_some_and(|r| r.no_install) || !g.suppressed(g.runner.identity.uid) && modifiers(&g.runner.identity).iter().any(|m| {
         matches!(*m, Modifier::BlockInstallSubtype(subtype) if p.id.card().has_subtype(subtype))
     })
-}
-
-/// Discounts apply to a card's adjusted price. An additional play cost
-/// survives even when that price has already been reduced to zero.
-pub(super) struct Price {
-    base: i16,
-    additional: i16,
-}
-
-impl Price {
-    fn for_placement(g: &Game, p: &Piece, base: i16) -> Self {
-        // A virus choice previews the cheapest ordinary price. Once
-        // answered, only an accepted reduction remains in install_discount.
-        let host = hosts::discount(g, p, |_, _| {});
-        let virus = super::discount::virus(g, p).unwrap_or(0);
-        Self {
-            base: (base - host - virus).max(0),
-            additional: extra_cost(g, p),
-        }
-    }
-
-    pub(super) fn discounted(&self, amount: i16) -> i16 {
-        self.base
-            .saturating_sub(amount)
-            .max(0)
-            .saturating_add(self.additional)
-            .max(0)
-    }
-}
-
-pub(super) fn price(g: &Game, p: &Piece) -> Price {
-    Price::for_placement(g, p, printed_cost(g, p.id))
-}
-
-pub fn cost(g: &Game, p: &Piece) -> i16 {
-    price(g, p).discounted(0)
-}
-
-pub fn printed_cost(g: &Game, id: PrintId) -> i16 {
-    with_installed_breakers(g, quote(g, id))
-}
-
-pub struct HandDestinations {
-    pub unhosted: i16,
-    pub minimum: i16,
-}
-
-impl Game {
-    /// Quote all legal destinations before filtering by funds. The cheapest
-    /// host determines whether lack of credits is a blocker, but it is not
-    /// the destination the player has chosen.
-    pub fn hand_destinations(&self, p: &Piece) -> HandDestinations {
-        let unhosted = self.runner_hand_cost(p.id);
-        let minimum = hosts::destinations(self, p).fold(unhosted, |best, (_, host)| {
-            best.min(unhosted.saturating_sub(host.discount).max(0))
-        });
-        HandDestinations { unhosted, minimum }
-    }
-
-    /// A standing hand action has ordinary modifiers but no permission or
-    /// discount from another card's currently resolving install instruction.
-    pub fn runner_hand_cost(&self, id: PrintId) -> i16 {
-        with_installed_breakers(self, adjusted_for(self, id, 0))
-    }
-}
-
-fn with_installed_breakers(g: &Game, terms: (i16, i16)) -> i16 {
-    signed_price(g, terms).max(0)
-}
-
-fn signed_price(g: &Game, (base, discount): (i16, i16)) -> i16 {
-    if discount == 0 {
-        return base;
-    }
-    let count = g.rig.iter().filter(|p| contributes(p)).count() as i16;
-    base - count * discount
-}
-
-fn contributes(p: &Piece) -> bool {
-    p.faceup && p.id.card().has_subtype("icebreaker")
-}
-
-/// Keep the unfloored price and discount per installed breaker separate.
-/// Trashing a breaker to make room can increase the eventual price.
-fn first_discount(g: &Game, id: PrintId) -> i16 {
-    if g.suppressed(g.runner.identity.uid) {
-        return 0;
-    }
-    first_install_amount(g, id)
-}
-
-fn first_install_amount(g: &Game, id: PrintId) -> i16 {
-    let source = &g.runner.identity;
-    if source.used == Some(g.serial) {
-        return 0;
-    }
-    crate::bonus::printed(source)
-        .first_install_discount
-        .map_or(0, |amount| amount(id))
-}
-
-fn first_install(g: &Game) -> bool {
-    ![
-        g.runner_state.installed_program,
-        g.runner_state.installed_hardware,
-        g.runner_state.installed_resource,
-    ]
-    .contains(&Some(g.serial))
-}
-
-pub(super) fn technology(id: PrintId) -> bool {
-    let p = id.card();
-    matches!(p.kind, Kind::Program | Kind::Hardware)
-        || (p.kind == Kind::Resource && p.has_subtype("virtual"))
-}
-
-pub(super) fn event_discounts(g: &Game) -> impl Iterator<Item = (&Piece, i16)> {
-    super::active(g).flat_map(|p| {
-        modifiers(p).iter().filter_map(move |&m| match m {
-            Modifier::EventDiscount(n) => Some((p, n)),
-            _ => None,
-        })
-    })
-}
-
-pub(crate) fn event_adjustment(g: &Game) -> i16 {
-    g.play_tax() - event_discounts(g).map(|(_, n)| n).sum::<i16>()
-}
-
-fn quote(g: &Game, id: PrintId) -> (i16, i16) {
-    let (base, per_breaker) = adjusted(g, id);
-    (base.max(0), per_breaker)
-}
-
-fn adjusted(g: &Game, id: PrintId) -> (i16, i16) {
-    if g.runner_state.free_install() && id.card().kind != Kind::Event {
-        return (0, 0);
-    }
-    adjusted_for(g, id, g.runner_state.install_discount())
-}
-
-/// Read install discounts before paying or marking a first install. The menu
-/// only needs their sum. A recorded payment also needs each physical source.
-fn install_discounts(g: &Game, id: PrintId, mut observe: impl FnMut(&Piece, i16)) -> i16 {
-    let mut total = first_discount(g, id);
-    if total > 0 {
-        observe(&g.runner.identity, total);
-    }
-    let program = id.card().kind == Kind::Program;
-    let first_program = g.runner_state.installed_program != Some(g.serial);
-    let first_equipment = first_program && g.runner_state.installed_hardware != Some(g.serial);
-    if !(program || id.card().kind == Kind::Hardware && first_equipment) {
-        return total;
-    }
-    for source in super::active(g) {
-        for &modifier in modifiers(source) {
-            let amount = match modifier {
-                Modifier::ProgramDiscount(n) if program => n,
-                Modifier::FirstProgramDiscount(n) if program && first_program => n,
-                Modifier::FirstHardwareOrProgramDiscount(n) if first_equipment => n,
-                _ => continue,
-            };
-            observe(source, amount);
-            total += amount;
-        }
-    }
-    total
-}
-
-fn adjusted_for(g: &Game, id: PrintId, install_discount: i16) -> (i16, i16) {
-    let card = id.card();
-    // Apply discounts for an event's own text and active effects together.
-    let mut value = card.cost.unwrap_or_default();
-    if card.kind == Kind::Event {
-        value += event_adjustment(g);
-    } else {
-        value -= install_discount + install_discounts(g, id, |_, _| {});
-        let first = first_install(g);
-        for source in g.corp_sources() {
-            for &m in modifiers(source) {
-                match m {
-                    Modifier::TechnologyInstallTax(n) if technology(id) => value += n,
-                    Modifier::FirstInstallPerPower(n) if first => value += n * source.power,
-                    _ => (),
-                }
-            }
-        }
-    }
-    if card.kind == Kind::Resource {
-        for m in g.current_modifiers() {
-            if let Modifier::ResourceInstallTax(n) = m {
-                value += n;
-            }
-        }
-    }
-    if card.kind == Kind::Resource && !card.has_subtype("virtual") {
-        for modifier in g.corp.scored.iter().flat_map(modifiers) {
-            if let Modifier::PhysicalResourceTax(n) = modifier {
-                value += *n;
-            }
-        }
-    }
-    let (reduction, per_breaker) = printed_discount(g, id);
-    (value - reduction, per_breaker)
-}
-
-fn printed_discount(g: &Game, id: PrintId) -> (i16, i16) {
-    printed_reductions(
-        id,
-        !g.successful.is_empty(),
-        || g.successful.servers().iter().any(|s| s == "hq"),
-        || super::link(g),
-        || g.server("hq").map_or(0, |s| s.ice.len()),
-    )
-}
-
-// Resolve only the facts this print uses. Link and server scans are unnecessary
-// for almost all live quotes.
-fn printed_reductions(
-    id: PrintId,
-    successful: bool,
-    successful_hq: impl Fn() -> bool,
-    link: impl Fn() -> i16,
-    hq_ice: impl Fn() -> usize,
-) -> (i16, i16) {
-    let mut amount = 0;
-    let mut per_breaker = 0;
-    if let Some(d) = definition(id) {
-        for &m in d.modifiers {
-            match m {
-                Modifier::SuccessfulRunDiscount(n) if successful => amount += n,
-                Modifier::DiscountAfterHq(n) if successful_hq() => amount += n,
-                Modifier::LinkDiscount(n) => amount += link() * n,
-                Modifier::HqIceDiscount(n) => amount += hq_ice() as i16 * n,
-                Modifier::IcebreakerDiscount(n) => per_breaker += n,
-                _ => {}
-            }
-        }
-    }
-    (amount, per_breaker)
-}
-
-impl crate::observation::Observation {
-    /// Forecast a run event from grip at the start of a turn with the public
-    /// board held fixed. The Corp can propose one installation before then.
-    /// Unknown prerequisites remain possible. A lethal additional cost is
-    /// legal, but cannot lead to an access.
-    pub fn opening_run_price(&self, id: PrintId, proposed_ice: Option<&str>) -> Option<i64> {
-        use crate::play::{PlayForecast, Requirements};
-        let d = definition(id)?;
-        let runner = &self.runner;
-        if id.card().kind != Kind::Event
-            || matches!(
-                PlayForecast::after_tags(runner, runner.tags).requirements(d),
-                Requirements::Blocked(_)
-            )
-        {
-            return None;
-        }
-        let damage = d
-            .pay_extra
-            .iter()
-            .filter_map(|e| match e {
-                crate::Effect::DamageCost(_, n) => Some(usize::from(*n)),
-                _ => None,
-            })
-            .sum::<usize>();
-        if runner.hand_size <= damage {
-            return None;
-        }
-        let (discount, _) = printed_reductions(
-            id,
-            false,
-            || false,
-            || runner.link as i16,
-            || {
-                self.servers
-                    .iter()
-                    .find(|s| s.id == "hq")
-                    .map_or(0, |s| s.ice.len())
-                    + usize::from(proposed_ice == Some("hq"))
-            },
-        );
-        Some(i64::from(
-            (id.card().cost? + runner.event_adjustment - discount).max(0),
-        ))
-    }
 }
 
 /// Only programs that stay installed can fund or discount an install.
@@ -473,7 +132,7 @@ fn fits_with_funding(
     {
         return true;
     }
-    let (base, discount) = quote(g, incoming.id);
+    let terms = adjusted(g, incoming.id);
     let mut budget =
         i32::from(crate::pay::install(g, incoming.id)) + i32::from(funding.credit_change);
     let mut programs = Vec::new();
@@ -489,7 +148,7 @@ fn fits_with_funding(
         }
         let value = credits
             + if contributes(p) {
-                i32::from(discount)
+                i32::from(terms.per_breaker())
             } else {
                 0
             };
@@ -499,7 +158,7 @@ fn fits_with_funding(
     }
     // The retained programs can supply either credits or breaker
     // discounts against this price. Only credits can meet its minimum.
-    let price = Price::for_placement(g, incoming, base);
+    let price = Price::for_placement(g, incoming, terms.before_breakers(), |_, _| {});
     let shortfall = pool::Funding {
         value: i32::from(price.discounted(funding.reduction)) - budget,
         credits: (i32::from(price.additional.max(0)) - budget).max(0),
@@ -779,10 +438,7 @@ impl InstallStage {
     pub(crate) fn finish(self, g: &mut Game, incoming: Piece) -> Result<()> {
         match self {
             Self::AfterDiscount => room(g, incoming),
-            Self::AfterReplacements => {
-                let fee = cost(g, &incoming);
-                commit_install(g, incoming, fee, 0)
-            }
+            Self::AfterReplacements => commit_fixed(g, incoming),
         }
     }
 }
@@ -829,14 +485,18 @@ impl Game {
             .map(|p| ProgramContribution {
                 piece: p,
                 memory: memory_cost(self, p),
-                discount: if contributes(p) { terms.1 } else { 0 },
+                discount: if contributes(p) {
+                    terms.per_breaker()
+                } else {
+                    0
+                },
                 credits: crate::pay::install_credit(self, p, incoming.id),
             })
             .collect();
         Some(ProgramQuote {
             memory,
             max_memory: max_with_install(self, incoming, self.rig.iter()),
-            cost: signed_price(self, terms) - host_discount + extra_cost(self, incoming),
+            cost: terms.signed(self) - host_discount + extra_cost(self, incoming),
             credits: crate::pay::install(self, incoming.id),
             programs,
         })
@@ -849,7 +509,7 @@ impl Game {
 fn additive_review(g: &Game, incoming: &Piece) -> bool {
     pool::additive(g, incoming)
         && (extra_cost(g, incoming) <= 0
-            || signed_price(g, adjusted(g, incoming.id)) >= hosts::discount(g, incoming, |_, _| {}))
+            || adjusted(g, incoming.id).signed(g) >= hosts::discount(g, incoming, |_, _| {}))
 }
 
 fn review(g: &Game, incoming: &Piece, replacing: &[Uid]) -> bool {
@@ -1126,11 +786,17 @@ impl Game {
     /// The price of this specific plan, before any of its cards move.
     /// Excess discounts cannot pay mandatory additional costs.
     pub(crate) fn install_cost_after_replacements(&self, incoming: &Piece, removed: &[Uid]) -> i16 {
-        let (fee, per_breaker) = quote(self, incoming.id);
+        let terms = adjusted(self, incoming.id);
         let retained = pool::retained(self, removed, None)
             .filter(|p| contributes(p))
             .count() as i16;
-        Price::for_placement(self, incoming, fee - per_breaker * retained).discounted(0)
+        Price::for_placement(
+            self,
+            incoming,
+            terms.before_breakers() - terms.per_breaker() * retained,
+            |_, _| {},
+        )
+        .discounted(0)
     }
 }
 
@@ -1324,12 +990,9 @@ fn finish_review(g: &mut Game, incoming: Piece) -> Result<()> {
     // Choose X before committing payment. A discount can cover positive
     // values of X and must not be lost by flooring the base price first.
     if let Some((rate, draw)) = variable_price(g, &incoming) {
-        let additional = extra_cost(g, &incoming);
-        let minimum = additional.max(0);
-        let adjustment = adjusted(g, incoming.id)
-            .0
-            .saturating_sub(hosts::discount(g, &incoming, |_, _| {}))
-            .saturating_add(additional);
+        let terms = price(g, &incoming);
+        let minimum = terms.additional.max(0);
+        let adjustment = terms.ordinary.saturating_add(terms.additional);
         let available = crate::pay::install(g, incoming.id);
         if available < minimum.max(adjustment) {
             return Err(INVALID);
@@ -1346,8 +1009,12 @@ fn finish_review(g: &mut Game, incoming: Piece) -> Result<()> {
         };
         return ask(g, Pending::VariableInstall { incoming, price });
     }
-    let fee = cost(g, &incoming);
-    commit_install(g, incoming, fee, 0)
+    commit_fixed(g, incoming)
+}
+
+fn commit_fixed(g: &mut Game, incoming: Piece) -> Result<()> {
+    let charge = InstallCharge::fixed(g, &incoming)?;
+    commit_install(g, incoming, charge, 0)
 }
 
 pub(super) fn buy_power(
@@ -1359,10 +1026,11 @@ pub(super) fn buy_power(
     if !(0..=price.maximum).contains(&n) {
         return Err(INVALID);
     }
+    let charge = InstallCharge::variable(g, &incoming, price, n)?;
     commit_install(
         g,
         incoming,
-        price.cost(n),
+        charge,
         n.checked_mul(i16::from(price.rate)).ok_or(INVALID)?,
     )
 }
@@ -1372,56 +1040,30 @@ pub(super) fn buy_power(
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct PaidInstall {
     incoming: Piece,
-    fee: i16,
+    #[serde(flatten)]
+    charge: InstallCharge,
     power: i16,
     from: crate::Location,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sponsor: Option<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     follow_up: Option<FollowUp>,
-    intrinsic: i16,
-    grant: i16,
-    discounts: Vec<(crate::Source, i16)>,
 }
 
-fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result<()> {
-    let base = incoming.id.card().cost.unwrap_or_default();
-    let mut discounts = Vec::new();
-    let mut intrinsic = 0;
-    let mut grant = 0;
-    if g.activity.is_some() && fee < base {
-        if g.runner_state.free_install() {
-            grant = base;
-        } else {
-            intrinsic = printed_discount(g, incoming.id).0;
-            let mut record = |source: &Piece, amount| {
-                discounts.push((crate::Source::from(source), amount));
-            };
-            let standing = install_discounts(g, incoming.id, &mut record);
-            let host = hosts::discount(g, &incoming, record);
-            grant = g
-                .runner_state
-                .install_discount()
-                .saturating_add(standing)
-                .saturating_add(host);
-        }
-    }
+fn commit_install(g: &mut Game, incoming: Piece, charge: InstallCharge, power: i16) -> Result<()> {
     let (from, sponsor, follow_up) =
         std::mem::take(&mut g.runner_state.installation).finish(incoming.uid)?;
     let checkpoint = g.before_cost();
-    if fee != 0 {
-        crate::pay::install_pay(g, (&incoming).into(), fee)?;
+    if charge.fee != 0 {
+        crate::pay::install_pay(g, (&incoming).into(), charge.fee)?;
     }
     let paid = PaidInstall {
         incoming,
-        fee,
+        charge,
         power,
         from,
         sponsor,
         follow_up,
-        intrinsic,
-        grant,
-        discounts,
     };
     checkpoint.finish(g, paid, PaidInstall::place, |paid| {
         crate::effects::Task::PaidRunnerInstall(Box::new(paid))
@@ -1438,14 +1080,11 @@ pub(super) fn swap(g: &mut Game, old: crate::InstallationId, target: Uid) -> Res
     incoming.host = host;
     PaidInstall {
         incoming,
-        fee: 0,
+        charge: InstallCharge::default(),
         power: 0,
         from: crate::Location::Hand,
         sponsor: None,
         follow_up: None,
-        intrinsic: 0,
-        grant: 0,
-        discounts: vec![],
     }
     .place(g)
 }
@@ -1458,16 +1097,12 @@ impl PaidInstall {
     pub(crate) fn place(self, g: &mut Game) -> Result<()> {
         let Self {
             mut incoming,
-            fee,
+            charge,
             power,
             from,
             sponsor,
             follow_up,
-            intrinsic,
-            grant,
-            discounts,
         } = self;
-        let base = incoming.id.card().cost.unwrap_or_default();
         let conflicts = conflicts(g, &incoming).map(|p| p.uid).collect::<Vec<_>>();
         let uid = incoming.uid;
         let sponsor = sponsor.or(g.runner_state.installation.take_legacy_sponsor(uid));
@@ -1507,9 +1142,7 @@ impl PaidInstall {
             follow.placed(g, target)?;
         }
         let receipt = g.record_install(source, source, from.clone(), None);
-        if fee < base && fee.saturating_add(grant).saturating_add(intrinsic) >= base {
-            g.record_discount(receipt, base, fee, intrinsic, &discounts);
-        }
+        charge.record(g, receipt, source.print);
 
         if power > 0 {
             g.during_event(receipt, |g| g.add_power(uid, power))?;
@@ -1534,7 +1167,7 @@ impl PaidInstall {
             sponsor,
             first_of_kind,
             first_install,
-            fee,
+            fee: charge.fee,
             receipt,
         };
         super::reactions::installed(g, installation, &conflicts)?;

@@ -3,7 +3,6 @@ import { orderedFundingPlan } from '../engine/fundingPlan.ts'
 import { cards } from '../catalog.ts'
 import { cardName, creditMessage, opaque, joinMessages, msg } from '../engine/messages.ts'
 import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
-import type { BoardPlan } from '../protocol.ts'
 import { parseStop, pauseForKey, pauseSettings, timingMode, toggleFunding } from '../engine/timing.ts'
 import { jsonEncoder, stableJSON } from '../stableJSON.ts'
 import type { ArchivesPlan, Face, FundingPlan, MovePlan, View } from '../types.ts'
@@ -38,7 +37,7 @@ export function puzzlePayment(view: View, key: string, fundingPlan: FundingPlan)
 
 // Several selections can share the first button. Show the full intent in
 // the author's confirmation and log. The solver sees only executed moves.
-export function replyOption(move: PuzzleMove, view: View, key: string, plan?: BoardPlan) {
+export function replyOption(move: PuzzleMove, view: View, key: string, plan?: MovePlan) {
   const b = move.bundle
   const record = plan ? playedMove(view, key, plan) : move
   const action = view.actions.find(a => a.key === key)
@@ -118,7 +117,7 @@ export function puzzleArchives(view: View, picks: ArchivesPlan): PuzzleArchivesP
 
 // Attach the board selection to the exact button in the current offer.
 // Both the solver and the opponent use this path.
-export function puzzleSelection(view: View, key: string, plan: BoardPlan, options: Choice[]): PuzzleMove | undefined {
+export function puzzleSelection(view: View, key: string, plan: MovePlan, options: Choice[]): PuzzleMove | undefined {
   if (plan.fundingPlan) return puzzlePayment(view, key, plan.fundingPlan)?.move
   const first = options.find(o => o.key === key)
   if (!first) return
@@ -132,7 +131,7 @@ export function puzzleSelection(view: View, key: string, plan: BoardPlan, option
 }
 
 // Never store a wire key or a game-specific UID in an authored selection.
-function puzzleBundle(view: View, plan: BoardPlan, options: Choice[]): PuzzleBundle | undefined {
+function puzzleBundle(view: View, plan: MovePlan, options: Choice[]): PuzzleBundle | undefined {
   if (plan.orderKeys || plan.pickKeys) {
     const choices = new Map(options.map(o => [o.key, o.move]))
     const moves = (plan.orderKeys ?? plan.pickKeys!).map(k => choices.get(k))

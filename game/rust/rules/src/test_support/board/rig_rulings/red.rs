@@ -134,10 +134,7 @@ fn mobius_pays_on_second_success_and_both_visits_can_inform_but_only_one_trigger
 }
 #[test]
 fn secretary_installs_a_revealed_program_then_rosetta_exchanges_it_at_a_discount() {
-    ruling!(
-        [47],
-        "Secretary hosts a revealed program for later installation and Rosetta swaps it for a non-virus"
-    );
+    ruling!(customized_secretary);
     let mut g = setup();
     let secretary = add(&mut g, "customized_secretary");
     let b = top(&mut g, "corroder");
@@ -215,10 +212,7 @@ fn alice_forces_a_discard_and_bloo_moose_removes_a_spent_event_after_mining_acci
 }
 #[test]
 fn stim_trades_two_grip_cards_for_one_extra_access_then_rip_deal_replaces_a_steal() {
-    ruling!(
-        [43],
-        "Stim trades grip cards for extra central accesses and Rip Deal recovers cards without stealing"
-    );
+    ruling!(severnius_stim_implant);
     let mut g = setup();
     let stim = rig(&mut g, "severnius_stim_implant");
     top(&mut g, "project_atlas");

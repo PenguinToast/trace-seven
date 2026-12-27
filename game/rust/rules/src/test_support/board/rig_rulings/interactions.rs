@@ -39,10 +39,7 @@ fn gold_farmer_charges_each_broken_row_again_without_triggering_airbladex() {
 
 #[test]
 fn airbladex_prevents_the_saisentan_name_then_two_damage_in_one_activation() {
-    ruling!(
-        [833, 835],
-        "AirbladeX prevents Saisentan before type selection, then prevents multiple damage"
-    );
+    ruling!(airbladex_saisentan);
     let mut g = position();
     rez(&mut g, "saisentan", "rd");
     let tool = rig(&mut g, "airbladex_jsrf_ed");
@@ -65,10 +62,7 @@ fn airbladex_prevents_the_saisentan_name_then_two_damage_in_one_activation() {
 
 #[test]
 fn hush_waives_bloops_derez_requirement_without_removing_printed_rows() {
-    ruling!(
-        [746],
-        "Hush removes a rez requirement and leaves printed subroutines"
-    );
+    ruling!(hush_rez_costs);
     let mut g = position();
     let ice = put(&mut g, "bloop", "rd");
     g.combined = true;
@@ -115,10 +109,7 @@ fn stealth_and_access_money_do_not_enter_the_general_pool() {
 
 #[test]
 fn n_pot_retains_three_rows_while_two_are_inert_below_threat() {
-    ruling!(
-        [1134],
-        "N-Pot always has three subroutines; lower threat makes two inert"
-    );
+    ruling!(n_pot);
     let mut g = position();
     let ice = rez(&mut g, "n_pot", "rd");
     assert_eq!(run::live_subroutines(&g, piece(&g, ice)).count(), 3);
@@ -133,10 +124,7 @@ fn n_pot_retains_three_rows_while_two_are_inert_below_threat() {
 
 #[test]
 fn banner_prevents_tree_line_after_the_row_fires_without_breaking_it() {
-    ruling!(
-        [861, 862, 863, 864],
-        "Banner prevents Tree Line ending the run but does not break the subroutine"
-    );
+    ruling!(banner_tree_line);
     let mut g = position();
     let ice = rez(&mut g, "tree_line", "rd");
     let b = rig(&mut g, "banner");
@@ -163,10 +151,7 @@ fn banner_prevents_tree_line_after_the_row_fires_without_breaking_it() {
 
 #[test]
 fn two_mark_sources_identify_once_at_turn_start_and_leave_the_mark_in_place() {
-    ruling!(
-        [638, 639, 640, 762, 763, 764],
-        "mark identification is shared, persists when cards leave, and waits for turn start"
-    );
+    ruling!(virtuoso_mark);
     let mut g = position();
     let a = rig(&mut g, "virtuoso");
     let b = rig(&mut g, "tunnel_vision");
@@ -183,10 +168,7 @@ fn two_mark_sources_identify_once_at_turn_start_and_leave_the_mark_in_place() {
 
 #[test]
 fn starlit_knight_adds_threat_tags_before_counting_rows() {
-    ruling!(
-        [920],
-        "Starlit Knight counts tags before the subroutines resolve"
-    );
+    ruling!(starlit_knight);
     let mut g = position();
     g.corp.points = 4;
     let ice = rez(&mut g, "starlit_knight", "hq");
@@ -212,10 +194,7 @@ fn descent_returns_to_hq_while_its_hosted_trojan_goes_to_heap() {
 
 #[test]
 fn gamedragon_extends_an_existing_pump_only_while_it_remains_hosted() {
-    ruling!(
-        [1154, 1155],
-        "GameDragon extends current pumps only while hosted"
-    );
+    ruling!(gamedragon_pro);
     let mut g = position();
     rez(&mut g, "karuna", "rd");
     let b = rig(&mut g, "echelon");
@@ -267,10 +246,7 @@ fn gamedragon_extends_an_existing_pump_only_while_it_remains_hosted() {
 
 #[test]
 fn bling_only_trashes_its_own_facedown_cards_on_runner_discard() {
-    ruling!(
-        [1199, 1200],
-        "Bling only trashes cards on itself at the end of the Runner turn"
-    );
+    ruling!(bling_turn_end);
     let mut g = position();
     let bling = rig(&mut g, "bling");
     let read = rig(&mut g, "read_write_share");
@@ -334,10 +310,7 @@ fn principia_only_counts_breakers_that_survive_making_room() {
 
 #[test]
 fn cezve_must_survive_the_memory_payment_if_it_funds_principia() {
-    ruling!(
-        [650],
-        "Cezve cannot pay for a program if trashed to free memory"
-    );
+    ruling!(cezve);
     let mut g = position();
     let funding = rig(&mut g, "cezve");
     for _ in 0..3 {

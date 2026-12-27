@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import outcomes from './tests/rulings/outcomes.json' with { type: 'json' }
 
 const owners = ['formats', 'rules', 'server']
+// A local browser refresh can only reuse an audit of this same inventory.
+export const rulingInventory = createHash('sha256').update(JSON.stringify(outcomes)).digest('hex')
 
 // The Docker stage mounts only reports from a successful Cargo invocation.
 // Locally every full build starts with an empty directory and executes the
@@ -34,23 +38,49 @@ async function reports() {
   }
 }
 
-export async function rulingChecks(rows) {
-  const valid = new Set(rows.map(row => String(row.source_row)))
-  const cases = {}
-  const exceptions = {}
-  const seen = new Set()
-  const passed = (await reports()).flat().sort((a, b) =>
-    a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line)
-  for (const { rows, file, line, label } of passed) {
-    assert(Number.isInteger(line) && line > 0 && label.trim() && Array.isArray(rows) && rows.length)
-    for (const id of rows) {
-      const key = [file, line, id].join('/')
-      assert(Number.isInteger(id) && valid.has(String(id)), 'Invalid ruling reference ' + key)
-      assert(!seen.has(key), 'Repeated ruling reference ' + key)
-      seen.add(key)
-      ;(cases[id] ??= []).push({ file, line, label })
+// A row can have several independent outcomes. One outcome can also need
+// complementary assertions, e.g. registration and disclosure during access.
+// Resolve every required ID before treating any of its rows as covered.
+export function verifiedCases(valid, passed) {
+  const names = new Set()
+  const required = new Map()
+  const identifier = name => typeof name === 'string' && /^[a-z][a-z0-9_]*$/.test(name)
+  for (const outcome of outcomes) {
+    const { id, label, rows, parts } = outcome
+    assert(identifier(id) && !names.has(id), 'Invalid or repeated ruling outcome ' + id)
+    names.add(id)
+    assert(typeof label === 'string' && label.trim(), 'Missing label for ' + id)
+    assert(Array.isArray(rows) && rows.length && new Set(rows).size === rows.length &&
+      rows.every(n => Number.isInteger(n) && valid.has(String(n))), 'Invalid ruling rows for ' + id)
+    if (parts === undefined) required.set(id, outcome)
+    else {
+      assert(Array.isArray(parts) && parts.length > 1 && parts.every(identifier) &&
+        new Set(parts).size === parts.length, 'Invalid ruling parts for ' + id)
+      for (const part of parts) required.set(id + '.' + part, outcome)
     }
   }
+
+  const cases = {}
+  const locations = new Set()
+  for (const { id, file, line } of passed) {
+    const outcome = required.get(id)
+    assert(outcome, 'Unknown or repeated ruling assertion ' + id)
+    required.delete(id)
+    const location = file + ':' + line
+    assert(Number.isInteger(line) && line > 0 && !locations.has(location), 'Invalid or repeated ruling location ' + location)
+    locations.add(location)
+    for (const row of outcome.rows) (cases[row] ??= []).push({ file, line, label: outcome.label })
+  }
+  if (required.size) throw Error('Ruling assertions did not run · ' + [...required.keys()].join(', '))
+  return cases
+}
+
+export async function rulingChecks(rows) {
+  const valid = new Set(rows.map(row => String(row.source_row)))
+  const passed = (await reports()).flat().sort((a, b) =>
+    a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line)
+  const cases = verifiedCases(valid, passed)
+  const exceptions = {}
   for (const file of (await readdir('tests/rulings')).filter(name => /^remaining-.*\.json$/.test(name))) {
     const entries = JSON.parse(await readFile(join('tests/rulings', file), 'utf8'))
     for (const [id, reason] of Object.entries(entries)) {
@@ -61,6 +91,6 @@ export async function rulingChecks(rows) {
   }
   const missing = [...valid].filter(id => !cases[id] && !exceptions[id])
   if (missing.length) throw new Error('Rulings without assertions or reasons · ' + missing.join(', '))
-  console.log('Verified', passed.length, 'Rust ruling declarations for', Object.keys(cases).length, 'rows')
+  console.log('Verified', passed.length, 'Rust assertions for', outcomes.length, 'outcomes and', Object.keys(cases).length, 'rows')
   return { cases, exceptions, missing }
 }

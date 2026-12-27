@@ -3,6 +3,7 @@
 //! immediately matching second question may be answered without a pause.
 use crate::{
     Action, Game, Piece, Side, Uid, definition,
+    installation::CardVersion,
     runner::{Choice, Pending},
 };
 use serde::{Deserialize, Serialize};
@@ -14,8 +15,16 @@ pub enum ClickTarget {
     Rig(String),
 }
 
+/// A server is selected by name. A host is a particular installation,
+/// even when a second installation would offer the same opaque handle.
+#[derive(Clone, Copy)]
+enum Destination<'a> {
+    Run(&'a str),
+    Host(Uid, CardVersion),
+}
+
 pub struct BoundTarget<'a> {
-    target: &'a ClickTarget,
+    target: Destination<'a>,
     source: Uid,
     handle: u64,
     turn: u32,
@@ -29,31 +38,32 @@ impl ClickTarget {
         if g.side != Side::Runner {
             return None;
         }
-        let source = match (self, action) {
+        let (source, target) = match (self, action) {
             (Self::Run(server), Action::Play { uid, .. } | Action::Ability { uid, .. })
                 if g.offered_servers(action)?.contains(&server.as_str()) =>
             {
-                *uid
+                (*uid, Destination::Run(server))
             }
             (
-                Self::Host(_) | Self::Rig(_),
+                _,
                 Action::Install {
                     uid, server: None, ..
                 },
             ) => {
                 let placement = g.rig_placement(g.piece(*uid)?, true);
-                let eligible = match self {
-                    Self::Host(ice) => placement.ice_hosts?.iter().any(|&id| g.uid(id) == *ice),
+                let host = match self {
+                    Self::Host(ice) => placement
+                        .ice_hosts?
+                        .into_iter()
+                        .find(|&id| g.uid(id) == *ice)?,
                     Self::Rig(host) => placement
                         .rig_hosts
-                        .iter()
-                        .any(|&(id, _)| g.uid(id) == *host),
-                    Self::Run(_) => unreachable!(),
+                        .into_iter()
+                        .map(|(id, _)| id)
+                        .find(|&id| g.uid(id) == *host)?,
+                    Self::Run(_) => return None,
                 };
-                if !eligible {
-                    return None;
-                }
-                *uid
+                (*uid, Destination::Host(host, g.piece(host)?.version()))
             }
             _ => return None,
         };
@@ -62,7 +72,7 @@ impl ClickTarget {
             handle: g.piece(source)?.handle,
             turn: g.serial,
             window: crate::run::RunOwner::last_opened(g),
-            target: self,
+            target,
         })
     }
 }
@@ -80,10 +90,14 @@ impl BoundTarget<'_> {
             return None;
         }
         let p = match (self.target, g.runner_pending.as_ref()?) {
-            (ClickTarget::Run(_), Pending::Route { source, .. }) if g.route_is_direct() => {
+            (Destination::Run(_), Pending::Route { source, .. }) if g.route_is_direct() => {
                 g.route_focus(*source).filter(|p| p.faceup)?
             }
-            (ClickTarget::Host(_) | ClickTarget::Rig(_), Pending::Host { incoming }) => incoming,
+            (Destination::Host(uid, version), Pending::Host { incoming })
+                if g.piece(uid)?.version() == version =>
+            {
+                incoming
+            }
             _ => return None,
         };
         if (p.uid, p.handle) != (self.source, self.handle) {
@@ -93,13 +107,8 @@ impl BoundTarget<'_> {
             menu.iter()
                 .enumerate()
                 .filter(|(_, action)| match (self.target, *action) {
-                    (ClickTarget::Run(server), Action::Runner(Choice::Run(name))) => server == name,
-                    (ClickTarget::Rig(host), Action::Runner(Choice::Host(uid))) => g
-                        .piece(*uid)
-                        .is_some_and(|p| p.id.card().side == Side::Runner && g.handle(p) == *host),
-                    (ClickTarget::Host(ice), Action::Runner(Choice::Host(uid))) => g
-                        .piece(*uid)
-                        .is_some_and(|p| p.id.card().side == Side::Corp && g.handle(p) == *ice),
+                    (Destination::Run(server), Action::Runner(Choice::Run(name))) => server == name,
+                    (Destination::Host(host, _), Action::Runner(Choice::Host(uid))) => host == *uid,
                     _ => false,
                 });
         let (index, _) = matches.next()?;

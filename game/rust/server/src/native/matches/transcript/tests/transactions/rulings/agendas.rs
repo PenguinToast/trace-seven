@@ -32,10 +32,7 @@ fn next_turn(t: &mut Table) {
 
 #[test]
 fn the_steal_reports_zero_until_the_fourth_turn_but_archives_awards_all_three_immediately() {
-    ruling!(
-        [424, 425],
-        "delayed agenda points do not award an early win"
-    );
+    ruling!(delayed_agenda_points.delayed);
     const PROJECT: &str = "project_vacheron";
     let mut deck = vec![PROJECT];
     deck.extend(["hedge_fund"; 6]);
@@ -92,10 +89,7 @@ fn the_steal_reports_zero_until_the_fourth_turn_but_archives_awards_all_three_im
 
 #[test]
 fn a_declined_steal_keeps_the_optional_click_and_the_print_secret() {
-    ruling!(
-        [1331],
-        "an optional agenda cost preserves the R&D secret on decline"
-    );
+    ruling!(melies_city_luxury_line);
     let print = "melies_city_luxury_line";
     let mut t = contest(&[print], &[], &[], &[]);
     let mut game = t.game.trusted_game().clone();
@@ -204,10 +198,7 @@ fn each_copy_reports_its_actual_remote_and_only_the_nonwinning_score_pays() {
 
 #[test]
 fn eminent_domain_reveals_an_unrezzable_agenda_or_ice_from_either_origin() {
-    ruling!(
-        [1042, 1043],
-        "reveal an unrezzable agenda or ice installed through Eminent Domain"
-    );
+    ruling!(eminent_domain_reveal);
     let n = id("eminent_domain").unwrap().card().advancement.unwrap();
     for (print, scoring) in [("greenmail", true), ("biawak", false)] {
         let mut t = fixture(

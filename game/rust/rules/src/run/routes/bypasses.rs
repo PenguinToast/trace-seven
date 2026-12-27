@@ -106,13 +106,9 @@ fn reactions(g: &Game, ice: &Piece, resume: Option<&[Uid]>) -> Result<Vec<Trigge
             let RunEvent::EncounterReaction(event) = t.event else {
                 return None;
             };
-            let live = match event {
-                Event::EncounterFromHeap => g.runner.discard.iter().any(|p| p.uid == t.uid),
-                Event::OwnEncounter | Event::OwnFirstEncounter => run.source == Some(t.uid),
-                _ => crate::runner::active(g).any(|p| {
-                    p.uid == t.uid && (event != Event::HostEncountered || p.host == Some(ice.uid))
-                }),
-            };
+            let live = t.observer(run.source).available(g, t.uid)
+                && (event != Event::HostEncountered
+                    || g.piece(t.uid).is_some_and(|p| p.host == Some(ice.uid)));
             live.then_some(Trigger::new(t.uid, t.event))
         }));
     }

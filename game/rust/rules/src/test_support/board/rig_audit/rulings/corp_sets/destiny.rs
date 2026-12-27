@@ -54,10 +54,7 @@ fn sweep_reverses_only_the_in_run_trace_and_quarantine_funds_the_response() {
 // destinyCorp:57
 #[test]
 fn ad_blitz_installs_from_both_piles_spark_only_charges_once_and_both_campaigns_pay() {
-    ruling!(
-        [1264],
-        "Ad Blitz installs from two piles and Spark drains once. Launch Campaign empties after three payouts"
-    );
+    ruling!(ad_blitz);
     let mut b = table();
     identity(&mut b, "spark_agency_worldswide_reach");
     let op = hand(&mut b, "ad_blitz");
@@ -130,10 +127,7 @@ fn news_team_counts_negative_then_trashing_victoria_scores_two_after_losing_a_cl
 // destinyCorp:113
 #[test]
 fn reality_funds_one_resource_rescue_and_keegan_spends_the_tag_to_trash_the_chosen_program() {
-    ruling!(
-        [1265],
-        "Reality can save resources from All-Seeing I; Keegan spends a real tag on the attacked server"
-    );
+    ruling!(the_all_seeing_i);
     let mut b = table();
     let reality = live(&mut b, "reality_threedee", "new");
     let resource = put(&mut b, "kati_jones");

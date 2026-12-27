@@ -137,10 +137,7 @@ fn skorpios_inspects_the_print_but_links_only_previously_public_copies() {
 // redCorp:316
 #[test]
 fn skorpios_declines_one_trash_then_removes_one_copy_from_a_mixed_batch() {
-    ruling!(
-        [358],
-        "Skorpios can decline removal, then select a single card from a simultaneous batch"
-    );
+    ruling!(skorpios_batch_removal);
     let mut b = corp();
     identity(&mut b, "skorpios_defense_systems_persuasive_power");
     let grip = b.game.runner.hand[0].uid;
@@ -206,10 +203,7 @@ fn skorpios_declines_one_trash_then_removes_one_copy_from_a_mixed_batch() {
 // redCorp:351
 #[test]
 fn estelle_counts_only_remote_roots_then_marilyn_can_recycle_after_four_payouts() {
-    ruling!(
-        [214],
-        "Estelle accumulates remote root installs and Marilyn can recycle after its final payout"
-    );
+    ruling!(estelle_moon);
     let mut b = corp();
     let estelle = live(&mut b, "estelle_moon", "new");
     let marilyn = live(&mut b, "marilyn_campaign", "new");
@@ -267,10 +261,7 @@ fn investment_bank_and_factory_income_are_separate_from_publicity_and_honeyfarm_
 // redCorp:434
 #[test]
 fn skorpios_removes_ive_had_worse_before_the_heap_draw() {
-    ruling!(
-        [1403],
-        "Skorpios removes a damaged copy of I’ve Had Worse before its heap ability can draw"
-    );
+    ruling!(skorpios_ive_had_worse);
     let mut b = corp();
     let source = identity(&mut b, "skorpios_defense_systems_persuasive_power");
     let grip = std::mem::take(&mut b.game.runner.hand);
@@ -337,10 +328,7 @@ fn replacing_a_grip_trash_preserves_rewards_that_only_require_its_origin() {
 // redCorp:489
 #[test]
 fn sync_bre_reduces_the_entire_breach_and_the_runner_can_omit_a_root() {
-    ruling!(
-        [40],
-        "SYNC BRE reduces the whole breach and lets the Runner omit a root or a pile card"
-    );
+    ruling!(sync_bre_root);
     for server in ["rd", "archives", "new"] {
         let mut b = corp();
         let upgrade = install(&mut b, "prisec", server);

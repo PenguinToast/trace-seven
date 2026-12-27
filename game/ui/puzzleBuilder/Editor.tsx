@@ -1,8 +1,8 @@
 import { display } from '../i18n/slots.ts'
 import { visibleLimit } from '../disabled.ts'
-import { runnerShortcut } from '../../boardMoves.ts'
+import { authorMove } from '../../liveMove.ts'
 import { puzzlePause, puzzleSelection, replyOption } from '../../puzzles/recording.ts'
-import { actionRepliesOnly, hasRecording } from '../../puzzles/author.ts'
+import { actionRepliesOnly, hasRecording, runnerShortcut } from '../../puzzles/author.ts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Replies, type ReplyForm } from './Replies.tsx'
 import { locate, nextRemote, setupZones } from '../../puzzles/editorZones.ts'
@@ -12,7 +12,8 @@ import { puzzleDecks } from '../../puzzles/setup.ts'
 import { logWindow } from '../../logEvents.ts'
 import { puzzleServerLimit, type PublishedPuzzle, type Puzzle } from '../../puzzles/types.ts'
 import { puzzleDuration } from '../puzzleLibrary.ts'
-import { rival, type BoardPlan, type Snapshot } from '../../protocol.ts'
+import { rival, type Snapshot } from '../../protocol.ts'
+import type { MovePlan } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Icon, Modal } from '../shared.tsx'
 import { Table } from '../table/Table.tsx'
@@ -108,11 +109,12 @@ export function Editor(props: Props) {
     if (!recording) reveal(0)
     return play(n)
   }
-  async function command(key: string, plan?: BoardPlan) {
+  async function command(key: string, plan?: MovePlan) {
     if (key === 'undo') return seek(Math.max(0, cursor - 1))
     if (key === 'reset-puzzle') return seek(0)
+    if (!board) return
     if (offer) {
-      const planned = plan && Object.values(plan).some(Boolean)
+      const planned = plan && Object.keys(plan).length > 0
       const move = actionsOnly && !runnerShortcut(plan) ? undefined
         : planned ? puzzleSelection(board.view, key, plan, offer.options) : puzzlePause(board.view, key)
       const extra = move && replyOption(move, board.view, key, planned ? plan : undefined)
@@ -121,7 +123,7 @@ export function Editor(props: Props) {
       open('reply')
       return
     }
-    return play(cursor, { key, plan })
+    return play(cursor, authorMove(board.view, key, plan))
   }
   function share() {
     if (!verified || busy) return

@@ -16,10 +16,7 @@ fn paid_card(b: &Board) -> Option<usize> {
 }
 #[test]
 fn stacked_armored_servers_charges_twice_per_row_and_twice_to_jack_out() {
-    ruling!(
-        [219],
-        "Armored Servers stacks per subroutine and bars an unaffordable jack out"
-    );
+    ruling!(armored_servers_stacking);
     let mut b = board(Runner);
     live(&mut b, "wall_of_thorns", "rd");
     let breaker = install(&mut b, "corroder", "");
@@ -111,10 +108,7 @@ fn rewiring_at_two_draws_one_then_reeducation_leaves_the_smaller_grip_alone() {
 
 #[test]
 fn free_field_test_installs_allow_a_slot_preserving_seed_swap() {
-    ruling!(
-        [255],
-        "Field Test repeats free installs. Mandatory Seed Replacement swaps occupied slots without new installs"
-    );
+    ruling!(mandatory_seed_replacement);
     let mut b = board(Corp);
     let first = hand(&mut b, "ice_wall");
     let second = hand(&mut b, "enigma");
@@ -301,10 +295,7 @@ fn an_ssl_stolen_payout_goes_to_the_corp_and_the_runner_can_choose_intimidation_
 
 #[test]
 fn enforcement_leaves_archer_unrezzed_then_release_inserts_an_innermost_ice_for_free() {
-    ruling!(
-        [312],
-        "Remote Enforcement can leave Archer unrezzed. Timely Public Release inserts inside existing ice"
-    );
+    ruling!(remote_enforcement);
     let mut b = board(Corp);
     let archer = top(&mut b, "archer");
     let pad = install(&mut b, "pad_campaign", "new");
@@ -384,10 +375,7 @@ fn field_test_can_resume_a_legal_score_and_install_destination() {
 
 #[test]
 fn viral_weaponization_empties_the_grip_and_draws_three_while_still_the_corp_turn() {
-    ruling!(
-        [314],
-        "Viral Weaponization trashes I’ve Had Worse while it is still the Corp turn"
-    );
+    ruling!(viral_weaponization);
     let mut b = board(Corp);
     live(&mut b, "genetics_pavilion", "new");
     let worse = hand(&mut b, "ive_had_worse");
@@ -403,10 +391,7 @@ fn viral_weaponization_empties_the_grip_and_draws_three_while_still_the_corp_tur
 
 #[test]
 fn bifrost_repeats_hyperloop_without_scoring_a_second_copy() {
-    ruling!(
-        [341],
-        "Bifrost Array repeats Hyperloop Extension without scoring it again"
-    );
+    ruling!(hyperloop_bifrost);
     let mut b = board(Corp);
     let repeated = scored(&mut b, Corp, "hyperloop_extension");
     let bank = b.game.corp.credits;

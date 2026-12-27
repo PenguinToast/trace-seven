@@ -3,10 +3,7 @@ use super::*;
 
 #[test]
 fn ayla_keeps_the_same_four_cards_across_restore_and_mulligan_then_takes_one() {
-    ruling!(
-        [205],
-        "Ayla sets aside cards privately before the opening hand and keeps them through a mulligan"
-    );
+    ruling!(ayla_setup);
     let g = fresh("ayla_bios_rahim_simulant_specialist");
     assert!(g.runner.hand.is_empty());
     let hosted = |g: &Game| {
@@ -126,10 +123,7 @@ fn maxwell_derezzes_remote_ice_after_a_successful_hq_run() {
 
 #[test]
 fn dhegdheer_discounts_and_hosts_without_using_memory_for_deep_data_mining() {
-    ruling!(
-        [208],
-        "Dhegdheer saves credits and MU, Egret adds all classes, and unused MU adds R&D accesses"
-    );
+    ruling!(dhegdheer);
     let mut g = setup();
     let t = rez(&mut g, "ice_wall", "hq");
     let egret = add(&mut g, "egret");

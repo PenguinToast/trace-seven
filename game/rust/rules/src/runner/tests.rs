@@ -1446,6 +1446,13 @@ fn retained_breakers_fund_the_install_after_program_replacement() {
     }));
     assert_eq!(g.runner.credits, 0);
     assert!(g.rig.iter().any(|p| p.uid == breaker));
+    let [install] = g.activity().events.iter().filter(|event| {
+        matches!(event.fact, crate::Occurrence::Installed {card, ..} if card.uid == incoming)
+    }).collect::<Vec<_>>()[..] else { panic!("expected a single installation") };
+    assert_eq!(g.activity().modifiers.iter().filter(|m| matches!(m,
+        crate::ModifierChange::Price { receipt, base: 4, paid: 3, source: Some(card), amount: -1 }
+            if *receipt == install.id && card.uid == incoming
+    )).count(), 1);
 }
 
 #[test]

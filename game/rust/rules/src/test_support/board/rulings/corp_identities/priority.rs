@@ -12,10 +12,7 @@ fn rez(b: &Board, target: Uid) -> Option<usize> {
 
 #[test]
 fn baz_installs_fransofia_after_rez_in_time_to_bypass_the_ice() {
-    ruling!(
-        [1140],
-        "Baz installs Fransofia after the rez and bypasses that ice"
-    );
+    ruling!(baz_fransofia);
     let mut b = setup(Runner);
     identity(&mut b, BAZ);
     let ice = install(&mut b, "tithe", "rd");
@@ -33,10 +30,7 @@ fn baz_installs_fransofia_after_rez_in_time_to_bypass_the_ice() {
 
 #[test]
 fn both_baz_windows_precede_the_program_lock_target() {
-    ruling!(
-        [1141, 1242],
-        "both Baz opportunities precede Hafrún choosing the Boomerang"
-    );
+    ruling!(baz_hafrun);
     // Smart resolves a sole mandatory target. A second installed card
     // also exercises the explicit choice from the reference ruling.
     for (early, multiple) in [(true, false), (false, false), (true, true), (false, true)] {
@@ -108,10 +102,7 @@ fn both_baz_windows_precede_the_program_lock_target() {
 
 #[test]
 fn mercury_adds_only_one_access_to_two_split_breaches_with_no_rows_broken() {
-    ruling!(
-        [870, 910, 912],
-        "Mercury uses the breach server and one access across split breaches, including zero-sub ice (fixture)"
-    );
+    ruling!(mercury_chrome_libertador);
     let mut b = setup(Runner);
     let id = identity(&mut b, "mercury_chrome_libertador");
     live(&mut b, "konjin", "archives");
@@ -131,10 +122,7 @@ fn mercury_adds_only_one_access_to_two_split_breaches_with_no_rows_broken() {
 
 #[test]
 fn rd_installs_preserve_depth_and_pay_for_other_ice() {
-    ruling!(
-        [907, 908, 1159],
-        "R&D installs disclose depth and pay the ice install cost"
-    );
+    ruling!(rd_install_disclosure.price);
     for epiphany in [true, false] {
         let mut b = setup(Corp);
         let id = identity(
@@ -172,7 +160,7 @@ fn rd_installs_preserve_depth_and_pay_for_other_ice() {
 
 #[test]
 fn tatu_bola_swap_from_hq_enables_a_teia_in_another_remote() {
-    ruling!([944], "Tatu-Bola swapping from HQ qualifies for A Teia");
+    ruling!(a_teia_tatu_bola);
     let mut b = setup(Runner);
     let ice = live(&mut b, "tatu_bola", "new");
     let wall = hand(&mut b, "tithe");
@@ -195,10 +183,7 @@ fn tatu_bola_swap_from_hq_enables_a_teia_in_another_remote() {
 
 #[test]
 fn a_teia_can_exhaust_remote_capacity_inside_mitosis() {
-    ruling!(
-        [946],
-        "A Teia fills the second remote during the first Mitosis installation"
-    );
+    ruling!(a_teia_mitosis);
     let mut b = setup(Corp);
     identity(&mut b, "a_teia_ip_recovery");
     let first = hand(&mut b, "nico_campaign");
@@ -218,10 +203,7 @@ fn a_teia_can_exhaust_remote_capacity_inside_mitosis() {
 
 #[test]
 fn a_teia_keeps_two_remotes_and_game_trashes_the_remaining_root_and_defender() {
-    ruling!(
-        [1101, 1102],
-        "A Teia chooses two remotes and the game, not either player, removes the rest (fixture)"
-    );
+    ruling!(a_teia_random_choice);
     let mut b = setup(Runner);
     identity(&mut b, "a_teia_ip_recovery");
     play(&mut b, "employee_strike");
@@ -247,10 +229,7 @@ fn a_teia_keeps_two_remotes_and_game_trashes_the_remaining_root_and_defender() {
 
 #[test]
 fn the_corp_selects_the_hq_card_to_pay_the_connection_surcharge() {
-    ruling!(
-        [979],
-        "the Corp chooses which HQ card to trash for Sebastião’s connection surcharge"
-    );
+    ruling!(sebastiao_hq_choice);
     let mut b = table();
     identity(&mut b, "sebastiao_souza_pessoa_activist_organizer");
     let resource = install(&mut b, "avgustina_ivanovskaya", "");
@@ -265,10 +244,7 @@ fn the_corp_selects_the_hq_card_to_pay_the_connection_surcharge() {
 
 #[test]
 fn additional_tags_prevent_the_connection_reward_but_being_considered_tagged_does_not() {
-    ruling!(
-        [980, 981],
-        "being tagged differs from having a tag for Sebastião (Paparazzi and Acme fixtures)"
-    );
+    ruling!(sebastiao_tagged);
     let mut b = setup(Runner);
     identity(&mut b, "sebastiao_souza_pessoa_activist_organizer");
     identity(&mut b, "acme_consulting_the_truth_you_need");
@@ -290,10 +266,7 @@ fn additional_tags_prevent_the_connection_reward_but_being_considered_tagged_doe
 
 #[test]
 fn nuvem_can_reward_sabotage_and_resolves_after_a_terminal_operation() {
-    ruling!(
-        [1039, 1040],
-        "Nuvem rewards Marrow sabotage and still processes a terminal operation"
-    );
+    ruling!(nuvem_sa_law_of_the_land);
     for marrow in [true, false] {
         let mut b = setup(Corp);
         identity(&mut b, "nuvem_sa_law_of_the_land");
@@ -314,10 +287,7 @@ fn nuvem_can_reward_sabotage_and_resolves_after_a_terminal_operation() {
 
 #[test]
 fn thunderbolt_strength_and_the_granted_row_expire_at_the_same_run_boundary() {
-    ruling!(
-        [1053],
-        "Thunderbolt strength and subroutine expire together at run end"
-    );
+    ruling!(thunderbolt_armaments_peace_through_power);
     let mut b = setup(Runner);
     identity(&mut b, "thunderbolt_armaments_peace_through_power");
     let ice = install(&mut b, "tithe", "rd");
@@ -344,10 +314,7 @@ fn thunderbolt_strength_and_the_granted_row_expire_at_the_same_run_boundary() {
 
 #[test]
 fn gemilang_bonus_clicks_cannot_survive_a_terminal_operation() {
-    ruling!(
-        [1131],
-        "Gemilang Arena bonus clicks cannot survive a terminal play"
-    );
+    ruling!(nebula_talent_management_making_stars);
     let mut b = setup(Corp);
     let id = identity(&mut b, "nebula_talent_management_making_stars");
     edit(&mut b, id).face = 1;
@@ -360,10 +327,7 @@ fn gemilang_bonus_clicks_cannot_survive_a_terminal_operation() {
 
 #[test]
 fn dewi_checks_memory_after_the_first_success_reaction_installs() {
-    ruling!(
-        [1146],
-        "Dewi checks memory after earlier successful-run instructions resolve"
-    );
+    ruling!(dewi_subrotoputri_pedagogical_dhalang);
     let mut b = setup(Runner);
     let id = identity(&mut b, "dewi_subrotoputri_pedagogical_dhalang");
     for name in ["unity", "cleaver", "leech"] {

@@ -28,7 +28,7 @@ pub struct Payment {
 /// Keep the source even though it is no longer eligible for another use.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct Reduction {
-    source: Uid,
+    pub(super) source: Uid,
     pub(crate) amount: i16,
 }
 
@@ -313,7 +313,8 @@ impl Payment {
                 Choice::Pass if self.optional => (),
                 Choice::Pick(uid) if g.installed().any(|p| p.uid == uid && p.virus > 0) => {
                     g.change_virus(uid, -1)?;
-                    g.runner_state.installation.reduce(self.amount);
+                    let source = self.incoming.piece(g).map(crate::Source::from);
+                    g.runner_state.installation.reduce(source, self.amount);
                 }
                 _ => return Err(INVALID),
             }
@@ -366,32 +367,21 @@ pub struct EventDiscount {
 }
 
 impl EventDiscount {
+    pub(super) fn from_quote(q: crate::terms::PriceQuote) -> Option<Self> {
+        (!q.parts.is_empty()).then(|| Self {
+            base: q.base,
+            paid: q.paid,
+            parts: q
+                .parts
+                .into_iter()
+                .filter_map(|(source, n)| Some((source?, -n)))
+                .collect(),
+        })
+    }
+
     pub(crate) fn record(self, g: &mut Game, owner: Option<crate::EventRef>) {
         g.record_discount(owner, self.base, self.paid, 0, &self.parts);
     }
-}
-
-/// A combined quote is valid only if all of its parts explain the charge.
-fn event_reductions(
-    g: &Game,
-    base: i16,
-    paid: i16,
-    reduction: Option<Reduction>,
-) -> Option<EventDiscount> {
-    if g.activity.is_none() || paid >= base || g.play_tax() != 0 {
-        return None;
-    }
-    let mut left = base;
-    let mut parts = Vec::new();
-    let paid_cost = reduction.and_then(|r| Some((g.piece(r.source)?, r.amount)));
-    for (active, n) in install::event_discounts(g).chain(paid_cost) {
-        if left > 0 && n > 0 {
-            let amount = left.min(n);
-            parts.push((crate::Source::from(active), amount));
-            left -= amount;
-        }
-    }
-    (left == paid).then_some(EventDiscount { base, paid, parts })
 }
 
 /// The event has left its original pile. A funding answer may only settle
@@ -425,14 +415,14 @@ impl PlayTerms {
                     return crate::corp_extra::orders::choose_amount(g, uid);
                 }
                 let card = g.take(uid)?;
-                let cost = install::printed_cost(g, id);
+                let (cost, discount) = install::event_charge(g, &card, None, true, None)?;
                 pay::fund_event(
                     g,
                     EventPayment {
                         card,
                         cost,
                         terms: self,
-                        discount: None,
+                        discount,
                     },
                 )
             }
@@ -486,7 +476,11 @@ pub(crate) fn pay_variable(
         }
     };
     let cost = quote.pay.ok_or("Missing event price")?;
-    let discount = event_reductions(g, x, cost, reduction);
+    let (quoted, discount) =
+        install::event_charge(g, g.piece(uid).ok_or(INVALID)?, Some(x), waived, reduction)?;
+    if cost != quoted {
+        return Err("Event amount disagrees with its payment terms");
+    }
     let mut card = g.take(uid)?;
     card.host = None;
     card.faceup = true;
@@ -507,14 +501,19 @@ fn complete(
 ) -> Result<()> {
     let amount = reduction.map_or(0, |r| r.amount);
     if matches!(destination, Destination::Install | Destination::Virus) {
-        g.runner_state.installation.reduce(amount);
+        if let Some(r) = reduction {
+            // The sacrifice is paid. Even if the observer has since left
+            // the rig, that payment continues to belong to this install.
+            let source = g.piece(r.source).map(crate::Source::from);
+            g.runner_state.installation.reduce(source, amount);
+        }
         if amount == 0 || install::can_pay(g, incoming.piece(g).ok_or(INVALID)?, Funding::default())
         {
             return install_offer(g, incoming, true);
         }
     } else {
         let piece = incoming.piece(g).ok_or(INVALID)?;
-        let cost = install::price(g, piece).discounted(amount);
+        let (cost, discount) = install::event_charge(g, piece, None, false, reduction)?;
         if reduction.is_none() || cost <= pay::event(g, piece.id) && enough_cards(g, piece) {
             let Destination::Event { basic, from } = destination else {
                 return Err(INVALID);
@@ -526,11 +525,6 @@ fn complete(
                 }
                 return crate::corp_extra::orders::choose_amount_with(g, uid, reduction);
             }
-            let quote = piece
-                .id
-                .card()
-                .cost
-                .and_then(|base| event_reductions(g, base, cost, reduction));
             let piece = incoming.take(g)?;
             return pay::fund_event(
                 g,
@@ -538,7 +532,7 @@ fn complete(
                     card: piece,
                     cost,
                     terms: PlayTerms::Normal { basic, from },
-                    discount: quote,
+                    discount,
                 },
             );
         }

@@ -5,10 +5,7 @@ use trace7_cards::behavior::Damage;
 
 #[test]
 fn parasite_requires_ice_grows_after_derez_and_is_suppressed_on_magnet() {
-    ruling!(
-        [192, 1400, 1401],
-        "Parasite needs ice, still grows on a derezzed host and is muted upon moving to Magnet"
-    );
+    ruling!(magnet_parasite);
     let mut g = table();
     let wall = rez(&mut g, "bastion", "hq");
     let magnet = put(&mut g, "magnet", "rd");
@@ -193,10 +190,7 @@ fn capybara_does_not_offer_to_derez_an_accessed_chrysalis_on_bypass() {
 
 #[test]
 fn accessing_archangel_permits_leech_but_not_datasucker() {
-    ruling!(
-        [464, 1263],
-        "During Archangel access Leech can weaken the ice but Datasucker needs it rezzed"
-    );
+    ruling!(datasucker);
     let mut g = table();
     let leech = rig(&mut g, "leech");
     let sucker = rig(&mut g, "datasucker");
@@ -220,10 +214,7 @@ fn accessing_archangel_permits_leech_but_not_datasucker() {
 
 #[test]
 fn sneakdoor_redirect_outlives_grim_but_crisium_stops_success_on_either_server() {
-    ruling!(
-        [588, 589, 590, 591],
-        "Sneakdoor survives trash, checks Crisium twice and starts on Archives"
-    );
+    ruling!(sneakdoor_beta);
     for server in ["hq", "archives", "none"] {
         let mut g = table();
         let sneak = rig(&mut g, "sneakdoor_beta");
@@ -248,10 +239,7 @@ fn sneakdoor_redirect_outlives_grim_but_crisium_stops_success_on_either_server()
 
 #[test]
 fn two_net_shields_can_only_stop_the_first_net_hit() {
-    ruling!(
-        [1404],
-        "A second Net Shield cannot prevent a later hit in the same turn"
-    );
+    ruling!(net_shield);
     let mut g = table();
     for _ in 0..2 {
         rig(&mut g, "net_shield");
@@ -269,10 +257,7 @@ fn two_net_shields_can_only_stop_the_first_net_hit() {
 
 #[test]
 fn consume_spends_shared_counters_then_witnesses_apocalypse_before_turning_facedown() {
-    ruling!(
-        [298],
-        "Consume empties Hivemind too, then gains virus counters before Apocalypse turns it facedown"
-    );
+    ruling!(consume);
     let mut g = table();
     let c = rig(&mut g, "consume");
     let hive = rig(&mut g, "hivemind");
@@ -295,10 +280,7 @@ fn consume_spends_shared_counters_then_witnesses_apocalypse_before_turning_faced
 
 #[test]
 fn puffer_outgrows_omni_drive_and_leaves_play() {
-    ruling!(
-        [270],
-        "Puffer cannot remain on Omni-drive after increasing memory cost"
-    );
+    ruling!(puffer);
     let mut g = table();
     let host = rig(&mut g, "omni_drive");
     let p = add(&mut g, "puffer");
@@ -311,10 +293,7 @@ fn puffer_outgrows_omni_drive_and_leaves_play() {
 
 #[test]
 fn moving_ika_with_flame_out_credits_saves_it_at_turn_end() {
-    ruling!(
-        [336],
-        "Moving Ika with Flame-out credits leaves nothing there to trash at turn end"
-    );
+    ruling!(ika);
     let mut g = table();
     let host = rig(&mut g, "flame_out");
     let ice = rez(&mut g, "tithe", "hq");
@@ -332,10 +311,7 @@ fn moving_ika_with_flame_out_credits_saves_it_at_turn_end() {
 
 #[test]
 fn pawn_can_join_a_rook_on_magnet_but_other_caissa_cannot_and_knight_skips_one() {
-    ruling!(
-        [572, 1121, 1248],
-        "Pawn alone may share a Magnet, Knight cannot step only one position inward"
-    );
+    ruling!(magnet_pawn);
     let mut g = table();
     let a = rez(&mut g, "vanilla", "hq");
     let magnet = rez(&mut g, "magnet", "hq");
@@ -375,10 +351,7 @@ fn pawn_can_join_a_rook_on_magnet_but_other_caissa_cannot_and_knight_skips_one()
 
 #[test]
 fn keyhole_trashes_a_faceup_card_even_after_grim_trashes_keyhole() {
-    ruling!(
-        [1255],
-        "Keyhole still replaces the breach after Grim trashes it and trashes the card faceup"
-    );
+    ruling!(keyhole);
     let mut g = table();
     let p = rig(&mut g, "keyhole");
     let top = g.corp.deck[0].uid;
@@ -392,10 +365,7 @@ fn keyhole_trashes_a_faceup_card_even_after_grim_trashes_keyhole() {
 
 #[test]
 fn endless_hunger_requires_an_unconditional_end_the_run() {
-    ruling!(
-        [1261],
-        "Endless Hunger cannot break a conditional end-the-run"
-    );
+    ruling!(endless_hunger);
     for print in ["diviner", "ballista", "quandary"] {
         let mut g = table();
         let p = rig(&mut g, "endless_hunger");
@@ -418,7 +388,7 @@ fn full(m: &[Action], p: Uid) -> Option<Action> {
 
 #[test]
 fn sensei_adds_one_final_row_to_each_spiderweb() {
-    ruling!([1284], "Sensei adds one final subroutine per piece of ice");
+    ruling!(sensei);
     let mut g = table();
     for print in ["spiderweb", "spiderweb", "sensei"] {
         rez(&mut g, print, "hq");
@@ -432,10 +402,7 @@ fn sensei_adds_one_final_row_to_each_spiderweb() {
 
 #[test]
 fn chum_needs_a_following_encounter_with_at_least_one_unbroken_row() {
-    ruling!(
-        [1393],
-        "Chum has no target after jack out and punishes only an incompletely broken next encounter"
-    );
+    ruling!(chum);
     for mode in ["jack", "stop", "break"] {
         let mut g = table();
         let p = rig(&mut g, "corroder");
@@ -459,10 +426,7 @@ fn chum_needs_a_following_encounter_with_at_least_one_unbroken_row() {
 
 #[test]
 fn paricia_credits_pay_only_for_accessed_assets() {
-    ruling!(
-        [571],
-        "Paricia loads two recurring credits usable for trashing assets only"
-    );
+    ruling!(paricia);
     for (print, server, n) in [("pad_campaign", "new", 2), ("crisium_grid", "hq", 0)] {
         let mut g = table();
         let p = rig(&mut g, "paricia");
@@ -487,10 +451,7 @@ fn paricia_credits_pay_only_for_accessed_assets() {
 
 #[test]
 fn rng_key_pays_only_on_the_first_successful_central() {
-    ruling!(
-        [287],
-        "RNG Key pays on the first central success, not the next other central"
-    );
+    ruling!(rng_key);
     let mut g = table();
     rig(&mut g, "rng_key");
     add(&mut g, "hedge_fund");
@@ -505,10 +466,7 @@ fn rng_key_pays_only_on_the_first_successful_central() {
 
 #[test]
 fn gatekeeper_shuffles_even_with_no_draw_or_return() {
-    ruling!(
-        [827],
-        "Gatekeeper must shuffle even when drawing and returning nothing"
-    );
+    ruling!(gatekeeper);
     let mut g = table();
     let p = rez(&mut g, "gatekeeper", "hq");
     let order = |g: &Game| g.corp.deck.iter().map(|p| p.uid).collect::<Vec<_>>();
@@ -521,10 +479,7 @@ fn gatekeeper_shuffles_even_with_no_draw_or_return() {
 
 #[test]
 fn zahya_counts_a_zero_advancement_otoroshi_access_before_a_failed_hq_run() {
-    ruling!(
-        [347, 467],
-        "Zahya counts a zero-counter Otoroshi access even on a failed HQ run"
-    );
+    ruling!(otoroshi);
     let mut g = table();
     g.runner.identity.id = id("zahya_sadeghi_versatile_smuggler").unwrap();
     let agenda = put(&mut g, "hostile_takeover", "new");
@@ -543,10 +498,7 @@ fn zahya_counts_a_zero_advancement_otoroshi_access_before_a_failed_hq_run() {
 
 #[test]
 fn capybara_can_derez_bypassed_anansi_before_encounter_end_damage() {
-    ruling!(
-        [290, 931],
-        "Bypassed Anansi does encounter-end damage unless Capybara derezzes it first"
-    );
+    ruling!(anansi);
     for cap in [false, true] {
         let mut g = table();
         let ice = rez(&mut g, "anansi", "hq");

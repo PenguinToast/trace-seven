@@ -259,10 +259,7 @@ fn sealed_vault_retrieves_partial_balances_and_shell_corporation_limits_both_abi
 // lunarCorp:177
 #[test]
 fn two_daily_business_shows_bottom_only_freshly_drawn_cards_in_the_chosen_order() {
-    ruling!(
-        [19],
-        "Multiple Daily Business Shows bottom only cards in the first draw each turn"
-    );
+    ruling!(daily_business_show);
     let mut b = table();
     live(&mut b, "daily_business_show", "new");
     live(&mut b, "daily_business_show", "new");
@@ -385,10 +382,7 @@ fn it_department_counts_the_spent_counter_until_next_turn_then_self_destruct_tra
 // lunarCorp:272
 #[test]
 fn each_it_department_boost_uses_the_remaining_balance_even_after_the_source_leaves() {
-    ruling!(
-        [1108],
-        "IT Department tracks remaining counters across activations and keeps each base boost after leaving play"
-    );
+    ruling!(it_department);
     let mut b = table();
     let dept = live(&mut b, "it_department", "new");
     let wall = live(&mut b, "ice_wall", "hq");

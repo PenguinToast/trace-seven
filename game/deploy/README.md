@@ -20,8 +20,9 @@ The `checked` stage type-checks the client, verifies the public message
 catalogs, runs the synthetic board tests and checks the original art and
 Heist names. The `native-assertions` stage runs the Rust suites and emits
 fresh ruling declarations outside the Cargo cache. The browser builder
-mounts the successful reports read-only. Missing references or invalid
-exceptions fail the build. A local `npm run build` runs the three Rust
+mounts the successful reports read-only. Every [required outcome](../tests/rulings/outcomes.json)
+must have exactly one passing declaration for each of its parts. Missing
+references and invalid exceptions fail the build. A local `npm run build` runs the three Rust
 test binaries that own the declarations.
 
 The `browser-tests` target also checks the compiled browser and packed
@@ -42,8 +43,9 @@ profile and line tables. PostgreSQL tools are cached with the compiler
 before copying Rust sources. The test build shares the Cargo cache and
 limits concurrent compiler jobs to two to bound peak memory.
 
-[Test selection](ci_native_tests.sh) separates the AI, sampling and rules unit
-harnesses so their unoptimized test profiles apply only to the harnesses.
+[Test selection](ci_native_tests.sh) includes all workspace unit harnesses
+by default. It runs AI, sampling and rules separately so their unoptimized
+test profiles apply only to the harnesses.
 The server tests link the release AI, rules and view libraries. The server
 package participates in dependency resolution for the three `--lib` runs
 to keep features aligned. Only the main invocation runs its binary tests.
@@ -97,8 +99,9 @@ Treat the MiB totals as estimates and use filesystem free space for capacity
 decisions. The monitor flags unrecognized records and omits build instructions,
 source paths and shared records.
 
-The `native-tests` target runs the Rust server, rules, AI, sampling, formats, view, Heist,
-catalog, checkpoint, asset, database and archive suites. It starts PostgreSQL on
+The `native-tests` target runs the workspace unit suites, including command
+handling, networking, entropy and chance, and the archive and live recovery
+integration checks. It starts PostgreSQL on
 a private socket to exercise account claims, session revocation, games,
 rooms, reports, puzzles, replay permissions and restart recovery. Keep
 the private corpus, benchmarks and tests driven by external tools out of

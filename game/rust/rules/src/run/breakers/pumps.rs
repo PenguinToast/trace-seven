@@ -1,12 +1,12 @@
 //! A pump changes one installation. Only a retained increase can outlive
 //! its original encounter. Any subsequent break belongs to that encounter.
 use super::*;
+use crate::installation::{BreakerVersion, CardVersion};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct BoostOwner {
-    installation: u64,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    incarnation: u32,
+    #[serde(flatten, with = "BreakerVersion")]
+    version: CardVersion,
     window: PaidWindow,
 }
 
@@ -20,15 +20,11 @@ pub(in crate::run) enum PaidWindow {
 impl BoostOwner {
     pub(crate) fn capture(g: &Game, uid: Uid) -> Result<Self> {
         let p = g.piece(uid).ok_or("Missing breaker")?;
-        Ok(Self::new(p.handle, p.incarnation, PaidWindow::capture(g)?))
+        Ok(Self::new(p.version(), PaidWindow::capture(g)?))
     }
 
-    pub(in crate::run) fn new(installation: u64, incarnation: u32, window: PaidWindow) -> Self {
-        Self {
-            installation,
-            incarnation,
-            window,
-        }
+    pub(in crate::run) fn new(version: CardVersion, window: PaidWindow) -> Self {
+        Self { version, window }
     }
 }
 
@@ -83,14 +79,7 @@ impl Game {
             Ok(())
         };
         if let Some(owner) = owner {
-            let target = crate::InstallationId {
-                uid: source,
-                incarnation: owner.incarnation,
-            };
-            if !target
-                .in_rig(self)
-                .is_some_and(|p| p.faceup && p.handle == owner.installation)
-            {
+            if !owner.version.in_rig(self, source).is_some_and(|p| p.faceup) {
                 return Ok(false);
             }
             if !owner.window.current(self) {

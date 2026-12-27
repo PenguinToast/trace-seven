@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 #[serde(from = "Saved", into = "Saved")]
 pub struct InstallationId {
     pub(crate) uid: Uid,
-    pub(crate) incarnation: u32,
+    incarnation: u32,
 }
 
 impl InstallationId {
@@ -25,6 +25,44 @@ impl Piece {
             incarnation: self.incarnation,
         }
     }
+
+    pub(crate) fn version(&self) -> CardVersion {
+        CardVersion {
+            handle: self.handle,
+            incarnation: self.incarnation,
+        }
+    }
+}
+
+/// A choice already naming a physical copy may require *both* its original
+/// public handle and its lifetime. Corp installs rotate the handle. A Runner
+/// leaving play increments the incarnation even if the handle stays put.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct CardVersion {
+    handle: u64,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    incarnation: u32,
+}
+
+impl CardVersion {
+    pub(crate) fn in_rig(self, g: &Game, uid: Uid) -> Option<&Piece> {
+        InstallationId {
+            uid,
+            incarnation: self.incarnation,
+        }
+        .in_rig(g)
+        .filter(|p| p.handle == self.handle)
+    }
+}
+
+/// Signed interface payments and saved boosts use the older field name.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "CardVersion")]
+pub(crate) struct BreakerVersion {
+    #[serde(rename = "installation")]
+    handle: u64,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    incarnation: u32,
 }
 
 // Existing prompts sign a single numeric target. Keep those exact bytes

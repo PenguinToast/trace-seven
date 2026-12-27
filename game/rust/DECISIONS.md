@@ -57,8 +57,8 @@ also needs the installation that paid for it and the printed duration.
 
 A [trigger order](rules/src/triggers/schedule.rs) belongs to a pending
 group of instructions. Review and cancellation must locate the same order
-above the active caller’s return depth. An order in a suspended run or
-turn cannot suppress the current group’s joint decline. When a player
+above the active callerâ€™s return depth. An order in a suspended run or
+turn cannot suppress the current groupâ€™s joint decline. When a player
 cancels an order the rules return the new actions just as they do after
 a pick. [Live games](live/src/manual.rs) use the rules generation as their
 only revision. Check [both signed menus](server/src/native/matches/plan/tests/parity.rs)
@@ -204,7 +204,7 @@ remaining exceptions and tests for the next conversions.
   board handles, including the ones needed for historical display. Check
   voluntary removals against the [ordinary picker](rules/src/corp/install.rs).
   A protected defender or a hosted child can have a valid address and still
-  be unavailable. Preserve mandatory replacements and the offer’s own
+  be unavailable. Preserve mandatory replacements and the offerâ€™s own
   pricing, including the position of ice installed during an encounter.
 * [Program replacement](rules/src/runner/install.rs) prices the incoming
   program, its host and the programs retained to fund the install against
@@ -249,6 +249,21 @@ still applies across windows. `plan/queued.rs`, `plan/respond.rs` and
 `timing/preparation.rs` under `matches/` reuse that offer digest. Preparation
 builds browser rows alongside its typed options. It checks the submitted
 key against those options and resolves the play against the live menu.
+
+One offer takes at most one selection. In a [MovePlan](../types.ts) the
+field itself identifies the selection. For example, `{}` supplies no
+installation choice and `{ trashInstalled: [] }` explicitly chooses
+to trash nothing. A grip payment with break targets is one instruction,
+so the cards and rows travel together. Combining it with a separate
+`breakPlan` would give two answers to the same question.
+
+The [browser](../liveMove.ts) and [command decoder](command/src/board_move.rs)
+share the [qualifier table](../data/moveQualifiers.json). A live move puts
+the qualifier before the signed offer key, except for the unprefixed
+installation selection. The puzzle editor sends the original key and a
+detached selection. Both paths bind break targets to the row handles on
+the displayed ice. Only the portable script and the local draft use row
+positions. Reject conflicting selections before acting on any of them.
 
 A group signs a proposed sequence of physical copies. Fold the prefix
 through the ordinary selection rules before committing the last pick

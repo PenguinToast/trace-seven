@@ -5,11 +5,11 @@ import { winCondition } from '../outcomes.ts'
 import type { GameTipId } from '../gameTips.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { canViewReplay, playbackVersion, reopenExpired, retiredChapter, rival, type BoardPlan, type Snapshot } from '../protocol.ts'
+import { canViewReplay, playbackVersion, reopenExpired, retiredChapter, rival, type Snapshot } from '../protocol.ts'
 import { boardMove } from '../liveMove.ts'
 import { getChapter } from '../story/index.ts'
 import type { PuzzleListing } from '../puzzles/listing.ts'
-import type { Side } from '../types.ts'
+import type { MovePlan, Side } from '../types.ts'
 import { Glyph } from './icons.tsx'
 import { connectionWarning, Frame, PlayNavigation, type SessionFrame } from './Frame.tsx'
 import { useTableAudio } from './audio.ts'
@@ -72,7 +72,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
   </Frame></MatchArtwork>
 }
 
-async function sendMove({ brief: b, view }: Snapshot, key: string, plan: BoardPlan = {}) {
+async function sendMove({ brief: b, view }: Snapshot, key: string, plan: MovePlan = {}) {
   if (b.puzzle && key === 'reset-puzzle') return boardCommand(b, 'rewind', { to: 0, restart: true })
   return boardCommand(b, 'move', boardMove(view, key, plan))
 }

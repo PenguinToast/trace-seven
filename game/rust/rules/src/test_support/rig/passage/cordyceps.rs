@@ -133,10 +133,7 @@ fn exchanged(b: &Board, slot: &Slot) {
 
 #[test]
 fn only_a_rezzed_bioroid_can_replace_brans_copy_in_awakening_center() {
-    ruling!(
-        [418],
-        "Cordyceps can swap into a restricted bioroid slot only with a currently rezzed bioroid (fixture)"
-    );
+    ruling!(cordyceps);
     for (ice, seen, legal) in [
         (hidden("ansel_1_0"), false, false),
         (hidden("ansel_1_0"), true, false),

@@ -2601,5 +2601,14 @@
     "changes": [
       "In Hard Skirmish, the Corp bot can now break out of a loop where it keeps recovering the same operation from Archives for credits it no longer needs."
     ]
+  },
+  {
+    "id": "runner-installs-and-abilities",
+    "title": "Runner installs and abilities",
+    "changes": [
+      "The match log now shows how much you save on a program’s install cost by keeping icebreakers installed.",
+      "If the Runner trashes and reinstalls a card, they can no longer choose its pending start-of-turn ability.",
+      "The puzzle editor now records exactly which subroutines you choose to break."
+    ]
   }
 ]

@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { campaign } from './campaign.mjs'
-import { restorePlayback } from '../engine/playback.ts'
+import { openReplay } from '../ui/table/replayFile.ts'
 import { matchStats } from '../ui/table/matchStats.ts'
 import { library } from '../lists.ts'
 import { rival } from '../protocol.ts'
@@ -33,9 +33,9 @@ test('native scripted lessons follow the course and publish accurate scorecards'
       if (!brief.winner) return
       const match = brief.id
       const replay = await p.send('replay', { match, perspective: exercise.side, formatVersion: 3, stats: true })
-      const tape = restorePlayback(replay)
+      const { tape, opponentClicks } = await openReplay(replay)
       assert.equal(tape.views.at(-1).winner, exercise.side)
-      const { agendas, ...expected } = matchStats(tape)
+      const { agendas, ...expected } = matchStats(tape, opponentClicks)
       assert.equal(brief.totalsPending, undefined)
       assert.deepEqual(brief.totals, expected)
       const result = await p.send('matchTotals', { match, branch: brief.branch })

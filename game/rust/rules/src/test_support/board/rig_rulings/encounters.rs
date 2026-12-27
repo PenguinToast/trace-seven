@@ -9,10 +9,7 @@ fn row_count(g: &Game) -> usize {
 
 #[test]
 fn panchatantra_offers_only_real_secondary_subtypes() {
-    ruling!(
-        [145],
-        "Panchatantra offers real subtypes but excludes sentry, code gate and barrier"
-    );
+    ruling!(panchatantra);
     let mut g = table();
     let ice = rez(&mut g, "ice_wall", "hq");
     rig(&mut g, "panchatantra");
@@ -38,10 +35,7 @@ fn panchatantra_offers_only_real_secondary_subtypes() {
 
 #[test]
 fn hivemind_and_cookbook_only_derez_when_cookbook_precedes_tranquilizer() {
-    ruling!(
-        [475],
-        "With Hivemind sharing one virus, ordering Cookbook first derezzes Tranquilizer’s host"
-    );
+    ruling!(hivemind);
     for first in ["cookbook", "tranquilizer"] {
         let mut g = table();
         let ice = rez(&mut g, "vanilla", "hq");
@@ -60,10 +54,7 @@ fn hivemind_and_cookbook_only_derez_when_cookbook_precedes_tranquilizer() {
 
 #[test]
 fn brahman_can_save_faerie_when_both_broke_cobra_rows() {
-    ruling!(
-        [173],
-        "Brahman can save Faerie at encounter end when both broke subroutines"
-    );
+    ruling!(brahman);
     let mut g = table();
     let p = rig(&mut g, "brahman");
     let faerie = rig(&mut g, "faerie");
@@ -83,10 +74,7 @@ fn brahman_can_save_faerie_when_both_broke_cobra_rows() {
 
 #[test]
 fn persephone_mills_one_stack_card_for_two_fired_zed_rows() {
-    ruling!(
-        [222],
-        "Persephone mills one stack card for two R&D cards after two subroutines fire"
-    );
+    ruling!(persephone);
     let mut g = table();
     rez(&mut g, "zed_1_0", "hq");
     rig(&mut g, "persephone");
@@ -97,10 +85,7 @@ fn persephone_mills_one_stack_card_for_two_fired_zed_rows() {
 
 #[test]
 fn a_broken_suppressed_janus_row_does_not_suppress_a_fourth() {
-    ruling!(
-        [239],
-        "Breaking one of three suppressed Janus subroutines leaves the fourth live"
-    );
+    ruling!(mass_driver);
     let mut g = table();
     let p = rig(&mut g, "mass_driver");
     rez(&mut g, "janus_1_0", "hq");
@@ -121,10 +106,7 @@ fn a_broken_suppressed_janus_row_does_not_suppress_a_fourth() {
 
 #[test]
 fn passing_formicary_reopens_server_approach_for_the_second_copy() {
-    ruling!(
-        [354],
-        "Passing one Formicary creates another approach for a second Formicary"
-    );
+    ruling!(formicary);
     let mut g = table();
     let a = put(&mut g, "formicary", "rd");
     let b = put(&mut g, "formicary", "archives");
@@ -144,10 +126,7 @@ fn passing_formicary_reopens_server_approach_for_the_second_copy() {
 
 #[test]
 fn sync_bre_does_not_omit_information_siftings_last_chosen_access() {
-    ruling!(
-        [976],
-        "Information Sifting replaces the breach, so SYNC BRE cannot omit the chosen pile’s last access"
-    );
+    ruling!(sync_bre_sifting);
     let mut g = table();
     let a = add(&mut g, "hostile_takeover");
     add(&mut g, "hedge_fund");
@@ -165,10 +144,7 @@ fn sync_bre_does_not_omit_information_siftings_last_chosen_access() {
 
 #[test]
 fn holmegaard_stops_breach_and_its_replacement_only_when_the_trace_succeeds() {
-    ruling!(
-        [217],
-        "Holmegaard only prevents the attacked breach and its replacement on a successful trace"
-    );
+    ruling!(holmegaard);
     for tie in [false, true] {
         let mut g = table();
         let ice = rez(&mut g, "holmegaard", "hq");
@@ -185,10 +161,7 @@ fn holmegaard_stops_breach_and_its_replacement_only_when_the_trace_succeeds() {
 
 #[test]
 fn afterimage_bypass_allows_copycat_redirect_after_passing_cobra() {
-    ruling!(
-        [1128],
-        "Afterimage bypass still passes the sentry and permits Copycat’s redirect"
-    );
+    ruling!(copycat);
     let mut g = table();
     let p = rig(&mut g, "copycat");
     rig(&mut g, "ghost_runner");
@@ -203,10 +176,7 @@ fn afterimage_bypass_allows_copycat_redirect_after_passing_cobra() {
 
 #[test]
 fn snitch_can_jack_out_even_after_zaibatsu_prevents_the_expose() {
-    ruling!(
-        [1278],
-        "Snitch can jack out at the outer ice even after Zaibatsu prevents the expose"
-    );
+    ruling!(snitch);
     let mut g = table();
     let z = rez(&mut g, "zaibatsu_loyalty", "new");
     put(&mut g, "vanilla", "hq");
@@ -226,10 +196,7 @@ fn snitch_can_jack_out_even_after_zaibatsu_prevents_the_expose() {
 
 #[test]
 fn only_the_original_passed_ice_triggers_after_inversificator_moves_it() {
-    ruling!(
-        [348, 356, 828, 964, 965],
-        "Only the original ice triggers pass abilities even when swapped away"
-    );
+    ruling!(thimblerig);
     for print in ["thimblerig", "quandary"] {
         let mut g = table();
         let ice = rez(&mut g, print, "hq");
@@ -273,10 +240,7 @@ fn only_the_original_passed_ice_triggers_after_inversificator_moves_it() {
 
 #[test]
 fn clot_checks_new_agenda_at_score_time_after_its_final_advancements() {
-    ruling!(
-        [559],
-        "Clot present before the final advancements blocks a newly installed agenda"
-    );
+    ruling!(clot);
     for clot in [false, true] {
         let mut g = table();
         g.active = Corp;
@@ -292,10 +256,7 @@ fn clot_checks_new_agenda_at_score_time_after_its_final_advancements() {
 
 #[test]
 fn berserker_counts_galahad_rows_in_active_player_order() {
-    ruling!(
-        [221],
-        "Berserker counts Galahad before or after it gains subroutines according to turn order"
-    );
+    ruling!(berserker);
     for active in [Runner, Corp] {
         let mut g = table();
         rez(&mut g, "galahad", "hq");
@@ -322,10 +283,7 @@ fn berserker_counts_galahad_rows_in_active_player_order() {
 
 #[test]
 fn tithonium_trashes_pawn_but_keeps_oversight_as_a_condition() {
-    ruling!(
-        [259],
-        "Rezzing Tithonium trashes hosted Pawn, but Oversight AI can stay as a condition"
-    );
+    ruling!(tithonium_hosting);
     let mut g = table();
     let ice = put(&mut g, "tithonium", "hq");
     let p = rig(&mut g, "pawn");
@@ -343,10 +301,7 @@ fn tithonium_trashes_pawn_but_keeps_oversight_as_a_condition() {
 
 #[test]
 fn cloak_cannot_install_paperclip_but_pays_for_a_short_pump_with_no_breaks() {
-    ruling!(
-        [75],
-        "Cloak cannot install Paperclip and a small boost alone breaks nothing"
-    );
+    ruling!(paperclip_install_cost);
     for affordable in [false, true] {
         let mut g = table();
         rez(&mut g, "curtain_wall", "hq");
@@ -382,10 +337,7 @@ fn cloak_cannot_install_paperclip_but_pays_for_a_short_pump_with_no_breaks() {
 
 #[test]
 fn null_cannot_reinstall_paperclip_trashed_during_the_same_encounter() {
-    ruling!(
-        [75],
-        "Paperclip trashed by Null was not in the heap when the encounter began"
-    );
+    ruling!(paperclip_null_discard);
     let mut g = table();
     g.runner.identity.id = id("null_whistleblower").unwrap();
     rez(&mut g, "ice_wall", "hq");

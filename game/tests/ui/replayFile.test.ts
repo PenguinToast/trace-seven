@@ -944,6 +944,76 @@ test('Compact imports bound the board before regeneration and validate each rest
   await assert.rejects(importReplay(json({ ...compact, decisions: tape.decisions })), /header/)
 })
 
+test('A report cursor, resolved link and finished seat stats travel with the reply and never enter the portable recording', async () => {
+  const legacy = flatline('corp')
+  const { tape } = await importReplay(json(legacy))
+  const current = JSON.parse(await replayJSON(tape).text())
+  const opponentClicks = { basicDraw: 1, basicCredit: 0 }
+  for (const format of [legacy, compactTape(tape), current]) {
+    const payload = { ...format, reportedMove: 1, opponentClicks }
+    const packed = gzipSync(JSON.stringify(payload))
+    const reply = await openReplay({ replay: { encoding: 'gzip', data: packed.toString('base64') }, bookmark: 0 })
+    assert.equal(reply.reportedMove, 1)
+    assert.equal(reply.bookmark, 0)
+    assert.deepEqual(reply.opponentClicks, format === current ? opponentClicks : undefined)
+    assert.ok(!('reportedMove' in reply.tape || 'opponentClicks' in reply.tape))
+    assert.deepEqual(JSON.parse(await replayJSON(reply.tape).text()), current)
+    if (format === current) {
+      assert.ok(reply.gzip)
+      assert.deepEqual(JSON.parse(await expandReplay(await reply.gzip())), current)
+    }
+    for (const input of [json({ ...payload, bookmark: 0 }), new Blob([new Uint8Array(packed)])]) {
+      const file = await importReplay(input)
+      assert.equal(file.reportedMove, undefined)
+      assert.equal(file.bookmark, undefined)
+      assert.equal(file.opponentClicks, undefined)
+      assert.ok(!('reportedMove' in file.tape || 'opponentClicks' in file.tape || 'bookmark' in file.tape))
+      assert.deepEqual(JSON.parse(await replayJSON(file.tape).text()), current)
+    }
+  }
+  await assert.rejects(openReplay({ ...current, reportedMove: 2 }), /header/)
+  await assert.rejects(openReplay({ ...current, opponentClicks: { ...opponentClicks, basicCredit: 1 } }), /header/)
+  await assert.rejects(openReplay({ ...current, opponentClicks, perspective: 'omni' }), /header/)
+  await assert.rejects(openReplay({ ...current, opponentClicks, steps: current.steps.slice(0, 1) }), /header/)
+})
+
+test('Private move times follow visible outcomes even when an unchanged event window is encoded', async () => {
+  const opening = position('corp')
+  opening.logMessages = []
+  const changed = structuredClone(opening)
+  changed.runner.credits++
+  const tape = recording('corp', [opening, structuredClone(opening), changed, structuredClone(changed)])
+  tape.moves = [{ kind: 'opening' }, { kind: 'private', actor: 'runner' }, { kind: 'private', actor: 'runner' },
+    { kind: 'pass', actor: 'corp' }]
+  tape.recordedAt = [0, 100, 200, 300]
+  const current = JSON.parse(await replayJSON(tape).text())
+  assert.deepEqual(current.steps[1].board, { events: [] })
+  assert.ok(!('recordedAt' in current.steps[1]))
+  assert.equal(current.steps[2].recordedAt, 200)
+  assert.equal(current.steps[3].recordedAt, 300)
+  const old = structuredClone(current)
+  old.steps[1].recordedAt = 100
+  const packed = gzipSync(JSON.stringify(old))
+  for (const file of [await openReplay(old), await importReplay(new Blob([new Uint8Array(packed)]))]) {
+    assert.deepEqual(file.tape.recordedAt, [0, null, 200, 300])
+    assert.deepEqual(JSON.parse(await replayJSON(file.tape).text()), current)
+  }
+})
+
+test('A private decision keeps its timestamp when an identical event repeats or the event window empties', async () => {
+  const event = { kind: 'draw', side: 'runner', count: 1, at: 1 } as const
+  const first = { ...position('corp'), logCount: 1, logMessages: [], eventCount: 1, events: [event] }
+  const repeated = { ...first, eventCount: 2 }
+  const empty = { ...repeated, events: [] }
+  const tape = recording('corp', [first, repeated, empty])
+  tape.moves = [{ kind: 'opening' }, { kind: 'private', actor: 'runner' }, { kind: 'private', actor: 'runner' }]
+  tape.recordedAt = [null, 100, 200]
+  const { tape: reopened } = await importReplay(replayJSON(tape))
+  assert.deepEqual(reopened.recordedAt, [null, 100, 200])
+  assert.deepEqual(reopened.views.map(v => v.events?.length), [1, 1, 0])
+  assert.deepEqual(reopened.views.map(v => v.eventCount), [1, 2, 2])
+})
+
 test('future replay metadata is ignored by both readers and absent from JSON and gzip downloads', async () => {
   const { tape } = await importReplay(json(flatline('corp')))
   tape.moves = [{ kind: 'opening' }, { kind: 'select', actor: 'corp', targets: [{ id: 'karuna' }, { hidden: true }] }]
@@ -991,7 +1061,7 @@ test('Playback files validate semantic moves, private perspectives and bounded b
   const newer = structuredClone(tape)
   Object.assign(newer.views[0], { futureControl: 'private' })
   assert.deepEqual(JSON.parse(await replayJSON(newer).text()), file)
-  assert.equal((await openReplay({ ...structuredClone(file), reportedMove: 1 })).tape.reportedMove, 1)
+  assert.equal((await openReplay({ ...structuredClone(file), reportedMove: 1 })).reportedMove, 1)
   const imported = structuredClone(file)
   imported.reportedMove = 1
   imported.steps[0].board.runner.unknown = 'private data'
@@ -999,7 +1069,7 @@ test('Playback files validate semantic moves, private perspectives and bounded b
   imported.steps[1].board.futureOverlay = { label: 'another move' }
   const fromDisk = await importReplay(new Blob([new Uint8Array(gzipSync(JSON.stringify(imported)))]))
   assert.equal(fromDisk.gzip, undefined)
-  assert.equal(fromDisk.tape.reportedMove, undefined)
+  assert.equal(fromDisk.reportedMove, undefined)
   for (const view of fromDisk.tape.views) assert.ok(!('futureOverlay' in view))
   assert.deepEqual(JSON.parse(await replayJSON(fromDisk.tape).text()), file)
 

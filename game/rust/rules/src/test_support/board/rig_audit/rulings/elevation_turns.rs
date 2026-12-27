@@ -5,10 +5,7 @@ use trace7_cards::orders::modes::ModeId;
 // Elevation:202
 #[test]
 fn charm_offensive_can_trash_a_rezzed_matching_asset_or_ice_with_no_credits_left() {
-    ruling!(
-        [1190, 1191],
-        "Charm Offensive trashes a rezzed copy for free, including ice"
-    );
+    ruling!(charm_offensive);
     for print in ["palisade", "nico_campaign"] {
         let mut b = fixture(Runner);
         let target = live(&mut b, print, "new");
@@ -27,10 +24,7 @@ fn charm_offensive_can_trash_a_rezzed_matching_asset_or_ice_with_no_credits_left
 // Elevation:213
 #[test]
 fn scrounge_requires_an_affordable_install_at_memory_limit_then_can_bottom_its_replacement() {
-    ruling!(
-        [1192, 1193, 1194, 1195],
-        "Scrounge installs when affordable even at full memory, then can bottom the newly trashed program"
-    );
+    ruling!(scrounge);
     for cash in [true, false] {
         let mut b = fixture(Runner);
         for _ in 0..4 {
@@ -65,10 +59,7 @@ fn scrounge_requires_an_affordable_install_at_memory_limit_then_can_bottom_its_r
 // Elevation:227
 #[test]
 fn a_prevented_end_does_not_spend_shred_on_the_first_of_two_walls() {
-    ruling!(
-        [1197],
-        "Banner prohibition leaves Shred available at the next ice"
-    );
+    ruling!(shred_banner);
     let mut b = fixture(Runner);
     let banner = put(&mut b, "banner");
     live(&mut b, "palisade", "hq");
@@ -96,10 +87,7 @@ fn a_prevented_end_does_not_spend_shred_on_the_first_of_two_walls() {
 // Elevation:244
 #[test]
 fn cacophony_chooses_before_any_sabotage_without_a_preview_or_a_demolisher_payment() {
-    ruling!(
-        [1206, 1210],
-        "Cacophony cannot inspect R&D first and Demolisher does not profit"
-    );
+    ruling!(cacophony_information);
     let mut b = fixture(Runner);
     let source = put(&mut b, "cacophony");
     put(&mut b, "demolisher");
@@ -123,10 +111,7 @@ fn cacophony_chooses_before_any_sabotage_without_a_preview_or_a_demolisher_payme
 // Elevation:259
 #[test]
 fn kpi_shuffles_the_hq_card_before_a_distinct_install_mode() {
-    ruling!(
-        [1228],
-        "KPI shuffles from HQ before choosing a distinct second mode"
-    );
+    ruling!(key_performance_indicators);
     let mut b = fixture(Corp);
     let shuffle = hand(&mut b, "hedge_fund");
     let drawn = top(&mut b, "palisade");
@@ -149,10 +134,7 @@ fn kpi_shuffles_the_hq_card_before_a_distinct_install_mode() {
 // Elevation:275
 #[test]
 fn humanoid_can_play_petty_cash_during_the_first_action_but_never_afterwards() {
-    ruling!(
-        [1233, 1234],
-        "Petty Cash remains playable during the first action on Humanoid Resources, never after an action"
-    );
+    ruling!(petty_cash_first_action);
     let mut b = fixture(Corp);
     let source = live(&mut b, "humanoid_resources", "new");
     let op = hand(&mut b, "petty_cash");
@@ -168,10 +150,7 @@ fn humanoid_can_play_petty_cash_during_the_first_action_but_never_afterwards() {
 // Elevation:286
 #[test]
 fn archives_cash_is_removed_without_hitting_archives_and_counts_as_its_own_action() {
-    ruling!(
-        [1235, 1236],
-        "Petty Cash played from Archives is removed directly and counts separately from playing an operation"
-    );
+    ruling!(petty_cash_archives);
     use crate::corp::history::Repeat;
     let mut b = fixture(Corp);
     let op = archived(&mut b, "petty_cash");
@@ -197,10 +176,7 @@ fn archives_cash_is_removed_without_hitting_archives_and_counts_as_its_own_actio
 // Elevation:300
 #[test]
 fn only_a_rezzed_mahkota_persists_to_increase_the_next_accessed_assets_trash_cost() {
-    ruling!(
-        [1239],
-        "Only a rezzed Mahkota persists for the next asset access"
-    );
+    ruling!(mahkota_rez);
     for active in [true, false] {
         let mut b = fixture(Runner);
         let asset = live(&mut b, "nico_campaign", "new");
@@ -226,10 +202,7 @@ fn only_a_rezzed_mahkota_persists_to_increase_the_next_accessed_assets_trash_cos
 // Elevation:312
 #[test]
 fn mahkota_replenishes_without_reopening_the_rez_window_before_start_triggers() {
-    ruling!(
-        [1240],
-        "No rez window between Mahkota refill and Anthill’s start trigger"
-    );
+    ruling!(mahkota_anthill);
     let mut b = fixture(Corp);
     let bank = live(&mut b, "mahkota_langit_grid", "new");
     let remote = site(&b, bank);

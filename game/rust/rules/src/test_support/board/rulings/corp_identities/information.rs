@@ -38,10 +38,7 @@ fn inspect_install(b: &mut Board, print: &str) -> Uid {
 
 #[test]
 fn only_runner_hardware_installs_and_runner_trashes_allow_private_inspection() {
-    ruling!(
-        [1300, 1307, 1308],
-        "Hiram sees each install, never uniqueness, host loss or exposure"
-    );
+    ruling!(hiram_game_trash);
     let mut b = setup(Runner);
     identity(&mut b, HIRAM);
     let old = inspect_install(&mut b, "masterwork_v37");
@@ -62,7 +59,7 @@ fn only_runner_hardware_installs_and_runner_trashes_allow_private_inspection() {
 
 #[test]
 fn hiram_can_inspect_before_designating_the_installed_hardware_target() {
-    ruling!([1301], "Hiram may inspect before Boomerang chooses an ice");
+    ruling!(hiram_boomerang);
     let mut b = setup(Runner);
     let who = identity(&mut b, HIRAM);
     let ice = install(&mut b, "palisade", "rd");
@@ -89,10 +86,7 @@ fn hiram_can_inspect_before_designating_the_installed_hardware_target() {
 
 #[test]
 fn sabotage_is_one_batch_and_precedes_the_look_for_the_hardware_trash() {
-    ruling!(
-        [1302],
-        "Time Bomb’s sabotage finishes before Hiram looks at R&D"
-    );
+    ruling!(hiram_time_bomb);
     let mut b = setup(Runner);
     identity(&mut b, HIRAM);
     b.game.successful.push("rd".into());
@@ -127,10 +121,7 @@ fn sabotage_is_one_batch_and_precedes_the_look_for_the_hardware_trash() {
 
 #[test]
 fn the_runner_sees_the_hardware_cost_before_breaching_or_picking_a_derez_target() {
-    ruling!(
-        [1303, 1306],
-        "Hiram looks after hardware costs, before the breach or choosing what to derez"
-    );
+    ruling!(hiram_hardware_costs);
     for (catalog, manual) in [(true, false), (false, true), (false, false)] {
         let mut b = setup(Runner);
         identity(&mut b, HIRAM);
@@ -183,10 +174,7 @@ fn the_runner_sees_the_hardware_cost_before_breaching_or_picking_a_derez_target(
 
 #[test]
 fn runner_paid_damage_counts_each_hardware_trash_but_never_corp_damage() {
-    ruling!(
-        [1172, 1304, 1305],
-        "Semak-samun’s Runner damage cost triggers Hiram but not Âu Cơ"
-    );
+    ruling!(au_co_damage_cost);
     for paid in [true, false] {
         let mut b = setup(Runner);
         identity(&mut b, HIRAM);
@@ -216,10 +204,7 @@ fn runner_paid_damage_counts_each_hardware_trash_but_never_corp_damage() {
 
 #[test]
 fn the_named_central_is_secret_until_a_success_and_the_real_run_target_decides() {
-    ruling!(
-        [1337, 1338, 1339, 1340],
-        "Méliès secretly predicts the attacked central, including Eru and Maintenance Access"
-    );
+    ruling!(melies_u_only_the_brightest);
     for (mode, choice, face) in [
         ("eru", "archives", 3),
         ("maintenance", "hq", 1),
@@ -276,10 +261,7 @@ fn the_named_central_is_secret_until_a_success_and_the_real_run_target_decides()
 
 #[test]
 fn run_credits_from_bad_publicity_cannot_fund_the_cost_of_starting_a_run() {
-    ruling!(
-        [1383],
-        "Earth Station must be paid before receiving bad publicity credits"
-    );
+    ruling!(earth_station_bad_publicity);
     let mut b = setup(Runner);
     identity(&mut b, "earth_station_sea_headquarters");
     b.game.bad_pub = 1;
@@ -302,10 +284,7 @@ fn run_credits_from_bad_publicity_cannot_fund_the_cost_of_starting_a_run() {
 
 #[test]
 fn reality_plus_pays_between_the_credit_loss_and_the_runner_transfer() {
-    ruling!(
-        [1395],
-        "Reality Plus pays after the Transfer loss and before the Runner gains twice that loss"
-    );
+    ruling!(reality_plus_transfer);
     let mut b = setup(Runner);
     let corp = identity(&mut b, "nbn_reality_plus");
     let transfer = hand(&mut b, "transfer_of_wealth");
@@ -332,10 +311,7 @@ fn reality_plus_pays_between_the_credit_loss_and_the_runner_transfer() {
 
 #[test]
 fn a_prior_safety_first_draw_invalidates_lats_equal_hand_condition() {
-    ruling!(
-        [374],
-        "Lat and another end-of-turn draw check hand size in the chosen order (Safety First fixture)"
-    );
+    ruling!(lat_draw_order);
     let mut b = setup(Runner);
     let lat = identity(&mut b, "lat_ethical_freelancer");
     let safety = install(&mut b, "safety_first", "");

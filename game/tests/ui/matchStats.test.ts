@@ -38,10 +38,10 @@ test('either seat sees post-setup draws even when the last mulligan and mandator
     assert.equal(stats.corp.basicCredit, seat === 'runner' ? undefined : 1)
     assert.equal(stats.runner.basicDraw, seat === 'corp' ? undefined : 0)
     // The server counts the actual choices before masking the opponent.
-    // The replay carries only aggregate counts for the hidden inputs.
-    if (seat !== 'omni') visible.opponentClicks = seat === 'corp'
+    // The scorecard reply supplies only aggregate counts for the hidden inputs.
+    const opponentClicks = seat === 'omni' ? undefined : seat === 'corp'
       ? { basicDraw: 0, basicCredit: 0 } : { basicDraw: 1, basicCredit: 1 }
-    const { agendas, ...expected } = matchStats(visible)!
+    const { agendas, ...expected } = matchStats(visible, opponentClicks)!
     let progress: TotalsState | undefined
     for (const [step, view] of recording.views.entries()) progress = advanceTotals(progress, view, moves[step])
     assert.deepEqual(finishTotals(progress!), expected)

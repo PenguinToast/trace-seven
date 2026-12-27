@@ -113,10 +113,7 @@ pub(super) fn until_action(t: &mut Table) {
 
 #[test]
 fn send_a_message_waives_all_rez_costs_including_piranhas_bad_publicity() {
-    ruling!(
-        [548],
-        "Send a Message also ignores non-credit rez costs (fixture)"
-    );
+    ruling!(send_a_message);
     let mut t = fixture(
         json!({"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]}),
         json!({"identity":"the_catalyst_convention_breaker","credits":5,"rig":["fransofia_ward"],"deck":["sure_gamble"]}),
@@ -141,10 +138,7 @@ fn send_a_message_waives_all_rez_costs_including_piranhas_bad_publicity() {
 
 #[test]
 fn eminent_domain_shares_a_single_discount_between_installation_and_rez() {
-    ruling!(
-        [1041, 1044],
-        "Eminent Domain splits five credits across install and Logjam rez"
-    );
+    ruling!(eminent_domain_split);
     let mut t = fixture(
         json!({"identity":"the_syndicate_profit_over_principle","credits":5,"hand":["eminent_domain","logjam"],"deck":["hedge_fund"]}),
         json!({"identity":"the_catalyst_convention_breaker","credits":5,"deck":["sure_gamble"]}),
@@ -230,10 +224,7 @@ fn hidden_agenda(site: &str, tax: &str, agenda: &str, credits: [i16; 2]) {
 
 #[test]
 fn yagi_gives_an_immediate_jack_out_and_discloses_only_the_returned_ice() {
-    ruling!(
-        [387],
-        "Yagi swaps an installed position, preserves the approach and offers an immediate jack out"
-    );
+    ruling!(project_yagi_uda);
     use trace7_rules::run::Window;
     for (phase, manual) in [
         (Window::ApproachIce, false),
@@ -326,10 +317,7 @@ fn yagi_gives_an_immediate_jack_out_and_discloses_only_the_returned_ice() {
 
 #[test]
 fn recovery_precedes_the_next_archives_access_and_hq_theft_is_a_new_event() {
-    ruling!(
-        [395],
-        "Divested Trust resolves before choosing the next access and re-theft is a fresh event (fixture)"
-    );
+    ruling!(divested_trust_next_access);
     let mut t = fixture(
         json!({"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"],
             "discard":["send_a_message","greenmail"],"scored":["divested_trust"]}),
@@ -391,10 +379,7 @@ fn recovery_precedes_the_next_archives_access_and_hq_theft_is_a_new_event() {
 
 #[test]
 fn lightning_rezzes_two_echoes_together_and_derezzes_the_survivor_on_turn_end() {
-    ruling!(
-        [1054, 1055],
-        "simultaneous Lightning rezzes give both Echoes two power and derez as many as possible"
-    );
+    ruling!(lightning_laboratory);
     let mut t = fixture(
         json!({"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]}),
         json!({"identity":"the_catalyst_convention_breaker","credits":5,"deck":["sure_gamble"]}),
@@ -480,10 +465,7 @@ fn lightning_rezzes_two_echoes_together_and_derezzes_the_survivor_on_turn_end() 
 
 #[test]
 fn the_payment_for_azef_can_overwrite_it_privately_or_rez_a_new_score_observer() {
-    ruling!(
-        [704, 714, 720, 721],
-        "paying Azef allows Ob to install Malapert for the score, or overwrite Azef and abort"
-    );
+    ruling!(ob_score_cost);
     for overwrite in [true, false] {
         let (paid, prize) = if overwrite {
             ("bass_ch1r180g4", "nico_campaign")
@@ -580,10 +562,7 @@ fn the_payment_for_azef_can_overwrite_it_privately_or_rez_a_new_score_observer()
 
 #[test]
 fn magistrate_hides_the_declined_or_unaffordable_agenda_from_the_corp_and_spectators() {
-    ruling!(
-        [1361],
-        "no agenda reveal for Magistrate Revontulet on declined or unaffordable R&D theft"
-    );
+    ruling!(magistrate_revontulet);
     hidden_agenda(
         "remote1",
         "magistrate_revontulet",
@@ -594,10 +573,7 @@ fn magistrate_hides_the_declined_or_unaffordable_agenda_from_the_corp_and_specta
 
 #[test]
 fn warm_reception_derezzes_after_install_and_owns_only_the_second_derez_caption() {
-    ruling!(
-        [1056],
-        "Warm Reception derezzes only after the installation choice"
-    );
+    ruling!(warm_reception);
     let mut t = fixture(
         json!({"identity":"the_syndicate_profit_over_principle","credits":5,"hand":["nico_campaign"],"deck":["hedge_fund"]}),
         json!({"identity":"the_catalyst_convention_breaker","credits":5,"deck":["sure_gamble"]}),
@@ -725,10 +701,7 @@ fn hq_install_offer() -> Table {
 
 #[test]
 fn only_the_known_hq_install_is_announced_and_remembered_during_a_breach() {
-    ruling!(
-        [1161],
-        "only previously accessed HQ cards are visible during Poétrï installation"
-    );
+    ruling!(poetri_hq_disclosure);
     for known in [true, false] {
         let mut t = hq_install_offer();
         let name = if known { "nico_campaign" } else { "byte" };
@@ -786,10 +759,7 @@ fn only_the_known_hq_install_is_announced_and_remembered_during_a_breach() {
 
 #[test]
 fn deck_install_announces_the_position_without_identifying_the_ice() {
-    ruling!(
-        [907, 908, 1159],
-        "R&D installs disclose depth and pay the ice install cost"
-    );
+    ruling!(rd_install_disclosure.disclosure);
     for ability in [false, true] {
         let corp = if ability {
             "epiphany_analytica_nations_undivided"
@@ -857,10 +827,7 @@ fn deck_install_announces_the_position_without_identifying_the_ice() {
 
 #[test]
 fn a_negative_hand_limit_links_the_flatline_to_the_discard_check() {
-    ruling!(
-        [1147],
-        "negative hand size flatlines before Magdalene can install Memory Diamond"
-    );
+    ruling!(magdalene_hand_limit.cause);
     let base = fixture(
         json!({"identity":"the_syndicate_profit_over_principle", "credits":5, "deck":["hedge_fund"]}),
         json!({"identity":"magdalene_keino_chemutai_cryptarchitect", "credits":5, "hand":["t400_memory_diamond"], "deck":["sure_gamble"]}),
@@ -888,10 +855,7 @@ fn a_negative_hand_limit_links_the_flatline_to_the_discard_check() {
 
 #[test]
 fn a_turn_start_trash_publishes_only_the_chosen_depth_in_rd() {
-    ruling!(
-        [1170, 1171],
-        "Âu Cơ can spend power earned during turn-start and publishes the R&D index only"
-    );
+    ruling!(au_co_turn_start.disclosure);
     let base = fixture(
         json!({"identity":"au_co_the_gold_standard_in_clones", "credits":5, "deck":["hedge_fund","tithe","palisade","byte","nico_campaign"]}),
         json!({"identity":"the_catalyst_convention_breaker", "credits":5, "hand":["sure_gamble"], "deck":["sure_gamble"]}),

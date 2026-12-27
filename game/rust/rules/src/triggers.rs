@@ -858,10 +858,7 @@ mod tests {
 
     #[test]
     fn a_local_observer_sees_the_simultaneous_batch_but_not_unique_or_later_trashes() {
-        ruling!(
-            [813, 814],
-            "Yakov sees each simultaneous loss but no later loss or uniqueness trash"
-        );
+        ruling!(yakov_erikovich_avdakov);
         for actor in [Runner, Corp] {
             for reversed in [false, true] {
                 let mut g = table();

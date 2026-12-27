@@ -12,10 +12,7 @@ fn gamenet() -> Board {
 // NRDB 438
 #[test]
 fn paying_an_ice_ability_trace_or_psi_bid_rewards_the_corp_once() {
-    ruling!(
-        [438],
-        "GameNET sees Runner payment to F2P, trace and Psi ice once per payment"
-    );
+    ruling!(gamenet_payment_sources);
     for print in ["f2p", "trebuchet", "konjin"] {
         let mut b = gamenet();
         let uid = install(&mut b, print, "rd");
@@ -48,7 +45,7 @@ fn steal(b: &mut Board) {
 // NRDB 439
 #[test]
 fn paying_bellonas_steal_cost_during_a_run_rewards_the_corp() {
-    ruling!([439], "paying Bellona on a run triggers GameNET");
+    ruling!(bellona);
     let mut b = gamenet();
     let agenda = top(&mut b, "bellona");
     run(&mut b, "rd");
@@ -77,10 +74,7 @@ fn taxed_bellona() -> (Board, Uid, Uid) {
 // NRDB 451
 #[test]
 fn napd_cordon_and_bellona_form_one_thirteen_credit_demand() {
-    ruling!(
-        [451],
-        "NAPD Cordon and Bellona impose one combined 13-credit demand"
-    );
+    ruling!(napd_cordon);
     let (mut b, agenda, _) = taxed_bellona();
     let before = b.game.corp.credits;
     b.run("remote1");
@@ -95,10 +89,7 @@ fn napd_cordon_and_bellona_form_one_thirteen_credit_demand() {
 // directly and use the equivalent published tax from NAPD Cordon.
 #[test]
 fn only_actual_corp_demands_during_a_run_reward_gamenet() {
-    ruling!(
-        [438],
-        "GameNET sees only actual Corp-caused losses or payments during the run (fixture)"
-    );
+    ruling!(gamenet_corp_caused);
     fn instructions(g: &mut crate::Game) {
         g.lose_to_corp(1);
         if crate::pay::ordinary(g) >= 4 {

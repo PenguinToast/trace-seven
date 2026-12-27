@@ -347,9 +347,12 @@ fn blackat_reads_the_actual_split_of_the_combined_break_payment() {
 /// :236 · Endless Hunger can spend credits on its target and refuses forged trash costs.
 #[test]
 fn a_trash_target_remains_installed_through_its_own_payment() {
-    for credits in [1, 3] {
+    for (credits, returned) in [(1, false), (3, false), (3, true)] {
         let (mut g, _, pieces) = position("eli_1_0", &["endless_hunger", "ghost_runner"], 1);
         let [source, bank] = [pieces[0], pieces[1]];
+        if returned {
+            reinstall(&mut g, source);
+        }
         g.piece_mut(bank).unwrap().credits = credits;
         g.manual_funding[Runner as usize] = true;
         begin(&mut g, true, false);
@@ -363,6 +366,18 @@ fn a_trash_target_remains_installed_through_its_own_payment() {
         let Some(runner::Pending::InterfaceCost(mut former)) = g.runner_pending.clone() else {
             panic!("Missing installed cost");
         };
+        // The private question is signed. Preserve the original field names,
+        // omission of generation zero and order even for a returning breaker.
+        let handle = g.piece(source).unwrap().handle;
+        let generation = if returned { r#","incarnation":1"# } else { "" };
+        assert!(
+            serde_json::to_string(&former)
+                .unwrap()
+                .starts_with(&format!(
+                    r#"{{"source":{source},"installation":{handle}{generation},"terms":"#
+                ))
+        );
+        let mut g = restore(&g);
         g.apply(Action::Runner(Pick(bank))).unwrap();
         // A previous writer put the selected sacrifice under an ordinary
         // debit. Preserve that question and its validation on reopen.

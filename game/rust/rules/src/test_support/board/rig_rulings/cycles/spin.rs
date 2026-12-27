@@ -12,10 +12,7 @@ fn fee(g: &Game, p: Uid) -> i16 {
 
 #[test]
 fn caissa_respect_rank_and_file_limits_and_deep_red_supplies_three_mu() {
-    ruling!(
-        [1122, 1126],
-        "Rook and Bishop obey lines of movement, stacking with Reina. Deep Red gives a free initial move"
-    );
+    ruling!(rook);
     let mut g = reina();
     let inside = put(&mut g, "ice_wall", "rd");
     let outside = put(&mut g, "ice_wall", "rd");
