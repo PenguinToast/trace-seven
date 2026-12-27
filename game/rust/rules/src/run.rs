@@ -816,7 +816,12 @@ impl Run {
         self.subs.iter().position(|sub| sub.id == id)
     }
 
-    pub(crate) fn replace_ice(&mut self, old: crate::Source, new: crate::Source) {
+    pub(crate) fn replace_ice(
+        &mut self,
+        old: crate::Source,
+        new: crate::Source,
+        servers: &[crate::Server],
+    ) {
         let (phase, ice) = self.traversal();
         if (ice == Some(old.uid) || self.replacement_ice == Some(old))
             && matches!(
@@ -825,7 +830,7 @@ impl Run {
             )
         {
             self.replacement_ice = Some(new);
-            self.apply_replacement();
+            self.apply_replacement(servers);
         }
     }
 
@@ -835,13 +840,15 @@ impl Run {
         self.replacement_ice.filter(|_| self.forced.is_empty())
     }
 
-    fn apply_replacement(&mut self) {
-        let Some(new) = self.active_replacement() else {
+    fn apply_replacement(&mut self, servers: &[crate::Server]) {
+        if self.active_replacement().is_none() {
             return;
-        };
+        }
         match self.phase {
             Window::ApproachIce => {
-                self.ice = Some(new.uid);
+                // A forced encounter can outlast even the incoming
+                // installation. Follow it only while it holds the slot.
+                self.ice = self.replacement_at_slot(servers).map(|p| p.uid);
                 self.replacement_ice = None;
             }
             Window::EncounterIce | Window::Displaced | Window::Movement => {
@@ -866,16 +873,6 @@ impl Run {
     /// link until it becomes a new installation.
     pub fn has_passed_ice(&self, uid: Uid) -> bool {
         uid != grants::RETIRED && self.passed_ice.contains(&uid)
-    }
-
-    /// Bravado still counts the old pass. En Passant can only target the
-    /// new installation if it too is passed, earning a separate slot.
-    pub(crate) fn installed_ice(&mut self, uid: Uid) {
-        self.including_suspended(|r| {
-            if let Some(passed) = r.passed_ice.iter_mut().find(|p| **p == uid) {
-                *passed = grants::RETIRED;
-            }
-        });
     }
 
     /// Keep a run event's play distinct from a later activation of the

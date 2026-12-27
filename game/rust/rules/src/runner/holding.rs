@@ -49,7 +49,7 @@ fn detach_held(g: &mut Game, host: Uid) -> Result<Vec<crate::Piece>> {
 pub(super) fn release(g: &mut Game, host: Uid) -> Result<()> {
     let held = detach_held(g, host)?;
     g.queue.push(Task::ShuffleHeld(held));
-    g.trash_as_cost(host)
+    g.trash_for_ability(host)
 }
 
 impl Game {
@@ -213,7 +213,7 @@ pub(super) fn pay_host(g: &mut Game, source: Uid, discount: i16) -> Result<()> {
         discount,
         cards,
     });
-    g.trash_as_cost(source)
+    g.trash_for_ability(source)
 }
 
 pub(crate) fn released(

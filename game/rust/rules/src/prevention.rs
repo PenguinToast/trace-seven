@@ -903,6 +903,9 @@ impl Game {
         if !plan.effects().is_empty() {
             self.effects(Side::Runner, uid, plan.effects())?;
         }
+        if matches!(plan.cost, Cost::TrashAndCredits(_) | Cost::TrashBatch(_)) {
+            let _ = self.begin_cost_group();
+        }
         if let Some(price) = plan.credits {
             pay::ability_pay(self, uid, price)?
         }
@@ -923,7 +926,7 @@ impl Game {
                 let grip = self.runner.hand.iter().map(|p| p.uid).collect::<Vec<_>>();
                 for part in parts {
                     match part {
-                        TrashPart::Source => self.trash_as_cost(uid)?,
+                        TrashPart::Source => self.trash_for_ability(uid)?,
                         TrashPart::Grip => self.trash_grip_cost(&grip)?,
                     }
                 }
@@ -946,13 +949,11 @@ impl Game {
                 let Action::Select(target) = action else {
                     return Err("Missing trash cost");
                 };
-                if target == uid {
-                    self.trash_as_cost(uid)?
-                } else {
-                    self.trash_by(Side::Runner, target)?
-                }
+                // Heartbeat pays the same printed cost even if the
+                // Runner picks Heartbeat itself.
+                self.trash_as_cost(target)?;
             }
-            Cost::Trash | Cost::TrashAndCredits(_) => self.trash_as_cost(uid)?,
+            Cost::Trash | Cost::TrashAndCredits(_) => self.trash_for_ability(uid)?,
         }
         Ok(())
     }
@@ -967,6 +968,30 @@ mod tests {
         view::view,
     };
     use Side::{Corp, Runner};
+
+    #[test]
+    fn heartbeat_can_pay_with_itself_or_another_card_without_using_a_trash_ability() {
+        let mut g = table();
+        g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
+        install(&mut g, "tech_trader");
+        let guard = install(&mut g, "sacrificial_construct");
+        let heartbeat = install(&mut g, "heartbeat");
+        let program = install(&mut g, "mimic");
+        let (credits, grip) = (g.runner.credits, g.runner.hand.len());
+        g.damage(1, Damage::Net).unwrap();
+        g.apply(Action::Answer(true)).unwrap();
+        for target in [heartbeat, program] {
+            let mut branch = restore(&g);
+            branch.apply(Action::Select(target)).unwrap();
+            assert_eq!(
+                (branch.runner.credits, branch.runner.hand.len()),
+                (credits, grip)
+            );
+            assert!(branch.runner.discard.iter().any(|p| p.uid == target));
+            assert!(branch.rig.iter().any(|p| p.uid == guard));
+            assert!(branch.prevention.is_none());
+        }
+    }
 
     #[test]
     fn pending_damage_keeps_the_original_copies_when_active_sources_reorder() {

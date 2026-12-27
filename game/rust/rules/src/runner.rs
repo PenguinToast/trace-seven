@@ -38,8 +38,8 @@ pub(crate) use reactions::{
 };
 pub use reactions::{Trigger, notify, triggers};
 pub(crate) use reactions::{
-    after_first_event, collect_observers, collect_observers_with, ice_rezzed, observe, played,
-    queue as queue_observers, queue_after_trash,
+    after_first_event, collect_observers, collect_observers_with, finish_cost_group, ice_rezzed,
+    observe, played, queue as queue_observers, queue_after_trash,
 };
 pub(crate) use reactions::{archive_replacements, exchange, swap_ice};
 pub use returns::AfterInstall;
@@ -1739,7 +1739,7 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     match ability.cost {
         Cost::ClickThenPay(n) => crate::pay::ability_pay(g, uid, n)?,
         Cost::ClickAndPay(n) => crate::pay::activation(g, n)?,
-        Cost::ClickAndTrash(_) => g.trash_as_cost(uid)?,
+        Cost::ClickAndTrash(_) => g.trash_for_ability(uid)?,
         Cost::ClickVirus(n) => {
             g.after_action()?;
             return virus::spend(g, uid, n, virus::Then::Done);
@@ -2740,7 +2740,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::CashInVirus(rate) => {
             let gain = g.viruses(p).checked_mul(rate).ok_or(INVALID)?;
             g.effects(Runner, uid, &[Effect::Gain(gain)])?;
-            g.trash_as_cost(uid)
+            g.trash_for_ability(uid)
         }
         RunnerEffect::DerezHostAt(threshold) => {
             if g.viruses(p) >= i16::from(threshold)

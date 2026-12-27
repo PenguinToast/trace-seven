@@ -161,7 +161,7 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Interrupt, answer: Action) 
 
 fn reduce(g: &mut Game, uid: Uid) -> Result<()> {
     g.effects(Runner, uid, &[Effect::SetTraceBase(0)])?;
-    g.trash_as_cost(uid)
+    g.trash_for_ability(uid)
 }
 
 #[cfg(test)]

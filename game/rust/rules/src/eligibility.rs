@@ -313,11 +313,7 @@ impl Game {
             Requirement::InstallableIce => corp_extra::installable_ice(self).next().is_some(),
             Requirement::Heap => !self.runner.discard.is_empty() && !self.heap_locked(),
             Requirement::ProgramTrade => {
-                self.trashed_program()
-                    || self
-                        .rig
-                        .iter()
-                        .any(|p| p.faceup && p.id.card().kind == crate::Kind::Program)
+                self.trashed_program() || self.trade_programs().next().is_some()
             }
             Requirement::HeapProgram => crate::runner::heap_programs(self).next().is_some(),
             Requirement::Stack => !self.runner.deck.is_empty(),

@@ -1739,6 +1739,144 @@ fn trading_a_program_can_reinstall_the_same_copy_after_the_self_trash_draw() {
 }
 
 #[test]
+fn credit_and_trash_reactions_share_one_window_even_when_the_corp_observes_the_spend() {
+    let mut g = table();
+    install(&mut g, "enigma");
+    install(&mut g, "shackleton_grid");
+    let bank = install(&mut g, "cezve");
+    g.piece_mut(bank).unwrap().credits = 3;
+    let twin = install(&mut g, "the_twinning");
+    let trader = install(&mut g, "tech_trader");
+    let uid = install(&mut g, "self_modifying_code");
+    g.runner.deck[0].id = id("corroder").unwrap();
+    let credits = g.runner.credits;
+    g.manual_funding[Runner as usize] = true;
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    let order = |uid| Action::Runner(Choice::Order(uid));
+    for active in [Runner, Side::Corp] {
+        // In addition to the normal run, isolate the ordering rule on
+        // the other player's turn, with the same costs and observers.
+        let mut branch = restore(&g);
+        branch.active = active;
+        branch.apply(Action::Funding(2)).unwrap();
+        assert!(branch.runner.discard.iter().any(|p| p.uid == uid));
+        assert_eq!(branch.piece(bank).unwrap().credits, 1);
+        assert_eq!(branch.side, active);
+        if active == Side::Corp {
+            branch = restore(&branch);
+            branch.apply(Action::Answer(false)).unwrap();
+        }
+        assert_eq!(branch.runner.credits, credits);
+        assert_eq!(branch.piece(twin).unwrap().power, 0);
+        assert_eq!(branch.actions().len(), 2);
+        for first in [trader, twin] {
+            let mut paid = restore(&branch);
+            paid.apply(order(first)).unwrap();
+            if active == Runner {
+                assert_eq!(paid.side, Side::Corp);
+                paid = restore(&paid);
+                paid.apply(Action::Answer(false)).unwrap();
+            }
+            assert_eq!(paid.piece(twin).unwrap().power, 1);
+            assert_eq!(paid.runner.credits, credits + 1);
+            assert!(
+                matches!(paid.runner_pending, Some(Pending::StackInstall { source, .. }) if source == uid)
+            );
+        }
+    }
+}
+
+#[test]
+fn simulchip_commits_both_cards_before_offering_one_window_for_their_observers() {
+    let mut g = table();
+    g.phase = Phase::Response;
+    g.runner.credits = 0;
+    g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
+    let geist = g.runner.identity.uid;
+    let trader = install(&mut g, "tech_trader");
+    let waste = install(&mut g, "wasteland");
+    let guard = install(&mut g, "sacrificial_construct");
+    let chip = install(&mut g, "simulchip");
+    let program = install(&mut g, "unity");
+    let grip = g.runner.hand.len();
+    g.apply(Action::Ability {
+        uid: chip,
+        index: 0,
+    })
+    .unwrap();
+    let pick = Action::Runner(Choice::Pick(program));
+    let mut g = restore(&g);
+    g.apply(pick.clone()).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == guard));
+    assert_eq!(
+        g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [program, chip]
+    );
+    assert_eq!((g.runner.credits, g.runner.hand.len()), (0, grip));
+    let order = |uid| Action::Runner(Choice::Order(uid));
+    let menu = g.actions();
+    assert_eq!(menu.len(), 3);
+    assert!(menu.contains(&order(waste)));
+    for source in [trader, geist] {
+        assert!(menu.contains(&order(source)));
+        assert_eq!(g.order_subject(&order(source)), Some(chip));
+    }
+    for first in [waste, geist] {
+        let mut branch = restore(&g);
+        branch.apply(order(first)).unwrap();
+        branch.apply(order(trader)).unwrap();
+        assert_eq!(
+            (branch.runner.credits, branch.runner.hand.len()),
+            (2, grip + 1)
+        );
+        assert_eq!(branch.actions().as_slice(), std::slice::from_ref(&pick));
+        branch.apply(pick.clone()).unwrap();
+        assert!(branch.rig.iter().any(|p| p.uid == program));
+        assert_eq!(
+            (branch.runner.credits, branch.runner.hand.len()),
+            (2, grip + 1)
+        );
+    }
+}
+
+#[test]
+fn a_legacy_simulchip_pause_pays_only_the_remaining_symbol_after_the_program_observer() {
+    let mut g = table();
+    g.phase = Phase::Response;
+    g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
+    install(&mut g, "the_class_act");
+    install(&mut g, "reaver");
+    let chip = install(&mut g, "simulchip");
+    let program = install(&mut g, "unity");
+    let grip = g.runner.hand.len();
+    // A former writer left PayTrade below the program's own reactions.
+    g.queue.push(crate::effects::Task::PayTrade {
+        source: chip,
+        index: 0,
+    });
+    g.trash_as_cost(program).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.prompt.unwrap().effect, Effect::BottomBeforeDraw(1));
+    assert!(g.rig.iter().any(|p| p.uid == chip));
+    let mut resumed = restore(&g);
+    resumed
+        .apply(Action::Select(resumed.runner.deck[0].uid))
+        .unwrap();
+    assert_eq!(resumed.runner.hand.len(), grip + 2);
+    assert_eq!(
+        resumed
+            .runner
+            .discard
+            .iter()
+            .map(|p| p.uid)
+            .collect::<Vec<_>>(),
+        [program, chip]
+    );
+    assert_eq!(resumed.actions(), [Action::Runner(Choice::Pick(program))]);
+}
+
+#[test]
 fn losing_a_program_to_the_corp_waives_the_trade_without_firing_runner_trash_observers() {
     let mut g = table();
     g.phase = Phase::Response;
@@ -1847,9 +1985,10 @@ fn tag_removal_by_the_corp_cannot_spend_the_runners_power_or_grant_a_draw() {
 
 #[test]
 fn a_saved_tag_window_preserves_what_was_paid_and_what_remains() {
-    for (card, gain) in [("decoy", 0), ("forger", 1)] {
+    for card in ["decoy", "forger"] {
         let mut g = table();
         install(&mut g, "tech_trader");
+        let protector = install(&mut g, "fall_guy");
         let source = install(&mut g, card);
         let before = g.runner.credits;
         g.tag(2).unwrap();
@@ -1858,8 +1997,9 @@ fn a_saved_tag_window_preserves_what_was_paid_and_what_remains() {
         let mut g = restore(&g);
         g.apply(Action::Answer(true)).unwrap();
         assert_eq!(g.runner.tags, 1);
-        assert_eq!(g.runner.credits, before + gain);
+        assert_eq!(g.runner.credits, before + 1);
         assert!(g.runner.discard.iter().any(|p| p.uid == source));
+        assert!(g.rig.iter().any(|p| p.uid == protector));
         assert!(g.runner_state.tag_windows.is_empty());
     }
 }
@@ -1951,8 +2091,9 @@ fn a_saved_virus_transfer_is_optional_and_a_purge_pays_only_removed_counters() {
 }
 
 #[test]
-fn first_run_trade_preserves_the_target_price_and_triggers_paid_trash() {
+fn first_run_trade_pays_the_printed_price_without_using_a_trash_ability() {
     let mut g = table();
+    g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
     let source = install(&mut g, "knickknack_obrian");
     let sale = install(&mut g, "daily_casts");
     let trader = install(&mut g, "tech_trader");
@@ -1963,10 +2104,66 @@ fn first_run_trade_preserves_the_target_price_and_triggers_paid_trash() {
     assert!(g.actions().contains(&pick(trader)));
     let mut g = restore(&g);
     g.apply(pick(sale)).unwrap();
-    assert_eq!(g.runner.credits, start.0 + 3 + 1);
+    assert_eq!(g.runner.credits, start.0 + 3);
     assert_eq!(g.runner.hand.len(), start.1 + 1);
     assert!(g.runner.discard.iter().any(|p| p.uid == sale));
     assert!(g.run.is_some());
+}
+
+#[test]
+fn optional_self_trash_checks_the_paid_cost_separately_from_installed_trash() {
+    let mut g = table();
+    g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
+    install(&mut g, "tech_trader");
+    install(&mut g, "wasteland");
+    let router = install(&mut g, "hijacked_router");
+    let (credits, grip) = (g.runner.credits, g.runner.hand.len());
+    g.corp.credits = 5;
+    g.trigger(router, Event::SuccessfulArchives).unwrap();
+    g.settle().unwrap();
+    for yes in [false, true] {
+        let mut branch = restore(&g);
+        branch.apply(Action::Answer(yes)).unwrap();
+        assert_eq!(branch.corp.credits, if yes { 2 } else { 5 });
+        assert_eq!(branch.runner.credits, credits + i16::from(yes));
+        assert_eq!(branch.runner.hand.len(), grip);
+        assert_eq!(branch.runner.discard.iter().any(|p| p.uid == router), yes);
+    }
+}
+
+#[test]
+fn councilman_pays_one_nested_cost_even_when_a_legacy_save_has_only_trash_left() {
+    for resumed in [false, true] {
+        let mut g = table();
+        g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
+        install(&mut g, "tech_trader");
+        let source = install(&mut g, "councilman");
+        let root = install(&mut g, "oaktown_grid");
+        let price = g.derez_lock_price(root).unwrap();
+        let (credits, grip) = (g.runner.credits, g.runner.hand.len());
+        if resumed {
+            g.pay(Runner, price).unwrap();
+            g.effects(
+                Runner,
+                source,
+                &[Effect::TrashSourceAsCost, Effect::DerezAndLock(root)],
+            )
+            .unwrap();
+            g = restore(&g);
+            g.settle().unwrap();
+        } else {
+            g.effects(Runner, source, &[Effect::OfferDerezLock(root)])
+                .unwrap();
+            g.settle().unwrap();
+            g = restore(&g);
+            g.apply(Action::Answer(true)).unwrap();
+        }
+        assert_eq!(g.runner.credits, credits - price);
+        assert_eq!(g.runner.hand.len(), grip);
+        assert!(g.runner.discard.iter().any(|p| p.uid == source));
+        assert!(!g.piece(root).unwrap().rezzed);
+        assert!(g.runner_state.no_rez.contains(&root));
+    }
 }
 
 #[test]

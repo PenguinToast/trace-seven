@@ -14,6 +14,7 @@ enum TrashCause {
     InstallReplacement,
     Subroutine(Uid),
     Cost,
+    TrashAbility,
     HostLost,
 }
 
@@ -103,7 +104,21 @@ impl Game {
                     .map(|p| crate::triggers::CorpInstruction::new(p.uid, event)),
             );
         }
-        self.during_event(receipt, |g| group.queue(g, event))
+        self.during_event(receipt, |g| {
+            if let Some(effects::Task::CostObservers(batch)) = g.queue.last_mut() {
+                // Keep the collector on top until every component is paid.
+                // The checkpoint orders both sides once the group closes.
+                batch.append(&mut group.runner);
+                if !group.corp.is_empty() {
+                    let below = g.queue.len() - 1;
+                    g.queue_instructions(event, None, group.corp);
+                    g.queue.defer_last(below);
+                }
+                Ok(())
+            } else {
+                group.queue(g, event)
+            }
+        })
     }
 
     /// The source and both players observe the same tag gain. Capture the
@@ -3177,8 +3192,44 @@ impl Game {
         Ok(())
     }
 
+    /// CR 1.16.1a. A trash paid as a cost cannot be prevented by an
+    /// optional interrupt. It may be an additional cost or a nested cost.
     pub(crate) fn trash_as_cost(&mut self, uid: Uid) -> Result<()> {
         self.trash_revealed_cost(Side::Runner, uid)
+    }
+
+    /// CR 1.19.4. Only a paid ability whose chosen trigger cost includes
+    /// the trash symbol counts as a [trash] ability. Its source can even
+    /// be a hosted condition counter outside the rig.
+    pub(crate) fn trash_for_ability(&mut self, source: Uid) -> Result<()> {
+        self.trash_card(Some(Side::Runner), source, true, TrashCause::TrashAbility)
+    }
+
+    /// Hold Runner reactions until all components have been paid, then
+    /// offer one ordering window. A deferred benefit belongs below it.
+    pub(crate) fn begin_cost_group(&mut self) -> crate::pay::Checkpoint {
+        let checkpoint = self.before_cost();
+        self.queue.push(effects::Task::CostObservers(Vec::new()));
+        checkpoint
+    }
+
+    pub(crate) fn begin_ability_cost(
+        &mut self,
+        cost: trace7_cards::Cost,
+    ) -> crate::pay::Checkpoint {
+        if matches!(cost, trace7_cards::Cost::TrashAndPay(n) if n > 0) {
+            self.begin_cost_group()
+        } else {
+            self.before_cost()
+        }
+    }
+
+    /// The additional card and the ability's source are one payment.
+    /// Only the source pays [trash]. Collect all observers in one window.
+    pub(crate) fn trash_for_ability_with(&mut self, source: Uid, other: Uid) -> Result<()> {
+        let _ = self.begin_cost_group();
+        self.trash_as_cost(other)?;
+        self.trash_for_ability(source)
     }
 
     pub(crate) fn trash_revealed_cost(&mut self, actor: Side, uid: Uid) -> Result<()> {
@@ -3676,8 +3727,7 @@ impl Game {
             central_trash.then_some(Event::CorpTrashedDuringCentralRun),
             trashed_corp.then_some(Event::RunnerTrashedCorp),
             hardware.then_some(Event::RunnerTrashedHardware),
-            (cause == TrashCause::Cost && own && actor == Some(Side::Runner))
-                .then_some(Event::PaidTrash),
+            (cause == TrashCause::TrashAbility).then_some(Event::PaidTrash),
         ];
         // A cost observer reacts to this physical copy. First-occurrence
         // bonuses sharing the window have no selected target.

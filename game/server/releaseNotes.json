@@ -2485,5 +2485,13 @@
       "Reinstalling a card now clears temporary strength changes. Moving the card while it stays installed preserves those changes.",
       "When an effect requires different titles, you can no longer select two copies of the same card by choosing several cards at once."
     ]
+  },
+  {
+    "id": "trash-abilities-and-bypass",
+    "title": "Trash abilities",
+    "changes": [
+      "Cards that reward trash abilities now trigger only when you pay a cost marked with the trash symbol.",
+      "When you trash a card to bypass ice, any choice about where that card goes now resolves before you pass the ice."
+    ]
   }
 ]

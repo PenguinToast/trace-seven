@@ -350,14 +350,11 @@ impl Replacement {
         if let Some(id) = staged {
             p.id = id;
         }
-        g.rotate(&mut p);
-        p.installed = g.serial;
+        g.begin_corp_installation(&mut p);
         p.host = self.host;
-        p.rezzed = false;
-        p.faceup = self.disclosure == Disclosure::Faceup || p.installs_faceup();
+        p.faceup |= self.disclosure == Disclosure::Faceup;
         // Revealing during selection survives a replacement prompt without
         // making an unrezzed card faceup or active.
-        p.runner_seen = false;
         if known || self.disclosure == Disclosure::Revealed {
             p.remember_installation();
         }
@@ -417,12 +414,6 @@ impl Placement {
         receipt: Option<crate::EventRef>,
         entry: BreachEntry,
     ) -> Result<()> {
-        if g.piece(self.uid)
-            .is_some_and(|p| p.id.card().kind == Kind::Ice)
-            && let Some(run) = &mut g.run
-        {
-            run.installed_ice(self.uid);
-        }
         g.during_event(receipt, |g| {
             if g.run.as_ref().is_some_and(|r| r.breaching(&self.server))
                 && g.piece(self.uid)
@@ -582,6 +573,21 @@ impl Game {
                 _ => None,
             })
             .sum()
+    }
+
+    /// Expire references to the previous installation before a swap can
+    /// bind the incoming ice to the slot the Runner is approaching.
+    pub(crate) fn begin_corp_installation(&mut self, p: &mut Piece) {
+        self.rotate(p);
+        p.installed = self.serial;
+        p.rezzed = false;
+        p.faceup = p.installs_faceup();
+        p.runner_seen = false;
+        if p.id.card().kind == Kind::Ice
+            && let Some(run) = &mut self.run
+        {
+            run.installed_ice(p.uid);
+        }
     }
 
     pub(crate) fn corp_installed_this_turn(&self) -> bool {

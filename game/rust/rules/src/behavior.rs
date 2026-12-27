@@ -617,6 +617,12 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
 
+    fn trash_to(&mut self, effects: &[Effect]) -> Result<()> {
+        // Queue the benefit below any reactions to the nested cost.
+        self.queue(effects)?;
+        self.game.trash_as_cost(self.source)
+    }
+
     fn damage(&mut self, amount: usize, kind: Damage) -> Result<()> {
         self.game.damage_from(self.source, amount, kind)
     }

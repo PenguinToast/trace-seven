@@ -304,12 +304,11 @@ impl Offer {
             g.queue.push(Task::ProtectRig(Box::new(self.batch)));
         }
         g.start_card(self.source);
-        if let Some(uid) = trashed {
-            g.trash_as_cost(uid)
-        } else if let Cost::Hardware(n) = self.cost {
-            pay::ability_pay(g, self.source, n)
-        } else {
-            Err(INVALID)
+        match (self.cost, trashed) {
+            (Cost::Grip, Some(uid)) => g.trash_as_cost(uid),
+            (Cost::SelfTrash | Cost::Hardware(_), Some(_)) => g.trash_for_ability(self.source),
+            (Cost::Hardware(n), None) => pay::ability_pay(g, self.source, n),
+            _ => Err(INVALID),
         }
     }
 }

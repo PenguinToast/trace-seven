@@ -42,6 +42,8 @@ fn window_of_opportunity_cannot_rez_the_same_copy_reinstalled_by_scatter_field()
     g.apply(Action::Select(field)).unwrap();
     assert!(g.corp.hand.iter().any(|p| p.uid == old));
     for mut branch in [restore(&g), g] {
+        assert_eq!(active(&branch).unwrap().ice, Some(field));
+        assert_eq!(active(&branch).unwrap().restore_ice, None);
         branch.apply(Continue).unwrap();
         let rez = branch
             .actions()
@@ -332,14 +334,18 @@ fn smart_breach_only_requests_order_when_both_access_bonuses_are_available() {
 }
 
 #[test]
-fn breach_payment_finishes_bank_and_host_trash_before_granting_access() {
+fn breach_payment_waits_for_the_hosts_trash_observer_before_granting_access() {
     use crate::{Occurrence, PaymentReason};
     let mut g = table();
     g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
     install(&mut g, "the_class_act");
+    // Reaver observes trashing an installed card. Cupellation has no
+    // [trash] trigger cost, so Geist must not grant a second draw.
+    install(&mut g, "reaver");
+    let grip = g.runner.hand.len();
     let host = install(&mut g, "cupellation");
     let bank = install(&mut g, "penumbral_toolkit");
-    g.piece_mut(bank).unwrap().credits = 1;
+    g.piece_mut(bank).unwrap().credits = 2;
     g.runner.credits = 0;
     let mut child = g.corp.deck.pop().unwrap();
     let hosted = child.uid;
@@ -352,7 +358,8 @@ fn breach_payment_finishes_bank_and_host_trash_before_granting_access() {
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.prompt.unwrap().effect, Effect::BottomBeforeDraw(1));
     let heap = |g: &Game| g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>();
-    assert_eq!(heap(&g), [bank, host]);
+    assert_eq!(heap(&g), [host]);
+    assert_eq!(g.piece(bank).unwrap().credits, 1);
     assert_eq!(g.corp.discard.last().unwrap().uid, hosted);
     let events = &g.activity().events;
     let paid = events
@@ -380,7 +387,9 @@ fn breach_payment_finishes_bank_and_host_trash_before_granting_access() {
     assert_eq!(grants[0].parent, Some(paid));
     assert_eq!(grants[0].origin.cause.source().unwrap().uid, host);
     assert_eq!(active(&resumed).unwrap().total, 3);
-    assert_eq!(heap(&resumed), [bank, host]);
+    assert_eq!(heap(&resumed), [host]);
+    assert_eq!(resumed.piece(bank).unwrap().credits, 1);
+    assert_eq!(resumed.runner.hand.len(), grip + 1);
     assert_eq!(resumed.runner.credits, 0);
 }
 
@@ -879,6 +888,247 @@ fn bypass_spends_only_stealth_and_avoids_unbroken_damage() {
     assert_eq!(g.runner.hand.len(), cards);
     assert_eq!(passed_count(&g), 1);
     assert_eq!(active(&g).unwrap().phase, Window::Movement);
+}
+
+#[test]
+fn an_extra_access_sacrifice_is_paid_before_either_bank_reaction() {
+    let mut g = table();
+    install(&mut g, "shackleton_grid");
+    let host = install(&mut g, "cupellation");
+    let bank = install(&mut g, "penumbral_toolkit");
+    g.piece_mut(bank).unwrap().credits = 1;
+    g.runner.credits = 0;
+    let mut child = g.corp.deck.pop().unwrap();
+    let hosted = child.uid;
+    child.host = Some(host);
+    g.hosted.push(child);
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Breach);
+    assert_eq!(g.prompt.unwrap().source, host);
+    for record in [true, false] {
+        let mut paid = restore(&g);
+        if record {
+            paid.begin_recording();
+        }
+        paid.apply(Action::Answer(true)).unwrap();
+        assert_eq!(paid.side, Corp);
+        assert_eq!(
+            paid.actions(),
+            [Action::Answer(true), Action::Answer(false)]
+        );
+        let heap = |g: &Game| g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>();
+        // Trashing the host is part of the cost. Trashing the empty
+        // bank is the Runner's first reaction, before the Corp's choice.
+        assert_eq!(heap(&paid), [host, bank]);
+        assert_eq!(paid.corp.discard.last().unwrap().uid, hosted);
+        assert_eq!(active(&paid).unwrap().total, active(&g).unwrap().total);
+        assert!(
+            !paid
+                .activity()
+                .events
+                .iter()
+                .any(|e| matches!(e.fact, crate::Occurrence::ExtraAccess(_)))
+        );
+        for damage in [false, true] {
+            for mut next in [paid.clone(), restore(&paid)] {
+                if record {
+                    next.begin_recording();
+                }
+                next.apply(Action::Answer(damage)).unwrap();
+                assert_eq!(next.runner.hand.len(), if damage { 1 } else { 5 });
+                // One HQ card, the two extra accesses, and Shackleton in the root.
+                assert_eq!(active(&next).unwrap().total, 4);
+                assert_eq!(
+                    next.activity()
+                        .events
+                        .iter()
+                        .filter(|e| matches!(e.fact, crate::Occurrence::ExtraAccess(2)))
+                        .count(),
+                    usize::from(record)
+                );
+                assert_eq!(&heap(&next)[..2], [host, bank]);
+                assert_eq!(next.runner.credits, 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_older_split_breach_sacrifice_resumes_only_its_unpaid_part() {
+    let mut g = table();
+    let host = install(&mut g, "cupellation");
+    g.apply(Action::Run("hq".into())).unwrap();
+    let run = current(&mut g).unwrap();
+    run.phase = Window::Breach;
+    run.total = 1;
+    run.remaining = 1;
+    let card = crate::Source::from(g.piece(host).unwrap());
+    let task = breach::BreachStep::ExtraAccess(2)
+        .task(&g, Some(card))
+        .unwrap();
+    g.queue.push(task);
+    let mut g = restore(&g);
+    let balance = g.runner.credits;
+    g.settle().unwrap();
+    assert_eq!(active(&g).unwrap().total, 3);
+    assert_eq!(g.runner.credits, balance);
+    assert!(g.runner.discard.iter().any(|p| p.uid == host));
+}
+
+#[test]
+fn a_trash_to_bypass_waits_for_the_destination_before_bypassing_once() {
+    for print in ["laser_pointer", "backstitching", "fransofia_ward"] {
+        for manual in [false, true] {
+            let mut g = table();
+            g.manual_windows = [manual; 2];
+            g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
+            g.corp.credits = 15;
+            g.runner_state.mark = Some("hq".into());
+            let ice = install(&mut g, "tithe");
+            let source = install(&mut g, print);
+            g.apply(Action::Run("hq".into())).unwrap();
+            pass(&mut g, Window::Bypass);
+            let credits = g.runner.credits;
+            let mut decline = restore(&g);
+            decline.apply(Action::Answer(false)).unwrap();
+            assert!(decline.rig.iter().any(|p| p.uid == source));
+            assert_eq!(active(&decline).unwrap().bypassed, None);
+            assert_eq!(passed_count(&decline), 0);
+            for record in [false, true] {
+                let mut paid = restore(&g);
+                if record {
+                    paid.begin_recording();
+                }
+                paid.apply(Action::Answer(true)).unwrap();
+                assert_eq!(paid.side, Corp);
+                assert!(paid.actions().contains(&Action::Select(source)), "{print}");
+                assert!(paid.actions().contains(&Action::Answer(false)));
+                assert_eq!(passed_count(&paid), 0);
+                assert_eq!(active(&paid).unwrap().bypassed, None, "{print}");
+                assert_eq!(active(&paid).unwrap().phase, Window::Bypass);
+                for remove in [true, false] {
+                    for mut next in [paid.clone(), restore(&paid)] {
+                        if record {
+                            next.begin_recording();
+                        }
+                        next.apply(if remove {
+                            Action::Select(source)
+                        } else {
+                            Action::Answer(false)
+                        })
+                        .unwrap();
+                        assert_eq!(next.runner.removed.iter().any(|p| p.uid == source), remove);
+                        assert_eq!(next.runner.discard.iter().any(|p| p.uid == source), !remove);
+                        assert!(!next.rig.iter().any(|p| p.uid == source));
+                        assert_eq!(passed_count(&next), 1);
+                        assert_eq!(active(&next).unwrap().bypassed, Some(ice));
+                        assert_eq!(active(&next).unwrap().phase, Window::Movement);
+                        assert_eq!(next.runner.credits, credits);
+                        let bypasses = next
+                            .activity()
+                            .events
+                            .iter()
+                            .filter(|e| {
+                                matches!(e.fact, crate::Occurrence::Bypassed { payment: None, .. })
+                            })
+                            .count();
+                        assert_eq!(bypasses, usize::from(record));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_nested_trash_is_unpreventable_and_does_not_use_a_trash_ability() {
+    for print in ["laser_pointer", "backstitching", "fransofia_ward"] {
+        let mut g = table();
+        g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
+        g.corp.credits = 15;
+        g.runner_state.mark = Some("hq".into());
+        let ice = install(&mut g, "tithe");
+        let source = install(&mut g, print);
+        install(&mut g, "tech_trader");
+        let protection = install(&mut g, "fall_guy");
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::Bypass);
+        let before = (g.runner.hand.len(), g.runner.credits);
+        g.apply(Action::Answer(true)).unwrap();
+        assert!(g.runner.discard.iter().any(|p| p.uid == source), "{print}");
+        assert!(g.rig.iter().any(|p| p.uid == protection));
+        assert_eq!((g.runner.hand.len(), g.runner.credits), before);
+        assert_eq!(active(&g).unwrap().bypassed, Some(ice));
+        assert_eq!(passed_count(&g), 1);
+    }
+}
+
+#[test]
+fn bypass_matches_the_encounter_once_and_checks_the_threshold_at_resolution() {
+    let mut g = table();
+    g.manual_windows = [true; 2];
+    g.corp.credits = 14;
+    let ice = install(&mut g, "tithe");
+    let pointer = install(&mut g, "laser_pointer");
+    let ward = install(&mut g, "fransofia_ward");
+    let cur = install(&mut g, "curupira");
+    g.piece_mut(cur).unwrap().power = 3;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Bypass);
+    let order = |uid| Encounter(Choice::Order(uid));
+    assert!(g.actions().contains(&order(ward)));
+    assert!(g.actions().contains(&order(pointer)));
+    assert!(!g.actions().contains(&order(cur)));
+
+    for balance in [14, 15] {
+        let mut branch = restore(&g);
+        // An intervening instruction can affect the balance. Adding
+        // barrier after the encounter cannot create another occurrence.
+        branch.corp.credits = balance;
+        branch
+            .runner_state
+            .painted
+            .push((ice, trace7_cards::Class::Barrier));
+        resume_bypasses(&mut branch, ice, &[cur]).unwrap();
+        assert!(!branch.actions().contains(&order(cur)));
+        branch.apply(order(ward)).unwrap();
+        if balance == 15 {
+            assert_eq!(active(&branch).unwrap().focus, Some(ward));
+            branch.apply(Action::Answer(false)).unwrap();
+        }
+        assert_eq!(active(&branch).unwrap().focus, Some(pointer));
+        assert!(branch.rig.iter().any(|p| p.uid == ward));
+        assert_eq!(branch.piece(cur).unwrap().power, 3);
+    }
+}
+
+#[test]
+fn derez_during_payment_keeps_the_charge_and_ends_without_a_bypass() {
+    let mut g = table();
+    let ice = install(&mut g, "tithe");
+    install(&mut g, "shackleton_grid");
+    install(&mut g, "afterimage");
+    let bank = install(&mut g, "penumbral_toolkit");
+    g.piece_mut(bank).unwrap().credits = 4;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Bypass);
+    g.begin_recording();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.side, Corp);
+    g.piece_mut(ice).unwrap().rezzed = false;
+    let mut next = restore(&g);
+    next.begin_recording();
+    next.apply(Action::Answer(false)).unwrap();
+    assert_eq!(active(&next).unwrap().bypassed, None);
+    assert_eq!(active(&next).unwrap().phase, Window::Movement);
+    assert_eq!(next.piece(bank).unwrap().credits, 2);
+    assert!(
+        !next
+            .activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::Bypassed { .. }))
+    );
 }
 
 #[test]

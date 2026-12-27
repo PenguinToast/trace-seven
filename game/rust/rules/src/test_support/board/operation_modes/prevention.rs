@@ -303,8 +303,10 @@ fn on_the_lam_is_a_live_preventer_only_as_a_hosted_condition() {
     let card = copy(&mut b, "on_the_lam");
     let lam = card.uid;
     b.game.attach_condition(card, host).unwrap();
+    let credits = b.game.runner.credits;
     hit(&mut b, 3, Core);
     prevent(&mut b, Core, 3, 3);
+    assert_eq!(b.game.runner.credits, credits + 1);
     assert!(has(&b.game.runner.discard, lam));
     assert!(installed(&b, host));
     assert_eq!(b.game.runner.core, 0);

@@ -127,6 +127,8 @@ pub enum Task {
         source: Source,
         targets: Vec<cards::batches::Target>,
     },
+    /// Older saves could pause after the additional program had been
+    /// trashed, with only the source's own payment still to make.
     PayTrade {
         source: Uid,
         index: usize,
@@ -155,7 +157,7 @@ pub enum Task {
         remove_after: Option<cards::Removal>,
     },
     RunnerTriggers(Vec<runner::Trigger>),
-    /// A play's credit and additional costs share one reaction window.
+    /// All components of one payment share one Runner reaction window.
     /// Keep the individual causes while another cost decision is open.
     CostObservers(Vec<runner::Trigger>),
     /// The chosen replacement handles this target or declines it for all
@@ -1755,7 +1757,7 @@ impl Game {
                     }
                     Task::RunnerAfter(next) => runner::after(self, next)?,
                     Task::RunnerTriggers(pending) => runner::triggers(self, pending)?,
-                    Task::CostObservers(pending) => runner::queue_after_trash(self, pending)?,
+                    Task::CostObservers(pending) => runner::finish_cost_group(self, pending)?,
                     Task::ArchiveAlternates(_) => {}
                     Task::Triggers {
                         event,
@@ -3119,7 +3121,21 @@ impl Game {
             }
             Effect::TrashSourceAsCost => match owner {
                 Corp => self.trash_corp_cost(source)?,
-                Runner => self.trash_as_cost(source)?,
+                // Older saves can be inside a credit reaction with the
+                // sacrifice half of Councilman's nested cost still due.
+                Runner
+                    if matches!(
+                        self.queue.last(),
+                        Some(Task::Apply {
+                            source: payer,
+                            effect: Effect::DerezAndLock(_),
+                            ..
+                        }) if *payer == source
+                    ) =>
+                {
+                    self.trash_as_cost(source)?
+                }
+                Runner => self.trash_for_ability(source)?,
             },
             Effect::DelayUntilTurnEnd => self.delay_effect(source, None)?,
             Effect::Trace(bid) => crate::trace::begin(self, source, bid)?,
@@ -3643,7 +3659,7 @@ impl Game {
                     self.effects(
                         Runner,
                         source,
-                        &[Effect::AvoidTags(n as u16), Effect::TrashSourceAsCost],
+                        &[Effect::TrashSourceAsCost, Effect::AvoidTags(n as u16)],
                     )?;
                 }
             }
@@ -3683,12 +3699,12 @@ impl Game {
             (Effect::OfferDerezLock(uid), Action::Answer(yes)) => {
                 if yes {
                     let cost = self.derez_lock_price(uid).ok_or("No rezzed card")?;
-                    self.effects(
-                        Runner,
-                        source,
-                        &[Effect::TrashSourceAsCost, Effect::DerezAndLock(uid)],
-                    )?;
+                    // Credits and trash are one nested cost. Both are
+                    // committed before any cost-paid reaction resolves.
+                    self.effects(Runner, source, &[Effect::DerezAndLock(uid)])?;
+                    let _ = self.begin_cost_group();
                     crate::pay::ability_pay(self, source, cost)?;
+                    self.trash_as_cost(source)?;
                 }
             }
             (Effect::OfferOrderRd(count), Action::Answer(yes)) => {

@@ -173,6 +173,24 @@ pub fn resolve_paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     resolve_bound(g, uid, index, a)
 }
 
+/// The activation already selected its source. Selecting the program
+/// completes its additional cost and commits the whole payment at once.
+pub(super) fn pay_program_trade(
+    g: &mut Game,
+    source: Uid,
+    index: usize,
+    program: Uid,
+) -> Result<()> {
+    let a = ability(g, source, index)
+        .filter(|a| {
+            a.requirement == Some(trace7_cards::ability::Requirement::ProgramTrade)
+                && a.cost == Cost::TrashAndPay(0)
+        })
+        .ok_or(INVALID)?;
+    g.effects(Runner, source, a.effects())?;
+    g.trash_for_ability_with(source, program)
+}
+
 pub(crate) fn resolve_bound(
     g: &mut Game,
     uid: Uid,
@@ -221,7 +239,7 @@ pub(crate) fn resolve_bound(
     {
         return super::interrupt(g, super::Pending::TradeProgram { source: uid, index });
     }
-    let checkpoint = g.before_cost();
+    let checkpoint = g.begin_ability_cost(a.cost);
     if let Some(cost) = price(a) {
         pay::ability_pay(g, uid, cost)?;
     }
@@ -273,7 +291,7 @@ pub(crate) fn resolve_bound(
                 }
             })?;
             if trash {
-                g.trash_as_cost(uid)?;
+                g.trash_for_ability(uid)?;
             }
             return Ok(());
         }

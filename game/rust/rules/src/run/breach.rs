@@ -50,8 +50,8 @@ impl BreachStep {
 
 impl BreachContinuation {
     pub(crate) fn resume(mut self, g: &mut Game) -> Result<()> {
-        // The credit debit is already committed. Pay the remaining cost only
-        // with that same installation, then wait for its own trash observers.
+        // Older saves could pause between the credit and the sacrifice.
+        // Complete only the outstanding cost on the same installation.
         if let Some(card) = self.trash_cost.take() {
             if !g.rig.iter().any(|p| crate::Source::from(p) == card) {
                 return Ok(());
@@ -1750,7 +1750,7 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
                 source,
                 follow: Effect::Draw(count),
             });
-            g.trash_as_cost(source)
+            g.trash_for_ability(source)
         }
         _ => Err("Invalid access action"),
     }

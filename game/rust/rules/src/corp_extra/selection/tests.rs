@@ -71,6 +71,51 @@ fn approach_resolves_trash_before_the_private_swap_and_returns_to_the_origin_pil
 }
 
 #[test]
+fn a_suspended_approach_only_follows_the_swap_while_it_still_holds_the_slot() {
+    let mut g = table();
+    let inner = install(&mut g, "bandwidth");
+    let outer = install(&mut g, "palisade");
+    g.corp.hand[0].id = id("tithe").unwrap();
+    let incoming = g.corp.hand[0].uid;
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.apply(Action::Continue).unwrap();
+    g.apply(Action::Continue).unwrap();
+    assert_eq!(approached(&g), Some(outer));
+    run::encounter_ice(&mut g, inner).unwrap();
+    g.settle().unwrap();
+    swap(&mut g, outer, outer, incoming).unwrap();
+    g.settle().unwrap();
+    for destination in [None, Some("hq"), Some("rd")] {
+        let mut branch = g.clone();
+        if let Some(server) = destination {
+            branch.return_to_hand(incoming).unwrap();
+            branch.install_corp(incoming, server.into(), 0).unwrap();
+            if branch.phase == crate::Phase::Replace {
+                branch.apply(Action::Answer(false)).unwrap();
+            }
+            branch.settle().unwrap();
+            assert_eq!(
+                branch.server(server).unwrap().ice.last().unwrap().uid,
+                incoming
+            );
+        }
+        let mut branch = restore(&branch);
+        assert_eq!(branch.run.as_ref().unwrap().ice, Some(inner));
+        branch.apply(Action::Continue).unwrap();
+        branch.apply(Action::Continue).unwrap();
+        let run = branch.run.as_ref().unwrap();
+        assert_eq!((run.position, run.passed), (2, 0));
+        assert_eq!(branch.runner.tags, 1);
+        assert!(run.replacement_ice.is_none());
+        if destination.is_none() {
+            assert_eq!(approached(&branch), Some(incoming));
+        } else {
+            assert_eq!((run.phase, run.ice), (Window::DisplacedApproach, None));
+        }
+    }
+}
+
+#[test]
 fn replacing_the_outer_slot_during_a_forced_encounter_displaces_only_the_outer_ice() {
     let mut g = table();
     let inner = install(&mut g, "bandwidth");

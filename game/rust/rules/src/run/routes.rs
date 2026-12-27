@@ -510,15 +510,13 @@ pub(super) fn bypass_modes(g: &Game, run: &Run, out: &mut Vec<Action>) {
     }
 }
 
-// Match the encounter before evaluating payment. A simultaneous
-// instruction can change the ice, the number of rows or the available
-// credits before the Runner resolves this bypass.
+// CR 9.6.5c-d. Match the trigger at the occurrence. Instructions such
+// as checking the Corp balance or quoting a fee wait for resolution.
 fn bypass_for(g: &Game, ice: &Piece, p: &Piece) -> Option<Bypass> {
     let rule = definition(p.id)?.bypass?;
     use trace7_cards::ice::BypassTarget;
     let applies = match rule.target {
-        BypassTarget::Any => true,
-        BypassTarget::CorpCreditsAtLeast(amount) => g.corp.credits >= amount,
+        BypassTarget::Any | BypassTarget::CorpCreditsAtLeast(_) => true,
         BypassTarget::HostExcept(_) => p.host == Some(ice.uid),
         BypassTarget::ChosenIce => g.runner_state.marked_ice.contains(&(p.uid, Some(ice.uid))),
         BypassTarget::MarkedServer => g
@@ -551,9 +549,14 @@ impl Run {
         let Some(ice) = self.ice.and_then(|uid| g.piece(uid)) else {
             return false;
         };
-        let Some(rule) = bypass_for(g, ice, p) else {
+        let Some(rule) = definition(p.id).and_then(|d| d.bypass) else {
             return false;
         };
+        if let trace7_cards::ice::BypassTarget::CorpCreditsAtLeast(amount) = rule.target
+            && g.corp.credits < amount
+        {
+            return false;
+        }
         if let trace7_cards::ice::BypassTarget::HostExcept(class) = rule.target
             && class.subtype().is_some_and(|s| g.ice_has_type(ice, s))
         {
@@ -563,7 +566,7 @@ impl Run {
             BypassCost::Stealth(n) => crate::pay::stealth(g, p.uid) >= n,
             BypassCost::Power(n) => p.power >= i16::from(n),
             BypassCost::Alternatives(quote) => quote(self.bypass_context(g, p)).available(),
-            BypassCost::Trash | BypassCost::TrashOnUse => true,
+            BypassCost::Trash => true,
             BypassCost::PerSubroutine(unit) => self
                 .per_row(unit)
                 .is_some_and(|n| crate::pay::ability(g, p.uid) >= n),
@@ -615,6 +618,9 @@ pub(crate) fn resolve_paid_bypass(
         r.phase == Window::Bypass && r.ice == Some(ice) && r.active_encounter() == encounter
     }) {
         return Ok(());
+    }
+    if !g.piece(ice).is_some_and(|p| p.rezzed) {
+        return bypasses::close_missing(g);
     }
     if !can_bypass(g, ice) {
         return next_bypass(g);
@@ -767,15 +773,12 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 let card = g.detach(source)?;
                 g.runner.removed.push(card);
             }
-            if payment.power == 0 {
-                return complete_bypass(g, uid, None);
-            }
             finish_bypass_cost(
                 g,
                 checkpoint,
                 uid,
                 encounter,
-                Some(super::BypassCharge::Power(payment.power)),
+                (payment.power > 0).then_some(super::BypassCharge::Power(payment.power)),
             )
         }
         (Window::Bypass, Action::Answer(yes)) => {
@@ -792,7 +795,6 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                         payment = crate::pay::bypass(g, source, price, false)?;
                     }
                     BypassCost::Trash => g.trash_as_cost(source)?,
-                    BypassCost::TrashOnUse => g.trash_by(Side::Runner, source)?,
                     BypassCost::Power(n) => {
                         g.spend_power(source, n)?;
                         payment = Some(super::BypassCharge::Power(n));
@@ -805,13 +807,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 if rule.once {
                     g.piece_mut(source).ok_or("Missing bypass source")?.used = Some(g.serial);
                 }
-                if matches!(rule.cost, BypassCost::Trash | BypassCost::TrashOnUse) {
-                    // Roll out the reader for an unlinked bypass before
-                    // saving one across a trash replacement in live play.
-                    complete_bypass(g, uid, None)
-                } else {
-                    finish_bypass_cost(g, checkpoint, uid, encounter, payment)
-                }
+                finish_bypass_cost(g, checkpoint, uid, encounter, payment)
             } else {
                 next_bypass(g)
             }

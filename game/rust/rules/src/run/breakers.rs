@@ -1906,7 +1906,7 @@ fn pay_interface(g: &mut Game, uid: Uid, payment: BreakPayment) -> Result<Option
             r.breaks.used.push(uid);
             Ok(None)
         }
-        BreakPayment::TrashSelf => g.trash_as_cost(uid).map(|_| None),
+        BreakPayment::TrashSelf => g.trash_for_ability(uid).map(|_| None),
     }
 }
 
@@ -2000,7 +2000,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 ice,
                 except,
             });
-            g.trash_as_cost(uid)?;
+            g.trash_for_ability(uid)?;
         }
         (
             EncounterIce,
@@ -2353,8 +2353,9 @@ pub(super) fn bound_ability(
     }
     let source = crate::Source::from(&*p);
     let paid = PaidInteraction::bind(active(g)?, source, target, grantor, index, interaction)?;
-    let checkpoint = g.before_cost();
-    match g.break_ability_cost(ability) {
+    let cost = g.break_ability_cost(ability);
+    let checkpoint = g.begin_ability_cost(cost);
+    match cost {
         Cost::AnyInstalledVirus => {
             return crate::runner::virus::spend_any(
                 g,
@@ -2394,7 +2395,7 @@ pub(super) fn bound_ability(
                 .piece(uid)
                 .is_some_and(|p| g.matches_trigger(p, Event::SuccessfulRunAfterActivation));
             crate::pay::ability_pay(g, uid, n)?;
-            g.trash_as_cost(uid)?;
+            g.trash_for_ability(uid)?;
             if defer {
                 current(g)?.deferred.push(uid);
             }

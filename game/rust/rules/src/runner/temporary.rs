@@ -125,7 +125,8 @@ pub(super) fn apply(
         (_, Choice::Pick(uid)) if targets(g, prompt).any(|p| p.uid == *uid) => {
             let uid = *uid;
             if prompt == Used {
-                return g.trash_as_cost(uid);
+                // Cold Read requires an unpreventable trash at run end.
+                return g.trash_unpreventable(Runner, uid);
             }
             if prompt == Grip || g.install_for_run(source) {
                 g.run.as_mut().ok_or(INVALID)?.marked_programs.push(uid);

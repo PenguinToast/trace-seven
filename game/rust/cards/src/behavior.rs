@@ -286,6 +286,7 @@ pub trait Actions {
     /// Queue a sequence in printed order under this source and controller.
     /// Each instruction and its reactions finish before the next starts.
     fn queue(&mut self, effects: &[Effect]) -> Result;
+    fn trash_to(&mut self, effects: &[Effect]) -> Result;
     fn damage(&mut self, amount: usize, kind: Damage) -> Result;
     /// The specified player paid to prevent a hit on this card before it
     /// opened a damage window. Only the successful payment branch calls this.
@@ -588,6 +589,7 @@ pub struct Branch {
 /// a paid cost and the effects that still have to resolve after an interruption.
 enum Body {
     Instructions(std::borrow::Cow<'static, [Effect]>),
+    TrashTo(std::borrow::Cow<'static, [Effect]>),
     Dynamic(Handler),
     RevealThen(&'static [Effect]),
     SharedIncome(i16),
@@ -644,6 +646,14 @@ impl Branch {
 
     pub fn new(label: Label, resolve: Handler) -> Self {
         Self::with_body(label, Body::Dynamic(resolve))
+    }
+
+    /// A conditional "you may trash this to..." pays a nested cost.
+    /// Keep the original instruction sequence for signed answers and
+    /// forecasts. Only the tail is still due after accepting the cost.
+    pub(crate) fn trash_to(label: Label, then: Effect) -> Self {
+        let steps = vec![Effect::TrashSourceAsCost, then];
+        Self::with_body(label, Body::TrashTo(steps.into()))
     }
 
     pub fn steps(label: Label, effects: &'static [Effect]) -> Self {
@@ -721,7 +731,9 @@ impl Branch {
             },
         }
         match self.body {
-            Body::Instructions(effects) => Some(Consequence::Steps(effects)),
+            Body::Instructions(effects) | Body::TrashTo(effects) => {
+                Some(Consequence::Steps(effects))
+            }
             Body::RevealThen(reveal_then) => Some(Consequence::RevealThen { reveal_then }),
             Body::Impact(None, impact) => Some(Consequence::Impact(impact)),
             Body::Impact(Some(remove), then) => Some(Consequence::RemoveThen { remove, then }),
@@ -739,7 +751,7 @@ impl Branch {
 
     pub fn instructions(&self) -> Option<&[Effect]> {
         match &self.body {
-            Body::Instructions(effects) => Some(effects),
+            Body::Instructions(effects) | Body::TrashTo(effects) => Some(effects),
             Body::RevealThen(_) | Body::Dynamic(_) | Body::Impact(..) | Body::SharedIncome(_) => {
                 None
             }
@@ -750,6 +762,7 @@ impl Branch {
     pub fn resolve(&self, actions: &mut dyn Actions) -> Result {
         match &self.body {
             Body::Instructions(effects) => actions.queue(effects),
+            Body::TrashTo(steps) => actions.trash_to(&steps[1..]),
             Body::RevealThen(effects) => {
                 actions.reveal_source()?;
                 actions.queue(effects)

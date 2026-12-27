@@ -300,7 +300,7 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<EncounterCopy>>) -> Resul
 }
 
 pub(super) fn resume(g: &mut Game) -> Result<()> {
-    let r = current(g)?;
+    let r = g.run.as_mut().ok_or("Missing run")?;
     let outer = r.forced.pop().ok_or("Missing outer encounter")?;
     r.ice = outer.ice;
     r.copied_rule = outer.copied_rule;
@@ -335,7 +335,7 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     r.spent_trash = outer.spent_trash;
     r.encounter_prevented = outer.prevented;
     r.encounter_index = outer.index;
-    r.apply_replacement();
+    r.apply_replacement(&g.servers);
     // A temporary face owns its own grants, even when its physical card
     // never moved. Drop them after restoring any suspended effects.
     if let Some(copy) = outer.temporary {
@@ -388,6 +388,23 @@ impl EncounterEffects<'_> {
 }
 
 impl Run {
+    /// Once this copy enters play again, an interrupted approach or
+    /// encounter can finish but can no longer address an installed card.
+    pub(crate) fn installed_ice(&mut self, uid: Uid) {
+        self.including_suspended(|r| {
+            // Bravado still counts the old pass. En Passant can only target
+            // the new installation if it too is passed, earning its own slot.
+            if let Some(passed) = r.passed_ice.iter_mut().find(|p| **p == uid) {
+                *passed = grants::RETIRED;
+            }
+            for ice in std::iter::once(&mut r.ice).chain(r.forced.iter_mut().map(|f| &mut f.ice)) {
+                if *ice == Some(uid) {
+                    *ice = None;
+                }
+            }
+        });
+    }
+
     /// The encounter remembers that its ice was advanced, even if the
     /// counters leave while a different encounter is resolving.
     pub(crate) fn advanced_ice_left(&mut self, uid: Uid) {

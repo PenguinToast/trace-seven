@@ -115,7 +115,9 @@ when a card leaves play. Apply that boundary to the current run, its
 suspended parents and each forced encounter. A program reinstalled
 from the heap loses its previous bonuses and any instruction to trash
 that installation at run end. A swap preserves effects on both copies.
-Keep facts that already occurred, including an advanced ice encounter
+When ice returns during an inner encounter, the outer one can finish
+without an ice target. Resolve its end effects without firing rows or
+passing the new installation. Keep facts that already occurred, including an advanced ice encounter
 that can still cause damage after the ice leaves.
 
 Reboot shares a definition only when the TypeScript registry shares it

@@ -1228,11 +1228,7 @@ fn swap_install(
     let known = from == crate::Location::Hand && g.announce_known_install(incoming);
     let mut next = g.take(incoming)?;
     let original = crate::Source::from(&next);
-    g.rotate(&mut next);
-    next.installed = g.serial;
-    next.faceup = next.installs_faceup();
-    next.rezzed = false;
-    next.runner_seen = false;
+    g.begin_corp_installation(&mut next);
     if known {
         next.remember_installation();
     }
@@ -1243,7 +1239,7 @@ fn swap_install(
         if let Some(run) = &mut g.run {
             run.including_suspended(|r| {
                 if r.server == server {
-                    r.replace_ice(previous, installed);
+                    r.replace_ice(previous, installed, &g.servers);
                 }
             });
         }

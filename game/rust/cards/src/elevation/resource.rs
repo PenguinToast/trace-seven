@@ -89,7 +89,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 subtypes: &[],
                 target: crate::ice::BypassTarget::CorpCreditsAtLeast(15),
                 once: false,
-                cost: crate::ice::BypassCost::TrashOnUse,
+                cost: crate::ice::BypassCost::Trash,
                 prompt: crate::ice::BypassPrompt::Source("Trash {0} to bypass this ice?"),
             }),
             ..Definition::EMPTY

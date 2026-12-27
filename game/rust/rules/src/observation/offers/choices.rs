@@ -229,7 +229,7 @@ impl Offer {
                                     self.credit_cost = r.per_row(unit).unwrap_or_default().into()
                                 }
                                 Power(n) => self.counters_spent = n.into(),
-                                Alternatives(_) | Trash | TrashOnUse => (),
+                                Alternatives(_) | Trash => (),
                             }
                         }
                     } else if matches!(

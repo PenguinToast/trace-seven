@@ -1,9 +1,7 @@
 //! Pile selections and installed-card questions share eligibility, payment,
 //! and the same continuation, including early answers at turn start.
 use super::{Choice, Pending};
-use crate::{
-    Action, Effect, Game, Piece, Result, Side::Runner, Source, Uid, definition, effects::Task,
-};
+use crate::{Action, Effect, Game, Piece, Result, Side::Runner, Source, Uid, definition};
 use serde::Serialize;
 use std::borrow::Cow;
 use trace7_cards::selection::{
@@ -91,12 +89,7 @@ impl TradeTerms {
         match self.payment {
             Payment::Trash => g.trash_by(Runner, target),
             Payment::TrashAsCost => g.trash_as_cost(target),
-            Payment::TrashBothAsCost => {
-                // Both costs are paid before either opens a reaction window.
-                g.queue.push(Task::CostObservers(Vec::new()));
-                g.trash_as_cost(target)?;
-                g.trash_as_cost(source)
-            }
+            Payment::TrashBothAsCost => g.trash_for_ability_with(source, target),
             Payment::ReturnToGrip => g.return_to_hand(target).map(|_| ()),
         }
     }

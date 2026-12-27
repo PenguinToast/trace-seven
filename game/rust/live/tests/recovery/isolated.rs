@@ -1309,6 +1309,9 @@ fn recover_prepaid_quotas_and_ice_destinations() {
 
 #[test]
 fn resume_prevention_during_damage_access_and_tag_attempts() {
+    // In 1160 On the Lam is hosted on Tech Trader. Each nonzero
+    // prevention pays [trash] once, granting one credit before the
+    // remaining damage, including a lethal hit (CR 1.19.4).
     verify_group(include_str!("protection.json"), 11);
 }
 

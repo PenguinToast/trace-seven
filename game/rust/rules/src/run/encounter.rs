@@ -507,9 +507,17 @@ impl Run {
     /// The replacement still holds the approached position but was never
     /// encountered. Keep priority open without identifying it as a target.
     pub fn replacement_in_place<'g>(&self, g: &'g Game) -> Option<&'g crate::Piece> {
+        self.replacement_at_slot(&g.servers)
+    }
+
+    pub(super) fn replacement_at_slot<'g>(
+        &self,
+        servers: &'g [crate::Server],
+    ) -> Option<&'g crate::Piece> {
         let replacement = self.active_replacement()?;
-        let piece = g
-            .server(&self.server)?
+        let piece = servers
+            .iter()
+            .find(|s| s.id == self.server)?
             .ice
             .get(self.position.checked_sub(1)?)?;
         (crate::Source::from(piece) == replacement).then_some(piece)

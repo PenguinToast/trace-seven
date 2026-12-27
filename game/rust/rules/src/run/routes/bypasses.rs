@@ -26,8 +26,8 @@ fn run_bypass(g: &Game, ice: Uid) -> Option<Trigger> {
         .then_some(Trigger::new(source.uid, RunEvent::RunBypass))
 }
 
-/// Refresh only the unspent instructions. A newly eligible bypass joins
-/// in installation order after a change of strength or number of rows.
+/// Collect occurrences once, then retain only unspent instructions.
+/// A live price can change without creating a new encounter.
 fn reactions(g: &Game, ice: &Piece, resume: Option<&[Uid]>) -> Result<Vec<Trigger>> {
     let run = active(g)?;
     let allowed = can_bypass(g, ice.uid);
@@ -49,12 +49,24 @@ fn reactions(g: &Game, ice: &Piece, resume: Option<&[Uid]>) -> Result<Vec<Trigge
         }
     }
     for p in g.rig.iter().filter(|p| p.faceup && !g.suppressed(p.uid)) {
-        if allowed
-            && bypass_for(g, ice, p).is_some()
-            && (pending(p.uid, |e| {
-                matches!(e, RunEvent::Emit(Event::EncounteredIce))
-            }) || resume.is_some_and(|latent| latent.contains(&p.uid)))
-        {
+        let triggered = match resume {
+            None => bypass_for(g, ice, p).is_some(),
+            Some(legacy) => {
+                // An earlier writer omitted a pending credit threshold
+                // until the Corp could meet it. A missing subtype or mark
+                // at encounter time cannot qualify retroactively.
+                pending(p.uid, |e| {
+                    matches!(e, RunEvent::Emit(Event::EncounteredIce))
+                }) || legacy.contains(&p.uid)
+                    && definition(p.id).and_then(|d| d.bypass).is_some_and(|b| {
+                        matches!(
+                            b.target,
+                            trace7_cards::ice::BypassTarget::CorpCreditsAtLeast(_)
+                        )
+                    })
+            }
+        };
+        if allowed && triggered {
             sources.push(Trigger::new(p.uid, RunEvent::Emit(Event::EncounteredIce)));
         }
         if g.runner_state.encounter_count == 1
@@ -174,22 +186,10 @@ pub(super) fn select_bypass(g: &mut Game, choice: Choice) -> Result<()> {
     ) {
         let ice = r.ice.ok_or("Missing encountered ice")?;
         let parent = r.trigger_parent;
-        let original = g.piece(ice).ok_or("Missing encountered ice")?;
-        // Only previously *ineligible* tools may join after this effect.
-        // A declined bypass must not be offered again in the same encounter.
-        let latent = g
-            .rig
-            .iter()
-            .filter(|p| {
-                p.faceup
-                    && !g.suppressed(p.uid)
-                    && definition(p.id).is_some_and(|d| d.bypass.is_some())
-                    && bypass_for(g, original, p).is_none()
-            })
-            .map(|p| p.uid)
-            .collect();
-        g.queue
-            .push(crate::effects::Task::ResumeBypasses { ice, latent });
+        g.queue.push(crate::effects::Task::ResumeBypasses {
+            ice,
+            latent: Vec::new(),
+        });
         return g.during_event(parent, |g| match trigger.event {
             RunEvent::EncounterSubtype(class) => {
                 g.runner_state.painted.push((ice, class));
@@ -209,6 +209,14 @@ pub(super) fn select_bypass(g: &mut Game, choice: Choice) -> Result<()> {
     Ok(())
 }
 
+/// No priority over an ice lost before the first paid window.
+pub(super) fn close_missing(g: &mut Game) -> Result<()> {
+    let r = current(g)?;
+    r.clear_pending();
+    r.open(Window::Fire);
+    Ok(())
+}
+
 /// A host reaction can change the encountered ice's strength or trash it.
 /// Re-evaluate the live set before following another scheduled instruction.
 pub(crate) fn resume_bypasses(g: &mut Game, uid: Uid, latent: &[Uid]) -> Result<()> {
@@ -223,13 +231,7 @@ pub(crate) fn resume_bypasses(g: &mut Game, uid: Uid, latent: &[Uid]) -> Result<
         .piece(uid)
         .filter(|p| p.rezzed && run.phase != Window::Displaced)
     else {
-        // These instructions precede the first paid window. If the ice
-        // leaves play now, close the encounter without granting priority
-        // over a missing target. Removal during an open window is different.
-        let r = current(g)?;
-        r.clear_pending();
-        r.open(Window::Fire);
-        return Ok(());
+        return close_missing(g);
     };
     let pending = reactions(g, ice, Some(latent))?;
     if !run

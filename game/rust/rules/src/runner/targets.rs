@@ -195,14 +195,15 @@ pub(super) fn apply(g: &mut Game, source: Uid, choice: &Choice) -> Result<()> {
         Mode::Derez => g.derez_by(Runner, uid)?,
         Mode::TrashToDerez => {
             g.effects(Runner, source, &[Effect::DerezTarget(uid)])?;
-            g.trash_as_cost(source)?;
+            g.trash_for_ability(source)?;
         }
         Mode::BuyTrash => {
-            g.effects(
-                Runner,
-                source,
-                &[Effect::TrashSourceAsCost, Effect::TrashChosen(uid)],
-            )?;
+            // X and the printed [trash] form one trigger cost. Keep the
+            // chosen effect below the whole payment window.
+            g.effects(Runner, source, &[Effect::TrashChosen(uid)])?;
+            let _ = g.begin_cost_group();
+            pay::ability_pay(g, source, credits)?;
+            return g.trash_for_ability(source);
         }
     }
     // The effect waits below any payment reactions on the same stack.
@@ -216,6 +217,36 @@ pub(super) fn apply(g: &mut Game, source: Uid, choice: &Choice) -> Result<()> {
 mod tests {
     use super::*;
     use crate::test_support::{install, restore, table};
+
+    #[test]
+    fn the_operative_pays_x_and_trashes_itself_before_either_observer_resolves() {
+        let mut g = table();
+        g.phase = crate::Phase::Response;
+        g.manual_funding[Runner as usize] = true;
+        let uid = install(&mut g, "political_operative");
+        let asset = install(&mut g, "pad_campaign");
+        let trader = install(&mut g, "tech_trader");
+        let twin = install(&mut g, "the_twinning");
+        let bank = install(&mut g, "net_mercur");
+        g.piece_mut(bank).unwrap().credits = 1;
+        let credits = g.runner.credits;
+        g.apply(Action::Ability { uid, index: 0 }).unwrap();
+        g.apply(Action::Runner(Choice::Pick(asset))).unwrap();
+        let mut g = restore(&g);
+        g.apply(Action::Funding(1)).unwrap();
+        assert_eq!(g.runner.credits, credits - 3);
+        assert_eq!(g.piece(bank).unwrap().credits, 0);
+        assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+        assert!(g.piece(asset).unwrap().rezzed);
+        assert_eq!(g.piece(twin).unwrap().power, 0);
+        for first in [trader, twin] {
+            let mut paid = restore(&g);
+            paid.apply(Action::Runner(Choice::Order(first))).unwrap();
+            assert!(paid.corp.discard.iter().any(|p| p.uid == asset));
+            assert_eq!(paid.runner.credits, credits - 2);
+            assert_eq!(paid.piece(twin).unwrap().power, 1);
+        }
+    }
 
     #[test]
     fn board_payment_rechecks_the_selected_copy_before_allocating_ability_credits() {

@@ -111,8 +111,7 @@ pub enum BypassTarget {
 
 #[derive(Clone, Copy, Debug)]
 pub enum BypassCost {
-    /// An effect trash, not a paid trash cost.
-    TrashOnUse,
+    /// A nested cost in the encounter instruction (CR 1.16.11).
     Trash,
     PerSubroutine(i16),
     Alternatives(fn(BypassContext) -> BypassQuote),

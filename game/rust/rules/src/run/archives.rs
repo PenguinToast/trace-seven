@@ -117,15 +117,15 @@ impl Game {
         }
         let run = self.run.as_ref().ok_or("Missing run")?;
         let server = super::Run::access_central(run.breach_server())?;
-        let host = crate::Source::from(self.piece(source).ok_or("Missing breach source")?);
-        let depth = self.queue.len();
+        // The credits and the program are one nested cost. Queue the
+        // benefit behind both, under the original debit even if the last
+        // credit on a bank causes that bank to trash itself.
+        let checkpoint = self.begin_cost_group();
         let paid = pay::extra_access(self, source, cost, server, count, false)?;
         self.during_event(paid, |g| {
-            let access = super::breach::BreachStep::ExtraAccess(count).task(g, Some(host))?;
-            g.queue.push(access);
-            // A funding source may itself empty and leave play first.
-            g.queue.defer_last(depth);
-            Ok(())
+            let access = super::breach::BreachStep::ExtraAccess(count).task(g, None)?;
+            checkpoint.defer(g, access);
+            g.trash_as_cost(source)
         })
     }
 

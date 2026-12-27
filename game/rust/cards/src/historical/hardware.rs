@@ -8,12 +8,7 @@ use trace7_catalog::Kind;
 fn tap_jack_out(_: &crate::behavior::Context) -> crate::behavior::Decision {
     crate::behavior::Decision::runner_confirm(
         crate::ability::Text::Source("Trash {0} to jack out?"),
-        |g| {
-            g.queue(&[
-                Effect::TrashSourceAsCost,
-                Effect::Runner(RunnerEffect::JackOut),
-            ])
-        },
+        |g| g.trash_to(&[Effect::Runner(RunnerEffect::JackOut)]),
     )
 }
 
@@ -222,12 +217,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Source,
-                        yes: Branch::steps(
+                        yes: Branch::trash_to(
                             Label::AnswerTerms {
                                 effect: &Number("Corp loses {0} credits", 3),
                                 cost: &Key("Trash this card"),
                             },
-                            &[Effect::TrashSourceAsCost, Effect::GainFor(Side::Corp, -3)],
+                            Effect::GainFor(Side::Corp, -3),
                         ),
                         no: Branch::new(Label::Answer, |_| Ok(())),
                     })
@@ -1017,7 +1012,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             effect: &Key("Prevent 1 tag"),
                             cost: &Key("Trash this card"),
                         },
-                        |g| g.queue(&[Effect::AvoidTags(1), Effect::TrashSourceAsCost]),
+                        |g| g.queue(&[Effect::TrashSourceAsCost, Effect::AvoidTags(1)]),
                     ),
                     no: Branch::new(Label::Answer, |_| Ok(())),
                 })

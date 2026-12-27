@@ -448,7 +448,7 @@ impl EventPayment {
         if !waived && definition(self.card.id).is_some_and(|d| !d.pay_extra.is_empty()) {
             // Hold the payment reactions until the additional costs have
             // resolved. The same continuation survives an interrupted pick.
-            g.queue.push(Task::CostObservers(Vec::new()));
+            let _ = g.begin_cost_group();
         }
         pay::play(g, (&self.card).into(), self.cost)?;
         let payment_reactions = depth..g.queue.len();

@@ -495,15 +495,18 @@ pub(super) fn search(g: &mut Game, source: Uid) -> Result<()> {
     )
 }
 
+impl Game {
+    pub(crate) fn trade_programs(&self) -> impl Iterator<Item = &Piece> {
+        self.rig
+            .iter()
+            .filter(|p| p.faceup && p.id.card().kind == Kind::Program)
+    }
+}
+
 pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
     let pick = |p: &Piece| Action::Runner(Choice::Pick(p.uid));
     match pending {
-        Pending::TradeProgram { .. } => out.extend(
-            g.rig
-                .iter()
-                .filter(|p| p.faceup && p.id.card().kind == Kind::Program)
-                .map(pick),
-        ),
+        Pending::TradeProgram { .. } => out.extend(g.trade_programs().map(pick)),
         Pending::ShuffleCopy { source } => {
             out.extend(matching_copies(g, *source).map(pick));
             out.push(Action::Runner(Choice::Pass));
@@ -579,11 +582,11 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
 pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
     match (pending, choice) {
         (Pending::TradeProgram { source, index }, Choice::Pick(uid)) => {
+            if !g.trade_programs().any(|p| p.uid == *uid) {
+                return Err(INVALID);
+            }
             finish(g)?;
-            // The program is a cost of another card. Only that card's
-            // subsequent self-trash counts for observers of self-trash costs.
-            g.queue.push(Task::PayTrade { source, index });
-            g.trash_by(Runner, *uid)
+            super::paid::pay_program_trade(g, source, index, *uid)
         }
         (Pending::ShuffleCopy { source }, Choice::Pick(uid)) => {
             if !matching_copies(g, source).any(|p| p.uid == *uid) {

@@ -1132,6 +1132,54 @@ fn shuffling_during_a_forced_encounter_only_reopens_the_ice_for_a_new_access() {
 }
 
 #[test]
+fn architect_reinstalling_konjin_during_its_forced_encounter_cannot_pass_the_new_copy() {
+    let mut g = table();
+    let architect = install(&mut g, "architect");
+    let konjin = install(&mut g, "konjin");
+    g.corp.deck[0].id = id("ice_wall").unwrap();
+    let wall = g.corp.deck[0].uid;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Action::Bid(0)).unwrap();
+    g.apply(Action::Bid(1)).unwrap();
+    g.apply(Action::Select(architect)).unwrap();
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    // Architect's first row installs outside HQ and trashes Konjin.
+    g.apply(Action::Select(wall)).unwrap();
+    g.apply(Action::Install {
+        uid: wall,
+        server: Some("hq".into()),
+        cost: 0,
+    })
+    .unwrap();
+    g.apply(Action::Select(konjin)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == konjin));
+    assert_eq!(active(&g).unwrap().phase, Window::Install);
+    // Its second row installs that same copy at a different server.
+    for mut branch in [restore(&g), g] {
+        branch.apply(Action::Select(konjin)).unwrap();
+        branch
+            .apply(Action::Install {
+                uid: konjin,
+                server: Some("rd".into()),
+                cost: 0,
+            })
+            .unwrap();
+        assert_eq!(branch.server("rd").unwrap().ice[0].uid, konjin);
+        let mut branch = restore(&branch);
+        let run = active(&branch).unwrap();
+        assert_eq!((run.phase, run.ice), (Window::Displaced, None));
+        pass(&mut branch, Window::Movement);
+        let run = active(&branch).unwrap();
+        assert_eq!((run.passed, run.ice_ahead(&branch)), (0, 1));
+        assert!(!run.has_passed_ice(konjin));
+        pass(&mut branch, Window::ApproachIce);
+        assert_eq!(active(&branch).unwrap().ice, Some(architect));
+    }
+}
+
+#[test]
 fn a_nested_encounter_resumes_the_outer_rows_without_recording_a_pass() {
     let mut g = table();
     let target = install(&mut g, "bandwidth");

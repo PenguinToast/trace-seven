@@ -1956,7 +1956,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     side: Side::Runner,
                     prompt: Prompt::Message(Text::Wrapped("Prevent {0}", &Number("{0} tag", 1))),
                     yes: Branch::new(Label::AnswerWith(Key("Trash this card")), |g| {
-                        g.queue(&[Effect::AvoidTags(1), Effect::TrashSelf])
+                        g.queue(&[Effect::TrashSourceAsCost, Effect::AvoidTags(1)])
                     }),
                     no: Branch::new(Label::Answer, |_| Ok(())),
                 })

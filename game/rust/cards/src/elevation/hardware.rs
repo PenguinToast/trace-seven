@@ -166,12 +166,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::SuccessfulHq, |_| {
                 Decision::runner_offer(
                     Key("Trash this hardware to derez a Corp card?"),
-                    crate::behavior::Branch::steps(
+                    crate::behavior::Branch::trash_to(
                         crate::behavior::Label::Answer,
-                        &[
-                            Effect::TrashSourceAsCost,
-                            Effect::Runner(RunnerEffect::BoardTarget),
-                        ],
+                        Effect::Runner(RunnerEffect::BoardTarget),
                     ),
                 )
             })],

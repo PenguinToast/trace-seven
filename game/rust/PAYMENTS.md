@@ -42,6 +42,31 @@ Keep multi-part costs together. A Runner ability can capture a hosted
 amount before sacrificing the source, and a steal can owe both clicks
 and credits. Their queued effects have different rules for ordering.
 
+### Trashing as a cost
+
+[Comprehensive Rules](https://rules.nullsignal.games/) v26.03 §§1.16.1,
+1.16.11, 1.19.4 and 9.6.5 separate three questions.
+
+* Did this ability trigger? Laser Pointer checks the ice subtypes when
+  the encounter begins. Fransofia Ward checks the Corp's 15 credits when
+  resolving the instruction. A newly added subtype cannot create a past
+  occurrence. A change after payment cannot revoke the cost.
+* What was paid? [Trash movement](rules/src/state.rs) distinguishes the
+  symbol in a paid ability's chosen trigger cost from other sacrifices.
+  Both bypass optional trash prevention. A nested cost such as trashing
+  a program for a bypass does not trigger Geist or Tech Trader. Ordinary
+  installed-card trash reactions still depend on the card's former zone.
+* What remains? [Simulchip](rules/src/runner/paid.rs) can cost two cards.
+  Only the hardware pays the symbol. [Cupellation](rules/src/run/archives.rs)
+  costs both a credit and the program. Collect the components before
+  either opens a window. The active player resolves reactions first.
+  Resolve the benefit once, after destination and observer choices finish.
+
+Read earlier splits at their original stopping point. An existing
+`PayTrade` or breach sacrifice still owes the second card. A new
+`ResolveBypass` can have no linked credit or power receipt. Deploy the
+reader before writing such a pause, and retain a compatible rollback.
+
 ## Inventory and completion checks
 
 For each row, check the offer and the resulting game independently. Exercise

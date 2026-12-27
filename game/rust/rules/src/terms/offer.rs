@@ -385,6 +385,51 @@ mod tests {
     }
 
     #[test]
+    fn a_pending_trash_offer_keeps_its_original_signed_consequences() {
+        use crate::{Event, Side};
+        use trace7_cards::{RunnerEffect, behavior::Label, selection::Prediction};
+
+        for (print, event, then) in [
+            (
+                "hijacked_router",
+                Event::SuccessfulArchives,
+                Some(Effect::GainFor(Side::Corp, -3)),
+            ),
+            (
+                "maglectric_rapid_748_mod",
+                Event::SuccessfulHq,
+                Some(Effect::Runner(RunnerEffect::BoardTarget)),
+            ),
+            (
+                "wari",
+                Event::FirstHqSuccess,
+                Some(Effect::Predict(Prediction::NameClass)),
+            ),
+            ("gpi_net_tap", Event::ExposureFinished, None),
+        ] {
+            let mut g = table();
+            let source = install(&mut g, print);
+            let (_, Decision::Choose(choice)) = g
+                .card_instruction(source, event, Side::Runner, None)
+                .unwrap()
+            else {
+                panic!("expected an optional payment for {print}");
+            };
+            let old = match then {
+                Some(effect) => {
+                    Branch::resolved_steps(Label::Answer, [Effect::TrashSourceAsCost, effect])
+                }
+                None => Branch::new(Label::Answer, |_| Ok(())),
+            };
+            assert_eq!(
+                serde_json::to_vec(&answer_contract(choice.yes)).unwrap(),
+                serde_json::to_vec(&answer_contract(old)).unwrap(),
+                "{print}"
+            );
+        }
+    }
+
+    #[test]
     fn a_signed_answer_survives_rewording_but_not_a_changed_payout() {
         use trace7_cards::ability::Text::Key;
 

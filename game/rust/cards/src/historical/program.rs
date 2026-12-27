@@ -553,15 +553,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::steps(
+                    yes: Branch::trash_to(
                         SelectionLabel::AnswerTerms {
                             effect: &Key("Expose"),
                             cost: &Key("Trash this card"),
                         },
-                        &[
-                            Effect::TrashSourceAsCost,
-                            Effect::Predict(crate::selection::Prediction::NameClass),
-                        ],
+                        Effect::Predict(crate::selection::Prediction::NameClass),
                     ),
                     no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
                 })
@@ -618,7 +615,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             effect: Number("Trace {0}", 0),
                             cost: Key("Trash this card"),
                         },
-                        |g| g.queue(&[Effect::SetTraceBase(0), Effect::TrashSourceAsCost]),
+                        |g| g.queue(&[Effect::TrashSourceAsCost, Effect::SetTraceBase(0)]),
                     ),
                     no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
                 })

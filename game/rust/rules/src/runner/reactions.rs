@@ -1180,14 +1180,21 @@ pub(crate) fn queue_after_trash(g: &mut Game, pending: Vec<Trigger>) -> Result<(
     queue_window(g, pending, Checkpoint::Memory)
 }
 
+pub(crate) fn finish_cost_group(g: &mut Game, pending: Vec<Trigger>) -> Result<()> {
+    queue_window(g, pending, Checkpoint::Payment)
+}
+
 enum Checkpoint {
     Ready,
     Memory,
+    Payment,
     InstallConflicts,
 }
 
 fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint) -> Result<()> {
-    if let Some(Task::CostObservers(batch)) = g.queue.last_mut() {
+    if !matches!(checkpoint, Checkpoint::Payment)
+        && let Some(Task::CostObservers(batch)) = g.queue.last_mut()
+    {
         batch.append(&mut pending);
         return Ok(());
     }
@@ -1198,7 +1205,24 @@ fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint)
     // This can trash a matched observer, so even a single instruction
     // must go through triggers() to revalidate its source on return.
     // The checkpoint also precedes any Corp instructions on the stack.
-    if matches!(checkpoint, Checkpoint::Memory) && install::over_memory(g) {
+    if matches!(checkpoint, Checkpoint::Payment)
+        && g.active != Runner
+        && !pending.is_empty()
+        && matches!(
+            g.queue.last(),
+            Some(Task::Triggers {
+                event: Event::OutsideSpent,
+                ..
+            })
+        )
+    {
+        // The Corp acts first. Seal the Runner's group before that
+        // reaction can open a nested payment or another trash window.
+        let below = g.queue.len() - 1;
+        g.queue
+            .insert(below, Task::RunnerTriggers(std::mem::take(&mut pending)));
+    }
+    if matches!(checkpoint, Checkpoint::Memory | Checkpoint::Payment) && install::over_memory(g) {
         if !pending.is_empty() {
             g.queue.push(Task::RunnerTriggers(pending));
         }
