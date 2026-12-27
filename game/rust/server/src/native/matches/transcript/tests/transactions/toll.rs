@@ -39,7 +39,7 @@ fn hq_tax_names_both_sources_and_ignores_unrelated_tolls() {
         assert!(charge.get("sourceId").is_none());
         let log = v["log"].as_array().unwrap();
         let caption =
-            "runner pays 3 credits to run · Earth Station: SEA Headquarters · Reduced Service";
+            "Runner pays 3 credits to run · Earth Station: SEA Headquarters · Reduced Service";
         let line = log.iter().position(|line| line == caption).unwrap();
         assert_eq!(
             charge["owner"],

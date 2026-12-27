@@ -43,8 +43,8 @@ test('Stacked click tolls have one receipt, and a declined run pays neither toll
     const { log } = g.project(seat)
     assert.deepEqual(log.filter(line => line.includes(' · Cold Site Server')), [
       ...(seat === 'runner' ? [decline] : []),
-      'runner pays 3 credits to run · Cold Site Server',
-      'runner spends 3 clicks · Cold Site Server',
+      'Runner pays 3 credits to run · Cold Site Server',
+      'Runner spends 3 clicks · Cold Site Server',
     ])
     assert.equal(log.some(line => line.includes('declines to pay')), seat === 'runner')
   }

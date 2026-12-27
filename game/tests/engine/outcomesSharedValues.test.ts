@@ -145,7 +145,7 @@ test('Hype Machine and Penumbral Toolkit discount a theft from HQ, Ghosttongue d
   assert.equal(g.runner.credits, 9)
   const view = g.project('corp')
   const price = view.boardReceipts!.findLast(r => r.kind === 'price')!
-  assert.equal(view.log.at(price.at - view.logCount! - 1), 'runner plays Sure Gamble')
+  assert.equal(view.log.at(price.at - view.logCount! - 1), 'Runner plays Sure Gamble')
   assert.deepEqual([price.base, price.paid, price.parts], [5, 4, [{ label: cardName(cards.ghosttongue), amount: -1 }]])
 })
 

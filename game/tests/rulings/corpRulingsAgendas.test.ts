@@ -114,7 +114,7 @@ test('NRDB 431 · Flower Sermon reveals before draw modifiers, then returns a ca
     on: {
       beforeDraw: function* (h) {
         assert.equal(g.flags.drawing, 2)
-        assert.ok(g.project('runner').log.includes('corp reveals ' + top[0].card.title))
+        assert.ok(g.project('runner').log.includes('Corp reveals ' + top[0].card.title))
         h.corp.deck.push(h.corp.deck.splice(1, 1)[0])
       },
       draw: function* (h) {

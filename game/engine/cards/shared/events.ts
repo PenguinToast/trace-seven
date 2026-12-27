@@ -536,7 +536,7 @@ export const advance = (amount: number): Effect =>
 
 export const actionChange = (g: Game, p: Piece, n: number) => {
   g.flags.nextClicks = (g.flags.nextClicks || 0) + n
-  g.log(L.lower(L.line(other(g.active), 'economy', L.changeClicks(other(g.active), n, true), L.card(p))))
+  g.log(L.line(other(g.active), 'economy', L.changeClicks(other(g.active), n, true), L.card(p)))
 }
 
 export function* sabotage(g: Game, amount: number, detonating?: Piece): Flow {

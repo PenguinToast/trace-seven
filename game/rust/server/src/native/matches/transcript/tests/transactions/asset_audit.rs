@@ -47,7 +47,7 @@ fn the_revealed_print_and_owning_asset_stay_linked_in_the_runner_history() {
             assert_eq!(reveal["side"], "corp");
             assert!(
                 t.lines(viewer)
-                    .contains(&format!("corp reveals {name} · {owner}")),
+                    .contains(&format!("Corp reveals {name} · {owner}")),
                 "{viewer} {:?}",
                 t.lines(viewer)
             );

@@ -223,7 +223,7 @@ async fn story_mission_rewinds_and_untrusted_skirmish_missions_are_ignored() {
                     .to_owned()
             })
             .collect::<Vec<_>>();
-        expected.push("corp keeps their hand".into());
+        expected.push("Corp keeps their hand".into());
         assert_eq!(log, json!(expected));
         s.act(&p, "keep").await;
         settle(&s, &p).await;

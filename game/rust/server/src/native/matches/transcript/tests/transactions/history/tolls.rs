@@ -99,8 +99,8 @@ fn a_declined_run_has_a_private_receipt_and_stacked_tolls_pay_once() {
             expected.push(decline)
         }
         expected.extend([
-            "runner pays 3 credits to run · Cold Site Server",
-            "runner spends 3 clicks · Cold Site Server",
+            "Runner pays 3 credits to run · Cold Site Server",
+            "Runner spends 3 clicks · Cold Site Server",
         ]);
         assert_eq!(
             lines

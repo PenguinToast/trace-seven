@@ -46,7 +46,7 @@ test('A public install keeps its click through a replacement choice without reve
     assert.deepEqual(clickLines(before[seat]!, paying[seat]!), [])
     assert.deepEqual(clickLines(paying[seat]!, after[seat]!), [[1, 'Corp installs ice protecting HQ']])
     const draw = g.project(seat)
-    assert.deepEqual(clickLines(after[seat]!, draw), [[1, 'corp draws 1 card']])
+    assert.deepEqual(clickLines(after[seat]!, draw), [[1, 'Corp draws 1 card']])
     assert.deepEqual(clickLines(after[seat]!, { ...draw, boardReceipts: undefined }), [])
   }
 })
@@ -62,7 +62,7 @@ test('A refunded click and a run toll stay distinct from the original action', (
   assert.equal(after.corp.clicks, before.corp.clicks)
   const refund = clickLines(before, after)
   assert.equal(refund.length, 2)
-  assert.deepEqual(refund[0], [1, 'corp plays Hedge Fund'])
+  assert.deepEqual(refund[0], [1, 'Corp plays Hedge Fund'])
   assert.match(String(refund[1]), /gains 1 click/)
 
   const run = fixture(true)
@@ -72,7 +72,7 @@ test('A refunded click and a run toll stay distinct from the original action', (
   const entrance = run.project('spectator')
   run.apply('runner', run.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
   assert.deepEqual(clickLines(entrance, run.project('spectator')),
-    ['runner spends 2 clicks · Cold Site Server', [1, 'Runner runs HQ']])
+    ['Runner spends 2 clicks · Cold Site Server', [1, 'Runner runs HQ']])
 })
 
 test('A Double shows its whole cost and a variable-cost play waits for its public caption', () => {
@@ -82,7 +82,7 @@ test('A Double shows its whole cost and a variable-cost play waits for its publi
   start(g)
   const before = g.project('spectator')
   step(g, 'play', op)
-  assert.deepEqual(clickLines(before, g.project('spectator')), [[2, 'corp plays Retirement Plan']])
+  assert.deepEqual(clickLines(before, g.project('spectator')), [[2, 'Corp plays Retirement Plan']])
 
   const paying = fixture(true)
   const variable = add(paying, 'ip_enforcement')
@@ -94,7 +94,7 @@ test('A Double shows its whole cost and a variable-cost play waits for its publi
   assert.deepEqual(clickLines(hidden, choice), [])
   assert.equal(JSON.stringify(choice).includes(variable.id), false)
   paying.apply('corp', paying.project('corp').actions[0].key)
-  assert.deepEqual(clickLines(choice, paying.project('spectator')), [[1, 'corp plays IP Enforcement']])
+  assert.deepEqual(clickLines(choice, paying.project('spectator')), [[1, 'Corp plays IP Enforcement']])
 })
 
 test('Nico Campaign payouts stay on their own copies across trash, private draws and the mandatory draw', () => {
@@ -107,9 +107,9 @@ test('Nico Campaign payouts stay on their own copies across trash, private draws
   for (const seat of ['corp', 'runner', 'spectator'] as const) {
     const view = g.project(seat)
     const lines = logWindow(view)
-    const payouts = lines.flatMap((m, i) => m.raw === 'corp gains 3 credits · Nico Campaign' ? [i + 1] : [])
+    const payouts = lines.flatMap((m, i) => m.raw === 'Corp gains 3 credits · Nico Campaign' ? [i + 1] : [])
     assert.equal(payouts.length, 2)
-    assert.equal(lines.at(-1)?.raw, 'corp draws 1 card')
+    assert.equal(lines.at(-1)?.raw, 'Corp draws 1 card')
     for (const mode of ['live', 'replay', 'history'] as const) {
       const previous = mode === 'history' ? undefined : before[seat]
       const all = receipts(view, previous, mode)
@@ -160,7 +160,7 @@ test('Seeking preserves campaign payouts and private draw details only within th
   for (const side of ['corp', 'runner', 'spectator'] as const) {
     const tape = [before[side]!, payout[side]!, after[side]!]
     const lines = logWindow(tape[2])
-    const at = lines.findIndex(m => m.raw === 'corp gains 3 credits · Nico Campaign')
+    const at = lines.findIndex(m => m.raw === 'Corp gains 3 credits · Nico Campaign')
     assert.ok(at >= 0)
     const seek = (start: number) => {
       const tail = lines.slice(start)
@@ -237,7 +237,7 @@ test('Pool losses and emptied banks follow the matching source and the exact tra
   for (const seat of ['corp', 'runner', 'spectator'] as const) {
     const view = g.project(seat)
     const all = receipts(view, before[seat])
-    const loss = view.log.findIndex(line => line === 'runner loses 1 credit · Nico Campaign') + 1
+    const loss = view.log.findIndex(line => line === 'Runner loses 1 credit · Nico Campaign') + 1
     const trash = view.log.findIndex(line => line === 'Trashed Nico Campaign') + 1
     assert.deepEqual(all.get(loss)?.[0].rows.map(r => [r.side, r.deltas[0].amount]), [['runner', -1]])
     assert.deepEqual(all.get(trash)?.[0].rows.map(r => [r.side, r.deltas[0].amount]), [['corp', -6]])
@@ -514,7 +514,7 @@ test('A silent break cannot reuse a prior boost on join. The final manual break 
   choose('Break 1')
   const view = g.project('runner')
   const all = receipts(view, before)
-  assert.equal(view.log.at(-1), 'runner gains 2 credits · Bukhgalter')
+  assert.equal(view.log.at(-1), 'Runner gains 2 credits · Bukhgalter')
   assert.deepEqual(all.get(view.log.length - 1)?.[0].rows.flatMap(row => row.deltas.map(d => d.amount)), [-1])
   // The encounter boost expired. Its loss has no action owner and must
   // stay separate from the break and the card's refund.
@@ -626,7 +626,7 @@ test('A full break owns its gross costs and the first-break gain stays visible a
     const [group] = breaks
     assert.equal(group.caption.raw, 'Bukhgalter fully breaks Karunā · 4₡')
     assert.deepEqual(group.original, lines.slice(0, -1))
-    assert.equal(lines.at(-1)?.raw, 'runner gains 2 credits · Bukhgalter')
+    assert.equal(lines.at(-1)?.raw, 'Runner gains 2 credits · Bukhgalter')
     assert.equal(breakCaptions(breaks).has(view.logCount!), false)
     assert.deepEqual(group.details.map(row => row.label), ['Strength 1 → 3 · 2₡', 'Break #1, #2 · 2₡', 'Bukhgalter'])
     assert.deepEqual(group.details.flatMap(row => row.deltas.map(d => [d.bank, d.amount])), [['Cezve', -2], [undefined, -2]])
@@ -683,7 +683,7 @@ test('A paused operation can finish on a named effect without moving the destina
   step(g, 'choice')
   const view = g.project('runner')
   const parts = receipts(view, before.runner).get(view.log.length)!
-  assert.equal(view.log.at(-1), 'corp gains 3 credits · Predictive Planogram')
+  assert.equal(view.log.at(-1), 'Corp gains 3 credits · Predictive Planogram')
   assert.deepEqual(parts.map(p => p.standalone), [false])
   assert.deepEqual(parts[0].rows.map(row => row.destination), [undefined, 'discard'])
 })

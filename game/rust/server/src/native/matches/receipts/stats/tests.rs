@@ -510,7 +510,7 @@ fn basic_tag_removal_and_a_triggered_refund_have_separate_owners() {
         );
         assert_eq!(gain["owner"], v["events"][1]["at"]);
         assert_ne!(gain["owner"], removed["owner"]);
-        assert_eq!(v["log"][1], format!("runner gains 1 credit · {title}"));
+        assert_eq!(v["log"][1], format!("Runner gains 1 credit · {title}"));
     }
 }
 

@@ -751,14 +751,14 @@ export class Match implements Game {
     }
     if (change.gained) this.flags.gainedRunClick = change.gained
     if (!receipt)
-      this.logBoard({ kind: 'clicks', side, amount }, L.lower(L.line(side, 'economy', L.changeClicks(side, amount), ...this.resources.attribution(source ?? undefined))), source ?? undefined)
+      this.logBoard({ kind: 'clicks', side, amount }, L.line(side, 'economy', L.changeClicks(side, amount), ...this.resources.attribution(source ?? undefined)), source ?? undefined)
   }
   spendClicks(side: Side, amount: number, source: Piece | Piece[]) {
     if (!amount) return
     const card = Array.isArray(source) ? (source.length === 1 ? source[0] : null) : source
     this.changeClicks(side, -amount, card, 'included')
-    const entry = this.logBoard({ kind: 'clicks', side, amount: -amount }, L.lower(L.line(side, 'economy', L.text(side === 'corp' ? 'Corp spends {clicks}' : 'Runner spends {clicks}',
-      { clicks: L.clicks(amount) }), ...this.resources.attribution(source))), source)
+    const entry = this.logBoard({ kind: 'clicks', side, amount: -amount }, L.line(side, 'economy', L.text(side === 'corp' ? 'Corp spends {clicks}' : 'Runner spends {clicks}',
+      { clicks: L.clicks(amount) }), ...this.resources.attribution(source)), source)
     if (card) this.resources.anchor(card, 'click', entry)
   }
   gainFrom(source: Piece, n: number): Flow {
@@ -1011,7 +1011,7 @@ export class Match implements Game {
     this.resultAction = originAction(origin)
     const reason = winMessage(condition)
     this.reason = L.english(detail ? L.join([reason, detail]) : reason)
-    const result = L.lower(L.line(winner === 'draw' ? undefined : winner, 'result', L.msg(winner === 'draw' ? 'Game drawn' : winner === 'corp' ? 'Corp wins' : 'Runner wins'), reason, detail))
+    const result = L.line(winner === 'draw' ? undefined : winner, 'result', L.msg(winner === 'draw' ? 'Game drawn' : winner === 'corp' ? 'Corp wins' : 'Runner wins'), reason, detail)
     this.transcript.from(result, origin)
     // A terminal result abandons all outstanding priority windows.
     if (this.windowDepth) {
@@ -2467,7 +2467,7 @@ export class Match implements Game {
     const grantedBy = this.effectSource !== p ? this.effectAction : undefined
     p.playAction = this.cardAction(p, 'play')
     const entry = this.report({ kind: 'play', action: p.playAction, ...(grantedBy && { grantedBy }), side: p.owner, id: p.id, uid: p.uid, zone: origin, ...(clickCost && { clickCost }) },
-      L.lower(L.line(p.owner, 'other', L.plays(p.owner, L.card(p)), ...this.attribution(p))))
+      L.line(p.owner, 'other', L.plays(p.owner, L.card(p)), ...this.attribution(p)))
     if (price) recordPrice(this, entry, price)
     this.resources.claim(entry, 'play', p)
     p.playEntry = entry
@@ -3030,10 +3030,10 @@ export class Match implements Game {
   private static readonly redraw = reply(function* (data: Mulligan, option: Option): Flow {
     const { g, side, fixed } = data
     if (option.kind === 'keep') {
-      g.log(L.lower(L.line(side, 'other', L.msg(side === 'corp' ? 'Corp keeps their hand' : 'Runner keeps their hand'))))
+      g.log(L.line(side, 'other', L.msg(side === 'corp' ? 'Corp keeps their hand' : 'Runner keeps their hand')))
       return yield* g.finishMulligan(data)
     }
-    g.report({ kind: 'mulligan', side }, L.lower(L.line(side, 'other', L.msg(side === 'corp' ? 'Corp takes a mulligan' : 'Runner takes a mulligan'))))
+    g.report({ kind: 'mulligan', side }, L.line(side, 'other', L.msg(side === 'corp' ? 'Corp takes a mulligan' : 'Runner takes a mulligan')))
     const held = side === 'runner' ? fixed ?? 0 : 0
     const returned = g[side].hand.slice(held)
     for (const p of returned) g.move(p, 'deck')
@@ -3401,7 +3401,7 @@ export class Match implements Game {
       case 'discard': {
         const { g, side, count } = progress
         g.report({ kind: 'discard', side, count },
-          L.lower(L.line(side, 'other', L.text(side === 'corp' ? 'Corp discards {n}' : 'Runner discards {n}', { n: count }))))
+          L.line(side, 'other', L.text(side === 'corp' ? 'Corp discards {n}' : 'Runner discards {n}', { n: count })))
         return yield* g.endWindow(side)
       }
       case 'end-window': {

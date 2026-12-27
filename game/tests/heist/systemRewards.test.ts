@@ -141,7 +141,7 @@ test('Workbench owns its delayed draw across a private Class Act selection and a
       assert.deepEqual(logMessages!.at(reward.owner - logCount! - 1)!.cause,
         { kind: 'card', id: workbench.id, uid: workbench.uid })
       const view = g.project(side)
-      assert.equal(view.log.at(-1), 'runner draws 1 card')
+      assert.equal(view.log.at(-1), 'Runner draws 1 card')
       assert.deepEqual(view.logMessages!.at(-1)!.cause, { kind: 'entry', at: reward.owner })
       assert.equal(view.log.some(line => line.includes('Jailbreak')), side === 'runner')
     }

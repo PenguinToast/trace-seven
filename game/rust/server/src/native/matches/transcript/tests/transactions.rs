@@ -400,13 +400,13 @@ fn the_server_toll_reports_only_the_selected_cost_before_success() {
             RunChoice::Spend(2),
             1,
             7,
-            "runner spends 2 clicks · Manegarm Skunkworks",
+            "Runner spends 2 clicks · Manegarm Skunkworks",
         ),
         (
             RunChoice::Pay(5),
             3,
             2,
-            "runner pays 5 credits · Manegarm Skunkworks",
+            "Runner pays 5 credits · Manegarm Skunkworks",
         ),
         (RunChoice::EndRun, 3, 7, "Manegarm Skunkworks ends the run"),
     ] {
@@ -473,10 +473,10 @@ fn a_demand_spends_the_last_click_while_a_subroutine_causes_a_loss() {
         let lines = t
             .lines("runner")
             .into_iter()
-            .filter(|line| line.starts_with("runner spends") || line.starts_with("runner loses"))
+            .filter(|line| line.starts_with("Runner spends") || line.starts_with("Runner loses"))
             .collect::<Vec<_>>();
         let verb = if demand { "spends" } else { "loses" };
-        assert_eq!(lines, [format!("runner {verb} 1 click · M.I.C.")]);
+        assert_eq!(lines, [format!("Runner {verb} 1 click · M.I.C.")]);
     }
 }
 

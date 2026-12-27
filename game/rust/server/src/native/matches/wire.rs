@@ -69,7 +69,7 @@ pub(super) fn history(view: &mut Value) {
 /// Subscriber and RPC paths share this final step. A live board is
 /// self-contained. Historical tape compression also factors out links.
 pub(super) fn live(view: &mut Value) {
-    if let Ok(lines) = super::playback::log_rows(view, false)
+    if let Ok(lines) = super::playback::log_rows(view)
         && let Some(fields) = view.as_object_mut()
     {
         fields.remove("log");

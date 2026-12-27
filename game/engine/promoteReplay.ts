@@ -1,4 +1,4 @@
-import type { Message } from './messages.ts'
+import { english, type Message } from './messages.ts'
 import type { Tape } from '../protocol.ts'
 import type { View } from '../types.ts'
 import { legacyLog } from './legacyLog.ts'
@@ -59,7 +59,16 @@ export function promoteView(view: View, verify = false, inspect?: (message: Mess
       view.logMessages[i] = updated
       changed = true
     }
-    inspect?.(view.logMessages[i].message)
+    // Expanded imports may carry a verified older English companion.
+    // Normalize once on read so the next download has the same captions.
+    const line = view.logMessages[i]
+    const raw = english(line.message)
+    if (raw !== line.raw) {
+      view.logMessages[i] = { ...line, raw }
+      view.log[i] = raw
+      changed = true
+    }
+    inspect?.(line.message)
   }
   return changed
 }

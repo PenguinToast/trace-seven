@@ -548,57 +548,54 @@ pub(super) fn literal(text: &str) -> Value {
     json!({"key":"@legacy","args":{"0":text}})
 }
 
-pub(super) fn log_rows(view: &Value, expanded: bool) -> Result<Value, String> {
-    if view.get("log").is_none() {
-        // A native journal has its own audience and order. It does not
-        // need an English companion array to tell us how many rows exist.
-        let mut rows = view["logMessages"].as_array().ok_or(INCOMPLETE)?.clone();
-        for row in &mut rows {
-            if !row["message"]["key"].is_string() {
-                return Err(INCOMPLETE.into());
-            }
-            if !expanded
-                && let Some(raw) = row.as_object_mut().ok_or(INCOMPLETE)?.remove("raw")
-                && let Some(variant) =
-                    messages::spelling(&row["message"], raw.as_str().ok_or(INCOMPLETE)?)?
-            {
-                row["variant"] = variant.into();
-            }
+/// Project exactly one caption per visible event. The parallel English
+/// array can supply a missing caption for a text-only recording, but can
+/// never supply a card reference, a link or another spelling of a message.
+pub(super) fn log_rows(view: &Value) -> Result<Value, String> {
+    let typed = view
+        .get("logMessages")
+        .map(|value| value.as_array().ok_or(INCOMPLETE))
+        .transpose()?;
+    let mut rows = if let Some(lines) = view.get("log") {
+        let lines = lines.as_array().ok_or(INCOMPLETE)?;
+        if typed.is_some_and(|rows| rows.len() != lines.len()) {
+            return Err(INCOMPLETE.into());
         }
-        return Ok(Value::Array(rows));
-    }
-    let lines = view["log"].as_array().ok_or(INCOMPLETE)?;
-    // Link captions to receipts by position, never by English text.
-    // Public spectator views can contain plain redacted rows only.
-    let typed = view["logMessages"]
-        .as_array()
-        .filter(|rows| rows.len() == lines.len());
-    let mut rows = Vec::with_capacity(lines.len());
-    for (i, line) in lines.iter().enumerate() {
-        let text = line.as_str().ok_or(INCOMPLETE)?;
-        let mut entry = typed
-            .and_then(|rows| rows.get(i))
-            .filter(|row| row["message"].is_object())
-            .cloned()
-            .unwrap_or_else(|| json!({"kind":"other","message":literal(text)}));
-        let fields = entry.as_object_mut().ok_or(INCOMPLETE)?;
-        if expanded {
-            fields.insert("raw".into(), line.clone());
-        } else {
-            fields.remove("raw");
-            if let Some(variant) = messages::spelling(&entry["message"], text)? {
-                entry["variant"] = variant.into();
-            }
+        let mut result = Vec::with_capacity(lines.len());
+        for (i, line) in lines.iter().enumerate() {
+            let text = line.as_str().ok_or(INCOMPLETE)?;
+            let entry = match typed.map(|rows| &rows[i]) {
+                Some(row) => {
+                    if row.get("raw").is_some_and(|raw| raw != line) {
+                        return Err(INCOMPLETE.into());
+                    }
+                    row.clone()
+                }
+                None => json!({"kind":"other","message":literal(text)}),
+            };
+            result.push(entry);
         }
-        rows.push(entry);
+        result
+    } else {
+        typed.ok_or(INCOMPLETE)?.clone()
+    };
+    for row in &mut rows {
+        trace7_archive::board_fields::transcript_row(row).map_err(|_| INCOMPLETE)?;
     }
     Ok(Value::Array(rows))
 }
 
-// Expanded live boards and expanded recordings use the same message shape.
+/// A few historical views arrive with only an English array. Make the
+/// expanded representation agree with the same projection used for export.
 pub(super) fn populate_log(view: &mut Value) {
-    if let Ok(messages) = log_rows(view, true) {
-        view["logMessages"] = messages;
+    if let Ok(Value::Array(rows)) = log_rows(view)
+        && let Ok(lines) = rows
+            .into_iter()
+            .map(messages::line)
+            .collect::<Result<Vec<_>, _>>()
+    {
+        view["log"] = Value::Array(lines.iter().map(|line| line["raw"].clone()).collect());
+        view["logMessages"] = Value::Array(lines);
     }
 }
 
@@ -611,7 +608,7 @@ fn compact_fields(mut view: Value) -> Result<Value, String> {
     {
         return Err(INCOMPLETE.into());
     }
-    let messages = log_rows(&view, false)?;
+    let messages = log_rows(&view)?;
     let fields = view.as_object_mut().ok_or(INCOMPLETE)?;
     if let Some(label) = fields
         .get("winCondition")

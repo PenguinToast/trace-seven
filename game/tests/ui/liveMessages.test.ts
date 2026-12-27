@@ -18,7 +18,7 @@ function wire(view: View) {
   }))
 }
 
-test('live snapshots restore menu and ice text, transcript spelling and the original playable key', () => {
+test('live snapshots restore menu and ice text, current captions and the original playable key', () => {
   const g = fixture(true)
   live(g, 'karuna', 'hq')
   const view = g.project('corp', true)

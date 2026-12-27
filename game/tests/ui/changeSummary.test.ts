@@ -63,7 +63,7 @@ test('The full-break reward names the exact breaker and stays separate from ever
         gains: [{ side: 'runner', source: cardName(chosen), uid: chosen.uid, amount: reward }], deposits: [],
       })
       assert.deepEqual(view.log.filter(line => line.includes(' gains ')), [
-        'runner gains ' + reward + (reward === 1 ? ' credit' : ' credits') + ' · ' + chosen.card.title,
+        'Runner gains ' + reward + (reward === 1 ? ' credit' : ' credits') + ' · ' + chosen.card.title,
       ])
       assert.ok(rows.some(row => row.break?.source.id === id))
     }

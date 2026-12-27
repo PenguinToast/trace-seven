@@ -52,12 +52,6 @@ fn row(kind: &str, side: Option<Side>, message: Value) -> Value {
     r
 }
 
-fn lower(mut row: Value) -> Value {
-    let text = row["raw"].as_str().unwrap();
-    row["raw"] = format!("{}{}", text[..1].to_ascii_lowercase(), &text[1..]).into();
-    row
-}
-
 fn attributed(msg: Value, source: Option<PrintId>) -> Value {
     with_title(msg, source.map(printed_title))
 }
@@ -103,7 +97,7 @@ fn click_change(side: Side, amount: i16, spent: bool, next: bool, title: Option<
     let suffix = if next { " next turn" } else { "" };
     let key = format!("{} {verb} {{clicks}}{suffix}", seat(side));
     let msg = json!({"key":key,"args":{"clicks":click_message(n)}});
-    lower(row("economy", Some(side), with_title(msg, title)))
+    row("economy", Some(side), with_title(msg, title))
 }
 
 fn damage(kind: DamageType, amount: usize) -> (&'static str, Value) {
@@ -184,7 +178,7 @@ fn joined_cards(ids: &[trace7_live::manual::PrintId], separator: &str) -> Value 
 fn draw(side: Side, n: u64, source: Option<PrintId>) -> Value {
     let noun = if n == 1 { "card" } else { "cards" };
     let msg = json!({"key":format!("{} draws {{n}} {noun}",seat(side)),"args":{"n":n}});
-    lower(row("other", Some(side), attributed(msg, source)))
+    row("other", Some(side), attributed(msg, source))
 }
 
 fn site(id: &str) -> Value {
@@ -215,11 +209,11 @@ pub(super) fn render(
         return w.report;
     }
     if kind == "keep" {
-        let mut r = lower(row(
+        let mut r = row(
             "other",
             Some(actor),
             language::msg(&format!("{} keeps their hand", seat(actor))),
-        ));
+        );
         r["cause"] = rule("setup");
         w.report.caption(r);
     }
@@ -608,10 +602,7 @@ fn receipt(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction, tail: &[Jou
         }
     }
     let msg = join(parts);
-    let mut line = row("economy", Some(t.side), msg);
-    if !matches!(t.purpose, Some(PaymentReason::PreventSubroutineEnd { .. })) {
-        line = lower(line);
-    }
+    let line = row("economy", Some(t.side), msg);
     let cause = toll
         .map(|t| t.cause)
         .or_else(|| access.map(ReceiptCause::Card));
@@ -657,11 +648,11 @@ fn credits(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction) {
         (row("other", Some(t.side), line), "system")
     } else {
         (
-            lower(row(
+            row(
                 "economy",
                 Some(t.side),
                 attributed(message, w.disclosure(entry).print()),
-            )),
+            ),
             if payment { "payment" } else { "gain" },
         )
     };
@@ -682,11 +673,11 @@ fn fact(
     let mut cause = None;
     let (r, event) = match &entry.fact {
         Fact::Mulligan(side) => {
-            let r = lower(row(
+            let r = row(
                 "other",
                 Some(*side),
                 language::msg(&format!("{} takes a mulligan", seat(*side))),
-            ));
+            );
             cause = Some(ReceiptCause::Rule("setup"));
             (r, json!({"kind":"mulligan","side":side}))
         }
@@ -794,7 +785,7 @@ fn fact(
                     json!({"key":"Runner spends {clicks}","args":{"clicks":click_message(amount.unsigned_abs())}}),
                 ];
                 parts.extend(toll.names);
-                let line = lower(row("economy", Some(*side), join(parts)));
+                let line = row("economy", Some(*side), join(parts));
                 w.record_as(
                     entry,
                     line,
@@ -817,7 +808,7 @@ fn fact(
                 });
                 w.record(
                     entry,
-                    lower(row("economy", Some(*side), attributed(message, origin))),
+                    row("economy", Some(*side), attributed(message, origin)),
                     json!({"kind":"effect","type":"payment"}),
                 );
                 w.detail(json!({"kind":"clicks","side":side,"amount":amount}));
@@ -882,7 +873,6 @@ fn fact(
                 }}),
             );
             r["turn"] = (*turn).into();
-            r["raw"] = format!("Turn {turn} · {}", side.name()).into();
             // The solver can open in the opponent’s turn. That heading
             // marks the authored position without starting a new turn.
             if matches!(
@@ -1043,7 +1033,6 @@ fn fact(
             };
             let list = card_list(ids);
             let mut event = json!({"kind":"reveal","side":side,"ids":ids.iter().map(|id|id.name()).collect::<Vec<_>>()});
-            let source_reveal = matches!(entry.origin.cause, Cause::PrintOnly(_));
             if !entry.origin.cause.print_only()
                 && let Some(source) = origin
             {
@@ -1061,12 +1050,11 @@ fn fact(
             } else {
                 let msg =
                     json!({"key":format!("{} reveals {{card}}", seat(*side)),"args":{"card":list}});
-                let line = row(
+                row(
                     "other",
                     Some(*side),
                     attributed(msg, origin.filter(|s| !ids.contains(s))),
-                );
-                if source_reveal { line } else { lower(line) }
+                )
             };
             (line, event)
         }
@@ -1269,7 +1257,7 @@ fn fact(
         Fact::Discard { side, count } => {
             let message =
                 json!({"key":format!("{} discards {{n}}", seat(*side)),"args":{"n":count}});
-            let line = lower(row("other", Some(*side), message));
+            let line = row("other", Some(*side), message);
             cause = Some(ReceiptCause::Rule("turn"));
             (line, json!({"kind":"discard","side":side,"count":count}))
         }
@@ -1939,11 +1927,11 @@ fn fact(
                 } if visible => {
                     let grant = grant.and_then(|origin| w.play_grant(origin));
                     let message = json!({"key":format!("{} plays {{card}}",seat(side)),"args":{"card":title(*card)}});
-                    let line = lower(row(
+                    let line = row(
                         "other",
                         Some(side),
                         attributed(message, grant.as_ref().map(|(print, _, _)| *print)),
-                    ));
+                    );
                     if *click_cost > 0 {
                         event["clickCost"] = (*click_cost).into();
                     }

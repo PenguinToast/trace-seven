@@ -27,6 +27,24 @@ const games = [
     digest: '2afbf58525cd80e6f277f0d485cb65d86c027b551ca86c18d2506f1369f7187a' },
 ] as const
 
+// The four frozen digests include a display hint for these exact templates.
+// Restore the hint only in the historical comparison, after checking the
+// entire current board. No English text needs to be rendered or parsed.
+const lower183 = new Set([
+  'Corp draws {n} card', 'Corp draws {n} cards', 'Runner draws {n} card', 'Runner draws {n} cards',
+  'Corp keeps their hand', 'Corp takes a mulligan', 'Runner keeps their hand', 'Runner takes a mulligan',
+  'Corp gains {credits}', 'Runner gains {credits}', 'Runner loses {credits}', 'Runner loses {clicks}',
+  'Corp spends {clicks}', 'Runner spends {clicks}', 'Corp plays {card}', 'Runner plays {card}',
+  'Runner discards {n}', 'Runner reveals {card}', 'Runner pays {credits} to trash',
+  'Runner pays {credits} for +{n} strength',
+])
+const caption183: typeof compactLog = line => {
+  const row = compactLog(line)
+  if (row.turn !== undefined) return { ...row, variant: 'original' }
+  const first = row.message.key === '@join' ? row.message.args?.[0] : row.message
+  return typeof first === 'object' && lower183.has(first.key) ? { ...row, variant: 'lower' } : row
+}
+
 for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' in prior ? prior.job : prior.corp), () => {
   const { seed } = prior
   const heist = 'job' in prior ? planHeist('docklands_pass', 1, 1, prior.job) : undefined
@@ -126,7 +144,7 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
       delete cascade.event
       delete cascade.action
     }
-    const board = packBoard(restored)
+    const board = packBoard(restored, caption183)
     const last = priorBoard
     priorBoard = { ...board }
     // A public access allowance near the end of Warehouse moves the

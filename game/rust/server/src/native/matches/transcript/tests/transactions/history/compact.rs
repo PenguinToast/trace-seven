@@ -155,7 +155,7 @@ fn event_owned_payments_never_borrow_a_caption_or_the_public_action() {
 
 // recordedMessages:99
 #[test]
-fn old_spelling_is_reversible_and_competing_or_inconsistent_turns_are_rejected() {
+fn old_captions_use_current_messages_and_competing_or_inconsistent_turns_are_rejected() {
     let entries = [
         json!({"kind":"other","turn":8,"side":"runner","raw":"Turn 8 · runner","message":{"key":"@join","args":{"0":{"key":"Turn {0}","args":{"0":8}},"1":{"key":"Runner"},"separator":" · "}}}),
         json!({"kind":"result","side":"corp","raw":"corp concedes","message":{"key":"Corp concedes"}}),
@@ -163,11 +163,19 @@ fn old_spelling_is_reversible_and_competing_or_inconsistent_turns_are_rejected()
         json!({"kind":"other","raw":"Spent 2 from Cezve","message":{"key":"Spent {0} credits from {1}","args":{"0":2,"1":{"key":"@card","args":{"0":"Cezve"}}}}}),
         json!({"kind":"other","raw":"Corp places 2 advancement on Ice Wall","message":{"key":"Corp places {0} advancement counters on {1}","args":{"0":2,"1":{"key":"@card","args":{"0":"Ice Wall"}}}}}),
     ];
-    for entry in entries {
+    for (entry, current) in entries.into_iter().zip([
+        "Turn 8 · Runner",
+        "Corp concedes",
+        "Runner loses 2 tags",
+        "Spent 2 credits from Cezve",
+        "Corp places 2 advancement counters on Ice Wall",
+    ]) {
         let packed = recorded(json!({"log":[entry["raw"]],"logMessages":[entry]}));
         let saved = &packed["logMessages"][0];
-        assert!(saved.get("raw").is_none());
-        assert_eq!(playback::messages::line(saved.clone()).unwrap(), entry);
+        assert!(saved.get("raw").is_none() && saved.get("variant").is_none());
+        let mut expected = entry.clone();
+        expected["raw"] = current.into();
+        assert_eq!(playback::messages::line(saved.clone()).unwrap(), expected);
         for (field, value) in [("raw", entry["raw"].clone()), ("variant", json!("unknown"))] {
             let mut bad = saved.clone();
             bad[field] = value;

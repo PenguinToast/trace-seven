@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { legacyLog } from '../../engine/legacyLog.ts'
 import { compactLog, restoreLog, validLog } from '../../engine/logMessages.ts'
-import { joinMessages, msg } from '../../engine/messages.ts'
+import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { mappedReplayMessage } from '../../engine/replayPhraseMap.ts'
 
 test('historical logs distinguish public puzzle titles, scouting clues and win conditions', () => {
@@ -19,7 +19,7 @@ test('historical logs distinguish public puzzle titles, scouting clues and win c
     const message = mappedReplayMessage(entry.message, 'log')
     assert.deepEqual(Object.values(message.args!).filter(item => typeof item === 'object').map(item => item.key), keys)
     assert.ok(validLog({ ...entry, message }, raw))
-    assert.equal(restoreLog(compactLog({ ...entry, message })).raw, raw)
+    assert.equal(restoreLog(compactLog({ ...entry, message })).raw, english(message))
     assert.equal(mappedReplayMessage(message, 'log'), message)
   }
   const custom = msg('@legacy', 'Open Pit')

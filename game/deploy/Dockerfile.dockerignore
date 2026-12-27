@@ -70,6 +70,7 @@ game/league.ts
 !game/tests/audit/repeatedChoices.mjs
 !game/tests/audit/sharedState.mjs
 !game/tests/server/printIds.json
+!game/tests/engine/transcriptRows.json
 !game/tests/recovery/continuation.mjs
 !game/tests/recovery/installation.mjs
 !game/tests/recovery/continuation.d.mts

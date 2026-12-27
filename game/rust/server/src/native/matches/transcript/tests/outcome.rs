@@ -108,7 +108,7 @@ fn a_scored_agenda_and_an_operation_added_to_score_have_distinct_receipts() {
         let result = v["logMessages"].as_array().unwrap().last().unwrap();
         assert_eq!(result["kind"], "result");
         assert_eq!(result["cause"], json!({"kind":"event","event":event}));
-        assert_eq!(result["raw"], "corp wins · Agenda points");
+        assert_eq!(result["raw"], "Corp wins · Agenda points");
         assert_eq!(
             v["agendaWin"],
             json!({"source":"offworld_office","previous":6,"from":"remote1","at":at,"event":event})

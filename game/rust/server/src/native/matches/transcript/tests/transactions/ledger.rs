@@ -174,11 +174,11 @@ fn three_accounts_share_the_funhouse_receipt_but_not_the_gamenet_gain() {
         let log = t.lines(seat);
         assert_eq!(
             log[rows[0]["owner"].as_u64().unwrap() as usize - 1],
-            "runner pays 4 credits to avoid 1 tag · Funhouse · 1 from run credits · 2 from Cezve · 1 from pool"
+            "Runner pays 4 credits to avoid 1 tag · Funhouse · 1 from run credits · 2 from Cezve · 1 from pool"
         );
         assert_eq!(
             log[rows[3]["owner"].as_u64().unwrap() as usize - 1],
-            "corp gains 1 credit · GameNET: Where Dreams are Real"
+            "Corp gains 1 credit · GameNET: Where Dreams are Real"
         );
     }
 }
@@ -300,7 +300,7 @@ fn interrupted_steal_keeps_the_aggregate_payment_private_after_restore() {
         } else {
             "on access"
         };
-        let line = format!("runner pays 5 credits {label} · 1 from run credits · 4 from pool");
+        let line = format!("Runner pays 5 credits {label} · 1 from run credits · 4 from pool");
         let at = rows[0]["owner"].as_u64().unwrap();
         assert_eq!(t.lines(seat)[at as usize - 1], line, "{seat}");
         assert_eq!(rows[0]["cause"], rows[1]["cause"]);
@@ -334,7 +334,7 @@ fn interrupted_steal_keeps_the_aggregate_payment_private_after_restore() {
         assert_eq!(caption["cause"], json!({"kind":"hidden"}));
         assert_eq!(
             caption["raw"],
-            "runner pays 5 credits on access · 1 from run credits · 4 from pool"
+            "Runner pays 5 credits on access · 1 from run credits · 4 from pool"
         );
     }
 }
@@ -372,11 +372,11 @@ fn two_runs_only_refund_the_first_makler_break() {
         for seat in ["runner", "corp", "public"] {
             let v = t.frames[broken].view(seat);
             let mut expected = vec![
-                "runner pays 2 credits for +2 strength · Makler",
+                "Runner pays 2 credits for +2 strength · Makler",
                 "Makler breaks 1 subroutine · 2 credits",
             ];
             if first {
-                expected.push("runner gains 1 credit · Makler");
+                expected.push("Runner gains 1 credit · Makler");
             }
             let log = t.lines(seat);
             let encounter = log

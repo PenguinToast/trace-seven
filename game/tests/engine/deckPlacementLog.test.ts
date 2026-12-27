@@ -39,7 +39,7 @@ test('The Class Act announces the placement before the draw without revealing th
   for (const viewer of viewers) {
     assert.deepEqual(g.project(viewer).log.slice(-2), [
       'Runner puts a card on the bottom of the stack · The Class Act',
-      'runner draws 1 card',
+      'Runner draws 1 card',
     ])
   }
 })

@@ -388,5 +388,5 @@ pub(super) fn result(result: trace7_live::manual::GameResult, reason: &str) -> O
         Some(winner) => language::msg(&format!("{} wins", seat(winner))),
         None => language::msg("Game drawn"),
     };
-    Some(super::lower(row("result", side, pair(headline, reason))))
+    Some(row("result", side, pair(headline, reason)))
 }

@@ -164,7 +164,7 @@ fn start_answer_remains_a_pass_until_the_public_move_and_draw() {
         let replay = playback::compact(view.clone()).unwrap();
         assert_eq!(
             view["log"],
-            json!(["The Holo Man moves to R&D", "corp draws 1 card"])
+            json!(["The Holo Man moves to R&D", "Corp draws 1 card"])
         );
         assert_eq!(replay["boardReceipts"][0]["kind"], "move");
         assert_eq!(replay["boardReceipts"][0]["uid"], opened[0]["focus"]["uid"]);

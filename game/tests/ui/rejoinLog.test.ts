@@ -58,7 +58,7 @@ test('Rejoining after a later move restores campaign balances and only the visib
     const { lines, history } = rejoin(before[seat]!, [payout[seat]!, after], near)
     assert.deepEqual(lines.map(l => l.raw), newLogMessages(before[seat], after).map(l => l.raw))
     const entries = logReceipts(lines, after.logCount, history.map(b => ({ ...b, rows: logRows(b) })))
-    const at = lines.findIndex(l => l.raw === 'corp gains 3 credits · Nico Campaign') + 1
+    const at = lines.findIndex(l => l.raw === 'Corp gains 3 credits · Nico Campaign') + 1
     assert.deepEqual(entries.get(at)?.[0].rows[0].deltas.map(d => d.amount), [-3, 3])
     const faces = [...entries.values()].flat().flatMap(r => r.rows.flatMap(row => row.faces ?? []))
     if (seat === 'corp' || seat === 'omni' && near === 'corp') assert.ok(faces.some(f => f.uid === payout.corp.corp.hand.at(-1)!.uid))
@@ -100,13 +100,13 @@ test('A break at the page boundary stays grouped with a separate refund after re
   const corp = g.project('corp')
   assert.deepEqual(projectStep(preRun, corp, 7, 'live', false).incoming, [])
   assert.deepEqual(projectStep(before.corp, corp, 7, 'live').incoming?.map(l => l.raw), [
-    'Bukhgalter fully breaks Karunā · 4₡', 'runner gains 2 credits · Bukhgalter',
+    'Bukhgalter fully breaks Karunā · 4₡', 'Runner gains 2 credits · Bukhgalter',
   ])
   assert.equal(projectStep(before.runner, g.project('runner'), 7, 'live').incoming, undefined)
   for (const seat of ['corp', 'runner', 'spectator'] as const) {
     const { lines, history } = rejoin(before[seat]!, [g.project(seat)])
     assert.equal(history[0].breaks?.[0].caption.raw, 'Bukhgalter fully breaks Karunā · 4₡')
-    assert.equal(lines.at(-1)?.raw, 'runner gains 2 credits · Bukhgalter')
+    assert.equal(lines.at(-1)?.raw, 'Runner gains 2 credits · Bukhgalter')
     assert.equal(history[0].breaks?.[0].original.length, lines.length - 1)
   }
 })

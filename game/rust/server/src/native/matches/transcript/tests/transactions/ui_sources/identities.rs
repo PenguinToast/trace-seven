@@ -89,7 +89,7 @@ fn vic_attributes_a_draw_and_only_actual_tag_removal_separately_from_payment() {
                 .count();
             assert_eq!(removals, tags, "{changes:?}");
             assert!(t.lines(viewer).contains(&format!(
-                "runner draws 1 card · {}",
+                "Runner draws 1 card · {}",
                 trace7_rules::id(identity).unwrap().card().title
             )));
         }

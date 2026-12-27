@@ -89,6 +89,56 @@ fn fields(value: &mut Value, allowed: &[&str]) -> Result<(), Error> {
     Ok(())
 }
 
+/// The same row travels through live play, authenticated projections and
+/// portable tapes. Only the display adapter needs English text. Old compact
+/// rows may name an English spelling, which has no effect on the message.
+pub fn transcript_row(value: &mut Value) -> Result<(), Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Format {
+        required: Vec<String>,
+        optional: Vec<String>,
+        kinds: serde_json::Map<String, Value>,
+        sides: Vec<String>,
+        tag_changes: Vec<String>,
+        legacy_variants: Vec<String>,
+    }
+    static FORMAT: std::sync::LazyLock<Format> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../../data/transcript.json"))
+            .expect("transcript format")
+    });
+    let row = value.as_object_mut().ok_or(Error::Invalid)?;
+    if let Some(variant) = row.remove("variant")
+        && !FORMAT.legacy_variants.iter().any(|name| variant == *name)
+    {
+        return Err(Error::Invalid);
+    }
+    let ordinal = |value: &Value, min| {
+        value
+            .as_u64()
+            .is_some_and(|n| (min..=9_007_199_254_740_991).contains(&n))
+    };
+    if !FORMAT.required.iter().all(|key| row.contains_key(key))
+        || !FORMAT
+            .kinds
+            .contains_key(row["kind"].as_str().ok_or(Error::Invalid)?)
+        || row
+            .get("side")
+            .is_some_and(|s| !FORMAT.sides.iter().any(|name| s == name))
+        || row
+            .get("tagChange")
+            .is_some_and(|s| !FORMAT.tag_changes.iter().any(|name| s == name))
+        || row.get("playAt").is_some_and(|n| !ordinal(n, 1))
+        || row
+            .get("turn")
+            .is_some_and(|n| !ordinal(n, 0) || !row.contains_key("side"))
+    {
+        return Err(Error::Invalid);
+    }
+    row.retain(|key, _| FORMAT.required.contains(key) || FORMAT.optional.contains(key));
+    message(row.get_mut("message").ok_or(Error::Invalid)?)
+}
+
 // As in recordedMessage, keep only the display slots in a compact log.
 // Source references and future fields stored on the message are private.
 pub(crate) fn message(value: &mut Value) -> Result<(), Error> {
@@ -102,8 +152,17 @@ fn read_message(value: &mut Value, depth: usize, remaining: &mut usize) -> Resul
     *remaining -= 1;
     fields(value, &["key", "args"])?;
     let key = value["key"].as_str().ok_or(Error::Invalid)?;
+    let mut slots = key.split('{').skip(1).filter_map(|part| {
+        let (slot, _) = part.split_once('}')?;
+        (!slot.is_empty() && slot.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+            .then_some(slot)
+    });
     if value.get("args").is_none() {
-        return Ok(());
+        return if key.starts_with('@') || slots.next().is_some() {
+            Err(Error::Invalid)
+        } else {
+            Ok(())
+        };
     }
     match key {
         "@card" | "@legacy" => {
@@ -113,9 +172,14 @@ fn read_message(value: &mut Value, depth: usize, remaining: &mut usize) -> Resul
                 return Err(Error::Invalid);
             }
             if !card {
-                return fields(args, &["0"]);
+                return (args.as_object().is_some_and(|a| a.len() == 1))
+                    .then_some(())
+                    .ok_or(Error::Invalid);
             }
-            if args.get("id").is_some_and(|id| !id.is_string())
+            if args.as_object().is_some_and(|a| {
+                a.keys()
+                    .any(|k| k != "0" && !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
+            }) || args.get("id").is_some_and(|id| !id.is_string())
                 || args
                     .get("face")
                     .is_some_and(|n| !n.is_u64() || !args["id"].is_string())
@@ -124,18 +188,37 @@ fn read_message(value: &mut Value, depth: usize, remaining: &mut usize) -> Resul
             }
             fields(args, &["0", "id", "face"])
         }
-        _ => {
-            let key = key.to_owned();
+        "@join" => {
             let args = value["args"].as_object_mut().ok_or(Error::Invalid)?;
-            for (slot, arg) in args {
-                let valid = if key == "@join" {
-                    slot == "separator" || slot.bytes().all(|b| b.is_ascii_digit())
-                } else {
-                    key.contains(&format!("{{{slot}}}"))
-                };
-                if !valid {
-                    return Err(Error::Invalid);
-                }
+            if args
+                .get("separator")
+                .and_then(Value::as_str)
+                .is_none_or(|s| s.encode_utf16().count() > 16)
+            {
+                return Err(Error::Invalid);
+            }
+            for i in 0..args.len() - 1 {
+                read_message(
+                    args.get_mut(&i.to_string()).ok_or(Error::Invalid)?,
+                    depth + 1,
+                    remaining,
+                )?;
+            }
+            Ok(())
+        }
+        _ => {
+            let args = value["args"].as_object().ok_or(Error::Invalid)?;
+            if key.starts_with('@')
+                || slots.clone().count() != args.len()
+                || !args.keys().all(|k| slots.clone().any(|slot| slot == k))
+            {
+                return Err(Error::Invalid);
+            }
+            for arg in value["args"]
+                .as_object_mut()
+                .ok_or(Error::Invalid)?
+                .values_mut()
+            {
                 if !arg.is_string() && !arg.is_number() {
                     read_message(arg, depth + 1, remaining)?;
                 }
@@ -329,22 +412,8 @@ pub(crate) fn sanitize(mut board: Value, audience: Audience, state: &Node) -> Re
     events::project(&mut board, audience)?;
     if let Some(lines) = board.get_mut("logMessages") {
         for line in lines.as_array_mut().ok_or(Error::Invalid)? {
-            fields(
-                line,
-                &[
-                    "kind",
-                    "side",
-                    "turn",
-                    "tagChange",
-                    "message",
-                    "playAt",
-                    "cause",
-                    "action",
-                    "variant",
-                ],
-            )?;
+            transcript_row(line)?;
             events::attribution(line)?;
-            message(line.get_mut("message").ok_or(Error::Invalid)?)?;
         }
     }
     if audience == Audience::Limited(Viewer::Runner) {

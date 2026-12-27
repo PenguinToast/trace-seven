@@ -124,7 +124,7 @@ test('Manegarm allows a single payment from bad publicity, Overclock, Penumbral 
   for (const seat of ['runner', 'corp'] as const) {
     const receipts = g.project(seat).log.filter(line => /pays 5 credits|^Spent /.test(line))
     assert.deepEqual(receipts, [
-      'runner pays 5 credits · Manegarm Skunkworks · 1 from run credits · 2 from Overclock · 1 from Penumbral Toolkit · 1 from pool',
+      'Runner pays 5 credits · Manegarm Skunkworks · 1 from run credits · 2 from Overclock · 1 from Penumbral Toolkit · 1 from pool',
     ])
   }
   assert.deepEqual(remaining, [1, 3])

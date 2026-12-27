@@ -112,7 +112,7 @@ export type Site = { id: string; label: string; ice: Piece[]; root: Piece[] }
 export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
 export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
-export type RevealOptions = { by?: Piece; capitalized?: boolean; hideOrigin?: boolean }
+export type RevealOptions = { by?: Piece; hideOrigin?: boolean }
 export type LookOptions = {
   side?: Side; text?: L.StructuredLog; revealed?: true
   // Only when both the look and its size follow from a public action.

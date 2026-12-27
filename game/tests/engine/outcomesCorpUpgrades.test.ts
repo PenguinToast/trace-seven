@@ -93,7 +93,7 @@ test('expending Angelique reveals the HQ copy to Hyoubu before trashing it for m
   exercise(option.exec!())
   assert.equal(g.corp.credits, before)
   assert.equal(g.corp.clicks, 0)
-  assert.ok(g.project('runner').log.includes('corp reveals ' + card.card.title))
+  assert.ok(g.project('runner').log.includes('Corp reveals ' + card.card.title))
   assert.equal(card.zone, 'discard')
   assert.equal(card.faceup, true)
   assert.equal(g.runner.hand.length, 4)

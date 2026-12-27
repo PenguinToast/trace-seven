@@ -26,10 +26,10 @@ fn damage_buyout_only_reports_the_compound_price_on_acceptance() {
             let logs = t.lines(seat);
             let payments = logs
                 .iter()
-                .filter(|s| s.starts_with("runner spends") || s.starts_with("runner pays"))
+                .filter(|s| s.starts_with("Runner spends") || s.starts_with("Runner pays"))
                 .collect::<Vec<_>>();
             let line =
-                format!("runner spends 1 click and 2 credits to avoid 1 core damage · {title}");
+                format!("Runner spends 1 click and 2 credits to avoid 1 core damage · {title}");
             assert_eq!(
                 payments,
                 accept.then_some(&line).into_iter().collect::<Vec<_>>(),

@@ -228,8 +228,8 @@ fn the_operation_cost_and_payout_share_the_play_then_a_basic_credit_starts_a_new
         assert_eq!(paid["amount"], -5);
         assert_eq!(paid["reason"], "paid");
         assert_eq!(paid["owner"], play["at"]);
-        assert_eq!(caption(v, paid), "corp plays Hedge Fund");
-        assert_eq!(caption(v, gain), "corp gains 9 credits · Hedge Fund");
+        assert_eq!(caption(v, paid), "Corp plays Hedge Fund");
+        assert_eq!(caption(v, gain), "Corp gains 9 credits · Hedge Fund");
         assert_eq!(gain["amount"], 9);
         assert_ne!(paid["owner"], gain["owner"]);
         assert_eq!(
@@ -237,7 +237,7 @@ fn the_operation_cost_and_payout_share_the_play_then_a_basic_credit_starts_a_new
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter(|l| **l == "corp gains 9 credits · Hedge Fund")
+                .filter(|l| **l == "Corp gains 9 credits · Hedge Fund")
                 .count(),
             1
         );
@@ -255,7 +255,7 @@ fn the_operation_cost_and_payout_share_the_play_then_a_basic_credit_starts_a_new
         assert_eq!(credit["source"], "Gain credit");
         assert_eq!(credit["sourceMessage"], json!({"key":"Gain credit"}));
         assert_eq!(credit["owner"], view["logCount"]);
-        assert_eq!(caption(&view, credit), "corp gains 1 credit");
+        assert_eq!(caption(&view, credit), "Corp gains 1 credit");
     }
 }
 
@@ -286,7 +286,7 @@ fn the_final_withdrawal_retains_the_bank_and_the_pool_after_the_bank_leaves_play
         assert_eq!(stored["amount"], -3);
         assert_eq!(
             caption(v, stored),
-            "runner gains 3 credits · Telework Contract"
+            "Runner gains 3 credits · Telework Contract"
         );
         assert_eq!(stored["bankUid"], handle);
         assert_eq!(stored["bank"], "Telework Contract");

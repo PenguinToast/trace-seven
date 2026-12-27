@@ -1,0 +1,36 @@
+{
+  "valid": [
+    {
+      "row": {"kind":"economy","message":{"key":"Runner loses {credits}","args":{"credits":{"key":"1 credit"}}},"variant":"original"},
+      "english": "Runner loses 1 credit"
+    },
+    {
+      "row": {"kind":"tags","tagChange":"loss","side":"runner","message":{"key":"Runner loses {0} tags","args":{"0":2}},"variant":"original"},
+      "english": "Runner loses 2 tags"
+    },
+    {
+      "row": {"kind":"other","turn":8,"side":"corp","message":{"key":"Turn {0} · Corp","args":{"0":8}},"variant":"lower"},
+      "english": "Turn 8 · Corp"
+    },
+    {
+      "row": {"kind":"other","message":{"key":"@legacy","args":{"0":"Unrecognized {0} title"}},"cause":{"kind":"hidden"}},
+      "english": "Unrecognized {0} title"
+    }
+  ],
+  "invalid": [
+    {"kind":"other","message":{"key":"Keep hand"},"variant":"unknown"},
+    {"kind":"other","message":{"key":"Keep hand"},"raw":"Other caption"},
+    {"kind":"other","side":"runner","turn":9,"message":{"key":"Turn 8 · Runner"}},
+    {"kind":"other","side":"runner","turn":-1,"message":{"key":"Turn -1 · Runner"}},
+    {"kind":"other","message":{"key":"Keep hand"},"side":"observer"},
+    {"kind":"tags","message":{"key":"Keep hand"},"tagChange":"other"},
+    {"kind":"other","message":{"key":"Keep hand"},"playAt":0},
+    {"kind":"other","message":{"key":"Keep hand"},"playAt":9007199254740992},
+    {"kind":"other","message":{"key":"{n} credits"}},
+    {"kind":"other","message":{"key":"@card"}},
+    {"kind":"other","message":{"key":"@join","args":{"separator":" · ","1":{"key":"Runner"}}}},
+    {"kind":"other","message":{"key":"Keep hand"},"cause":{"kind":"hidden","id":"jailbreak"}},
+    {"kind":"other","message":{"key":"Keep hand"},"cause":{"kind":"card","id":"jailbreak","playEvent":1}},
+    {"kind":"unrecognized","message":{"key":"Keep hand"}}
+  ]
+}

@@ -1,3 +1,4 @@
+import transcript from '../data/transcript.json' with { type: 'json' }
 import { catalogKey, cardName, english, joinMessages, msg, named, validMessageData, recordedMessage, creditMessage, type NamedCard, type Message } from './messages.ts'
 import { cards } from '../catalog.ts'
 import type { CardAction, DamageType, EffectCause, Side } from '../types.ts'
@@ -11,9 +12,8 @@ export type LogPart = {
   id?: string
   face?: number
 }
-const kinds = ['damage', 'score', 'tags', 'run', 'ice', 'economy', 'result', 'other'] as const
 export type LogEvent = {
-  kind: typeof kinds[number]
+  kind: keyof typeof transcript.kinds
   tagChange?: 'gain' | 'loss'
   side?: Side
   parts: LogPart[]
@@ -56,15 +56,10 @@ export function source(title: NamedCard, ...clauses: Clause[]) {
   return line(c ? c.side : undefined, c && c.type === 'ice' ? 'ice' : 'other', cardName(title), ...clauses)
 }
 
-// The original wire transcript uses lowercase seat names in some entries.
-// Preserve that spelling for old clients, recordings and rule assertions.
-export function lower(entry: StructuredLog): StructuredLog {
-  return { ...entry, raw: lowercase(entry.raw) }
-}
 export function turn(n: number, side: Side): StructuredLog {
-  return { ...line(side, 'other', msg('Turn {0}', n), msg(side === 'corp' ? 'Corp' : 'Runner')), turn: n, raw: 'Turn ' + n + ' · ' + side }
+  return { ...line(side, 'other', msg('Turn {0}', n), msg(side === 'corp' ? 'Corp' : 'Runner')), turn: n }
 }
-export const concede = (side: Side) => lower(line(side, 'result', msg(side === 'corp' ? 'Corp concedes' : 'Runner concedes')))
+export const concede = (side: Side) => line(side, 'result', msg(side === 'corp' ? 'Corp concedes' : 'Runner concedes'))
 // Receipts also use amounts as complete clauses, outside a sentence slot.
 export function amount(kind: 'credits' | 'points' | 'clicks' | 'counter', value: Message) {
   switch (kind) {
@@ -117,47 +112,40 @@ export function changeClicks(side: Side, n: number, next = false) {
 export function validLog(value: unknown, raw: string): value is StructuredLog {
   if (!value || typeof value !== 'object') return false
   const entry = value as StructuredLog
-  return entry.raw === raw && validFields(entry) && validMessageData(entry.message) && spelling(entry.message, raw) !== false
+  return entry.raw === raw && validFields(entry) && validMessageData(entry.message) && matchesExpandedText(entry.message, raw)
 }
 
-const logFields = new Set(['raw', 'kind', 'side', 'turn', 'tagChange', 'message', 'playAt', 'cause', 'action'])
+const logFields = new Set(['raw', ...transcript.required, ...transcript.optional])
 function validFields(entry: StructuredLog) {
-  if (typeof entry.raw !== 'string' || !kinds.includes(entry.kind) ||
+  if (typeof entry.raw !== 'string' || typeof entry.kind !== 'string' || !Object.hasOwn(transcript.kinds, entry.kind) ||
       (entry.cause !== undefined && !validEffectCause(entry.cause)) ||
       (entry.action !== undefined && (!validCardAction(entry.action) ||
         (entry.cause?.kind === 'hidden' && entry.action.kind !== 'play'))) ||
       (entry.playAt !== undefined && (!Number.isSafeInteger(entry.playAt) || entry.playAt < 1)) ||
-      (entry.side !== undefined && entry.side !== 'corp' && entry.side !== 'runner') ||
-      (entry.tagChange !== undefined && entry.tagChange !== 'gain' && entry.tagChange !== 'loss')) return false
-  if (entry.turn !== undefined && (!Number.isSafeInteger(entry.turn) || !entry.side ||
+      (entry.side !== undefined && !transcript.sides.includes(entry.side)) ||
+      (entry.tagChange !== undefined && !transcript.tagChanges.includes(entry.tagChange))) return false
+  if (entry.turn !== undefined && (!Number.isSafeInteger(entry.turn) || entry.turn < 0 || !entry.side ||
       entry.raw.toLowerCase() !== turn(entry.turn, entry.side).raw.toLowerCase())) return false
-  return Object.keys(entry).every(k => logFields.has(k))
+  return transcript.required.every(k => Object.hasOwn(entry, k)) && Object.keys(entry).every(k => logFields.has(k))
 }
 
-// A handful of transcript spellings predate the templates. Preserve which
-// convention was used, so the original log can be regenerated losslessly.
-function original(rendered: string) {
-  return rendered.replace(/^Runner loses (\d+ tags?)$/, 'Runner removes $1')
+// Only expanded legacy imports have two claims about what the player
+// saw. Verify those companions here. Compact rows never encode a spelling.
+const lowercase = (text: string) => text.slice(0, 1).toLowerCase() + text.slice(1)
+function matchesExpandedText(message: Message, raw: string) {
+  const rendered = english(message)
+  if (rendered === raw || lowercase(rendered) === raw) return true
+  return raw === rendered.replace(/^Runner loses (\d+ tags?)$/, 'Runner removes $1')
     .replace(/^Spent (\d+) credits? from /, 'Spent $1 from ')
     .replace(/^Corp places (\d+) advancement counters? on /, 'Corp places $1 advancement on ')
     .replace(/^Turn (\d+) · (Corp|Runner)$/, line => line.slice(0, 1) + line.slice(1).toLowerCase())
 }
-const lowercase = (text: string) => text.slice(0, 1).toLowerCase() + text.slice(1)
-type Spelling = 'lower' | 'original'
-function spelling(message: Message, raw: string): Spelling | undefined | false {
-  const rendered = english(message)
-  if (rendered === raw) return undefined
-  if (lowercase(rendered) === raw) return 'lower'
-  return original(rendered) === raw ? 'original' : false
-}
 
-type RecordedLog = Omit<StructuredLog, 'raw'> & { variant?: Spelling }
+type RecordedLog = Omit<StructuredLog, 'raw'>
 export function compactLog(line: StructuredLog): RecordedLog {
   if (!validFields(line) || !validMessageData(line.message)) throw Error('Invalid recorded log')
   const { raw, ...entry } = line
-  const variant = spelling(entry.message, raw)
-  if (variant === false) throw Error('Inconsistent recorded log')
-  return variant ? { ...entry, variant } : entry
+  return entry
 }
 
 // Keep the compact/expanded discriminants for validation. Unknown additions
@@ -175,11 +163,10 @@ export function readLogEntry<T extends StructuredLog | RecordedLog>(entry: T): T
 
 export function restoreLog(value: unknown): StructuredLog {
   if (!value || typeof value !== 'object' || 'raw' in value) throw Error('Invalid recorded log')
-  const { variant, ...entry } = readLogEntry(value as RecordedLog)
-  const rendered = english(entry.message)
-  const raw = variant === 'lower' ? lowercase(rendered) : variant === 'original' ? original(rendered) : rendered
-  const result = { ...entry, raw }
-  if (variant !== undefined && raw === rendered) throw Error('Invalid transcript spelling')
+  const { variant, ...entry } = readLogEntry(value as RecordedLog & { variant?: unknown })
+  if (variant !== undefined && (typeof variant !== 'string' || !transcript.legacyVariants.includes(variant)))
+    throw Error('Invalid transcript spelling')
+  const result = { ...entry, raw: english(entry.message) }
   if (!validFields(result)) throw Error('Invalid recorded log')
   return result
 }

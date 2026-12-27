@@ -103,7 +103,7 @@ fn the_class_act_keeps_the_bottomed_card_anonymous_and_announces_it_before_the_d
             "Runner puts {card} on the bottom of the stack"
         );
         assert_eq!(action["args"]["card"], json!({"key":"a card"}));
-        assert_eq!(draw["raw"], "runner draws 1 card");
+        assert_eq!(draw["raw"], "Runner draws 1 card");
         assert!(!placement.to_string().to_lowercase().contains("cleaver"));
     }
 }

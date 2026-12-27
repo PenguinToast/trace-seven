@@ -191,17 +191,17 @@ fn opening_to_rd_access_masks_discard_and_card_across_priority_passes() {
     }
     assert_eq!(discarded, [true; 2]);
     let common = [
-        "corp draws 5 cards",
-        "runner draws 5 cards",
-        "corp keeps their hand",
-        "runner keeps their hand",
-        "Turn 1 · corp",
-        "corp draws 1 card",
-        "corp gains 1 credit",
-        "corp gains 1 credit",
-        "corp gains 1 credit",
-        "corp discards 1",
-        "Turn 1 · runner",
+        "Corp draws 5 cards",
+        "Runner draws 5 cards",
+        "Corp keeps their hand",
+        "Runner keeps their hand",
+        "Turn 1 · Corp",
+        "Corp draws 1 card",
+        "Corp gains 1 credit",
+        "Corp gains 1 credit",
+        "Corp gains 1 credit",
+        "Corp discards 1",
+        "Turn 1 · Runner",
         "Runner runs R&D",
         "Successful run on R&D",
     ];
@@ -429,14 +429,14 @@ fn campaign_last_payment_binds_its_draw_and_trash_before_the_compulsory_draw() {
         }
         if captions
             .last()
-            .is_some_and(|text| text == "corp draws 1 card")
+            .is_some_and(|text| text == "Corp draws 1 card")
         {
             assert!(gain.is_some());
             assert!(captions.ends_with(&[
-                json!("corp gains 3 credits · Nico Campaign"),
+                json!("Corp gains 3 credits · Nico Campaign"),
                 json!("Trashed Nico Campaign"),
-                json!("corp draws 1 card · Nico Campaign"),
-                json!("corp draws 1 card")
+                json!("Corp draws 1 card · Nico Campaign"),
+                json!("Corp draws 1 card")
             ]));
             return;
         }

@@ -282,7 +282,7 @@ function* executeBasic(g: Match, side: Side, option: Option, target?: Piece): Fl
     g.transcript.basicCost = { side, amount: spend, kind: effect }
   switch (effect) {
     case 'gain': {
-      const entry = g.effect('gain', L.lower(L.line(side, 'economy', L.gain(side, amount))))
+      const entry = g.effect('gain', L.line(side, 'economy', L.gain(side, amount)))
       g.transcript.detail(entry, { kind: 'clickCost', side, amount: -spend })
       g.gain(side, amount, undefined, { at: entry, activation: 'credit' })
       return yield* g.emit('basicCredit', g[side].identity)

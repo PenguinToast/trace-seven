@@ -7,15 +7,18 @@ fn roundtrip(raw: &str, message: Value, kind: &str, side: Option<&str>) -> Value
     if let Some(side) = side {
         line["side"] = side.into();
     }
-    let mut saved = playback::log_rows(&json!({"log":[raw],"logMessages":[line]}), false).unwrap();
+    let mut saved = playback::log_rows(&json!({"log":[raw],"logMessages":[line]})).unwrap();
     let restored = playback::messages::line(saved[0].take()).unwrap();
+    line["raw"] = playback::messages::english(&line["message"])
+        .unwrap()
+        .into();
     assert_eq!(restored, line);
     restored
 }
 
 // replayLogPhrases:8
 #[test]
-fn historical_puzzles_scouting_and_outcomes_keep_the_authorized_spelling() {
+fn historical_puzzles_scouting_and_outcomes_use_the_authorized_messages() {
     for (raw, parts) in [
         (
             "Puzzle · Open Pit",

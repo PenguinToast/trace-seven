@@ -10,7 +10,11 @@ Rust stores playable games in `native_matches` and `native_steps`. A [signed che
 
 Use the [native recovery procedure](deploy/README.md#native-database-recovery) for a managed restore. The browser still exchanges [version 3 replay files](#portable-file-format). That version identifies a playback format. TypeScript examples below describe the reference tests and earlier storage layouts.
 
-New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The log stores structured events. The browser renders them in the selected language. A spelling flag preserves historical English variants when needed.
+New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations.
+
+Live boards, archives and portable replays share the [transcript row format](data/transcript.json). Each entry carries a message and the event links visible to that viewer. The browser renders it in the selected language. Plain English output uses the same message. An expanded board’s `raw` and `log` fields are derived views. Never recover a card, payment or decision from those strings.
+
+Readers discard known spelling flags from earlier recordings. New writers omit them. The importer checks an old expanded caption against its message before converting it. Text with no recoverable message stays literal. Reading a recording leaves the authenticated original intact. [Shared examples](tests/engine/transcriptRows.json) exercise both readers.
 
 New boards link resource changes, board effects and fired ice instructions to events visible to that viewer. An action key identifies a single public invocation across seats. An opaque `eventId` distinguishes each individual outcome within it. Two identical payments can belong to different breaks during the same activation. Recovery preserves both links.
 

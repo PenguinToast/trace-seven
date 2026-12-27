@@ -104,7 +104,7 @@ test('NRDB 1043, 1042 · reveal an unrezzable agenda or ice installed through Em
     )
   resolve(registry[p.id].score!(g, p), select)
   assert.equal(q.zone, 'installed')
-  assert(g.project('runner').log.includes('corp reveals Greenmail'))
+  assert(g.project('runner').log.includes('Corp reveals Greenmail'))
   const ice = make(g, 'biawak')
   g.corp.clicks = 3
   resolve(registry[p.id].handAbilities!(g, p, 'corp', 'action')[0].exec!(), (d) =>

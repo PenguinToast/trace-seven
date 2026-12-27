@@ -36,7 +36,7 @@ fn whitespace_loses_only_available_pool_credits_and_the_run_owns_the_expiry() {
             "credits",
             -1,
             "Whitespace",
-            "runner loses 1 credit · Whitespace",
+            "Runner loses 1 credit · Whitespace",
         ),
         (
             &rows[2],

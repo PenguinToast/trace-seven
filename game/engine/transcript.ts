@@ -321,9 +321,9 @@ export class Transcript {
 
   draw(side: Side, uids: string[], source?: Piece, owner?: EventRef) {
     const count = uids.length
-    const text = L.lower(L.line(side, 'other', L.text(side === 'corp'
+    const text = L.line(side, 'other', L.text(side === 'corp'
       ? count === 1 ? 'Corp draws {n} card' : 'Corp draws {n} cards'
-      : count === 1 ? 'Runner draws {n} card' : 'Runner draws {n} cards', { n: count }), sourceName(source)))
+      : count === 1 ? 'Runner draws {n} card' : 'Runner draws {n} cards', { n: count }), sourceName(source))
     const event: DrawEvent = { kind: 'draw', side, count, ...(source && { source: source.id }) }
     const visible = { ...event, uids: Object.freeze(uids) }
     for (const history of this.histories)
@@ -339,7 +339,7 @@ export class Transcript {
     return card.zone === 'other' ? (this.searched?.has(card) ? 'deck' : 'aside') : card.zone
   }
 
-  reveal(side: Side, pieces: Piece[], source?: Piece, { by, capitalized, hideOrigin }: RevealOptions = {}) {
+  reveal(side: Side, pieces: Piece[], source?: Piece, { by, hideOrigin }: RevealOptions = {}) {
     const ids = Object.freeze(pieces.map(p => p.id))
     const event: RevealEvent = { kind: 'reveal', side, ids }
     if (source) event.source = source.id
@@ -350,7 +350,7 @@ export class Transcript {
     const shown = by ? L.line(side, 'other', L.text('{card} reveals {card2}', { card: L.card(by), card2: list }))
       : L.line(side, 'other', L.text(side === 'corp' ? 'Corp reveals {card}' : 'Runner reveals {card}', { card: list }),
         source && !pieces.includes(source) && L.card(source))
-    const entry = this.append(by || capitalized ? shown : L.lower(shown), undefined, event)
+    const entry = this.append(shown, undefined, event)
     // Only the server may match a revealed copy to its next move. A
     // title match could leak a private selection among several copies.
     this.singleReveal = pieces.length === 1 ? { card: pieces[0], event: this.seats.omni.events.at(-1)!, at: entry } : undefined

@@ -1,0 +1,17 @@
+{
+  "required": ["kind", "message"],
+  "optional": ["side", "turn", "tagChange", "playAt", "cause", "action"],
+  "sides": ["corp", "runner"],
+  "tagChanges": ["gain", "loss"],
+  "kinds": {
+    "damage": "Damage and prevention",
+    "score": "Agenda and point changes",
+    "tags": "Tag changes",
+    "run": "Runs and accesses",
+    "ice": "Ice and encounters",
+    "economy": "Credits and clicks",
+    "result": "Game outcome",
+    "other": "Turn headings and other events"
+  },
+  "legacyVariants": ["lower", "original"]
+}

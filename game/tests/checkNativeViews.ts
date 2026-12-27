@@ -76,7 +76,7 @@ function checkDecision(view: View) {
 }
 
 function check(group: string, role: string, view: View) {
-  assert(!Object.hasOwn(view, 'log') && view.logMessages && view.logMessages.every(line => line.raw === undefined),
+  assert(!Object.hasOwn(view, 'log') && view.logMessages && view.logMessages.every(line => line.raw === undefined && !('variant' in line)),
     'Expected compact log from Rust')
   visitCaptions(view, (row, text) => {
     assert(!Object.hasOwn(row, text), `Unexpected pre-rendered caption (${String(text)})`)

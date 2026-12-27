@@ -165,7 +165,7 @@ test('Afterimage owns the bypass payment across The Twinning’s intervening gai
     const at = (n: number) => view.log[view.log.length + n - view.logCount! - 1]
     assert.equal(payment.amount, -2)
     assert.equal(typeof payment.owner, 'number')
-    assert.equal(at(payment.fundingAt!), 'Spent 2 from Penumbral Toolkit')
+    assert.equal(at(payment.fundingAt!), 'Spent 2 credits from Penumbral Toolkit')
     assert.match(at(payment.fundingAt! + 1), /^The Twinning/)
     assert.equal(at(Number(payment.owner)), 'Bypassed Lethe · Afterimage · 2 stealth credits')
     assert.ok(payment.cause?.kind === 'event')

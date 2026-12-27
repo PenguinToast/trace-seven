@@ -52,7 +52,7 @@ test('Vic identifies the actual draw and tag removal without relabeling the cost
     for (const side of ['corp', 'runner'] as const) {
       const [cue] = cues(before[side], after[side])
       assert.equal(cue.id, vic)
-      assert.ok(after[side].log.includes('runner draws 1 card · ' + id.card.title))
+      assert.ok(after[side].log.includes('Runner draws 1 card · ' + id.card.title))
       assert.deepEqual(cue.landings.map(v => v.label), tags ? ['−1 tag', 'Draw 1'] : ['Draw 1'])
       assert.equal(after[side].resources!.find(d => d.reason === 'paid')?.amount, -1)
       const a = before[side], b = after[side]

@@ -61,66 +61,14 @@ pub(in crate::native::matches) fn english(message: &Value) -> Result<String> {
     Ok(out)
 }
 
-// Four historical spellings predate the templates in engine/logMessages.ts.
-fn original(s: &str) -> String {
-    if let Some(tail) = s.strip_prefix("Runner loses ") {
-        return format!("Runner removes {tail}");
-    }
-    if s.starts_with("Spent ") {
-        return s
-            .replacen(" credits from ", " from ", 1)
-            .replacen(" credit from ", " from ", 1);
-    }
-    if s.starts_with("Corp places ") {
-        return s
-            .replacen(" advancement counters on ", " advancement on ", 1)
-            .replacen(" advancement counter on ", " advancement on ", 1);
-    }
-    if s.starts_with("Turn ") {
-        return format!("T{}", s[1..].to_lowercase());
-    }
-    s.to_owned()
-}
-
-fn lower(s: &str) -> Option<String> {
-    let mut chars = s.chars();
-    Some(format!(
-        "{}{}",
-        chars.next()?.to_lowercase(),
-        chars.as_str()
-    ))
-}
-
-/// Older transcripts used several spellings of the same template. Match
-/// the rendered variant exactly before dropping the original spelling.
-pub(super) fn spelling(message: &Value, raw: &str) -> Result<Option<&'static str>> {
-    let text = english(message)?;
-    if text == raw {
-        Ok(None)
-    } else if lower(&text).as_deref() == Some(raw) {
-        Ok(Some("lower"))
-    } else if original(&text) == raw {
-        Ok(Some("original"))
-    } else {
-        Err(INCOMPLETE.into())
-    }
-}
-
+/// Compact rows have a single caption. Expanded views and plain-text
+/// requests derive their English companion from that same message.
 pub(in crate::native::matches) fn line(mut entry: Value) -> Result<Value> {
     if entry.get("raw").is_some() || !disclosure::valid(&entry) {
         return Err(INCOMPLETE.into());
     }
-    let text = english(&entry["message"])?;
-    let variant = entry.as_object_mut().ok_or(INCOMPLETE)?.remove("variant");
-    let raw = match variant.as_ref().and_then(Value::as_str) {
-        None if variant.is_none() => text.clone(),
-        Some("lower") => lower(&text).ok_or(INCOMPLETE)?,
-        Some("original") => original(&text),
-        _ => return Err(INCOMPLETE.into()),
-    };
-    if variant.is_some() && raw == text {
-        return Err(INCOMPLETE.into());
-    }
+    trace7_archive::board_fields::transcript_row(&mut entry).map_err(|_| INCOMPLETE)?;
+    let raw = english(&entry["message"])?;
     if let Some(turn) = entry.get("turn") {
         let n = turn.as_u64().ok_or(INCOMPLETE)?;
         let side = super::seat(&entry["side"])?;
@@ -130,6 +78,27 @@ pub(in crate::native::matches) fn line(mut entry: Value) -> Result<Value> {
     }
     entry["raw"] = Value::String(raw);
     Ok(entry)
+}
+
+#[cfg(test)]
+#[test]
+fn native_and_browser_readers_agree_on_transcript_rows() {
+    let cases: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/engine/transcriptRows.json"
+    )))
+    .unwrap();
+    for case in cases["valid"].as_array().unwrap() {
+        let expanded = line(case["row"].clone()).unwrap();
+        assert_eq!(expanded["raw"], case["english"]);
+        let mut expected = case["row"].clone();
+        expected.as_object_mut().unwrap().remove("variant");
+        let view = json!({"logMessages":[expanded]});
+        assert_eq!(super::log_rows(&view).unwrap()[0], expected);
+    }
+    for row in cases["invalid"].as_array().unwrap() {
+        assert!(line(row.clone()).is_err(), "{row}");
+    }
 }
 
 // Only visit reversible caption pairs. A server's label, a card's title

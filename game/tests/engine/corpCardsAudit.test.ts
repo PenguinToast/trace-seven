@@ -18,7 +18,7 @@ test('A transaction played by Plutus owns its draw, while only the Corp sees the
   for (const p of drawn) assert.ok(g.corp.hand.includes(p))
   for (const side of ['runner', 'corp', 'spectator'] as const) {
     const view = g.project(side)
-    assert.ok(view.log.includes('corp plays Predictive Planogram · Plutus'))
+    assert.ok(view.log.includes('Corp plays Predictive Planogram · Plutus'))
     const event = view.events!.findLast(e => e.kind === 'draw')!
     assert.equal(event.source, op.id)
     assert.equal(event.count, 3)
@@ -46,7 +46,7 @@ test('An operation played by Sudden Commandment owns its install and advancement
       })
       assert.deepEqual(view.logMessages!.slice(-3).map(line => line.cause), [cause(grant), cause(op), cause(op)])
       assert.deepEqual(view.log.slice(-3), [
-        'corp plays Mitosis · Sudden Commandment',
+        'Corp plays Mitosis · Sudden Commandment',
         'Corp installs a card in Server 1 · Mitosis',
         'Corp places 2 advancement counters on a facedown card · Mitosis',
       ])

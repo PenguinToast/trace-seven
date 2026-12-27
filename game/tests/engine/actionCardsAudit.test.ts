@@ -181,7 +181,7 @@ test('CR 8.5.13d · Trust Operation reveals an agenda without rezzing it', () =>
   const op = play(g, 'trust_operation')
   assert.equal(agenda.zone, 'installed')
   assert.equal(agenda.rezzed, false)
-  assert.ok(g.project('runner').log.some((entry) => entry.includes('corp reveals Offworld Office')))
+  assert.ok(g.project('runner').log.some((entry) => entry.includes('Corp reveals Offworld Office')))
   assert.equal(g.corp.credits, before - op.card.cost! + 1)
 })
 

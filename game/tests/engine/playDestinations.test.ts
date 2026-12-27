@@ -34,9 +34,9 @@ test('Petty Cash goes to Archives from HQ and leaves the game when replayed from
       assert.equal(end.destination, zone === 'hand' ? 'discard' : 'removed')
       assert.deepEqual(end.cause, { kind: 'card', id: played.id, uid: played.uid, playEvent: eventNumber(v, play) })
       assert.equal(eventCaption(v, end), undefined)
-      const playLog = ['corp plays Petty Cash', 'corp gains 5 credits · Petty Cash']
+      const playLog = ['Corp plays Petty Cash', 'Corp gains 5 credits · Petty Cash']
       assert.deepEqual(newLogLines(before[seat], v), zone === 'hand' ? playLog : [
-        'corp spends 1 click · Petty Cash', ...playLog, 'corp gains 1 click · Petty Cash',
+        'Corp spends 1 click · Petty Cash', ...playLog, 'Corp gains 1 click · Petty Cash',
       ])
       if (zone === 'discard') assert.equal(v.corp.other.at(-1)?.otherZone, 'removed')
       else assert.equal(v.corp.discard.at(-1)?.uid, played.uid)

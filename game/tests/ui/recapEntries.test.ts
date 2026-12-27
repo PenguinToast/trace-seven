@@ -21,13 +21,13 @@ test('A linked payout keeps two prior actions and nets only a verified pool paym
   step(g, 'play', hedge)
   const { incoming, batch } = projectStep(before, g.project('runner'), 3, 'live')
   const result = appendRecap(history, incoming!, batch)
-  assert.deepEqual(result.map(r => r.entry.raw), ['corp gains 1 credit', 'corp draws 1 card', 'corp plays Hedge Fund'])
+  assert.deepEqual(result.map(r => r.entry.raw), ['Corp gains 1 credit', 'Corp draws 1 card', 'Corp plays Hedge Fund'])
   const [credit, draw, play] = result
   assert.equal(credit.gained, 1)
   assert.equal(draw.drawn, 1)
   assert.equal(english(play.played!), 'Hedge Fund')
   assert.deepEqual([play.entry.clickCost, play.paid, play.gained, play.net], [1, 5, 9, 4])
-  assert.equal(play.payout?.raw, 'corp gains 9 credits · Hedge Fund')
+  assert.equal(play.payout?.raw, 'Corp gains 9 credits · Hedge Fund')
   assert.equal(history.length, 2)
 
   const [first, gain] = incoming!
@@ -112,7 +112,7 @@ test('A split full break keeps its whole cost separate from the later refund', (
   const { incoming, batch } = projectStep(before.corp, after, 2, 'live')
   const result = appendRecap(first, incoming!, batch)
   assert.deepEqual(result.map(r => r.entry.raw), [
-    'Encounter Karunā', 'Bukhgalter fully breaks Karunā · 4₡', 'runner gains 2 credits · Bukhgalter',
+    'Encounter Karunā', 'Bukhgalter fully breaks Karunā · 4₡', 'Runner gains 2 credits · Bukhgalter',
   ])
   assert.deepEqual([result[1].fullBreak, result[1].paid, result[2].gained, result[2].refund], [true, 4, 2, true])
   assert.equal(english(result[0].encounter!), 'Karunā')

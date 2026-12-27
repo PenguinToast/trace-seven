@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import rows from './transcriptRows.json' with { type: 'json' }
 import { compactAction, compactView, restoreAction, restoreView } from '../../engine/recordedMessages.ts'
 import { promoteView } from '../../engine/promoteReplay.ts'
 import { cardAlias, english, msg } from '../../engine/messages.ts'
@@ -96,7 +97,17 @@ test('stored positions drop captions without changing live views or exposing ano
     assert.deepEqual(restoreView(stored[side]), JSON.parse(before)[side])
 })
 
-test('compact logs reproduce historical spelling and reject invalid or competing text', () => {
+test('native and browser readers agree on canonical captions and rejected rows', () => {
+  for (const { row, english } of rows.valid) {
+    const { variant, ...canonical } = row
+    const restored = restoreLog(row)
+    assert.deepEqual(restored, { ...canonical, raw: english })
+    assert.deepEqual(compactLog(restored), canonical)
+  }
+  for (const row of rows.invalid) assert.throws(() => restoreLog(row))
+})
+
+test('compact logs use one message, including after reading old spelling flags', () => {
   const known = [
     turn(8, 'runner'), concede('corp'),
     { ...event(msg('Runner loses {0} tags', 2)), raw: 'Runner removes 2 tags' },
@@ -106,7 +117,14 @@ test('compact logs reproduce historical spelling and reject invalid or competing
   for (const line of known) {
     const saved = compactLog(line)
     assert.ok(!('raw' in saved))
-    assert.deepEqual(restoreLog(saved), line)
+    assert.ok(!('variant' in saved))
+    const canonical = { ...line, raw: english(line.message) }
+    assert.deepEqual(restoreLog(saved), canonical)
+    for (const variant of ['lower', 'original']) {
+      const restored = restoreLog({ ...saved, variant })
+      assert.deepEqual(restored, canonical)
+      assert.deepEqual(compactLog(restored), saved)
+    }
     assert.throws(() => restoreLog({ ...saved, raw: line.raw }))
     assert.throws(() => restoreLog({ ...saved, variant: 'unknown' }))
   }

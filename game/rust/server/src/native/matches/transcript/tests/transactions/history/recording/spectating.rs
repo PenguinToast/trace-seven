@@ -371,7 +371,7 @@ async fn a_public_seat_requires_consent_and_public_logs_follow_only_the_current_
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|l| l == "corp gains 1 credit"),
+                .any(|l| l == "Corp gains 1 credit"),
             "{lines}"
         );
         let messages = viewer
@@ -462,7 +462,7 @@ async fn a_public_seat_requires_consent_and_public_logs_follow_only_the_current_
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|l| l == "corp gains 1 credit")
+                .any(|l| l == "Corp gains 1 credit")
         );
         viewer.send("unfollow", watch.clone()).await;
         reject(&mut viewer, "spectatorLog", log(&after), "").await;

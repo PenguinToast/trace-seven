@@ -29,6 +29,7 @@ pub use state::Node;
 pub mod board_fields {
     pub use super::seat::{
         BOARD_FIELDS, PLAYER_FIELDS, SERVER_FIELDS, filter_face, filter_run, public_grip,
+        transcript_row,
     };
 }
 

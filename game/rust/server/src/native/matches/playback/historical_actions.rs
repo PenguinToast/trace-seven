@@ -118,8 +118,8 @@ fn unknown_prices_private_targets_and_literal_slots_never_become_move_arguments(
     );
     let raw = "Access · Freedom of Information";
     let message = literal(raw);
-    let line = json!({"kind":"text","raw":raw,"message":message});
-    let mut saved = log_rows(&json!({"log":[raw],"logMessages":[line]}), false).unwrap();
+    let line = json!({"kind":"other","raw":raw,"message":message});
+    let mut saved = log_rows(&json!({"log":[raw],"logMessages":[line]})).unwrap();
     assert_eq!(messages::line(saved[0].take()).unwrap(), line);
 }
 

@@ -89,13 +89,13 @@ fn petty_cash_resolves_the_played_copy_into_archives_or_removal() {
             assert_eq!(
                 t.lines(seat),
                 if in_hq {
-                    vec!["corp plays Petty Cash", "corp gains 5 credits · Petty Cash"]
+                    vec!["Corp plays Petty Cash", "Corp gains 5 credits · Petty Cash"]
                 } else {
                     vec![
-                        "corp spends 1 click · Petty Cash",
-                        "corp plays Petty Cash",
-                        "corp gains 5 credits · Petty Cash",
-                        "corp gains 1 click · Petty Cash",
+                        "Corp spends 1 click · Petty Cash",
+                        "Corp plays Petty Cash",
+                        "Corp gains 5 credits · Petty Cash",
+                        "Corp gains 1 click · Petty Cash",
                     ]
                 }
             );

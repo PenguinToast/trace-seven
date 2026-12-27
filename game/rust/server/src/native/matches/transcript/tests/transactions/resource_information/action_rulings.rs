@@ -82,7 +82,7 @@ fn the_approach_toll_waits_for_all_four_accounts_and_publishes_one_receipt() {
         assert_eq!(
             charges,
             [
-                "runner pays 5 credits · Manegarm Skunkworks · 1 from run credits · 2 from Overclock · 1 from Penumbral Toolkit · 1 from pool"
+                "Runner pays 5 credits · Manegarm Skunkworks · 1 from run credits · 2 from Overclock · 1 from Penumbral Toolkit · 1 from pool"
             ],
             "{seat}"
         );
@@ -495,9 +495,9 @@ fn operation_repeats_are_quoted_and_logged_between_the_draw_batches() {
         assert_eq!(
             operation,
             [
-                "corp draws 2 cards · Fully Operational",
+                "Corp draws 2 cards · Fully Operational",
                 "Fully Operational · 1 repeat",
-                "corp draws 2 cards · Fully Operational"
+                "Corp draws 2 cards · Fully Operational"
             ],
             "{lines:?}"
         );

@@ -90,7 +90,7 @@ fn full_break_pays_each_account_before_the_first_break_refund_without_marking_an
             let caption = cards(&v["logMessages"]).last().unwrap();
             assert_eq!(caption["action"], owner["action"]);
             assert_eq!(caption["action"]["uid"], uid);
-            assert_eq!(caption["raw"], "runner gains 2 credits · Bukhgalter");
+            assert_eq!(caption["raw"], "Runner gains 2 credits · Bukhgalter");
             let plain = next.view(seat);
             let other = &plain["resources"][0];
             assert!(other.get("activation").is_none());
@@ -122,7 +122,7 @@ fn manual_break_pays_silently_then_announces_only_the_actual_refund() {
     t.choose(|a| matches!(a, Action::Encounter(RunChoice::Break { .. })));
     assert_eq!(
         t.lines("runner").last().unwrap(),
-        "runner gains 2 credits · Bukhgalter"
+        "Runner gains 2 credits · Bukhgalter"
     );
     let refund = cards(&t.last()[1]["resources"]).last().unwrap();
     assert_eq!(refund["activation"], "refund");
@@ -178,11 +178,11 @@ fn same_value_payouts_from_distinct_campaigns_keep_their_owners_across_two_draws
         assert_eq!(
             lines
                 .iter()
-                .filter(|l| l["raw"] == "corp gains 3 credits · Nico Campaign")
+                .filter(|l| l["raw"] == "Corp gains 3 credits · Nico Campaign")
                 .count(),
             2
         );
-        assert_eq!(lines.last().unwrap()["raw"], "corp draws 1 card");
+        assert_eq!(lines.last().unwrap()["raw"], "Corp draws 1 card");
         let draws = cards(&v["events"])
             .iter()
             .filter(|e| e["kind"] == "draw")
@@ -406,7 +406,7 @@ fn successive_operation_effects_retain_their_own_play_reference_after_a_private_
     t.apply(a);
     assert_eq!(
         t.lines("runner").last().unwrap(),
-        "corp gains 3 credits · Predictive Planogram"
+        "Corp gains 3 credits · Predictive Planogram"
     );
     assert_eq!(
         piles::witnessed(&t, "runner", "resolve")[0]["destination"],

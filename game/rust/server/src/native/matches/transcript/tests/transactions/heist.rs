@@ -336,7 +336,7 @@ fn workbench_owns_the_draw_after_the_class_act_but_only_the_runner_sees_the_sele
             "draw {draw}, payment {payment}"
         );
         let logs = rows(&t, seat, "logMessages");
-        assert_eq!(logs.last().unwrap()["raw"], "runner draws 1 card");
+        assert_eq!(logs.last().unwrap()["raw"], "Runner draws 1 card");
         assert_eq!(
             logs.iter().any(|m| m.to_string().contains("Jailbreak")),
             matches!(seat, "runner" | "omni"),

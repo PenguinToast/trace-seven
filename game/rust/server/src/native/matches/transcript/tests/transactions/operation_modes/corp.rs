@@ -29,7 +29,7 @@ fn reversed_identity_credits_the_click_to_the_public_face() {
     assert!(
         lines
             .iter()
-            .any(|l| l == "corp gains 1 click · Gemilang Arena: Burning Bright"),
+            .any(|l| l == "Corp gains 1 click · Gemilang Arena: Burning Bright"),
         "{lines:?}"
     );
 }
@@ -55,7 +55,7 @@ fn identity_income_keeps_the_face_that_paid_before_flipping() {
     assert_eq!(credit["source"], source.card().title);
     let lines = t.lines("runner");
     assert!(
-        lines.contains(&format!("corp gains 1 credit · {}", source.card().title)),
+        lines.contains(&format!("Corp gains 1 credit · {}", source.card().title)),
         "{lines:?}"
     );
 }

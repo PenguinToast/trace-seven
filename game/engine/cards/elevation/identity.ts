@@ -336,7 +336,7 @@ const muslihatRevealConfirm = ask({ card: 'muslihat_multifarious_marketeer', cho
   ({ g, q }: { g: Game; q: Piece }) => g.yes(R, msg('Reveal {0} and add it to your grip?', cardName(q)), q),
   function* ({ g, q }, reveal): Flow {
     if (!reveal) return
-    g.revealCards(R, [q], { capitalized: true })
+    g.revealCards(R, [q])
     g.move(q, 'hand')
   })
 

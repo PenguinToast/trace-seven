@@ -34,7 +34,7 @@ fn plutus_grants_the_play_but_only_the_corp_sees_the_drawn_copies() {
     for viewer in ["runner", "corp", "public"] {
         assert!(
             t.lines(viewer)
-                .contains(&"corp plays Predictive Planogram · Plutus".to_owned()),
+                .contains(&"Corp plays Predictive Planogram · Plutus".to_owned()),
             "{viewer} {:?}",
             t.lines(viewer)
         );
@@ -108,7 +108,7 @@ fn a_granted_mitosis_owns_both_the_hidden_install_and_its_delayed_counters() {
         let lines = t.lines(viewer);
         assert!(
             lines.ends_with(&[
-                "corp plays Mitosis · Sudden Commandment".into(),
+                "Corp plays Mitosis · Sudden Commandment".into(),
                 "Corp installs a card in Server 1 · Mitosis".into(),
                 "Corp places 2 advancement counters on a facedown card · Mitosis".into(),
             ]),
