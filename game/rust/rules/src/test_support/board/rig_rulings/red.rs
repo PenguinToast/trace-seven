@@ -350,7 +350,6 @@ fn both_run_events_boost_a_single_program_after_mars_counts_clan_and_tags() {
 fn simulchip_reinstall_drops_the_old_run_bonus_or_end_of_run_trash() {
     for event in ["lean_and_mean", "dianas_hunt"] {
         let mut g = setup();
-        g.runner_state.installation_ids = true;
         rez(&mut g, "ice_wall", "rd");
         let chip = rig(&mut g, "simulchip");
         let program = if event == "dianas_hunt" {
@@ -382,6 +381,7 @@ fn simulchip_reinstall_drops_the_old_run_bonus_or_end_of_run_trash() {
             assert!(has(&branch.runner.discard, chip));
             let mut branch = super::super::ice_rows::restore(&branch);
             branch.apply(pick).unwrap();
+            assert!(branch.runner_state.installation_ids);
             assert_eq!(branch.piece(program).unwrap().handle, handle);
             assert!(original.in_rig(&branch).is_none());
             assert!(has(&branch.rig, program));

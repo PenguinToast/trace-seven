@@ -16,22 +16,6 @@ pub(in crate::runner) enum FollowUp {
 }
 
 impl FollowUp {
-    // Reader rollout only. Keep the old pre-positioned instruction for a
-    // peer without placement support. An upgraded save stays upgraded.
-    pub(super) fn pending(
-        g: &mut Game,
-        id: InstallationId,
-        follow: Option<Self>,
-    ) -> Result<Option<Self>> {
-        if g.runner_state.installation_ids {
-            return Ok(follow);
-        }
-        if let Some(follow) = follow {
-            follow.placed(g, id)?;
-        }
-        Ok(None)
-    }
-
     pub(super) fn placed(self, g: &mut Game, target: InstallationId) -> Result<()> {
         // Put the follow-up below the install reactions. The lifetime
         // lists must already be active during those reactions.
@@ -41,7 +25,7 @@ impl FollowUp {
             Self::TrashAtRunEnd { source, attack } => After::ExpireProgram {
                 source,
                 target,
-                attack: g.runner_state.installation_ids.then_some(attack),
+                attack: Some(attack),
             },
             Self::MarkForRun(owner) => {
                 if let Some(run) = g.active_run_mut().filter(|r| r.owner == owner) {

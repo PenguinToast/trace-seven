@@ -709,7 +709,6 @@ fn turn_long_strength_survives_the_window_but_the_requested_break_does_not() {
 #[test]
 fn a_retained_granted_pump_follows_one_installation_through_one_run() {
     let (mut g, _, rig) = position("enigma", &["baba_yaga", "gordian_blade"], 10);
-    g.runner_state.installation_ids = true;
     let (host, from) = (rig[0], rig[1]);
     g.piece_mut(from).unwrap().host = Some(host);
     begin(&mut g, false, true);

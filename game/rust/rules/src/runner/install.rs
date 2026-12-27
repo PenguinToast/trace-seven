@@ -695,19 +695,15 @@ pub(super) fn begin_with(
     from: crate::Location,
     follow: Option<FollowUp>,
 ) -> Result<()> {
-    let follow = FollowUp::pending(g, incoming.installation_id(), follow)?;
     g.runner_state
-        .installation
-        .choose(incoming.uid, from, None, follow);
+        .select_install(incoming.uid, from, None, follow);
     super::discount::detached_install(g, incoming)
 }
 
 /// An install selected from the grip or heap remains there while the
 /// Runner decides whether to pay a discount's additional cost.
 pub(super) fn from_pile(g: &mut Game, uid: Uid, from: crate::Location) -> Result<()> {
-    g.runner_state
-        .installation
-        .choose(uid, from.clone(), None, None);
+    g.runner_state.select_install(uid, from.clone(), None, None);
     super::discount::from_pile(g, uid, from, super::discount::Destination::Install)
 }
 
@@ -717,11 +713,9 @@ pub(super) fn granted(
     sponsor: Option<Uid>,
     follow: Option<FollowUp>,
 ) -> Result<()> {
-    let follow = FollowUp::pending(g, g.piece(uid).ok_or(INVALID)?.installation_id(), follow)?;
     let from = g.location_before_move(uid);
     g.runner_state
-        .installation
-        .choose(uid, from.clone(), sponsor, follow);
+        .select_install(uid, from.clone(), sponsor, follow);
     if matches!(from, crate::Location::Hand | crate::Location::Discard) {
         return super::discount::from_pile(g, uid, from, super::discount::Destination::Install);
     }

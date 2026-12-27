@@ -69,17 +69,18 @@ impl State {
     pub(crate) fn cancel_install(&mut self) {
         self.installation = Terms::default();
     }
-}
 
-impl Terms {
-    pub(in crate::runner) fn choose(
+    pub(in crate::runner) fn select_install(
         &mut self,
         uid: Uid,
         from: Location,
         sponsor: Option<Uid>,
         follow_up: Option<FollowUp>,
     ) {
-        self.selected = Some(Selected {
+        // A pending follow-up already needs the new reader, even if a
+        // sacrifice or a funding decision prevents immediate placement.
+        self.installation_ids |= follow_up.is_some();
+        self.installation.selected = Some(Selected {
             uid: Some(uid),
             from,
             sponsor,
@@ -87,7 +88,9 @@ impl Terms {
             virus_answered: false,
         });
     }
+}
 
+impl Terms {
     pub(in crate::runner) fn from_heap(&self, uid: Uid) -> bool {
         self.selected
             .as_ref()

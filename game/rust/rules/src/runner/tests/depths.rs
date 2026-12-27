@@ -216,6 +216,9 @@ fn discount_choice_only_charges_the_program_for_the_original_instruction() {
         }
         g = restore(&g);
         g.apply(Pick(Choice::Pick(target))).unwrap();
+        if offers_charge {
+            assert!(g.runner_state.installation_ids);
+        }
         assert_eq!(g.piece(target).unwrap().power, 1);
         assert_eq!(
             matches!(g.runner_pending, Some(Pending::ChargeInstalled { .. })),

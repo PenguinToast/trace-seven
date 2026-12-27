@@ -2371,8 +2371,8 @@ impl Game {
     }
 
     /// Take a physical card out of its zone. Only an object already in
-    /// play can lose an installation. In particular a program fetched from
-    /// the stack can already be promised back at the end of this run.
+    /// play can lose an installation. A freshly selected program can
+    /// still be waiting in the stack, grip or heap for its costs to settle.
     /// Relocating installed cards in play must leave their bindings intact.
     pub(crate) fn take(&mut self, uid: Uid) -> Result<Piece> {
         self.take_from_slot(uid, IceSlot::Vacated)
@@ -2441,7 +2441,8 @@ impl Game {
         if in_play {
             // A heap reinstall can keep both the old turn and the public
             // handle. Moving between hosts in play never crosses this boundary.
-            if self.runner_state.installation_ids && p.id.card().side == Side::Runner {
+            if p.id.card().side == Side::Runner {
+                self.runner_state.installation_ids = true;
                 p.incarnation = p
                     .incarnation
                     .checked_add(1)

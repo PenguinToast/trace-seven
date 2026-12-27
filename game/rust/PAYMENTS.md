@@ -74,6 +74,10 @@ attachment instructions wait for its reactions. Run-end trash belongs to
 the initiating attack even inside a separate access. A saved instruction
 already on the effect stack does not need to be scheduled a second time.
 The original numeric target denotes the lifetime present at upgrade.
+A pending follow-up or the first departure of a Runner card from play
+sets the installation capability in the [checkpoint](live/src/manual/save.rs).
+Roll back only to the installation reader (6c2b6ac5c) or a later release.
+An earlier reader cannot preserve this work and will reject the save.
 
 A [board ability](rules/src/runner/targets.rs) can ask for an early
 selection to set X. Pay that X and any printed trash cost together.

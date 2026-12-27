@@ -951,7 +951,7 @@ pub(crate) fn install_on_source(g: &mut Game, source: Uid, uid: Uid) -> Result<(
     card.host = Some(source);
     g.runner_state.return_to = Some((g.phase, g.side));
     g.runner_state.offer_free_install();
-    g.runner_state.installation.choose(uid, from, None, None);
+    g.runner_state.select_install(uid, from, None, None);
     install::install_on_source(g, card)
 }
 
