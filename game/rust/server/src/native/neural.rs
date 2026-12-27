@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 use worker::Worker;
-const MAX_BYTES: usize = 64 * 1024 * 1024;
+const MAX_BYTES: usize = 128 * 1024 * 1024;
 
 pub(super) const LEVEL: u64 = 4;
 pub(super) const UNAVAILABLE: &str = "Neural is unavailable. Try again later.";
@@ -309,6 +309,11 @@ mod tests {
             assert!(next.changed(Some(&first), 1000).is_err());
         }
         next.revision = 1001;
+        for size in [0, MAX_BYTES + 1] {
+            next.bytes = size;
+            assert!(next.changed(Some(&first), 1000).is_err());
+        }
+        next.bytes = MAX_BYTES;
         assert_eq!(next.changed(Some(&first), 1000), Ok(true));
         next.sha256.replace_range(..3, "../");
         assert!(next.changed(Some(&first), 1000).is_err());
