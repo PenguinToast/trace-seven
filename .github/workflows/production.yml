@@ -86,8 +86,8 @@ jobs:
     env:
       IMAGE: ghcr.io/penguintoast/netrunner
       CI_BUILDER: trace7-ssd
-      TRACE7_OPPONENT_SHA256: "00da272220cf98ae96b96c4579b19e7e9e65012b89a3015b0a51212e6e374a60"
-      TRACE7_OPPONENT_BYTES: "15245328"
+      TRACE7_OPPONENT_SHA256: "54ed7f756819039590a8d05b9e3a368f38d116deb8455f4c2bb5cd03229b6d76"
+      TRACE7_OPPONENT_BYTES: "15252720"
     outputs:
       digest: ${{ steps.publish.outputs.digest }}
       media_artifact: ${{ steps.media-handoff.outputs.artifact-id }}
