@@ -65,7 +65,8 @@ COPY --link game/tests/ ./tests/
 # media export or browser build when the packaging check changes.
 COPY --link game/deploy/ ./deploy/
 COPY --link game/rust/database/sql/ ./rust/database/sql/
-COPY --link game/rust/asset-config.ts ./rust/
+# The packaging audit checks the test reporter in the native source graph.
+COPY --link game/rust/asset-config.ts game/rust/rulings.rs ./rust/
 COPY --link game/rust/assets/browser.json ./rust/assets/
 # The voice check reads the recorded clips. Other static files are runtime inputs.
 RUN --network=none --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public/voice \

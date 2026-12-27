@@ -120,7 +120,7 @@ check('Media redirects', redirects, programPaths(redirects.command))
 check('Delta decoder', at('handoff', 'media_handoff.py'), ['deploy/stream-media.mjs'])
 const browserTrust = ['rust/asset-config.ts', 'rust/assets/browser.json']
 check('Source checks', at('checked', 'npm run check'), [
-  ...browserTrust,
+  ...browserTrust, 'rust/rulings.rs',
   ...programPaths(scripts.check), recipe, ignore, 'tsconfig.json', 'deploy/test-stage-media.mjs',
   ...files.filter(f => /^tests\/(?!media\/).*\.test\.ts$/.test(f)),
   'tests/ui/examples/boards.json.br',
