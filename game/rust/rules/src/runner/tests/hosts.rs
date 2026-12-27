@@ -767,7 +767,6 @@ fn only_a_direct_trash_can_leave_a_facedown_card_on_its_host() {
 #[test]
 fn swaps_ask_before_charging_and_keep_the_existing_host() {
     let mut g = table();
-    g.runner_state.paid_moves = true;
     g.runner_state.always_review_programs = true;
     let daemon = install(&mut g, "leprechaun");
     let other = install(&mut g, "corroder");
@@ -777,6 +776,11 @@ fn swaps_ask_before_charging_and_keep_the_existing_host() {
     assert!(!g.actions().contains(&ability(old)));
     g.runner.hand[0].id = id("aghora").unwrap();
     let replacement = g.runner.hand[0].uid;
+    let mut blocked = g.clone();
+    blocked.runner_state.install_prohibited = Some(blocked.serial);
+    assert!(!blocked.actions().contains(&ability(old)));
+    assert!(blocked.apply(ability(old)).is_err());
+    assert_eq!(blocked.runner.credits, 12);
     // A full host still has the outgoing slot. A spare slot cannot
     // invite an unhosted replacement onto the daemon.
     for host in [Some(daemon), None] {
@@ -801,7 +805,6 @@ fn swaps_ask_before_charging_and_keep_the_existing_host() {
 
 fn move_during_run(print: &str, manual: bool, outside: i16) -> (Game, Uid, Uid) {
     let mut g = table();
-    g.runner_state.paid_moves = true;
     g.manual_funding[Runner as usize] = manual;
     let ice = install(&mut g, "enigma");
     install(&mut g, "shackleton_grid");

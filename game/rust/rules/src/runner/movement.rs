@@ -24,6 +24,7 @@ impl PaidMove {
         finish(g)?;
         let checkpoint = g.before_cost();
         pay::ability_pay(g, self.program().uid, price)?;
+        g.runner_state.paid_moves = true;
         checkpoint.finish(
             g,
             self,
@@ -38,17 +39,7 @@ impl PaidMove {
         };
         match self {
             Self::Rehost(_) => hosting::targets(g, program.uid).collect(),
-            Self::Swap(_, filter) => program_hosts::targets(g, filter, true)
-                .filter(|p| {
-                    install::permitted(g, p)
-                        && program.host.is_none_or(|id| {
-                            g.piece(id).is_some_and(|host| {
-                                program_hosts::placement_after(g, p, host, Some(program.uid))
-                                    .is_some()
-                            })
-                        })
-                })
-                .collect(),
+            Self::Swap(_, filter) => program_hosts::replacements(g, program, filter).collect(),
         }
     }
 

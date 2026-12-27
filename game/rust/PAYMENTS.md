@@ -111,6 +111,11 @@ breaker cannot cancel a completed payment's break instruction. Older
 numeric batches retain their copy identity, including a breaker already
 reinstalled when the position was saved.
 
+The first paid move, installation-bound batch or split copied break
+sets the paid-moves capability. A reader that would discard its new
+terms must reject the save. After enabling writes, use the reader
+release built from `0e16cf5f1` or a later release for rollback.
+
 ### Trashing as a cost
 
 [Comprehensive Rules](https://rules.nullsignal.games/) v26.03 §§1.16.1,

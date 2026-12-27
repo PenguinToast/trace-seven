@@ -3,6 +3,26 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const shell = messages({
+  'Moving programs': [
+    'Moviment de programes', 'Programme verschieben', 'Mover programas',
+    'Déplacement des programmes', 'Spostare i programmi', 'プログラムの移動',
+    '프로그램 이동', 'Przenoszenie programów', 'Movendo programas',
+    'Перемещение программ', '移动程序', '移動程式',
+  ],
+  'When the Runner pays to swap a program or move it to another host, reactions to the payment now resolve before the program moves.': [
+    'Quan el Runner paga per intercanviar un programa o traslladar-lo a un altre amfitrió, les reaccions al pagament ara es resolen abans que es mogui el programa.',
+    'Wenn der Runner dafür bezahlt, ein Programm auszutauschen oder auf einen anderen Host zu verschieben, werden die Reaktionen auf die Zahlung jetzt vor dem Verschieben abgehandelt.',
+    'Cuando el Runner paga para intercambiar un programa o moverlo a otro anfitrión, las reacciones al pago ahora se resuelven antes de que se mueva el programa.',
+    'Quand le Runner paie pour échanger un programme ou le déplacer vers un autre hôte, les réactions au paiement se résolvent désormais avant le déplacement du programme.',
+    'Quando il Runner paga per scambiare un programma o spostarlo su un altro host, le reazioni al pagamento ora si risolvono prima dello spostamento del programma.',
+    'ランナーがプログラムを交換するか別のホストに移すためにコストを支払うと、その支払いに対するリアクションがプログラムの移動前に解決されるようになりました。',
+    '러너가 프로그램을 교환하거나 다른 호스트로 옮기기 위해 비용을 지불하면, 이제 프로그램이 이동하기 전에 지불에 대한 반응을 먼저 해결합니다.',
+    'Gdy Runner płaci za zamianę programu lub przeniesienie go na innego hosta, reakcje na płatność są teraz rozpatrywane przed przeniesieniem programu.',
+    'Quando o Runner paga para trocar um programa ou movê-lo para outro hospedeiro, as reações ao pagamento agora são resolvidas antes de o programa se mover.',
+    'Когда раннер платит за обмен программы или её перенос на другой хост, реакции на оплату теперь разрешаются до перемещения программы.',
+    '当潜袭者付费交换程序或将其移至另一个宿主时，现在会先结算由该笔支付触发的反应，再移动程序。',
+    '當潛襲者付費交換程式或將其移至另一個宿主時，現在會先結算由該筆支付觸發的反應，再移動程式。',
+  ],
   'Faster game updates': [
     'Actualitzacions del joc més ràpides', 'Schnellere Spielupdates', 'Actualizaciones del juego más rápidas',
     'Mises à jour du jeu plus rapides', 'Aggiornamenti del gioco più rapidi', 'ゲーム更新の高速化',

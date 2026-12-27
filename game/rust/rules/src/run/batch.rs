@@ -69,9 +69,7 @@ enum BreakSource {
 
 impl BreakSource {
     fn capture(g: &Game, uid: Uid) -> Self {
-        if g.uses_paid_moves()
-            && let Some(p) = g.rig.iter().find(|p| p.uid == uid)
-        {
+        if let Some(p) = g.rig.iter().find(|p| p.uid == uid) {
             return Self::Installed {
                 installation: p.installation_id(),
             };
@@ -541,6 +539,9 @@ impl Batch {
     }
 
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
+        if matches!(self.source, BreakSource::Installed { .. }) {
+            g.runner_state.paid_moves = true;
+        }
         if self.activation == Action::Answer(true) && (g.funding.is_some() || g.phase != Phase::Run)
         {
             return Ok(());
