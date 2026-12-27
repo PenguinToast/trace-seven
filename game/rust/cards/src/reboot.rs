@@ -128,7 +128,7 @@ mod tests {
         assert!(table[reboot.index()].is_none());
         table[base.index()] = Some(original);
         table[reboot.index()] = Some(replacement);
-        // The TS patch for Aurora changes its breaker payments.
+        // The Reboot print of Aurora changes its breaker payments.
         table[id("aurora").unwrap().index()] = definition(id("aurora").unwrap());
         inherit(&mut table);
         assert!(ptr::eq(table[reboot.index()].unwrap(), replacement));
@@ -190,14 +190,42 @@ mod tests {
     }
 
     #[test]
-    fn callbacks_that_branch_on_the_print_require_a_distinct_rule() {
-        let mut table = vec![None; count()];
-        for &(_, base) in inherited::CONDITIONAL {
-            table[id(base).unwrap().index()] = Some(&Definition::EMPTY);
+    fn each_reboot_print_has_exactly_one_rule_source() {
+        use std::collections::BTreeSet;
+        let catalog: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../../data/rebootCards.json")).unwrap();
+        let pools: serde_json::Value =
+            serde_json::from_str(include_str!("../../../data/rebootPools.json")).unwrap();
+        let mut remaining = catalog
+            .iter()
+            .map(|c| c["id"].as_str().unwrap())
+            .collect::<BTreeSet<_>>();
+        for &(kind, definitions) in TYPES {
+            for &(name, _) in definitions {
+                assert!(
+                    remaining.remove(name),
+                    "Duplicate or unknown rule for {name}"
+                );
+                let print = id(name).unwrap();
+                assert_eq!(print.card().kind, kind, "{name}");
+                assert_eq!(rule_print(print), print);
+            }
         }
-        inherit(&mut table);
-        for &(print, _) in inherited::CONDITIONAL {
-            assert!(table[id(print).unwrap().index()].is_none(), "{print}");
+        for &(print, base) in inherited::SHARED {
+            assert!(
+                remaining.remove(print),
+                "Duplicate or unknown alias {print}"
+            );
+            assert_eq!(pools["base"][print], base, "{print}");
+            assert!(pools["base"].get(base).is_none(), "Chained alias {print}");
+            assert!(
+                ptr::eq(
+                    definition(id(print).unwrap()).unwrap(),
+                    definition(id(base).unwrap()).unwrap()
+                ),
+                "{print}"
+            );
         }
+        assert!(remaining.is_empty(), "Missing Reboot rules: {remaining:?}");
     }
 }

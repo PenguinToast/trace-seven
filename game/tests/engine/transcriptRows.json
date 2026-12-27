@@ -15,6 +15,18 @@
     {
       "row": {"kind":"other","message":{"key":"@legacy","args":{"0":"Unrecognized {0} title"}},"cause":{"kind":"hidden"}},
       "english": "Unrecognized {0} title"
+    },
+    {
+      "row": {"kind":"run","message":{"key":"@join","args":{"separator":", ","0":{"key":"@card","args":{"0":"Salvage","id":"salvage"}},"1":{"key":"@card","args":{"0":"Salvage","id":"heist_agenda_salvage"}}}}},
+      "english": "Salvage, Salvage"
+    },
+    {
+      "row": {"kind":"other","message":{"key":"@card","args":{"0":"Earth Station: Ascending to Orbit","id":"earth_station_sea_headquarters","face":1}}},
+      "english": "Earth Station: Ascending to Orbit"
+    },
+    {
+      "row": {"kind":"other","message":{"key":"@card","args":{"0":"Capacitor"}}},
+      "english": "Capacitor"
     }
   ],
   "invalid": [
@@ -28,6 +40,11 @@
     {"kind":"other","message":{"key":"Keep hand"},"playAt":9007199254740992},
     {"kind":"other","message":{"key":"{n} credits"}},
     {"kind":"other","message":{"key":"@card"}},
+    {"kind":"other","message":{"key":"@card","args":{"0":"Sure Gamble","id":"hedge_fund"}}},
+    {"kind":"other","message":{"key":"@card","args":{"0":"Salvage","id":"heist_agenda_capacitor"}}},
+    {"kind":"other","message":{"key":"@card","args":{"0":"Capacitor","id":"heist_hardware_capacitor","face":1}}},
+    {"kind":"other","message":{"key":"@card","args":{"0":"Hedge Fund","id":"secret-instance"}}},
+    {"kind":"other","message":{"key":"Reveal {card}","args":{"card":{"key":"@join","args":{"separator":", ","0":{"key":"@card","args":{"0":"Hedge Fund","id":"hedge_fund","face":99}}}}}}},
     {"kind":"other","message":{"key":"@join","args":{"separator":" · ","1":{"key":"Runner"}}}},
     {"kind":"other","message":{"key":"Keep hand"},"cause":{"kind":"hidden","id":"jailbreak"}},
     {"kind":"other","message":{"key":"Keep hand"},"cause":{"kind":"card","id":"jailbreak","playEvent":1}},

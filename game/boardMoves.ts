@@ -1,3 +1,4 @@
+import { targetProblem } from './engine/selection.ts'
 import type { Match } from './engine.ts'
 import type { BoardPlan } from './protocol.ts'
 import type { Action, MovePlan, View } from './types.ts'
@@ -8,15 +9,6 @@ import { boardEvents } from './engine/eventWindow.ts'
 
 export function runnerShortcut(plan?: BoardPlan) {
   return !!(plan?.runServer || plan?.iceHost || plan?.rigHost || plan?.gripBreak || plan?.archives)
-}
-
-// Check the offer before playing the first move. A puzzle can reach
-// the same decision with different targets or a different strength cost.
-export function targetProblem(play: Action | undefined, { runServer, iceHost, rigHost }: BoardPlan) {
-  if (!play?.card) return 'Choose a card to play.'
-  if (runServer) return play.runTargets?.includes(runServer) ? undefined : 'That card cannot run this server.'
-  if (rigHost) return play.rigHosts?.some(h => h.uid === rigHost) ? undefined : 'That card cannot be hosted here.'
-  if (!iceHost || !play.iceHosts?.includes(iceHost)) return 'That card cannot be hosted on this ice.'
 }
 
 export function checkTargetCard(play: Action | undefined, plan: BoardPlan): asserts play is Action {

@@ -1,4 +1,5 @@
 import type { Card } from '../catalog.ts'
+import formerTitles from '../data/formerSystemTitles.json' with { type: 'json' }
 import { systems, systemIds, type System } from './systems.ts'
 import type { Heist, Site } from './model.ts'
 import { theftTarget } from './contacts.ts'
@@ -42,11 +43,8 @@ for (const id of systemIds) {
   }
 }
 export const heistCards = systemPrintings.map(print => print.card)
-// Recorded captions keep their original spelling. Only these public designs
-// may use the former titles. Two still belong to constructed cards here.
-const renamed: Partial<Record<System, string>> = {
-  capacitor: 'Capacitor', afterimage: 'Afterimage', slipstream: 'Slipstream', salvage: 'Salvage',
-}
+// Old recordings may use these titles only for their own system's prints.
+const renamed: Partial<Record<System, string>> = formerTitles
 export const formerSystemTitles: ReadonlyMap<string, string> = new Map(systemPrintings.flatMap(({ card, system }) => {
   const title = renamed[system]
   return title ? [[card.id, title] as const] : []

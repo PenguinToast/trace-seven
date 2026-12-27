@@ -2,6 +2,7 @@
 //! It can outlive both the run and a card's presence in Archives.
 use super::{Value, json, pile};
 use trace7_live::manual::PrintId;
+use trace7_live::manual::view::printed_title;
 
 fn cause() -> Value {
     json!({"kind":"rule","rule":"breach-archives"})
@@ -43,15 +44,13 @@ pub(super) fn append_flips(view: &mut Value, uids: Vec<String>) {
 
 /// Compact localized log entry shared with live and recorded boards.
 pub(in crate::native::matches) fn entry(cards: &[(PrintId, u64)]) -> Option<Value> {
-    let title =
-        |(print, _): &(PrintId, u64)| json!({"key":"@card","args":{"0":print.card().title}});
     let names = match cards {
         [] => return None,
-        [one] => title(one),
+        [(print, _)] => printed_title(*print),
         many => {
             let mut list = json!({"key":"@join","args":{"separator":", "}});
-            for (i, card) in many.iter().enumerate() {
-                list["args"][i.to_string()] = title(card);
+            for (i, (print, _)) in many.iter().enumerate() {
+                list["args"][i.to_string()] = printed_title(*print);
             }
             list
         }
@@ -77,16 +76,17 @@ mod tests {
             "id":"flips", "target":{"kind":"points"}, "side":"runner", "clicks":4,
             "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
                     "discard":[{"id":"hedge_fund","faceup":false}, "hedge_fund",
-                               {"id":"hedge_fund","faceup":false}]},
+                               {"id":"hedge_fund","faceup":false},
+                               {"id":"salvage","faceup":false}]},
             "runner":{"identity":"the_catalyst_convention_breaker","credits":2}
         }))
         .unwrap();
         game.set_priority([false; 2], false, false);
         let mut prior = SIDES.map(|s| board::view(&game, s));
         let pile = &prior[Side::Runner as usize]["corp"]["discard"];
-        let expected = [0, 2].map(|i: usize| {
+        let expected = [(0, "hedge_fund"), (2, "hedge_fund"), (3, "salvage")].map(|(i, id)| {
             assert!(pile[i]["id"].is_null());
-            json!({"id":"hedge_fund","uid":pile[i]["uid"]})
+            json!({"id":id,"uid":pile[i]["uid"]})
         });
         let mut revealed = false;
         for _ in 0..32 {
@@ -143,14 +143,23 @@ mod tests {
                                "from":0,"to":1,"cause":{"kind":"rule","rule":"breach-archives"}})
                         ))
                     );
-                    playback::populate_log(&mut view);
+                    playback::populate_log(&mut view).unwrap();
                     let lines = view["logMessages"].as_array().unwrap();
                     let line = lines
                         .iter()
                         .find(|l| l["cause"]["rule"] == "breach-archives")
                         .unwrap();
-                    assert_eq!(line["raw"], "Archives · Faceup · Hedge Fund, Hedge Fund");
-                    assert_eq!(line["message"]["args"]["2"]["args"]["0"]["key"], "@card");
+                    assert_eq!(
+                        line["raw"],
+                        "Archives · Faceup · Hedge Fund, Hedge Fund, Salvage"
+                    );
+                    let cards = &line["message"]["args"]["2"]["args"];
+                    assert_eq!(cards["0"], json!({"key":"@card","args":{"0":"Hedge Fund"}}));
+                    assert_eq!(cards["1"], cards["0"]);
+                    assert_eq!(
+                        cards["2"],
+                        json!({"key":"@card","args":{"0":"Salvage","id":"salvage"}})
+                    );
                     let mut compact = playback::compact(view.clone()).unwrap();
                     playback::messages::expand(&mut compact).unwrap();
                     for key in ["archivesRevealed", "statChanges", "logMessages"] {

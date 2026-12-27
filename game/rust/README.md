@@ -1,7 +1,8 @@
 # Rust backend
 
 The [launcher](../../play) starts the Rust server, engine and AI in one
-process. Node builds the browser and runs the TypeScript reference tests.
+process. Node builds the browser, runs build-time ruling tests and drives
+synthetic native sessions.
 
 See the [performance comparison](PERFORMANCE.md) for measurements of cold
 loads, two-seat delivery and persistence. The [engine checks](MANUAL.md)
@@ -9,7 +10,7 @@ explain which parts of each decision were compared. Run the
 [coverage report](catalog/COVERAGE.md) to see which decks and scenarios
 load. The [bot comparison](AI.md) tracks completed games by matchup.
 The [development checks](#development-and-parity) cover the native crates
-and selected comparisons with the TypeScript rules.
+and the browser’s handling of native decisions.
 [Decision ownership](DECISIONS.md) traces the path from a legal move to a
 signed offer, a policy input or a recorded command. The
 [card behavior review](CARD-REVIEW.md) follows individual effects through
@@ -254,7 +255,10 @@ including changes made while a replica is delayed.
   legal choices in a fresh position. Community attempts pin a published
   edition to the solver. [The socket comparison](checkPuzzles.mjs)
   reports each of the 54 bundled puzzles separately. It checks openings,
-  demonstrations, player moves, scorecards, replay and undo. Every published
+  demonstrations, player moves, scorecards, replay and undo. For choices
+  with a private mode, the offline native editor replays the authored
+  prefix. Only a matching ordered public menu can bind a recording value
+  to a live button. Every published
   puzzle must open and complete. The [native catalog CLI](server/src/native/puzzles/catalog.rs)
   accepts `trace7-server puzzle check [file.json]`, `puzzle export id` and
   `puzzle import file.json`. Only import and export require a database.
@@ -279,7 +283,7 @@ including changes made while a replica is delayed.
   from `game/` to check the private editor and publication grants.
 * The registry defines all 2,709 prints, including 187 identities. All 120
   Skirmish lists register and all 3,357 compatible pairings open. The 21
-  distinct story setups and nine lesson openings match TypeScript.
+  distinct story setups and nine lesson openings check the authored inventory.
   [The coverage check](coverage.mjs) fails on a missing print, unrecognized
   format, invalid list or failed opening when run with `--require-all`.
   [Gameplay comparisons](MANUAL.md) exercise both seats after decisions.
@@ -287,8 +291,8 @@ including changes made while a replica is delayed.
   equipment and placements. The comparison covers 570 routes through HQ
   (2,280 briefings), including private Corp deals and pinned starting cards.
   They also compare scouting reports, responses and trial offers.
-  [Opening comparisons](heist/openings.mjs) run the real engines through
-  mulligans on a separate set of 384 deals, with both seats compared.
+  [Opening comparisons](heist/openings.mjs) run the native engine through
+  mulligans on 384 deals, with placement and privacy checks on both seats.
   The combined parity check requires all 384 deals to open and compares
   1,728 seat views.
   The [socket check](checkHeist.mjs) exercises setup and recovery on a
@@ -1117,10 +1121,10 @@ explains what each probe compares and how to run it separately.
 production features. Build-time catalog readers and the browser presentation
 adapter operate outside that graph.
 
-The [reference driver](server/src/native/matches/timeline/reference.rs)
-applies independently selected actions to the production session. Between
-decisions it authenticates a frame, restores the menu and event links, and
-uses the restored state to continue. The [field inventory](rules/projection.mjs)
+The [decision driver](server/src/native/matches/timeline/reference.rs)
+plays scripts against live offers, then plays them again through saved
+positions. The two runs must agree on every wire field, including signed
+choices, event links and viewer-specific receipts. The [field inventory](rules/projection.mjs)
 checks each top-level field against the browser contract. Set
 `TRACE7_FIELD_COVERAGE=1` to inspect omitted, empty and populated values.
 The socket checks above exercise credentials, signed controls, and restart.

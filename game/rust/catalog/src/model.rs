@@ -86,6 +86,7 @@ pub(crate) struct Membership<'a> {
 pub(crate) struct Catalog<'a> {
     pub cards: Vec<Card>,
     pub requires_card_id: Vec<bool>,
+    pub former_titles: BTreeMap<NonZeroU16, String>,
     // Reboot names append in publication order, independently of print order.
     pub reboot: Vec<NonZeroU16>,
     #[serde(borrow)]

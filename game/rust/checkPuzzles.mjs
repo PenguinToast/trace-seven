@@ -7,14 +7,12 @@ import { resolve } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { Match } from '../engine.ts'
+import { native } from './rules/driver.mjs'
 import { boardMove } from '../liveMove.ts'
 import { puzzles } from '../puzzles/index.ts'
-import { puzzleChoice } from '../puzzles/moves.ts'
-import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
+import { puzzleChoice } from '../puzzles/choices.ts'
 import { getPuzzleStats } from '../server/puzzleStats.ts'
 import { localServer, testDB } from '../tests/server/testServer.ts'
-import { start, move as referenceMove } from '../tests/puzzles/play.ts'
 import { soloSession } from './soloSession.mjs'
 
 const game = fileURLToPath(new URL('../', import.meta.url))
@@ -22,12 +20,23 @@ const local = 'postgresql://nr_game@localhost:55431/netrunner?host=' +
   Buffer.from(game + '.postgres').toString('hex').replace(/../g, '%$&')
 if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== local)
   throw Error('Run ./postgres run with DATABASE_URL and TEST_DATABASE_URL unset on this checkout.')
-process.env.TRACE7_SERVER = resolve(game, 'rust/target', process.argv.includes('--debug') ? 'debug' : 'release', 'trace7-server')
+process.env.TRACE7_SERVER = resolve(process.env.CARGO_TARGET_DIR || resolve(game, 'rust/target'), process.argv.includes('--debug') ? 'debug' : 'release', 'trace7-server')
 const communityOnly = process.argv.includes('--community')
 
+// Build the editor before starting any socket deadlines. It reconstructs
+// only authored prefixes, without match IDs or live signed choices.
+const prefix = (p, index) => JSON.stringify({ ...p, moves: p.moves.slice(0, index) })
+const openings = new Map()
+if (!communityOnly) {
+  const lines = native(['--puzzle'], puzzles.map(p => prefix(p, 0))).split('\n')
+  assert.equal(lines.length, puzzles.length)
+  puzzles.forEach((p, i) => openings.set(p.id, JSON.parse(lines[i])))
+}
+
 function checkOpening(p, { brief, view, decklist, undo, opponentDecklist }) {
-  const decks = puzzleDecks(p)
-  const reference = new Match(puzzleSeed(p), decks.corp, decks.runner, undefined, p).project(p.side)
+  const [reference, , decks] = openings.get(p.id)
+  const inventory = {}
+  for (const id of decks[Number(p.side === 'runner')]) inventory[id] = (inventory[id] ?? 0) + 1
   assert.equal(brief.side, p.side)
   assert.equal(brief.title, p.title)
   assert.equal(brief.puzzle, p.id)
@@ -35,7 +44,7 @@ function checkOpening(p, { brief, view, decklist, undo, opponentDecklist }) {
   assert.equal(brief.solved, undefined)
   assert.equal(undo, false)
   assert.equal(opponentDecklist, undefined)
-  assert.deepEqual(decklist, decks[p.side].cards)
+  assert.deepEqual(decklist, inventory)
   assert.ok(Math.abs(brief.openExpiresAt - brief.at - 7 * 86400e3) < 5000)
   const other = p.side === 'runner' ? 'corp' : 'runner'
   assert.ok(view[other].hand.every(x => !x.id))
@@ -66,7 +75,7 @@ async function solve(db, solver, match, p) {
     solution = [p, ...p.alternatives].find(line => isDeepStrictEqual(line.moves, moves))
     assert.ok(solution, p.id + ' demonstration must match a published line')
   }
-  await play(solver, match, { ...p, moves: solution.moves })
+  await play(solver, match, { ...p, ...solution })
   const final = await watch(solver)
   assert.equal(final.brief.winner, p.side)
   assert.equal(final.brief.solved, true)
@@ -88,21 +97,14 @@ async function solve(db, solver, match, p) {
   assert.equal((await counts()).rewinds, 1)
 }
 
-// Some rule values are private to the engine. Rebuild the authored
-// prefix in TypeScript and compare the entire offered menu before mapping
-// those values to the native signed choices. Never parse translated text.
+// Only the offline editor may see unannounced recording values. Map
+// modes by position after the whole ordered public menu agrees.
 function playbackModes(p, index, view) {
-  const reference = start(p)
-  const lookup = key => reference.playbackMode(p.side, key)
-  for (const step of p.moves.slice(0, index)) {
-    const { action, plan } = puzzleChoice(reference.project(p.side), step, p.id, lookup)
-    assert.equal(plan, undefined, 'reference prefix needs a planned move')
-    referenceMove(reference, a => a.key === action.key)
-  }
-  const options = reference.project(p.side).actions
+  const [opening, moves] = JSON.parse(native(['--puzzle'], [prefix(p, index)]))
   const fields = a => [a.kind, a.id, a.mode, a.labelMessage]
-  assert.deepEqual(view.actions.map(fields), options.map(fields), p.id + ' playback menu')
-  const modes = new Map(view.actions.map((a, i) => [a.key, lookup(options[i].key)]))
+  assert.deepEqual(view.actions.map(fields), opening.actions.map(fields), p.id + ' playback menu')
+  assert.equal(moves.length, view.actions.length, p.id + ' incomplete choice list')
+  const modes = new Map(view.actions.map((a, i) => [a.key, moves[i].mode]))
   return key => modes.get(key)
 }
 
@@ -247,7 +249,7 @@ test('edition grants apply to a new deal and a withdrawal leaves only the solver
   assert.equal(opening.view.stops['end-window'], 'always')
   assert.ok(!JSON.stringify(opening).includes(puzzleKey))
   const { rows: [{ data }] } = await db.query('SELECT data FROM native_matches WHERE id=$1', [match])
-  assert.equal(data.seed, puzzleSeed(position))
+  assert.equal(data.seed, 'puzzle/' + position.id)
   assert.deepEqual(data.puzzleDefinition, position)
   assert.equal(data.puzzleAuthor, 'author')
   assert.ok(!JSON.stringify(data).includes(puzzleKey))

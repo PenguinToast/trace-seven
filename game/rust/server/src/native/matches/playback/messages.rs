@@ -61,22 +61,32 @@ pub(in crate::native::matches) fn english(message: &Value) -> Result<String> {
     Ok(out)
 }
 
-/// Compact rows have a single caption. Expanded views and plain-text
-/// requests derive their English companion from that same message.
-pub(in crate::native::matches) fn line(mut entry: Value) -> Result<Value> {
-    if entry.get("raw").is_some() || !disclosure::valid(&entry) {
+/// Native and archived seat projections meet here. Only turn dividers
+/// need an English rendering to check their ordinal and side on the wire.
+pub(super) fn canonical(entry: &mut Value) -> Result<()> {
+    trace7_archive::board_fields::transcript_row(entry).map_err(|_| INCOMPLETE)?;
+    if !disclosure::valid(entry) {
         return Err(INCOMPLETE.into());
     }
-    trace7_archive::board_fields::transcript_row(&mut entry).map_err(|_| INCOMPLETE)?;
-    let raw = english(&entry["message"])?;
     if let Some(turn) = entry.get("turn") {
+        let raw = english(&entry["message"])?;
         let n = turn.as_u64().ok_or(INCOMPLETE)?;
         let side = super::seat(&entry["side"])?;
         if !raw.eq_ignore_ascii_case(&format!("Turn {n} · {side}")) {
             return Err(INCOMPLETE.into());
         }
     }
-    entry["raw"] = Value::String(raw);
+    Ok(())
+}
+
+/// Expanded views and plain text derive their companion from the same
+/// message. A compact input cannot supply a competing English caption.
+pub(in crate::native::matches) fn line(mut entry: Value) -> Result<Value> {
+    if entry.get("raw").is_some() {
+        return Err(INCOMPLETE.into());
+    }
+    canonical(&mut entry)?;
+    entry["raw"] = Value::String(english(&entry["message"])?);
     Ok(entry)
 }
 
@@ -93,11 +103,19 @@ fn native_and_browser_readers_agree_on_transcript_rows() {
         assert_eq!(expanded["raw"], case["english"]);
         let mut expected = case["row"].clone();
         expected.as_object_mut().unwrap().remove("variant");
-        let view = json!({"logMessages":[expanded]});
+        let mut view = json!({"log":[case["english"]],"logMessages":[expanded]});
+        super::super::wire::live(&mut view).unwrap();
+        assert_eq!(view, json!({"logMessages":[expected]}));
         assert_eq!(super::log_rows(&view).unwrap()[0], expected);
     }
     for row in cases["invalid"].as_array().unwrap() {
         assert!(line(row.clone()).is_err(), "{row}");
+        let mut view = json!({"logMessages":[row]});
+        if row.get("raw").is_some() {
+            view["log"] = json!(["Keep hand"]);
+        }
+        assert!(super::super::wire::live(&mut view).is_err(), "{row}");
+        assert!(super::log_rows(&view).is_err(), "{row}");
     }
 }
 

@@ -580,23 +580,25 @@ pub(super) fn log_rows(view: &Value) -> Result<Value, String> {
         typed.ok_or(INCOMPLETE)?.clone()
     };
     for row in &mut rows {
-        trace7_archive::board_fields::transcript_row(row).map_err(|_| INCOMPLETE)?;
+        messages::canonical(row)?;
     }
     Ok(Value::Array(rows))
 }
 
 /// A few historical views arrive with only an English array. Make the
 /// expanded representation agree with the same projection used for export.
-pub(super) fn populate_log(view: &mut Value) {
-    if let Ok(Value::Array(rows)) = log_rows(view)
-        && let Ok(lines) = rows
-            .into_iter()
-            .map(messages::line)
-            .collect::<Result<Vec<_>, _>>()
-    {
-        view["log"] = Value::Array(lines.iter().map(|line| line["raw"].clone()).collect());
-        view["logMessages"] = Value::Array(lines);
+pub(super) fn populate_log(view: &mut Value) -> Result<(), String> {
+    let Value::Array(mut rows) = log_rows(view)? else {
+        return Err(INCOMPLETE.into());
+    };
+    let mut text = Vec::with_capacity(rows.len());
+    for row in &mut rows {
+        row["raw"] = Value::String(messages::english(&row["message"])?);
+        text.push(row["raw"].clone());
     }
+    view["log"] = Value::Array(text);
+    view["logMessages"] = Value::Array(rows);
+    Ok(())
 }
 
 // Match engine/playbackBoard.ts for native browser projections. Opt in to
@@ -776,6 +778,19 @@ pub(super) fn first_new_line(
             .saturating_sub(after.saturating_sub(before) as usize),
         _ => overlap(previous, next, count, end),
     }
+}
+
+#[test]
+fn old_log_windows_compare_disclosures_even_when_the_words_are_identical() {
+    let runner = json!({"kind":"other","side":"runner","message":{"key":"Keep hand"}});
+    let corp = json!({"kind":"other","side":"corp","message":{"key":"Keep hand"}});
+    let first = json!({"cause":{"kind":"rule","rule":"opening"}, "side":"corp",
+                       "kind":"other","message":{"key":"Keep hand"}});
+    let second = json!({"cause":{"kind":"hidden"}, "side":"corp",
+                        "kind":"other","message":{"key":"Keep hand"}});
+    let before = [first.clone()];
+    assert_eq!(first_new_line(&[runner], &[corp], None, None), 0);
+    assert_eq!(first_new_line(&before, &[first, second], None, None), 1);
 }
 
 fn playback_move(

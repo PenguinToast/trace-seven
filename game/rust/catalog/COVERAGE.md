@@ -34,12 +34,13 @@ node --experimental-strip-types rust/coverage.mjs > rust/target/coverage.json
   distinct combinations of chapter, mission, player side and default lists.
   `lessons` uses each exercise's own opponent edits. `decksOpen` tests an
   ordinary deal with those lists. For admitted pairs, `openingMatched`
-  compares the mission descriptor, draw stream position, player piles,
-  ordered server ice and roots, including the hidden copy handles, against
-  TypeScript. The [lesson checks](../checkLessons.mjs) separately exercise
+  checks the authored mission, pinned hands, discards, rig, server ice
+  and roots. A [seeded fixture](../deal.mjs) checks the draw order and
+  next random sample. Every physical copy must have a distinct handle.
+  The [lesson checks](../checkLessons.mjs) separately exercise
   seat and deck selection, authored actions and instructions over sockets.
 - `puzzles` counts the [shipped positions](../../puzzles/index.ts) using
-  [their inventory](../../puzzles/setup.ts), including scored and hosted
+  [the editor inventory](../rules/src/puzzle/position.rs), including scored and hosted
   cards. An empty missing list only establishes definition coverage. These
   positions bypass ordinary deck validation and require separate checks for
   setup, choices and solutions. Community puzzles are outside this inventory.

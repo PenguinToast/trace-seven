@@ -1,5 +1,5 @@
 import { validOpaqueId } from '../types.ts'
-import { restoreLog } from '../engine/logMessages.ts'
+import { readLogEntry, restoreLog, validLog } from '../engine/logMessages.ts'
 import { english, type Message } from '../engine/messages.ts'
 import { visitCaptions } from '../engine/recordedMessages.ts'
 import type { View } from '../types.ts'
@@ -14,8 +14,16 @@ export function decodeLiveView(wire: unknown): View {
     const message = row[key] as Message | undefined
     if (message) Object.assign(row, { [text]: english(message) })
   })
-  if (!view.log && view.logMessages) {
-    view.logMessages = view.logMessages.map(entry => entry.raw === undefined ? restoreLog(entry) : entry)
+  if (view.logMessages) {
+    const log = view.log
+    if (log && view.logMessages.length !== log.length) throw Error('Inconsistent live log')
+    view.logMessages = view.logMessages.map((entry, i) => {
+      if (entry.raw === undefined) return restoreLog(entry)
+      // Earlier servers and the puzzle editor can send expanded messages.
+      const row = readLogEntry(entry)
+      if (!validLog(row, log ? log[i] : row.raw)) throw Error('Invalid live log')
+      return row
+    })
     view.log = view.logMessages.map(entry => entry.raw)
   }
   return view

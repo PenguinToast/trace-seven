@@ -8,7 +8,7 @@ import type { Decision } from '../../engine/api.ts'
 import { library } from '../../lists.ts'
 import { firstHeist, planHeist } from '../../heist/model.ts'
 import { centralCredits, expressCredits, perimeterCredits, type System } from '../../heist/systems.ts'
-import { HeistRules } from '../../heist/rules.ts'
+import { HeistRules } from '../../heist/reference.ts'
 import { decisionView, hardPilot } from './pilot.ts'
 
 // Drive real options from the rules engine, including choices that do

@@ -68,13 +68,11 @@ pub(super) fn history(view: &mut Value) {
 
 /// Subscriber and RPC paths share this final step. A live board is
 /// self-contained. Historical tape compression also factors out links.
-pub(super) fn live(view: &mut Value) {
-    if let Ok(lines) = super::playback::log_rows(view)
-        && let Some(fields) = view.as_object_mut()
-    {
-        fields.remove("log");
-        fields.insert("logMessages".into(), lines);
-    }
+pub(super) fn live(view: &mut Value) -> Result<(), String> {
+    let lines = super::playback::log_rows(view)?;
+    let fields = view.as_object_mut().ok_or(super::INVALID)?;
+    fields.remove("log");
+    fields.insert("logMessages".into(), lines);
     for key in ["corp", "runner"] {
         if let Some(player) = view.get_mut(key) {
             if let Some(id) = player.get_mut("identity") {
@@ -141,6 +139,7 @@ pub(super) fn live(view: &mut Value) {
             omit(row, pairs);
         }
     }
+    Ok(())
 }
 
 #[test]
@@ -153,7 +152,7 @@ fn localized_actions_and_costs_keep_distinct_targets_and_capabilities() {
         "events":[{"kind":"damage","source":"snare"}],
         "log":["Runner pays 2 credits"],"logMessages":[{"kind":"economy","message":{"key":"Runner pays {0} credits","args":{"0":2}}}]
     });
-    live(&mut view);
+    live(&mut view).unwrap();
     assert_eq!(
         view["actions"][0],
         json!({"key":"sealed-a","labelMessage":{"key":"Pay"},

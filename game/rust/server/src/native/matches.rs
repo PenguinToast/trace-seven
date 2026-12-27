@@ -343,7 +343,6 @@ impl Match {
         {
             view["turnPasses"] = json!(turns);
         }
-        playback::populate_log(view);
         if !timing.requested() {
             self.expose_clicks(game, side, view);
         }
@@ -967,7 +966,7 @@ impl delivery::Player<'_> {
         spectator::player_settings(table, &mut result);
         table.instructions(&mut result, game, point, side);
         table.chat_lines(&mut result, table.owner(side));
-        wire::live(&mut result["view"]);
+        wire::live(&mut result["view"])?;
         board::omit_nulls(&mut result);
         Ok(result)
     }

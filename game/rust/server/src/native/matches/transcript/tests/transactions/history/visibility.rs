@@ -351,8 +351,11 @@ fn a_rewind_shows_only_the_owners_detail_and_replay_requires_distinct_grants() {
         .iter()
         .position(|a| a["server"] == "hq" && a["kind"] == "play")
         .unwrap();
-    p.views[Corp as usize]["logMessages"] =
-        json!([{"message":{"key":"Private log entry"},"raw":"Private log entry"}]);
+    let private = &mut p.views[Corp as usize];
+    private["log"] = json!(["Private log entry"]);
+    private["logCount"] = 1.into();
+    private["logMessages"] =
+        json!([{"kind":"other","message":{"key":"Private log entry"},"raw":"Private log entry"}]);
     crate::native::matches::timeline::Review::from_menu(&t.game, &mut p, index);
     let owner = m.snapshot(&t.game, &p, Corp);
     let other = m.snapshot(&t.game, &p, Runner);

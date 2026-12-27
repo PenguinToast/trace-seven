@@ -52,7 +52,7 @@ impl super::delivery::Player<'_> {
         let mut view = point.read_only_player(self, game)?.into_value();
         let mut brief = table.brief(side);
         table.add_heist(&mut brief, game);
-        super::playback::populate_log(&mut view);
+        super::playback::populate_log(&mut view)?;
         Ok(json!({
             "brief": brief, "view": view, "decklist": table.deck(side).cards,
             "step": table.head, "recordedAt": point.at, "undo": false, "botError": RETIRED,

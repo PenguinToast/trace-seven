@@ -65,7 +65,7 @@ export function coverage() {
     },
     report(label) {
       const seen = keys => keys.filter(k => counts[k].populated).length
-      console.log(label, 'populated reference fields', seen(fields)+'/'+fields.length,
+      console.log(label, 'populated board fields', seen(fields)+'/'+fields.length,
         'controls', seen(controls)+'/'+controls.length, 'history', seen(history)+'/'+history.length)
       if (process.env.TRACE7_FIELD_COVERAGE) console.log(JSON.stringify({ label, counts }))
     },

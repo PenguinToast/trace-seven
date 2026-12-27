@@ -29,7 +29,8 @@ import { Objective, placePuzzle } from './puzzle.ts'
 import { openingFlags } from '../puzzles/turnHistory.ts'
 import { Mission, prepare } from './mission.ts'
 import type { Heist } from '../heist/model.ts'
-import { auditBadPub, HeistRules } from '../heist/rules.ts'
+import { auditBadPub } from '../heist/rules.ts'
+import { HeistRules } from '../heist/reference.ts'
 import { selectSetup } from '../story/setup.ts'
 import { alwaysReviewPrograms, changesPriority, currentTimingVersion, isPreferenceKey, parseStop, precedesIce, priorityPhase, timingMode, toggleFunding, type InitialTiming, type Policies, type Stop } from './timing.ts'
 import { decoratePick, InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
@@ -87,8 +88,9 @@ import { earlyQuestion, observes, reactionAnswers, reactionView, repeatScore, su
 import { install, installAndRez, planProgramInstall, swapCorpCard } from './install.ts'
 import {
   InvalidInstall, type InstallState, canInstall, destinations, installServers, installDestination,
-  planServerInstall, quoteInstall, validateProgramReview,
+  planServerInstall, quoteInstall,
 } from './installPlan.ts'
+import { validateProgramReview } from './selection.ts'
 import { enforceMemory, memoryPenalty, programMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { extraClickPrice, isEventOrOperation, playAdjustment, playReason } from './playPlan.ts'
@@ -105,7 +107,7 @@ import {
 import { beforeVirusCashOut } from './purge.ts'
 import { newlyFundedDamage } from './damageThreats.ts'
 import { capturePuzzleChoices } from './puzzleChoices.ts'
-import { distinguishCombinedModes, queuedChoice, namedDesign, offerKey, pricedChoice, priorityOptions, publicMode, semanticIds, wireTerms } from './choices.ts'
+import { distinguishCombinedModes, queuedChoice, namedDesign, offerKey, pricedChoice, priorityOptions, publicMode, semanticId, semanticIds, wireTerms } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
 
 // Credentials are supplied only to the live engine and cannot be captured
@@ -4209,7 +4211,8 @@ export class Match implements Game {
       const groups = interchangeableSources(this, d, face, choices, view.actions)
       if (groups) view.interchangeable = groups
     }
-    if (this.objective && (d.side === viewer || viewer === 'omni')) capturePuzzleChoices(this, d, view)
+    if (this.objective && (d.side === viewer || viewer === 'omni'))
+      capturePuzzleChoices(this, view, d.options.map(option => semanticId(d, option)))
     return view
   }
   frame(offerResponses = true): Frame {

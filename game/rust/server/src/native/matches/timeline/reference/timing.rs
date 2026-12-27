@@ -62,7 +62,7 @@ impl Command {
     }
 }
 
-pub(super) fn compare(line: &str, out: &mut impl Write) -> TestResult {
+pub(super) fn compare(line: &str, out: &mut impl Write, walk: bool) -> TestResult {
     let Trace {
         case,
         timing: settings,
@@ -85,7 +85,7 @@ pub(super) fn compare(line: &str, out: &mut impl Write) -> TestResult {
     timing.configure(&mut game);
     let mut actor = None;
     let mut frames = Vec::new();
-    for step in 0..=moves.len() {
+    for step in 0..=64 {
         let trace = RefCell::new(Vec::new());
         timing.settle_until(&mut game, actor, |state| {
             let g = state.trusted_game();
@@ -111,14 +111,25 @@ pub(super) fn compare(line: &str, out: &mut impl Write) -> TestResult {
         table.track(&game);
         let views = SIDES.map(|seat| {
             let mut view = table.interactive_view(&game, &timing, seat, board::view(&game, seat));
-            wire::live(&mut view);
+            wire::live(&mut view).unwrap();
             view
         });
-        frames.push(json!({"trace":trace, "by":side, "views": views}));
-        let Some(request) = moves.get(step) else {
+        let frame = json!({"trace":trace, "by":side, "views": views});
+        let command: Option<Move>;
+        let request = if walk {
+            serde_json::to_writer(&mut *out, &frame)?;
+            writeln!(out)?;
+            out.flush()?;
+            command = super::read()?;
+            command.as_ref()
+        } else {
+            frames.push(frame);
+            moves.get(step)
+        };
+        let Some(request) = request else {
             break;
         };
-        if restore {
+        if !walk && restore {
             let binding = Binding {
                 key: &[77; 32],
                 id: "reference",
@@ -140,8 +151,7 @@ pub(super) fn compare(line: &str, out: &mut impl Write) -> TestResult {
         // Return the first divergent board for a useful diff. An unfinished
         // trace or a rejected command always fails the JavaScript harness.
         if side != request.by || legal.len() != 1 {
-            frames.push(json!({"error":format!("Expected one authorized move, got {legal:?} for {side:?}")}));
-            break;
+            return Err(format!("Expected one authorized move, got {legal:?} for {side:?}").into());
         }
         let i = legal[0];
         let choice = plan::Choice::planned(&game, side, i, plan::Plan::Single)?;
@@ -151,7 +161,9 @@ pub(super) fn compare(line: &str, out: &mut impl Write) -> TestResult {
         choice.apply(&mut game, side)?;
         actor = Some(side);
     }
-    serde_json::to_writer(&mut *out, &frames)?;
-    writeln!(out)?;
+    if !walk {
+        serde_json::to_writer(&mut *out, &frames)?;
+        writeln!(out)?;
+    }
     Ok(())
 }

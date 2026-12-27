@@ -52,6 +52,18 @@ test('Older recordings merge the overlap in consecutive windows up to the replay
   assert.deepEqual(replayLogTail(views, 1, 2), { lines: ['Install', 'Advance', 'Advance'], more: false })
 })
 
+test('Old windows preserve separate speakers and causes even when captions render identically', () => {
+  const runner = L.runner(L.msg('Keep hand'))
+  const corp = L.corp(L.msg('Keep hand'))
+  const first = { ...corp, cause: { kind: 'rule', rule: 'opening' } as const }
+  const second = { ...corp, cause: { kind: 'hidden' } as const }
+  const window = (...rows: L.StructuredLog[]) => ({ log: rows.map(row => row.raw), logMessages: rows })
+  const views = [window(runner), window(corp), window(first), window({ ...first, raw: 'keep hand' }, second)]
+  assert.deepEqual(collectLog(views, true), [runner, corp, first, second])
+  assert.deepEqual(collectLog(views), Array(4).fill('Keep hand'))
+  assert.deepEqual(collectLog([{ log: ['Keep hand'] }, window(corp)]), ['Keep hand'])
+})
+
 test('Replay history spans rolling windows, keeps complete repeats and excludes later reveals on seek', () => {
   const lines = ['Install ice', ...Array(25).fill('Gain 1 credit'), 'Run on HQ', 'Rez Whitespace']
   const views = lines.map((_, i) => ({ logCount: i + 1, log: lines.slice(Math.max(0, i - 17), i + 1) }))

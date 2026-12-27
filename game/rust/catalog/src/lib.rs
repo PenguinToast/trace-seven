@@ -73,6 +73,22 @@ impl PrintId {
     pub fn requires_card_id(self) -> bool {
         data::CATALOG.requires_card_id[self.index()]
     }
+    /// An explicit reference can name only this print and its disclosed face.
+    /// Earlier system titles are valid only on the front of the same design.
+    pub fn matches_title(self, face: usize, title: &str) -> bool {
+        if face == 0 {
+            self.card().title == title
+                || data::CATALOG
+                    .former_titles
+                    .get(&self.0)
+                    .is_some_and(|t| t == title)
+        } else {
+            self.card()
+                .faces
+                .get(face - 1)
+                .is_some_and(|f| f.title == title)
+        }
+    }
     pub fn card(self) -> &'static Card {
         card(self)
     }

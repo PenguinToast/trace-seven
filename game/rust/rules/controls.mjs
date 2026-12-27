@@ -1,5 +1,5 @@
 import { validMessageData } from '../../engine/messages.ts'
-import { difference, structured } from './structured.mjs'
+import assert from 'node:assert/strict'
 import { controls, sides } from './projection.mjs'
 
 const invalid = Symbol('malformed live control')
@@ -14,8 +14,7 @@ const when = ['continue', 'pass', 'rez', 'act', 'resolve']
 function offer(action, domain) {
   if (!record(action) || !text(action.kind) || !text(action.key) ||
       !text(action.labelMessage?.key) || !validMessageData(action.labelMessage)) return invalid
-  const { key, ...details } = structured({ actions: [action] }).actions[0]
-  return credential.exec(key)?.[1] === domain ? details : invalid
+  return credential.exec(action.key)?.[1] === domain ? action : invalid
 }
 
 function menu(actions, domain) {
@@ -72,15 +71,6 @@ function control(view, field) {
   }
 }
 
-// Compare the two live views for one seat. TypeScript also uses undefined
-// properties on optional fields, which are absent from the JSON wire.
-export function controlsComparison(reference, native, report) {
-  const fields = Object.fromEntries(controls.map(k => [k, reference[k]]))
-  const wire = JSON.parse(JSON.stringify(fields))
-  return controls.filter(field => {
-    const expected = control(wire, field), actual = control(native, field)
-    const detail = expected === invalid || actual === invalid ? 'malformed live control' : difference(actual, expected, field)
-    if (detail) report?.(field, detail)
-    return detail
-  })
+export function checkControls(view, label) {
+  for (const field of controls) assert.notEqual(control(view, field), invalid, label + ' malformed ' + field)
 }

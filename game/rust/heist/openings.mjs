@@ -1,23 +1,20 @@
-// Compare engine-owned deals through the first live priority window.
-// Supply both engines the public route, kit and private key. Neither
-// engine receives the other one's decks, placement, shuffles or decisions.
+// Exercise the real opening priority window and authenticated re-entry.
+// Verify each seat against the authored job and deck inventory.
 import assert from 'node:assert/strict'
-import { Match } from '../../engine.ts'
 import { drawOpponent } from '../../heist/corp.ts'
 import { planHeist, nextHeist, emptyCollection, raid, signatures } from '../../heist/model.ts'
 import { runnerIds } from '../../heist/roster.ts'
 import { nextChoices } from '../../heist/routes.ts'
 import { heistDeal } from '../../heist/setup.ts'
-import { native } from '../rules/driver.mjs'
+import { native, walk } from '../rules/driver.mjs'
 import { difference } from '../rules/structured.mjs'
 import { coverage, projection, sides } from '../rules/projection.mjs'
 const reach = coverage()
-function expectedView(view) { reach.observe(view); return projection(view) }
 
 const supported = new Set(JSON.parse(native(['--prints'])))
 const missing = new Set()
 let count = 0, admitted = 0, views = 0, differences = 0
-const requests = [], expected = []
+const scenarios = []
 function observe(heist, opponent, key, seed) {
   count++
   const {corp, runner, setup} = heistDeal(heist, key)
@@ -34,35 +31,46 @@ function observe(heist, opponent, key, seed) {
     route:{attempt, sites, stage, job, first}, opponent, security, caches,
     loadout:{runner:pilot, signature, kitCount, loot},
   }
-  const game = new Match(seed, corp, runner, {setup, heist})
-  const choices = []
-  for (;;) {
-    const pair = sides.map(side => game.project(side, false))
-    const active = pair[sides.indexOf(game.actingSeat)]
-    expected.push({label:[seed, job, ...choices].join('/'), pair:pair.map(expectedView)})
-    if (active.phase !== 'mulligan') break
-    const kind = choices.length || attempt % 2 ? 'mulligan' : 'keep'
-    const i = active.actions.findIndex(a => a.kind === kind)
-    assert(i >= 0 && choices.length < 2)
-    choices.push(i)
-    game.apply(game.actingSeat, active.actions[i].key)
-  }
-  requests.push(JSON.stringify({format:'open', seed, raid:[facts,key], choices}))
+  scenarios.push({ input: { format: 'open', seed, raid: [facts, key], choices: [] },
+    corp, runner, setup, attempt, frames: [] })
 }
-function flush() {
-  if (!requests.length) return
-  const lines = native([],requests).split('\n')
-  assert.equal(lines.length,expected.length)
-  for (const [i,line] of lines.entries()) {
-    const actual = JSON.parse(line).map(projection)
-    for (const [seat,name] of sides.entries()) {
-      views++
-      const detail = difference(actual[seat], expected[i].pair[seat])
-      if (detail && ++differences <= 8) console.error(expected[i].label, name, detail)
+
+function choose({ input, corp, runner, attempt, setup, frames }, pair, step) {
+  const label = input.seed + '/' + step
+  const by = pair[0].decision
+  const active = pair[sides.indexOf(by)]
+  for (const [i, view] of pair.entries()) {
+    reach.observe(view)
+    assert.equal(view.side, sides[i], label)
+    assert.equal(view.decision, by, label)
+    assert.equal(view.corp.identity.id, corp.identity, label)
+    assert.equal(view.runner.identity.id, runner.identity, label)
+    assert.ok(view[sides[1 - i]].hand.every(f => !f.id), 'Opponent saw a private opening hand ' + label)
+    if (view !== active) assert.deepEqual(view.actions, [], label)
+  }
+  if (!step) {
+    const systems = lane => setup.systemCards.filter(s => s.lane === lane).map(s => s.id)
+    const ids = pieces => pieces.map(p => p.id).sort()
+    const [owner, pilot] = pair
+    assert.deepEqual(ids(pilot.rig), [...setup.rig ?? [], ...systems('rig')].sort(), label)
+    for (const server of owner.servers) {
+      const site = setup.servers.find(s => s.id === server.id)
+      assert.deepEqual(server.ice.map(p => p.id), site?.ice ?? [], label)
+      assert.deepEqual(ids(server.root), [...site?.root ?? [], ...systems(server.id)].sort(), label)
+    }
+    for (const side of sides) {
+      const hand = pair[sides.indexOf(side)][side].hand
+      const held = setup[side]?.hand ?? []
+      assert.deepEqual(hand.slice(0, held.length).map(p => p.id), held, label)
     }
   }
-  requests.length = 0
-  expected.length = 0
+  frames.push(pair.map(v => projection(v, { native: true })))
+  if (active.phase !== 'mulligan') return null
+  const kind = step || attempt % 2 ? 'mulligan' : 'keep'
+  const index = active.actions.findIndex(a => a.kind === kind)
+  assert(index >= 0 && step < 2, label)
+  input.choices.push(index)
+  return index
 }
 
 for (let i = 0; i < 96; i++) {
@@ -75,7 +83,6 @@ for (let i = 0; i < 96; i++) {
   let h = {...planHeist(signature, 1 + i%4, campaign), ...opponent, ...kit}
   for (;;) {
     observe(h, opponent, key, key + '-' + h.stage)
-    if (requests.length >= 20) flush()
     if (h.job === 'hq') break
     const at = (i + h.stage) % 4
     const next = nextChoices(h)
@@ -83,7 +90,22 @@ for (let i = 0; i < 96; i++) {
       at === 3 ? undefined : raid(h).loot, undefined, next.length ? next[i%next.length].job : undefined)
   }
 }
-flush()
+await walk(scenarios, choose)
+for (let i = 0; i < scenarios.length; i += 20) {
+  const group = scenarios.slice(i, i + 20)
+  const expected = group.flatMap(({ input, frames }) => frames.map(pair => [input.seed, pair]))
+  const lines = native([], group.map(s => JSON.stringify(s.input))).split('\n')
+  assert.equal(lines.length, expected.length)
+  for (const [j, line] of lines.entries()) {
+    const [seed, pair] = expected[j]
+    const actual = JSON.parse(line)
+    for (const [seat, name] of sides.entries()) {
+      views++
+      const detail = difference(projection(actual[seat], { native: true }), pair[seat])
+      if (detail && ++differences <= 8) console.error(seed, name, detail)
+    }
+  }
+}
 console.log(admitted, 'of', count, 'openings admitted,', views, 'seat views,', differences, 'differences')
 if (missing.size) console.log('Missing prints', [...missing].sort().join(' '))
 if (differences || (process.argv.includes('--require-all') && admitted !== count)) process.exitCode=1

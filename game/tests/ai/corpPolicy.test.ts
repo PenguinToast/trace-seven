@@ -6,7 +6,7 @@ import type { Match } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
 import { choose, type Memory } from '../../ai.ts'
 import { planHeist } from '../../heist/model.ts'
-import { HeistRules } from '../../heist/rules.ts'
+import { HeistRules } from '../../heist/reference.ts'
 import { decisionView } from './pilot.ts'
 
 // Offer legal actions exactly as the seat sees them, then drive any resulting

@@ -1,8 +1,9 @@
 # Independent rules engine
 
-From `game/`, run the checks for the affected rules. The JavaScript driver
-compares positions from the TypeScript reference engine with independent
-Rust traces. The server makes its own decisions from the saved game.
+From `game/`, run the checks for the affected rules. The JavaScript
+driver picks from the acting seat’s public offers. Rust deals, authorizes
+and resolves each move. Authored scenarios check specific consequences
+independently of the checks for a faithful restore.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml --locked -p trace7-rules -p trace7-cards
@@ -10,7 +11,6 @@ cargo test --manifest-path rust/Cargo.toml --locked -p trace7-live --features ch
 node --experimental-strip-types rust/rules/check.mjs
 node --experimental-strip-types rust/rules/timing.mjs
 node --experimental-strip-types rust/rules/sweep.mjs
-node --experimental-strip-types rust/cards/reboot.mjs
 ```
 
 To compare the whole registry, published setups, Heist deals and both
@@ -21,14 +21,19 @@ the ordinary native binaries for coverage. It reports each comparison even
 when a previous one fails. It uses the local Cargo cache and needs the
 dependencies downloaded first.
 
+The scripts load content, the client codecs and selection checks. A
+dependency check also covers the separate puzzle and Heist socket tests.
+Importing the former match engine or card registry through a helper fails
+the check. The build still runs the separate named ruling tests that
+produce the public ruling index.
+
 [The paid window comparison](rules/timing.mjs) observes the order of
-priority, passes, stops and combined decisions in the TypeScript match and
-the native server's timing policy. It checks both seats' structured labels,
+priority, passes, stops and combined decisions in the live scheduler. It checks both seats' structured labels,
 available actions and private prompts. Every window must stop and pass for
 both seats. Both active players must combine a response with a click, and
 the Runner must combine movement with a conditional choice. The test fails
-if an applicable case goes unobserved. Some scripts restore authenticated
-native frames between decisions before comparing the next opportunity.
+if an applicable case goes unobserved. Each script repeats its moves through
+authenticated frames and compares the next opportunity for both players.
 
 The [socket check](checkTiming.mjs) adds private timing preferences,
 held windows, between-click responses, prepared actions, repeated turn
@@ -42,15 +47,17 @@ env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-stri
 
 Add `--debug` for a development build.
 
-[The catalog comparison](rules/sweep.mjs) asks the compiled Rust registry
-for every supported print. It compares both seats in prepared positions
-and after a matching play, score, ability or run where available. The
-variants include an empty and occupied rig, varied decks, alternate
-ability modes, counters on installed cards, accesses and firing ice.
-Pass a card type or print ID to narrow the comparison.
+The [catalog sweep](rules/sweep.mjs) checks that the compiled registry
+includes every catalog print, including replay-only cards. It opens synthetic
+puzzles, inspects both players’ controls and follows a matching play, score,
+ability or run where available. The variants cover empty and occupied rigs,
+varied decks, alternate ability modes, counters, accesses and firing ice.
+The server checks each signed offer against the legal menu and reopens
+an authenticated frame before each move. Pass a card type or print ID
+to focus the sweep. The full run also guards the number of distinct
+prints exercised and central accesses reached.
 
-The registry check covers 2,709 prints. Each comparison covers only the
-choices reached. The [field inventory](rules/projection.mjs) classifies
+The [field inventory](rules/projection.mjs) classifies
 board fields, authorized controls and historical receipts. Every scripted
 next choice is applied after restoring an authenticated frame, including
 pending choices. Check new branches and card interactions explicitly.
@@ -60,34 +67,28 @@ resolves references within each viewer’s stream before comparing events.
 Changing a title or an opaque handle leaves the links intact. Choosing
 a different parent must fail even if the two messages look the same.
 
-The default comparison uses the TypeScript rules to fill in two omissions
-in the old client's board. [The reference adapter](rules/reference.mjs)
-computes variable strength for visible cards with no printed number, and
-reads the spent turn marks for Quetzal and Security Nexus. It has no access
-to Rust responses. Run with `TRACE7_RAW_REFERENCE=1` to inspect these
-differences against the old presentation.
+The two executions have the same seed, revision and signing key. Compare
+the complete wire values before decoding, including each signed action,
+row ID and receipt. Next, run the browser’s live decoder. A newly broken
+price can survive a restart perfectly, so save equality alone cannot verify
+a rule. Check the offered price and the actual debit in independent cases.
 
-The catalog sweep also has a diagnostic mode. Run
-`node --experimental-strip-types rust/rules/sweep.mjs --history` from
-`game/` to compare the journal on the same choices. Keep its results
-separate from the board comparison. In the migration sample, all 24,964
-seat views agreed on the checked board fields. Of 2,709 prints, six
-had different log entries across 20 seat views. Three of those prints
-also had event differences across 12 seat views. The diagnostic reports
-these differences and exits nonzero so changes to the links remain visible.
+The sweep always checks journal references. Add `--history` to report the
+number of events checked across both seats. Selected outcomes have
+independent checks, including the following.
 
-* Janaína keeps the granting ability on a new install from HQ whether
-  the Corp chose the returned card or a different copy. Omitting it for
-  just the original card would disclose a hidden selection.
-* Preemptive Action and Rebirth keep their original play references after
-  leaving play. Rebirth also records the change of identity as a board event.
-* Architect and both printings of Psychokinesis announce the depth of a
-  card installed from R&D. The location is public under the same rule
-  applied to other installs from ordered zones. The announcement gives
-  the one-based position without revealing the face of a hidden install.
-
-Inspect the first differing fact and its parent before changing the
-projector. This diagnostic runs separately from the ordinary board check.
+* HQ reveals use temporary handles in print order, including during
+  An Offer You Can’t Refuse. An access from R&D hides the physical copy.
+  A card already set aside can keep its visible handle.
+* Both printings of Invasion of Privacy let the Corp identify eligible
+  prints, trash one of two identical events and decline the second pick.
+* Priority Construction still offers a protected remote with no credits
+  left after play. The Corp can keep the existing ice, install for free
+  and place three advancement counters.
+* Janaína, Architect and both printings of Psychokinesis retain the grant
+  on a facedown install without disclosing the installed print to the Runner.
+* Preemptive Action and Rebirth retain their play references after removal.
+  Rebirth records the change of identity as a distinct board event.
 
 ## Persistent choices
 
@@ -120,10 +121,9 @@ without an ice target. Resolve its end effects without firing rows or
 passing the new installation. Keep facts that already occurred, including an advanced ice encounter
 that can still cause damage after the ice leaves.
 
-Reboot shares a definition only when the TypeScript registry shares it
-and it has no edition-dependent rules. [The registry check](cards/reboot.mjs)
-checks the reviewed mappings. Change edition-specific text with its
-[Reboot card](cards/src/reboot.rs), keeping the print’s stats and identity.
+A Reboot print has one rule source. The [registry test](cards/src/reboot.rs)
+checks each explicit definition or [reviewed alias](cards/src/reboot/inherited.rs)
+against the catalog. Keep the exact print’s stats and identity.
 Trace stakes live on the originating card or printed subroutine. The
 [contest](rules/src/trace.rs) handles the two bids, link, affordability,
 ties and the interruption of a firing sequence.
@@ -193,13 +193,11 @@ the synthetic suite. No private file is needed in CI.
 
 The native server links `trace7-live`, `trace7-rules`, `trace7-cards`
 and `trace7-catalog` directly. A deal never depends on the training harness.
-The TypeScript comparison runs a separate process. It compares both
-projections after each choice including actor menus, resource balances,
-opaque handles, conditional prompts and localized messages. Signatures,
-history and the outer transcript are checked at the server boundary.
+The synthetic driver compares both seats after each move, including
+balances, opaque handles, private prompts and localized messages.
 
 * Use [coverage.mjs](coverage.mjs) to enumerate definitions and compare
-  both private deals, the random stream index and initial server placements.
+  the composition of both decks, the preset hands and server placements.
 * Use [check.mjs](rules/check.mjs) to compare a specific sequence or
   [authored position](rules/src/puzzle/position.rs). This driver accepts
   test choices by ordinal, so changes in order also require review.
@@ -319,19 +317,19 @@ the same fields at the archive boundary.
 Run `node --experimental-strip-types rust/rules/check.mjs --all-fields --extended`
 from `game/` for the broader comparison. It uses the native test executable,
 opens saved decisions between steps, checks private controls and compares
-history separately from board fields. The field coverage report counts
+all wire fields, including history. The field coverage report counts
 positive examples separately from empty or absent values.
 
 With `TRACE7_FIELD_COVERAGE=1`, the 186 scripted games matched 3,126 seat
 views. They populated 61 of the 62 board fields, all 10 control fields and
 all 11 history fields. The separate 384 Heist openings exercised the remaining
 `heist` field on 1,728 seat views. This records field presence in the
-reference. A populated example does not cover every nested variant,
+native views. A populated example does not cover every nested variant,
 redaction or authorization rule.
 
 ## Adding a card
 
-Use the [same organization as TypeScript](../engine/cards/README.md#modern-cycles).
+Use the [card definitions](cards/src).
 Find the card's cycle and open the file for its type. Keep its eligibility,
 timing hints, modes, effects and custom functions in that file. For example,
 these designs illustrate where to find access and scoring behavior.
@@ -373,7 +371,7 @@ these designs illustrate where to find access and scoring behavior.
    same quote. For multi-pick rewards use the [shared menu](cards/src/modes.rs).
    Its saved selection mask supports eight options. Keep bot strategy on
    [public hints](cards/src/ai.rs).
-5. Exercise both seats against TypeScript, including the declined branch,
+5. Exercise both seats through the live menu, including the declined branch,
    interruptions and restoration. Preserve the order of the public options.
    Add tests for the interaction, including hidden information where applicable.
 

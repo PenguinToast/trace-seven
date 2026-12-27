@@ -15,7 +15,7 @@ suite() {
 # Link the production AI, rules and view libraries into the server tests.
 # Archive tests need repacking, which also changes the live reader's inputs.
 suite -p trace7-database -p trace7-archive -p trace7-assets -p trace7-live \
-    -p trace7-catalog -p trace7-heist -p trace7-view \
+    -p trace7-catalog -p trace7-cards -p trace7-heist -p trace7-view \
     --config profile.release.package.trace7-server.opt-level=0 \
     --lib --bin trace7-server --test recovery "$@"
 

@@ -16,6 +16,10 @@ Live boards, archives and portable replays share the [transcript row format](dat
 
 Readers discard known spelling flags from earlier recordings. New writers omit them. The importer checks an old expanded caption against its message before converting it. Text with no recoverable message stays literal. Reading a recording leaves the authenticated original intact. [Shared examples](tests/engine/transcriptRows.json) exercise both readers.
 
+The server validates the same projected rows for live delivery and playback. An explicit card ID must match the disclosed title and face, including inside a list. The [former Heist titles](data/formerSystemTitles.json) belong only to the corresponding system’s prints. Older title-only references remain readable. Public Archives reveals use the same print helper as other journal entries.
+
+When combining consecutive views from the same seat and branch, use the change in `logCount` to identify new entries. Without counts, match the longest shared suffix and prefix of structured rows. Identical captions can have different speakers, causes or card links. Compare rendered text only when a window has no structured rows. Two identical uncounted windows remain indistinguishable from a decision that added no visible entry.
+
 New boards link resource changes, board effects and fired ice instructions to events visible to that viewer. An action key identifies a single public invocation across seats. An opaque `eventId` distinguishes each individual outcome within it. Two identical payments can belong to different breaks during the same activation. Recovery preserves both links.
 
 Native resource receipts also carry an opaque `transactionId` for each individual debit or credit. One event can spend several accounts. Match each receipt by this identifier when comparing authorized perspectives, even when two charges are equal. Older tapes retain their original receipt order. The source of a payment, its target and the account that funded it each have their own visibility. A caption alone cannot authorize a native receipt to reveal a card.

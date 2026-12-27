@@ -443,17 +443,27 @@ fn a_retained_caption_does_not_share_copy_identity_with_another_branch_or_audien
     let hidden = json!({"kind":"hidden"});
     let mut entry = line(&cause("first"));
     let snapshot = |private: &Value| {
-        ["corp","runner","public"].map(|seat|{
-        recorded(json!({"logCount":1,"log":["Card ability"],"logMessages":[if seat=="corp"{private.clone()}else{line(&hidden)}]}))
-    })
+        ["corp", "runner", "public"].map(|seat| {
+            let row = if seat == "corp" {
+                private.clone()
+            } else {
+                line(&hidden)
+            };
+            recorded(json!({"logCount":1,"log":["Card ability"],"logMessages":[row]}))
+        })
     };
     let opening = snapshot(&entry);
     let left = snapshot(&entry);
     entry["cause"] = cause("second");
     let right = snapshot(&entry);
     entry["cause"] = cause("not a valid token");
-    let invalid = snapshot(&entry);
-    let mut bad = invalid[0].clone();
+    // Reject the bad branch at publication. A previously written, corrupt
+    // archive must also fail independently when it is opened.
+    let invalid = json!({"logCount":1,"log":["Card ability"],"logMessages":[entry],
+                         "side":"corp","corp":{},"runner":{}});
+    assert!(compact(invalid).is_err());
+    let mut bad = right[0].clone();
+    bad["logMessages"][0]["cause"] = entry["cause"].clone();
     assert!(expand(&mut bad).is_err());
     for (branch, uid) in [(left, "first"), (right, "second"), (opening, "first")] {
         for (i, board) in branch.into_iter().enumerate() {

@@ -27,7 +27,7 @@ pub(in crate::native::matches) fn capture(group: &str, role: &str, view: &Value)
 pub(in crate::native::matches) fn compact(group: &str, role: &str, view: &Value) {
     if OUTPUT.is_some() {
         let mut board = view.clone();
-        super::live(&mut board);
+        super::live(&mut board).unwrap();
         capture(group, role, &board);
     }
 }
@@ -57,7 +57,7 @@ pub(in crate::native::matches) fn checkpoint(
     });
     static MANUAL: LazyLock<Timing> = LazyLock::new(Timing::manual);
     let mut board = TABLE.interactive_view(game, timing.unwrap_or(&MANUAL), seat, view.clone());
-    super::live(&mut board);
+    super::live(&mut board).unwrap();
     capture(group, seat.name(), &board);
 }
 
@@ -72,7 +72,7 @@ pub(in crate::native::matches) fn interactive(
 ) {
     if OUTPUT.is_some() {
         let mut view = table.interactive_view(game, timing, seat, board::view(game, seat));
-        super::live(&mut view);
+        super::live(&mut view).unwrap();
         capture(group, seat.name(), &view);
     }
 }

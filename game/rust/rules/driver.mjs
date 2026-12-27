@@ -1,6 +1,8 @@
 // Build once so the inventory and the positions are always evaluated by
 // the same binary, including in a checkout with ongoing card edits.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
 const cwd = new URL('..', import.meta.url)
 
 function run(program, args, input, env = process.env) {
@@ -23,13 +25,48 @@ function build() {
   return executable
 }
 
+const test = ['--ignored', '--exact', 'native::matches::timeline::reference::independent_traces', '--nocapture']
 let binary
 export function native(args, requests = []) {
   binary ??= process.env.TRACE7_VIEW_DRIVER || build()
-  const output = run(binary, [
-    '--ignored', '--exact', 'native::matches::timeline::reference::independent_traces', '--nocapture',
-  ], requests.join('\n'), { ...process.env, TRACE7_REFERENCE_CASES: args[0] || 'script' })
+  const output = run(binary, test, requests.join('\n'), { ...process.env, TRACE7_REFERENCE_CASES: args[0] || 'script' })
   const rows = output.match(/^BEGIN TRACE\n([\s\S]*?)\nEND TRACE$/m)
   if (!rows) throw Error('Missing reference output from native test executable')
   return rows[1]
+}
+
+// Keep one native session alive while each script selects the next action
+// from its current public view. A null answer closes just that scenario.
+export async function walk(scenarios, choose, mode = '--walk') {
+  binary ??= process.env.TRACE7_VIEW_DRIVER || build()
+  const child = spawn(binary, test, { cwd, stdio: ['pipe', 'pipe', 'inherit'],
+    env: { ...process.env, TRACE7_REFERENCE_CASES: mode } })
+  const closed = once(child, 'close')
+  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })
+  const send = v => child.stdin.write(JSON.stringify(v) + '\n')
+  let index = -1, step, ended = false
+  function next() {
+    if (++index === scenarios.length) child.stdin.end()
+    else {
+      step = 0
+      send(scenarios[index].input)
+    }
+  }
+  try {
+    for await (const row of lines) {
+      if (row === 'BEGIN TRACE') next()
+      else if (row === 'END TRACE') ended = true
+      else if (index >= 0 && !ended) {
+        const reply = choose(scenarios[index], JSON.parse(row), step++)
+        send(reply)
+        if (reply === null) next()
+      }
+    }
+    const [code] = await closed
+    if (code || !ended || index !== scenarios.length)
+      throw Error('Incomplete decisions at ' + (scenarios[index]?.input.seed ?? index) + ' step ' + step)
+  } finally {
+    child.stdin.end()
+    await closed
+  }
 }

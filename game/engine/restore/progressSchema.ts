@@ -9,7 +9,7 @@ import type { Owner } from '../effects.ts'
 import { selectionKey, type Choice } from '../decisionIdentity.ts'
 import { TurnOrder } from '../turnOrder.ts'
 import { Effects } from '../../heist/effects.ts'
-import { HeistRules } from '../../heist/rules.ts'
+import { HeistRules } from '../../heist/reference.ts'
 import { expect, type Data } from './positionSchema.ts'
 import contracts from './progressContracts.json' with { type: 'json' }
 

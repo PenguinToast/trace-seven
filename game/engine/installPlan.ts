@@ -1,3 +1,4 @@
+import { serverReplacements } from './selection.ts'
 import { installKey, installHostUid, type InstallLocation, type InstallServer } from './installLocation.ts'
 import { needPayment, sourcedReason } from './requirements.ts'
 import { programMemory } from './memory.ts'
@@ -275,11 +276,6 @@ function programReview(g: Game, a: Option, p: Piece, discount: number) {
   if (targets.length && a.kind === 'play') a.programTargets = targets.map(q => q.uid)
 }
 
-export function validateProgramReview(a: Pick<Option, 'programInstall' | 'card' | 'programTargets'>, review: true | string) {
-  if (!a.programInstall || review !== true && (!a.card || !a.programTargets?.includes(review)))
-    throw new InvalidInstall('Invalid install plan')
-}
-
 export function programInstallQuote(g: Match, p: Piece, discount: number): ProgramInstall {
   return {
     memory: g.memory() + programMemory(g, p), maxMemory: g.maxMemory(),
@@ -428,29 +424,6 @@ export function planServerInstall(g: Game, current: Decision, a: Option, uids: s
   )
     throw new InvalidInstall('Invalid install plan')
   return { incoming, site, replacing: serverReplacements(quote, site[quote.zone], uids) }
-}
-
-export function serverReplacements<T extends { uid: string }>(
-  quote: NonNullable<Option['serverInstall']>, cards: T[], uids: string[],
-) {
-  if (uids.length < quote.minimum)
-    throw new InvalidInstall('Trash at least ' + quote.minimum + ' ice to afford this install')
-  const available = new Map(cards.map((p) => [p.uid, p]))
-  const replacing: T[] = []
-  // The manual flow starts with mandatory replacements in root order.
-  // Keep the same trash order regardless of where they occur in the plan.
-  const required = quote.required ?? []
-  for (const uid of required) {
-    if (!uids.includes(uid)) throw new InvalidInstall('Include every card this install replaces')
-    replacing.push(available.get(uid)!)
-  }
-  for (const uid of uids) {
-    const p = available.get(uid)
-    if (!p) throw new InvalidInstall('Choose distinct cards from the same server and zone')
-    available.delete(uid)
-    if (!required.includes(uid)) replacing.push(p)
-  }
-  return replacing
 }
 
 function freeDestination(option: Option) {

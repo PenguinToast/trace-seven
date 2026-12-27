@@ -1,13 +1,13 @@
 // Development-only inventory. TypeScript owns scenario selection and shipped
 // content. Rust owns all verdicts about definitions, admission and opening.
 import assert from 'node:assert/strict'
-import { Match } from '../engine.ts'
+import { selectSetup } from '../story/setup.ts'
 import { spawnSync } from 'node:child_process'
-import { cardLegality, cards, fixedList, formatId, formats, validate } from '../catalog.ts'
+import { cardLegality, cards, deckCopies, fixedList, formatId, formats, validate } from '../catalog.ts'
+import { samples, take } from './deal.mjs'
 import { historyPools } from '../formatHistory.ts'
 import { bots, canPair, library, sparringSets } from '../lists.ts'
 import { puzzles } from '../puzzles/index.ts'
-import { puzzleDecks } from '../puzzles/setup.ts'
 import { campaign, seats } from './campaign.mjs'
 import { getChapter, scenarioFor } from '../story/index.ts'
 import { course } from '../story/course.ts'
@@ -39,12 +39,8 @@ const exercises = course.map(({ key, side, setup, chapter }) => {
   const mission = base === 'starter' || lesson.decksOnly ? undefined : base.mission
   return { key, side, mission, ...lists }
 })
-// Puzzle inventories include both sides' scored cards and recursively hosted
-// cards. These trusted positions never go through constructed deck validation.
-const positions = puzzles.map(p => ({ id: p.id, side: p.side, ...puzzleDecks(p) }))
 const prints = unique([
   ...Object.getOwnPropertyNames(cards), ...Object.values(registrations).flatMap(names),
-  ...positions.flatMap(p => [...names(p.corp), ...names(p.runner)]),
 ])
 // Test actual mission setup separately from card coverage. This includes
 // each private deal, face-down server, and the next random draw position.
@@ -57,7 +53,7 @@ const binary = process.env.TRACE7_COVERAGE_DRIVER
 const probe = spawnSync(binary || 'cargo', binary ? [] : ['run', '--locked', '--quiet', '-p', 'trace7-live',
   '--features', 'manual', '--example', 'coverage'], {
   cwd: new URL('.', import.meta.url),
-  input: JSON.stringify({ prints, formats: formatIds, decks: registrations, cases }),
+  input: JSON.stringify({ prints, formats: formatIds, decks: registrations, cases, puzzles }),
   stdio: ['pipe', 'pipe', 'inherit'], maxBuffer: 16 * 1024 * 1024,
 })
 if (probe.status) process.exit(probe.status)
@@ -113,24 +109,52 @@ const pools = Object.fromEntries(formatIds.map(format => {
 }))
 function checkOpening(item, index) {
   const result = checkSetup(item)
-  const { seed, corp, runner, mission, setup } = cases[index]
+  const { corp, runner, mission, setup, seed } = cases[index]
   const actual = native.cases[index]
   if (!result.decksOpen) return result
+  const label = JSON.stringify(item)
   assert(!actual.error, JSON.stringify([item, actual.error]))
-  const game = new Match(seed, registrations[corp], registrations[runner], scenarioFor({ mission, setup }))
-  const pile = ps => ps.map(p => [p.id, p.uid])
-  const player = p => [pile(p.deck), pile(p.hand), pile(p.discard)]
-  assert.deepEqual(actual, {
-    index: game.randomIndex, mission: game.missionState ?? null,
-    corp: player(game.corp), runner: player(game.runner),
-    servers: game.servers.map(s => [s.id, pile(s.root), pile(s.ice)]),
-  }, 'Deal differs from TypeScript for ' + JSON.stringify(item))
+  assert.equal(actual.mission?.id, mission, label)
+  const lists = { corp: registrations[corp], runner: registrations[runner] }
+  const stream = samples(seed)
+  const plan = setup ?? (mission && selectSetup(mission, lists.corp, lists.runner, stream.random)) ?? {}
+  const ids = pile => pile.map(([id]) => id)
+  const sites = plan.servers ?? []
+  for (const [site, root, ice] of actual.servers) {
+    const expected = sites.find(s => s.id === site)
+    assert.deepEqual(ids(ice), expected?.ice ?? [], label)
+    assert.deepEqual(ids(root), expected?.root ?? [], label)
+  }
+  for (const site of sites) assert(actual.servers.some(([id]) => id === site.id), label)
+  assert.deepEqual(ids(actual.rig), plan.rig ?? [], label)
+  const handles = new Set()
+  for (const side of ['corp', 'runner']) {
+    const [deck, hand, discard] = actual[side]
+    const placements = side === 'runner' ? actual.rig : actual.servers.flatMap(([, root, ice]) => [...root, ...ice])
+    const pieces = [...deck, ...hand, ...discard, ...placements]
+    for (const [, handle] of pieces) {
+      assert.ok(handle && !handles.has(handle), 'Missing or duplicate copy in ' + label)
+      handles.add(handle)
+    }
+    const expected = stream.shuffle(deckCopies(lists[side].cards))
+    const heap = plan[side]?.discard ?? []
+    const pinned = plan[side]?.hand ?? []
+    take(expected, [...ids(placements), ...heap, ...pinned], label)
+    assert.deepEqual(ids(discard), heap, label)
+    assert.deepEqual([...ids(hand), ...ids(deck)], [...pinned, ...expected], label)
+    assert.equal(hand.length, 5, label)
+  }
+  assert.equal(actual.index, stream.index, label)
   return { ...result, openingMatched: true }
 }
 const story = chapters.map(checkOpening)
 const lessonReports = exercises.map((item, index) => checkOpening(item, chapters.length + index))
-const puzzlePositions = positions.map(({ id, side, corp, runner }) =>
-  ({ id, side, ...coverage([...names(corp), ...names(runner)]) }))
+// Use the same recursive inventory as the native editor for hosted and scored cards.
+assert.equal(native.puzzles.length, puzzles.length)
+const puzzlePositions = puzzles.map(({ id, side }, i) => {
+  for (const print of native.puzzles[i]) assert.ok(cards[print], id + ' unknown print ' + print)
+  return { id, side, ...coverage(native.puzzles[i]) }
+})
 const groups = { library: presets.map(k => decks[k]), story, lessons: lessonReports, puzzles: puzzlePositions }
 function impact(id) {
   const affected = Object.entries(groups).map(([group, cases]) => {

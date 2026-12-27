@@ -172,7 +172,7 @@ impl Match {
         });
         board::omit_nulls(&mut brief);
         let mut out = json!({"brief":brief,"perspective":perspective,"step":self.head,"recordedAt":point.at,"undo":false});
-        super::wire::live(&mut view);
+        super::wire::live(&mut view)?;
         out["view"] = view;
         for side in SIDES {
             let seat = &self.seats[side];

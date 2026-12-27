@@ -1,8 +1,8 @@
-// Build the native server and the comparison drivers in a single Cargo
-// graph. This unifies dependency features and avoids compiling the rules
-// and catalog again for each differential check.
+// Build the native server and setup drivers in a single Cargo graph.
+// Each gameplay check uses the server's own test harness.
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { build as bundle } from 'esbuild-wasm'
 import './checkEngineDeps.mjs'
 
 const cwd = fileURLToPath(new URL('.', import.meta.url))
@@ -29,6 +29,11 @@ const env = {
   TRACE7_COVERAGE_DRIVER: executable('coverage'),
   TRACE7_SERVER: executable('trace7-server'),
 }
+const reboot = spawnSync('cargo', ['test', '--locked', '--offline', '-p', 'trace7-cards', '--lib', 'reboot::tests::'],
+  { cwd, stdio: 'inherit' })
+if (reboot.error) throw reboot.error
+if (reboot.status !== 0) process.exitCode = 1
+
 const checks = [
   ['coverage.mjs', '--summary', '--require-all'],
   ['rules/causes.mjs'],
@@ -37,8 +42,20 @@ const checks = [
   ['rules/sweep.mjs'],
   ['heist/check.mjs'],
   ['heist/openings.mjs', '--require-all'],
-  ['cards/reboot.mjs'],
 ]
+// An innocuous-looking setup helper once pulled in the entire retired
+// registry. Follow runtime imports, leaving client messages and types usable.
+const { metafile } = await bundle({
+  absWorkingDir: cwd, platform: 'node',
+  entryPoints: [...checks.map(([file]) => file), 'checkPuzzles.mjs', 'checkHeist.mjs'],
+  packages: 'external', bundle: true, format: 'esm', metafile: true, write: false, outdir: 'unused',
+})
+for (const path of Object.keys(metafile.inputs)) {
+  // Recorded choice labels are also used by the browser playback codec.
+  if (path === '../engine/cards/modeLabels.ts') continue
+  if (/^\.\.\/(engine\.ts|registry\.ts|engine\/(match\.ts|api\.ts|cards\/)|heist\/reference\.ts)/.test(path))
+    throw Error('Native checks import the reference interpreter through ' + path)
+}
 for (const args of checks) {
   console.log('Checking', ...args)
   const result = spawnSync(process.execPath, ['--experimental-strip-types', ...args],

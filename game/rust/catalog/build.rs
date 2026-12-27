@@ -163,6 +163,15 @@ fn compile(manifest: Manifest<'_>) -> Catalog<'_> {
         NonZeroU16::new((position + 1) as u16).unwrap()
     };
     let reboot = reboot_names.iter().map(|name| index(name)).collect();
+    let renamed: BTreeMap<String, String> =
+        serde_json::from_slice(&input("../../data/formerSystemTitles.json"))
+            .expect("former system titles");
+    let mut former_titles = BTreeMap::new();
+    for (system, title) in renamed {
+        for form in systems::FORMS {
+            former_titles.insert(index(&format!("heist_{form}_{system}")), title.clone());
+        }
+    }
     let fixed_corp = manifest.fixed_corp.iter().map(|name| index(name)).collect();
     for entry in &manifest.membership {
         assert!((1..=CURRENT_CARD_POOL).contains(&entry.since));
@@ -182,7 +191,8 @@ fn compile(manifest: Manifest<'_>) -> Catalog<'_> {
         })
         .collect();
     Catalog {
-        requires_card_id: systems::required_ids(&cards),
+        requires_card_id: systems::required_ids(&cards, former_titles.values().map(String::as_str)),
+        former_titles,
         cards,
         reboot,
         membership: manifest.membership,

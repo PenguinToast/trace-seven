@@ -1,24 +1,19 @@
-// Compare the two seats after the same ordered choices in both engines.
+// Select from the acting seat's live offers, then play the same decisions
+// through authenticated checkpoints. Check both views, including links and controls.
 // From game/ run node --experimental-strip-types rust/rules/check.mjs
 import assert from 'node:assert/strict'
-import { native } from './driver.mjs'
+import { native, walk } from './driver.mjs'
 import { cards, decks } from '../../catalog.ts'
 import { difference } from './structured.mjs'
-import { Match } from '../../engine.ts'
-import { referenceView } from './reference.mjs'
+import { decodeLiveView } from '../../ui/liveMessages.ts'
 import { puzzles } from '../../puzzles/index.ts'
-import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { selectSetup } from '../../story/setup.ts'
 
 import { coverage, projection, sides } from './projection.mjs'
 import { eventStream } from './causes.mjs'
+import { checkControls } from './controls.mjs'
 const reach = coverage()
 const interactive = process.argv.includes('--all-fields')
-const { liveTiming, privateBoard } = await import('../../server/model.ts')
-const { controlsComparison } = interactive ? await import('./controls.mjs') : {}
-const { historyComparison } = interactive ? await import('./history.mjs') : {}
-const differences = new Map()
-function expectedView(view) { reach.observe(view); return projection(view, { journal: true }) }
 
 function deck(list) {
   return {
@@ -27,107 +22,24 @@ function deck(list) {
   }
 }
 
-const requests = [], expected = []
+const scenarios = []
 function record(format, seed, plan, { corpFixture, runnerFixture, manual = false, control } = {}) {
   const lists = sides.map(s => decks[format + '-' + s])
   // An isolated stack forces particular draws, independent of shuffling.
   if (corpFixture) lists[0] = { ...lists[0], cards: { [corpFixture]: 34 } }
   if (runnerFixture) lists[1] = { ...lists[1], cards: { [runnerFixture]: 34 } }
-  const game = new Match(seed, ...lists)
-  if (manual) for (const side of sides) game.applyTiming({ side, settings: { manualWindows: true } })
-  follow({seed, format, manual, decks: lists.map(deck)}, game, plan, corpFixture, control)
+  follow({seed, format, manual, decks: lists.map(deck)}, plan, control)
 }
 
 function fromPosition(puzzle, plan = [], control) {
-  const {corp, runner} = puzzleDecks(puzzle)
-  const seed = puzzleSeed(puzzle)
-  follow({seed, format: 'puzzle', puzzle, decks: [corp,runner].map(deck)}, new Match(seed, corp, runner, undefined, puzzle), plan, undefined, control)
+  follow({seed: 'puzzle/' + puzzle.id, format: 'puzzle', puzzle}, plan, control)
 }
 
-function follow(request, game, plan, corpFixture, control) {
-  const {format, seed} = request
-  if (process.env.TRACE7_CASE && !seed.includes(process.env.TRACE7_CASE)) return
-  const choices = []
-  const streams = sides.map(() => eventStream())
-  const opening = expected.length
-  // Match the two-player table in timeline/reference.rs. The engine
-  // quotes possible responses even when the seat's policy forbids them.
-  const table = { room: 'reference' }
-  if (control?.kind === 'review') {
-    request.control = control
-    game.applyTiming({ side: 'runner', settings: { reviewPrograms: true, stops: { payment: 'always' } } })
-  }
-  function observe() {
-    const boards = sides.map(s => referenceView(game, s, interactive))
-    table.winner = game.winner
-    // Match the live server boundary. Engine views still contain the original
-    // HQ order and physical copy handles used to resolve central accesses.
-    const seats = boards.map((v, i) => privateBoard(v, sides[i]))
-    const live = () => seats.map(v => liveTiming(table, v))
-    let pair = interactive ? live() : seats
-    if (table.nextAction) {
-      const { side, action } = table.nextAction
-      assert.equal(pair[sides.indexOf(side)].nextAction?.key, action.key)
-      assert.equal(pair[sides.indexOf(side)].prepare, undefined)
-    }
-    if (control?.kind === 'prepare' && choices.length === plan.length) {
-      const { side, pick } = control
-      const waiting = pair[sides.indexOf(side)]
-      assert.notEqual(waiting.decision, side)
-      const index = waiting.prepare.actions.findIndex(pick)
-      assert.notEqual(index, -1, 'Missing Smart preparation')
-      const prepared = waiting.prepare.actions[index].key
-      table.pendingTiming = { side, settings: { prepared } }
-      request.control = { kind: 'prepare', side, index }
-      pair = live()
-      assert.equal(pair[sides.indexOf(side)].prepared, prepared)
-    }
-    const label = [format, seed, corpFixture, request.manual ? 'manual' : null, ...choices]
-      .filter(v => v != null).join('/')
-    const reference = pair.map((view, seat) => streams[seat](view, label + '/' + sides[seat]))
-    expected.push({
-      label, views: reference.map(expectedView), first: expected.length === opening,
-      history: interactive ? reference : null,
-      raw: interactive && process.env.TRACE7_DIFF_FIELD ? pair : null,
-    })
-    return pair[sides.indexOf(game.actingSeat)]
-  }
-  for (const step of plan) {
-    const { actions, nextActions } = observe()
-    const index = actions.findIndex(typeof step === 'function' ? step : a => a.kind === step)
-    assert.notEqual(index, -1, `${format}/${seed} missing ${step}`)
-    // The private next click submits an ordinary pass. Compare the
-    // resulting offer while the other seat has priority to interrupt it.
-    if (control?.kind === 'next' && choices.length + 1 === plan.length) {
-      const side = game.actingSeat
-      assert.equal(actions[index].kind, 'continue')
-      const next = nextActions.findIndex(control.pick)
-      assert.notEqual(next, -1, 'Missing queued click')
-      const action = nextActions[next]
-      const quote = game.validateNextClick(side, action.key, {})
-      table.nextAction = { side, action, quote, plan: {} }
-      request.control = { kind: 'next', side, index: next }
-    }
-    if (control?.kind === 'retain' && choices.length + 1 === plan.length) {
-      request.control = control
-      assert.equal(actions[index].keepTurnPass, true)
-      game.apply(game.actingSeat, actions[index].key, { keepTurnPass: true })
-    } else game.apply(game.actingSeat, actions[index].key)
-    choices.push(index)
-  }
-  observe()
-  if (control?.kind === 'respond') {
-    // The inactive seat can request a response even with no paid ability.
-    // Apply a pending stop to the active seat before opening that window.
-    request.control = control
-    const owner = game.actingSeat
-    assert.notEqual(owner, control.side)
-    assert.deepEqual(game.project(control.side, true).responses, [])
-    game.applyTiming({ side: owner, settings: { stops: { response: 'always' } } })
-    game.apply(control.side, 'respond')
-    assert.equal(observe().responding, control.side)
-  }
-  requests.push(JSON.stringify({ ...request, choices, interactive }))
+function follow(request, plan, control) {
+  if (process.env.TRACE7_CASE && !request.seed.includes(process.env.TRACE7_CASE)) return
+  const input = { ...request, interactive, choices: [] }
+  if (control?.kind === 'review') input.control = control
+  scenarios.push({ input, plan, control, frames: [] })
 }
 
 const firstTurn = ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select']
@@ -487,7 +399,6 @@ if (process.argv.includes('--extended')) {
   const lists = sides.map(s => decks['starter-' + s])
   const setup = selectSetup(mission, ...lists, () => assert.fail('Expected a deterministic mission'))
   follow({ seed, format: 'starter', decks: lists.map(deck), mission: [mission, setup] },
-    new Match(seed, ...lists, mission),
     [...firstTurn, a => a.kind === 'run' && a.server === 'hq', 'continue', a => a.access === 'leave'])
   // Two installed copies can offer the same replacement. Keep both public
   // handles, select the second and verify that only its hosted pile changes.
@@ -558,49 +469,85 @@ if (process.argv.includes('--extended')) {
     [remoteRun, a => a.id === 'cleaver' && a.dynamic === 'pump', bid(0)])
 }
 
-assert(requests.length, 'No scripted games matched the requested seed')
+assert(scenarios.length, 'No scripted games matched the requested seed')
+await walk(scenarios, ({ input, plan, frames, control }, pair, step) => {
+  const label = input.seed + '/' + step
+  frames.push(pair)
+  const side = pair[0].decision
+  assert.equal(pair[1].decision, side, label)
+  const seat = sides.indexOf(side)
+  if (step === plan.length) {
+    if (control?.kind === 'prepare') {
+      assert.notEqual(side, control.side)
+      const menu = pair[sides.indexOf(control.side)].prepare.actions
+      const index = menu.findIndex(control.pick)
+      assert.notEqual(index, -1, 'Missing Smart preparation')
+      input.control = { kind: 'prepare', side: control.side, index }
+    }
+    return null
+  }
+  const { actions, nextActions } = pair[seat]
+  assert.deepEqual(pair[1 - seat].actions, [], label)
+  const pick = plan[step]
+  const index = actions.findIndex(typeof pick === 'function' ? pick : a => a.kind === pick)
+  assert.notEqual(index, -1, label + ' missing ' + pick)
+  if (control?.kind === 'next' && step + 1 === plan.length) {
+    assert.equal(actions[index].kind, 'continue')
+    const next = nextActions.findIndex(control.pick)
+    assert.notEqual(next, -1, 'Missing queued click')
+    input.control = { kind: 'next', side, index: next }
+  }
+  if (control?.kind === 'retain' && step + 1 === plan.length) assert.equal(actions[index].keepTurnPass, true)
+  input.choices.push(index)
+  return index
+})
+
+const requests = [], expected = []
+for (const { input, control, frames } of scenarios) {
+  input.control ??= control
+  const request = JSON.stringify(input)
+  requests.push(request)
+  // The queued, prepared and out-of-turn cases exercise a separate live
+  // command on top of the ordinary script. Check its own outcome too.
+  const pairings = control && control.kind !== 'review'
+    ? native(['--direct'], [request]).split('\n').map(line => JSON.parse(line)) : frames
+  const { kind, side, index } = input.control ?? {}
+  const last = pairings.at(-1)[sides.indexOf(side)]
+  if (kind === 'prepare') assert.equal(last.prepared, last.prepare.actions[index].key)
+  if (kind === 'next') {
+    assert.ok(control.pick(last.nextAction))
+    assert.equal(last.prepare, undefined)
+  }
+  if (kind === 'respond') {
+    assert.deepEqual(frames.at(-1)[sides.indexOf(side)].responses, [])
+    assert.equal(last.responding, side)
+  }
+  for (const [step, pair] of pairings.entries()) {
+    const label = input.format + '/' + input.seed + '/' + step
+    expected.push({ label, first: step === 0, pair })
+  }
+}
+
+// Both executions use the same test key, seed and revision. Compare every
+// field before decoding, including row identities, signed choices and every
+// receipt. An additional check exercises the real browser reader per seat.
 const rows = native([], requests).split('\n')
 assert.equal(rows.length, expected.length, 'Incorrect number of projected positions')
-let failedSeats = 0
-let mismatches = 0
-let lastPair, streams
-for (const [index, { label, views, history, raw, first }] of expected.entries()) {
-  const pair = JSON.parse(rows[index])
-  if (first) streams = sides.map(() => eventStream(true))
-  for (const [seat, name] of sides.entries()) {
-    let failed = false
-    const actual = streams[seat](pair[seat], label + '/' + name)
-    if (interactive) {
-      const reference = history[seat]
-      const previous = first ? undefined : expected[index - 1].history[seat]
-      const prior = first ? undefined : lastPair[seat]
-      const report = (key, detail) => {
-        if (!differences.has(key)) console.error('First mismatch', key, name, label, detail)
-      }
-      const fields = [...controlsComparison(reference, actual, report), ...historyComparison(reference, actual, previous, prior, report)]
-      failed = fields.length > 0
-      for (const key of fields) {
-        const n = differences.get(key) ?? 0
-        if (process.env.TRACE7_DIFF_FIELD === '*' || process.env.TRACE7_DIFF_FIELD === key)
-          console.error(JSON.stringify({ key, name, label, reference:raw[seat][key], native:pair[seat][key] }))
-        differences.set(key, n + 1)
-      }
-    }
-    const detail = difference(projection(actual, { journal: true, native: true }), views[seat])
-    if (detail) {
-      console.error('Different projection for', name, label, detail)
-      mismatches++
-    }
-    if (failed || detail) failedSeats++
+let streams
+for (const [index, { label, first, pair }] of expected.entries()) {
+  if (first) streams = sides.map(() => eventStream())
+  const restored = JSON.parse(rows[index])
+  assert.equal(restored.length, sides.length)
+  for (const [seat, side] of sides.entries()) {
+    const where = label + '/' + side
+    const detail = difference(restored[seat], pair[seat])
+    if (detail) throw Error(where + ' changed after restore: ' + detail)
+    const view = decodeLiveView(restored[seat])
+    assert.equal(view.side, side, where)
+    reach.observe(view)
+    if (interactive) checkControls(view, where)
+    projection(streams[seat](view, where), { journal: true, native: true })
   }
-  lastPair = pair
 }
 reach.report('scripts')
-if (failedSeats) {
-  if (differences.size) console.error('Server field differences by seat', Object.fromEntries(differences))
-  if (mismatches) console.error(`${mismatches} seat projections differed`)
-  console.error(`Parity failed in ${failedSeats} of ${rows.length * 2} seat comparisons across ${requests.length} games`)
-  process.exitCode = 1
-} else {
-  console.log(`${requests.length} games, ${rows.length * 2} seat projections matched`)
-}
+console.log(requests.length, 'games,', rows.length * 2, 'seat views matched through restore')

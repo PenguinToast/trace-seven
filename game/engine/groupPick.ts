@@ -1,3 +1,4 @@
+import { validatePicks } from './selection.ts'
 import { InvalidPick } from './errors.ts'
 import { choiceValue, type Decision, type Option, type PickDetails, type Piece } from './api.ts'
 import type { Match } from './match.ts'
@@ -66,31 +67,4 @@ export function planPicks(d: Decision, selected: Option[]) {
       return partial && step === selected.length ? next.options.findIndex(a => a.mode === 'decline') : -1
     return next.options.findIndex(a => (a.kind === 'select' || a.cardPick) && copy(a) === copy(selected[step]))
   }
-}
-
-export function validatePicks<T extends Pick<Option, 'card' | 'id' | 'kind' | 'triggerIncome' | 'cardPick'>>(
-  d: Pick<Decision, 'phase' | 'pickGroup' | 'pickProgress'> & { options: Pick<Option, 'mode'>[] },
-  selected: T[], identity: (a: T) => string | number | undefined, incomeOrder: boolean,
-) {
-  const group = d.pickGroup, progress = d.pickProgress
-  if (incomeOrder) {
-    const invalid = !selected.length || selected.some(a => !a.triggerIncome || !a.card) || new Set(selected.map(a => a.card)).size !== selected.length
-    if (invalid) throw new InvalidPick('Choose distinct income sources')
-    return false
-  }
-  if (d.phase !== 'choice' || !group || !progress) throw new InvalidPick('Choose cards one at a time here')
-  const left = progress.limit - (progress.orderedPrints ?? progress.picked).length
-  const partial = selected.length < left
-  // A nonempty pile can be submitted before the server has offered
-  // Decline. That option becomes available after the minimum is met.
-  const canFinish = group.minimum !== undefined
-    ? selected.length + progress.picked.length >= group.minimum
-    : d.options.some(a => a.mode === 'decline')
-  if (!selected.length || selected.length > left ||
-      partial && !canFinish ||
-      selected.some(a => !(a.kind === 'select' || a.cardPick) || !identity(a)) ||
-      new Set(selected.map(a => group.distinct ? a.id : identity(a))).size !== selected.length)
-    throw new InvalidPick('Choose distinct eligible cards within the limit')
-
-  return partial
 }

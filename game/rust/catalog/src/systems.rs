@@ -4,10 +4,11 @@ use crate::model::{Card, Kind, Side};
 use serde::Deserialize;
 use std::collections::HashSet;
 
+pub(super) const FORMS: [&str; 4] = ["agenda", "hardware", "upgrade", "contract"];
+
 // Renamed systems must still be disambiguated when a replay includes
 // another design with their old title.
-pub(super) fn required_ids(cards: &[Card]) -> Vec<bool> {
-    let old = ["Capacitor", "Afterimage", "Slipstream", "Salvage"];
+pub(super) fn required_ids<'a>(cards: &'a [Card], old: impl Iterator<Item = &'a str>) -> Vec<bool> {
     let titles: HashSet<_> = cards
         .iter()
         .filter(|c| c.set == "heist")
@@ -102,5 +103,5 @@ impl System<'_> {
 
 pub(super) fn prints(data: Vec<System<'_>>) -> impl Iterator<Item = Card> {
     data.into_iter()
-        .flat_map(|s| ["agenda", "hardware", "upgrade", "contract"].map(|form| s.print(form)))
+        .flat_map(|s| FORMS.map(|form| s.print(form)))
 }

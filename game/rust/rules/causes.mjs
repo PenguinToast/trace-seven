@@ -5,48 +5,25 @@ import assert from 'node:assert/strict'
 import { validOpaqueId } from '../../types.ts'
 import { firingStream } from './cascades.mjs'
 
-export function eventStream(native = false) {
+export function eventStream() {
   const positions = new Map()
   const transactions = new Set()
-  const captions = new Map()
-  const eventAt = new Map()
   const firings = firingStream()
   let count = 0
 
   function resolve(row, key) {
     const ref = row[key]
     if (ref === undefined) return row
-    if (!native && Number.isSafeInteger(ref) && ref > 0 && ref <= count) return row
     const position = positions.get(ref)
     assert.ok(position, 'Unresolved ' + key + ' in this seat: ' + JSON.stringify(ref))
     return { ...row, [key]: position }
   }
 
-  // Legacy TS captions use line numbers for references. Prefer the paired
-  // board event's exact parent, which may be silent at the same line. A
-  // caption-only reminder can instead point at the event owning that line.
-  function anchor(at, exact) {
-    if (exact !== undefined) return eventAt.get(exact) === at ? exact : undefined
-    return captions.get(at)?.eventId
-  }
-
-  function cause(value, exact) {
+  function cause(value) {
     switch (value?.kind) {
-      case 'entry': {
-        const { at, ...rest } = value
-        const event = anchor(at, exact?.event)
-        return event ? { ...rest, kind: 'event', event } : value
-      }
       case 'event': return resolve(value, 'event')
-      case 'card': {
-        if (!native && value.playAt !== undefined && value.playEvent === undefined) {
-          const { playAt, ...rest } = value
-          const playEvent = anchor(playAt, exact?.playEvent)
-          if (playEvent) return { ...rest, playEvent }
-        }
-        return resolve(value, 'playEvent')
-      }
-      case 'sources': return { ...value, sources: value.sources.map((v, i) => cause(v, exact?.sources?.[i])) }
+      case 'card': return resolve(value, 'playEvent')
+      case 'sources': return { ...value, sources: value.sources.map(cause) }
       default: return value
     }
   }
@@ -54,22 +31,16 @@ export function eventStream(native = false) {
   const attributed = row => row.cause ? { ...row, cause: cause(row.cause) } : row
 
   function capture(view) {
-    // The TS reference keeps a suffix, the native driver emits a delta.
     // eventCount counts events, including silent ones, independently of logs.
     const events = view.events ?? []
     const start = view.eventCount - events.length
-    assert.ok(Number.isSafeInteger(view.eventCount) && start >= 0 && start <= count && view.eventCount >= count,
-      'Gap or rewind in event history at ' + count)
-    if (native) assert.equal(start, count, 'Expected one native delta per decision')
+    assert.ok(Number.isSafeInteger(view.eventCount), 'Missing event count')
+    assert.equal(start, count, 'Expected one native delta per decision')
     for (const [i, { eventId }] of events.entries()) {
-      if (!native && eventId === undefined) continue
-      assert.ok(validOpaqueId(eventId), 'Missing or invalid eventId at ' + (start + i + 1))
       const position = start + i + 1
-      if (position <= count) assert.equal(positions.get(eventId), position, 'Renamed event in retained window')
-      else {
-        assert.ok(!positions.has(eventId), 'Reused eventId at ' + position)
-        positions.set(eventId, position)
-      }
+      assert.ok(validOpaqueId(eventId), 'Missing or invalid eventId at ' + position)
+      assert.ok(!positions.has(eventId), 'Reused eventId at ' + position)
+      positions.set(eventId, position)
     }
     const previous = count
     count = view.eventCount
@@ -83,25 +54,12 @@ export function eventStream(native = false) {
       if (row.kind === 'transfer') return resolve(row, 'revealEvent')
       return row
     })
-    if (!native && out.events) {
-      for (const event of out.events) {
-        eventAt.set(event.eventId, event.at)
-        if (event.at && !event.offset) captions.set(event.at, event)
-      }
-    }
-    if (view.logMessages) out.logMessages = view.logMessages.map((row, i) => {
-      const owner = captions.get(view.logCount - view.logMessages.length + i + 1)
-      return row.cause ? { ...row, cause: cause(row.cause, owner?.cause) } : row
-    })
+    if (view.logMessages) out.logMessages = view.logMessages.map(attributed)
     if (view.statChanges) out.statChanges = view.statChanges.map(attributed)
     if (view.resources) out.resources = view.resources.map(({ transactionId, ...row }) => {
-      // TS has no per-leg IDs. Validate Rust's IDs independently, then
-      // compare the full ordered debits including bank, action and parent.
-      if (native) {
-        assert.ok(validOpaqueId(transactionId), 'Invalid resource transactionId')
-        assert.ok(!transactions.has(transactionId), 'Reused resource transactionId')
-        transactions.add(transactionId)
-      }
+      assert.ok(validOpaqueId(transactionId), 'Invalid resource transactionId')
+      assert.ok(!transactions.has(transactionId), 'Reused resource transactionId')
+      transactions.add(transactionId)
       return resolve(attributed(row), 'fundingEvent')
     })
     for (const field of ['boardReceipts', 'cascades']) {
@@ -117,7 +75,7 @@ export function eventStream(native = false) {
     try {
       return capture(view)
     } catch (error) {
-      if (label) error.message = label + (native ? ' Rust: ' : ' TS: ') + error.message
+      if (label) error.message = label + ': ' + error.message
       throw error
     }
   }
@@ -125,7 +83,6 @@ export function eventStream(native = false) {
 
 // Run directly with node --experimental-strip-types rust/rules/causes.mjs.
 if (import.meta.main) {
-  const { historyComparison } = await import('./history.mjs')
   const { projection } = await import('./projection.mjs')
   const first = 'REVEAL_PARENT_A', second = 'REVEAL_PARENT_B'
   const reveal = { kind: 'reveal', at: 1, ids: ['sure_gamble'] }
@@ -133,16 +90,13 @@ if (import.meta.main) {
   const before = { ...prior, events: prior.events.map((row, i) => ({ ...row, eventId: [first, second][i] })) }
   const later = {
     logCount: 2, eventCount: 3, actions: [],
-    events: [{ kind: 'transfer', at: 2, revealEvent: 1, cause: { kind: 'event', event: 2 } }],
+    events: [{ kind: 'transfer', at: 2, eventId: 3, revealEvent: 1, cause: { kind: 'event', event: 2 } }],
     resources: [{ cause: { kind: 'event', event: 1 } }],
     cascades: [{ seq: 7, event: 2, owner: 1, rows: [] }],
-    logMessages: [{ message: { key: 'literal {event}', args: { event: first } }, cause: { kind: 'entry', at: 1 } }],
+    logMessages: [{ message: { key: 'literal {event}', args: { event: first } }, cause: { kind: 'event', event: 2 } }],
   }
-  const ts = eventStream()
-  ts(prior)
-  const reference = ts({ ...later, events: [...prior.events, ...later.events] })
   function resolve(parent, captionParent = second) {
-    const rust = eventStream(true)
+    const rust = eventStream()
     rust(before)
     return rust({
       ...later,
@@ -155,25 +109,24 @@ if (import.meta.main) {
   const matching = resolve(first)
   const debit = { amount: -1, kind: 'storedCredits', side: 'runner', bank: 'Bank', owner: 1 }
   const banks = ['bank-copy-a', 'bank-copy-b'].map((bankUid, i) => ({ ...debit, bankUid, fundingEvent: i + 1 }))
-  const paid = { ...prior, resources: banks }
   const observed = banks.map((row, i) => ({
     ...row, transactionId: 'PAYMENT_DEBIT_' + i, fundingEvent: [first, second][i],
   }))
-  const compare = resources => historyComparison(eventStream()(paid), eventStream(true)({ ...before, resources }))
-  assert.deepEqual(compare(observed), [])
-  assert.deepEqual(compare(observed.toReversed()), ['resources'])
-  assert.deepEqual(compare([{ ...observed[0], bankUid: banks[1].bankUid }, observed[1]]), ['resources'])
-  assert.deepEqual(compare([{ ...observed[0], fundingEvent: second }, observed[1]]), ['resources'])
-  assert.throws(() => compare([observed[0], observed[0]]), /Reused resource transactionId/)
-  assert.deepEqual(historyComparison(reference, matching, prior, before), [])
-  assert.deepEqual(historyComparison(reference, resolve(second), prior, before), ['resources'])
-  assert.deepEqual(historyComparison(reference, resolve(first, first), prior, before), ['logMessages'])
+  const debits = resources => eventStream()({ ...before, resources }).resources
+  assert.deepEqual(debits(observed), banks)
+  assert.notDeepEqual(debits(observed.toReversed()), banks)
+  assert.notDeepEqual(debits([{ ...observed[0], bankUid: banks[1].bankUid }, observed[1]]), banks)
+  assert.notDeepEqual(debits([{ ...observed[0], fundingEvent: second }, observed[1]]), banks)
+  assert.throws(() => debits([observed[0], observed[0]]), /Reused resource transactionId/)
+  assert.deepEqual(matching, later)
+  assert.notDeepEqual(resolve(second).resources, later.resources)
+  assert.notDeepEqual(resolve(first, first).logMessages, later.logMessages)
   assert.throws(() => resolve('HIDDEN_EVENT_ID'), /Unresolved event/)
   assert.equal(matching.logMessages[0].message.args.event, first)
   const cascades = view => projection(view, { journal: true }).cascades
-  assert.deepEqual(cascades(reference), cascades(matching))
+  assert.deepEqual(cascades(later), cascades(matching))
   for (const change of [{ owner: 2 }, { event: 1 }, { seq: 8 }]) {
-    assert.notDeepEqual(cascades(reference), cascades({ ...matching, cascades: [{ ...matching.cascades[0], ...change }] }))
+    assert.notDeepEqual(cascades(later), cascades({ ...matching, cascades: [{ ...matching.cascades[0], ...change }] }))
   }
 
   // Two identical printed rows of the same physical ice, with an extra
@@ -190,8 +143,8 @@ if (import.meta.main) {
   const original = {
     actions: [], logCount: 2, eventCount: 2,
     logMessages: [log(first), log(second)],
-    events: [{ ...fire(first), at: 1 }, { ...fire(second), at: 2 }],
-    cascades: [{ ...cascade, owner: 2, event: 2, action: action(second) }],
+    events: [{ ...fire(first), eventId: first, at: 1 }, { ...fire(second), eventId: second, at: 2 }],
+    cascades: [{ ...cascade, owner: 2, event: second, action: action(second) }],
   }
   const expected = eventStream()(original)
   const signed = {
@@ -204,11 +157,11 @@ if (import.meta.main) {
     ],
     cascades: [{ ...cascade, owner: 3, event: second, action: action(first) }],
   }
-  const check = change => eventStream(true)({
+  const check = change => eventStream()({
     ...signed, cascades: [{ ...signed.cascades[0], ...change }],
   })
   assert.deepEqual(cascades(check({})), cascades(expected))
-  assert.ok(historyComparison(expected, check({})).includes('events'))
+  assert.notDeepEqual(expected.events, check({}).events)
   assert.throws(() => check({ owner: 1 }), /Wrong cascade caption/)
   assert.throws(() => check({ event: first }), /Wrong cascade caption/)
   assert.throws(() => check({ action: action(second) }), /Wrong cascade invocation/)
@@ -217,11 +170,11 @@ if (import.meta.main) {
   assert.throws(() => check({ event: 'TRANSFER_EVENT' }), /does not refer to a subroutine/)
   assert.notDeepEqual(cascades(expected), cascades(check({ seq: 2 })))
   assert.notDeepEqual(cascades(expected), cascades(check({ owner: 1, event: first, action: action(second) })))
-  const afterPrompt = eventStream(true)
+  const afterPrompt = eventStream()
   const active = afterPrompt(signed)
   assert.deepEqual(cascades(active), cascades(afterPrompt({ ...signed, events: [], logMessages: [] })))
   assert.throws(() => eventStream()({
-    ...original, events: [original.events[0], { ...fire(first), at: 2 }], logMessages: [log(first), log(first)],
+    ...original, events: [original.events[0], { ...fire(first), eventId: second, at: 2 }], logMessages: [log(first), log(first)],
   }), /Duplicate firing action/)
 
   // Identical printed instructions still require distinct physical rows.

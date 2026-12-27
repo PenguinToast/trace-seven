@@ -1,8 +1,11 @@
 //! Read the shipped inventory from rust/coverage.mjs. Keep the probes on
 //! public production APIs, so a new admission check also affects this report.
+use serde::Deserialize;
 use serde_json::{Value, json, value::to_raw_value};
 use std::io;
-use trace7_live::manual::{ManualMatch, Side, cards::definition, id, registration};
+use trace7_live::manual::{
+    CURRENT_CARD_POOL, ManualMatch, Pair, RegisteredDeck, Side, cards::definition, id, registration,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let input: Value = serde_json::from_reader(io::stdin().lock())?;
@@ -16,6 +19,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(_) => {}
         }
     }
+    let puzzles: Vec<trace7_rules::puzzle::Position> = Vec::deserialize(&input["puzzles"])?;
+    let inventories = puzzles
+        .iter()
+        .map(|p| {
+            let [corp, runner] = p.decks()?;
+            Ok::<_, String>(
+                [corp.identity, runner.identity]
+                    .into_iter()
+                    .chain(corp.copies)
+                    .chain(runner.copies)
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    out["puzzles"] = json!(inventories);
     out["unknown"] = json!(unknown);
     out["missing"] = json!(missing);
     for format in input["formats"].as_array().ok_or("missing formats")? {
@@ -60,12 +78,17 @@ fn opening(case: &Value, decks: &Value) -> Result<Value, String> {
             .ok_or("Unknown scenario deck")
     };
     let seed = case["seed"].as_str().ok_or("Missing scenario seed")?;
-    let bytes = serde_json::to_vec(&[seat("corp")?, seat("runner")?]).map_err(|e| e.to_string())?;
-    let game = if let Some(name) = case["mission"].as_str() {
-        ManualMatch::from_mission(seed, &bytes, name, case.get("setup"))?
-    } else {
-        ManualMatch::from_decks(seed, &bytes)?
-    };
+    let pair = Pair::new(
+        RegisteredDeck::checked(seat("corp")?, Side::Corp)?,
+        RegisteredDeck::checked(seat("runner")?, Side::Runner)?,
+    )?;
+    let game = ManualMatch::scenario_at(
+        seed,
+        pair,
+        case["mission"].as_str(),
+        case.get("setup"),
+        CURRENT_CARD_POOL,
+    )?;
     let g = game.trusted_game();
     let pile = |cards: &[trace7_rules::Piece]| {
         cards
@@ -80,6 +103,6 @@ fn opening(case: &Value, decks: &Value) -> Result<Value, String> {
         .map(|s| (&s.id, pile(&s.root), pile(&s.ice)))
         .collect::<Vec<_>>();
     Ok(
-        json!({"index":g.random_index,"mission":g.mission_view(),"corp":player(&g.corp),"runner":player(&g.runner),"servers":servers}),
+        json!({"index":g.random_index,"mission":g.mission_view(),"corp":player(&g.corp),"runner":player(&g.runner),"servers":servers, "rig":pile(&g.rig)}),
     )
 }

@@ -1,10 +1,12 @@
 // From game/, after building the native server:
 // ./postgres run node --experimental-strip-types rust/checkHeist.mjs [--debug]
 import assert from 'node:assert/strict'
+import { samples, take } from './deal.mjs'
 import { lstatSync } from 'node:fs'
+import { resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { Match } from '../engine.ts'
+import { deckCopies } from '../catalog.ts'
 import { drawOpponent } from '../heist/corp.ts'
 import { openerFor } from '../heist/kits.ts'
 import { emptyCollection, heistEdition, jobName, planHeist, supplyFor } from '../heist/model.ts'
@@ -19,7 +21,8 @@ if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== local || !lsta
   throw Error('Run ./postgres run with DATABASE_URL and TEST_DATABASE_URL unset on this checkout.')
 if (process.argv.length > 3 || (process.argv[2] && process.argv[2] !== '--debug'))
   throw Error('Usage: node rust/checkHeist.mjs [--debug]')
-process.env.TRACE7_SERVER = game + 'rust/target/' + (process.argv[2] ? 'debug' : 'release') + '/trace7-server'
+const target = process.env.CARGO_TARGET_DIR || resolve(game, 'rust/target')
+process.env.TRACE7_SERVER = resolve(target, process.argv[2] ? 'debug' : 'release', 'trace7-server')
 
 const opening = { edition: heistEdition, signature: 'docklands_pass', security: 1, job: 'warehouse', attempt: 1 }
 const route = { ...planHeist(opening.signature, 1, 1, opening.job), ...supplyFor(emptyCollection) }
@@ -36,9 +39,28 @@ function safe(snapshot, seeds) {
   assert(!snapshot.view.corp.deckOrder && !snapshot.view.runner.deckOrder)
 }
 
-// Use private metadata only as input to the independent TypeScript deal.
-// Neither the unscouted plan nor server seeds belong on the socket.
-async function reference(db, id, last, sideboard) {
+// Keep an independent check on the exact deal. Both decks consume the same
+// sample stream in Corp-first order. Copy handles have a separate counter.
+function warehouseHands(seed, { corp, runner, setup }) {
+  const { shuffle } = samples(seed)
+  shuffle(deckCopies(corp.cards))
+  const stack = deckCopies(runner.cards)
+  shuffle(stack)
+  const held = setup.runner.hand
+  assert.equal(held.length, 2)
+  assert.equal(setup.rig.length, 0)
+  take(stack, held, 'Warehouse')
+  const drawn = stack.splice(0, 3)
+  const initial = [...held, ...drawn]
+  // Each returned card goes on top before the remaining stack is shuffled.
+  for (const id of drawn) stack.unshift(id)
+  shuffle(stack)
+  return { initial, redraw: [...held, ...stack.slice(0, 3)] }
+}
+
+// Read only the two synthetic seeds. Derive the expected opponent,
+// inventory and Warehouse objective independently of the saved position.
+async function warehouse(db, id, last, sideboard) {
   const { rows } = await db.query(`
     SELECT data->>'seed' AS seed,data->>'heistSeed' AS draw
       FROM native_matches WHERE id=$1`, [id])
@@ -46,32 +68,37 @@ async function reference(db, id, last, sideboard) {
   const { seed, draw } = rows[0]
   assert(seed && draw)
   const heist = { ...route, ...drawOpponent(draw, emptyCollection, last), ...(sideboard && { sideboard }) }
-  const { corp, runner, setup } = heistDeal(heist, draw)
-  const oracle = new Match(seed, corp, runner, { setup, heist })
-  function compare(snapshot) {
+  const deal = heistDeal(heist, draw)
+  const { corp, runner, setup } = deal
+  const hands = warehouseHands(seed, deal)
+  assert.equal(setup.systemCards.length, 1)
+  function compare(snapshot, choice) {
     const { brief, view } = snapshot
-    const expected = oracle.project('runner')
     safe(snapshot, [seed, draw])
     assert.equal(brief.title, 'Heist · ' + jobName(heist))
     assert.equal(brief.level, 1)
     assert.equal(brief.side, 'runner')
     assert.deepEqual(brief.heist, heist)
     assert.deepEqual(snapshot.decklist, runner.cards)
-    assert.deepEqual(view.heist, expected.heist)
-    for (const field of ['phase', 'active', 'decision']) assert.equal(view[field], expected[field], field)
+    assert.deepEqual(view.heist, {
+      job: 'warehouse', edition: heistEdition, boardCards: true,
+      progress: 0, targets: ['archives'], pushing: false, bonus: false,
+      systems: { runner: [], corp: [], used: [] }, intel: [], scouted: [],
+      systemTarget: { ...setup.systemCards[0], status: 'installed' },
+    })
+    assert.equal(view.phase, choice ? 'action' : 'mulligan')
+    assert.equal(view.active, 'runner')
+    assert.equal(view.decision, 'runner')
+    assert.equal(view.corp.identity.id, corp.identity)
+    assert.equal(view.runner.identity.id, runner.identity)
     for (const side of ['corp', 'runner']) {
-      assert.equal(view[side].identity.id, expected[side].identity.id)
-      for (const field of ['credits', 'clicks', 'points'])
-        assert.equal(view[side][field], expected[side][field], side + '.' + field)
+      assert.equal(view[side].credits, setup[side].credits)
+      assert.equal(view[side].clicks, side === 'runner' && choice ? 4 : 0)
+      assert.equal(view[side].points, 0)
     }
-    assert.deepEqual(view.runner.hand.map(c => c.id), expected.runner.hand.map(c => c.id))
+    assert.deepEqual(view.runner.hand.map(c => c.id), choice === 'mulligan' ? hands.redraw : hands.initial)
   }
-  function pick(kind) {
-    const action = oracle.project('runner').actions.find(a => a.kind === kind)
-    assert(action)
-    oracle.apply('runner', action.key)
-  }
-  return { seed, draw, heist, compare, pick }
+  return { seed, draw, heist, compare }
 }
 
 test('Heist entry, partial redraw, recovery, abandonment and fresh deal', { timeout: 45000 }, async t => {
@@ -89,14 +116,13 @@ test('Heist entry, partial redraw, recovery, abandonment and fresh deal', { time
   const match = await start()
   const { watch, stamp, move } = soloSession(match)
   const initial = await watch(player)
-  const first = await reference(data.db, match)
+  const first = await warehouse(data.db, match)
   first.compare(initial)
   assert.deepEqual(initial.view.actions.map(a => a.kind), ['keep', 'mulligan'])
   await assert.rejects(start(), /Finish your current heist/)
   await move(player, 'mulligan')
-  first.pick('mulligan')
   const drawn = await watch(player)
-  first.compare(drawn)
+  first.compare(drawn, 'mulligan')
   assert.deepEqual(drawn.view.runner.hand.slice(0, 2), initial.view.runner.hand.slice(0, 2))
   assert(!drawn.view.actions.some(a => a.kind === 'mulligan'))
   await server.restart()
@@ -134,7 +160,7 @@ test('Heist entry, partial redraw, recovery, abandonment and fresh deal', { time
   const sideboard = openerFor(route, 'tread_lightly')
   const retry = await start({ ...opening, sideboard })
   assert.notEqual(retry, match)
-  const reset = await reference(data.db, retry, first.heist.corp, sideboard)
+  const reset = await warehouse(data.db, retry, first.heist.corp, sideboard)
   assert(reset.draw !== first.draw)
   assert.notEqual(reset.heist.corp, first.heist.corp)
   const returned = soloSession(retry)
@@ -145,6 +171,5 @@ test('Heist entry, partial redraw, recovery, abandonment and fresh deal', { time
   assert.equal(fresh.view.runner.hand[1].id, sideboard[0])
   await assert.rejects(abandon())
   await returned.move(player, 'keep')
-  reset.pick('keep')
-  reset.compare(await returned.watch(player))
+  reset.compare(await returned.watch(player), 'keep')
 })

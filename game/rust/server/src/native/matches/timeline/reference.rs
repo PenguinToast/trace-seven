@@ -4,7 +4,7 @@
 use super::{Events, ManualMatch, Match, PendingLog, SIDES, Side, Timing};
 use serde::Deserialize;
 use serde_json::Value;
-use std::io::{self, BufRead, Write};
+use std::io::{self, Write};
 use trace7_live::manual::{
     Binding, board,
     priority::{self, Decision, Mode},
@@ -43,10 +43,17 @@ fn live_table(case: &Case) -> Result<Match, Box<dyn std::error::Error>> {
     use serde_json::json;
     crate::native::KEY.get_or_init(|| [42; 32]);
     let mut seats = super::super::test_seats();
-    for (side, deck) in SIDES
-        .into_iter()
-        .zip(case.decks.as_ref().ok_or("Missing lists")?)
-    {
+    let puzzle;
+    let decks = if let Some(position) = &case.puzzle {
+        puzzle = position.decks()?.map(|d| Seat {
+            identity: d.identity,
+            copies: d.copies,
+        });
+        &puzzle
+    } else {
+        case.decks.as_ref().ok_or("Missing lists")?
+    };
+    for (side, deck) in SIDES.into_iter().zip(decks) {
         let mut cards = std::collections::BTreeMap::new();
         for id in &deck.copies {
             *cards.entry(id.name()).or_insert(0u32) += 1;
@@ -54,7 +61,6 @@ fn live_table(case: &Case) -> Result<Match, Box<dyn std::error::Error>> {
         seats[side.name()]["deck"] =
             json!({"format":case.format, "identity":deck.identity, "cards":cards});
     }
-    // Match.project(side, true) offers private responses for both seats.
     // A live game only offers these to two players in a shared room.
     Ok(serde_json::from_value(json!({
         "id":"reference","room":"reference","seed":case.seed,"title":"Reference","at":1,"revision":0,
@@ -62,7 +68,7 @@ fn live_table(case: &Case) -> Result<Match, Box<dyn std::error::Error>> {
     }))?)
 }
 
-fn compare(case: Case, out: &mut impl Write) -> TestResult {
+fn compare(case: Case, out: &mut impl Write, restore: bool, walk: bool) -> TestResult {
     let mut table = if case.interactive {
         Some(live_table(&case)?)
     } else {
@@ -145,6 +151,7 @@ fn compare(case: Case, out: &mut impl Write) -> TestResult {
                         // The socket transports the seat list beside the view.
                         view["decklist"] = serde_json::to_value(&m.deck(side).cards)?;
                     }
+                    controls::check_menu(m, &game, &timing, by, &views)?;
                     if let Some(control) = &case.control {
                         control.submit(m, &game, &mut timing, &mut views, choices.as_slice())?;
                     }
@@ -154,11 +161,17 @@ fn compare(case: Case, out: &mut impl Write) -> TestResult {
                 offsets = views;
                 let mut frames = offsets.clone();
                 for frame in &mut frames {
-                    super::super::wire::live(frame);
+                    super::super::wire::live(frame).unwrap();
                 }
                 serde_json::to_writer(&mut *out, &frames)?;
                 writeln!(out)?;
-                let Some(i) = choices.next() else {
+                let next = if walk {
+                    out.flush()?;
+                    read()?
+                } else {
+                    choices.next()
+                };
+                let Some(i) = next else {
                     if let Some(Control::Respond { side }) = case.control
                         && !timing.requested()
                     {
@@ -193,24 +206,31 @@ fn compare(case: Case, out: &mut impl Write) -> TestResult {
                     .player_indices(&game, by)
                     .nth(i)
                     .ok_or("Unknown player offer")?;
-                let binding = Binding {
-                    key: &[77; 32],
-                    id: "reference",
-                    seed: &case.seed,
-                    formats: [&case.format; 2],
-                    step,
-                };
-                let (bytes, _) =
-                    binding.save_step(&game, &(current.activity(), &anchors), parent.as_ref())?;
-                let frame = binding.open_step(&bytes, parent.as_ref())?;
-                let (restored, (activity, links)) =
-                    binding.resume_step::<(trace7_live::manual::Activity, _)>(&frame)?;
-                if restored.menu(by) != menu || activity.events != current.activity().events {
-                    return Err(format!("{} step {step} changed after restore", case.seed).into());
+                if restore {
+                    let binding = Binding {
+                        key: &[77; 32],
+                        id: "reference",
+                        seed: &case.seed,
+                        formats: [&case.format; 2],
+                        step,
+                    };
+                    let (bytes, _) = binding.save_step(
+                        &game,
+                        &(current.activity(), &anchors),
+                        parent.as_ref(),
+                    )?;
+                    let frame = binding.open_step(&bytes, parent.as_ref())?;
+                    let (restored, (activity, links)) =
+                        binding.resume_step::<(trace7_live::manual::Activity, _)>(&frame)?;
+                    if restored.menu(by) != menu || activity.events != current.activity().events {
+                        return Err(
+                            format!("{} step {step} changed after restore", case.seed).into()
+                        );
+                    }
+                    game = restored;
+                    anchors = links;
+                    parent = Some(frame);
                 }
-                game = restored;
-                anchors = links;
-                parent = Some(frame);
                 step += 1;
                 previous = Some(PendingLog::begin(&mut game, by, i)?);
                 if matches!(case.control, Some(Control::Retain)) && choices.as_slice().is_empty() {
@@ -227,8 +247,16 @@ fn compare(case: Case, out: &mut impl Write) -> TestResult {
     Err("Unterminated automatic decision sequence".into())
 }
 
+// Test-only, lockstep client. The first pass chooses from the actual public
+// offers. A second, noninteractive pass reopens a checkpoint at each choice.
+fn read<T: serde::de::DeserializeOwned>() -> Result<T, Box<dyn std::error::Error>> {
+    let mut row = String::new();
+    io::stdin().read_line(&mut row)?;
+    Ok(serde_json::from_str(&row)?)
+}
+
 #[test]
-#[ignore = "run with rust/rules/driver.mjs and independent reference decisions"]
+#[ignore = "run with rust/rules/driver.mjs and synthetic decisions"]
 fn independent_traces() -> TestResult {
     let Ok(mode) = std::env::var("TRACE7_REFERENCE_CASES") else {
         // Also exercise a restored puzzle when running all database tests.
@@ -250,7 +278,7 @@ fn independent_traces() -> TestResult {
             mission: None,
             choices: vec![0],
         };
-        return compare(case, &mut io::sink());
+        return compare(case, &mut io::sink(), true, false);
     };
     let mut out = io::BufWriter::new(io::stdout().lock());
     writeln!(out, "\nBEGIN TRACE")?;
@@ -262,27 +290,37 @@ fn independent_traces() -> TestResult {
         writeln!(out, "\nEND TRACE")?;
         return Ok(());
     }
-    let mut buffer = Vec::new();
-    for line in io::stdin().lock().lines() {
-        if mode == "--timing" {
-            timing::compare(&line?, &mut out)?;
-            continue;
+    out.flush()?;
+    loop {
+        let mut line = String::new();
+        if io::stdin().read_line(&mut line)? == 0 {
+            break;
         }
-        let case: Case = serde_json::from_str(&line?)?;
-        let steps = case.choices.len() + 1;
-        buffer.clear();
-        let result = compare(case, &mut buffer);
-        out.write_all(&buffer)?;
-        if let Err(error) = result {
-            let emitted = buffer.iter().filter(|&&ch| ch == b'\n').count();
-            if mode != "--sweep" || emitted >= steps {
-                return Err(error);
+        match mode.as_str() {
+            "--puzzle" => {
+                // Resolve private choice modes in the offline editor. Never
+                // add recording metadata to a solver's live socket menu.
+                let def: Value = serde_json::from_str(&line)?;
+                let position: trace7_rules::puzzle::Position = serde_json::from_value(def.clone())?;
+                let decks = position.decks()?.map(|d| d.copies);
+                let (result, options) = super::super::diagnostic_options(&def, 0)?;
+                assert_eq!(
+                    result["validCount"].as_u64(),
+                    Some(def["moves"].as_array().unwrap().len() as u64)
+                );
+                serde_json::to_writer(&mut out, &(&result["view"], options, decks))?;
+                writeln!(out)?;
             }
-            serde_json::to_writer(&mut out, &serde_json::json!({"error":error.to_string()}))?;
-            writeln!(out)?;
-            for _ in emitted + 1..steps {
-                writeln!(out, "null")?;
+            "--timing" | "--walk-timing" => {
+                timing::compare(&line, &mut out, mode == "--walk-timing")?
             }
+            "script" | "--direct" | "--walk" | "--sweep" => compare(
+                serde_json::from_str(&line)?,
+                &mut out,
+                matches!(mode.as_str(), "script" | "--sweep"),
+                matches!(mode.as_str(), "--walk" | "--sweep"),
+            )?,
+            _ => return Err("Unknown trace mode".into()),
         }
     }
     writeln!(out, "END TRACE")?;

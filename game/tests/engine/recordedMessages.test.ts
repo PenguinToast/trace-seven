@@ -9,6 +9,7 @@ import { packBoard } from '../../engine/playback.ts'
 import { movementOwner } from '../../engine/recordedLinks.ts'
 import { checkStoredBoard, positionBudget, view } from '../../engine/replayBoard.ts'
 import { playbackVersion } from '../../protocol.ts'
+import { decodeLiveView } from '../../ui/liveMessages.ts'
 import { fixture, live } from '../rulings/corpRulingsHelpers.ts'
 
 test('Stable event links survive recording and reject forged targets in a complete window', () => {
@@ -98,13 +99,29 @@ test('stored positions drop captions without changing live views or exposing ano
 })
 
 test('native and browser readers agree on canonical captions and rejected rows', () => {
+  const board = fixture().frame().runner
+  const liveRow = (row: unknown) => decodeLiveView({ ...board, log: undefined, logMessages: [row] })
   for (const { row, english } of rows.valid) {
     const { variant, ...canonical } = row
     const restored = restoreLog(row)
     assert.deepEqual(restored, { ...canonical, raw: english })
     assert.deepEqual(compactLog(restored), canonical)
+    assert.deepEqual(liveRow(row).logMessages, [restored])
+    assert.deepEqual(liveRow(restored).log, [english])
   }
-  for (const row of rows.invalid) assert.throws(() => restoreLog(row))
+  for (const row of rows.invalid) {
+    assert.throws(() => restoreLog(row))
+    assert.throws(() => liveRow(row))
+  }
+})
+
+test('an expanded live caption from an earlier server still checks its own disclosures', () => {
+  const raw = 'Runner removes 2 tags'
+  const line = { ...event(msg('Runner loses {0} tags', 2)), raw }
+  const board = { ...fixture().frame().runner, log: [raw], logMessages: [line] }
+  assert.deepEqual(decodeLiveView({ ...board }).logMessages, [line])
+  assert.throws(() => decodeLiveView({ ...board, log: ['Keep hand'] }))
+  assert.throws(() => decodeLiveView({ ...board, logMessages: [{ ...line, cause: { kind: 'hidden', id: 'jailbreak' } }] }))
 })
 
 test('compact logs use one message, including after reading old spelling flags', () => {

@@ -95,8 +95,32 @@ fn cause(c: &Value) -> bool {
     }
 }
 
+// The archive reader already bounded the tree and removed private fields.
+// Leave old title-only slots alone. Check every explicit print, even in a list.
+fn public_titles(message: &Value) -> bool {
+    let Some(args) = message["args"].as_object() else {
+        return true;
+    };
+    if message["key"] == "@card" {
+        let Some(name) = args.get("id").and_then(Value::as_str) else {
+            return true;
+        };
+        let face = args.get("face").and_then(Value::as_u64).unwrap_or(0);
+        return id(name).is_ok_and(|print| {
+            usize::try_from(face).is_ok_and(|face| {
+                args["0"]
+                    .as_str()
+                    .is_some_and(|title| print.matches_title(face, title))
+            })
+        });
+    }
+    args.values()
+        .all(|arg| !arg.is_object() || public_titles(arg))
+}
+
 pub(super) fn valid(entry: &Value) -> bool {
-    entry.get("cause").is_none_or(cause)
+    public_titles(&entry["message"])
+        && entry.get("cause").is_none_or(cause)
         && entry.get("action").is_none_or(|a| {
             a.as_object().is_some_and(|fields| fields.len() == 4)
                 && matches!(a["kind"].as_str(), Some("play" | "ability" | "subroutine"))

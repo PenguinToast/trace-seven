@@ -1,12 +1,10 @@
 // From game/ run node --experimental-strip-types rust/rules/timing.mjs.
-// Observe the two real schedulers. Reference decisions are never passed into
-// Rust; both sides play the same short commands at their own decision points.
+// Exercise the live scheduler, then repeat the same typed moves after
+// reopening at every step. Check policy outcomes and privacy independently.
 import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
-import { Match } from '../../engine.ts'
 import { stops } from '../../engine/timing.ts'
-import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
-import { native } from './driver.mjs'
+import { native, walk } from './driver.mjs'
 import { difference } from './structured.mjs'
 
 const sides = ['corp', 'runner']
@@ -15,32 +13,6 @@ const windows = [
   'encounter-ice', 'movement', 'inward', 'approach-server',
 ]
 assert.deepEqual(new Set(Object.keys(stops)), new Set(windows), 'Update the measured paid windows')
-
-// TS folds an uncontested response directly into the active player's click.
-// A response folded after an explicit pass goes through priorityStep instead.
-// Record before returning to Match, which mutates the same PriorityWindow.
-class Reference extends Match {
-  splitActionWindow() {
-    const split = super.splitActionWindow()
-    if (!split) (this.trace ??= []).push([this.active, 'response', false, 'combine'])
-    return split
-  }
-
-  priorityStep(state, displaced) {
-    const result = super.priorityStep(state, displaced)
-    assert.ok(!result || result === 'combine' || !('resolve' in result), 'Unexpected prepared play')
-    const verdict = result === 'combine' || result?.movement ? 'combine' : result ? 'stop' : 'pass'
-    ;(this.trace ??= []).push([state.side, state.window, !!state.passes, verdict])
-    return result
-  }
-
-  frame() {
-    const trace = this.trace ?? []
-    this.trace = []
-    const views = sides.map(s => this.project(s, false))
-    return JSON.parse(JSON.stringify({ trace, by: this.actingSeat, views }))
-  }
-}
 
 function setup(id, extras = {}) {
   const { runner, corp, ...table } = extras
@@ -106,12 +78,12 @@ const tags = setup('tags', {
   servers: [{ id: 'rd', ice: ['doomscroll'] }, { id: 'remote1', root: [{ id: 'b_1001', rezzed: true }] }],
 })
 
-function command(game, frame, position, moves, { exit, interrupt, responseRez, server = 'rd' }) {
+function command(frame, position, moves, { exit, interrupt, responseRez, server = 'rd' }) {
   const { by, views } = frame
   const view = views[sides.indexOf(by)]
   const actions = view.actions
   const option = kind => actions.find(a => a.kind === kind)
-  const select = (a, kind = a.kind) => [a, { kind, by, id: a.id, server: a.server }]
+  const select = (a, kind = a.kind) => ({ kind, by, id: a.id, server: a.server })
   if (!position || position.turns) {
     if (responseRez && moves.at(-1)?.kind === 'rez') {
       assert.equal(by, 'runner')
@@ -120,7 +92,7 @@ function command(game, frame, position, moves, { exit, interrupt, responseRez, s
       return
     }
     if (responseRez && view.phase === 'response' && by === 'corp') return select(option('rez'))
-    if (!responseRez && game.turn > (position ? 5 : 1)) return
+    if (!responseRez && view.turn > (position ? 5 : 1)) return
     if (option('keep')) return select(option('keep'))
     if (option('continue')) return select(option('continue'))
     if (option('credit')) return select(option('credit'))
@@ -130,7 +102,7 @@ function command(game, frame, position, moves, { exit, interrupt, responseRez, s
     assert.ok(discard, 'Need a unique physical discard')
     return select(discard, 'discard')
   }
-  if (moves.some(m => m.kind === 'run') && (!game.run || game.run.successful)) return
+  if (moves.some(m => m.kind === 'run') && (!view.run || view.successfulRun)) return
   if (interrupt && view.window === 'movement' && by === 'corp') {
     const doctor = actions.find(a => a.kind === 'ability' && a.id === 'spin_doctor')
     if (doctor) return select(doctor)
@@ -154,28 +126,16 @@ function command(game, frame, position, moves, { exit, interrupt, responseRez, s
 const scenarios = []
 function record(position, timing, policy, options = {}) {
   const puzzle = position && { ...position, timing }
-  const seed = puzzle ? puzzleSeed(puzzle) : 'first'
-  const lists = puzzle ? puzzleDecks(puzzle) : { corp: decks['starter-corp'], runner: decks['starter-runner'] }
-  const game = new Reference(seed, lists.corp, lists.runner, undefined, puzzle, false, undefined, timing)
-  const moves = [], frames = []
-  for (;;) {
-    assert.ok(moves.length < 64, seed + ': did not settle')
-    const frame = game.frame()
-    frames.push(frame)
-    const pair = command(game, frame, position, moves, options)
-    if (!pair) break
-    const [action, move] = pair
-    moves.push(move)
-    game.apply(move.by, action.key)
-  }
+  const seed = puzzle ? 'puzzle/' + puzzle.id : 'first'
+  const lists = { corp: decks['starter-corp'], runner: decks['starter-runner'] }
   const input = {
-    seed, format: lists.corp.format, moves, timing, restore: !!options.restore, choices: [], puzzle,
-    decks: sides.map(s => ({
+    seed, format: puzzle ? 'puzzle' : lists.corp.format, moves: [], timing, restore: true, choices: [], puzzle,
+    decks: puzzle ? undefined : sides.map(s => ({
       identity: lists[s].identity,
       copies: Object.entries(lists[s].cards).flatMap(([id, n]) => Array(n).fill(id)),
     })),
   }
-  scenarios.push({ name: seed + '/' + policy, policy, input, frames })
+  scenarios.push({ name: seed + '/' + policy, policy, input, frames: [], position, options })
 }
 
 for (const policy of ['smart', 'manual', 'always', 'able', 'pass']) {
@@ -186,19 +146,19 @@ for (const policy of ['smart', 'manual', 'always', 'able', 'pass']) {
     for (const position of paid) record(position, { corp: settings, runner: settings }, policy)
 }
 for (const side of sides)
-  record(breakPosition, { [side]: { manualWindows: true } }, side + '-manual', { restore: true })
-record(artist, {}, 'smart', { restore: true })
+  record(breakPosition, { [side]: { manualWindows: true } }, side + '-manual')
+record(artist, {}, 'smart')
 for (const exit of [true, false]) {
   const label = exit ? 'jack-out' : 'continue'
   const timing = { corp: { stops: { movement: 'always' } } }
-  record(artist, timing, 'queued-' + label, { exit, restore: true })
-  record(artist, timing, 'interrupt-' + label, { exit, interrupt: true, restore: true })
+  record(artist, timing, 'queued-' + label, { exit })
+  record(artist, timing, 'interrupt-' + label, { exit, interrupt: true })
   // The remote going away cancels a queued intention. The Runner still
   // receives priority but may now auto-pass instead of combining movement.
   record(setup('vanished', { servers: artist.servers }), timing, label,
-    { server: 'remote1', exit, interrupt: true, restore: true })
+    { server: 'remote1', exit, interrupt: true })
 }
-record(tags, {}, 'smart', { restore: true })
+record(tags, {}, 'smart')
 // A public payout can renew an earlier pass. Rezzing during the split
 // window must not revive stale consent to skip the Runner's paid play.
 for (const [responseRez, tags] of [['stoneship_chart_room', 0], ['self_modifying_code', 1]]) {
@@ -210,7 +170,7 @@ for (const [responseRez, tags] of [['stoneship_chart_room', 0], ['self_modifying
       { id: 'remote1', root: [hidden('pad_campaign')] },
       { id: 'remote2', root: [{ id: 'nico_campaign', rezzed: true, counters: { credit: 6 } }] },
     ],
-  }), {}, 'smart', { responseRez, restore: true })
+  }), {}, 'smart', { responseRez })
 }
 record(setup('forger', {
   runner: { tags: 1 }, rig: ['forger'], servers: [{ id: 'rd', ice: [hidden('palisade'), hidden('ice_wall')] }],
@@ -228,7 +188,7 @@ for (const card of ['cleaver', 'sure_gamble']) record(setup('private', {
 }), {}, card)
 
 // Keep game semantics and captions distinct. Opaque signed keys differ
-// between engines; resolve pause links to the exact offer before comparing.
+// between sessions; resolve pause links to the exact offer before comparing.
 function offer(action) {
   const { kind, id, server, mode, dynamic, clickCost, creditCost, breakCount,
     breakQuote, passOnApproach, earlyAnswer, labelMessage } = action
@@ -280,6 +240,15 @@ function result(frame) {
     views: frame.views.map((view, i) => seat(view, sides[i], frame.by)),
   }
 }
+
+await walk(scenarios, ({ frames, position, options, input }, frame, i) => {
+  assert.ok(i < 64, input.seed + ': did not settle')
+  frames.push(frame)
+  const move = command(frame, position, input.moves, options)
+  if (!move) return null
+  input.moves.push(move)
+  return move
+}, '--walk-timing')
 
 const actual = native(['--timing'], scenarios.map(s => JSON.stringify(s.input))).split('\n').map(line => JSON.parse(line))
 assert.equal(actual.length, scenarios.length)
