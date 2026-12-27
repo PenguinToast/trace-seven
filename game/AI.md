@@ -60,16 +60,25 @@ breaches separately. A failed HQ run leaves first-breach access available.
 When pricing another run after jacking out, settle exit effects first,
 discard temporary credits and charge the new route from the outside.
 Keep only the objective in memory and check the next offered attack again.
-Hard uses the [same visible subroutine](rust/ai/src/runner/trace_passage.rs)
-to forecast a forced redirect and to decide which row to break. If the
-run would move to Archives, count the full cost of keeping the original
-breach, including any installation, boosts and final break. A cheaper
-breaker that prevents access cannot deliver that breach. On Archives
-itself the redirect has no effect. For full breaks compare the price
-with the combined damage of the remaining subroutines. Consider funded
-heap installs and repeated boost-and-break abilities alongside automatic
-breaks. Keep the option of giving up access to survive or earn a separate
-reward for a successful run.
+Hard uses the [visible subroutine and its triggers](rust/ai/src/runner/trace_passage.rs)
+to compare the destinations reached by breaking and by letting it fire.
+When firing would redirect the run from another server to Archives, count
+the full cost of keeping the original breach, including any installation,
+boosts and final break. A cheaper breaker that prevents access cannot
+deliver that breach. When breaking the only printed row would cause the
+redirect, Hard lets the Corp cycle HQ instead. That keeps the run on
+course but can change both HQ and the top of R&D. A bypass avoids both
+effects. Reassess a replacement damage row for survival.
+
+Before spending clicks on a break, [check the whole route](rust/ai/src/runner/directives.rs).
+A bioroid's printed break can cost more clicks than the Runner would
+have left. When the run can end safely and the inner ice would stop it
+anyway, save the clicks for other actions.
+
+For full breaks compare the price with the combined damage of the
+remaining subroutines. Consider funded heap installs and repeated
+boost-and-break abilities alongside automatic breaks. Keep the option of
+giving up access to survive or earn a separate reward for a successful run.
 
 When a click spent during the run lets the Corp put a visible non-agenda
 from Archives on top of R&D, count that card against the first access.

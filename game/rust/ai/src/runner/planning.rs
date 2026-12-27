@@ -799,7 +799,7 @@ impl Seat<'_> {
             credits: crate::encounter::LayerCost::enter(ice).ordinary(0),
             ..Default::default()
         };
-        if ice.subs.iter().all(|row| self.threat(row) == 0) {
+        if self.break_would_divert(ice) || ice.subs.iter().all(|row| self.threat(row) == 0) {
             return Some(spend);
         }
         let price = self

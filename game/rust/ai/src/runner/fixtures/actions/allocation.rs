@@ -750,6 +750,30 @@ fn extend_a_native_or_directive_click_break_with_ordinary_funds() {
 }
 
 #[test]
+fn the_outer_directive_and_inner_bioroid_share_the_same_clicks() {
+    for (outer, inner, clicks, left, points) in [
+        ("enigma", "viktor_1_0", 4, 2, 0),
+        ("ice_wall", "eli_1_0", 4, 3, 0),
+        ("ice_wall", "eli_1_0", 5, 0, 2),
+        // One click covers Ichi's trace. The other rows cannot stop
+        // the breach, even though we cannot pay to break all three.
+        ("ice_wall", "ichi_1_0", 4, 0, 2),
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"credits":0, "hand":[]},
+            "rig":["always_be_running"],
+            "servers":[{"id":"remote1","root":["project_atlas"],"ice":[
+                {"id":inner,"rezzed":true},{"id":outer,"rezzed":true}]}]
+        }));
+        p.game.runner.clicks = clicks;
+        attack(&mut p, "remote1");
+        assert_eq!(p.game.runner.clicks, left, "{outer} with {clicks} clicks");
+        assert_eq!(p.game.runner.points, points);
+        assert!(p.game.winner.is_none());
+    }
+}
+
+#[test]
 fn save_the_directive_clicks_when_one_credit_still_funds_the_steal() {
     for (cash, remaining, clicks) in [(14, 9, 3), (4, 0, 1)] {
         let mut p = super::historical_damage::listed_position(

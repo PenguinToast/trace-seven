@@ -100,6 +100,32 @@ fn fired_rows_redirect_to_archives_only_if_the_encounter_is_not_answered() {
 }
 
 #[test]
+fn keep_the_breach_when_breaking_the_native_row_would_redirect_the_run() {
+    for (rig, credits) in [
+        (vec!["always_be_running", "mayfly"], 2),
+        (vec!["gordian_blade"], 6),
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"credits":credits},
+            "corp":{"hand":["hedge_fund","ipo"]},
+            "rig":rig,
+            "servers":[{"id":"remote1","ice":[{"id":"miraju","rezzed":true}],
+                        "root":["project_atlas"]}]
+        }));
+        let agenda = p.game.server("remote1").unwrap().root[0].uid;
+        register(&mut p, "remote1");
+        settle(&mut p);
+        assert!(
+            p.game.runner.scored.iter().any(|c| c.uid == agenda),
+            "{rig:?}"
+        );
+        assert_eq!(p.game.runner.clicks, 3);
+        assert_eq!(p.game.runner.credits, credits);
+        assert_eq!(p.game.rig.len(), rig.len());
+    }
+}
+
+#[test]
 fn hard_pays_to_keep_the_hq_breach_when_a_redirect_would_miss_the_agenda() {
     // Strength 7 needs three combined boosts from MKUltra, or five boosts
     // and a break from an unmarked Femme. A cheaper Eater denies access.

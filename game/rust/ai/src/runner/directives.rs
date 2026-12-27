@@ -2,7 +2,7 @@
 //! when choosing to break ice but is never added to the breach budget.
 use super::*;
 use trace7_rules::cards::{Event, ability::Encounter, effects, ice::InterfaceCost};
-use trace7_rules::observation::Orientation;
+use trace7_rules::observation::{Orientation, row::Passage};
 
 mod valuation;
 
@@ -223,14 +223,24 @@ impl Seat<'_> {
         let Some(i) = site.ice.iter().position(|p| p.uid == ice.uid) else {
             return false;
         };
-        // An inner layer without a matching breaker may still have a
-        // funded bypass. Include this layer so the once-per-turn click
-        // break cannot also cover an otherwise impassable inner stop.
+        // A printed break on inner ice can need the same clicks as
+        // this directive. When we can let the run end safely, require
+        // one funded route through both layers. Include this layer so
+        // a once-per-turn break cannot also pay for an inner stop.
+        // Other threats can be left unbroken to reach the target.
+        let stop =
+            |r: &Row| r.unresolved() && !r.effect.safe_to_fire && r.passage == Passage::EndRun;
+        let stops_safely = ice.subs.iter().any(stop)
+            && ice
+                .subs
+                .iter()
+                .all(|r| !r.unresolved() || r.loses_clicks || stop(r));
         if site.ice[..i].iter().any(|guard| {
             guard.rezzed
                 && self.breaks_needed(guard) > 0
-                && self.row_price(guard).is_none()
-                && printed_break(guard, &self.view.runner).is_none()
+                && (stops_safely && guard.subs.iter().any(stop)
+                    || self.row_price(guard).is_none()
+                        && printed_break(guard, &self.view.runner).is_none())
         }) && self
             .finish_inner(site, &site.ice[..=i], self.encounter_wallet(site))
             .is_none()

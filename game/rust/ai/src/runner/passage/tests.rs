@@ -481,6 +481,36 @@ fn both_forecasts_charge_the_second_bypass_only_after_two_encounters() {
 }
 
 #[test]
+fn letting_the_corp_cycle_hq_preserves_the_route_but_changes_known_cards() {
+    let mut p = table(json!(["miraju"]), json!([]), &["inside_job"]);
+    p.memory
+        .knowledge
+        .remember_public(&["hedge_fund"], &["project_atlas"]);
+    let mut v = p.observe();
+    v.corp.hand_size = 1;
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let before = attack(&seat, "");
+    assert_eq!(before.single_access("hq"), id("project_atlas").ok());
+    let through = before.cross();
+    assert!(!through.stopped && through.unbroken);
+    assert_eq!(through.ahead, 0);
+    assert_eq!(through.left.cash, before.left.cash);
+    assert_eq!(through.left.clicks, before.left.clicks);
+    assert_eq!(through.single_access("hq"), None);
+    assert_eq!(through.single_access("rd"), None);
+    // A bypass also keeps the breach, without giving the Corp the cycle.
+    let bypass = attack(&seat, "inside_job").cross();
+    assert_eq!(bypass.single_access("hq"), id("project_atlas").ok());
+    assert_eq!(bypass.single_access("rd"), id("hedge_fund").ok());
+
+    // Replacement damage is a real threat even with the same trigger.
+    let mut guard = seat.server("hq").ice[0].clone();
+    guard.subs[0].effect.damage = Some(1);
+    assert_eq!(seat.breaks_needed(&guard), 1);
+    assert!(seat.ice_threat(&guard) > 0);
+}
+
+#[test]
 fn hidden_payment_cannot_turn_a_remembered_agenda_into_a_guaranteed_steal() {
     let mut p = anemone(true);
     let mut v = p.observe();

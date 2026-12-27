@@ -669,6 +669,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn breaks_needed_after(&self, ice: &Seen, spare: Option<i64>) -> usize {
+        if self.break_would_divert(ice) {
+            return 0;
+        }
         if Self::incomplete_damage(ice) > 0 {
             return ice.subs.iter().filter(|r| r.unresolved()).count();
         }

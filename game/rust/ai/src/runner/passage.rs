@@ -69,6 +69,7 @@ pub(super) struct Route<'a> {
     lock: Option<&'static str>,
     stopped: bool,
     hq_unknown: bool,
+    rd_shuffled: bool,
     transient: bool,
     first_leg: bool,
     pass_hit: bool,
@@ -116,6 +117,7 @@ impl<'a> Route<'a> {
             lock: None,
             stopped: false,
             hq_unknown: false,
+            rd_shuffled: false,
             transient: live.is_some(),
             first_leg: true,
             pass_hit: false,
@@ -436,11 +438,12 @@ mod tests;
 impl Route<'_> {
     /// A Corp payment from HQ is a hidden transfer. A remembered card
     /// may still be in hand or in Archives. Its identity cannot justify
-    /// a guaranteed single access in either zone. A known top is unchanged.
+    /// a guaranteed single access in either zone. Cycling HQ through
+    /// R&D can also change the known top.
     fn single_access(&self, name: &str) -> Option<PrintId> {
         let memory = &self.actor.memory.knowledge;
         match name {
-            "rd" => memory.top(),
+            "rd" if !self.rd_shuffled => memory.top(),
             "hq" if !self.hq_unknown && self.left.hq == 1 => memory.known_hq().next(),
             "archives" if self.archive_size() == 1 => self.actor.view.corp.discard.first()?.id,
             _ => None,

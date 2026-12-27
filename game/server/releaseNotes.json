@@ -2544,5 +2544,12 @@
     "changes": [
       "After you cancel a trigger order, you can immediately decline the remaining identical reactions together."
     ]
+  },
+  {
+    "id": "clicks-and-ice",
+    "title": "Clicks and ice",
+    "changes": [
+      "In Hard Skirmish, the Runner bot now avoids spending clicks to break a subroutine if that would redirect the run or leave too few clicks to pass the next ice."
+    ]
   }
 ]

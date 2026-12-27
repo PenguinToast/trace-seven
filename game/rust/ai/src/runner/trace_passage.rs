@@ -215,6 +215,37 @@ impl TraceBudget {
 }
 
 impl Seat<'_> {
+    /// A break can itself change the destination. Keep the chosen route
+    /// when the only alternative cost is letting the Corp cycle HQ. Check
+    /// the live row as well as the print: grants don't trip the trigger,
+    /// and a damage replacement is a different tradeoff.
+    pub(crate) fn break_would_divert(&self, ice: &Seen) -> bool {
+        use trace7_rules::cards::{Event, effects, ice::Outside};
+        let [row] = ice.subs.as_slice() else {
+            return false;
+        };
+        if self.level != ARCHITECT
+            || self.corp()
+            || !ice.rezzed
+            || ice.suppressed
+            || row.granted
+            || !row.unresolved()
+            || row.effect.damage.is_some()
+        {
+            return false;
+        }
+        let Some(id) = ice.id else { return false };
+        effects(id, Event::NativeRowBrokenAtEnd)
+            .any(|e| matches!(e, Effect::RedirectOutside(Outside::Archives)))
+            && matches!(
+                rules(ice).and_then(|d| d.ice).map(|i| i.subs),
+                Some([Subroutine::Resolve([
+                    Effect::OptionalDraw(_),
+                    Effect::Corp(CorpEffect::ShuffleOneFromHq),
+                ])])
+            )
+    }
+
     /// A paid route through a forced redirect only reaches the chosen
     /// server if the Runner actually breaks that row. Keep its physical
     /// index when the ice also has granted rows.

@@ -467,6 +467,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn ice_threat(&self, ice: &Seen) -> i64 {
+        if self.break_would_divert(ice) {
+            return 0;
+        }
         let rows = &ice.subs;
         if rows.is_empty() {
             return 13;
