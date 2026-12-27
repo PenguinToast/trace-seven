@@ -75,9 +75,11 @@ impl BreakFee {
             crate::pay::ability_pay(g, uid, total)?;
         } else {
             g.runner_state.paid_moves = true;
+            g.runner_state.interface_payments = true;
             let recipient = g.piece(uid).ok_or("Missing breaker")?;
             let grantor = g.piece(from).ok_or("Missing grantor")?;
-            let mut fee = Self {
+            let base = Self::base(total, cost).ok_or("Invalid break price")?;
+            let fee = Self {
                 source: recipient.into(),
                 grantor: grantor.into(),
                 cost,
@@ -87,26 +89,10 @@ impl BreakFee {
                     recipient: recipient.installation_id(),
                     grantor: grantor.installation_id(),
                 }),
-                group: None,
+                group: Some(g.begin_cost_group()),
             };
-            let base = Self::base(total, cost).ok_or("Invalid break price")?;
-            if crate::run::interface::WRITE_INTERFACE_PAYMENTS {
-                g.runner_state.interface_payments = true;
-                fee.group = Some(g.begin_cost_group());
-                crate::pay::ability_pay(g, uid, base)?;
-                return crate::pay::break_fee(g, Box::new(fee));
-            }
             crate::pay::ability_pay(g, uid, base)?;
-            checkpoint.defer(
-                g,
-                crate::effects::Task::PaidActivation(Box::new(PaidActivation {
-                    source: uid,
-                    effect: PaidEffect::BreakFee(Box::new(fee)),
-                    boost: None,
-                    plan: None,
-                })),
-            );
-            return Ok(());
+            return crate::pay::break_fee(g, Box::new(fee));
         }
         after.finish(g, checkpoint, uid)
     }

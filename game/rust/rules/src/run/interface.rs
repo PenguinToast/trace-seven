@@ -13,9 +13,6 @@ use trace7_cards::{
     ice::{BreakLimit, Interface, InterfaceCost},
 };
 
-// Deploy the funding reader before writing a split that still owns cards.
-pub(super) const WRITE_INTERFACE_PAYMENTS: bool = cfg!(test);
-
 /// While choosing cards, the signed prompt contains physical picks. Once
 /// complete, the split owns the exact sacrifice until all costs are paid.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -199,12 +196,11 @@ impl Payment {
             return runner::interrupt(g, Pending::InterfaceCost(self));
         }
         let fee = g.interface_fee(self.terms, self.pump);
-        let source = self.source;
         if self.batch.as_ref().is_some_and(|batch| !batch.available(g)) {
             return Err("Invalid subroutine selection");
         }
         self.window = Some(breakers::PaidWindow::capture(g)?);
-        if WRITE_INTERFACE_PAYMENTS && fee > 0 {
+        if fee > 0 {
             let cards = if installed {
                 let p = g
                     .rig
@@ -218,19 +214,8 @@ impl Payment {
             let (purchase, _) = self.replace_cards(cards);
             return pay::interface(g, Box::new(purchase));
         }
-        if installed && fee > 0 {
-            // A trashed card can pay the same ability's surcharge. Keep the
-            // physical target while the payment and its interrupts resolve.
-            g.queue.push(Task::ResolveInterface(self));
-            g.queue.push(Task::AbilityBalance { source, cost: fee });
-            return Ok(());
-        }
         let cards = std::mem::take(&mut self.picked);
         self.enqueue(g)?;
-        if fee > 0 {
-            // Earlier writers committed grip cards before the credit split.
-            g.queue.push(Task::AbilityBalance { source, cost: fee });
-        }
         if installed {
             g.trash_as_cost(uid)
         } else {
@@ -254,6 +239,8 @@ impl Payment {
     }
 
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
+        // Older saves could leave the sacrifice on the effect after
+        // collecting the credits. Only that path can still owe a card.
         if matches!(self.terms.cost, InterfaceCost::TrashInstalled)
             && let Some(uid) = self.picked.pop()
             && g.rig.iter().any(|p| p.uid == uid)

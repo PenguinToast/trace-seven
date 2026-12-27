@@ -131,7 +131,8 @@ reactions together. Spending a required stealth credit and then funding
 the balance of that same price triggers outside spending only once.
 A subsequent boost or break starts its own payment.
 
-The interface-payments capability covers new splits. Deploy readers first.
+The interface-payments capability covers new splits. Once the writer
+is enabled, the rollback minimum is release 380 (8535c474c).
 Older saves waiting for a balance still resume at the stage they recorded,
 including a grip cost that was already paid or a reaction that already ran.
 

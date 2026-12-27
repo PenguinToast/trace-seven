@@ -2587,5 +2587,12 @@
     "changes": [
       "During a run on HQ in Hard Skirmish, the Corp bot now uses ice that can shuffle agendas back into R&D to prevent a winning steal."
     ]
+  },
+  {
+    "id": "icebreaker-payment-reactions",
+    "title": "Icebreaker payments",
+    "changes": [
+      "When you pay an icebreaker cost in parts, reactions now wait until you finish paying."
+    ]
   }
 ]
