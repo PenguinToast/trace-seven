@@ -19,7 +19,7 @@ use trace7_cards::{
 
 /// The cost of a single activation and how many eligible rows it can cover.
 /// This is distinct from the affordable maximum across repeated uses.
-#[derive(Clone, Copy, Default, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, Debug, Serialize, PartialEq, Eq, serde::Deserialize)]
 pub struct BreakRate {
     pub per: BreakLimit,
     pub credits: i16,

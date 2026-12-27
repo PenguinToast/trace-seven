@@ -58,6 +58,7 @@ impl Offer {
             };
         };
         let saved = Match::owned(&row, id, &who.owner)?;
+        saved.authorize_neural(tx, who).await?;
         let side = saved.player(&who.owner, who.user.is_some())?;
         if saved.winner.is_some()
             || saved.owner(side.other()) != "AI"
@@ -132,6 +133,7 @@ impl Choice {
             return Ok(None);
         };
         saved.check_recording()?;
+        saved.authorize_neural(tx, who).await?;
         saved.player(&who.owner, who.user.is_some())?;
         if row.get::<_, Option<i32>>(0) != Some(turn.point.parent)
             || !row

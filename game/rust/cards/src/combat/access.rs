@@ -78,7 +78,7 @@ impl ScaledDamage {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RezzedDamage {
     pub credits: i16,
     pub amount: u16,

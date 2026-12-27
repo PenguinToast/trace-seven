@@ -135,6 +135,7 @@ export function useConnection({ session, handshake }: SessionControl) {
   const [online, setOnline] = useState(false)
   const [handoffs, handedOff] = useState(0)
   const [admin, setAdmin] = useState(false)
+  const [neural, setNeural] = useState(false)
   const adminFeed = useRef<{ match: string; receive: (board?: Snapshot) => void }>(undefined)
   const [heistProblem, setHeistProblem] = useState<string>()
   const [version, setVersion] = useState(0)
@@ -382,7 +383,10 @@ export function useConnection({ session, handshake }: SessionControl) {
           return
         }
         if (msg.profileVersion !== undefined) setVersion(msg.profileVersion)
-        if (msg.hello || msg.role) setAdmin(msg.role === 'admin')
+        if (msg.hello || msg.role) {
+          setAdmin(msg.role === 'admin')
+          setNeural(msg.neural === true)
+        }
         const feed = adminFeed.current
         if (feed && msg.adminBoard?.brief.id === feed.match) {
           feed.receive(msg.adminBoard)
@@ -489,6 +493,7 @@ export function useConnection({ session, handshake }: SessionControl) {
     user,
     accountId,
     admin,
+    neural: !!user && admin && neural,
     followAdmin: (match: string, receive: (board?: Snapshot) => void, fail: (error: Error) => void) => {
       adminFeed.current = { match, receive }
       const stop = followBoard('adminSpectate', { match }, receive, fail)

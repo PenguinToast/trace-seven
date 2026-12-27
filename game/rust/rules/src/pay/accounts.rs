@@ -315,7 +315,9 @@ impl Account {
 
 /// Whether this physical run initiator's optional redirect can be paid
 /// from public accounts, before and after the Runner's next refresh.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct RedirectFunding {
     pub now: bool,
     pub after_refresh: bool,
@@ -329,7 +331,7 @@ fn runner_banks(g: &Game) -> impl Iterator<Item = &Piece> {
 
 /// Installed accounts only. The route must separately price passage
 /// and supply any pool or temporary credits still available on arrival.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct AccessFunding {
     pub site: trace7_cards::Central,
     pub stealth: bool,

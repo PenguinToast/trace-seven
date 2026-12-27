@@ -113,7 +113,7 @@ impl<T: crate::ice::Strength> Context for T {
 
 /// A public adjustment that can be quoted for any possible ice print.
 /// Additional payments are applied after the modified price floors at zero.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub enum IceAdjustment {
     Price(i16),
     Here(i16),

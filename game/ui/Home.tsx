@@ -83,7 +83,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
     }
     case 'practice': {
       const setup = { label: 'Set up game', run: () => nav.go('practice') }
-      if (!skirmish) return {
+      if (!skirmish || (skirmish.winner && !nav.canSoloRematch(skirmish))) return {
         title: 'Skirmish', description: t('Choose your deck, side and difficulty to play against the AI.'),
         action: setup,
       }

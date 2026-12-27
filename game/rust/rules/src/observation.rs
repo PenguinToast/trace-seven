@@ -12,6 +12,7 @@ mod offers;
 pub mod row;
 #[cfg(test)]
 mod tests;
+mod wire;
 pub use row::Consequence;
 pub mod simulation;
 pub use trace7_heist::{
@@ -89,7 +90,7 @@ impl Raid {
 
 /// Only the shared scope is public. A solo match may combine two private
 /// registration formats into one larger naming and defense pool.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PublicPool {
     pub version: u8,
     pub format: Option<String>,
@@ -122,11 +123,13 @@ impl PublicPool {
     }
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, serde::Serialize)]
 pub struct Observation {
     pub pool: PublicPool,
     pub restrictions: Vec<simulation::Restriction>,
+    #[serde(serialize_with = "wire::standard")]
     pub heist: Option<Raid>,
+    #[serde(serialize_with = "wire::standard")]
     pub mission: Option<crate::mission::MissionView>,
     pub ordering: bool,
     pub access_server: Option<String>,
@@ -172,7 +175,9 @@ pub struct Observation {
 
 /// Owner-only summary of distinct click actions. The engine also counts
 /// physical abilities, but their private identity is not needed here.
-#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq)]
+#[derive(
+    Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, serde::Deserialize,
+)]
 pub struct DistinctActions {
     pub count: usize,
     pub credit: bool,
@@ -185,7 +190,7 @@ pub struct DistinctActions {
 
 /// A run in progress has already paid the appropriate start costs.
 /// Surcharges here are priced for the next run on each server.
-#[derive(Clone, Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Passage {
     /// The first HQ breach is spent on access, independently of runs begun
     /// or declared successful. Used for newly installed bonuses as well.
@@ -207,14 +212,14 @@ pub struct Passage {
 
 /// Quote a candidate print without exposing the actual defender.
 /// Only a public source and its current area of influence are retained.
-#[derive(Clone, Debug, Hash, PartialEq)]
+#[derive(Clone, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct IceModifier {
     pub source: String,
     pub server: Option<String>,
     pub term: trace7_cards::rez::IceAdjustment,
 }
 
-#[derive(Clone, Debug, Hash, PartialEq)]
+#[derive(Clone, Debug, Hash, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RunCharge {
     pub server: String,
     pub credits: i64,
@@ -225,14 +230,14 @@ pub struct RunCharge {
 
 /// Public restrictions on future steals, independent of transcript retention.
 /// Denied titles were announced on reveal or on the Runner's own access.
-#[derive(Clone, Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StealLimits {
     pub all: bool,
     pub outside_archives: bool,
     pub denied: Vec<PrintId>,
 }
 
-#[derive(Clone, Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Player {
     /// Public terms that carry across layer projections and repeat runs.
     pub passage: Passage,
@@ -351,7 +356,7 @@ impl Player {
     }
 }
 
-#[derive(Clone, Default, Debug, PartialEq)]
+#[derive(Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Trace {
     pub runner_first: bool,
     /// A visible operation can only affect an absent installed target.
@@ -367,7 +372,7 @@ pub struct Trace {
     pub runner: Option<i64>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Psi {
     pub id: PrintId,
     pub uid: String,
@@ -379,7 +384,7 @@ pub struct Psi {
     pub exit_returns: usize,
 }
 
-#[derive(Clone, Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Server {
     /// Revealed upgrades whose effect survives access trash until this run ends.
     pub lingering: Vec<PrintId>,
@@ -391,14 +396,14 @@ pub struct Server {
 
 /// A faceup card remains in play independently of whether this viewer
 /// knows the identity of its physical copy. Rezzed cards are faceup.
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Orientation {
     Faceup,
     Facedown,
 }
 
 /// Active Corp only. Zero means this action already reached its threshold.
-#[derive(Clone, Copy, Debug, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RefundWindow {
     pub advance: u8,
     pub install: u8,
@@ -406,14 +411,14 @@ pub struct RefundWindow {
 
 /// Corp-only terms for protecting Archives at a future paid window.
 /// The forecast must still account for R&D depletion and shared funds.
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ArchiveRecovery {
     pub slots: u8,
     pub rez: i16,
     pub draws: usize,
 }
 
-#[derive(Clone, Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Card {
     pub archive_recovery: Option<ArchiveRecovery>,
     pub refund: Option<RefundWindow>,
@@ -526,7 +531,7 @@ impl Card {
     }
 }
 
-#[derive(Clone, Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Counters {
     pub agenda: i64,
     pub credit: i64,
@@ -535,7 +540,7 @@ pub struct Counters {
     pub advancement: i64,
 }
 
-#[derive(Clone, Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Run {
     /// Public installation handles whose break abilities are disabled for this run.
     /// Their other abilities and hosted cards are still available.
@@ -564,7 +569,7 @@ pub struct Run {
     pub credits: i64,
 }
 
-#[derive(Clone, Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Row {
     /// Visible instruction after grants and replacements.
     pub passage: row::Passage,
@@ -576,12 +581,13 @@ pub struct Row {
     pub loses_clicks: bool,
     pub broken: bool,
     pub fired: bool,
+    #[serde(serialize_with = "wire::effect")]
     pub effect: Consequence,
 }
 
 /// A quote can only use cards that the acting Runner can identify.
 /// Legality and funding are checked again after paying any sacrifice.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Recovery {
     pub card: String,
     pub credits: i64,
@@ -591,7 +597,7 @@ pub struct Recovery {
 
 /// The acting Corp can still identify the specific copies reserved for
 /// the current batch. The R&D remainder never identifies a deck card.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Sabotage {
     PickHq(crate::resource::Losses),
     FinishFromRd {
@@ -602,7 +608,7 @@ pub enum Sabotage {
 
 /// Additional rules terms belonging only to this legal choice. Row numbers
 /// always index the visible encounter. No engine handles cross this boundary.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Interaction {
     /// Offer visible to the seat paying for the additional effect.
     ThreatPurchase(trace7_cards::orders::ThreatOffer),
@@ -700,7 +706,9 @@ pub enum Interaction {
 
 /// What choosing this option would do, independent of its button label.
 /// Monetary and click amounts use the same fields as paid actions.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(
+    Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize,
+)]
 pub enum Toll {
     Pay,
     Spend,
@@ -726,7 +734,7 @@ impl Toll {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Steal {
     pub points: i16,
     /// Cards required from grip, including net damage paid as a cost.
@@ -737,7 +745,7 @@ pub struct Steal {
 
 /// Direct consequences and available follow-up choices of rezzing ice.
 /// Subject handles and pending effect payloads stay inside the engine.
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum IceRez {
     Tag(u16),
     Damage(u16),
@@ -750,7 +758,7 @@ pub enum IceRez {
 
 /// Terms of one offered rez, visible only to the acting Corp. No zone
 /// pointer, callback, or unfiltered copy crosses the observation boundary.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Rez {
     /// Credits already available on other cards for this purchase.
     pub funding: i16,
@@ -772,7 +780,7 @@ pub struct Rez {
 
 /// Alternatives whose ordinary offer does not identify the destination,
 /// payment source or exact benefit. All sources are visible handles.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Alternative {
     CorpMode(&'static str),
     Memory {
@@ -800,12 +808,13 @@ pub enum Alternative {
 
 /// A policy receives stable choice terms, independent of translated labels,
 /// display grouping, signed keys, playbacks, or guessed action positions.
-#[derive(Clone, Default, Debug, PartialEq)]
+#[derive(Clone, Default, Debug, PartialEq, serde::Serialize)]
 pub struct Offer {
     /// This one-credit allocation earns an unused installed reward in
     /// place of spending from the pool, without a known funding liability.
     pub funding_bonus: bool,
     /// Public payment and follow-up for this accepted breach replacement.
+    #[serde(serialize_with = "wire::breach")]
     pub breach: Option<trace7_cards::selection::breach::Quote>,
     /// Typed public question of this exact card trigger. A focused face
     /// can also be the target of an unrelated reveal, toll or payment.

@@ -131,7 +131,8 @@ async fn linked(tx: &Transaction<'_>, signed_in: bool, id: &str, p: &Value) -> R
     };
     let Json(m): Json<Match> = row.try_get(0).map_err(database)?;
     let grants = m.option("replayLinks");
-    if m.id != id
+    if m.neural()
+        || m.id != id
         || m.winner.is_none()
         || grants["branch"] != m.branch
         || m.check_recording().is_err()
@@ -170,6 +171,9 @@ pub(super) async fn handle(
             .map(reply);
     }
     let mut m = Match::load(tx, id, &who.owner, op == "setReplayLink").await?;
+    if m.neural() {
+        return Err(UNAVAILABLE.into());
+    }
     let side = m.player(&who.owner, who.user.is_some())?;
     if m.winner.is_none() {
         return Err("Complete the match first".into());

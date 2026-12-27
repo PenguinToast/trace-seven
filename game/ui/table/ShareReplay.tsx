@@ -4,7 +4,7 @@ import { type NativeDisabled, pending } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { rewindBlock, type Brief, type ReplayLink, type Tape } from '../../protocol.ts'
+import { neuralLevel, rewindBlock, type Brief, type ReplayLink, type Tape } from '../../protocol.ts'
 import { rpc } from '../client.ts'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
@@ -20,6 +20,7 @@ export function ShareReplay({ game, move, legacy, view, disabled, pause, label }
 }) {
   const { t } = useLanguage()
   const [open, show] = useState(false)
+  if (game.level === neuralLevel) return null
   return <>
     <button className="shareReplay" aria-label={t('Share replay')} aria-haspopup="dialog"
       title={t('Share replay')} disabled={disabled} onClick={() => { pause?.(); show(true) }}>

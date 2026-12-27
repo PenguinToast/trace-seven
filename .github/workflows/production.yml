@@ -86,6 +86,8 @@ jobs:
     env:
       IMAGE: ghcr.io/penguintoast/netrunner
       CI_BUILDER: trace7-ssd
+      TRACE7_OPPONENT_SHA256: "f1f64649b32162f4c31c15631ec52e0557c9dcbd0668155f543b2962d9d88cf2"
+      TRACE7_OPPONENT_BYTES: "15192312"
     outputs:
       digest: ${{ steps.publish.outputs.digest }}
       media_artifact: ${{ steps.media-handoff.outputs.artifact-id }}
@@ -161,6 +163,12 @@ jobs:
           mv "$RUNNER_TEMP/tracked-paths" "$RUNNER_TEMP/media-inventory/tracked-paths"
           mkdir "$RUNNER_TEMP/media-handoff"
 
+      - name: Verify pinned runtime library
+        id: opponent
+        env:
+          TRACE7_SOURCE_R2: ${{ secrets.TRACE7_SOURCE_R2 }}
+        run: python3 -B game/deploy/stage_opponent.py
+
       - name: Monitor the integration build
         id: watch-build
         background: true
@@ -173,10 +181,14 @@ jobs:
         run: |
           docker buildx bake --builder "$CI_BUILDER" -f game/deploy/ci.hcl \
             --allow "fs.read=$RUNNER_TEMP/media-inventory" \
+            --allow "fs.read=$RUNNER_TEMP/trace7-opponent" \
             --allow "fs.write=$RUNNER_TEMP/media-handoff" \
             --set "native.args.GAME_RELEASE_NUMBER=$GITHUB_RUN_NUMBER" \
             --set "native.args.GAME_COMMIT_SHA=$GITHUB_SHA" \
             browser-tests native-client native ${{ needs.media-inventory.result == 'success' && 'media-export' || '' }}
+          installed=$(docker run --rm --network none --read-only --entrypoint sha256sum \
+            netrunner-native:ci /usr/local/lib/trace7/opponent.so)
+          test "${installed%% *}" = "$TRACE7_OPPONENT_SHA256"
 
       - name: Stop the integration build monitor
         cancel: watch-build
@@ -321,7 +333,9 @@ jobs:
           context: .
           file: game/deploy/Dockerfile
           target: runtime
+          build-contexts: opponent-bundle=${{ runner.temp }}/trace7-opponent
           build-args: |
+            TRACE7_OPPONENT_SHA256=${{ env.TRACE7_OPPONENT_SHA256 }}
             GAME_RELEASE_NUMBER=${{ github.run_number }}
             GAME_COMMIT_SHA=${{ github.sha }}
           push: true
@@ -332,6 +346,12 @@ jobs:
 
       - name: Stop the publication monitor
         cancel: watch-publish
+
+      - name: Remove staged runtime library
+        if: always() && steps.opponent.outcome == 'success'
+        run: |
+          rm -f "$RUNNER_TEMP/trace7-opponent/opponent.so"
+          rmdir "$RUNNER_TEMP/trace7-opponent"
 
   deploy-trace7:
     needs: release

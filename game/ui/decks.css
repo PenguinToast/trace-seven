@@ -279,6 +279,7 @@
 .practice .deckExtras button:not(:hover):not(:focus-visible) { color: var(--dim); }
 .practice .deckSeat :is(.deckAbility,.deckPlan,.deckMeta) { margin-block: 6px; }
 .practice .skillOptions { gap: 0; }
+.practice .skillOptions:has(> label:nth-child(4)) { grid-template-columns: 1fr 1.15fr 1fr 1.15fr; }
 .practice .skillOptions input:checked { border-bottom-width: 2px; }
 @media (min-width: 850px) and (min-height: 591px) {
   .practice.sheet {

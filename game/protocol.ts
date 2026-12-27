@@ -34,7 +34,8 @@ export const rival = (s: Side): Side => (s === 'runner' ? 'corp' : 'runner')
 export const levels = ['easy', 'medium', 'hard'] as const
 // Older results and recordings still use the fourth opponent name.
 export const legacyAdaptiveLevel = 3
-export const difficulty = ['Apprentice', 'Operator', 'Architect', 'Adaptive'] as const
+export const neuralLevel = 4
+export const difficulty = ['Apprentice', 'Operator', 'Architect', 'Adaptive', 'Neural'] as const
 export const skillLabels = ['Easy', 'Medium', 'Hard'] as const
 export type ReleaseNotes = { title: string; changes: string[] }
 export type Release = { number: number; commit: string; notes: ReleaseNotes; firstLive?: number }

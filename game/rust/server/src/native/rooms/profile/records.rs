@@ -34,6 +34,16 @@ pub(super) async fn load(tx: &Transaction<'_>, owner: &str, mine: bool) -> Resul
             games.push(record);
         }
     }
+    if games
+        .iter()
+        .any(|g| g.brief["level"] == crate::native::neural::LEVEL)
+        && (!mine
+            || !crate::native::reports::is_admin(tx, owner)
+                .await
+                .map_err(database)?)
+    {
+        games.retain(|g| g.brief["level"] != crate::native::neural::LEVEL);
+    }
     if mine {
         let seats = games
             .iter_mut()

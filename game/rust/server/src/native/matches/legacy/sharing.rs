@@ -38,7 +38,10 @@ pub(in super::super) async fn linked(
         .as_str()
         .ok_or(links::CLOSED)?;
     let record = recording(&row, owner, now() as i64)?.ok_or(links::CLOSED)?;
-    if live_side(record.consent.actor()) != actor || grants["branch"] != record.brief["branch"] {
+    if record.brief["level"] == crate::native::neural::LEVEL
+        || live_side(record.consent.actor()) != actor
+        || grants["branch"] != record.brief["branch"]
+    {
         return Err(links::CLOSED.into());
     }
     available(&record.brief).map_err(|_| links::CLOSED)?;
@@ -78,7 +81,8 @@ pub(in super::super) async fn manage(
     let side = live_side(record.consent.actor());
     let data: &str = row.try_get("data").map_err(database)?;
     let saved: Value = serde_json::from_str(data).map_err(|_| ARCHIVE)?;
-    if record.brief["winner"].is_null()
+    if record.brief["level"] == crate::native::neural::LEVEL
+        || record.brief["winner"].is_null()
         || (saved["seats"][side.name()]["account"] == true) != who.user.is_some()
     {
         return Err(UNAVAILABLE.into());

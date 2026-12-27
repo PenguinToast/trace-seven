@@ -25,6 +25,8 @@ futures-util = { version = "0.3", features = ["sink"] }
 getrandom = "0.4"
 http = "1"
 http-body-util = "0.1"
+httpdate = "1"
+libc = "0.2"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 percent-encoding = "2"
