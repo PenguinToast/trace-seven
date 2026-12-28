@@ -431,7 +431,7 @@ fn red_dress_and_activist_observe_turn_timing_and_fall_guy_replaces_a_resource_t
     settle(&mut g);
     assert_eq!(g.runner.tags, 1);
     let protector = rig(&mut g, "fall_guy");
-    runner::protect::Batch::selected(Corp, vec![work])
+    runner::protect::Batch::selected(&g, Corp, vec![work])
         .offer(&mut g)
         .unwrap();
     play(&mut g, |g, m| {

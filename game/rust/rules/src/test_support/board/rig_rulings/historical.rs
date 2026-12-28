@@ -257,11 +257,13 @@ fn constructs_can_protect_two_in_a_batch_but_cannot_prevent_aesops_cost() {
     let program = rig(&mut g, "magnum_opus");
     let hw = rig(&mut g, "akamatsu_mem_chip");
     let decoy = rig(&mut g, "decoy");
-    runner::protect::Batch::selected(Corp, vec![program, hw, decoy])
+    runner::protect::Batch::selected(&g, Corp, vec![program, hw, decoy])
         .offer(&mut g)
         .unwrap();
     play(&mut g, |g, m| {
-        target(g, m, program).or_else(|| target(g, m, hw))
+        target(g, m, first)
+            .or_else(|| target(g, m, program))
+            .or_else(|| target(g, m, hw))
     });
     for p in [first, second, decoy] {
         assert!(has(&g.runner.discard, p));

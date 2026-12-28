@@ -1373,7 +1373,7 @@ pub(crate) fn apply(
             // Preserve the whole simultaneous selection until each protection
             // offer resolves. An unprotected target must not leave early.
             let targets = std::mem::take(&mut g.selected);
-            let batch = crate::runner::protect::Batch::selected(Corp, targets);
+            let batch = crate::runner::protect::Batch::selected(g, Corp, targets);
             g.queue
                 .push(crate::effects::Task::ProtectRig(Box::new(batch)));
             Ok(())

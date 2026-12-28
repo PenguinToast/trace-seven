@@ -34,6 +34,52 @@ impl Piece {
     }
 }
 
+/// Some actions can use either an installed program or a physical card
+/// outside the rig. Earlier saved batches retained only a copy. Keep that
+/// numeric representation distinct from an installation's first lifetime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum CardBinding {
+    Copy(Uid),
+    Installed { installation: InstallationId },
+}
+
+impl From<InstallationId> for CardBinding {
+    fn from(installation: InstallationId) -> Self {
+        Self::Installed { installation }
+    }
+}
+
+impl CardBinding {
+    pub(crate) fn capture(g: &Game, uid: Uid) -> Self {
+        g.rig
+            .iter()
+            .find(|p| p.uid == uid)
+            .map_or(Self::Copy(uid), |p| p.installation_id().into())
+    }
+
+    pub(crate) fn uid(self) -> Uid {
+        match self {
+            Self::Copy(uid) => uid,
+            Self::Installed { installation } => installation.uid,
+        }
+    }
+
+    pub(crate) fn current(self, g: &Game) -> bool {
+        match self {
+            Self::Copy(_) => true,
+            Self::Installed { installation } => installation.in_rig(g).is_some(),
+        }
+    }
+
+    pub(crate) fn in_rig(self, g: &Game) -> Option<&Piece> {
+        match self {
+            Self::Copy(uid) => g.rig.iter().find(|p| p.uid == uid),
+            Self::Installed { installation } => installation.in_rig(g),
+        }
+    }
+}
+
 /// A choice already naming a physical copy may require *both* its original
 /// public handle and its lifetime. Corp installs rotate the handle. A Runner
 /// leaving play increments the incarnation even if the handle stays put.

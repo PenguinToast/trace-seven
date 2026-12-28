@@ -4,19 +4,24 @@ use runner::{Choice, HeapOffer, Pending, ProgramPrompt};
 use trace7_cards::selection::{GripInstall, StackChoice};
 mod modes;
 
-fn protection_name(g: &Game, p: &Piece) -> Message {
+fn protection_prompt(g: &Game, template: &str, p: &Piece) -> Message {
+    if let Some(host) = p.host.and_then(|uid| g.piece(uid)).filter(|p| p.faceup) {
+        return nested(template, printed(p.id))
+            .join(" · ", nested("Hosted on {0}", printed(host.id)));
+    }
     let matches = || {
         g.rig
             .iter()
             .filter(|q| q.faceup && q.host.is_none() && q.id == p.id)
     };
-    if matches().count() > 1
+    let name = if matches().count() > 1
         && let Some(i) = matches().position(|q| q.uid == p.uid)
     {
         printed(p.id).join(" ", number("#{0}", i as i64 + 1))
     } else {
         printed(p.id)
-    }
+    };
+    nested(template, name)
 }
 
 fn stack_recovery(g: &Game) -> bool {
@@ -75,13 +80,13 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 let Cost::Hardware(price) = offer.cost else {
                     return Value::Null;
                 };
-                let Some(source) = g.piece(offer.source) else {
+                let Some(source) = g.piece(offer.source()) else {
                     return Value::Null;
                 };
                 return if *option == 0 {
                     number("Pay {0}₡", price).action("choice")
                 } else {
-                    nested("Trash {0}", protection_name(g, source)).action("choice")
+                    protection_prompt(g, "Trash {0}", source).action("choice")
                 };
             }
             _ => {}
@@ -1072,9 +1077,16 @@ impl Board<'_> {
                 g.piece(offer.source),
             ),
             Pending::Replenish { source } => (msg("Refill 1 recurring credit"), g.piece(*source)),
+            Pending::ProtectWith(sources) => {
+                let action = sources.single_target(g).map_or_else(
+                    || msg("Protect"),
+                    |p| protection_prompt(g, "Protect {0}", p),
+                );
+                (action.join(" · ", msg("Choose a card")), None)
+            }
             Pending::Protection(offer) => {
                 use runner::protect::{Cost, Step};
-                let Some(source) = g.piece(offer.source) else {
+                let Some(source) = g.piece(offer.source()) else {
                     return;
                 };
                 let prompt = match offer.step {
@@ -1085,7 +1097,7 @@ impl Board<'_> {
                         Cost::Hardware(n) if crate::pay::ability(g, source.uid) >= n => {
                             number("Pay {0}₡ or trash this card to protect hardware?", n)
                         }
-                        _ => nested("Trash {0} to protect a card?", protection_name(g, source)),
+                        _ => protection_prompt(g, "Trash {0} to protect a card?", source),
                     },
                     Step::TrashFromGrip(uid) | Step::Fund(uid) => {
                         let Some(target) = g.piece(uid) else { return };
@@ -1094,7 +1106,7 @@ impl Board<'_> {
                         } else {
                             "Trash from your grip to protect {0}"
                         };
-                        nested(prompt, protection_name(g, target))
+                        protection_prompt(g, prompt, target)
                     }
                 };
                 (prompt, Some(source))

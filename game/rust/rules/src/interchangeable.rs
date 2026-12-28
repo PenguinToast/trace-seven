@@ -118,6 +118,15 @@ impl Game {
         if seat != self.side || menu.len() < 2 || !self.group_sources(seat) {
             return Vec::new();
         }
+        if self.phase == Phase::Runner
+            && let Some(runner::Pending::ProtectWith(sources)) = &self.runner_pending
+        {
+            // A suspended outer batch can still distinguish these copies.
+            if self.queue.iter().any(|t| matches!(t, Task::ProtectRig(_))) {
+                return vec![];
+            }
+            return self.groups(None, sources.group_terms());
+        }
         match self.phase {
             Phase::Runner
                 if menu

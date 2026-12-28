@@ -122,7 +122,7 @@ fn llds_can_pay_or_trash_to_save_hardware_but_cannot_replace_the_cost_of_trade_i
     assert_eq!(g.hand_limit(Runner), 7);
     assert_eq!(runner::max_memory(&g), 6);
     for payment in [0, 1] {
-        runner::protect::Batch::selected(Corp, vec![hw])
+        runner::protect::Batch::selected(&g, Corp, vec![hw])
             .offer(&mut g)
             .unwrap();
         play(&mut g, |g, m| {

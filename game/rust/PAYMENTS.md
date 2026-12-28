@@ -149,6 +149,22 @@ sets the paid-moves capability. A reader that would discard its new
 terms must reject the save. After enabling writes, use the reader
 release built from `0e16cf5f1` or a later release for rollback.
 
+### Choosing which card prevents a trash
+
+[Protection](rules/src/runner/protect.rs) owns the original batch, its
+return point and any payout. A source choice identifies one installation.
+Selecting it spends nothing. Its target prompt owns the subsequent choice
+of a card in the grip, a credit payment or a self-trash. Passing on this
+prompt declines only that installation for this attempt. Passing on the
+source list declines the entire remaining batch. An unprevented target
+must still be the same installation when the batch finishes.
+
+Bit 12 of the [save](live/src/manual/save.rs) protects these references.
+The reader also accepts earlier physical UIDs and preserves print-wide
+declines already committed in older games. During the reader rollout new
+batches keep that earlier encoding and offer order. A restored source
+choice or installation-bound batch retains its original semantics.
+
 ### One activation with multiple costs
 
 An [interface payment](rules/src/run/interface.rs) can spend a bank’s last

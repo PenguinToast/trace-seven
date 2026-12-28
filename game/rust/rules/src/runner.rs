@@ -456,6 +456,7 @@ pub enum Pending {
         source: Uid,
         prompt: ProgramPrompt,
     },
+    ProtectWith(Box<protect::Sources>),
     Protection(Box<protect::Offer>),
     InterfaceCost(Box<crate::run::interface::Payment>),
     RevealedStack(stack::Offer),
@@ -1345,6 +1346,7 @@ fn paint_targets(g: &Game) -> impl Iterator<Item = &Piece> {
 
 pub(crate) fn pending_options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
     match pending {
+        Pending::ProtectWith(sources) => sources.options(g, out),
         Pending::Protection(offer) => offer.options(g, out),
         Pending::BoardTarget { source, paid } => targets::options(g, *source, *paid, out),
         Pending::Temporary { source, prompt } => temporary::options(g, *source, *prompt, out),
@@ -1787,6 +1789,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
         };
         let pending = g.runner_pending.take().ok_or(INVALID)?;
         return match pending {
+            Pending::ProtectWith(sources) => sources.apply(g, choice),
             Pending::Protection(offer) => offer.apply(g, choice),
             Pending::BoardTarget { source, paid } => targets::apply(g, source, paid, choice),
             Pending::Temporary { source, prompt } => temporary::apply(g, source, prompt, choice),

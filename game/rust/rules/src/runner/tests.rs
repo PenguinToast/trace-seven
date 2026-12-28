@@ -5,6 +5,7 @@ use crate::{
 };
 
 mod hosts;
+mod protection;
 mod reboot_tools;
 mod reveals;
 

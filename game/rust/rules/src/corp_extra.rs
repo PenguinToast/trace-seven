@@ -1296,6 +1296,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
             Group::RunnerTrashKind { per, .. } => {
                 let targets = std::mem::take(&mut g.selected);
                 return crate::runner::protect::Batch::for_credits(
+                    g,
                     crate::Side::Runner,
                     targets,
                     source,

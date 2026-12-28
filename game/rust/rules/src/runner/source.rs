@@ -15,7 +15,7 @@ impl Pending {
         use Focus::*;
         use Pending::*;
         Some(match self {
-            Order { .. } | OverMemory { .. } => return None,
+            Order { .. } | OverMemory { .. } | ProtectWith(_) => return None,
             Host { incoming } | Memory { incoming, .. } => RunnerOnly(incoming.uid),
             RevealedStack(offer) => RunnerOnly(offer.source),
             InterfaceCost(payment) => RunnerOnly(payment.source),
@@ -52,7 +52,7 @@ impl Pending {
             | Return { source, .. }
             | VariablePump { source, .. }
             | SwapAdjacent { source, .. } => Unfocused(*source),
-            Protection(offer) => Unfocused(offer.source),
+            Protection(offer) => Unfocused(offer.source()),
             SpendVirus(payment) => Unfocused(payment.source),
             VariableInstall { incoming, .. } => Unfocused(incoming.uid),
             ScoreToll { owner, .. } => Unfocused(*owner),

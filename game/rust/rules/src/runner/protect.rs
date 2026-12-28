@@ -1,7 +1,7 @@
 //! Rig protection is offered before direct trash, never for a cost, a
 //! replacement, damage, or the game trashing a card whose host disappeared.
 use super::{Action, Choice, Game, INVALID, Modifier, Pending, Result, Side, Uid, ask, modifiers};
-use crate::{Kind, Piece, PrintId, effects::Task, pay};
+use crate::{InstallationId, Kind, Piece, PrintId, effects::Task, installation::CardBinding, pay};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -10,8 +10,8 @@ pub struct Batch {
     /// Preserve the firing copy across prevention and suspended payments.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     firing_ice: Option<Uid>,
-    targets: Vec<Uid>,
-    skipped: Vec<PrintId>,
+    targets: Vec<CardBinding>,
+    skipped: Vec<Declined>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     grip: Vec<Uid>,
     /// Only direct, unprevented rig trashes count. The selected list can
@@ -21,12 +21,29 @@ pub struct Batch {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+enum Declined {
+    Installation(InstallationId),
+    // Earlier saves already declined every copy of the named print.
+    Legacy(PrintId),
+}
+
+impl Declined {
+    fn covers(&self, p: &Piece) -> bool {
+        match *self {
+            Self::Installation(id) => p.installation_id() == id,
+            Self::Legacy(print) => p.id == print,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct TrashPayout {
     source: Uid,
     per: i16,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cost {
     Grip,
     SelfTrash,
@@ -41,37 +58,65 @@ pub enum Step {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Sources {
+    batch: Batch,
+    eligible: Vec<(InstallationId, Cost)>,
+    resume: (crate::Phase, Side),
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Offer {
     batch: Batch,
-    pub source: Uid,
+    source: CardBinding,
     pub cost: Cost,
     pub step: Step,
     resume: (crate::Phase, Side),
 }
 
-fn protection(p: &Piece) -> Option<Cost> {
-    modifiers(p).iter().find_map(|m| match *m {
-        Modifier::ProtectEquipment | Modifier::ProtectOtherResources => Some(Cost::SelfTrash),
-        Modifier::ProtectHardwareFor(n) => Some(Cost::Hardware(n)),
-        Modifier::ProtectFromGrip => Some(Cost::Grip),
+/// A modifier supplies both the eligible target and the price. Use this
+/// same check when opening the interrupt and offering its legal targets.
+fn protection(g: &Game, source: &Piece, target: &Piece, actor: Side) -> Option<Cost> {
+    if !source.faceup || g.suppressed(source.uid) {
+        return None;
+    }
+    let kind = target.id.card().kind;
+    modifiers(source).iter().find_map(|m| match *m {
+        Modifier::ProtectEquipment if matches!(kind, Kind::Hardware | Kind::Program) => {
+            Some(Cost::SelfTrash)
+        }
+        Modifier::ProtectOtherResources if kind == Kind::Resource && target.uid != source.uid => {
+            Some(Cost::SelfTrash)
+        }
+        Modifier::ProtectFromGrip
+            if actor == Side::Corp && g.runner.hand.iter().any(|p| p.id.card().kind == kind) =>
+        {
+            Some(Cost::Grip)
+        }
+        Modifier::ProtectHardwareFor(price)
+            if kind == Kind::Hardware
+                && (source.uid != target.uid || pay::ability(g, source.uid) >= price) =>
+        {
+            Some(Cost::Hardware(price))
+        }
         _ => None,
     })
 }
 
-fn can_protect(g: &Game, source: &Piece, target: &Piece, actor: Side) -> bool {
-    let kind = target.id.card().kind;
-    modifiers(source).iter().any(|m| match *m {
-        Modifier::ProtectEquipment => matches!(kind, Kind::Hardware | Kind::Program),
-        Modifier::ProtectOtherResources => kind == Kind::Resource && target.uid != source.uid,
-        Modifier::ProtectFromGrip => {
-            actor == Side::Corp && g.runner.hand.iter().any(|p| p.id.card().kind == kind)
+impl Game {
+    pub fn has_bound_protection(&self) -> bool {
+        match &self.runner_pending {
+            Some(Pending::ProtectWith(_)) => return true,
+            Some(Pending::Protection(offer))
+                if matches!(offer.source, CardBinding::Installed { .. }) || offer.batch.bound() =>
+            {
+                return true;
+            }
+            _ => {}
         }
-        Modifier::ProtectHardwareFor(price) => {
-            kind == Kind::Hardware
-                && (source.uid != target.uid || pay::ability(g, source.uid) >= price)
-        }
-        _ => false,
-    })
+        self.queue
+            .iter()
+            .any(|t| matches!(t, Task::ProtectRig(batch) if batch.bound()))
+    }
 }
 
 /// Gather adjacent members of a direct trash batch, including targets
@@ -86,24 +131,25 @@ pub(crate) fn intercept(g: &mut Game, actor: Side, uid: Uid, firing_ice: Option<
     if !g
         .rig
         .iter()
-        .any(|p| p.faceup && !g.suppressed(p.uid) && can_protect(g, p, target, actor))
+        .any(|p| protection(g, p, target, actor).is_some())
     {
         return false;
     }
+    let target = CardBinding::Copy(target.uid);
     if let Some(Task::ProtectRig(batch)) = g.queue.last_mut()
         && batch.actor == actor
         && batch.firing_ice == firing_ice
         && batch.skipped.is_empty()
         && batch.payout.is_none()
     {
-        if !batch.targets.contains(&uid) {
-            batch.targets.push(uid);
+        if !batch.targets.contains(&target) {
+            batch.targets.push(target);
         }
     } else {
         g.queue.push(Task::ProtectRig(Box::new(Batch {
             actor,
             firing_ice,
-            targets: vec![uid],
+            targets: vec![target],
             grip: Vec::new(),
             payout: None,
             skipped: Vec::new(),
@@ -113,21 +159,45 @@ pub(crate) fn intercept(g: &mut Game, actor: Side, uid: Uid, firing_ice: Option<
 }
 
 impl Batch {
-    pub(crate) fn selected(actor: Side, targets: Vec<Uid>) -> Self {
+    fn bound(&self) -> bool {
+        self.targets
+            .iter()
+            .any(|t| matches!(t, CardBinding::Installed { .. }))
+            || self
+                .skipped
+                .iter()
+                .any(|s| matches!(s, Declined::Installation(_)))
+    }
+
+    pub(crate) fn selected(g: &Game, actor: Side, targets: Vec<Uid>) -> Self {
         Self {
             actor,
             firing_ice: None,
-            targets,
+            targets: targets
+                .into_iter()
+                .filter_map(|uid| {
+                    g.rig
+                        .iter()
+                        .find(|p| p.uid == uid)
+                        .map(|p| CardBinding::Copy(p.uid))
+                })
+                .collect(),
             skipped: Vec::new(),
             grip: Vec::new(),
             payout: None,
         }
     }
 
-    pub(crate) fn for_credits(actor: Side, targets: Vec<Uid>, source: Uid, per: i16) -> Self {
+    pub(crate) fn for_credits(
+        g: &Game,
+        actor: Side,
+        targets: Vec<Uid>,
+        source: Uid,
+        per: i16,
+    ) -> Self {
         Self {
             payout: Some(TrashPayout { source, per }),
-            ..Self::selected(actor, targets)
+            ..Self::selected(g, actor, targets)
         }
     }
 
@@ -146,7 +216,7 @@ impl Batch {
                 .rig
                 .iter()
                 .filter(|p| p.faceup && installed(p.id))
-                .map(|p| p.uid)
+                .map(|p| CardBinding::Copy(p.uid))
                 .collect(),
             skipped: Vec::new(),
             payout: None,
@@ -157,36 +227,72 @@ impl Batch {
             },
         }
     }
+
+    fn target<'a>(&self, g: &'a Game, uid: Uid) -> Option<&'a Piece> {
+        self.targets.iter().find(|t| t.uid() == uid)?.in_rig(g)
+    }
+
     pub(crate) fn offer(mut self, g: &mut Game) -> Result<()> {
-        self.targets.retain(|uid| {
-            g.rig.iter().any(|p| {
-                p.uid == *uid && p.faceup && (self.actor != Side::Corp || g.resource_trashable(p))
-            })
+        self.targets.retain(|target| {
+            target
+                .in_rig(g)
+                .is_some_and(|p| p.faceup && (self.actor != Side::Corp || g.resource_trashable(p)))
         });
-        for p in &g.rig {
-            if !p.faceup || self.skipped.contains(&p.id) || g.suppressed(p.uid) {
-                continue;
-            }
-            if let Some(cost) = protection(p)
-                && self
+        let mut eligible: Vec<_> = g
+            .rig
+            .iter()
+            .filter(|p| !self.skipped.iter().any(|s| s.covers(p)))
+            .filter_map(|p| {
+                let cost = self
                     .targets
                     .iter()
-                    .any(|&t| g.piece(t).is_some_and(|q| can_protect(g, p, q, self.actor)))
-            {
-                let offer = Offer {
-                    source: p.uid,
-                    cost,
+                    .find_map(|t| protection(g, p, t.in_rig(g)?, self.actor))?;
+                Some((p.installation_id(), cost))
+            })
+            .collect();
+        // During the reader rollout a new batch still belongs to a server
+        // that may only understand physical copies and print-wide skips.
+        // A restored installation-bound batch retains its richer choices.
+        if !self.bound() {
+            eligible.truncate(1);
+        }
+        match eligible.as_slice() {
+            [] => self.finish(g),
+            &[(source, cost)] => self.protect_with(g, source, cost),
+            _ => {
+                // Bind consent to the installations and prices, never their
+                // order on the board. No target or payment has been chosen.
+                eligible.sort_unstable_by_key(|(source, _)| source.uid);
+                let sources = Sources {
                     batch: self,
-                    step: Step::Protect,
+                    eligible,
                     resume: (g.phase, g.side),
                 };
-                return ask(g, Pending::Protection(Box::new(offer)));
+                ask(g, Pending::ProtectWith(Box::new(sources)))
             }
         }
+    }
+
+    fn protect_with(self, g: &mut Game, source: InstallationId, cost: Cost) -> Result<()> {
+        let offer = Offer {
+            source: if self.bound() {
+                source.into()
+            } else {
+                CardBinding::Copy(source.uid)
+            },
+            cost,
+            batch: self,
+            step: Step::Protect,
+            resume: (g.phase, g.side),
+        };
+        ask(g, Pending::Protection(Box::new(offer)))
+    }
+
+    fn finish(self, g: &mut Game) -> Result<()> {
         let mut trashed = 0i16;
-        for uid in self.targets {
-            if g.rig.iter().any(|p| p.uid == uid) {
-                g.trash_after_protection(self.actor, uid, true, self.firing_ice)?;
+        for target in self.targets {
+            if target.in_rig(g).is_some() {
+                g.trash_after_protection(self.actor, target.uid(), true, self.firing_ice)?;
                 trashed += 1;
             }
         }
@@ -210,33 +316,79 @@ impl Batch {
     }
 }
 
+impl Sources {
+    pub fn single_target<'a>(&self, g: &'a Game) -> Option<&'a Piece> {
+        let [target] = self.batch.targets.as_slice() else {
+            return None;
+        };
+        target.in_rig(g)
+    }
+
+    /// A protector that is itself threatened is never interchangeable.
+    pub(crate) fn group_terms(&self) -> impl Iterator<Item = (Uid, (Cost, Option<Uid>))> + '_ {
+        self.eligible.iter().map(|(source, cost)| {
+            let threatened = self.batch.targets.iter().any(|t| t.uid() == source.uid);
+            (source.uid, (*cost, threatened.then_some(source.uid)))
+        })
+    }
+
+    pub(super) fn options(&self, g: &Game, out: &mut Vec<Action>) {
+        out.extend(
+            self.eligible.iter().filter_map(|(source, _)| {
+                Some(Action::Runner(Choice::Pick(source.in_rig(g)?.uid)))
+            }),
+        );
+        out.push(Action::Runner(Choice::Pass));
+    }
+
+    pub(super) fn apply(self, g: &mut Game, choice: &Choice) -> Result<()> {
+        (g.phase, g.side) = self.resume;
+        match choice {
+            Choice::Pass => self.batch.finish(g),
+            Choice::Pick(uid) => {
+                let &(source, cost) = self
+                    .eligible
+                    .iter()
+                    .find(|(p, _)| p.uid == *uid && p.in_rig(g).is_some())
+                    .ok_or(INVALID)?;
+                self.batch.protect_with(g, source, cost)
+            }
+            _ => Err(INVALID),
+        }
+    }
+}
+
 impl Offer {
+    pub fn source(&self) -> Uid {
+        self.source.uid()
+    }
+
     pub(crate) fn price(&self, _: &Game, action: &Action) -> Option<(Uid, i16)> {
         match (self.step, self.cost, action) {
             (Step::Fund(_), Cost::Hardware(n), Action::Runner(Choice::Amount(0))) => {
-                Some((self.source, n))
+                Some((self.source(), n))
             }
             _ => None,
         }
     }
 
     pub(super) fn options(&self, g: &Game, out: &mut Vec<Action>) {
-        let Some(source) = g.piece(self.source) else {
+        let Some(source) = self.source.in_rig(g) else {
             return;
         };
         match self.step {
             Step::Protect => {
-                for &uid in &self.batch.targets {
-                    if g.piece(uid)
-                        .is_some_and(|t| can_protect(g, source, t, self.batch.actor))
-                    {
-                        out.push(Action::Runner(Choice::Pick(uid)));
+                for &target in &self.batch.targets {
+                    if target.in_rig(g).is_some_and(|t| {
+                        protection(g, source, t, self.batch.actor) == Some(self.cost)
+                    }) {
+                        out.push(Action::Runner(Choice::Pick(target.uid())));
                     }
                 }
                 out.push(Action::Runner(Choice::Pass));
             }
             Step::TrashFromGrip(uid) => {
-                if let Some(t) = g.piece(uid) {
+                if let Some(t) = self.batch.target(g, uid) {
                     out.extend(
                         g.runner
                             .hand
@@ -248,7 +400,7 @@ impl Offer {
             }
             Step::Fund(uid) => {
                 out.push(Action::Runner(Choice::Amount(0)));
-                if uid != self.source {
+                if uid != self.source() {
                     out.push(Action::Runner(Choice::Amount(1)));
                 }
             }
@@ -257,21 +409,29 @@ impl Offer {
 
     pub(super) fn apply(mut self, g: &mut Game, choice: &Choice) -> Result<()> {
         (g.phase, g.side) = self.resume;
+        let source = self.source.in_rig(g).ok_or(INVALID)?;
         let (target, payment) = match (self.step, choice) {
             (Step::Protect, Choice::Pass) => {
-                self.batch
-                    .skipped
-                    .push(g.piece(self.source).ok_or(INVALID)?.id);
+                let decline = if self.batch.bound() {
+                    Declined::Installation(source.installation_id())
+                } else {
+                    Declined::Legacy(source.id)
+                };
+                self.batch.skipped.push(decline);
                 return self.batch.offer(g);
             }
-            (Step::Protect, Choice::Pick(target)) if self.batch.targets.contains(target) => {
+            (Step::Protect, Choice::Pick(target))
+                if self.batch.target(g, *target).is_some_and(|p| {
+                    protection(g, source, p, self.batch.actor) == Some(self.cost)
+                }) =>
+            {
                 match self.cost {
                     Cost::Grip => self.step = Step::TrashFromGrip(*target),
-                    Cost::Hardware(n) if pay::ability(g, self.source) >= n => {
+                    Cost::Hardware(n) if pay::ability(g, self.source()) >= n => {
                         self.step = Step::Fund(*target)
                     }
                     _ => {
-                        let uid = self.source;
+                        let uid = self.source();
                         return self.pay(g, *target, Some(uid));
                     }
                 }
@@ -280,15 +440,17 @@ impl Offer {
             (Step::TrashFromGrip(target), Choice::Pick(uid))
                 if g.runner.hand.iter().any(|p| {
                     p.uid == *uid
-                        && g.piece(target)
+                        && self
+                            .batch
+                            .target(g, target)
                             .is_some_and(|q| p.id.card().kind == q.id.card().kind)
                 }) =>
             {
                 (target, Some(*uid))
             }
             (Step::Fund(target), Choice::Amount(0)) => (target, None),
-            (Step::Fund(target), Choice::Amount(1)) if target != self.source => {
-                (target, Some(self.source))
+            (Step::Fund(target), Choice::Amount(1)) if target != self.source() => {
+                (target, Some(self.source()))
             }
             _ => return Err(INVALID),
         };
@@ -296,18 +458,20 @@ impl Offer {
     }
 
     fn pay(mut self, g: &mut Game, target: Uid, trashed: Option<Uid>) -> Result<()> {
+        let source = self.source();
+        self.batch.target(g, target).ok_or(INVALID)?;
         self.batch
             .targets
-            .retain(|&t| t != target && Some(t) != trashed);
+            .retain(|t| t.uid() != target && Some(t.uid()) != trashed);
         if !self.batch.targets.is_empty() || !self.batch.grip.is_empty() {
             self.batch.skipped.clear();
             g.queue.push(Task::ProtectRig(Box::new(self.batch)));
         }
-        g.start_card(self.source);
+        g.start_card(source);
         match (self.cost, trashed) {
             (Cost::Grip, Some(uid)) => g.trash_as_cost(uid),
-            (Cost::SelfTrash | Cost::Hardware(_), Some(_)) => g.trash_for_ability(self.source),
-            (Cost::Hardware(n), None) => pay::ability_pay(g, self.source, n),
+            (Cost::SelfTrash | Cost::Hardware(_), Some(_)) => g.trash_for_ability(source),
+            (Cost::Hardware(n), None) => pay::ability_pay(g, source, n),
             _ => Err(INVALID),
         }
     }

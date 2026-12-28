@@ -245,7 +245,7 @@ fn dummy_box_pays_the_matching_grip_card_in_a_simultaneous_corp_trash() {
     let shield = rig(&mut g, "dummy_box");
     let p = rig(&mut g, "corroder");
     let q = add(&mut g, "corroder");
-    runner::protect::Batch::selected(Corp, vec![p, shield])
+    runner::protect::Batch::selected(&g, Corp, vec![p, shield])
         .offer(&mut g)
         .unwrap();
     play(&mut g, |g, m| {

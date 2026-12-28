@@ -195,6 +195,7 @@ fn capabilities(g: &Game) -> u64 {
         | (u64::from(g.has_scoped_turn_pumps()) << 9)
         | (u64::from(g.has_paid_exception()) << 10)
         | (u64::from(g.has_trash_destination()) << 11)
+        | (u64::from(g.has_bound_protection()) << 12)
 }
 
 pub struct Binding<'a> {

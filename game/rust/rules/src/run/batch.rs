@@ -1,6 +1,7 @@
 //! A selected break uses the same paid activations and subroutine choices
 //! as manual play. Preserve remaining targets across a payment prompt.
 use super::*;
+use crate::installation::CardBinding;
 use crate::terms::{BreakRate, BreakTerms};
 use trace7_cards::ice::BreakLimit;
 
@@ -57,45 +58,10 @@ struct Pumps {
     per: BreakLimit,
 }
 
-/// The next purchase belongs to the offered breaker. Ice abilities and
-/// legacy batches carry only the copy. Keep that numeric encoding distinct
-/// from a first installation, which can also have a numeric ID.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-#[serde(untagged)]
-enum BreakSource {
-    Copy(Uid),
-    Installed { installation: crate::InstallationId },
-}
-
-impl BreakSource {
-    fn capture(g: &Game, uid: Uid) -> Self {
-        if let Some(p) = g.rig.iter().find(|p| p.uid == uid) {
-            return Self::Installed {
-                installation: p.installation_id(),
-            };
-        }
-        Self::Copy(uid)
-    }
-
-    fn uid(self) -> Uid {
-        match self {
-            Self::Copy(uid) => uid,
-            Self::Installed { installation } => installation.uid,
-        }
-    }
-
-    fn current(self, g: &Game) -> bool {
-        match self {
-            Self::Copy(_) => true,
-            Self::Installed { installation } => installation.in_rig(g).is_some(),
-        }
-    }
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Batch {
     ice: Uid,
-    source: BreakSource,
+    source: CardBinding,
     activation: Action,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pumps: Option<Pumps>,
@@ -294,7 +260,7 @@ fn reacts(g: &Game, ice: Uid) -> bool {
 pub(super) fn full_break(g: &mut Game, action: &Action) -> Result<()> {
     let q = g.action_terms(action).full_break.ok_or(INVALID)?;
     let batch = Batch {
-        source: BreakSource::capture(g, q.source),
+        source: CardBinding::capture(g, q.source),
         ice: q.ice,
         activation: q.activation.clone(),
         pumps: q.pump.map(|(remaining, _, price, per)| Pumps {
@@ -383,7 +349,7 @@ impl Batch {
         {
             return Err(INVALID);
         }
-        let source = BreakSource::capture(g, quote.source);
+        let source = CardBinding::capture(g, quote.source);
         let pumps = quote.pump.map(|(remaining, _, price, per)| Pumps {
             remaining,
             price,
@@ -553,7 +519,7 @@ impl Batch {
     }
 
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
-        if matches!(self.source, BreakSource::Installed { .. }) {
+        if matches!(self.source, CardBinding::Installed { .. }) {
             g.runner_state.paid_moves = true;
         }
         if self.activation == Action::Answer(true) && (g.funding.is_some() || g.phase != Phase::Run)
