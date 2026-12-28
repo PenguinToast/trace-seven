@@ -125,19 +125,69 @@ impl Seat<'_> {
             && (self.opponent.is_none() || self.score_window(site).ready > 0.)
     }
 
+    fn threat_before_draw(&self) -> bool {
+        self.view
+            .servers
+            .iter()
+            .any(|site| self.can_act_before_draw(site))
+    }
+
+    fn one_hand_left(&self) -> bool {
+        let corp = &self.view.corp;
+        corp.deck + corp.hand_size as i64 <= corp.limit
+    }
+
     /// A recurring start-of-turn return works even if the Runner waits.
     /// An access trigger needs another visit. Prioritize it when the Corp
     /// can cycle the entire remaining pool through one hand. Moving cards
     /// from HQ to R&D must not change that estimate during the access.
     pub(crate) fn refill_target(&self, card: &Seen) -> bool {
-        let corp = &self.view.corp;
         self.level == ARCHITECT
             && self.view.mission.is_none()
             && self.view.heist.is_none()
             && (start_refill(card)
-                || corp.deck + corp.hand_size as i64 <= corp.limit
+                || self.one_hand_left()
                     && !card.suppressed
                     && card.print().is_some_and(access_refill))
+    }
+
+    /// A blind sample can keep the same cards circulating. Before the
+    /// Corp moves them, even a larger pool is at risk when returning HQ
+    /// can at least double R&D. Save up for removal on the way in.
+    pub(super) fn would_sustain_hq(&self, site: &Server, funds: access::Funding) -> bool {
+        let corp = &self.view.corp;
+        if site.id != "hq"
+            || corp.hand_size == 0
+            || !self.one_hand_left() && corp.deck > corp.hand_size as i64
+            || self.view.mission.is_some()
+            || self.view.heist.is_some()
+        {
+            return false;
+        }
+        let leaves_refill = site.root.iter().any(|card| {
+            let id = card
+                .print()
+                .or_else(|| self.memory.knowledge.known_root(&card.uid));
+            if card.suppressed || !id.is_some_and(access_refill) {
+                return false;
+            }
+            let known = Seen {
+                seen_id: id,
+                ..card.clone()
+            };
+            self.enter_root(site, funds)
+                .and_then(|arrival| self.root_investment(&known, arrival))
+                .is_none()
+        });
+        leaves_refill
+            && !self.visible_recycler()
+            && !self.threat_before_draw()
+            && self.can_wait(self.hand.len() as i64, self.credits)
+            && !self
+                .memory
+                .knowledge
+                .known_hq()
+                .any(|id| id.card().kind == Kind::Agenda)
     }
 
     // Only the pool left after removal and its reactions can pay for
@@ -209,12 +259,7 @@ impl Seat<'_> {
                 .position(|a| ready(a) && a.kind == kind)
         };
         let credit = basic("credit")?;
-        if self
-            .view
-            .servers
-            .iter()
-            .any(|site| self.can_act_before_draw(site))
-        {
+        if self.threat_before_draw() {
             return None;
         }
         if let Some((i, true)) = self.finishing_run() {

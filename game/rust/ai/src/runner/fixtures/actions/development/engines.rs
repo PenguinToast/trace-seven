@@ -1529,6 +1529,79 @@ fn protect_an_empty_rd_instead_of_offering_the_corp_an_access_trigger() {
 }
 
 #[test]
+fn fund_the_access_refill_after_paying_for_ice() {
+    for practice in [false, true] {
+        let mut p = access_position(json!({
+            "clicks":2,
+            "runner":{"credits":5,"hand":[]},
+            "corp":{"hand":["hedge_fund","hedge_fund"]},
+            "rig":["corroder"],
+            "servers":[
+                {"id":"hq","ice":[{"id":"ice_wall","rezzed":true}],
+                 "root":[{"id":"disposable_hq","rezzed":true}]},
+                {"id":"rd","ice":[{"id":"enigma","rezzed":true}]}
+            ]
+        }));
+        p.practice = practice;
+        p.game.corp.deck.truncate(2);
+        p.game.runner.deck.clear();
+        if practice {
+            p.opponent = list(json!({"disposable_hq":1,"hedge_fund":4,"ice_wall":1,"enigma":1}));
+        }
+        // The pool covers either the break or the trash, but not both.
+        assert_eq!(inspect(&p, |s| s.run("hq", 0)), 0, "practice={practice}");
+        p.game.bad_pub = 1;
+        assert!(inspect(&p, |s| s.run("hq", 0)) > 0);
+        p.game.bad_pub = 0;
+        assert_eq!(step(&mut p).kind, "credit");
+        let next = step(&mut p);
+        assert_eq!(next.server.as_deref(), Some("hq"), "{next:?}");
+        assert!(p.game.server("hq").unwrap().root.is_empty());
+        assert_eq!(p.game.runner.credits, 0);
+    }
+}
+
+#[test]
+fn a_large_hand_can_double_rd_only_with_a_known_refill() {
+    for (deck, rezzed, defer) in [(4, true, true), (5, true, false), (4, false, false)] {
+        let mut p = access_position(json!({
+            "clicks":2, "corp":{"hand":vec!["hedge_fund";4]},
+            "runner":{"credits":0,"hand":[]},
+            "servers":[{"id":"hq","root":[{"id":"disposable_hq","rezzed":rezzed}]}]
+        }));
+        p.game.corp.deck.truncate(deck);
+        inspect(&p, |s| {
+            assert!(!s.refill_target(&s.server("hq").root[0]));
+            assert_eq!(s.run("hq", 0) == 0, defer);
+        });
+    }
+}
+
+#[test]
+fn a_known_steal_beats_saving_for_an_access_refill() {
+    let mut p = access_position(json!({
+        "clicks":1, "corp":{"hand":["project_atlas"]},
+        "runner":{"credits":0,"scored":["offworld_office","offworld_office"],"hand":[]},
+        "servers":[{"id":"hq","root":[{"id":"disposable_hq","rezzed":true}]}]
+    }));
+    p.game.corp.deck.truncate(2);
+    p.opponent = list(json!({"disposable_hq":1,"project_atlas":1,"hedge_fund":2}));
+    assert_eq!(p.game.runner.points, p.game.goal - 2);
+    let mut shown = p.observe();
+    shown
+        .corp
+        .visible_hand
+        .push(trace7_rules::observation::Card {
+            id: Some(print("project_atlas")),
+            ..Default::default()
+        });
+    p.memory.knowledge.observe(&shown, p.level, true);
+    assert!(inspect(&p, |s| s.run("hq", 0)) > 0);
+    assert_eq!(step(&mut p).server.as_deref(), Some("hq"));
+    assert_eq!(p.game.winner, Some(trace7_rules::Side::Runner));
+}
+
+#[test]
 fn price_an_access_refill_after_the_corp_empties_hq_into_rd() {
     for practice in [false, true] {
         for (deck, rezzed, hostile, trash) in [

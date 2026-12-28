@@ -3500,6 +3500,23 @@ impl Seat<'_> {
         let mut missed_sample = 0;
         if sabotage.is_some() || payout.is_some() {
             value -= approach_tax;
+        } else if self.level == ARCHITECT
+            && !removal
+            && self.view.run.is_none()
+            && self.view.phase == "action"
+            && plan.is_none_or(|p| !p.suppress_root && p.gain_after == 0)
+            && replacement.is_none()
+            && at_breach.would_sustain_hq(
+                breach,
+                access::Funding {
+                    cards: arrival.cards + drawn,
+                    ..arrival
+                },
+            )
+            && Self::free_run_trash(via).is_none()
+            && !self.independent_run_reward(success_site, via, plan)
+        {
+            return 0;
         } else if forecast_access {
             if self.level == ARCHITECT
                 && self.opponent.is_some()
